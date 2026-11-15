@@ -138,6 +138,16 @@ It does not:
 - prevent same-origin attackers,
 - or act as authentication.
 
+## Isolation headers (the web app's own files)
+
+A server that serves the web app sends `Cross-Origin-Opener-Policy`,
+`Cross-Origin-Embedder-Policy` and `Cross-Origin-Resource-Policy` on every
+answer to a path of the app, and on no `/_cellucid/…` route: the resource
+policy `cross-origin` on a dataset's bytes would declare them loadable into
+any isolated page's process, which the CORS allow-list is there to refuse.
+The rule, answer by answer:
+{ref}`server-isolation-headers`.
+
 ---
 
 ## Privacy guidance for bug reports and screenshots

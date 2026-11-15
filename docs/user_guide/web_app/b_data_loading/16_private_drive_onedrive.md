@@ -25,7 +25,7 @@ configured on this site yet"; open the link on www.cellucid.com instead.
 | | Google Drive | OneDrive and SharePoint |
 |---|---|---|
 | Shared with anyone who has the link | Opens with no sign-in | Opens after a Microsoft sign-in (OneDrive serves nothing anonymously) |
-| Shared privately with you | Opens after **Sign in to Google** and one click on **Select** in Google's file picker | Opens after **Sign in with Microsoft**; a colleague's file in an organization may need your administrator's approval once |
+| Shared privately with you | Opens after **Sign in to Google**, **Continue to Google** in the window that opens, and one click on **Select** in Google's file picker | Opens after **Sign in with Microsoft**; a colleague's file in an organization may need your administrator's approval once |
 | Accounts | Any Google account | Personal Microsoft accounts, and work or school accounts |
 | What Cellucid can open | One file: an `.h5ad`, a `.zarr.zip`, or another file Cellucid reads | One file: an `.h5ad`, a `.zarr.zip`, or another file Cellucid reads |
 | Folders | Refused ([why](#why-folders-are-refused)) | Refused ([why](#why-folders-are-refused)) |
@@ -70,7 +70,7 @@ which answer, and for one byte of it, which does not. It then says "Google
 Drive is not sending this file to this browser without a Google sign-in for
 now … Open the file again to read it with your Google account, or try again
 in a few minutes": opened again, the file asks you to sign in, or, when you
-are signed in already, opens Google's picker on it. A read that fails
+are signed in already, to open Google's picker on it. A read that fails
 because the connection dropped is asked again as usual and says so.
 Google does not publish its limit. In our tests the hold began after a few
 hundred megabytes had been downloaded from one address within minutes (about
@@ -85,11 +85,15 @@ are signed in, public or not.
 
 **When you are signed in already.** Cellucid's sign-in reaches only the
 files you chose for it in Google's picker. A Drive link to any other file,
-public or private, opens Google's picker on that file at once, with no
-sign-in step: one click on **Select** grants it, and it is read with your
-sign-in, which Google never holds back. Close the picker instead and a public
-file is read without your sign-in, unless Google is holding such downloads
-back from your network just then.
+public or private, shows one line, with no sign-in step:
+
+> Choose this file in Google's picker. **[Open Google's picker]** ⓘ
+
+The click opens Cellucid's Google window ([below](#the-google-sign-in-window))
+with the picker already on that file: one click on **Select** grants it, and
+it is read with your sign-in, which Google never holds back. Close the picker
+instead and a public file is read without your sign-in, unless Google is
+holding such downloads back from your network just then.
 
 Read with your sign-in, a file takes the same requests, and the same time,
 as read without it. A request that carries a sign-in makes the browser ask
@@ -111,12 +115,14 @@ A private Drive link pasted into the bar: one line under it and **Sign in to
 Google**. Nothing is asked of Google until you click.
 ```
 
-1. Click **Sign in to Google** and choose your account in Google's window. The
-   first time, Google asks you to allow Cellucid access to "the specific Google
-   Drive files you use with this app".
-2. Google's file picker opens, already showing the file the link names. Click
-   **Select**.
-3. The file opens. Next time, in this tab or after closing it, the same file
+1. Click **Sign in to Google**. A small Cellucid window opens
+   ([the Google sign-in window](#the-google-sign-in-window)).
+2. In that window, click **Continue to Google** and choose your account in
+   Google's own window. The first time, Google asks you to allow Cellucid
+   access to "the specific Google Drive files you use with this app".
+3. Back in the Cellucid window, Google's file picker shows the file the link
+   names. Click **Select**. The window closes by itself.
+4. The file opens. Next time, in this tab or after closing it, the same file
    opens without the picker: you granted it once.
 
 Cellucid asks Google for the `drive.file` permission only: it covers the files
@@ -125,10 +131,48 @@ words it as "see, edit, create and delete" because that permission has no
 read-only form; Cellucid only ever reads.
 
 When the Google sign-in expires (about an hour), the reads that need it pause
-and the line says **Google sign-in expired. [Sign in again]**. One click
-continues; Google's window usually closes by itself. However long Google's
-window, the consent screen or the picker stays open, the file waits for you:
-time spent there never counts as a stalled download.
+and the line says **Google sign-in expired. [Sign in again]**. The click opens
+the Cellucid window again; **Continue to Google** there continues, and
+Google's own window usually closes by itself. However long a window, the
+consent screen or the picker stays open, the file waits for you: time spent
+there never counts as a stalled download.
+
+### The Google sign-in window
+
+Google's sign-in and Google's file picker run in a window of Cellucid's own
+(`www.cellucid.com/assets/auth/google.html`), never in the page that shows
+your data. The window signs in, shows the picker when the file needs it, hands
+the sign-in and your choice to the page that opened it, and closes.
+
+- **Why a window.** Cellucid is built to be served cross-origin isolated,
+  which lets a page share memory between its threads. An isolated page cannot
+  see a window Google's sign-in opens, and cannot show Google's picker inside
+  itself. The sign-in window is the one page of the site a host serves
+  outside that isolation, so both work there, and signing in is the same
+  whether or not the page that opened it is isolated. It is also the only
+  page where Google's scripts run: the page with your data loads none of
+  them.
+- **Why a second click.** A browser lets a page open a window only inside a
+  click on that page, and Google opens its sign-in in a window of its own.
+  The click on **Sign in to Google** opens Cellucid's window; **Continue to
+  Google** there is the click that lets Google open its own. Choosing a file
+  when you are signed in already needs no second click: the picker shows in
+  the window at once.
+- **If the window is closed or lost behind others.** Nothing tells a page
+  that a window it opened was closed, so Cellucid does not guess. The line
+  says **Finish in the window that opened.** and keeps its button, and the
+  same step stays in the notifications: click it again, and Cellucid opens a
+  new window and closes the old one if it is still there.
+- **If pop-ups are blocked.** The line says "The browser blocked Google's
+  sign-in window. Allow pop-ups for this site and try again."
+- **Inside a notebook or another page.** A Cellucid embedded in another
+  site's page (a notebook widget, a viewer pane) signs in through the same
+  window, which answers the embedded page directly. Where the page that
+  embeds Cellucid is itself cross-origin isolated, the browser keeps the
+  window from the embedded page, and Cellucid says so: "No sign-in window
+  opened for Cellucid inside this page" or "Google's sign-in window did not
+  reach Cellucid inside this page", each with "open Cellucid in its own tab,
+  such as www.cellucid.com".
 
 ### Google's limits on reads, and which version is read
 
@@ -260,8 +304,9 @@ for more.
 4. Send them the file's link, or a Cellucid link: open the file in Cellucid
    yourself and use **Share** (the link is `www.cellucid.com/?data=gdrive:<id>`
    or `?data=onedrive:<drive>/<item>`).
-5. They open it, click **Sign in to Google** (and **Select** in the picker) or
-   **Sign in with Microsoft**, and see the data.
+5. They open it, click **Sign in to Google** (then **Continue to Google** and
+   **Select** in the window that opens) or **Sign in with Microsoft**, and see
+   the data.
 
 Anyone who opens the link without access to the file sees "Your Google account
 cannot open this file" or "Your Microsoft account cannot open this file", and
@@ -359,7 +404,7 @@ address, and accepts plain `http://` only for this computer.
 | `cellucid serve` on its default port (`http://127.0.0.1:8765`, `http://localhost:8765`) | Yes | Yes |
 | `cellucid serve --port <another port>` | No: Cellucid says to start it without `--port` | Yes |
 | A browser-tab viewer from Python (`AnnDataViewer`), on 8765 unless another server holds it | On 8765, as `cellucid serve`; on another port Cellucid says to free 8765 | Yes |
-| A notebook widget (`show_anndata`, or `cellucid_view()` in an R notebook): the app at www.cellucid.com, inside the notebook's output | Not tested yet | Not tested yet |
+| A notebook widget (`show_anndata`, or `cellucid_view()` in an R notebook): the app at www.cellucid.com, inside the notebook's output | Yes, through [the Google sign-in window](#the-google-sign-in-window), unless the notebook's own page is cross-origin isolated; not yet tried with a real Google account | No where the notebook runs on this computer (`localhost`, `127.0.0.1`): Cellucid says to open it in its own tab. On a notebook served under a domain name the sign-in is offered, and Microsoft's return window says to open Cellucid in its own tab |
 | Another computer's address (`cellucid serve --host 0.0.0.0`, `http://192.168.…`) | No | No: Cellucid says it needs `https://` or this computer's own address |
 | A browser-tab viewer reached through JupyterHub, a proxy, a remote server, any other site | No | No |
 
@@ -369,11 +414,18 @@ Checked against Google and Microsoft from `http://127.0.0.1:8765`:
 public Drive files open with no sign-in, and Microsoft's sign-in page accepts
 all three addresses Cellucid returns to (`www.cellucid.com`, `127.0.0.1` and
 `localhost`, on any port). With real accounts: a Google sign-in and Google's
-picker (a second Google account opened a file shared only with it: 3.3 MB in
-20 requests after **Select**; a public 1.7 GB `.h5ad` opened on 9.3 MB in 84
-requests after the picker), and personal Microsoft accounts on OneDrive (a
-file of the owner's own, one shared only with another account, and another
-person's "Anyone" link). Work and school accounts are not tested yet.
+picker, while both still ran in the app's own page (a second Google account
+opened a file shared only with it: 3.3 MB in 20 requests after **Select**; a
+public 1.7 GB `.h5ad` opened on 9.3 MB in 84 requests after the picker), and
+personal Microsoft accounts on OneDrive (a file of the owner's own, one
+shared only with another account, and another person's "Anyone" link). Work
+and school accounts are not tested yet.
+
+The Google sign-in window is walked in Chromium, Firefox and WebKit against
+stand-ins for Google's sign-in, picker and Drive: on a page that is
+cross-origin isolated and on one that is not, and embedded in another site's
+page. Signing in through it with a real Google account, on www.cellucid.com
+and in a notebook widget, has not been done yet.
 
 ## Related pages
 

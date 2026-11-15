@@ -63,6 +63,15 @@ A browser-tab viewer is served from the same origin as its dataset server, so
 most requests are same-origin and do not rely on CORS at all.
 ```
 
+## Cross-origin isolation
+
+A browser-tab viewer's server sends the cross-origin isolation headers with
+the app's own files, so the tab is isolated at a loopback address; the
+viewer channel and the dataset's routes carry none, and hooks work the same
+either way ({ref}`served-app-isolation-headers`). A notebook widget is a frame
+of the notebook's page and is not isolated
+({doc}`../d_viewing_apis/10_notebook_widget_mode_advanced`).
+
 ## Mixed content (the #1 failure mode)
 
 ### The problem

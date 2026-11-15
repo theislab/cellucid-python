@@ -688,12 +688,16 @@ If you use `https://www.cellucid.com`, your browser downloads:
 
 Every JavaScript library the app depends on is served from the app’s own origin;
 none is pulled from a third-party CDN, and the page’s content security policy
-would block one that was. The third-party scripts it permits are named by
+would block one that was. The one third-party script it permits is named by
 path, not by host: Google's tag (`www.googletagmanager.com/gtag/`), used only
-on the production hostnames (see {ref}`analytics`), and Google's sign-in
+on the production hostnames (see {ref}`analytics`). Google's sign-in
 (`accounts.google.com/gsi/`) and file picker (`apis.google.com/js/api.js` and
-the modules it loads from `apis.google.com/_/scs/`), loaded only when you open
-a Google Drive file. No page submits a form (`form-action 'none'`). The app
+the modules it loads from `apis.google.com/_/scs/`) never run in the page that
+shows your data: they run in a window of Cellucid's own
+(`assets/auth/google.html`), opened only when you click **Sign in to Google**
+or **Open Google's picker**, under a policy of its own that permits those
+scripts by path, the frames they use and no connection. No page submits a
+form (`form-action 'none'`). The app
 page compiles one WebAssembly module of its own, the decoders of compressed
 data (Zstandard, LZ4, Blosc), from its own origin; it evaluates no other code
 (`'wasm-unsafe-eval'`, never `'unsafe-eval'`).
@@ -728,10 +732,12 @@ If you self-host the app, the “app host” changes, but the model is the same.
 - **ORCID lookup**: typing into the ORCID field in the annotation identity form
   queries ORCID’s public search endpoint.
 - **Google Drive and OneDrive**: on a site its owner registered with Google
-  and Microsoft, opening a Drive file loads Google's sign-in and file-picker
-  scripts (from `accounts.google.com` and `apis.google.com`), only then; a
-  private Drive file or any OneDrive file asks you to sign in to Google or
-  Microsoft in their own window. The page then reads the file straight from
+  and Microsoft, a private Drive file or any OneDrive file asks you to sign
+  in to Google or Microsoft in a window of its own. For Google that is a
+  Cellucid window, the only page that loads Google's sign-in and file-picker
+  scripts (from `accounts.google.com` and `apis.google.com`), and only once
+  you click; a public Drive file loads none of them. The page then reads the
+  file straight from
   Google or Microsoft with your sign-in. No Cellucid server is involved, and
   the sign-in stays in the tab's `sessionStorage`
   ({doc}`../b_data_loading/16_private_drive_onedrive`). The site's owner

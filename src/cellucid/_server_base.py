@@ -1,9 +1,10 @@
 """
 Shared building blocks of the Cellucid HTTP server.
 
-The HTTP server class, byte ranges, CORS and ``Host`` checks, the notebook
-event and session-bundle routing, the web-build cache paths and the console
-banner that :class:`cellucid.anndata_server.AnnDataServer` is built from.
+The HTTP server class, byte ranges, CORS and ``Host`` checks, the
+cross-origin isolation headers of the web app's own files, the notebook event
+and session-bundle routing, the web-build cache paths and the console banner
+that :class:`cellucid.anndata_server.AnnDataServer` is built from.
 
 It's an internal module (prefixed with _) and not part of the public API.
 """
@@ -29,6 +30,7 @@ from http.server import HTTPServer as _StandardHTTPServer
 from pathlib import Path
 from socketserver import ThreadingMixIn
 from typing import TYPE_CHECKING, Any, BinaryIO, NoReturn, cast
+from urllib.parse import unquote, urlparse
 
 from ._console import console_print
 
@@ -45,6 +47,37 @@ CELLUCID_WEB_URL = "https://www.cellucid.com"
 # across origins (CORS): the canonical one and the bare apex, nothing else.
 HOSTED_APP_ORIGINS = frozenset({CELLUCID_WEB_URL, "https://cellucid.com"})
 WEB_ASSET_INVENTORY_FILENAME = "cellucid-web-assets.json"
+# What a host of the web app sends to make its tabs cross-origin isolated (the
+# web app's ``scripts/browser-test-ports.mjs`` ``ISOLATION_HEADERS``, and the
+# rule of the proxy in front of the hosted site): the opener and embedder
+# policies isolate the page, a worker's script must declare the embedder
+# policy itself, and the resource policy lets a page of another site that is
+# itself isolated frame the app. All three or none: the opener policy alone
+# isolates nothing, and a page under the embedder policy starts no worker from
+# a script answered without it.
+ISOLATION_HEADERS: tuple[tuple[str, str], ...] = (
+    ("Cross-Origin-Opener-Policy", "same-origin"),
+    ("Cross-Origin-Embedder-Policy", "require-corp"),
+    ("Cross-Origin-Resource-Policy", "cross-origin"),
+)
+# The server's own routes (the dataset's documents, the store's bytes, the
+# viewer channel) live under this first path segment; every other path is the
+# web app's.
+SERVER_ROUTE_SEGMENT = "_cellucid"
+
+
+def web_asset_path(path: str) -> str:
+    """The path of the web app's asset a request for ``path`` (percent-decoded)
+    names: the page for the root, else the path without its leading slash."""
+    return "index.html" if path in {"/", "/index.html"} else path[1:]
+
+
+def is_server_route(path: str) -> bool:
+    """Whether ``path`` (percent-decoded) names one of the server's own
+    routes, as the handler routes it: any leading slashes, then
+    ``_cellucid`` and what is under it."""
+    route = path.lstrip("/")
+    return route == SERVER_ROUTE_SEGMENT or route.startswith(f"{SERVER_ROUTE_SEGMENT}/")
 
 _EXCLUSIVE_ADDRESS_USE: int | None = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
 
@@ -879,6 +912,56 @@ class CORSMixin:
 
         return None
 
+    def _request_path(self) -> str | None:
+        """The path the request names, percent-decoded, as the routes read it;
+        None for a request whose first line could not be read."""
+        target = getattr(self, "path", None)
+        if not isinstance(target, str):
+            return None
+        return unquote(urlparse(target).path)
+
+    def isolation_headers(self) -> tuple[tuple[str, str], ...]:
+        """The cross-origin isolation headers of this answer: all three
+        (:data:`ISOLATION_HEADERS`) or none.
+
+        A server that serves the web app is that app's host, and sends them as
+        a host does: on every answer to a path of the app, whatever it answers
+        (the page, a script, any other file, a ``HEAD``, an error), so the tab
+        is isolated, each worker's script declares the embedder policy, and
+        the page reads its own policy from a ``HEAD`` of its address. The
+        pages the build's inventory lists (``pages_without_isolation_headers``:
+        the window Google's sign-in runs in) are answered without them.
+
+        The server's own routes carry none, served beside the app or alone.
+        A page reads them with ``fetch`` (from this origin, or across origins
+        under CORS) and over the viewer channel, which no embedder policy
+        checks; and ``Cross-Origin-Resource-Policy: cross-origin`` would
+        declare a private dataset's bytes loadable into any isolated page's
+        process, which the CORS allow-list is there to refuse. A server that
+        serves no web app (``serve_web_ui=False``) is nobody's page.
+        """
+        if not getattr(self, "serve_web_ui", False):
+            return ()
+        path = self._request_path()
+        if path is None:
+            return ISOLATION_HEADERS
+        if is_server_route(path):
+            return ()
+        from .web_cache import cached_pages_without_isolation_headers
+
+        try:
+            unisolated = cached_pages_without_isolation_headers(self.web_cache_dir)
+        except (OSError, ValueError):
+            # A build that cannot be read serves no page (each request for one
+            # fails where it is read, and says so): there is none to leave out.
+            unisolated = frozenset()
+        return () if web_asset_path(path) in unisolated else ISOLATION_HEADERS
+
+    def add_isolation_headers(self) -> None:
+        """Add this answer's isolation headers (:meth:`isolation_headers`)."""
+        for name, value in self.isolation_headers():
+            self.send_header(name, value)
+
     def add_cors_headers(self):
         """Add CORS headers to the response."""
         allowed_origin = self._get_allowed_origin()
@@ -904,7 +987,7 @@ class CORSMixin:
     def do_OPTIONS(self):
         """Handle CORS preflight requests."""
         self.send_response(HTTPStatus.NO_CONTENT)
-        # Note: CORS headers are added by end_headers() override in subclasses
+        # The CORS and isolation headers are added by the subclass's end_headers().
         self.end_headers()
 
     def do_POST(self) -> None:
@@ -924,7 +1007,7 @@ class CORSMixin:
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", len(body))
-        # Note: CORS headers are added by end_headers() override in subclasses
+        # The CORS and isolation headers are added by the subclass's end_headers().
         self.end_headers()
         if not head_only:
             self._response_writer().write(body)
@@ -935,7 +1018,7 @@ class CORSMixin:
         self.send_header("Content-Type", "text/plain")
         body = message.encode("utf-8")
         self.send_header("Content-Length", len(body))
-        # Note: CORS headers are added by end_headers() override in subclasses
+        # The CORS and isolation headers are added by the subclass's end_headers().
         self.end_headers()
         if getattr(self, "command", "") != "HEAD":
             self._response_writer().write(body)
@@ -958,9 +1041,8 @@ class CORSMixin:
             return False
         if not isinstance(url_path, str):
             raise TypeError("Web request path must be a string")
-        if url_path in {"/", "/index.html"}:
-            asset_path = "index.html"
-        else:
+        asset_path = web_asset_path(url_path)
+        if url_path != "/":
             if (
                 not url_path.startswith("/")
                 or "\\" in url_path
@@ -969,7 +1051,6 @@ class CORSMixin:
                 or any(character.isspace() for character in url_path)
             ):
                 return False
-            asset_path = url_path[1:]
             if any(part in {"", ".", ".."} for part in asset_path.split("/")):
                 return False
         if asset_path == WEB_ASSET_INVENTORY_FILENAME:

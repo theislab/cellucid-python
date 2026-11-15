@@ -4,10 +4,18 @@ import hashlib
 import http.client
 import io
 import json
+import socket
 from pathlib import Path
 from unittest import mock
 
 import pytest
+from _web_root import assert_shared_file
+
+#: Which answers carry the isolation headers, shared byte for byte with
+#: cellucid-r, whose server answers the same requests the same way.
+ISOLATION_CONFORMANCE = json.loads(
+    (Path(__file__).parent / "fixtures" / "isolation_headers_conformance.json").read_text(encoding="utf-8")
+)
 
 
 def _asset_payloads(build_id: str) -> dict[str, tuple[bytes, str]]:
@@ -35,11 +43,13 @@ def _asset_payloads(build_id: str) -> dict[str, tuple[bytes, str]]:
 def _inventory_payload(
     build_id: str,
     assets: dict[str, tuple[bytes, str]],
+    pages_without_isolation_headers: tuple[str, ...] = (),
 ) -> bytes:
     return json.dumps(
         {
             "version": 1,
             "build_id": build_id,
+            "pages_without_isolation_headers": sorted(pages_without_isolation_headers),
             "assets": [
                 {
                     "path": path,
@@ -61,10 +71,11 @@ def _install_fetch_fixture(
     assets: dict[str, tuple[bytes, str]],
     corrupt_path: str | None = None,
     served_content_types: dict[str, str] | None = None,
+    pages_without_isolation_headers: tuple[str, ...] = (),
 ) -> list[str]:
     from cellucid import web_cache
 
-    inventory = _inventory_payload(build_id, assets)
+    inventory = _inventory_payload(build_id, assets, pages_without_isolation_headers)
     calls: list[str] = []
 
     def fetch(
@@ -157,11 +168,34 @@ def test_index_requires_one_real_build_meta_element(payload: bytes) -> None:
         _extract_web_build_id(payload)
 
 
+def _with_page(value: dict, **page: object) -> dict:
+    """``value`` with one more HTML asset, ``assets/page.html`` unless ``page`` says otherwise."""
+    asset = {**value["assets"][0], "path": "assets/page.html", "content_type": "text/html; charset=utf-8", **page}
+    return {**value, "assets": sorted([*value["assets"], asset], key=lambda entry: entry["path"])}
+
+
 @pytest.mark.parametrize(
     "mutate",
     [
         lambda value: {**value, "unexpected": True},
         lambda value: {key: item for key, item in value.items() if key != "version"},
+        # The pages served without the isolation headers: a sorted array of
+        # the inventory's own HTML pages, and nothing else.
+        lambda value: {key: item for key, item in value.items() if key != "pages_without_isolation_headers"},
+        lambda value: {**value, "pages_without_isolation_headers": None},
+        lambda value: {**value, "pages_without_isolation_headers": "index.html"},
+        lambda value: {**value, "pages_without_isolation_headers": {"index.html": True}},
+        lambda value: {**value, "pages_without_isolation_headers": [7]},
+        lambda value: {**value, "pages_without_isolation_headers": ["/index.html"]},
+        lambda value: {**value, "pages_without_isolation_headers": ["assets/auth/google.html"]},
+        lambda value: {**value, "pages_without_isolation_headers": ["assets/js/app.js"]},
+        lambda value: {**_with_page(value, path="assets/page.js"), "pages_without_isolation_headers": ["assets/page.js"]},
+        lambda value: {
+            **_with_page(value, content_type="text/javascript; charset=utf-8"),
+            "pages_without_isolation_headers": ["assets/page.html"],
+        },
+        lambda value: {**_with_page(value), "pages_without_isolation_headers": ["index.html", "assets/page.html"]},
+        lambda value: {**value, "pages_without_isolation_headers": ["index.html", "index.html"]},
         lambda value: {**value, "version": True},
         lambda value: {**value, "build_id": ""},
         lambda value: {**value, "assets": list(reversed(value["assets"]))},
@@ -247,6 +281,18 @@ def test_inventory_parser_rejects_every_noncanonical_shape(mutate) -> None:
         parse_web_asset_inventory(
             json.dumps(invalid, separators=(",", ":")).encode(),
         )
+
+
+def test_the_inventory_names_the_pages_served_without_the_isolation_headers() -> None:
+    from cellucid.web_cache import parse_web_asset_inventory
+
+    assets = _asset_payloads("build-1")
+    assert parse_web_asset_inventory(_inventory_payload("build-1", assets)).pages_without_isolation_headers == ()
+    assets["assets/auth/google.html"] = (b"<!doctype html>", "text/html; charset=utf-8")
+    inventory = parse_web_asset_inventory(
+        _inventory_payload("build-1", assets, ("index.html", "assets/auth/google.html"))
+    )
+    assert inventory.pages_without_isolation_headers == ("assets/auth/google.html", "index.html")
 
 
 def test_force_refresh_downloads_one_complete_verified_generation(
@@ -1023,6 +1069,196 @@ def test_the_server_reserves_inventory_and_unlisted_asset_paths(
                 response.read()
             finally:
                 connection.close()
+    finally:
+        server.stop()
+
+
+def _conformance_build() -> tuple[dict[str, tuple[bytes, str]], tuple[str, ...]]:
+    """The web build the isolation conformance describes: its files, and the
+    pages its inventory lists as served without the isolation headers."""
+    build = ISOLATION_CONFORMANCE["build"]
+    index = _asset_payloads("build-1")["index.html"][0]
+    assets = {
+        path: (index if path == "index.html" else f"{path}\n".encode(), content_type)
+        for path, content_type in build["files"].items()
+    }
+    return assets, tuple(build["pagesWithoutIsolationHeaders"])
+
+
+def _serving_the_conformance_build(monkeypatch, tmp_path: Path):
+    """A server of one small dataset beside the conformance's web build (not started)."""
+    assets, unisolated = _conformance_build()
+    _install_fetch_fixture(
+        monkeypatch, build_id="build-1", assets=assets, pages_without_isolation_headers=unisolated
+    )
+    return _anndata_server(
+        host="127.0.0.1",
+        quiet=True,
+        serve_web_ui=True,
+        web_source_url="https://viewer.example",
+        web_cache_dir=tmp_path / "cache",
+    )
+
+
+def _answer(server, method: str, path: str, headers: dict[str, str] | None = None):
+    """One request to a started server: its status and its headers, as sent."""
+    host, port = server._server.server_address
+    connection = http.client.HTTPConnection(host, port, timeout=10)
+    try:
+        connection.request(method, path, headers=headers or {})
+        response = connection.getresponse()
+        response.read()
+        return response.status, response.getheaders()
+    finally:
+        connection.close()
+
+
+def _isolation_headers_sent(headers: list[tuple[str, str]]) -> dict[str, list[str]]:
+    """Every value each isolation header was sent with, by its name; a header not sent is absent."""
+    sent: dict[str, list[str]] = {}
+    for name in ISOLATION_CONFORMANCE["isolationHeaders"]:
+        values = [value for key, value in headers if key.lower() == name.lower()]
+        if values:
+            sent[name] = values
+    return sent
+
+
+@pytest.mark.core
+def test_cellucid_r_holds_the_same_isolation_headers_conformance() -> None:
+    assert_shared_file(
+        "tests/fixtures/isolation_headers_conformance.json",
+        "tests/testthat/fixtures/isolation_headers_conformance.json",
+        repository="cellucid-r",
+    )
+
+
+@pytest.mark.core
+def test_the_isolation_headers_are_the_ones_the_server_sends() -> None:
+    from cellucid._server_base import ISOLATION_HEADERS
+
+    assert dict(ISOLATION_HEADERS) == ISOLATION_CONFORMANCE["isolationHeaders"]
+
+
+@pytest.mark.core
+def test_every_answer_of_the_web_app_carries_the_isolation_headers_and_no_other_does(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    """The shared table, case by case: every kind of answer to a path of the
+    web app (the page, a script, any other file, a ``HEAD``, an error) carries
+    the three headers, the page the inventory lists none, and the server's own
+    routes none, read by whichever origin CORS allows."""
+    expected_headers = {name: [value] for name, value in ISOLATION_CONFORMANCE["isolationHeaders"].items()}
+    servers = {
+        True: _serving_the_conformance_build(monkeypatch, tmp_path),
+        False: _anndata_server(host="127.0.0.1", quiet=True, serve_web_ui=False),
+    }
+    differences: list[str] = []
+    try:
+        for server in servers.values():
+            server.start_background()
+        for case in ISOLATION_CONFORMANCE["cases"]:
+            server = servers[case["serveWebUi"]]
+            store = "/" + server._datasets_document()["datasets"][0]["anndata"]["file"]["url"]
+            status, headers = _answer(
+                server, case["method"], case["path"].replace("{store}", store), case["requestHeaders"]
+            )
+            answered = {
+                "status": status,
+                "isolation": _isolation_headers_sent(headers),
+                "allowOrigin": dict(headers).get("Access-Control-Allow-Origin"),
+            }
+            expected = {
+                "status": case["status"],
+                "isolation": expected_headers if case["isolated"] else {},
+                "allowOrigin": case["allowOrigin"],
+            }
+            if answered != expected:
+                served = "beside the web app" if case["serveWebUi"] else "without the web app"
+                differences.append(
+                    f"{case['about']} ({case['method']} {case['path']}, {served}): {answered}, expected {expected}"
+                )
+    finally:
+        for server in servers.values():
+            server.stop()
+    assert not differences, "\n".join(differences)
+
+
+def test_the_channel_upgrade_and_a_widgets_answers_carry_no_isolation_headers(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    """No embedder policy checks a WebSocket, and a widget's page reads the
+    dataset through the kernel: neither answer is the web app's."""
+    server = _serving_the_conformance_build(monkeypatch, tmp_path)
+    server.start_background()
+    try:
+        host, port = server._server.server_address
+        with socket.create_connection((host, port), timeout=10) as client:
+            client.sendall(
+                (
+                    "GET /_cellucid/ws HTTP/1.1\r\n"
+                    f"Host: {host}:{port}\r\n"
+                    "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+                    f"Origin: http://{host}:{port}\r\n\r\n"
+                ).encode("ascii")
+            )
+            head = b""
+            while b"\r\n\r\n" not in head:
+                received = client.recv(4096)
+                assert received, "the server closed the connection before answering the upgrade"
+                head += received
+        upgrade = head.split(b"\r\n\r\n", 1)[0].decode("ascii").lower()
+        assert upgrade.startswith("http/1.1 101 ")
+        assert "cross-origin-" not in upgrade
+
+        for path in ("_cellucid/health", "_cellucid/datasets", "nothing"):
+            _status, headers, _body = server.answer_request("GET", path, None)
+            assert not {name.lower() for name in headers} & {
+                name.lower() for name in ISOLATION_CONFORMANCE["isolationHeaders"]
+            }
+    finally:
+        server.stop()
+
+
+def test_a_running_server_answers_by_the_build_its_cache_holds_now(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    """The list of pages served without the headers is the cached build's: a
+    build replaced under a running server is served by its own list, and a
+    cache that can no longer be read still answers, with an error."""
+    from cellucid import web_cache
+
+    assets, unisolated = _conformance_build()
+    server = _serving_the_conformance_build(monkeypatch, tmp_path)
+    server.start_background()
+    isolated = {name: [value] for name, value in ISOLATION_CONFORMANCE["isolationHeaders"].items()}
+    try:
+        listed = "/" + unisolated[0]
+        other = "/assets/auth/callback.html"
+        assert _isolation_headers_sent(_answer(server, "GET", listed)[1]) == {}
+        for path in (other, "/"):
+            assert _isolation_headers_sent(_answer(server, "GET", path)[1]) == isolated, path
+
+        # The source publishes another build, whose inventory lists the other
+        # page and the app's own: a listed page is left out at every address
+        # that serves it, the root among them.
+        _install_fetch_fixture(
+            monkeypatch, build_id="build-1", assets=assets, pages_without_isolation_headers=(other[1:], "index.html")
+        )
+        web_cache.ensure_web_ui_cached(
+            cache_dir=tmp_path / "cache", source_url="https://viewer.example", force=True, show_progress=False
+        )
+        assert _isolation_headers_sent(_answer(server, "GET", listed)[1]) == isolated
+        for path in (other, "/", "/index.html", "/?viewer=true"):
+            assert _isolation_headers_sent(_answer(server, "HEAD", path)[1]) == {}, path
+
+        (tmp_path / "cache" / "cellucid-web-assets.json").unlink()
+        status, headers = _answer(server, "GET", "/")
+        assert status == 500
+        assert _isolation_headers_sent(headers) == isolated
     finally:
         server.stop()
 

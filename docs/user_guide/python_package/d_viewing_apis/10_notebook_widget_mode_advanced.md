@@ -66,6 +66,34 @@ network, or open the viewer in a browser tab with
 {class}`~cellucid.AnnDataViewer`, which serves a verified copy kept on disk
 ({doc}`09_server_mode_advanced`).
 
+## A widget is not cross-origin isolated
+
+A browser shares memory between a page and its worker threads only in a
+*cross-origin isolated* page, and a page inside a frame is isolated only when
+the page around it is. A notebook's page (JupyterLab, Notebook 7, VS Code,
+Colab) is not, so the app in a widget's output is not either, whatever the
+host of the app sends. What follows:
+
+- **Everything works, on buffers handed between threads.** Where a browser
+  tab's app may share one copy of an array with its workers, a widget's app
+  hands each worker a copy. The results are the same; it costs memory and
+  time, more with the size of the dataset. Nothing in the app shares memory
+  yet, so today there is no difference; for the largest datasets, a viewer in
+  a browser tab ({class}`~cellucid.AnnDataViewer`, `cellucid serve`) is the
+  one that will have the faster path
+  ({ref}`served-app-isolation-headers`).
+- **A private Google Drive file opens through Cellucid's sign-in window**, as
+  in a tab: **Sign in to Google**, then **Continue to Google** in the small
+  window that opens
+  ({doc}`../../web_app/b_data_loading/16_private_drive_onedrive`). Only inside
+  a notebook page that is itself cross-origin isolated does the browser keep
+  that window from the widget; the app says so there.
+- **Inside a notebook page that is itself isolated**, the widget's frame asks
+  to be isolated too (it allows `cross-origin-isolated`, with
+  `clipboard-write` and `fullscreen`), which Chromium and Safari need and
+  Firefox does not. The app's host must then send the isolation headers, or
+  the browser refuses to frame it at all.
+
 ## While a cell runs
 
 The kernel handles a widget's messages between cells, on the thread that

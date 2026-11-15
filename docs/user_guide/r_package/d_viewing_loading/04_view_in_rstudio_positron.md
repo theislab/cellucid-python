@@ -61,6 +61,29 @@ see {doc}`08_view_in_jupyter_notebooks`):
    expression read of 50 genes over 133,334 cells 0.17 s (where blocks of
    genes made within `cache_bytes` took 2.6 s, 38.8 s and 30.5 s).
 
+With the app's own files the server sends the three cross-origin isolation
+headers (`Cross-Origin-Opener-Policy: same-origin`,
+`Cross-Origin-Embedder-Policy: require-corp`,
+`Cross-Origin-Resource-Policy: cross-origin`), as a host of the app does, so
+a browser may let the page share memory with its worker threads:
+
+- **In a browser tab** (`pane = "browser"`, or the address opened by hand)
+  at `http://127.0.0.1:<port>` the page is cross-origin isolated.
+- **In the Viewer pane** the page is a frame of the IDE's own page, and a
+  frame is isolated only when the page around it is; the project has not
+  measured RStudio's or Positron's. Where it is not isolated the app runs on
+  buffers handed between threads, with the same results at a cost in memory
+  and time that grows with the dataset (nothing in the app shares memory yet,
+  so today there is no difference). For the largest datasets, prefer
+  `pane = "browser"`.
+- The headers go on every answer to a path of the app (the page, every
+  script, a `HEAD`, an error) and on none of the dataset's own routes
+  (`/_cellucid/…`), which the page reads with `fetch` and the viewer channel;
+  the one page the app's build lists as served without them is the window
+  Google's sign-in runs in. `serve_web_ui = FALSE` sends none. The rule,
+  answer by answer, is the Python package's too:
+  {ref}`server-isolation-headers`.
+
 The console stays usable while the viewer is open: the server answers the
 viewer whenever R is idle. Run `cellucid_stop(viewer)` when you are done, or
 `cellucid_stop_all()`. Viewing the same dataset again (the same dataset id)

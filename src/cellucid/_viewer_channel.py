@@ -575,7 +575,8 @@ def accept_viewer_channel(handler: _UpgradeHandler) -> None:
         return
 
     # Written whole and by hand: the handler's own header path adds CORS and
-    # caching headers, which mean nothing on a protocol switch.
+    # caching headers, which mean nothing on a protocol switch (nor would the
+    # isolation headers: no embedder policy checks a WebSocket).
     handler._response_writer().write(
         (
             "HTTP/1.1 101 Switching Protocols\r\n"

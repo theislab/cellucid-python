@@ -26,7 +26,7 @@ Start with the web app user guide landing page: {doc}`../index`.
 | Work on figure export | {doc}`12_figure_export_architecture` | {doc}`18_extension_point_add_export_renderer` |
 | Understand loading sources (local/remote/GitHub/Jupyter) | {doc}`09_data_loading_pipeline_and_caching` | {doc}`../b_data_loading/index` (user-facing view) |
 | Change how data is read, priced, kept or drawn (bytes, link, share, gene sample) | {doc}`20_read_path_architecture` | {doc}`19_subsampling_specification` → {doc}`09_data_loading_pipeline_and_caching` |
-| Find out why a subsystem is built the way it is (decisions, measurements, what was reverted) | [the decision records](#decision-records), {doc}`21_decisions_decoders_and_codecs` to {doc}`28_decisions_rendering_layers` and {doc}`33_decisions_actions_domains_and_history` to {doc}`38_decisions_testing_and_hosted_runners` | the reference page of the subsystem |
+| Find out why a subsystem is built the way it is (decisions, measurements, what was reverted) | [the decision records](#decision-records), {doc}`21_decisions_decoders_and_codecs` to {doc}`28_decisions_rendering_layers` and {doc}`33_decisions_actions_domains_and_history` to {doc}`39_decisions_cross_origin_isolation` | the reference page of the subsystem |
 | Run the tests, or write one that holds on every runner | {doc}`14_testing_ci_and_release_process` | {doc}`38_decisions_testing_and_hosted_runners` |
 
 ---
@@ -105,6 +105,7 @@ Update a record in the same change as the code it describes.
 | Figure export | {doc}`12_figure_export_architecture` | {doc}`36_decisions_figure_export` |
 | Analysis | {doc}`11_analysis_architecture` | {doc}`37_decisions_analysis` |
 | Testing, hosted runners, the build and the code cache | {doc}`14_testing_ci_and_release_process`, {doc}`03_build_run_and_deployment` | {doc}`38_decisions_testing_and_hosted_runners` |
+| Cross-origin isolation (the headers a host may send, the code cache under an embedder policy, what a page that is not isolated is still bound by) | {doc}`03_build_run_and_deployment`, {doc}`14_testing_ci_and_release_process` | {doc}`39_decisions_cross_origin_isolation` |
 
 ```{toctree}
 :maxdepth: 1

@@ -87,6 +87,7 @@ def _published_build() -> dict[str, tuple[bytes, str]]:
         {
             "version": 1,
             "build_id": BUILD_ID,
+            "pages_without_isolation_headers": [],
             "assets": [
                 {
                     "path": "index.html",

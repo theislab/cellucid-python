@@ -96,6 +96,16 @@ The web side is `cellucid/assets/js/data/viewer-embed.js` (the transport) and
 from the page and its reader workers). The full rules are in
 {doc}`../e_jupyter_hooks/05_architecture_viewer_channel`.
 
+The frame element allows `clipboard-write`, `cross-origin-isolated` and
+`fullscreen`. A frame is cross-origin isolated only inside a page that is; a
+notebook's page is not, so the widget's app is not, and it runs on buffers
+handed between threads. `cross-origin-isolated` matters only inside a notebook
+page that is itself isolated: Chromium and Safari isolate the framed app only
+where its frame allows it, Firefox without being asked
+({doc}`../../web_app/p_developer_docs/39_decisions_cross_origin_isolation`,
+Frames). The front end is one file for both packages
+(`src/cellucid/jupyter/static/widget.js`, cellucid-r's `inst/widget/widget.js`).
+
 ### Between cells
 
 The kernel handles a widget's messages on its own thread between cells. So

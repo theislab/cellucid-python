@@ -2087,6 +2087,41 @@ release with the web app of this release. The main changes are:
   each runtime with its label and language (SHA `28dbb572…` in all three
   repositories).
 
+#### Cross-origin isolation and sign-in
+
+- **A host may serve Cellucid cross-origin isolated.** The app runs with the
+  three isolation headers (`Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy:
+  cross-origin`) on every answer, or with none; a deployed copy needs no
+  change. A host that sends them leaves `/assets/auth/google.html` out (the
+  web-asset inventory lists the pages served without them,
+  `pages_without_isolation_headers`).
+- **A browser that kept the app's code before its host sent the headers starts
+  as before.** The code cache answers a worker's script under an embedder
+  policy whenever it was kept, and a page unregisters a service worker of
+  other code than its build ships.
+- **Workers started from kept code get what their starter hands them**
+  (Chrome, Safari): a kept script gave them no address fragment, or an earlier
+  worker's.
+- **A link whose host cannot be told apart says both causes** on a page served
+  under `require-corp`: "could not be reached or does not let other websites
+  read it". A page that is not a secure context is under no embedder policy
+  and says what it says without one.
+- **The browser's own memory measurement can no longer stop an opening.**
+- **Google sign-in and Google's file picker open in a window of Cellucid's
+  own.** Sign in to Google opens it; Continue to Google there opens Google's
+  sign-in, and the picker then shows in the same window. The page that shows
+  your data loads none of Google's sign-in scripts.
+- **A Drive file not yet chosen for Cellucid asks for one click** when you are
+  signed in already: "Choose this file in Google's picker."
+- **Cellucid no longer says a sign-in window "was closed before it
+  finished".** A browser reports a window as closed whenever a page cuts it
+  off, so the line was false while a person was still signing in. A step under
+  way says "Finish in the window that opened." and keeps its button.
+- **Private Google Drive in a notebook widget goes through the same window.**
+  Where the embedding page is itself isolated, Cellucid says to open it in its
+  own tab.
+
 #### Security
 
 - **GitHub sign-in takes only the answer to a sign-in started in this tab.**
@@ -2690,6 +2725,36 @@ release with the web app of this release. The main changes are:
 
 ### Python
 
+- **The server sends the cross-origin isolation headers with the web app it
+  serves.** `cellucid serve`, `serve_anndata()` and `AnnDataViewer` answer
+  every path of the app (the page, every script, every other file, a `HEAD`,
+  an error) with `Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Embedder-Policy: require-corp` and
+  `Cross-Origin-Resource-Policy: cross-origin`, all three or none, as a host
+  of the app does: a viewer in a browser tab at a loopback address is
+  cross-origin isolated, which is what lets a page share memory with its
+  worker threads. The pages the build's inventory lists as served without
+  them (the window Google's sign-in runs in) carry none. Neither do the
+  server's own routes (`/_cellucid/…`): the page reads them with `fetch` and
+  over the viewer channel, which no embedder policy checks, and the resource
+  policy `cross-origin` there would declare a private dataset's bytes
+  loadable into any isolated page's process; CORS stays the one rule for who
+  reads them, the hosted app included. `serve_web_ui=False` sends none. One
+  function decides for every answer (`CORSMixin.isolation_headers`), and the
+  two packages' tests run one shared table of requests
+  (`tests/fixtures/isolation_headers_conformance.json`).
+- **The web asset inventory names the pages served without the isolation
+  headers.** `cellucid-web-assets.json` is exactly `{version, build_id,
+  pages_without_isolation_headers, assets}`; the new field is a sorted list
+  of the inventory's own HTML pages, and a listed path that is anything else
+  is refused with the inventory. An inventory without the field is refused
+  too: use this release with the web app of this release.
+- **A notebook widget's frame allows `cross-origin-isolated`** (with
+  `clipboard-write` and `fullscreen`). In a notebook page that is itself
+  cross-origin isolated, Chromium and Safari isolate the framed app only
+  where its frame allows it. In any other notebook the widget's app is not
+  isolated, as before, and runs on buffers handed between its threads; the
+  docs say what that costs.
 - **The viewer token stays out of errors and logs.** A browser that could not
   be opened raised `Could not open the browser for <the address with its
   viewerToken>`, which lands in tracebacks, CI logs and bug reports; and the

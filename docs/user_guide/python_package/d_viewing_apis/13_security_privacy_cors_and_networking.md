@@ -224,6 +224,56 @@ High-level behavior:
   routes without a secret: on a machine several people use at once, that is
   every user of it ({ref}`shared-machines`).
 
+(served-app-isolation-headers)=
+## Cross-origin isolation: the headers sent with the app
+
+A browser lets a page share memory with its worker threads only when the page
+is *cross-origin isolated*, which the page's host asks for with three response
+headers. The app runs on a host that sends them and on one that does not
+({ref}`isolation-headers`). A server that serves the app to a browser tab
+(`cellucid serve`, `serve_anndata`, `AnnDataViewer`) is that tab's host, so it
+sends them:
+
+```text
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+Cross-Origin-Resource-Policy: cross-origin
+```
+
+| Answer | The three headers |
+|---|---|
+| A path of the app: the page, every script, every other file, a `HEAD`, an error (a file the build does not have, a refused method, a refused `Host`) | all three |
+| A page the app's build lists as served without them (`pages_without_isolation_headers` in its `cellucid-web-assets.json`; today `assets/auth/google.html`, the window Google's sign-in runs in) | none |
+| The server's own routes, `/_cellucid/…`: the dataset's documents, the store's bytes, the viewer channel | none |
+| Anything, from a server started with `serve_web_ui=False` | none |
+
+- **All three or none.** A page under the embedder policy starts a worker
+  only from a script that was itself answered with the policy, in every
+  browser, so every script carries it; the page asks for its own policy with
+  a `HEAD` of its address, so a `HEAD` answers as a `GET` does.
+- **Why the dataset's routes carry none.** The page reads them with `fetch`
+  (from the server's own origin, or, for the hosted app, across origins under
+  the CORS rule above) and over a WebSocket, and a browser's embedder policy
+  checks neither. `Cross-Origin-Resource-Policy: cross-origin` there would
+  say that any isolated page may load your dataset's bytes into its process;
+  the CORS rule stays the one statement of which pages read them.
+- **A viewer in a browser tab is isolated** when it is opened at this
+  machine's loopback address (`http://127.0.0.1:<port>`,
+  `http://localhost:<port>`), where the tab's `crossOriginIsolated` is true.
+  A browser honors these headers only in a secure context: at a plain
+  `http://` address that names the machine on a network (a `--host 0.0.0.0`
+  server opened from elsewhere) the tab is not isolated, and the app runs as
+  it does on any host without the headers (Chrome's console notes that it
+  ignored the opener policy there).
+- **A notebook widget is not isolated**, whatever its host sends
+  ({doc}`10_notebook_widget_mode_advanced`).
+- **The hosted app reads a local server as before.** www.cellucid.com,
+  isolated or not, reads `/_cellucid/…` under CORS; nothing a dataset server
+  sends changes for it.
+
+Nothing in the app shares memory yet; the headers come first so that the code
+that will can rely on them ({doc}`../../web_app/p_developer_docs/39_decisions_cross_origin_isolation`).
+
 ## Notebook-specific security notes
 
 A notebook widget (`show_anndata`) starts no server and opens no WebSocket:

@@ -180,6 +180,10 @@ A wildcard bind prints the loopback origin plus the machine's own name; see {doc
   memory when the store has none. The route is named by the dataset id, so the
   local file name is never published.
 - CORS headers so the viewer UI can request data
+- The cross-origin isolation headers on every answer to a path of the web app
+  it serves (none on the `/_cellucid/…` routes, and none on the pages the
+  app's build lists as served without them); see
+  {ref}`served-app-isolation-headers`
 - `Host` validation ahead of routing: on a loopback bind (the default), only
   one well-formed authority naming `localhost` or a loopback IP literal on the
   bound port is served (421 otherwise), which is what defeats DNS rebinding.

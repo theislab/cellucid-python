@@ -67,10 +67,16 @@ class WebAsset:
 
 @dataclass(frozen=True)
 class WebAssetInventory:
-    """The exact published web build inventory."""
+    """The exact published web build inventory.
+
+    ``pages_without_isolation_headers`` names the pages of the build a host
+    serves without the cross-origin isolation headers
+    (:data:`cellucid._server_base.ISOLATION_HEADERS`), each by its asset path.
+    """
 
     version: int
     build_id: str
+    pages_without_isolation_headers: tuple[str, ...]
     assets: tuple[WebAsset, ...]
 
 
@@ -275,6 +281,47 @@ def _require_asset_path(value: Any) -> str:
     return value
 
 
+def _require_pages_without_isolation_headers(
+    value: Any,
+    assets: list[WebAsset],
+) -> tuple[str, ...]:
+    """The inventory's pages served without the isolation headers, checked.
+
+    Only a page of the build may be listed: an HTML document the inventory
+    declares, as the build's generator lists them. Every other file is served
+    under the headers, and a worker's script must be: a listed script would
+    stop every worker a page under the embedder policy starts from it.
+    """
+    if not isinstance(value, list):
+        raise ValueError(
+            "Web asset inventory pages_without_isolation_headers must be an array"
+        )
+    declared = {asset.path: asset for asset in assets}
+    pages: list[str] = []
+    for entry in value:
+        page = _require_asset_path(entry)
+        asset = declared.get(page)
+        if (
+            asset is None
+            or not page.endswith(".html")
+            or _media_type(asset.content_type) != "text/html"
+        ):
+            raise ValueError(
+                "Web asset inventory pages_without_isolation_headers entry "
+                f"{page!r} is not an HTML page of the inventory"
+            )
+        pages.append(page)
+    if pages != sorted(pages):
+        raise ValueError(
+            "Web asset inventory pages_without_isolation_headers must be sorted"
+        )
+    if len(pages) != len(set(pages)):
+        raise ValueError(
+            "Web asset inventory pages_without_isolation_headers must be unique"
+        )
+    return tuple(pages)
+
+
 def parse_web_asset_inventory(payload: bytes) -> WebAssetInventory:
     """Parse the one accepted web asset inventory schema."""
     if not isinstance(payload, bytes):
@@ -286,9 +333,15 @@ def parse_web_asset_inventory(payload: bytes) -> WebAssetInventory:
     except json.JSONDecodeError as error:
         raise ValueError("Web asset inventory must be valid JSON") from error
 
-    if not isinstance(raw, dict) or set(raw) != {"version", "build_id", "assets"}:
+    if not isinstance(raw, dict) or set(raw) != {
+        "version",
+        "build_id",
+        "pages_without_isolation_headers",
+        "assets",
+    }:
         raise ValueError(
-            "Web asset inventory must contain exactly version, build_id, and assets"
+            "Web asset inventory must contain exactly version, build_id, "
+            "pages_without_isolation_headers, and assets"
         )
     if type(raw["version"]) is not int or raw["version"] != 1:
         raise ValueError("Web asset inventory version must be integer 1")
@@ -344,7 +397,14 @@ def parse_web_asset_inventory(payload: bytes) -> WebAssetInventory:
     if "index.html" not in set(paths):
         raise ValueError("Web asset inventory must contain index.html")
 
-    return WebAssetInventory(version=1, build_id=build_id, assets=tuple(assets))
+    return WebAssetInventory(
+        version=1,
+        build_id=build_id,
+        pages_without_isolation_headers=_require_pages_without_isolation_headers(
+            raw["pages_without_isolation_headers"], assets
+        ),
+        assets=tuple(assets),
+    )
 
 
 def _source_control_bytes(source_url: str) -> bytes:
@@ -458,11 +518,54 @@ def _file_version(path: Path) -> str | None:
         return None
 
 
-#: The inventory each cache directory was last read with, keyed by the
-#: versions of the files it is checked from, and every asset whose bytes were
-#: verified, keyed by the file version they were verified at.
-_INVENTORY_MEMO: dict[Path, tuple[tuple[Any, ...], dict[str, WebAsset]]] = {}
+@dataclass(frozen=True)
+class _CachedBuild:
+    """What a cache directory's inventory declares, as last read: the versions
+    of the files it was checked from, its assets by path, and its pages served
+    without the isolation headers."""
+
+    versions: tuple[Any, ...]
+    assets: dict[str, WebAsset]
+    pages_without_isolation_headers: frozenset[str]
+
+
+#: The inventory each cache directory was last read with, and every asset
+#: whose bytes were verified, keyed by the file version they were verified at.
+_INVENTORY_MEMO: dict[Path, _CachedBuild] = {}
 _VERIFIED_ASSETS: dict[tuple[Path, str], tuple[str, str]] = {}
+
+
+def _cached_build(resolved: Path) -> _CachedBuild:
+    """The inventory of the cache at ``resolved``, read and checked once per
+    version of the files it is checked from."""
+    versions = tuple(
+        _file_version(resolved / name)
+        for name in (WEB_ASSET_INVENTORY_FILENAME, "index.html", _WEB_CACHE_SOURCE_FILENAME)
+    )
+    with _CACHE_LOCK:
+        build = _INVENTORY_MEMO.get(resolved)
+        if build is None or build.versions != versions:
+            inventory = _load_cached_inventory(resolved)
+            build = _CachedBuild(
+                versions=versions,
+                assets={asset.path: asset for asset in inventory.assets},
+                pages_without_isolation_headers=frozenset(
+                    inventory.pages_without_isolation_headers
+                ),
+            )
+            _INVENTORY_MEMO[resolved] = build
+    return build
+
+
+def cached_pages_without_isolation_headers(cache_dir: str | Path) -> frozenset[str]:
+    """The pages the cached build is served without the isolation headers, by
+    asset path, as its inventory lists them (``pages_without_isolation_headers``).
+
+    Read with the inventory, once per version of its files, as
+    :func:`read_cached_web_asset` reads it: a server answers from the build
+    its cache holds now.
+    """
+    return _cached_build(_require_cache_dir(cache_dir)).pages_without_isolation_headers
 
 
 def read_cached_web_asset(
@@ -481,17 +584,7 @@ def read_cached_web_asset(
     """
     resolved = _require_cache_dir(cache_dir)
     normalized_path = _require_asset_path(asset_path)
-    versions = tuple(
-        _file_version(resolved / name)
-        for name in (WEB_ASSET_INVENTORY_FILENAME, "index.html", _WEB_CACHE_SOURCE_FILENAME)
-    )
-    with _CACHE_LOCK:
-        memo = _INVENTORY_MEMO.get(resolved)
-        if memo is None or memo[0] != versions:
-            inventory = _load_cached_inventory(resolved)
-            memo = (versions, {asset.path: asset for asset in inventory.assets})
-            _INVENTORY_MEMO[resolved] = memo
-    asset = memo[1].get(normalized_path)
+    asset = _cached_build(resolved).assets.get(normalized_path)
     if asset is None:
         return None
     with (resolved / normalized_path).open("rb") as file:

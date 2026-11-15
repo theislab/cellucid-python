@@ -247,6 +247,46 @@ the same module, so a moved run also fetches its fixtures from the port it was
 moved to, and failure artifacts land in `test-results/<port>/` where concurrent
 runs cannot overwrite each other's evidence.
 
+(browser-suite-served-either-way)=
+### The browser suite served either way
+
+A host decides whether Cellucid's pages are cross-origin isolated: it sends
+the isolation headers on every answer, or none
+({ref}`isolation-headers`), and the app runs either way. So the browser
+specs run with the application served either way, the same files:
+
+```bash
+CELLUCID_BROWSER_TEST_ISOLATED=1 npm run test:browser -- --project=chromium   # under the headers
+CELLUCID_BROWSER_TEST_ISOLATED=0 npm run test:browser -- --project=chromium   # without them
+npm run test:browser:smoke:other                                              # the smoke specs, the way a plain run is not served
+```
+
+- A run that says nothing is served as one constant decides
+  (`ISOLATED_BY_DEFAULT` in `scripts/browser-test-ports.mjs`), for the server,
+  the config and the specs alike (`tests/browser/helpers/origins.mjs`
+  `RUN_ISOLATED`). The full suite is the gate in that way; the smoke specs
+  are run the other way before a change is called done, and in CI by the
+  job `smoke-served-the-other-way` of `.github/workflows/test.yml` (every
+  engine on Linux), beside the `browsers` job that runs every spec.
+- The test server (`scripts/serve-browser-tests.mjs`) then adds the three
+  headers to every answer of the application port: a file, a part of one, a
+  `HEAD`, an error. Never to a page the web asset inventory names in
+  `pages_without_isolation_headers`, and never on the CORS port, which
+  stands for a dataset host.
+- A spec about the headers themselves does not depend on the run. It asks
+  for its own browser to be served one way with
+  `serveIsolated(context, true|false)` (`tests/browser/helpers/isolation.mjs`),
+  which sets a cookie the test server reads; setting it again with the
+  other value is the day a host turns the headers on for a browser that has
+  already visited (`tests/browser/code-cache.spec.mjs`,
+  `tests/browser/cross-origin-isolation.spec.mjs`).
+- A fixture that answers for a host of another site answers as that host
+  does: a script or image a page loads without CORS carries the
+  `Cross-Origin-Resource-Policy: cross-origin` the real host sends, or a
+  page under the embedder policy refuses it. Firefox applies the policy to
+  an answer a spec fulfils; Chromium and WebKit do not, so only Firefox
+  shows a fixture that forgot it.
+
 (sibling-repositories-and-environment-variables)=
 ### Sibling repositories and environment variables
 
@@ -327,6 +367,8 @@ are compared, byte for byte, and nobody updates a number.
   cellucid-r holds the copy: the notebook widget's front end
   (`src/cellucid/jupyter/static/widget.js` and `widget.css`; `inst/widget/` in
   cellucid-r), `tests/fixtures/local_agents.json`,
+  `tests/fixtures/isolation_headers_conformance.json` (which answer of a
+  package's server carries the isolation headers; both suites run it),
   `tests/fixtures/transition_drift_conformance.json` (written by
   cellucid-python's `scripts/generate_transition_drift_conformance.py`) and
   the MuData cross-writer harness `tests/cross_writer_mudata.py`

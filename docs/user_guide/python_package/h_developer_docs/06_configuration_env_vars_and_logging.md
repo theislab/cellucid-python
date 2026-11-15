@@ -129,6 +129,10 @@ Servers add CORS headers that allow:
 This is implemented in:
 - `cellucid-python/src/cellucid/_server_base.py` (`CORSMixin._get_allowed_origin`)
 
+The same class decides which answers carry the cross-origin isolation headers
+(`CORSMixin.isolation_headers`; {ref}`server-isolation-headers`). Neither is
+configurable.
+
 If you run a server on a public host, do not assume CORS is a full security boundary.
 Treat the server as trusted/local unless you have a hard threat model and additional protections (see {doc}`17_security_privacy_and_networking`).
 

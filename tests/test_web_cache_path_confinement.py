@@ -35,6 +35,7 @@ def _one_asset_responses() -> dict[str, tuple[bytes, str]]:
         {
             "version": 1,
             "build_id": "confinement-build",
+            "pages_without_isolation_headers": [],
             "assets": [
                 {
                     "path": "index.html",

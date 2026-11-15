@@ -369,6 +369,67 @@ Generation-directory configuration:
 If source download, verification, or atomic publication fails, server startup
 raises and does not bind. It never serves a different cached generation.
 
+The inventory is exactly `{version: 1, build_id,
+pages_without_isolation_headers, assets}`
+(`web_cache.parse_web_asset_inventory`; cellucid-r's `.parse_web_inventory()`
+accepts the same). `pages_without_isolation_headers` is a sorted array of
+asset paths, each an HTML page the inventory declares (a path ending in
+`.html` whose content type is `text/html`); a listed path that is anything
+else is refused with the whole inventory, as the web app's generator refuses
+to write it.
+
+(server-isolation-headers)=
+### The isolation headers: which answers carry them
+
+A server that serves the web app is the app's host, and sends what a host of
+the app sends to make its tabs cross-origin isolated
+({ref}`isolation-headers`): `Cross-Origin-Opener-Policy: same-origin`,
+`Cross-Origin-Embedder-Policy: require-corp` and
+`Cross-Origin-Resource-Policy: cross-origin`, all three or none. One function
+decides, for every answer (`CORSMixin.isolation_headers` in `_server_base.py`,
+called from the handler's `end_headers()`; cellucid-r's
+`.isolation_headers()` in `R/viewer-server.R`, called from
+`.finish_answer()`):
+
+| Answer | Headers | Why |
+|---|---|---|
+| Any path that is not under `/_cellucid`, from a server that serves the web app: the page (`/`, `/index.html`), a script, any other asset, their `HEAD`, a `404` (an undeclared asset, the inventory's own path, a path of nothing), `405`, `204` (a preflight), `421` (a refused `Host`), `500`, a request whose path could not be read | all three | The opener and embedder policies isolate the tab. A page under the embedder policy starts a worker only from a script answered with the policy, and any script may be a worker's. The page reads its own policy from a `HEAD` of its address (`assets/js/utils/embedder-policy.js`). The resource policy lets a page of another site that is itself isolated frame the app. Errors carry them as a proxy's rule would add them: nothing is half of it |
+| A page the cached build's inventory lists in `pages_without_isolation_headers`, and its `HEAD` | none | The page must stay outside the policies to do its work (the window Google's sign-in runs in) |
+| `/_cellucid/health`, `info`, `datasets`, `protocol`; the store's bytes under `/_cellucid/anndata/…` (`200`, `206`, `304`, `416`, `404`, `409`, `503`); every error, preflight and refused `Host` on a path under `/_cellucid` | none (CORS as before) | They are read with `fetch`, from the server's own origin or across origins under CORS, which no embedder policy checks. The resource policy `cross-origin` would declare a private dataset's bytes loadable, unread, into any isolated page's process; the CORS allow-list is the one statement of who reads them |
+| `/_cellucid/ws`: the `101` of the upgrade and its refusals (`426`, `400`, `403`) | none | No embedder policy checks a WebSocket; the channel has its own `Origin` check and token |
+| The agents' endpoint (`/_cellucid/agent/…`: a server of its own in Python, a route of the same server in R) | none | It refuses every request that carries an `Origin`: no page reads it |
+| Any answer of a server started with `serve_web_ui=False` | none | It serves no page |
+| What a notebook widget's page reads (`AnnDataServer.answer_request`) | none | The answers travel through the kernel, not HTTP, and only the `/_cellucid` routes are answered there |
+
+The list of pages is the cached build's own: Python reads it with the
+inventory, once per version of its files (`web_cache._cached_build`), so a
+build replaced under a running server is served by its own list; R reads it
+with the build it verified at start. What is compared is the asset the
+request's decoded path names, found as the router finds it
+(`web_asset_path`, `.web_asset_path()`: the page for `/`), so a listed page
+is left out at every address that serves it, with a query or a
+percent-encoded spelling too.
+
+The table both packages' tests run, case by case, is one shared file:
+`tests/fixtures/isolation_headers_conformance.json` (its home; cellucid-r's
+`tests/testthat/fixtures/` holds a byte-for-byte copy).
+
+What follows for a page:
+
+- **The app served by this server, in a tab at a loopback address** is
+  cross-origin isolated (loopback is a secure context).
+- **The same tab at a plain `http://` network name** (a wildcard bind opened
+  from another machine) is not: a browser ignores the opener and embedder
+  policies outside a secure context, and the app runs as on a host that
+  sends none (measured in three engines:
+  {doc}`../../web_app/p_developer_docs/39_decisions_cross_origin_isolation`).
+- **The hosted app, isolated or not, reading this server** makes CORS
+  requests, which the embedder policy does not check: the CORS headers are
+  all it needs, and all it gets.
+- **A frame** (a notebook widget, an IDE's viewer pane) is not isolated by
+  these headers, and is bound by the embedder policy all the same
+  ({doc}`../../web_app/p_developer_docs/39_decisions_cross_origin_isolation`).
+
 ---
 
 ## Security model (practical, not theoretical)

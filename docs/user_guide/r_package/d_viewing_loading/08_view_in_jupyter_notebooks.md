@@ -92,6 +92,28 @@ The cell is known by the id JupyterLab, Notebook 7 and VS Code send with each
 run; where none is sent, viewing a dataset again stops the earlier viewer of
 the same dataset id, and says so.
 
+## Not cross-origin isolated
+
+A browser shares memory between a page and its worker threads only in a
+*cross-origin isolated* page, and a page inside a frame is isolated only when
+the page around it is. A notebook's page is not, so the app in the cell's
+output is not either, whatever the host of the app sends:
+
+- Everything works, on buffers handed between threads: where a browser tab's
+  app may share one copy of an array with its workers, the output's app hands
+  each worker a copy. The results are the same; it costs memory and time,
+  more with the size of the dataset. Nothing in the app shares memory yet, so
+  today there is no difference. For the largest datasets, a viewer in a
+  browser tab from an R console is the one that will have the faster path
+  ({doc}`04_view_in_rstudio_positron`).
+- A private Google Drive file opens through Cellucid's sign-in window, as in
+  a tab: **Sign in to Google**, then **Continue to Google** in the small
+  window that opens
+  ({doc}`../../web_app/b_data_loading/16_private_drive_onedrive`).
+- Inside a notebook page that is itself isolated, the output's frame asks to
+  be isolated too (it allows `cross-origin-isolated`), which Chromium and
+  Safari need and Firefox does not.
+
 ## Why not a server here
 
 Outside a notebook, `cellucid_view()` and `cellucid_serve()` run a small web

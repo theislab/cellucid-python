@@ -82,10 +82,10 @@ Any static host works (GitHub Pages, Netlify, S3+CloudFront, Cloudflare Pages, n
    - `cellucid/index.html` defines CSP in a `<meta http-equiv="Content-Security-Policy">`.
    - The policy is `default-src 'self'`. Every JavaScript dependency is vendored
      under `assets/external/` and served from the app's own origin; the only
-     external script origins allowed are Google's tag manager and, loaded only
-     when a Google Drive file needs them, Google's sign-in and picker
-     (`accounts.google.com`, `apis.google.com`; the picker's frame comes from
-     `docs.google.com`). Adding a CDN
+     external script origin allowed is Google's tag manager. Google's sign-in
+     and picker (`accounts.google.com`, `apis.google.com`; the picker's frame
+     comes from `docs.google.com`) are allowed in one page only, the sign-in
+     window `assets/auth/google.html`, by its own policy. Adding a CDN
      dependency requires editing this policy, which is the intended friction.
    - `script-src` grants `'wasm-unsafe-eval'` and nothing else that evaluates
      code: the readers compile the WebAssembly decoders
@@ -108,8 +108,8 @@ Any static host works (GitHub Pages, Netlify, S3+CloudFront, Cloudflare Pages, n
      {doc}`../o_accessibility_privacy_security/02_privacy_model`.
 
 5) **A deploy never pairs files of two builds from a cache**
-   - GitHub Pages answers every file with `Cache-Control: max-age=600`, and
-     the headers cannot be changed; a static server without cache headers
+   - GitHub Pages answers every file with `Cache-Control: max-age=600`, which
+     cannot be changed there; a static server without cache headers
      (`python -m http.server`) lets the browser guess a freshness of its own.
      A page could then run a module its browser had cached from the build
      before a deploy beside one fetched from the build after it, and stop on
@@ -171,7 +171,9 @@ Any static host works (GitHub Pages, Netlify, S3+CloudFront, Cloudflare Pages, n
      minutes after the last revalidate every file. A deployed page registers
      `service-worker.js` (a root file, since a service worker controls only
      pages below its folder) once it has loaded, with its build id
-     (`?build=`), and names the files it loaded once the startup
+     (`?build=`) and the content version of `service-worker.js` itself
+     (`&v=`, written into the boot script by the generator), and names the
+     files it loaded once the startup
      files' preloads have settled (`renderPageBoot`; a file still arriving is
      in neither the resource timing nor the HTTP cache, so the worker would
      fetch it twice). The worker keeps every
@@ -192,11 +194,21 @@ Any static host works (GitHub Pages, Netlify, S3+CloudFront, Cloudflare Pages, n
      the worker under its own `?build=`, the new worker takes over at once
      (`skipWaiting`) and, as it activates, removes every build's cache but its
      own and the newest other's (a tab still open on the previous build finds
-     its files there). It is never
+     its files there). What it keeps is a file's bytes: the headers a host
+     answered with are its configuration of that day, and a host may start
+     sending the isolation headers ({ref}`isolation-headers`) after a browser
+     kept the code without them. So a worker's script leaves the code cache,
+     and enters it, declaring an embedder policy (`require-corp` where its
+     host declared none) and without an address of its own, whenever it was
+     kept; and the page accepts only a code cache of the code its build
+     ships: before its code starts, the boot script unregisters a service
+     worker registered at any other `v`
+     ({doc}`39_decisions_cross_origin_isolation`). It is never
      registered on this machine. Specs run without service workers
      (`playwright.config.mjs`); `tests/browser/code-cache.spec.mjs` and
-     `tests/code-cache-contract.test.mjs` cover it. Playwright's Firefox runs
-     only the spec's first visit: under its automation protocol (Juggler) a
+     `tests/code-cache-contract.test.mjs` cover it. Of the walk about the
+     page's own files, Playwright's Firefox runs only the first visit: under
+     its automation protocol (Juggler) a
      navigation the worker leaves to the network commits without a
      controller, so its next visit never starts under the worker (the same Firefox build
      without Juggler does start it: {doc}`38_decisions_testing_and_hosted_runners`,
@@ -205,7 +217,10 @@ Any static host works (GitHub Pages, Netlify, S3+CloudFront, Cloudflare Pages, n
      do for a test harness's sake: every page load would wait on the worker.
      Firefox reports `workerStart` 0 for a file its worker answered, so the
      spec's witness for "answered by the worker" holds in Chromium and WebKit
-     only.
+     only. The walks about a worker's script (kept without the headers and
+     started under them; a service worker of other code) run in Firefox too:
+     a worker's script reaches the registered service worker whether or not
+     that worker controls the page.
    - What a content address cannot reach, and what the app does about it:
      - **A page that outlived its build.** GitHub Pages' CDN ignores the query
        string (a never seen `?v=` on an existing file is answered
@@ -237,6 +252,50 @@ Any static host works (GitHub Pages, Netlify, S3+CloudFront, Cloudflare Pages, n
    - Cellucid is a single page, but it is not using a framework router that needs wildcard rewrites.
    - Do not serve `index.html` for missing data files; that turns a missing-file
      response into a misleading JSON parse error.
+
+(isolation-headers)=
+### The isolation headers: all of them on every answer, or none
+
+- The app runs on a host that sends no isolation headers, as GitHub Pages
+  does, and on one that sends them; nothing in it depends on which. With
+  them a tab is cross-origin isolated (`crossOriginIsolated`), so memory
+  can be shared with workers and Chromium measures the page's memory for
+  the memory model. Why, what was measured and what it costs:
+  {doc}`39_decisions_cross_origin_isolation`.
+- A host that sends them sends these three, on **every** answer of the
+  site's origin: the page, every script, a worker's script above all, every
+  other file, a `HEAD`, a part of a file, an error:
+
+  ```text
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: cross-origin
+  ```
+
+  The first two isolate the tab. A page under the embedder policy starts
+  a worker only from a script whose own answer declares the policy, in
+  every engine. The page asks for its own policy with a `HEAD` of its
+  address when it must know it (`assets/js/utils/embedder-policy.js`).
+  The third lets a page of another site that is itself isolated frame the
+  app: without it every engine refuses the frame.
+- **Except the pages the inventory names.** `cellucid-web-assets.json`
+  lists, as `pages_without_isolation_headers`, the pages that are served
+  with none of the three (the declaration is
+  `PAGES_WITHOUT_ISOLATION_HEADERS` in
+  `scripts/generate-web-asset-inventory.mjs`). They must stay outside the
+  policies to do their work: Google's sign-in window, from which Google's
+  script opens a window that must keep it as its opener, and which frames
+  Google's picker. A proxy's rule leaves those
+  paths out; the Python and R packages' servers and the browser tests'
+  server read the list from the inventory.
+- Nothing is half of it: the opener policy without the embedder policy
+  isolates nothing and still cuts a sign-in window from its opener; the
+  embedder policy on the page but not on a worker's script stops every
+  worker.
+- Turn them on only once the site serves a build that expects them, and
+  its page has left every cache (GitHub Pages keeps a page ten minutes):
+  the order, and why, is in the record.
+- A dataset host needs none of them. It needs CORS, as before (below).
 
 ---
 

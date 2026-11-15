@@ -8,6 +8,11 @@ port is opened and no address of this machine is involved, so the same cell
 works in JupyterLab, Jupyter Notebook 7, VS Code, Google Colab, marimo and
 Databricks, locally or on a remote server.
 
+The framed app is not cross-origin isolated: a frame is isolated only inside
+a page that is, and a notebook's page is not. It works the same, on buffers
+handed between its threads where an isolated tab may share them (the frame
+allows ``cross-origin-isolated`` for a notebook page that is isolated).
+
 Three hops carry everything, each authenticated by what carries it:
 
 - **page ⇄ widget**: the widget's front end (``static/widget.js``) accepts

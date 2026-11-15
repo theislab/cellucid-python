@@ -44,8 +44,11 @@ describes.
    the reader worker writes one (its slabs, its budget, the chunks being
    encoded and the batches posted to the page; the budget is the
    `columnIndex` share, {ref}`browser-anndata-copy`), and `'unaccounted'` where the browser
-   measures the page (cross-origin isolated pages only, which Cellucid's
-   hosts are not).
+   measures the page (cross-origin isolated pages of Chromium only: a tab on
+   a host that sends the isolation headers,
+   {doc}`39_decisions_cross_origin_isolation`; never a notebook widget or
+   another frame). The measurement is advice: whatever the browser does with
+   the call, the model counts what it counted and the opening goes on.
 4. **The caches** divide what is left by `RESIDENCY_SHARES` (summing to
    exactly one). Every cache registers as a holder (`registerResidentHolder`:
    `bytes()` and `trim(budget)`), in whichever thread it lives; workers

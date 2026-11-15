@@ -119,7 +119,8 @@ to disk or read again, never what can be opened or shown.
   (`'history'`: the typed arrays of its value pool, each buffer once; the
   person's work, never evicted, held while the dataset is shown), and,
   where the browser measures the page
-  (`measureUserAgentSpecificMemory`, cross-origin isolated pages only), what
+  (`measureUserAgentSpecificMemory`: cross-origin isolated pages of Chromium
+  only, {doc}`39_decisions_cross_origin_isolation`), what
   it uses beyond everything counted. The auto-fit sizes the open cells so the
   working set and the gene index fit the allowance together
   ({doc}`../b_data_loading/21_subsampled_loading`).

@@ -323,8 +323,11 @@ class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def end_headers(self):
-        """Add CORS headers to every response."""
+        """Add the CORS headers to every response, and the isolation headers
+        to every answer of the web app's own paths
+        (:meth:`~cellucid._server_base.CORSMixin.isolation_headers`)."""
         self.add_cors_headers()
+        self.add_isolation_headers()
         super().end_headers()
 
     def do_HEAD(self):
@@ -336,7 +339,8 @@ class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
         self._handle_read(head_only=False)
 
     def _handle_read(self, *, head_only: bool) -> None:
-        raw_path = unquote(urlparse(self.path).path)
+        raw_path = self._request_path()
+        assert raw_path is not None
         try:
             if self.serve_web_ui and self.handle_web_asset_get(raw_path, head_only=head_only):
                 return
@@ -871,7 +875,10 @@ class AnnDataServer:
             the first). Set only
             for multimodal data.
         serve_web_ui : bool
-            Establish and serve the exact current web build.
+            Establish and serve the exact current web build, its own files
+            with the cross-origin isolation headers a host of the app sends
+            (:meth:`cellucid._server_base.CORSMixin.isolation_headers`); the
+            data routes carry none.
         web_source_url : str
             Origin publishing the web asset inventory.
         web_cache_dir : str or Path, optional
@@ -1806,7 +1813,10 @@ def serve_anndata(
     modality : str, optional
         The modality a multimodal dataset opens on (as for ``AnnDataServer``).
     serve_web_ui : bool
-        Establish and serve the exact current web build.
+        Establish and serve the exact current web build, its own files with
+        the cross-origin isolation headers a host of the app sends (a viewer
+        in a browser tab at a loopback address is cross-origin isolated); the
+        data routes carry none.
     web_source_url : str
         Origin publishing the web asset inventory.
     web_cache_dir : str or Path, optional

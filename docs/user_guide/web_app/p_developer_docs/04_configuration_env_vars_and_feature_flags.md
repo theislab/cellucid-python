@@ -216,23 +216,46 @@ contract test (`tests/source-sign-in-contract.test.mjs`):
   cookies, a URL, a session file, figure provenance, the console, analytics
   or an error message.
 - No client secret exists. Google uses the token model of Google Identity
-  Services (a popup, no refresh token); Microsoft uses the authorization code
-  flow with PKCE for a single-page application, redeemed in the page. The
-  click opens the popup empty, on the page's own origin, and the page then
-  sends it to Microsoft: Safari hands a popup opened at
-  `login.microsoftonline.com` to a Mac's single sign-on extension (Microsoft's,
-  from Company Portal), which signs in in a hidden window and closes it. The
-  popup returns to `assets/auth/callback.html`, which posts the code over a
-  `BroadcastChannel` and closes once the page answers that it has it; a popup
-  found closed before then offers the step again, and the page keeps
-  listening until the step ends (a popup cut off by a
-  Cross-Origin-Opener-Policy reads as closed while still open). The public client IDs, API key, project
-  number and the origins registered with Google (`registeredOrigins`) are in
+  Services (no refresh token); Microsoft uses the authorization code flow
+  with PKCE for a single-page application, redeemed in the page. Each signs
+  in in a window of its own, a page of the site that hands its answer to the
+  page that opened it over a link (`data/sources/auth/window-link.js`: a
+  nonce of 128 random bits names the link, every message is checked against
+  it and against this origin, a request has one answer, and after `close`
+  neither end hears anything). The link's route is named by its caller,
+  because no route reaches every page ({doc}`39_decisions_cross_origin_isolation`):
+  a `BroadcastChannel`, or `postMessage` between the window and its opener.
+- **Google's window** is `assets/auth/google.html`
+  (`data/sources/auth/google-window-page.js`), the one page of the site that
+  runs Google's scripts and the one page a host serves outside cross-origin
+  isolation. The app's page asks it to sign in, then, in the same window, to
+  show Google's picker when the file is not granted yet
+  (`data/sources/auth/google.js` `inWindow`). The person clicks **Continue to
+  Google** there, because Google opens its own window from that one and a
+  browser allows that only inside a click on it. A page in its own tab
+  listens on the channel; an embedded page listens for its window's
+  messages, since its channel is partitioned away from the window.
+- **Microsoft's window** opens empty, on the page's own origin, inside the
+  click, and the page then sends it to Microsoft: Safari hands a popup opened
+  at `login.microsoftonline.com` to a Mac's single sign-on extension
+  (Microsoft's, from Company Portal), which signs in in a hidden window and
+  closes it. It returns to `assets/auth/callback.html`, which hands the code
+  over the link, always on the channel (Microsoft's pages, or an
+  organization's own sign-in, may cut the popup off from its opener), and
+  closes once the page ends the link.
+- Nothing is claimed about a sign-in window the person closed. What a page
+  reads of a window it opened (`closed`) is also what the browser reports of
+  a window that is open and cut off from it by a Cross-Origin-Opener-Policy,
+  the page's own or any site's on the way, so a step under way keeps its
+  button, on the line and in its notification, and listens until it ends.
+- The public client IDs, API key, project number and the origins registered
+  with Google (`registeredOrigins`) are in
   `assets/js/data/sources/provider-config.js`; empty values mean "not
   configured on this site yet". Where Google or Microsoft cannot answer the
-  page (another origin, a plain `http://` page of another computer, a viewer
-  embedded in another site, `data/sources/auth/page-context.js`), Cellucid
-  says so before any request or popup.
+  page (another origin, a plain `http://` page of another computer, for
+  Microsoft a viewer embedded in another site,
+  `data/sources/auth/page-context.js`), Cellucid says so before any request
+  or window.
 - A file read behind a sign-in names only `{provider, ref}` in its resource
   (`data/sources/access.js`). The AnnData reader worker asks the page for the
   URL and headers to read from (`{event: 'source-access'}`), holds them in
@@ -243,7 +266,7 @@ contract test (`tests/source-sign-in-contract.test.mjs`):
 - A step the person must take (sign in, sign in again, grant more access)
   waits in `data/sources/auth/sign-in.js` and is shown under the address bar
   and as a notification (`app/source-sign-in-view.js`); its button runs the
-  sign-in inside the click, because a popup opens only from one.
+  sign-in inside the click, because a window opens only from one.
 
 ---
 

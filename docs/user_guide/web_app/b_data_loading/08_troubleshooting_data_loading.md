@@ -612,10 +612,32 @@ The sign-in step sits under the **Link or server** bar and in a notification
 - **"The browser blocked … sign-in window."** Allow pop-ups for the site
   (the address bar's pop-up icon; in Safari also **Settings → Websites →
   Pop-up Windows**), then click the button again.
-- **"… sign-in window was closed before it finished."** Click the button
-  again; the window opens again. A sign-in you finish in a window Cellucid
-  took for closed still counts. If you did sign in and Cellucid runs inside
-  another page (a notebook), open Cellucid in its own tab.
+- **The line keeps saying "Finish in the window that opened."** The sign-in
+  window was closed, or is behind other windows. Cellucid is not told when a
+  window it opened closes, so the step keeps its button, on the line and in
+  the notifications: click it again and the window opens again. A sign-in
+  you finish in the first window still counts.
+- **Google's window shows "Continue to Google".** Google's sign-in and file
+  picker run in a window of Cellucid's own, and Google opens its sign-in from
+  there in a window of Google's; a browser allows that only inside a click
+  on that window, so click **Continue to Google**
+  ([the Google sign-in window](16_private_drive_onedrive.md#the-google-sign-in-window)).
+- **"Google's sign-in window was closed before it finished."** Google's own
+  window, the one **Continue to Google** opens, was closed before Google
+  answered. Click the button again. If Google said "Access blocked", see
+  the Workspace item below.
+- **"Google's sign-in window did not answer."** Cellucid's window opened and
+  did not load: close it and click the button again.
+- **"No sign-in window opened for Cellucid inside this page"** or **"Google's
+  sign-in window did not reach Cellucid inside this page."** Cellucid runs
+  inside another page (a notebook, a viewer pane) that blocks pop-ups or
+  keeps the windows it opens to itself, as a cross-origin isolated page
+  does. Allow pop-ups, or open Cellucid in its own tab, such as
+  www.cellucid.com.
+- **The sign-in window says "This window cannot reach the Cellucid page that
+  opened it."** The page that opened it was closed or reloaded, or is
+  embedded in a page that keeps its windows from it. Close the window and
+  open the file in Cellucid in its own tab.
 - **"Google Drive works on a local cellucid serve only on its default port,
   8765."** Google answers only the addresses Cellucid registered, port
   included, for public and private files. Start `cellucid serve` without
@@ -675,9 +697,10 @@ The sign-in step sits under the **Link or server** bar and in a notification
   holding back downloads without a sign-in from your network, after many of
   them (it answers them with an "unusual traffic" page that the browser does
   not let Cellucid read), for up to about an hour. Signing in avoids it:
-  click **Sign in to Google** and **Select** the file in Google's picker, and
-  it is read with your sign-in (signed in already, opening the file again
-  goes straight to the picker). Or wait and open it again
+  click **Sign in to Google**, **Continue to Google** in the window that
+  opens, and **Select** the file in Google's picker, and it is read with
+  your sign-in (signed in already, opening the file again asks for the
+  picker alone). Or wait and open it again
   ({doc}`16_private_drive_onedrive`). On a shared lab or university network,
   other people's downloads count too, and an address released from a hold is
   held again sooner (after some 30 MB). To publish a dataset for everyone,

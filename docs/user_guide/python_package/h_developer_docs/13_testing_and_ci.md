@@ -56,7 +56,9 @@ tutorials' calls (`test_round_trip_tutorials_contract.py`), the MuData
 cross-writer stores (`test_prepare_data_and_mudata_contract.py`), and
 cellucid-r's copy of each file only the two packages share, whose home is
 here: the notebook widget's front end, `local_agents.json`, the
-transition-drift fixture and the MuData cross-writer harness. No test holds a
+transition-drift fixture, the isolation-headers conformance
+(`isolation_headers_conformance.json`: which answers of the two servers carry
+the cross-origin isolation headers) and the MuData cross-writer harness. No test holds a
 digest of a shared file: a difference names the one command that makes every
 copy agree, `node scripts/sync-shared-files.mjs` in the web repository
 ({ref}`the shared files <shared-files>`).

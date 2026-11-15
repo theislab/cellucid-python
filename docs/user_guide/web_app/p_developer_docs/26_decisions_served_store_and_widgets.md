@@ -163,6 +163,8 @@ same change as the code it describes.
 | by 2026-11-12 | What opened a viewer names itself to the page (`runtime` of `_cellucid/info`): `jupyter`, `python`, `cellucid-serve` and `cellucid-mcp` from Python, `r` (`cellucid_view()`, `cellucid_serve()`) and `r-mcp` (`cellucid_mcp(open = )`) from R; an agent's record carries the same | The viewer says its host's name in every sentence: when `cellucid mcp --open` or an agent app's R MCP server ended, the page froze with "The notebook or R session that opened this viewer stopped" | One runtime name for everything a package starts. A host's own stop (a freeze, then a normal close) froze the page in silence and is now said as a stop; a reason that ends its own sentence is not ended twice (a field refusal read "... \"sample\".. The viewer is unchanged") |
 | by 2026-11-12 | `cellucid_serve()` of a file states `knn_key` and `expression_source` to the viewer, in the viewer's spelling, as `serve_anndata()` does | R refused both, so a file served from R could not name the neighbor graph or the matrix the viewer should read | A refusal of what a served file may state in R only |
 | by 2026-11-12 | `cellucid serve` flushes every line it prints (`console_print`) | With standard output not a terminal (a file, `nohup`, an IDE's run panel) Python block-buffers: the Viewer URL stayed in the buffer while the server ran, and the person could not open the viewer | Printing through a buffered stream |
+| 2026-11-15 | Both servers send the cross-origin isolation headers on every answer to a path of the web app they serve (none on the pages the build's inventory lists), and none on `/_cellucid/…` | A server of the app is the app's host: its tab, its workers' scripts and the `HEAD` the page reads its policy from need all three. The dataset's routes are read with `fetch` and a WebSocket, which no embedder policy checks, and the resource policy `cross-origin` would declare private bytes loadable into any isolated page's process ({doc}`39_decisions_cross_origin_isolation`) | The headers on every answer; a list of pages in each package |
+| 2026-11-15 | The R server answers a `HEAD` with its `GET`'s headers, the length that `GET` would send, and no body (`.headers_alone()`), and makes nothing for it | httpuv writes whatever body an answer holds, for a `HEAD` too (measured, below): a client that keeps its connection reads those bytes as its next answer | Leaving the body to httpuv |
 
 ## Measurements that justify it
 
@@ -244,6 +246,7 @@ plateau.
 | A cached asset of the web app, verified on every request (`web_cache.py`) | by 2026-11-12 | Re-reading the inventory and hashing every asset on every request, under one lock, cost 30 ms an asset, seconds before a viewer's first frame. An asset is now verified once per version of its file |
 | The cached web app, downloaded from `www.cellucid.com` (`web_cache.py`, `_CONCURRENT_DOWNLOADS`; `R/web-cache.R`, `.concurrent_downloads`) | 2026-11-11 | One file at a time took over six minutes for the 1,209 files of a build. Both packages now keep six downloads in flight, the six connections per host a browser opens to a site, so the source sees no more than a browser loading the app asks of it |
 | Serving a 562k-cell × 8,192-gene `.h5ad` (CSR, gzip) from `cellucid serve` | on one Mac over localhost, no date kept | Startup 0.16 s, obs fields about 90 ms, 2D/3D UMAP about 40 ms each, the gene index about 2 s in the background from the moment the dataset opens (the browser measures a localhost link as fast as a disk), then a gene in a few ms and 100 genes in about 20 ms (1.3 s for a gene asked before the index is built), 1,000 cell rows 0.55 s, neighbor graph 0.65 s when drawn. The same object in memory: 0.8 s to write the temporary CSC `.h5ad` (925 MB), then first gene 8 ms and 100 genes 68 ms |
+| A `HEAD` answered by httpuv with a body in the answer (`R/viewer-server.R`) | httpuv 1.6.17, 2026-11-15 | The body was written after the headers (a page of the app, a document, a key of the store: 313, 91 and 5,452 bytes after their `HEAD`s on one connection). Browsers took it; a client that reuses its connection (Node's, through Playwright) failed its next request with "Parse Error: Expected HTTP/". With the length stated and no body in the answer, httpuv keeps the stated `Content-Length`, writes nothing after the headers, and seven requests in turn on one connection were each answered from their first byte |
 
 ## Tried and reverted
 
@@ -284,6 +287,15 @@ plateau.
 
 ## Known limits and open items
 
+- **A notebook widget, and a viewer in a notebook's frame, is not
+  cross-origin isolated**, whatever its server sends: a frame is isolated
+  only when the page around it is, and a notebook page is not (the RStudio
+  and Positron viewer panes were not measured). It is bound by the embedder
+  policy its server sends all the same
+  ({doc}`39_decisions_cross_origin_isolation`). A viewer opened in a browser
+  tab at a loopback address is isolated: the Python and R servers send the
+  isolation headers with the app's own files, and none with the dataset's
+  routes ({ref}`server-isolation-headers`).
 - **A served R backed matrix is laid out on R's thread before the viewer
   opens.** Only R's thread may read BPCells or DelayedArray. For the real
   1.3M-neuron object above, that took 250 s. A served object above 2^31
@@ -323,6 +335,7 @@ plateau.
 | Python priority store, worker, `NotReady` | `cellucid-python/src/cellucid/_served_store.py`, `cellucid-python/src/cellucid/_served_formats.py` | `cellucid-python/tests/test_served_priority_store.py`, `cellucid-python/tests/test_served_foreign_formats.py` |
 | Gene-major layout, progress sharing, `sooner()` | `cellucid-python/src/cellucid/prepare_data/_gene_major.py` | `cellucid-python/tests/test_served_layout_progress.py`, `cellucid-python/tests/test_prepare_anndata_contract.py` |
 | Source arrays, scratch, file versions | `cellucid-python/src/cellucid/_source_arrays.py`, `cellucid-python/src/cellucid/_scratch.py`, `cellucid-python/src/cellucid/_file_versions.py` | `cellucid-python/tests/test_served_priority_store.py` |
+| The isolation headers of the app's own files, both servers | `cellucid-python/src/cellucid/_server_base.py` (`CORSMixin.isolation_headers`), `cellucid-r/R/viewer-server.R` (`.isolation_headers`) | `cellucid-python/tests/test_web_asset_delivery_contract.py`, `cellucid-r/tests/testthat/test-viewer-server.R` (the shared `isolation_headers_conformance.json`) |
 | Python widget | `cellucid-python/src/cellucid/jupyter/_widget.py`, `cellucid-python/src/cellucid/jupyter/static/widget.js` | `cellucid-python/tests/test_notebook_widget_contract.py`, `cellucid-python/tests/test_round_trip_widget_contract.py` |
 | R viewer, server, identity | `cellucid-r/R/viewer-api.R`, `cellucid-r/R/viewer-server.R` | `cellucid-r/tests/testthat/test-viewer-server.R`, `cellucid-r/tests/testthat/test-served-priority.R` |
 | R served store, layout jobs | `cellucid-r/R/zarr-store.R`, `cellucid-r/R/expression-input.R`, `cellucid-r/R/native.R` | `cellucid-r/tests/testthat/test-served-store.R`, `cellucid-r/tests/testthat/test-served-layout-progress.R` |

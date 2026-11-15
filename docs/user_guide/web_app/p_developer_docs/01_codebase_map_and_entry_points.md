@@ -190,10 +190,10 @@ Its parts live in their own modules (below).
 
 `cellucid/index.html` contains:
 - A restrictive content security policy. `default-src 'self'`; the only external
-  script origins allowed are Google’s tag manager and, for Google Drive files
-  only, Google's sign-in and picker (`accounts.google.com`,
-  `apis.google.com`). Adding a CDN dependency means editing this policy, which
-  is the intended friction. It grants `'wasm-unsafe-eval'`, so the readers can
+  script origin allowed is Google’s tag manager. Google's sign-in and picker
+  (`accounts.google.com`, `apis.google.com`) run in a window of their own,
+  `assets/auth/google.html`, under its own policy, never in this page. Adding a
+  CDN dependency means editing this policy, which is the intended friction. It grants `'wasm-unsafe-eval'`, so the readers can
   compile the WebAssembly decoders (`assets/wasm/codecs.wasm`), and no
   JavaScript evaluation. `blob:` is allowed for images (`img-src`: a figure
   export's PNG and a picture drawn for the report or an agent), for
@@ -286,7 +286,7 @@ index; {doc}`20_read_path_architecture` follows one read from a source to
 the pixels, naming the module that owns each step; the decision records
 ({doc}`21_decisions_decoders_and_codecs` to {doc}`28_decisions_rendering_layers`
 and {doc}`33_decisions_actions_domains_and_history` to
-{doc}`38_decisions_testing_and_hosted_runners`, listed on {doc}`index`)
+{doc}`39_decisions_cross_origin_isolation`, listed on {doc}`index`)
 say why each subsystem is built the way it is.
 
 | If you’re looking for… | Start with | Then |

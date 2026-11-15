@@ -236,6 +236,11 @@ Two common scenarios:
 - Viewer UI served from `https://www.cellucid.com` but data served from your server (cross-origin).
 - Viewer UI served from your local server (same-origin; still safe to keep consistent headers).
 
+With the app's own files the server also sends the three cross-origin
+isolation headers, so a viewer in a browser tab on this machine may share
+memory between its threads; the dataset's routes carry none of them
+({ref}`served-app-isolation-headers`).
+
 If you see browser errors mentioning CORS, it usually means:
 - the browser could not reach the server at all (network/proxy),
 - or you are mixing HTTPS and HTTP in a way the browser blocks (mixed content).
