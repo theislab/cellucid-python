@@ -240,8 +240,8 @@ def _session_record(session: Any, trackers: list[dict[str, Any]]) -> dict[str, A
     return {
         "createdAt": manifest["createdAt"], "app": manifest["app"], "actions": manifest["actions"], "scope": manifest["scope"],
         "datasetFingerprint": manifest["datasetFingerprint"], "source": manifest["source"], "requires": manifest["requires"],
-        "cells": manifest.get("cells"), "genes": manifest.get("genes"), "activeTracker": manifest["activeTracker"],
-        "trackers": trackers,
+        "cells": manifest.get("cells"), "genes": manifest.get("genes"), "computed": manifest["computed"],
+        "activeTracker": manifest["activeTracker"], "trackers": trackers,
     }
 
 

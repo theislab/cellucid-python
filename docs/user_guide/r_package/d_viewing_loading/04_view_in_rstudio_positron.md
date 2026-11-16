@@ -73,8 +73,11 @@ a browser may let the page share memory with its worker threads:
   frame is isolated only when the page around it is; the project has not
   measured RStudio's or Positron's. Where it is not isolated the app runs on
   buffers handed between threads, with the same results at a cost in memory
-  and time that grows with the dataset (nothing in the app shares memory yet,
-  so today there is no difference). For the largest datasets, prefer
+  and time that grows with the dataset. What shares memory is Compute
+  ({doc}`../../web_app/h_analysis/14_compute_methods`): on the largest
+  sample dataset (561,947 cells) on a 16 GB laptop, neighbors, a UMAP and
+  Leiden clusters took 45 to 62 s together on a page that shares memory and
+  65 to 106 s on one that does not. For the largest datasets, prefer
   `pane = "browser"`.
 - The headers go on every answer to a path of the app (the page, every
   script, a `HEAD`, an error) and on none of the dataset's own routes

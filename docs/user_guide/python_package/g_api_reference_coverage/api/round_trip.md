@@ -20,6 +20,7 @@ for Seurat, SingleCellExperiment and data frames
 | the last selection, with obs names | {attr}`AnnDataViewer.selection` |
 | every gene set the viewer holds | {meth}`AnnDataViewer.gene_sets` |
 | a column (labels or a score) shown in the viewer | {meth}`AnnDataViewer.push` |
+| an embedding or a neighbor graph computed in the notebook, shown in the viewer | {meth}`AnnDataViewer.push_embedding`, {meth}`AnnDataViewer.push_graph` |
 | a gene set offered in the viewer | {meth}`viewer.gene_set_save(name=..., genes=...) <cellucid.jupyter.ViewerActions.gene_set_save>` |
 | a GMT file | {func}`write_gmt` / {func}`read_gmt` |
 | cells highlighted from Python, by row, mask or obs name | {meth}`viewer.highlight_cells(cells=...) <cellucid.jupyter.ViewerActions.highlight_cells>` |
@@ -216,6 +217,24 @@ pushes a logical one); numbers a continuous one. Pushing the same key again
 replaces it; a field of that key the notebook did not push is never replaced
 (the viewer refuses it, and the request's `result()` raises the reason). A pushed column is saved with the
 session (a step of its history, the column's values in that step's state).
+
+{meth}`AnnDataViewer.push_embedding` takes an array of one row of 2 or 3
+coordinates per cell in `obs` order (`adata.obsm["X_tsne"]`), or a
+`pandas.DataFrame` indexed by obs names (every cell, or some: a cell not
+named has no position). {meth}`AnnDataViewer.push_graph` takes a SciPy sparse
+matrix or a square array over every cell (`adata.obsp["connectivities"]`); it
+must be symmetric with weights that are finite and not negative, and the
+viewer refuses one that is not, saying why. Each is given the key it gets in
+the viewer (`"X_tsne"`, `"connectivities"`): pushing the same key again
+replaces it, and a key the dataset's file stores, or one the viewer computed,
+is never replaced. The viewer keeps a pushed embedding or graph as it keeps
+one it computed itself: it is listed in the data mapping, shown in a view or
+drawn as edges, and is one step of the history.
+
+```python
+viewer.push_embedding(adata.obsm["X_tsne"], "X_tsne")
+viewer.push_graph(adata.obsp["connectivities"], "scanpy_connectivities")
+```
 
 {meth}`viewer.gene_set_save(name=..., genes=...) <cellucid.jupyter.ViewerActions.gene_set_save>`
 (the `gene-set.save` action) adds a gene set (or replaces the one of that

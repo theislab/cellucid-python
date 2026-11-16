@@ -33,7 +33,9 @@ see {doc}`../f_highlighting_selection/index`.
 
 ## The Analysis mode accordion (how it behaves)
 
-Inside the Analysis section you’ll see the analyses in three groups:
+Inside the Analysis section you’ll see the analyses in three groups, and
+below them a fourth group, **Compute**, whose rows calculate new data
+instead of answering a question ({doc}`14_compute_methods`):
 
 - **Genes**
   - **Marker genes** (the markers of every category of a field)
@@ -46,6 +48,10 @@ Inside the Analysis section you’ll see the analyses in three groups:
   - **Quick** (automatic composition + stats summaries)
   - **Detailed** (choose a variable + plot type + options)
   - **Correlation** (choose X and Y variables; scatter plot + stats)
+- **Compute**
+  - **Neighbors and embeddings** (a neighbor graph of a latent space; a UMAP in 2 or 3 dimensions)
+  - **Clustering** (Leiden clusters)
+  - **Computed** (what was computed, with its count: show it, run it again, remove it)
 
 ```{figure} ../../../_static/screenshots/analysis/analysis-panel-modes.png
 :alt: The Analysis panel with every analysis collapsed, in three groups: Genes (Marker genes, Differential expression, Dot plot, Gene signature), Cells (Composition) and Explore (Quick, Detailed, Correlation); each row carries a chevron, an (i) and a copy-window button.
@@ -53,7 +59,9 @@ Inside the Analysis section you’ll see the analyses in three groups:
 
 Every analysis, collapsed. Each row shows its name, an (i) that says what it
 does, a **copy** button that opens it in a floating window, and a chevron that
-opens it in place.
+opens it in place. (The picture shows the three groups of analyses; the
+Compute group stands below them, and its rows have no copy button: a
+computation has no floating window.)
 ```
 
 Accordion behavior:
@@ -113,6 +121,17 @@ however many options it has:
    rest) is hidden.
 3. **Run** — with a muted line above it when the analysis cannot run, saying why
    (`Choose two pages`, `Add genes to a set`). Run is disabled until then.
+
+**A field that is no longer in the dataset.** An option keeps the field it
+names when that field leaves the dataset (a computed clustering you removed, a
+field you deleted, a session opened on a file without it). Its control shows
+the name with **(missing)** in a red frame, the line above Run says which
+option it is, in the warning tone (`Group by: not in this dataset`; the whole
+sentence is its tooltip and Run's), and Run is off until you choose another
+field or bring the field back (Undo). A result already shown stays, with the
+groups it ran on. Quick and Detailed say the same in one line of their own
+(`1 field not in this dataset`, `Variable: not in this dataset`) and go on
+showing their other fields.
 
 Every default is stated in a **Defaults** table on the mode’s page. Which groups
 you left open is remembered with the session.
@@ -486,8 +505,10 @@ If you save/restore a session:
 - the shown results of Differential expression, Marker genes, Gene signature,
   Correlation, Dot plot and Composition are saved and restored as they were, without recomputing; Quick and
   Detailed recompute from their settings,
-- a saved result that names a gene, field or category the open dataset lacks is
-  refused rather than shown against different data,
+- a saved result comes back with the groups it was computed on, whatever its
+  field holds now (categories renamed, merged or computed again under the same
+  name, or the field removed) and whatever became of the highlight pages it
+  ran on; it is refused only when it names a gene the open dataset lacks,
 - gene-expression caches are not saved; genes are read again when needed.
 
 See {doc}`../l_sessions_sharing/index` for session semantics.

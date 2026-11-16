@@ -17,7 +17,8 @@ it describes.
 
 **Audience**
 - Developers changing the share planner, the gene sample, gene indexes, cell
-  subset reads, kept gene indexes or progressive opening.
+  subset reads, kept gene indexes, the catalog of kept data or progressive
+  opening.
 
 **Time**
 - 30 minutes.
@@ -385,7 +386,7 @@ All paths are under `cellucid/assets/js/`.
    coordinate summed in stored order, a zero left out), about 45 times fewer
    bytes for a median Suo gene (0.2% non-zero), and nothing installed in
    field state. The analysis kernels take either form
-   (`compute/gene-statistics.js`). Every typed array a worker reply carries
+   (`operations/gene-statistics.js`). Every typed array a worker reply carries
    owns its whole buffer (a view is copied out first), so replies are
    transferred, never cloned. What the page then holds of a gene:
    {doc}`27_decisions_memory_model`.
@@ -741,6 +742,109 @@ first step is a quarter of the sample. A change to code a kind's fingerprint
 covers (`transcode/kept-code-fingerprints.js`) removes that kind of kept data
 from every browser once; nothing is raised by hand.
 
+(partial-reading-kept-catalog)=
+### The catalog of kept data
+
+Everything this browser keeps for later visits has its bytes in the
+origin-private file system and **one record in the catalog of kept data**
+(`data/kept/catalog.js`, the IndexedDB database `cellucid-kept`): a converted
+store, a file downloaded whole, each journal of a file's downloaded parts,
+each run of a gene index, each computed result (`data/kept/computed-store.js`;
+what a result is and why is the compute decision record's,
+{doc}`40_decisions_compute`). Every question about what is kept is answered
+from the records, so none opens a file per kept thing and none costs more as
+more is kept:
+
+| Question | Asked by | What it reads |
+| --- | --- | --- |
+| What is kept of this version of this file | `space.js` `findKeptStores` (a kept store, a file's journals, a gene index's runs) | one range of records (`catalog.ofFile`), then the manifest of each directory it is about to use, which stays that directory's own check |
+| Is anything kept at this address; forget its other versions | `keptAtAddress` (before a remote file is probed), `forgetOtherVersions` (before anything kept is used) | one range of records (`catalog.atAddress`) |
+| What the Session panel's Stored row and dialog list | `listKeptStores` | every record in one read, and one question of who holds what (`navigator.locks.query()`) |
+| What makes room for a write | `data/kept/room.js` `makeRoom` | the same |
+| What a closed or crashed tab left | `room.js` `sweepPending` | the intents (below) |
+| When a kept thing was last opened | `catalog.touch`, at each opening that finds it | its record; no file of the directory is written |
+
+A record (`KeptRecord`) holds the thing's kind, its path in the storage (which
+is also the name of the Web Lock whoever uses it holds), the digests it is
+filed under (its file with its version, and its address whatever the
+version), the code fingerprint it was written under, what it takes and what
+it spares the next opening, when it was last opened, what making it took, and
+what the Stored dialog lists it as. The records of one version of one file
+are one key range, those of one address another. A computed result's record
+also says which code made it and what it holds, and its Zarr documents and
+small arrays are kept beside it (`catalog.entries`); a result small enough
+has no file at all, its bytes being kept there too, and its place names it to
+the daily comparison from its record (`data/kept/computed-results.js`).
+
+Two more stores hold what computed results stand on
+({doc}`40_decisions_compute`):
+
+- `scopes` (key the file and the scope's digest): the cells a scope names,
+  kept while a kept result computed on it, or a holder, names the scope. It
+  is written with the first result computed on it, or with the reference of
+  a holder that names a result not made yet, and removed in the transaction
+  that removes the last of them (`remove`, `setRefs`, `dropHolder`). A scope
+  is never listed in Stored on its own.
+- `refs` (key the holder's id): the results a kept history or an open tab
+  refers to, and the scopes those results are computed on (`scopes`).
+
+**Catalog and bytes, whatever becomes of the tab.** A kept thing is made in
+three steps: an *intent* is recorded before its first byte (`catalog.begin`,
+naming the lock its writer holds), its bytes are written (its manifest last,
+as before), and its record replaces the intent in one transaction
+(`catalog.complete`). It is removed in three: its record goes and a removal
+intent is put in one transaction, its bytes are removed, the intent goes. A
+tab that dies between any two steps leaves an intent whose lock nobody holds,
+and `sweepPending` settles it: a directory found whole and written by this
+code is adopted (its record written from its manifest), anything else
+removed. A record therefore never names bytes that were not written whole,
+and nothing forgotten is listed while its bytes wait for the tab that still
+reads them.
+
+**When the page idles** after its first view (`room.js` `collectKept`, started
+from `app/main.js` in an idle callback): `sweepPending`; the holders of closed
+tabs dropped; what other code wrote and what nothing refers to removed; and,
+once a day, the names in the storage compared with the catalog
+(`reconcileNames`: names only, one listing a place). The Stored dialog asks
+for the same when it opens. No opening does any of it, and nothing is swept
+when the page starts or before a conversion begins.
+
+**What the catalog does not know** (a directory written before the catalog
+existed, a catalog cleared alone, a writer that died before its intent) has
+one rule: found by `reconcileNames`, it is adopted when it is whole and
+stamped by this code, else removed. A realm without IndexedDB keeps its
+catalog in memory and nothing in the storage (what it reads is kept in
+memory for the tab): no later visit, and no other thread, would know of it.
+
+**Room.** One order for every kind (`makeRoom`): what other code wrote; what
+is kept by reference and nothing refers to; copies that only spare later work
+(gene index runs, downloaded parts) before converted stores and downloads;
+within those the cheapest to make again per byte, by order of magnitude, then
+the least recently opened. Never from what a tab holds. The browser's
+estimate is read before a write of known size, and when it says the bytes do
+not fit only copies that spare later work make room; the write is then made,
+and a write the browser refuses is the limit, for which room is made in full
+order and the work run once more.
+
+**A file's journals of parts** are merged once an opening's reads went quiet
+(`formats/io/kept-parts.js` `_merge`): the journals only this tab uses are
+copied into one, the ranges read from it, and the old ones let go. A journal
+larger than all the smaller ones together stays out, so the bytes copied over
+a file's visits stay within a small multiple of the bytes kept, and the
+journals a file's first byte waits for stay few however many visits fetched
+them. A journal's record follows its writes (one update under way, one
+pending), so what is listed of a journal still written is what it holds.
+
+**Locks.** Whoever reads a file of a kept directory holds the directory's
+lock for as long as the read lasts, and a removal takes it only when it is
+free (`data/kept/locks.js`). A tab holds one lock for its life (`tabLock`),
+which a holder of results and a thing kept for the tab only name. A lock is
+free some tasks after its holder lets it go, so letting go answers a promise
+(`holdLock`'s `release()`), and whoever removes what it held next waits for
+it. The browser does not say which tab holds a lock: the Stored dialog says
+"this tab" of what the page holds itself and of what its reader worker told
+it it holds (`noteHeldHere`: a computed result), "another tab" of the rest.
+
 (partial-reading-strings)=
 ### Strings and categories at a share
 
@@ -879,7 +983,20 @@ It is shared byte for byte with Python and R:
 | — | an Apply in Cells to open that cannot read the cells asked for resolves `{shown: false}`, never rejects | an Apply that rejected was an unhandled rejection the person never saw (a browser-contract run, Linux WebKit) | a rejection no one handles |
 | 2026-10-30 | the cell-rows lookups trade memory for speed where the ranks are concerned: the ranks stay for the next size (no second rank pass) and are counted in the memory model (owner decision) | a second rank pass to save the bytes | a second rank pass |
 | 2026-10-30 | opening every cell costs no more than it did before gene samples and cell orders: a blocks order finds its runs a block at a time (no walk of 10M positions, twice); an embedding's display bounds are the transform of its stored bounds; its cell-order sums are taken after the payload is handed over | the opening of every cell is the baseline the share-cost rule is held to (the passes table below) | — |
-| 2026-11-06 | kept directories are read, removed and rewritten under a lock of their own (shared for reads, exclusive for removal and for the in-place rewrite of the last-used time), taken after the directory's own lock (`transcode/space.js` `readingFiles`, `removingFiles`) | WebKit logs a read of a file removed or rewritten after the read began as a failed load ("WebKitBlobResource error 1"), whatever the caller does with the error: the Stored listing read directories a reader's opening had removed (two hosted macOS WebKit runs of the web contracts, `kept-parts.spec.mjs`), and the last-used time a later visit's reader writes was logged in one run of 120 | a read racing a removal or a rewrite |
+| 2026-11-06 | nothing of a kept directory is removed while a file of it is read | WebKit logs a read of a file removed or rewritten after the read began as a failed load ("WebKitBlobResource error 1"), whatever the caller does with the error: the Stored listing read directories a reader's opening had removed (two hosted macOS WebKit runs of the web contracts, `kept-parts.spec.mjs`), and the last-used time a later visit's reader wrote was logged in one run of 120. Held until 2026-11-15 by a second lock a directory, taken by every read and every removal; since the catalog, by the directory's own lock, which every reader of its files holds (the listing reads no file, and no file is rewritten in place) | a read racing a removal; a file rewritten in place |
+
+### Kept data
+
+| Date | Decision | Why | Rules out |
+| --- | --- | --- | --- |
+| 2026-11-15 | one catalog of kept data in IndexedDB, a record a kept thing; every question about what is kept reads records, and a directory's manifest is read only by whoever is about to use that directory | every walk cost a manifest read a directory, and more in WebKit and Firefox: the Stored listing 7 to 35 s at 3,000 kept directories, the start-up sweep 2 to 9 s, `forgetOtherVersions` (awaited by the opening of every versioned remote file) 2 to 9.5 s, and Compute will keep dozens of results a session (Measurements) | a manifest a directory as the truth of every question; the catalog as the only truth (a database cleared alone would orphan gigabytes: the manifest stays, and names are compared once a day) |
+| 2026-11-15 | an intent before the bytes, the record after them, a removal's record first; a sweep of the intents whose lock nobody holds, when the page idles | a tab closes between any two writes; the sweep needs to know what was under way without listing directories | a sweep of every directory when the page starts and before each conversion (it did not finish in 40 minutes beside 2,000 journals in WebKit) |
+| 2026-11-15 | what the catalog does not know is adopted when whole and this code's, else removed (one rule; no migration step) | there are no users; the same rule serves a catalog cleared by hand and a writer that died before its intent | a migration of the directories written before the catalog |
+| 2026-11-15 | when a kept thing was last opened is its record's; no `used` file | the file was rewritten by every opening while the page's listing read it, which needed a lock of its own in WebKit, and cost a file read a directory to order removals | a file a directory rewritten in place |
+| 2026-11-15 | one order of removal for every kind, by rank, then what making it again costs per byte (by order of magnitude), then least recently opened; each kind records what making it took | a two-level rank cannot weigh a neighbor graph of seconds against a PCA of minutes, and Compute's results join the same room; compared by order of magnitude so that a few milliseconds between two passes decide nothing and recency does | a rank a kind alone; an exact cost ratio |
+| 2026-11-15 | the browser's estimate alone removes only copies that spare later work; the refused write is the limit | WebKit's `usage` does not fall when files are removed and counts about 4 MB for a small file (2,000 journals of 80 KB read as 8.4 GB used), so room computed from it was wrong after removals and removed kept stores for nothing; before this a pass was also refused from the estimate alone | refusing or evicting a converted store or a download on an estimate |
+| 2026-11-15 | a file's journals are merged after the opening's reads went quiet, never before its first byte, and only those this tab alone uses; one that outweighs the rest stays out | one journal was added per quiet burst of every visit and never merged: 3.9 to 6.5 ms each before the file's first byte, with a round trip to the page each | appending to a journal others read (a `File` of a file that changes fails to read); merging on the opening path |
+| 2026-11-15 | a realm without IndexedDB keeps nothing in the storage | nothing would record it for a later visit or another thread, and a sweep could not tell its files from a dead tab's | kept files no catalog names |
 
 ### Opening other formats
 
@@ -1097,7 +1214,7 @@ not tied to one.
 
 | What | Conditions | Result |
 |---|---|---|
-| The kept-directory lock (`transcode/space.js`) | WebKit, a file a worker rewrites through a synchronous access handle while the page reads it | 5 of 2,645 reads refused and logged without the lock, none of 3,001 under it; Chromium and Firefox refuse none either way |
+| A kept file rewritten in place while it is read (why none is: a kept thing's last use is its record's, `data/kept/catalog.js`) | WebKit, a file a worker rewrites through a synchronous access handle while the page reads it | 5 of 2,645 reads refused and logged without a lock around both, none of 3,001 under one; Chromium and Firefox refuse none either way |
 | The `names` attribute of an R matrix's numeric payload is never read (`transcode/r-object.js`) | a 100,000-cell SingleCellExperiment | arithmetic on `@x` in R leaves one name per stored value on it, and decoding those strings cost 7 of the 10.7 s pass |
 | Stage size of a transcode payload write (`transcode/entries.js`) | an origin-private file | a megabyte a write at 2.6 times the rate of 64 KB writes in Chromium (670 against 260 MB/s; Firefox 1.7 against 1.2 GB/s) |
 | A text table of cells read in one pass without keeping its bytes (`transcode/tables.js`) | a 2M-row table of 30 columns | 0.6 GB less than when its bytes were kept for a second pass |
@@ -1109,10 +1226,67 @@ not tied to one.
 | The HDF5 chunk B-tree read as reads need it (`formats/hdf5/chunk-index.js`) | the parents of the leaves of an 11.4M-cell atlas's `X/indices` (2.26M chunks), S3 | 552 nodes (the leaves' parents: about 35,000 leaves of 2.26M chunks at 64 entries a node) and 13.5 s of requests before the first view when read with the table (562 is every internal node of the tree: those 552, the 9 above them and the root; the comments that gave 552 and 562 were never asserted by a test); a gene sample's 170 blocks need about 170 of them, and the parents of tens of thousands of leaves are why a large tree stops at the first level that is not one wave |
 | Chunk-index leaves read ahead as the read's own requests, not as background work | a CSR matrix's first gene over 150 ms at 5 MB/s; a burst of 100 Loom genes | leaves asked for behind the read's chunks came only after them and every slab of a scan waited a round trip more: a 10 MB scan took 3.1 s against a floor of 2.2 s; the burst made 44 leaf requests, then each read's few chunks alone, about 36 requests in seven turns |
 
+### The catalog of kept data
+
+Measured on 2026-11-12, before the catalog, in Playwright's Chromium 158,
+Firefox 159 and WebKit 27.2 with persistent profiles on an Apple M1 Pro
+(16 GB), each kept directory a parts journal of a distinct file with 20
+ranges; medians of 3.
+
+| What | Conditions | Result |
+|---|---|---|
+| The Stored listing (`listKeptStores`, the page) | 100 / 1,000 / 3,000 kept directories | Chromium 165 / 2,391 / 7,093 ms; Firefox 184 / 5,143 / 34,829 ms; WebKit 394 / 4,156 / 13,285 ms |
+| The start-up sweep (`sweepAbandonedTranscodes`, the page) | the same | Chromium 50 / 670 / 2,178 ms; Firefox 48 / 1,333 / 9,178 ms; WebKit 116 / 1,145 / 3,536 ms |
+| `forgetOtherVersions` (the reader worker, awaited by an opening) | the same | Chromium 50 / 671 / 2,191 ms; Firefox 50 / 1,384 / 9,487 ms; WebKit 101 / 1,405 / 4,189 ms |
+| A file's journals read before its first byte (`KeptParts.open`, without the page's round trip a journal) | 10 / 100 / 500 journals of one file | Chromium 36 / 317 / 1,928 ms; Firefox 51 / 552 / 3,274 ms; WebKit 31 / 390 / 2,376 ms |
+| Page storage calls of one page load | WebKit, 2,000 journals kept | 6,049 file-system calls and 3,024 lock requests, against 4 and 1 with nothing kept |
+| A sweep before each conversion and each kept index run | WebKit, 300 index runs written beside 2,000 journals | not finished after 40 minutes (300 runs alone: 69 s) |
+| Listing by records against listing by files | 10,000 IndexedDB records of about 500 bytes against 10,000 directories with a 300-byte manifest | `getAll` 61 ms and `getAllKeys` 8 ms (Chromium; 1,000 records in 4 ms in Firefox) against 6.9 s of manifest reads (Chromium; 1.3 s for 1,000 in Firefox, growing faster than the count) |
+| WebKit's `usage` | 2,000 journals of 80 KB of ranges | 8.39 GB counted as used (about 4 MiB a journal); not lowered when files are removed |
+
+The amount kept did not slow the opening of a file that keeps nothing (Suo
+from the sample catalog, WebKit: first view within 1.40 to 1.63 s with 2,000
+journals, 350 index runs and stores, 20 saved states or 2,000 My datasets
+entries kept); it slowed every dataset that keeps data, and the page's
+storage stayed busy for seconds after each load.
+
+Since the catalog, the same walks ask the same of the storage whatever is
+kept: `tests/kept-catalog-bounds.test.mjs` compares, call for call, a
+storage keeping ten things with one keeping ten thousand (the idle
+collection, the opening of a versioned remote file with two journals, the
+Stored listing, room made for a refused write), and
+`tests/browser/kept-parts.spec.mjs` the page's walks in each engine's own
+IndexedDB, locks and file system.
+
+Measured on 2026-11-15 with the catalog, in the same three engines
+(Playwright 1.65, persistent storage, the same machine under other load), by
+`tests/browser/kept-parts.spec.mjs`: the page's own walks with one dataset's
+parts kept, then with the records of 10,000 other kept things beside them.
+Each walk made the same requests in both states and in every engine.
+
+| Walk (the page) | Asked of the storage | With one dataset kept | With 10,000 other things kept |
+|---|---|---|---|
+| The Stored listing (`listKeptStores`) | one `getAll` of the records, one `locks.query()`, no file | under 1 ms | Chromium 219 ms; Firefox 101 ms; WebKit 87 ms |
+| The idle collection (`collectKept`, nothing to settle) | 4 `getAll`, 2 `getAllKeys`, 1 `get`, 2 `locks.query()`, no file | 1 to 2 ms | Chromium 211 ms; Firefox 59 ms; WebKit 88 ms |
+| Everything kept of one file (`catalog.ofFile`, what an opening asks) | one `getAll` of one key range | under 1 ms | under 1 ms in each (Firefox and WebKit round to the millisecond) |
+| Whether anything is kept at an address (`catalog.hasAddress`) | one `getAllKeys` of one key range | under 1 ms | under 1 ms in each |
+| Every cell of the kept dataset shown after navigation, nothing downloaded | — | not measured apart | Chromium 1.0 s; Firefox 2.1 s; WebKit 2.0 s |
+
+So what an opening asks stays under a millisecond at ten thousand records,
+and what reads every record (the listing, the idle collection) costs a tenth
+to a fifth of a second there, off the opening's path. The listing's 219 ms
+in Chromium is more than the 61 ms a raw `getAll` of 10,000 smaller records
+took before the catalog: a record here is about 600 bytes with its `about`,
+and the page was not idle. Not measured: a mount of results beside these
+records (with the computed store), and these walks in a worker.
+
 ## Tried and reverted
 
 | What | When | Why it went | What would change it |
 | --- | --- | --- | --- |
+| A manifest read a kept directory to answer every question about what is kept (the Stored listing, the start-up sweep, `forgetOtherVersions`, `findKeptStores`, `makeRoom`), with a `used` file a directory for its last opening | until 2026-11-15 | each walk grew with everything kept, the awaited ones in front of an opening (Measurements, "The catalog of kept data") | — (the catalog) |
+| A second lock a kept directory for its files (`<directory>#files`: shared for reads, exclusive for removals and the rewrite of `used`) | 2026-11-06 to 2026-11-15 | it existed for the one reader that held no directory (the Stored listing) and the one file rewritten in place (`used`); the catalog removed both, and every other reader already held the directory | a reader of a kept file that cannot hold its directory |
+| A pass refused as storage-full when the browser's estimate said its next payload did not fit | until 2026-11-15 | the estimate is not the limit (WebKit after removals, a private window the other way); only a refused write is | an engine whose estimate is exact |
 | HDF5 string heaps loaded as one union after every piece | 2026-10-28 | 10M at 150 ms: 86.2 → 68.8 s, but 100M at 20 ms HTTP/2 got slower (72.0 → 87.7 s): a barrier on a fast link | — |
 | Fixed batches of a round of the link's requests | 2026-10-28 | 100M HTTP/2 87.1 s, against 71.8 s with no batching | replaced 2026-10-29 by the room rule, now in `HeapStream`: load when the link has a free slot, gather while requests queue (10M 150 ms 77.0 s; 20 ms HTTP/2 within 2% of no batching) |
 | Never fetching again any byte inside a gap | 2026-10-30 | no duplicate bytes, but more requests (5 → 8 in the HDF5 gene pricing test, about 1,000 more at 10M over HTTP/1.1) | — |
@@ -1240,6 +1414,20 @@ not tied to one.
 - **Kept data removed once:** kept data is stamped with a code fingerprint,
   so everything kept by a version before the fingerprints was removed on its
   first visit.
+- **The catalog of kept data:** a listing still reads every record (one
+  `getAll`: tens of milliseconds at ten thousand records, measured before
+  the catalog as raw IndexedDB reads), and room making and the idle
+  collection read them too; none is on an opening's path. The names in the
+  storage are compared with the catalog once a day and when the Stored
+  dialog opens, so a directory the catalog does not know (a database
+  cleared alone) can stay up to a day. A journal whose writer's tab died is
+  listed with what its record last said until an opening of its file finds
+  it and corrects it from its files. A merge of a file's journals copies
+  their kept ranges once more on the disk; it is not started while another
+  tab uses one of them, so two tabs on one file keep their journals apart
+  until one closes. Not measured: the merge's cost on a file with gigabytes
+  of kept parts, and WebKit's `usage` for a merged journal against the
+  journals it replaced.
 - Not built yet: 16-bit gene-index positions, an early partial picture within
   the first gene's read, keeping a cut-short conversion or text-matrix pass,
   and genes on the cells read so far during a pass.
@@ -1259,6 +1447,7 @@ not tied to one.
 | Segments, store order, every stored row's index restricted to a share (`wholeIsCheaper`, `PassRates`) | `data/anndata/prefix-column-index.js`, `data/anndata/reader/gene-segments.js` | `subsample-share-cost-contract`, `share-restricted-whole-contract`, `anndata-sparse-columns-contract`, `subsample-gene-read-memory` |
 | Two forms of a gene, gene delivery | `data/column-forms.js`, `data/gene-delivery.js`, `app/analysis/data/gene-route.js` | `gene-delivery-contract`, `expression-transform` |
 | Kept indexes, code fingerprints | `data/anndata/kept-column-index.js`, `data/anndata/transcode/space.js`, `data/anndata/transcode/kept-format.js`, `data/anndata/transcode/kept-journal.js`, `data/anndata/transcode/kept-code-fingerprints.js` | `kept-column-index-contract`, `transcode-cache-contract`, `kept-parts-contract`, `kept-code-fingerprints-contract` |
+| The catalog of kept data, its locks, room and idle collection; the merge of a file's journals | `data/kept/catalog.js`, `data/kept/locks.js`, `data/kept/room.js`, `utils/memory-database.js`, `data/anndata/transcode/space.js`, `formats/io/kept-parts.js`, `data/column-store-placement.js`, `app/ui/modules/kept-stores-line.js`, `app/ui/modules/kept-stores-dialog.js` | `kept-catalog-contract`, `kept-catalog-bounds`, `transcode-space-contract`, `transcode-cache-contract`, `kept-parts-contract`, `kept-store-file-locks-contract`, `kept-stores-dialog`, browser `kept-parts.spec` |
 | Page gene sample, top-up | `app/state/managers/field/gene-sample.js` | `gene-sample-contract`, browser `gene-sample.spec` |
 | Genes read for (steps, estimate, Read / Stop, the links to it), the Session sections | `app/ui/modules/gene-read-control.js`, `app/ui/modules/session-sections.js` | `gene-read-control-contract`, browser `gene-sample.spec` |
 | Reading again, growth in place, progressive opening | `data/anndata-reader-worker.js`, `data/anndata-file-source.js`, `data/open-cells-work.js`, `app/open-cells-resize.js`, `app/state/managers/open-cells.js`, `data/anndata/progressive-open.js`, `data/anndata/decoded-chunks.js`, `data/opening-cost.js` | `open-cells-resize-state`, `progressive-subsample`, browser `progressive-subsample.spec`, `open-cells-folder-reuse` |

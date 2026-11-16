@@ -87,7 +87,13 @@ disagrees replaces the row, it does not sit beside it.
    gene a second decode with a cold WebAssembly module (below). Before a
    key has been measured, a read uses the prior, which is the decoder the
    reader shipped with for that engine.
-6. **Decisions are kept** (`formats/io/decoder-memory.js`): IndexedDB
+6. **Decisions are kept as a starting point**
+   (`formats/io/decoder-memory.js`). A decision taken from the record
+   decodes the visit's chunks of its key from the first, and the probe
+   measures that key again once in that reader thread, idle as for any key;
+   what it measures replaces the decision and the record
+   (`decoder-choice.js` `recalled`), so nothing kept decides how fast a
+   visit decodes without that visit measuring it. The record is an IndexedDB
    database `cellucid-decoders`, one record `{version, decided, at}`. The
    version is the WebAssembly module's `?v=`, the `DECODERS` lists, the user
    agent and the core count, so a new module, a browser update or another
@@ -161,7 +167,8 @@ disagrees replaces the row, it does not sit beside it.
 | 2026-10-29 | The JavaScript decoders stay as each family's second decoder (`formats/zarr/codecs/javascript/`). | Firefox runs them faster than its WebAssembly, for zstd, LZ4 and Blosc alike (below). | Deleting a decoder that still wins on one engine. |
 | 2026-10-29 | `'wasm-unsafe-eval'` added to the app page's `script-src` only. | Compiling WebAssembly needs it; workers inherit the page's policy. JavaScript evaluation stays refused. | `'unsafe-eval'`; granting it on other pages. |
 | 2026-10-29 | The decoder is chosen per family and size class by a probe at the pool's width, with every worker busy. | A decoder fast on one core can be slowest at eight (Firefox DEFLATE). Comparing at the same width and dispatch cancels the pool's own costs. | One-core measurements; per-message wall time (see below). |
-| 2026-10-30 | Before a decision, a read uses the engine's measured prior; measuring happens only after 1 s with no read; decisions are kept in IndexedDB. | Measuring on a person's read made first genes slower (Firefox zstd first gene 119 → 206 ms in one run). Keeping decisions means only a first visit measures. | Exploring with untested decoders on a read. |
+| 2026-10-30 | Before a decision, a read uses the engine's measured prior; measuring happens only after 1 s with no read; decisions are kept in IndexedDB. | Measuring on a person's read made first genes slower (Firefox zstd first gene 119 → 206 ms in one run). Keeping decisions meant only a first visit measured (superseded on 2026-11-16, below: a kept decision is measured again once a visit). | Exploring with untested decoders on a read. |
+| 2026-11-16 | A kept decision is a starting point: its key is measured again once per reader thread in each visit, while idle, and the record follows | A recalled decision was trusted until the browser, the module or the core count changed, so a wrong record (one taken on a busy machine, or edited) decided every later visit's decoding unmeasured. Seeded with the slower DEFLATE decoder for every size class, WebKit and Chromium corrected size classes 16 and 17 in the first opening and 18 in the second; Firefox's record stayed as seeded, and the run does not tell whether it was measured again with the same outcome or not measured | A record trusted until its version changes |
 | 2026-10-30 | Chromium starts Zstandard and Blosc from JavaScript; the probe counts its warm-up phase. | Same-tree A/B (10M CSR Zarr, first gene, JavaScript tree → WebAssembly): Chromium zstd 175–244 → 386–678 ms, bit-shuffled Blosc-LZ4 111–360 → 357–488; each worker compiles the module and a gene's few chunks never leave V8's baseline tier. LZ4 stays WebAssembly (319 → 196). A warmed benchmark (WebAssembly zstd 4,069 against 2,144 MB/s) would keep choosing it, hence the counted warm-up. | Naming the engine in the decision (the prior is only the start; the measurement decides). |
 | by 2026-11-12 | The platform's `DecompressionStream` is fed its input in 32 KiB slices. | WebKit's decompressor inflates whatever is written to it at once: a chunk written whole expanded a 60 MB bomb past its 1 KiB declared size. | Writing a chunk to the stream whole. |
 | by 2026-11-12 | No browser code calls `releaseLock()` on a stream reader. | WebKit (314030@main) runs the release's JavaScript while it holds a lock its garbage collector takes when it visits the reader; a collection that starts inside the release never finishes, and every later collection in the tab, the page's included, waits behind it. The inflation of a compressed chunk on the reader thread (`formats/io/inflate.js`) released its reader, so in WebKit a file could stay "Opening …" for good and the page then hung on close. | Releasing a reader's lock instead of reading it to its end or canceling it. |

@@ -58,6 +58,9 @@ Now inspect:
   highlight group, one column per user-defined field.
 - `adata.uns["cellucid"]["gene_sets"]`: the gene sets of the step.
 - `cellucid.history_applied(adata)`: every apply recorded on `adata`.
+- `adata.obs`, `adata.obsm`, `adata.obsp`, `adata.uns`: what Compute made, under
+  scanpy's keys, when the file carries its values;
+  `cellucid.computed_applied(adata)` lists each result written, with its recipe.
 
 ---
 
@@ -456,6 +459,8 @@ value it does not understand is never applied in part.
 .. autoproperty:: cellucid.ApplyReport.adata
 
 .. autofunction:: history_applied
+
+.. autofunction:: computed_applied
 ```
 
 ---

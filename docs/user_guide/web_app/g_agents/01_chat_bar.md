@@ -211,7 +211,14 @@ gene signatures, dot plots, a field per category, quality fields) and reads
 with each result how it was computed: the groups and their cells, the test
 and correction, the expression matrix and the values tested (raw counts, or
 normalized and log1p as **Data mapping › Expression values** sets them), the samples per side with **Replicates** (pseudobulk) and
-the tests between pages of a gene signature. It checks a marker panel against
+the tests between pages of a gene signature. It can compute what the file
+lacks ({doc}`../h_analysis/14_compute_methods`): a neighbor graph, a UMAP,
+Leiden clusters at one resolution or several, or clusters of the cells of
+one label only, to split it. It asks the price first, reads each result's
+numbers (how many clusters, the modularity, the recall of the neighbor
+search) and what to know before relying on it, colors the view by the new
+clusters and looks at the picture, and runs marker genes on them like on
+any stored column. It checks a marker panel against
 the dataset's genes in one read, and says what is solid and what is a
 hypothesis. Cells of one donor are not independent: ask it to test with the
 donor as the replicate (differential expression's **Replicates**,

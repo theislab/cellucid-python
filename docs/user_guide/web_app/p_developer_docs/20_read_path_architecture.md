@@ -127,12 +127,17 @@ included, each rejecting with `reason` (the reader passes why it moved on,
 | From a source to a store root | `data/anndata/open.js` | `openDatasetStore` |
 | Formats presented as AnnData in place | `data/anndata/views/` (`loom`, `tenx-h5`, `tenx-outs`, `mudata`, `modalities`) | `views/index.js` by input-format id |
 | Streams converted once into a kept Zarr store | `data/anndata/transcode/` (`r-object`, `matrix-market`, `tables`; storage in `space.js`, what a kept directory holds in `kept-format.js` and `kept-journal.js`) | `transcode/index.js`, `session.js` |
-| The reader | `data/anndata/reader.js` (state and lifecycle: constructor, `open`, the carry, clearing, trimming, closing) and `data/anndata/reader/` (14 method groups mixed onto its prototype: names, `obsm`, obs fields, graphs, the mapping probe, matrix rows, gene columns, cell-subset reads, the gene sample, kept indexes, row pointers, matrices, gene segments, stored outliers; `reader/README.md`) | `AnnDataReader` (open, fields, genes, embeddings, graphs, category codings) |
+| The reader | `data/anndata/reader.js` (state and lifecycle: constructor, `open`, the carry, clearing, trimming, closing) and `data/anndata/reader/` (15 method groups mixed onto its prototype, and the functions a computation reads through, `compute-reads.js`: names, `obsm`, obs fields, graphs, the mapping probe, matrix rows, gene columns, cell-subset reads, the gene sample, kept indexes, row pointers, matrices, gene segments, stored outliers, mounted elements; `reader/README.md`) | `AnnDataReader` (open, fields, genes, embeddings, graphs, category codings) |
+| What a computation made, presented as part of the dataset | `data/anndata/reader/mounted.js`, `data/anndata/views/mounted.js`, `views/placed-graph.js`; the results themselves in `data/kept/computed-store.js` | `AnnDataReader.mount` (the whole set to present), `mounted`; a result's nodes placed on the rows of the open cells and of the file (`placementOf`); `ComputedNotMade` (`data/kept/not-made.js`) from a result whose values are not in this browser; a scope's cells and its placements are held only while a mounted element is of the scope, and found in the computed store otherwise |
+| What a computation reads of the open dataset | `data/anndata/reader/compute-reads.js`, `data/connectivity-edges.js` (the one check of a graph) | `defineScope`, `scopeCells`, `fillObsmRows`, `graphShape`, `fillGraph`, `readUns`: functions of the reader, each array written where the computation holds it (shared memory in place, or a port in pieces), read from the store as stored at the file rows of the scope's cells |
 | What the reader's groups share | `data/anndata/{uns,probe,cell-maps,positions,cell-subset-blocks,present-categories,prefix-reads}.js` | functions of their arguments: `uns`, element probes, cell maps, checked positions, cell-subset blocks, category codings, opening prefixes; `utils/apply-mixin.js` mixes a group on |
 | Gene columns and cell rows by layout, and their prices | `data/anndata/matrix-access.js` | `geneLayoutOf`, `requestPriceOf`, each layout's `readCost`, `columnIndexResidentBytes` |
 
 Invariants: a format-specific path is a view or a transcoder, never a branch
-in the reader (`reader.js` or `reader/`). A file the readers cannot read is said to the person once, in
+in the reader (`reader.js` or `reader/`). A computed element is a node of the
+reader's roots (the file's own keys first, the mounted ones after them), so
+every method group reads it as it reads a stored one and none asks whether an
+element was computed ({doc}`40_decisions_compute`). A file the readers cannot read is said to the person once, in
 `open.js` (`explainFormatError`): each container's damage and unsupported
 features, an R stream's, a web page in place of data, and an element that
 breaks the AnnData layout (`AnnDataFormatError`, `elements.js`: every check of
@@ -181,11 +186,11 @@ Invariants:
 | Owns | Module | Entry points |
 | --- | --- | --- |
 | The worker's API over one reader | `data/anndata-reader-worker.js` | one handler per client call |
-| The page's end | `data/anndata-reader-client.js` | `AnnDataReaderClient`: `open`, `reopenCells`, `getObsField`, `getMatrixColumn`, `getMatrixColumns`, `getMatrixCellSubset`, `readEmbedding`, `geneSampleOf`, `growGeneSample`, `readMatrixRows`, `linkMeasurement` |
+| The page's end | `data/anndata-reader-client.js` | `AnnDataReaderClient`: `open`, `reopenCells`, `getObsField`, `getMatrixColumn`, `getMatrixColumns`, `getMatrixCellSubset`, `readEmbedding`, `geneSampleOf`, `growGeneSample`, `readMatrixRows`, `linkMeasurement`, `mount`, `setNotMadeHandler` (a call refused because a computed result is not in this browser awaits the handler, which has it made, and is sent once more); what a computation reads, filled where it holds it (`anndata/reader/compute-reads.js`): `defineScope`, `fillObsmRows`, `graphShape`, `fillGraph`, `readUns` |
 | What is read first, and never twice at once | `data/fetch-scheduler.js` | |
 | Genes straight to an analysis worker | `data/gene-delivery.js` | `deliverMatrixColumnsSparse`, `deliverMatrixCellSubset` (client) |
 | Payloads made in the worker | `data/embedding-payload.js`, `data/connectivity-edges.js`, `data/discovered-categories.js` | coordinates, forward adjacency, codes ready to draw |
-| The adapter the app talks to | `data/base-anndata-adapter.js`, `data/data-loaders.js` | |
+| The adapter the app talks to | `data/base-anndata-adapter.js`, `data/data-loaders.js` | `applyMount` (the catalog, the fields and the caches after a mount) |
 
 Invariants: the page never blocks on a file; typed arrays cross by transfer;
 failures cross in one wire format (`utils/error-wire.js`); cancellation is
@@ -246,7 +251,7 @@ export, analysis, testing) are listed on {doc}`index`.
 | --- | --- |
 | Bytes | `formats-io-contract`, `host-*`, `http-request-resilience-contract`, `kept-parts-*`, `formats-decode-pool`, `codec-layer-contract`, `wasm-codecs-contract`, `close-stops-reads-contract` (a close, a disconnect or a failed opening leaves no request in flight) |
 | Containers | `hdf5-*`, `zarr-*`, `rds-*`, `text-matrix-*`, the corpus conformance tests, `reader-resilience-contract` (damaged, mistaken and malformed input, web pages in place of data) |
-| AnnData and share planner | `anndata-*`, `subsample-*`, `gene-sample-contract`, `kept-column-index-contract`, `graph-lines-contract`, `edges-at-a-share-contract`, `obs-strings-share-contract`, `subsample-share-cost-contract` |
+| AnnData and share planner | `anndata-*`, `subsample-*`, `gene-sample-contract`, `kept-column-index-contract`, `graph-lines-contract`, `edges-at-a-share-contract`, `obs-strings-share-contract`, `subsample-share-cost-contract`, `mounted-elements-contract` (every answer about a computed element held to a stored twin's), `computed-store-contract` |
 | Page and renderer | `high-perf-*`, `alpha-*`, browser specs `gene-sample`, `renderer-smoke`, the `*-parity` specs |
 
 `cellucid/scripts/efficiency-floor/` measures every source × format × share

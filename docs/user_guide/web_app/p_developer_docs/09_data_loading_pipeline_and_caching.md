@@ -876,7 +876,9 @@ its measurements: {ref}`link-model-web-host-requests`):
   "being prepared" shows as **Waiting for the host**.
 - **A host's request budget paces and prices every request to it**
   (`formats/io/hosts.js`), a host that says it is busy is asked less at once,
-  and a host that blocks this network is given a pace, kept across visits.
+  and a host that blocks this network is given a pace for the visit, which
+  relaxes as the host answers and is kept across visits only on evidence of
+  a limit ({doc}`22_decisions_link_model_and_request_planning`).
 - **A stalled request is aborted and asked again at once** (the link's
   `ResponseClock`), except one to a notebook's kernel; a request queued
   behind another reader's is waiting, not stalled.
@@ -959,7 +961,7 @@ Cellucid uses multiple caches; knowing which one you’re hitting makes debuggin
 | 4. Community annotation caches | What each Pull read, by Git blob id; the last Pull's commit and tree ids (IndexedDB); the working annotation session (localStorage) | Across visits | `app/community-annotations/file-cache.js` | below |
 | 5. Marker cache | Marker-discovery results, with their statistic arrays | Memory, for the dataset load they were computed on | `app/analysis/genes-panel/marker-cache.js` | below |
 | 6. Origin-private file system | Converted stores, whole downloads, the downloaded parts of remote files, kept gene indexes | Across visits, under the file's version; checked as read | `data/anndata/transcode/space.js`, `formats/io/kept-parts.js`, `data/anndata/kept-column-index.js` | below |
-| 7. Host link memory | What each host delivered (round trips, rate), and a blocking host's pace | `localStorage`, across visits, 32 hosts | `data/host-link-memory.js` | below |
+| 7. Host link memory | What each host delivered (round trips, rate), and the pace kept for a host that gave evidence of a limit | `localStorage`, across visits, 32 hosts | `data/host-link-memory.js` | below |
 
 ### 1) HTTP cache (browser)
 
@@ -1093,13 +1095,15 @@ kept; **Manage…** opens the Stored dialog
 | A dataset | every item kept of it (`space.js` `listKeptStores`: a converted store, a whole download, a file's downloaded parts, with the bytes they spare the next opening, `saves`, or a gene index per file, matrix and cell order), named by the manifest's `about`, its file's name and host from `keptAbout`, never a link, grouped by dataset (`file`); the rows chosen, a dataset's, or all, that no tab holds, are removed (`removeKeptStores`) | `data/anndata/transcode/space.js` |
 | *Saved states* | the histories this browser keeps (`app/history/autosave.js` `listSavedStates`, IndexedDB `cellucid-history`): a row per saved state, its dataset, whether it is the history kept as it was made or a save under a name, its steps, size and when it was last written; ids `saved:<id>`, chosen like the kept items, removed with `removeSavedStates`, heard through `onSavedStatesChange` ({doc}`29_action_layer_domains_and_history`) | `app/history/autosave.js` |
 | My datasets | one row (`app/library/my-datasets.js` `listMyDatasets`, IndexedDB `cellucid-library`, with the handles of files to reopen, `app/library/local-file-handles.js` `listLocalFiles`, IndexedDB `cellucid-local-files`): how many datasets and files to reopen, **Show…**, which opens My datasets' own dialog (each dataset is listed there and only there), and **Remove**, which forgets the list and the handles (`forgetMyDatasets`) | `app/library/my-datasets.js` |
-| Connection speeds | the hosts whose connection speed is remembered (`data/host-link-memory.js` `rememberedHosts`, in `localStorage`, layer 7), with its own **Remove** (`forgetHostLinks`) | `data/host-link-memory.js` |
+| Connection speeds | the hosts whose connection speed is remembered (`data/host-link-memory.js` `rememberedHosts`, in `localStorage`, layer 7), with its own **Remove** (`forgetHostLinks`: speeds only, never a host's request spacing) | `data/host-link-memory.js` |
+| Request spacing | a row for each host whose requests a visit starts spaced apart (`data/host-link-memory.js` `rememberedHostPaces`, in `localStorage`; `describeRememberedPace`: the host, the spacing, when it was kept), each with its own **Forget** (`forgetHostPace`, which ends the pace in every realm now and removes the record); `stored.list` answers them as `request_spacing: [{host, apart_ms, kept}]` (`listRequestSpacing`), and `stored.remove` forgets the hosts it names (`request_spacing: [host, …]`, as the rows name them; a name no row has is refused with the ones there are, `spacedOriginsOf`) | `data/host-link-memory.js`, `formats/io/hosts.js`, `app/ui/modules/kept-stores-dialog.js` |
 | Decoder choices | the decoders measured fastest in this browser (`formats/io/decoder-memory.js` `countDecoderDecisions`, `forgetDecoderDecisions`) | `formats/io/decoder-memory.js` |
 
 **Remove all** forgets them all. The Stored row names the datasets something
-is kept of and the bytes, and counts the saved states and connection speeds
-as "more" (`summarizeKeptStores`: *2 datasets · 540 MB · 3 more*, its title
-*2 datasets · 540 MB · 2 saved states · 1 connection speed*; with no dataset
+is kept of and the bytes, and counts the saved states, connection speeds
+and request spacings as "more" (`summarizeKeptStores`: *2 datasets · 540 MB ·
+3 more*, its title *2 datasets · 540 MB · 2 saved states · 1 connection
+speed*; with no dataset
 kept, the one kind kept or how many items; it does not count My datasets,
 which has its own control). Listing and removal run one at a time in a page:
 each asks whether a tab holds a directory by requesting its lock if free,
@@ -1194,9 +1198,12 @@ is another opening, and what is shown is read anew
 (`AnnDataFileSource.reopenCells`). Old values are never shown beside new
 ones.
 
-Every kept directory is stamped with the code fingerprint of its kind
+Every kept thing is stamped with the code fingerprint of its kind
 (converted stores, gene indexes, files downloaded whole, the downloaded
-parts of files), written by the build into
+parts of files, computed results: the layout of a kept result, and beside it
+one fingerprint for each method's kernel, so a fix to one kernel makes that
+method's results again and no other's; {doc}`40_decisions_compute`), written
+by the build into
 `transcode/kept-code-fingerprints.js` (`scripts/kept-code-fingerprints.mjs`
 names each kind's entry modules; comments and layout do not count). A kind
 covers every module its entries reach through imports and, inside a class

@@ -50,7 +50,7 @@ described here is its second design, of 2026-11-04; test files name it
    (`recordObserved`), synchronously from the owner's change event, so a
    change the history itself makes while showing another step is never a
    step; a gesture is recorded once it settles.
-4. **State is sixteen domains** (`app/actions/domains.js`,
+4. **State is seventeen domains** (`app/actions/domains.js`,
    `app/state/domains/`), each with one owner that captures its value,
    restores it and describes a difference. Values name things (a field by its
    key, a cell by its original position), so they apply to whatever cells are
@@ -59,7 +59,11 @@ described here is its second design, of 2026-11-04; test files name it
    (`app/history/`). A step is an immutable record with the hashes of the
    values before and after it; a value is kept once, by the SHA-256 of its
    canonical form. Showing any step puts values back and computes nothing
-   again.
+   again. The typed arrays of values and of steps' parameters are the
+   pool's, each once by digest: what shown state uses stays in page memory,
+   the rest stays there to a budget and beyond it lives in the browser's
+   storage, read back when a move needs it (`value-pool.js`,
+   {doc}`27_decisions_memory_model`).
 6. **Branches, groups, notes and bookmarks are records beside the steps**,
    and every structural edit is journaled, so a delete is restorable from
    Recently deleted until the journal is emptied.
@@ -75,6 +79,12 @@ described here is its second design, of 2026-11-04; test files name it
 10. **A person chooses what is recorded and shared**: the recording switch,
     the two detail switches of History settings, and a share of the history,
     the state only or the steps only.
+11. **Work that takes minutes runs outside the order.** An action whose
+    result needs long work that changes no state (`prepares`) reads what the
+    work needs in a short ordered plan, does the work while the person goes
+    on, and lands its result as one step at the head as it is then, holding
+    its inputs as they were planned on. What it needs first is other
+    actions, each a step of its own under one go-ahead (`requires`).
 
 ## Decisions and why
 
@@ -116,7 +126,7 @@ history. The design was written and decided on 2026-11-04.
 | by 2026-11-12 | The recorder that captured an action's before-values is the one told how the action ended | Another dataset opened meanwhile has a history of its own, which must never put back or record the replaced dataset's change; the replaced history, retired, does neither | Telling whichever recorder is installed when the action ends |
 | by 2026-11-12 | Every wait of a handler ends or hears its signal, and hearing it means stopping the work it waits for | The dispatcher waits for a stopped change's handler to end, so a handler that never ends keeps `dispatcher.whenApplied()` (every history move, a save) waiting with it; work that ran on after the rollback would land on the state put back | A wait that only stops waiting |
 | by 2026-11-12 | A change observed while a dispatched action on the same domains is applying is its own step when its caller says it is the person's own act (`{person: true}`), and a rollback of the running action leaves those domains as the person made them | A window closed with × while its run ran came back with the stopped run's rollback | Folding a person's act into another action's step |
-| by 2026-11-12 | An input held per view is compared at the view the step acted in (`readPart`) | Keeping a view or changing another view's filters marked steps stale | Comparing a per-view input across every view |
+| by 2026-11-12 | An input held per view is compared at the view the step acted in (the part its owner names, `partRead` and `part` since 2026-11-15) | Keeping a view or changing another view's filters marked steps stale | Comparing a per-view input across every view |
 | by 2026-11-12 | With several views, a step that changed a per-view domain in some views, not all, names them in its label | The label, the methods text and the pseudocode then say which views a step changed | A label that is the same for any view |
 | by 2026-11-12 | A share of the cells is written by one rule in the web app (`formatShare`, `utils/format-units.js`) and in the history words of Python and R: whole from 10%, never 100% short of every cell, two significant figures below | Python and R said "6%" for 5.5% where the web app said "5.5%", and below 1% the web app's own two copies differed | A rounding rule of its own in each implementation |
 | by 2026-11-12 | `annotation.publish` is one commit per call | Eight votes of one agent turn were eight commits of the person's file and eight questions to the person | One commit per vote |
@@ -142,6 +152,14 @@ history. The design was written and decided on 2026-11-04.
 | 2026-11-04 | Analysis result floats stay float64: the differential expression statistics are not stored as float32; the gene names are stored once through `$part` instead | Float32 would change the values the hash names (a lossy write), which is the analysis code's to decide; float64 statistics gzip little (1.6 MB raw to 1.12 MB per run). Not done | A lossy write of a result |
 | by 2026-11-12 | A part's reference is 76 characters and a part costs its name once more where it is stored, so a sub-value below `PART_MIN_CHARS` (512) is not stored as a part | Below it a part gains little when it repeats and costs most of its size when it does not (`app/history/value-parts.js`) | A part for every sub-value |
 | by 2026-11-12 | The cell-set codec (`session/codecs/cell-set.js`) picks, for each set, the smallest of three encodings (sorted deltas, bitset, runs) and never stores a set relative to another | The Python and R readers decode these three; on Suo (562k cells, 22 highlight groups of 5-170k cells) the per-set choice stores 188 KB where sorted deltas alone stored 197 KB, both gzipped | A set stored relative to another |
+| 2026-11-15 | The pool keeps every typed array once by digest, apart from the values and step parameters that name it, and an array no shown state uses may live in the saved states' store instead of page memory (`value-pool.js`; a holder record of `held` keeps it for the page, `autosave-store.js`) | Every version of a per-cell array stayed in memory for the dataset's life, and a step's parameters (a lasso's cells, a pushed column) held theirs uncounted; the reasons for this store over OPFS are in {doc}`27_decisions_memory_model` | Arrays held by value objects; arrays in step records |
+| 2026-11-15 | A step's record names its parameters' arrays, `{"$array": digest}`; what runs an action from a step (a replay, Run again, a delete's re-apply) fills them first (`history.js` `withParams`, `paramsOf`) | The record is then small plain data wherever it is read (labels, search, the journal's copies), and one rule serves a lasso's cells, a pushed column, a pushed embedding and a graph. The model's `Step` and the session file are unchanged: a file is written from the history whole | Parameters that pin megabytes for as long as a step exists |
+| 2026-11-15 | "Shown" is what the history names when the pool asks (what is shown, the head's values, the paused draft in use, what work under way read, a capture no record took yet) and what is loaded for a move, a description or a writer until that ends | One function asked at each trim costs nothing per assignment, and a load's release is explicit | A set kept current at each of the thirty places `shown` is assigned |
+| 2026-11-15 | A move loads before it puts back; `pool.get` of a value with an array out throws | A reader that forgot to load fails in a test where it stands; it never restores half a value | A value handed out with a placeholder where an owner expects an array |
+| 2026-11-15 | The owner contract's `canonical`, `partRead`, `partMade` and `part` are given shapes (an array named by its digest) and read structure only; `restore` and `describe` are given values whole | Comparisons are synchronous and frequent, and by digest two arrays compare in no time; every owner already read structure only | An owner that reads an array's elements to compare |
+| 2026-11-15 | A saved state continued reads only what its head shows; its other values and its steps' parameters come as shapes, their arrays held where they are and checked against their digest when first read (`autosave.js` `openSavedState`, `stored`) | Continue read every array of the history into memory to verify it, which is the memory the second tier exists to avoid; each value is still checked against its hash on opening (a shape hashes as its value) | An opening whose memory grows with the history |
+| 2026-11-15 | The autosave writes shapes and relies, in its own transaction, on the arrays the pool holds in the same store; it never reads an array back to write a saved state again | A whole rewrite (room made, a state taken over, the switch turned on) would otherwise load everything | A write that brings the history into memory |
+| 2026-11-15 | A refused write leaves the array in memory, counted; no room stops the pool's writes until a saved state is removed anywhere; an array storage lost (cleared under the open page, or not what its digest says) refuses the move that needs it in one sentence, what was shown stays, and nothing more is moved out for that dataset | Storage is never the only copy until its write has committed, and after a loss it is no longer trusted | A silent wrong value; a history that stops working because one step cannot be shown |
 
 ### Stopping work and the history's moves
 
@@ -174,6 +192,49 @@ history. The design was written and decided on 2026-11-04.
 | by 2026-11-12 | The phone sheet is page chrome, not state: on the phone layout the toggle, the peek bar and the H key open and close the sheet and record nothing, and every way to a control in the sidebar goes through `revealInSidebar` (sidebar first, then sections and focus) | A panel opened in the same moment as the sidebar's action reached the history as a change made outside it | A page-chrome change recorded as a step |
 | by 2026-11-12 | A camera path's playback the person started, or a loop, is recorded once where it comes to rest; while it plays, nothing it does is recorded as the person's camera move | Each undo or turn during a loop recorded the moving camera as "Moved the camera", and an undo then undid that step and branched the history on the next (seen in use) | A step for every frame of a film |
 | by 2026-11-12 | A saved state is named by its name and an autosave by its latest step in every list (Load..., Stored, My datasets); the panel's Opening message says nothing when the page shows the outcome | Autosaves had been "History kept in this browser" or "Autosave" alike in two of the three lists, so eight of them read the same; the message said "Opened" whatever happened (2026-11-11) | One name for every autosave |
+
+### Work that takes minutes: required actions and prepared results
+
+Written for a computation that adds data to the dataset (neighbors, an
+embedding, clusters), which the action layer knows nothing of: every rule
+here is held with toy actions (`tests/action-prepare-contract.test.mjs`).
+
+| Date | Decision | Why | Rules out |
+|---|---|---|---|
+| 2026-11-15 | Long work is three stages: a plan in order with the other actions, the work outside every order, the landing as any change is applied | The first design put all of the work before any ordering. But a move of the history restores domain by domain, and an action in flight has changed half of what it will: a scope read then would be the cells of no state, with hashes of another. The plan is milliseconds; the minutes hold nothing | Reading the inputs outside the order; holding the domains (and every undo) through the work |
+| 2026-11-15 | `idle()` does not wait for long work, nor for an action waiting on a required one that is in it; `whenPrepared()` does, until every such result has landed | `history.idle()` is awaited by the page, not only by tests: the State panel's step revealer awaits it, and it awaits the dispatcher's. Counted, revealing a step would wait for the computation. A dispatch waiting for the person is passed for the same reason | One `idle` that means "nothing at all is pending" |
+| 2026-11-15 | The step lands at the head as it is when the work ends, on the branch a new step takes there, and records its inputs as its plan read them | The person may have undone, branched or acted meanwhile; the result is one more change of what they see now. Read again at the landing, the inputs would say the result was computed on a state it never saw | Landing on the branch it was started on behind the person's back; a step that hides that its inputs moved |
+| 2026-11-15 | An input changed between the plan and the landing makes the step stale from the start, and its cause is looked for before the step: the step that first moved the input away from what was read, else the last one before it. Only for an action that prepares | The existing rule looked only after the step and would have said "the step that changed it is no longer in the history". Any other action reads its inputs as it is recorded, so looking before it could only misname a cause that was deleted | One wording for both cases |
+| 2026-11-15 | An input a step itself changed is compared with the value the step landed on (changed while it was computed?) and, from the value it left, with the head (changed since?), never what it read with the head | A result may replace part of what it was computed from (it reads and touches one domain). What it read against the head made such a step stale the moment it was recorded, which is why the catalog forbids declaring a touched domain. Whole, the second comparison never holds (the head shows its own change); by part it finds the result it was computed from replaced later | Stale flags no change of an input stands behind |
+| 2026-11-15 | An owner may say which part of its value a step made and which it read, and give that part of any value (`partRead(of)`, `partMade(of)`, `part(value, which)`); staleness compares those parts. The per-view rule (`readPart(value, views)`) became a case of it and its old form is gone | With every result of a kind in one domain value, only the latest step could be stale (a later result made every earlier step's own result read as replaced), and any later result read as a change of every earlier step's input. The step record, the history model and the session file are as they were: the owner answers from the step's own facts and the values under its hashes | A second record of what a step read; a flag per result kept beside the history |
+| 2026-11-15 | Which part is asked first (a small plain value), that part of a value second, not one function of a value and a step | A comparison is then a function of two values and a small key, so it is kept by that key and shared by every step that names the same part (every step that acted in view 2), and a step's record written again (a delete's re-apply, a merged gesture) can never leave a wrong answer kept. One function of a value and a step would have had to be kept by the step, once per step and per head | A cache keyed by a step that changes in place |
+| 2026-11-15 | The domains whose owner names a part the step made decide alone whether its result is still shown | A result shown as it lands also changes the view, the coloring or the mapping, whole values the person changes again a moment later; counted, the result would read as gone from then on and never as out of date | A result that stops being looked at because its view was recolored |
+| 2026-11-15 | The cause of a changed input is the step since which it has not been what the step read (the first change after the last value that still was), for every input | With parts, the first step after it that left another part is often not the reason: its own key replaced and made again, a filter set and set back. Looked at from the head it names the change that still stands. For a whole value that went away, came back and went again, the cause is now the second going, not the first | A cause that was undone before the step went stale |
+| 2026-11-15 | A delete applies a step again for an input only when the part it read changed between its old and its new parent | The delete of a step that changed another view's filters, or made an unrelated result, re-ran every analysis and every result below it that read the domain | Work run again for a result that would come out the same |
+| 2026-11-15 | The step records the inputs the plan read (`reads` of what it answers), a subset of the declared ones; a delete's re-apply takes a prepared step's inputs from the step, not from the definition | The definition declares every input any parameter can make it read (the filters matter only for "the visible cells"). Recorded whole, a filter change would stale a result computed on every cell, and a delete would run minutes of work again for the same result | Stale flags and re-applies from inputs that were never read |
+| 2026-11-15 | A reading's values are held in the pool one by one, as what is shown is, not by holding the pool | `pool.hold()` is global: it keeps every value released while it is held, and a reading is open for minutes. The sweep, the prune and a gesture's merge pass over what open work read; the same now holds for the inputs of an action being recorded, which a merged gesture could release under it | The pool growing with everything a long computation outlives |
+| 2026-11-15 | What an action needs first is other actions, each dispatched and recorded as its own step, not work folded into its own | Each is a valid result that the next run reuses and that undo takes back alone; when a later one fails, the earlier ones stay. One go-ahead covers the run: its estimate prices all of it, so an agent's person sees one card | A chain that leaves nothing behind when its last link fails; a card per link |
+| 2026-11-15 | A required action must be one the history can undo (it records a step and names no `confirm`), and only the dispatcher can mark a dispatch as required | The outer go-ahead would otherwise cover a file written or a publication. The mark is passed beside the meta, never read from it, so no caller skips the question by writing `chain` | A requirement that cannot be taken back; a caller-supplied chain |
+| 2026-11-15 | A step applied again in place (a deleted step's dependant) that would now require another action is kept, flagged | It is written into its own record; a step before it has no place in the walk, and one made silently would belong to no step | A re-apply that adds steps while it walks the tree |
+| 2026-11-15 | A chain's steps are one group only when they are consecutive on one branch and the person's; the group is made with the chain's second step and named by the action that required them. Every required step says what it was for in its label | A group is consecutive steps of one branch and holds whole turns, so "always one group" cannot hold: the person may act in between, and an agent's turn and a replay are shown as groups already. The label carries the meaning where no group can | Groups that cut a turn or span branches |
+| 2026-11-15 | `settle()` is called after the whole pass of a restore, in domain order, and after a failed pass too | An owner that drops what its new value does not name as it is restored would let go of something a domain restored later still names (a key the data mapping or a view points at). After a failure the caller's restore of what was shown passes over a domain that already shows it, so the failed pass must settle what it touched | An owner that settles itself inside `restore` |
+| 2026-11-15 | The array pairs of a replay (`{slot, from, to}`) live in the mapping the replay applies while it runs, never in the mapping a tracker keeps or a person gives | A pair holds only from the step that made the array: before it the recorded name is the file's own column. A kept list would be applied from the first step by the next replay. Weighed against `arrays` in the model's `Mapping` record: it would change the session's model in three repositories for a list no reader needs | A stored pair applied to steps it does not hold for |
+| 2026-11-15 | An action names the arrays it made in its outcome (`arrays: [{slot, key}]`, kept on the step); a replay pairs the two lists output by output | Only the action knows the keys it decided, and the source's keys cannot be worked out from its parameters (a suffix depends on what its file stored). Lists that do not line up pair nothing | Guessing keys from parameters |
+| 2026-11-15 | A string parameter that names a stored array says so by an annotation of its schema (`'x-array': slot`, or `'slot/key'` for a result named in one string), read where it stands; it is no part of a parameter version's shape and the agents' tools leave it out | Recognizing a shared schema by identity, as a category label is, needs one import and one line in `replay.js` for every such schema; an annotation lets the schema's owner opt in alone, as `x-cells` does. It changes no value a parameter accepts, so annotating `mapping.set`'s `knn` and `latent` was no new version of them | A list of schemas in the replay; a version bump for an annotation |
+| 2026-11-15 | A step whose parameters name an array a domain's value holds reads that domain, found from the parameter schema by the walk a replay maps names with (`app/actions/param-names.js`); an owner says what it holds (`holds(value, {slot, key})`) and a definition may say what its step names beyond its parameters (`names(params, before)`) | A coloring, a filter or an analysis on a computed column named it in its parameters, and nothing read them: the step stayed up to date when other clusters took the key. From the schema, no action is listed anywhere and one added later is found | A list of the actions that name an array; a `context` declaration on each |
+| 2026-11-15 | A history loaded in place of the open one ends the work planned in the one it replaces (`dispatcher.closePlanned`, a cancellation of kind `closed`); an undo, a redo, a jump and a tracker switched end nothing | A computation under way when a saved state or a session file is loaded was planned on a state of a history that is gone; landing afterwards, it left `computed` and the data mapping other than the loaded head. Weighed against letting it land flagged out of date: a step nobody asked for in that history, on inputs it never held, written into a saved state the load continues | A result landed in a history it was not asked in |
+| 2026-11-15 | The dispatcher reports no progress of long work | It shows none: the work's owner reports it where it is shown (its job's notification). A callback into the dispatcher would have had no reader | A second progress path |
+| 2026-11-15 | Work whose dataset is no longer shown is stopped as the next history takes the recorder (a cancellation, `closed`), and never lands | The recorder that took the reading is gone; the result belongs to a dataset the page no longer holds, and minutes of work for it would be work for nothing | A result landed in another dataset's history; work that runs on for a dataset that is gone |
+
+Two defects of the history were found by putting a computation around the
+random operations of the history's property test, and fixed with it
+(2026-11-15); neither needs an action that prepares to occur.
+
+| Date | Decision | Why | Rules out |
+|---|---|---|---|
+| 2026-11-15 | When a branch delete joins two lines, a turn that went on across the join is put in one group | An agent's step was grouped, the branch locked, the turn's next step started a branch, and the first branch was deleted into it: one run of the turn, half in the group. The model refuses that history, so Continue after a reload refused it whole | A group that cuts a turn's run |
+| 2026-11-15 | Undoing "set main" as new makes the branch main as any branch is made main: one archived since is shown again | The old main branch had been archived since; the restore set it main while archived, the result was no valid tracker, and the undo ended as a model error | A restore that leaves an archived main branch |
+| 2026-11-15 | A note taken off a squashed step is carried by it no more, wherever it is taken off (`tree.js` `setStepNotes`) | A step with a note was squashed alone, so it carried its own note; removing the note left a history the model refuses (found only on the next save or Continue), and undoing the note's adding ended as a model error. Found when the property test's results in a keyed domain brought the sequence inside the seeds the suite runs | A squashed step that names a note it does not hold |
 
 ### Restoring, sessions and saved states
 
@@ -634,6 +695,32 @@ is where it was (most of its dependants change what they read); the others are f
 | A label element a category only while the view shows labels (`state/managers/color-manager.js`) | A field of a million categories made a million elements on every switch and filter, shown or not: 7-11 s of the page at 10M cells |
 | View contexts share the per-cell arrays and the field inventories instead of copying them (`state/managers/view-context-core.js`, `view-context-viewer-sync.js`) | A copy of four per-cell arrays on each sync was hundreds of megabytes of transient memory while one large dataset loaded, and a copy of every field object (8,192 genes) cost milliseconds on every gene pick. The alpha-texture path of a transparency update is about 16x faster than a buffer rebuild |
 
+### A prepared action against an ordinary one
+
+Node 26.11.1 on an Apple M1 Pro (darwin arm64), 2026-11-15, the fake page of
+the history tests (five domains of small values), each action making a step;
+2,000 dispatches after a warm-up of 200.
+
+| What | Measured |
+|---|---|
+| One dispatch of an ordinary action that reads two inputs (with the `a.set` before it) | median 0.105 ms, mean 0.131 ms |
+| One dispatch of a prepared action whose work returns at once (plan, reading, landing; with the `a.set` before it) | median 0.104 ms, mean 0.138 ms |
+| The `a.set` alone | median 0.051 ms, mean 0.072 ms |
+| An ordinary action with no computation under way | median 0.050 ms |
+| The same while one computation works (an open reading the sweep passes over) | median 0.048 ms |
+| `staleOnPath` over 20,000 steps, a result every tenth step, ordinary results | median 15.2 ms |
+| The same, prepared results (the cause looked for before the step first) | median 10.7 ms |
+| The same with staleness by part, ordinary and prepared results (two other heavy jobs running on the machine) | median 15.5 ms and 11.0 ms |
+| `history.stale()` over 20,001 steps, 2,000 results in one keyed domain, each made from the one before it under one of six keys: first walk, then walked again | 21.5 ms, then median 16.3 ms |
+
+The stages cost what an ordinary dispatch does, an open reading costs
+nothing measurable to the actions beside it, and the rule that looks before
+a step adds nothing to a walk of a long path. Comparing by part costs a
+walk of 20,000 steps what comparing whole does: each comparison is kept by
+its two hashes and the part's key, so a second walk asks no owner anything.
+The toy owner finds a result among six; an owner of thousands of results in
+one value finds one by its id through an index of its own.
+
 ### The autosave and the browser
 
 **Cells in the autosave** (same run, bytes a step in IndexedDB): a brush of
@@ -678,9 +765,21 @@ values): measured 20 to 120 ms on a loaded laptop.
   steps is about 57,000 steps away and takes about as long as in the first
   design (p50 41 → 43 ms); an undo, a redo and a jump to a near step cost a
   few steps.
-- **The pool of values is not bounded.** It keeps every distinct value for
-  the dataset's life (at 100,000 steps 0.87 GB of heap and 1.9 GB of arrays in
-  Node); the suite measures it and no cap exists.
+- **The pool's plain data is not bounded.** It keeps every distinct value's
+  structure for the dataset's life (at 100,000 steps 0.87 GB of heap in
+  Node); the typed arrays (1.9 GB there) are what the second tier moves to
+  storage, to the budget of the share `history`.
+- **Where storage takes no array, the arrays are not bounded either**: a
+  page that is not a secure context (the Python package's plain-HTTP LAN
+  address has no Web Locks), a browser without IndexedDB, a full disk. They
+  stay in memory, counted, and the State panel's memory line says so as
+  before.
+- **A history value lost with the browser's stored data.** Clearing the
+  site's data while the page is open takes the arrays of earlier steps the
+  pool had moved out; those steps cannot be shown again (said once), the
+  rest of the history works.
+- **A save, a share and a named save read the history whole** into memory
+  for the write (`history.readWhole()`), each stored array once.
 - **A collect reads every record.** What removing a saved state anywhere, and
   the page's start, run over the records this browser keeps is linear in them
   (8 ms at 1,000 steps and 55 ms at 10,000 in the suite's stand-in); in a
@@ -713,6 +812,49 @@ values): measured 20 to 120 ms on a loaded laptop.
   against bypassed (only the first run computed).
 - **A browser with no IndexedDB keeps no saved state**, and a saved record of
   another layout is listed, never opened.
+- **The analyses' owner names a part only for a run.** A step of
+  `analysis.run` is compared by the result it made, so it stays looked at
+  whatever analysis was opened, set or run since
+  (`state/domains/analysis.js`; {doc}`37_decisions_analysis`). A step that
+  sets or opens an analysis makes no part and is compared whole; a run in a
+  window is compared by the window's number, so closing an earlier window
+  ends the look. The analyses also flag their own results by their own
+  record (`analysis/shared/result-provenance.js`).
+- **A delete still applies again every step whose action may write a domain
+  the deleted step changed**, by the action's declared `touches`, whatever
+  part of it either step is about: the value after the step has to be made
+  again, and only the action can make it. An action that prepares runs its
+  plan and its landing again; whether its long work runs again is its own
+  matter (a Compute step never computes there: its result is found kept
+  under its recipe, or mounted to be made on first need, and one whose
+  recipe the delete changed is kept, flagged;
+  {doc}`40_decisions_compute`). The dialog's estimate of a delete, and an
+  agent's heavy-work question about one, add up the time each dependant
+  took when it was recorded (`deletePlan`), but for a step whose action says
+  what applying it again costs (`createHistory({reapplyMs})`): a Compute
+  step counts what landing a result costs, as measured on this page, since
+  its recorded time is the minutes of its programs, which a re-apply never
+  runs.
+- **A step applied again in place that changed nothing is compared whole.**
+  Its record holds no value of the domain it would have changed, so an owner
+  that reads which part it read from that value has nothing to read.
+- **The comparisons kept are never let go** while the dataset's history
+  lives (`parts.js`: one entry for each pair of values and part compared), as
+  the per-view comparisons were kept before.
+- **The cells read again restore owners outside the history.**
+  `session/view-carry.js` gives carried values back owner by owner, then
+  calls `domains.settle` for the ones it put back, as the history does after
+  a move. The computed data then presents the carried results alone and lets
+  go of the carry's `heavy` (2026-11-15: without the settle it kept the
+  ended action's heavy-work question and handed it to any result made
+  later, and the reader went on presenting whatever stood beyond the carried
+  set). No step records the carry.
+- **A reading is taken from what the history shows.** A change made outside
+  an action and not yet kept as a step is not in it, as it is not in the
+  inputs any action records.
+- **A required action is not applied when a step is applied again in
+  place.** The step is kept, flagged with why; the action dispatched again
+  applies what it requires first.
 
 ## Where the code and tests live
 
@@ -722,10 +864,11 @@ Every guard of this layer, with what makes it fail, is listed once:
 | Concern | Module(s) | Tests |
 |---|---|---|
 | Catalog and definitions | `cellucid/assets/js/app/actions/catalog.js`, `cellucid/assets/js/app/actions/definitions/`, `cellucid/assets/js/app/actions/schema.js`, `cellucid/scripts/generate-action-versions.mjs`, `cellucid/tests/fixtures/action-versions/` | `cellucid/tests/action-catalog-contract.test.mjs`, `cellucid/tests/action-catalog-document-contract.test.mjs`, `cellucid/tests/action-versions-contract.test.mjs`, `cellucid/tests/action-reads-contract.test.mjs` |
-| Dispatcher, stops and rollbacks | `cellucid/assets/js/app/actions/dispatcher.js`, `cellucid/assets/js/app/actions/control-dispatch.js` | `cellucid/tests/action-history-core.test.mjs`, `cellucid/tests/action-dispatch-stop-contract.test.mjs`, `cellucid/tests/action-stop-reaches-work-contract.test.mjs` |
+| Dispatcher, stops and rollbacks | `cellucid/assets/js/app/actions/dispatcher.js`, `cellucid/assets/js/app/actions/control-dispatch.js` | `cellucid/tests/action-history-core.test.mjs`, `cellucid/tests/action-dispatch-stop-contract.test.mjs`, `cellucid/tests/action-stop-reaches-work-contract.test.mjs`, `cellucid/tests/action-prepare-contract.test.mjs` (required actions, the stages of a prepared one, its reading, `settle`) |
 | State domains | `cellucid/assets/js/app/actions/domains.js`, `cellucid/assets/js/app/state/domains/` | `cellucid/tests/state-domains-contract.test.mjs`, `cellucid/tests/browser/state-domains-roundtrip.spec.mjs` |
 | Who may change state | `cellucid/assets/js/app/actions/classification.js` | `cellucid/tests/action-method-classification-contract.test.mjs`, `cellucid/tests/action-mutation-owners-contract.test.mjs`, the control walk |
 | The history's core | `cellucid/assets/js/app/history/history.js`, `cellucid/assets/js/app/history/model.js`, `cellucid/assets/js/app/history/tree.js`, `cellucid/assets/js/app/history/value-pool.js`, `cellucid/assets/js/app/history/journal.js`, `cellucid/assets/js/app/history/provenance.js`, `cellucid/assets/js/app/history/replay.js` | `cellucid/tests/history-v2-core.test.mjs`, `cellucid/tests/history-model-contract.test.mjs`, `cellucid/tests/history-actions-contract.test.mjs`, `cellucid/tests/history-move-stop-contract.test.mjs` |
+| The pool's arrays in memory and in storage | `cellucid/assets/js/app/history/value-pool.js`, `cellucid/assets/js/app/history/autosave.js` (`poolStorage`), `cellucid/assets/js/app/history/autosave-store.js` (`held`, `deadPools`) | `cellucid/tests/history-pool-storage.test.mjs`, `cellucid/tests/browser/history-pool-storage.spec.mjs` |
 | Autosave and saved states | `cellucid/assets/js/app/history/autosave.js`, `cellucid/assets/js/app/history/autosave-store.js`, `cellucid/assets/js/utils/indexed-db-database.js` | `cellucid/tests/history-autosave.test.mjs`, `cellucid/tests/indexed-db-database.test.mjs`, `cellucid/tests/browser/history-autosave.spec.mjs`, `cellucid/tests/browser/saved-state-close.spec.mjs` |
 | The history in words, the AnnData copy | `cellucid/assets/js/app/history/exports/`, `cellucid/assets/js/app/history/anndata-copy-save.js` | `cellucid/tests/history-exports.test.mjs`, `cellucid/tests/history-anndata-copy.test.mjs`, `cellucid/tests/browser/history-anndata-copy.spec.mjs` |
 | Scale | `cellucid/scripts/history-stress.mjs`, `cellucid/tests/stress/` | `cellucid/tests/history-stress-harness.test.mjs`, `cellucid/tests/browser/history-stress.spec.mjs` (opt-in) |

@@ -48,6 +48,18 @@ they appear in the panel. The panel groups its rows by what they ask about:
 
 ---
 
+## Compute: calculating new data
+
+The analyses above answer a question with a table or a plot. **Compute**
+calculates new data and adds it to the dataset, as scanpy does: a neighbor
+graph, a UMAP, Leiden clusters. What it adds is colored by, filtered, shown
+in views and analyzed like the data the file stores.
+
+- What each method computes, its options and how it differs from scanpy: {doc}`14_compute_methods`
+- Every option, default, key and number, generated from the app's method list: {doc}`15_compute_method_reference`
+
+---
+
 ## Related concepts (worth skimming first)
 
 - Defining groups: {doc}`../f_highlighting_selection/index`

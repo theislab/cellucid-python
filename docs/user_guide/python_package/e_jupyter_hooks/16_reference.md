@@ -105,6 +105,10 @@ returns an `ActionRequest` at once ({doc}`06_python_to_frontend_commands`):
   `"no-history"`; `None` beside a step and for a read), `request.cancel()`
 - `viewer.push(values, key=None) -> ActionRequest` (a pandas column or an
   array as a field: the `field.push` action)
+- `viewer.push_embedding(values, key) -> ActionRequest` (an array of 2 or 3
+  coordinates per cell as an embedding: the `embedding.push` action)
+- `viewer.push_graph(graph, key) -> ActionRequest` (a symmetric sparse matrix
+  over every cell as a neighbor graph: the `graph.push` action)
 - `viewer.send_message(message: dict)` (low-level entry point for the closed
   command schemas below)
 

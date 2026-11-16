@@ -42,10 +42,12 @@ engines" means those three.
    in one engine only. With the headers a tab is cross-origin isolated
    (`crossOriginIsolated`): memory can be shared with workers
    (`SharedArrayBuffer`, `Atomics.wait`), and Chromium measures the page's
-   memory for the memory model. No module shares memory yet: the page is
-   made safe for the headers first, so that the code that will share it can
-   rely on them where they are sent and keep handing buffers over where they
-   are not.
+   memory for the memory model. What shares memory is Compute: its kernel
+   programs run on one arena shared with the pool's workers where the page
+   is isolated, and on buffers handed between the workers where it is not,
+   with the same bytes out ({doc}`40_decisions_compute`). The page was made
+   safe for the headers first, so that this code could rely on them where
+   they are sent.
 2. **The headers are a host's to send**, three of them on every answer of
    the site's origin: `Cross-Origin-Opener-Policy: same-origin`,
    `Cross-Origin-Embedder-Policy: require-corp`,

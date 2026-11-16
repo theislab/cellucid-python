@@ -239,7 +239,8 @@ def method_source(action: dict[str, Any]) -> str:
         for name in [*required, *optional]:
             sub = properties[name]
             doc.append(f"{python_name(name)} : {rst(_type_words(sub))}")
-            text = rst(sub.get("description", "")).strip()
+            # A parameter every tool is told of once (``x-doc``) carries its words for people here.
+            text = rst(sub.get("description") or sub.get("x-doc", "")).strip()
             if text and not text.endswith("."):
                 text += "."
             text += _keys_sentence(sub)

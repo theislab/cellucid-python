@@ -487,13 +487,13 @@ class ViewerActions:
     def analysis_open(
         self,
         *,
-        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation'],
+        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation', 'neighbors', 'clustering', 'computed'],
         window: bool = False,
     ) -> ActionRequest:
         r"""Open an analysis.
 
-        Show an analysis in the Analysis panel, or open it in a new floating window with the panel's
-        settings.
+        Show an analysis or a row of Compute in the Analysis panel, or open an analysis in a new
+        floating window with the panel's settings.
 
         Action ``analysis.open``. It changes the data's meaning (fields, labels, filters, highlights,
         results), as one step of the viewer's history, which the person can undo; ``request.result()``
@@ -501,9 +501,10 @@ class ViewerActions:
 
         Parameters
         ----------
-        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation"}
+        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation", "neighbors", "clustering", "computed"}
             The analysis: markers (marker genes), differential (differential expression), dotplot,
-            signature (gene signature), composition, quick, detailed, correlation.
+            signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute:
+            neighbors (neighbors and embeddings), clustering (clustering), computed (what was computed).
         window : bool
             Open it in a new floating window. Default ``False``.
 
@@ -1967,6 +1968,349 @@ class ViewerActions:
         """
         return self.act('color.continuous.zero-gray', field=field, enabled=enabled)
 
+    def compute_cancel(
+        self,
+        *,
+        run: int | None = None,
+    ) -> ActionRequest:
+        r"""Stop a computation.
+
+        Stop a computation that is running or waiting, at once: nothing it was computing is added, and
+        the steps it already made stay.
+
+        Action ``compute.cancel``. It stops work under way in the viewer at once, also while the request
+        that started it is still waiting; that work's own step records what it changed, so this records
+        no step; ``request.result()`` is its outcome.
+
+        Parameters
+        ----------
+        run : int or None
+            Its place in the queue, as compute_list gives it (null: the running one). Default ``None``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.cancel', run=run)
+
+    def compute_leiden(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        n_iterations: int = 2,
+        random_state: int = 0,
+        resolution: float = 1,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Compute Leiden clusters.
+
+        Leiden clusters of a neighbor graph (sc.tl.leiden): obs leiden, or leiden_r<resolution> when it
+        is not 1. Computes neighbors first when there is no neighbor graph.
+
+        Action ``compute.leiden``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        graph : str or None
+            The obsp graph (null: the mapped one). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under, as scanpy's key_added. Left blank, it is the method's
+            usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced:
+            the usual name then gets a number (leiden_2), and a name you typed is refused with one that
+            is free. Default ``None``.
+        n_iterations : int
+            How many times the algorithm passes over the graph, each starting from the clusters of the
+            pass before. Two is what scanpy advises for its igraph flavor; more take longer in
+            proportion. Default ``2``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        resolution : float
+            How fine the clusters are. Higher values give more, smaller clusters; lower values fewer,
+            larger ones. A resolution other than 1 is written under its own name (leiden_r0.5). Default
+            ``1``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field, show the
+            new embedding, draw the new graph. If you do something else in the view meanwhile, the
+            result is added without being shown, and its notification and its row in Computed offer
+            Show. Without it the result is added to the dataset and nothing shown changes. Default
+            ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.leiden', cells=cells, graph=graph, if_exists=if_exists, key_added=key_added, n_iterations=n_iterations, random_state=random_state, resolution=resolution, show=show)
+
+    def compute_list(
+        self,
+    ) -> ActionRequest:
+        r"""List the computed results.
+
+        Each computed result the dataset is shown with (its method, the elements it wrote, its cells,
+        its state, whether it is stale and why), and the computations running or waiting.
+
+        Action ``compute.list``. It reads only and changes nothing; ``request.result()`` is what it
+        reads.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.list')
+
+    def compute_neighbors(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        n_neighbors: int = 15,
+        n_pcs: int | None = None,
+        random_state: int = 0,
+        show: bool = False,
+        use_rep: str | None = None,
+    ) -> ActionRequest:
+        r"""Compute neighbors.
+
+        The k-nearest-neighbor graph of a latent space, with the recall of its search (sc.pp.neighbors):
+        obsp distances and connectivities, uns neighbors.
+
+        Action ``compute.neighbors``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under, as scanpy's key_added. Left blank, it is the method's
+            usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced:
+            the usual name then gets a number (leiden_2), and a name you typed is refused with one that
+            is free. Default ``None``.
+        n_neighbors : int
+            The cell itself counted. Default ``15``.
+        n_pcs : int or None
+            The latent's first columns (null: all). Default ``None``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field, show the
+            new embedding, draw the new graph. If you do something else in the view meanwhile, the
+            result is added without being shown, and its notification and its row in Computed offer
+            Show. Without it the result is added to the dataset and nothing shown changes. Default
+            ``False``.
+        use_rep : str or None
+            The obsm latent space (null: the mapped one, else the best ranked). Default ``None``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.neighbors', cells=cells, if_exists=if_exists, key_added=key_added, n_neighbors=n_neighbors, n_pcs=n_pcs, random_state=random_state, show=show, use_rep=use_rep)
+
+    def compute_price(
+        self,
+        *,
+        method: Literal['neighbors', 'umap', 'leiden'],
+        cells: str | Mapping[str, Any] = 'all',
+        options: Sequence[Mapping[str, Any]] | Omit = OMIT,
+    ) -> ActionRequest:
+        r"""Price a computation.
+
+        What a method would cost here before it runs: time, memory, what it needs first and what it
+        reuses. It never refuses: a limit is said, and the run stays the person's to start.
+
+        Action ``compute.price``. It reads only and changes nothing; ``request.result()`` is what it
+        reads.
+
+        Parameters
+        ----------
+        method : {"neighbors", "umap", "leiden"}
+            A method, by its id.
+        cells : str or dict
+            Keys: ``categories``, ``field``. Default ``'all'``.
+        options : list
+            The method's options that are not at their default, each by its name and value. Optional:
+            left out, the viewer decides.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.price', method=method, cells=cells, options=options)
+
+    def compute_remove(
+        self,
+        *,
+        result: str,
+        with_dependents: bool = False,
+    ) -> ActionRequest:
+        r"""Remove a computed result.
+
+        Remove a computed result from the dataset: its fields, embeddings and graphs leave what showed
+        them. What the file stores is never removed.
+
+        Action ``compute.remove``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        result : str
+            A computed result, by an element it wrote as slot/key.
+        with_dependents : bool
+            Also remove the results computed from it. Left false, a result others were computed from is
+            refused, naming them. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.remove', result=result, with_dependents=with_dependents)
+
+    def compute_result(
+        self,
+        *,
+        result: str,
+    ) -> ActionRequest:
+        r"""Read a computed result.
+
+        One computed result: what it was computed from, the elements it wrote, the numbers its method
+        answers, the scanpy line that asks for the same, where it differs from scanpy, and whether it is
+        stale.
+
+        Action ``compute.result``. It reads only and changes nothing; ``request.result()`` is what it
+        reads.
+
+        Parameters
+        ----------
+        result : str
+            A computed result, by an element it wrote as slot/key.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.result', result=result)
+
+    def compute_umap(
+        self,
+        *,
+        alpha: float = 1,
+        cells: str | Mapping[str, Any] = 'all',
+        gamma: float = 1,
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        maxiter: int = 300,
+        min_dist: float = 0.5,
+        n_components: Literal[2, 3] = 2,
+        negative_sample_rate: int = 5,
+        random_state: int = 0,
+        show: bool = False,
+        spread: float = 1,
+    ) -> ActionRequest:
+        r"""Compute UMAP.
+
+        A UMAP of a neighbor graph in 2 or 3 dimensions (sc.tl.umap): obsm X_umap, or X_umap_3d in 3
+        dimensions. Computes neighbors first when there is no neighbor graph.
+
+        Action ``compute.umap``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        alpha : float
+            How far a pull or a push moves a cell in the first pass; it falls to zero over the epochs.
+            Smaller values move the cells less, so the layout stays nearer its start. Default ``1``.
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        gamma : float
+            How strongly cells that are not neighbors are pushed apart. Larger values separate groups
+            more. Default ``1``.
+        graph : str or None
+            The obsp graph (null: the mapped one). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under, as scanpy's key_added. Left blank, it is the method's
+            usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced:
+            the usual name then gets a number (leiden_2), and a name you typed is refused with one that
+            is free. Default ``None``.
+        maxiter : int
+            How many passes the layout is refined for. More passes take longer in proportion and change
+            a settled layout little. Default ``300``.
+        min_dist : float
+            How tightly neighbors are packed. Smaller values draw dense, separate clumps; larger values
+            spread the cells evenly and keep the broad shape. Default ``0.5``.
+        n_components : {2, 3}
+            A layout in two or in three dimensions. Each is a result of its own (X_umap, X_umap_3d), so
+            a view can show either. Default ``2``.
+        negative_sample_rate : int
+            How many cells drawn at random push a cell away each time one of its neighbors pulls it.
+            More takes longer in proportion. Default ``5``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field, show the
+            new embedding, draw the new graph. If you do something else in the view meanwhile, the
+            result is added without being shown, and its notification and its row in Computed offer
+            Show. Without it the result is added to the dataset and nothing shown changes. Default
+            ``False``.
+        spread : float
+            The scale of the layout. With the minimum distance it sets how clumped the cells are drawn.
+            Default ``1``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.umap', alpha=alpha, cells=cells, gamma=gamma, graph=graph, if_exists=if_exists, key_added=key_added, maxiter=maxiter, min_dist=min_dist, n_components=n_components, negative_sample_rate=negative_sample_rate, random_state=random_state, show=show, spread=spread)
+
     def dataset_open(
         self,
         *,
@@ -2113,6 +2457,48 @@ class ViewerActions:
             answer arrives once the cell has finished: collect it in a later cell.
         """
         return self.act('display.reset')
+
+    def embedding_push(
+        self,
+        *,
+        key: str,
+        n_obs: int,
+        cells: CellsLike | None,
+        dimensions: Literal[2, 3],
+        values: ValuesLike,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Add an embedding.
+
+        A notebook's embedding as an embedding of the cells (obsm): one row of 2 or 3 coordinates a
+        cell. A later push under its key replaces it; a key the file stores is refused.
+
+        Action ``embedding.push``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        key : str
+            Its obsm key.
+        n_obs : int
+            The cells of the dataset the array belongs to.
+        cells : cells (rows, a boolean mask or obs names)
+            The cells the rows are of, each once; null for every cell in order.
+        dimensions : {2, 3}
+            The coordinates of a row.
+        values : array of numbers, one per cell
+            The rows one after another.
+        show : bool
+            Show it once it is added. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('embedding.push', key=key, n_obs=n_obs, cells=cells, dimensions=dimensions, values=values, show=show)
 
     def expression_transform_set(
         self,
@@ -3154,6 +3540,52 @@ class ViewerActions:
             answer arrives once the cell has finished: collect it in a later cell.
         """
         return self.act('genes.search', limit=limit, names=names, query=query)
+
+    def graph_push(
+        self,
+        *,
+        key: str,
+        n_obs: int,
+        cells: CellsLike | None,
+        indptr: ValuesLike,
+        indices: CellsLike,
+        data: ValuesLike,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Add a neighbor graph.
+
+        A notebook's neighbor graph as a graph of the cells (obsp), in compressed rows: symmetric,
+        weights finite and not negative, each pair once. A later push under its key replaces it; a key
+        the file stores is refused.
+
+        Action ``graph.push``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        key : str
+            Its obsp key.
+        n_obs : int
+            The cells of the dataset the array belongs to.
+        cells : cells (rows, a boolean mask or obs names)
+            The cells the rows are of, each once; null for every cell in order.
+        indptr : array of numbers, one per cell
+            Where each row starts in indices and data, then where the last ends.
+        indices : cells (rows, a boolean mask or obs names)
+            The neighbor of each entry, one of the cells named.
+        data : array of numbers, one per cell
+            The weight of each entry.
+        show : bool
+            Show it once it is added. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('graph.push', key=key, n_obs=n_obs, cells=cells, indptr=indptr, indices=indices, data=data, show=show)
 
     def highlight_category(
         self,
@@ -4595,8 +5027,9 @@ class ViewerActions:
             Its name; the dataset's name and the time when left out. Optional: left out, the viewer
             decides.
         results : {"include", "recompute"}
-            Analysis results: include them, or leave them out to compute again on open from their
-            recorded inputs (smaller; always so for steps). Default ``'include'``.
+            Analysis results, and the values of computed results (a clustering, an embedding): include
+            them, or leave them out to compute again on open from their recorded inputs (smaller; always
+            so for steps). Default ``'include'``.
 
         Returns
         -------
@@ -4691,7 +5124,7 @@ class ViewerActions:
         *,
         bookmarked: bool | Omit = OMIT,
         by: Literal['person', 'agent', 'python', 'r', 'replay', 'outside'] | Omit = OMIT,
-        domain: Literal['cells', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout'] | Omit = OMIT,
+        domain: Literal['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout'] | Omit = OMIT,
         flagged: bool | Omit = OMIT,
         has_note: bool | Omit = OMIT,
         kind: Literal['state', 'view', 'layout'] | Omit = OMIT,
@@ -4713,7 +5146,7 @@ class ViewerActions:
             Optional: left out, the viewer decides.
         by : {"person", "agent", "python", "r", "replay", "outside"}
             Who took them. Optional: left out, the viewer decides.
-        domain : {"cells", "mapping", "expression", "field-overlays", "gene-sets", "views", "active-field", "filters", "colors", "visibility", "highlights", "camera", "camera-path", "settings", "analysis", "layout"}
+        domain : {"cells", "computed", "mapping", "expression", "field-overlays", "gene-sets", "views", "active-field", "filters", "colors", "visibility", "highlights", "camera", "camera-path", "settings", "analysis", "layout"}
             The part of the state they changed. Optional: left out, the viewer decides.
         flagged : bool
             Stale, or no longer applying. Optional: left out, the viewer decides.
@@ -4745,6 +5178,7 @@ class ViewerActions:
         content: Literal['history', 'state', 'steps'] = 'history',
         file: str | Omit = OMIT,
         include: Sequence[Mapping[str, Any]] | Omit = OMIT,
+        intermediates: Literal['recompute', 'include'] = 'recompute',
         journal: bool = False,
         notes: bool = True,
         results: Literal['include', 'recompute'] = 'include',
@@ -4774,14 +5208,17 @@ class ViewerActions:
         include : list
             The trackers to include, each with its branches (its main and shown branches when left out);
             the tracker in use when left out. Optional: left out, the viewer decides.
+        intermediates : {"recompute", "include"}
+            What was computed on the way to a result (a neighbor graph): leave its values out to compute
+            again when first needed, or include them (larger; never for steps). Default ``'recompute'``.
         journal : bool
             Recently deleted (never with a state). Default ``False``.
         notes : bool
             Notes and bookmarks (never with a state). Default ``True``.
         results : {"include", "recompute"}
-            Analysis results: include them, or leave them out to compute again on open from their
-            recorded inputs (smaller; always so for steps). Steps only always recompute, whatever is
-            given. Default ``'include'``.
+            Analysis results, and the values of computed results (a clustering, an embedding): include
+            them, or leave them out to compute again on open from their recorded inputs (smaller; always
+            so for steps). Steps only always recompute, whatever is given. Default ``'include'``.
         source : {"full", "name"}
             full: the dataset's name and where it opens from; name: its name only. Default ``'full'``.
         times : {"exact", "dates", "none"}
@@ -4794,7 +5231,7 @@ class ViewerActions:
             The request, sent at once (or as soon as the viewer connects). In a notebook widget its
             answer arrives once the cell has finished: collect it in a later cell.
         """
-        return self.act('history.share', chats=chats, content=content, file=file, include=include, journal=journal, notes=notes, results=results, source=source, times=times)
+        return self.act('history.share', chats=chats, content=content, file=file, include=include, intermediates=intermediates, journal=journal, notes=notes, results=results, source=source, times=times)
 
     def history_squash(
         self,
@@ -5606,8 +6043,8 @@ class ViewerActions:
 
         Everything kept in this browser for later visits, as the Stored dialog lists it: per dataset
         (its file's name and host) the converted copies, downloads, downloaded parts and gene indexes
-        with their sizes; then the saved states, My datasets, the connection speeds and the decoder
-        choices; and how much room the browser gives the site.
+        with their sizes; then the saved states, My datasets, the connection speeds, the request spacing
+        kept for a host and the decoder choices; and how much room the browser gives the site.
 
         Action ``stored.list``. It reads only and changes nothing; ``request.result()`` is what it
         reads.
@@ -5629,14 +6066,15 @@ class ViewerActions:
         everything: bool = False,
         items: Sequence[str] | Omit = OMIT,
         my_datasets: bool = False,
+        request_spacing: Sequence[str] | Omit = OMIT,
         saved_states: bool = False,
     ) -> ActionRequest:
         r"""Remove what this browser keeps.
 
         Remove what the Stored dialog removes: kept items by id, all a dataset's kept items, every saved
-        state, My datasets (the list and the files' handles), the connection speeds, the decoder
-        choices, or everything (Remove all). An item an open tab uses stays until that tab closes.
-        Nothing brings it back; the dataset opens again more slowly the first time.
+        state, My datasets (the list and the files' handles), the connection speeds, the request spacing
+        of a host, the decoder choices, or everything (Remove all). An item an open tab uses stays until
+        that tab closes. Nothing brings it back; the dataset opens again more slowly the first time.
 
         Action ``stored.remove``. It acts outside the viewer's state and history (a file the person
         receives in the browser, a publication, or what the browser keeps for later visits), which Undo
@@ -5658,6 +6096,9 @@ class ViewerActions:
         my_datasets : bool
             My datasets: the list and the handles of its files (my_datasets_forget forgets one). Default
             ``False``.
+        request_spacing : list
+            The request spacing kept for these hosts (stored_list): requests to each go unspaced again,
+            now and on later visits. Optional: left out, the viewer decides.
         saved_states : bool
             Every saved state of this browser (history_saved_delete deletes one). Default ``False``.
 
@@ -5667,7 +6108,7 @@ class ViewerActions:
             The request, sent at once (or as soon as the viewer connects). In a notebook widget its
             answer arrives once the cell has finished: collect it in a later cell.
         """
-        return self.act('stored.remove', connection_speeds=connection_speeds, dataset=dataset, decoder_choices=decoder_choices, everything=everything, items=items, my_datasets=my_datasets, saved_states=saved_states)
+        return self.act('stored.remove', connection_speeds=connection_speeds, dataset=dataset, decoder_choices=decoder_choices, everything=everything, items=items, my_datasets=my_datasets, request_spacing=request_spacing, saved_states=saved_states)
 
     def vector_field_summary(
         self,

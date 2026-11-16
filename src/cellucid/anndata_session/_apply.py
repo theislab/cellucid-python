@@ -17,7 +17,11 @@ The rules are the same in cellucid-python, cellucid-r and the web app's
 compared with one shared expected plan (``history_golden.expected.json``,
 ``apply.sequence``):
 
-- **Rows**, in domain order. ``field-overlays``: renamed columns, then
+- **Rows**, in domain order. ``computed``: one row an element of every
+  computed result the step mounts (a column, an embedding, a neighbor graph,
+  an ``uns`` record), written by its structure, never by its method
+  (:mod:`._computed`); every row after it is planned against the object with
+  those elements written. ``field-overlays``: renamed columns, then
   renamed categories, then deleted fields, then user-defined fields;
   ``gene-sets``: each set; ``highlights``: each group of every page; every
   other domain whose value at the step differs from the tracker's opening is
@@ -79,6 +83,12 @@ compared with one shared expected plan (``history_golden.expected.json``,
   presentation row stays ``not-applied`` (every other color is how the data
   was shown), its note saying so when colors went with a column
   (``COLORS_NOTE``). The web app's copy writes the same (``colorChanges``).
+- **Computed results** written are recorded in
+  ``uns['cellucid']['computed']`` (JSON text: a list of the model's
+  ``AppliedComputed``, :func:`._computed.computed_applied`). A key of the
+  session's data mapping, or a column its state uses, that the session's own
+  computed results present is the session's own: it is not asked of the
+  object before the apply writes it.
 - **The dataset** is the session's: its id (``datasetId``) must be the one
   the object declares (``uns['cellucid']['id']``), or the one it was shown
   under when the viewer was given another (``dataset_id=``; a viewer's
@@ -123,6 +133,15 @@ from ..session import CellucidSession, package_version
 from ._cells import known_cells
 from ._colors import COLORS_NOTE, focused_column_recolors, focused_recolors, plan_column_colors
 from ._columns import write_columns
+from ._computed import (
+    COMPUTED_DOMAIN,
+    COMPUTED_KEY,
+    _ComputedWrite,
+    computed_keys,
+    mapping_without_computed,
+    plan_computed,
+    write_computed,
+)
 from ._fields import _plan_user_fields
 from ._highlights import _plan_highlights, column_part, unique_column
 from ._labels import _plan_labels
@@ -148,7 +167,10 @@ HISTORY_APPLIED_KEY = "history_applied"
 #: Where gene sets go (``uns['cellucid']['gene_sets']``), as a pull writes them.
 GENE_SETS_KEY = "gene_sets"
 #: The domains an apply writes; every other domain is presentation.
-DATA_DOMAINS = (CELLS_DOMAIN, FIELD_OVERLAYS_DOMAIN, GENE_SETS_DOMAIN, HIGHLIGHTS_DOMAIN)
+DATA_DOMAINS = (CELLS_DOMAIN, COMPUTED_DOMAIN, FIELD_OVERLAYS_DOMAIN, GENE_SETS_DOMAIN, HIGHLIGHTS_DOMAIN)
+#: The data domains every session's state holds a value of (a session from
+#: before computations holds none of ``computed``: nothing was computed).
+REQUIRED_DOMAINS = (CELLS_DOMAIN, FIELD_OVERLAYS_DOMAIN, GENE_SETS_DOMAIN, HIGHLIGHTS_DOMAIN)
 #: The attributes a plan and a report keep beside their fields.
 _CONTEXT = "_context"
 _ADATA = "_adata"
@@ -223,7 +245,9 @@ def declared_dataset_id(adata: Any) -> str | None:
     return own_id if isinstance(own_id, str) and own_id else None
 
 
-def _check_fingerprint(fingerprint: dict[str, Any], adata: Any, *, open_cells: int, shown_as: str | None) -> Any:
+def _check_fingerprint(
+    fingerprint: dict[str, Any], adata: Any, *, open_cells: int, shown_as: str | None, carried: Mapping[str, Any],
+) -> Any:
     """Check the object against the session's dataset before anything is planned.
 
     Returns what the session is checked and planned against: ``adata``
@@ -234,8 +258,9 @@ def _check_fingerprint(fingerprint: dict[str, Any], adata: Any, *, open_cells: i
     ``dataset_id=`` serves an object under that id, not the one it declares
     -- else the one the object declares in ``uns['cellucid']['id']``, when
     it declares one), the cell count, then the data mapping -- every key it
-    names must exist on the object -- and the gene count of the axis that
-    mapping reads.
+    names must exist on the object, but a key the session's own computed
+    results present (``carried``, the file's ``manifest.computed``), which
+    the apply writes -- and the gene count of the axis that mapping reads.
     """
     dataset_id = fingerprint["datasetId"]
     own_id = declared_dataset_id(adata)
@@ -255,7 +280,7 @@ def _check_fingerprint(fingerprint: dict[str, Any], adata: Any, *, open_cells: i
             f"This session was saved on {fingerprint['cellCount']} {plural(fingerprint['cellCount'], 'cell')}, "
             f"and this object has {open_cells}. Apply it to the dataset it was saved on."
         )
-    mapping = fingerprint["dataMapping"]
+    mapping = mapping_without_computed(fingerprint["dataMapping"], carried)
     shown = adata
     if is_mudata(adata):
         require_mapping_modality(mapping, [str(name) for name in adata.mod])
@@ -326,7 +351,8 @@ def cell_order_digest(values: np.ndarray, positions: np.ndarray | None = None) -
         h = step(h, scrambled)
         for word in words:
             h = step(h, word)
-        lanes.append(int(fmix(h ^ np.uint64(16)).sum() & 0xFFFFFFFF))
+        # The sum as a Python integer before it is masked: numpy 1 refuses a uint64 scalar and a Python int together.
+        lanes.append(int(fmix(h ^ np.uint64(16)).sum()) & 0xFFFFFFFF)
     low, high = lanes
 
     def fmix_one(value: int) -> int:
@@ -366,7 +392,8 @@ def required_fields(state: Mapping[str, Any]) -> dict[str, list[str]]:
     """The dataset fields a step's state uses (``collectRequiredFields``): every
     obs column and gene a view colors by or filters on, or a highlight group
     is bound to, by the key the dataset gives it; fields the session made
-    itself are not listed. Sorted as JavaScript sorts text."""
+    itself are not listed (a field a person made, a column a computation
+    made). Sorted as JavaScript sorts text."""
     required: dict[str, set[str]] = {"obs": set(), "var": set()}
 
     def add(ref: Any) -> None:
@@ -390,6 +417,7 @@ def required_fields(state: Mapping[str, Any]) -> dict[str, list[str]]:
     def utf16(text: str) -> bytes:
         return text.encode("utf-16-be", "surrogatepass")
 
+    required["obs"] -= computed_keys(state.get(COMPUTED_DOMAIN), "obs")
     return {source: sorted(keys, key=utf16) for source, keys in required.items()}
 
 
@@ -503,6 +531,10 @@ class _Writes:
     #: The dataset columns recolored, by their name after the renames, to the
     #: colors each is shown in (:func:`._colors.plan_column_colors`).
     recolor: dict[str, tuple[str, ...]]
+    #: The computed elements written or replaced, each on the object's rows,
+    #: and what ``uns['cellucid']['computed']`` becomes (None: as it is).
+    computed: list[_ComputedWrite]
+    computed_record: str | None
 
 
 @dataclass(frozen=True)
@@ -661,13 +693,13 @@ def _plan(
         kept = saved_on["kept"]
         open_cells = int(kept.size)
     fingerprint = session.dataset_fingerprint
-    shown = _check_fingerprint(fingerprint, adata, open_cells=open_cells, shown_as=shown_as)
+    shown = _check_fingerprint(fingerprint, adata, open_cells=open_cells, shown_as=shown_as, carried=session.manifest["computed"])
     _check_cell_order(fingerprint, shown, kept)
     mapping = {key: value for key, value in fingerprint["dataMapping"].items() if key != MODALITY_KEY}
     raw = chosen_tracker._raw_state(chosen.id)
     root = chosen_tracker._hashes(chosen_tracker.root_id)
     hashes = chosen_tracker._hashes(chosen.id)
-    for domain in DATA_DOMAINS:
+    for domain in REQUIRED_DOMAINS:
         if domain not in raw:
             raise ValueError(f"This session's state at step {chosen.id} holds no {domain} value.")
     plain = chosen.state()
@@ -682,10 +714,13 @@ def _plan(
     earlier_renames = [entry for record in applied for entry in record["renamed"]]
 
     known = known_cells(saved_on=saved_on, cells_value=raw[CELLS_DOMAIN], shown=shown, n_obs=n_obs, step=chosen.id)
+    # The computed elements first: everything after is planned against the object with them written.
+    computed = plan_computed(raw.get(COMPUTED_DOMAIN), adata, session.computed, overwrite=overwrite)
+    planned = adata if not computed.obs else _WithObs(adata, computed.obs)
     overlays = _require_exact_keys(raw[FIELD_OVERLAYS_DOMAIN], OVERLAY_KEYS, label="field-overlays value")
     modality_columns = set(map(str, shown.obs.columns)) - set(map(str, adata.obs.columns))
-    labels = _plan_labels(overlays, adata.obs, modality_columns=modality_columns, earlier=earlier_renames)
-    present_after = (set(map(str, adata.obs.columns)) - set(labels.rename)) | set(labels.rename.values())
+    labels = _plan_labels(overlays, planned.obs, modality_columns=modality_columns, earlier=earlier_renames)
+    present_after = (set(map(str, planned.obs.columns)) - set(labels.rename)) | set(labels.rename.values())
 
     columns: list[_ColumnPlan] = []
 
@@ -698,7 +733,7 @@ def _plan(
             columns.append(_ColumnPlan(name=name, values=candidate.values, metadata=candidate.metadata, colors=candidate.colors))
             return _row(candidate.kind, candidate.domain, name, "write", cells=candidate.cells)
         existing_name = next((old for old, new in labels.rename.items() if new == name), name)
-        existing = adata.obs[existing_name]
+        existing = planned.obs[existing_name]
         if name not in owners:
             return _row(candidate.kind, candidate.domain, name, "not-applied", cells=candidate.cells, note=taken_column_note(name))
         if _same_column(existing, candidate.values):
@@ -723,7 +758,7 @@ def _plan(
     highlight_rows = [settle(candidate) for candidate in _plan_highlights(raw[HIGHLIGHTS_DOMAIN], n_obs=n_obs, index=adata.obs_names, known=known)]
     _refuse_original_position(columns, labels.replaced, labels.rename)
     column_colors = plan_column_colors(
-        focused_column_recolors(raw.get(COLORS_DOMAIN), raw.get(VIEWS_DOMAIN)), adata,
+        focused_column_recolors(raw.get(COLORS_DOMAIN), raw.get(VIEWS_DOMAIN)), planned,
         replaced=labels.replaced, rename=labels.rename,
         earlier_names={entry["from"]: entry["to"] for entry in earlier_renames if entry["kind"] == "column"},
         modality_columns=modality_columns,
@@ -737,6 +772,7 @@ def _plan(
         if domain not in DATA_DOMAINS and hashes.get(domain) != root.get(domain)
     }
     by_domain: dict[str, list[dict[str, Any]]] = {
+        COMPUTED_DOMAIN: computed.rows,
         FIELD_OVERLAYS_DOMAIN: [*labels.rows, *field_rows],
         GENE_SETS_DOMAIN: gene_set_rows,
         HIGHLIGHTS_DOMAIN: highlight_rows,
@@ -755,7 +791,7 @@ def _plan(
     writes = _Writes(
         columns=columns, replaced=labels.replaced, rename=labels.rename, gene_sets=gene_sets, renamed=labels.renamed,
         var_columns=var_columns, var_modality=fingerprint["dataMapping"][MODALITY_KEY] if is_mudata(adata) else None,
-        var_notes=var_notes, recolor=column_colors.recolor,
+        var_notes=var_notes, recolor=column_colors.recolor, computed=computed.writes, computed_record=computed.record,
     )
     object.__setattr__(plan, _CONTEXT, _PlanContext(
         session=session, adata=adata, tracker=tracker, branch=branch, step=step, overwrite=overwrite, shown_as=shown_as,
@@ -763,6 +799,23 @@ def _plan(
         expression=_expression_values(raw.get(EXPRESSION_DOMAIN), chosen.id),
     ))
     return plan
+
+
+class _WithObs:
+    """An object as it is once the computed ``obs`` columns of a plan are
+    written (a column of the same key replaced in its place, a new one after
+    the rest): what the labels and colors of the step are planned against.
+    Everything else is the object's own."""
+
+    def __init__(self, target: Any, columns: Mapping[str, pd.Series]) -> None:
+        obs = target.obs.copy(deep=False)
+        for key, column in columns.items():
+            obs[key] = column.array if isinstance(column.dtype, pd.api.extensions.ExtensionDtype) else column.to_numpy()
+        self._target = target
+        self.obs = obs
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._target, name)
 
 
 def _expression_values(value: Any, step: str) -> dict[str, bool] | None:
@@ -889,8 +942,9 @@ def _iso_now() -> str:
 
 
 def _write(plan: ApplyPlan) -> ApplyReport:
-    """Write a plan made just now: every obs column at once, the gene sets'
-    ``var`` columns, then ``uns``; then warn what the ``var`` columns left out."""
+    """Write a plan made just now: the computed elements, every obs column at
+    once, the gene sets' ``var`` columns, then ``uns``; then warn what the
+    ``var`` columns left out."""
     context = cast(_PlanContext, getattr(plan, _CONTEXT))
     target = context.adata
     if not plan.writes_anything:
@@ -922,6 +976,8 @@ def _write(plan: ApplyPlan) -> ApplyReport:
         record[GENE_SETS_KEY] = sets
     entries = history_applied(target)
     record[HISTORY_APPLIED_KEY] = json.dumps([*entries, provenance], ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    if writes.computed_record is not None:
+        record[COMPUTED_KEY] = writes.computed_record
     # A new column goes after var's columns; a replaced one keeps its place.
     var_owner = target if writes.var_modality is None else target.mod[writes.var_modality]
     next_var = None
@@ -929,6 +985,8 @@ def _write(plan: ApplyPlan) -> ApplyReport:
         next_var = var_owner.var.copy(deep=False)
         for column in writes.var_columns:
             next_var[column.name] = column.values
+    # The computed elements first: the labels of the step rename and relabel their columns as any other.
+    write_computed(target, writes.computed)
     write_columns(target, writes.columns, replace=writes.replaced, rename=writes.rename, recolor=writes.recolor)
     if next_var is not None:
         var_owner.var = next_var

@@ -39,8 +39,12 @@ is uploaded, and the dataset itself is never in it.
   (they were the sender's);
 - **Recently deleted** (not ticked).
 
-Then **Results** (**Include** the analysis results, or **Compute on open** from
-their settings; always computed again for **Steps only**), **Times**
+Then **Results** (**Include** the analysis results and the values of what
+Compute made, clusters and embeddings, or **Compute on open** from their
+settings; always computed again for **Steps only**), **Intermediates** (the
+neighbor graphs and other arrays computed on the way to a result: **Compute
+on open**, or **Include**; the line is shown when the branches ticked hold
+one), **Times**
 (**Exact**, **Dates**, or **None**; **None** by default for **Current state**)
 and **Dataset** (**Name and where** it opens, the file name, link or server, or
 **Name only**).
@@ -53,6 +57,23 @@ says why when its inputs differ from the shared result's (the cells open, the
 filters, the genes). An analysis that is not shown there cannot draw, so it
 is not run: it says so, keeps its settings without a result, and is tried
 again the next time the file is opened. Run it yourself to see its result.
+
+**What Compute made** ({doc}`../h_analysis/14_compute_methods`) travels with
+the history in one of two ways. With its values, the file holds the column,
+the embedding or the graph itself, and opening it shows them at once, with
+nothing computed. Without them, the file holds the recipe (the method, its
+parameters, what it read and the cells it ran on): the result is listed and
+named as before, and is computed again the first time its values are needed,
+for instance when the step shown colors by it. By default a shared file
+carries the values of the results you asked for and the recipes of the
+intermediates, since a neighbor graph is large and quick to make again; the
+session a notebook collects from the viewer (`viewer.request_session()`,
+`cellucid_request_session()`) carries both, so applying it writes them. A
+result whose values this browser no longer holds travels as its recipe
+whatever is chosen: saving never computes. An embedding or a graph a notebook
+pushed into the viewer (`viewer.push_embedding()`, `cellucid_push_graph()`)
+is data, not a computation: it is always in the file with its values, since
+nothing could compute it again.
 
 The line above the buttons counts what the file will hold (`14 steps · 2
 branches · 3 results`). **What's inside** lists each kind of content with its
@@ -89,6 +110,7 @@ by the same rules as `apply_cellucid_session_to_anndata()` in Python and
 | The colors of a column renamed or relabeled | Carried with it: to the new name, and a merged category keeps its first category's color ({ref}`the full rule <apply-column-colors>`) |
 | A column of the dataset you or an agent recolored, in the view in focus | Its colors, `uns['<column>_colors']`, as it is shown: the categories recolored in their new colors, the rest as the column opens (the file's colors for it, else Cellucid's own), under the column's and categories' names after the save's renames; the plan's `column-colors` row says `write`, `unchanged`, or why not (a column that is not categorical, a modality's column, none of its categories there) |
 | A highlight group, on any page | One true/false obs column, `cellucid_highlight__<page>__<group>` |
+| What Compute made: Leiden clusters, a UMAP, the neighbor graph | Under scanpy's own keys, as scanpy writes them: `obs['leiden']` (a categorical), `obsm['X_umap']`, `obsp['connectivities']` and `obsp['distances']`, with their records `uns['leiden']`, `uns['umap']` and `uns['neighbors']`, so scanpy, scVelo and CellRank read the file as their own. A result computed on some of the cells leaves the others without a category, with NaN coordinates and without edges. Each result written is recorded with its recipe in `uns['cellucid']['computed']` ({ref}`the structures <computed-results-in-a-file>`) |
 | A gene set | Kept in `uns['cellucid']['gene_sets']`, and one true/false var column, `cellucid_gene_set__<name>`, true on the genes the set lists |
 | Filters, colors, views, the camera, analyses, the expression values | Not written: they are how the data was shown, not the data (X keeps its values); the colors of the fields you made, and of the dataset's columns recolored, go with their columns (above) |
 | The save itself | One record added to `uns['cellucid']['history_applied']`, with the package `web`, the step applied, its expression values (`expression`: `{normalize, log1p}`, what the genes were shown in) and the SHA-256 of the "Current state only" session file of that state |
@@ -102,6 +124,13 @@ modality the data mapping reads. It works for every format Cellucid opens.
 
 A few things to know:
 
+- **Computed results that are not here.** A result this browser does not hold
+  the values of (opened from a file that carried its recipe only, or removed
+  to make room) is left out of the copy, and the save's Details say so:
+  **Make** it in **Analysis › Computed**, then save again. A copy never
+  computes.
+- **A computed column you renamed, relabeled or recolored** is written with
+  those changes, as a column of the dataset is.
 - **Cells not opened.** When only part of the cells are open (a subsample),
   a cell that was never opened has no known value: it is missing in a
   field's column and `<NA>` in a highlight's, never "not selected".

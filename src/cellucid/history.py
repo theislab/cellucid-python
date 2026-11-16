@@ -147,6 +147,7 @@ NOTE_COLUMNS = ("id", "on", "target", "text", "origin", "agent", "at", "edited_a
 #: app's ``app/actions/domains.js``).
 DOMAIN_NAMES: Mapping[str, str] = {
     "cells": "Open cells",
+    "computed": "Computed data",
     "mapping": "Data mapping",
     "expression": "Expression values",
     "field-overlays": "Fields and labels",
@@ -371,7 +372,9 @@ def describe_domain(domain: str, a: Any, b: Any) -> list[str]:
 _AGENT_KEYS = {"claude": "claude", "chatgpt": "chatgpt"}
 _HOST_NAMES = {"python": "Python", "r": "R"}
 #: Domains whose change a methods section reports (``METHOD_DOMAINS``).
-METHOD_DOMAINS = frozenset({"mapping", "expression", "field-overlays", "gene-sets", "active-field", "filters", "visibility", "highlights", "analysis"})
+METHOD_DOMAINS = frozenset({
+    "computed", "mapping", "expression", "field-overlays", "gene-sets", "active-field", "filters", "visibility", "highlights", "analysis",
+})
 _SUBSAMPLE_METHODS = {
     "blocks": "in blocks of neighboring cells",
     "uniform": "uniformly at random",
@@ -521,13 +524,22 @@ def _dataset_sentence(dataset: Mapping[str, Any]) -> str:
     return f"{subject}{f' ({facts})' if facts else ''} {how}."
 
 
+def citation_of(step: model.Step) -> str | None:
+    """What a step's result is cited by, as its action answered it (the
+    outcome's ``cite``: the method of a computation, with its DOI), or None
+    for a step that names nothing to cite (``citationOf``)."""
+    cite = step.outcome.get("cite") if isinstance(step.outcome, Mapping) else None
+    return cite.strip() if isinstance(cite, str) and cite.strip() else None
+
+
 def _step_item(step: model.Step) -> str:
     if step.kind == "outside":
         return f"{', '.join(DOMAIN_NAMES[d].lower() for d in step.touches if d in METHOD_DOMAINS)} changed outside the recorded steps"
     if step.kind == "squashed":
         domains = ", ".join(DOMAIN_NAMES[d].lower() for d in step.touches)
         return f"{_in_sentence(squash_phrase(cast(Squash, step.squashed)))}{f' ({domains})' if domains else ''}"
-    return _in_sentence(_trim_end(step.label))
+    cite = citation_of(step)
+    return f"{_in_sentence(_trim_end(step.label))}{'' if cite is None else f' [{_trim_end(cite)}]'}"
 
 
 def _origin_sentence(numbered: Sequence[tuple[model.Step, int]]) -> str | None:
@@ -645,7 +657,9 @@ def pseudocode_text(
     """A branch's path of steps as pseudocode, from each step's stored line, by
     the web app's rules (``app/history/exports/pseudocode.js``): agents and
     notebooks named in a trailing comment, ``# --- QC ---`` and
-    ``# --- end of QC ---`` around a group's steps, ``# Bookmark: <name>``
+    ``# --- end of QC ---`` around a group's steps, ``# Cite: <what>`` after
+    a step whose result names what to cite (a computation: its method's
+    paper), ``# Bookmark: <name>``
     after a bookmarked step (and, after a squashed step, each bookmark it
     kept from the steps it replaced, "(on a step merged into this one)"), and a flagged step, a change made outside an
     action and a squashed step (values only) as comments."""
@@ -661,6 +675,9 @@ def pseudocode_text(
             lines.append(f"# --- {name} ---")
         for step in run:
             lines.append(_pseudocode_line(step))
+            cite = citation_of(step) if step.kind == "action" and step.status != "unapplicable" else None
+            if cite is not None:
+                lines.append(f"# Cite: {_comment(cite)}")
             if step.bookmark is not None:
                 lines.append(f"# Bookmark: {_comment(step.bookmark)}")
             if step.kind == "squashed" and step.squashed is not None:

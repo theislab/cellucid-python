@@ -280,10 +280,11 @@ analysis no longer changes your shader quality as a side effect.
   30,000,000 vertices Firefox accepts in one call. No GPU buffer limits it
   either: positions and colors are stored in segments of 16,777,216 points,
   one buffer each (one buffer of 3D positions used to stop at 178.8 million
-  points). Nor does the browser's largest single array: Chromium allocates at
-  most 2,145,386,496 bytes in one `ArrayBuffer` (3D positions of 178.8 million
-  points; WebKit 4 GiB, Firefox 16 GiB), so positions it refuses are made in
-  a WebAssembly memory instead, which holds up to 4 GiB on all three engines
+  points). Nor does the browser's largest single array: an engine grants one
+  `ArrayBuffer` up to a size of its own, which changes between builds
+  (Chromium 151 allocated at most 2,145,386,496 bytes, 3D positions of 178.8
+  million points), so positions it refuses are made in a WebAssembly memory
+  instead, which holds 4 GiB in its 32-bit form on all three engines
   (357.9 million 3D points). The worker generates them there and sends them
   to the page in pieces of 192 MiB, which the page puts back together in one
   memory of its own. Measured in Chromium: 178,956,971 3D points (2^29 + 1

@@ -150,6 +150,57 @@ leaves the object as it was. The object is written in place.
 
 As implemented in `cellucid-python/src/cellucid/anndata_session/`:
 
+### 0) Computed results → `obs`, `obsm`, `obsp` and `uns`, under scanpy's keys
+
+What Compute made in the viewer ({doc}`../../web_app/h_analysis/14_compute_methods`)
+is written when the session file carries its values (saved with **Results**
+set to **Include**; **Intermediates** for a neighbor graph). One row an
+element, `kind` `computed`, named `slot/key`, before every other row:
+
+| In the session | On the AnnData |
+|---|---|
+| Leiden clusters | `adata.obs['leiden']`, a categorical |
+| A UMAP | `adata.obsm['X_umap']`, `float32` |
+| The neighbor graph | `adata.obsp['connectivities']` and `adata.obsp['distances']`, CSR, and `adata.uns['neighbors']` as scanpy writes it |
+| Each method's record | `adata.uns['leiden']`, `adata.uns['umap']` |
+
+```python
+plan = session.apply(adata, dry_run=True)
+plan.table[plan.table.kind == "computed"][["name", "cells", "status", "note"]]
+session.apply(adata, dry_run=False)
+sc.pl.embedding(adata, basis="X_umap", color="leiden")   # scanpy reads them as its own
+cellucid.computed_applied(adata)   # each result written: its id, method, recipe and keys
+```
+
+- **Written by structure, never by method.** The package reads one table it
+  shares with the web app and cellucid-r (`computed_structures.json`): where
+  each kind of element is, how it is encoded, and what a cell outside the
+  cells it was computed on holds (no category, a row of NaN, no edge). No
+  method is computed in Python.
+- **A recipe-only result is not applied.** A result the file holds as its
+  recipe (saved with **Compute on open**, or not in the browser that saved
+  it) gets a `not-applied` row whose note says how to get its values: Cellucid
+  computes it again when they are first needed, and the session saved with
+  them applies. `session.computed` says which results the file carries.
+- **A pushed embedding or graph is written the same way.** What
+  `viewer.push_embedding()` or `viewer.push_graph()` gave the viewer is in
+  the session with its values, whatever the Share dialog's choices were, and
+  is written by its structure (`obsm`, `obsp`). One the saving browser no
+  longer held is `not-applied`: push it again.
+- **Keys are never taken.** A key the object holds that Cellucid did not
+  write is `not-applied`; one an earlier apply wrote from another result is
+  replaced only with `overwrite=True`; one from the same result is
+  `unchanged`. A result computed on a file that already stored `leiden` was
+  named `leiden_2` by the viewer.
+- **Everything after is planned on the object with these written**, so a
+  computed column renamed, relabeled or recolored in the session is, on the
+  AnnData.
+- **The session's own keys are not asked of the dataset.** An embedding the
+  session computed and showed, or a graph it mapped, is in its data mapping;
+  the apply writes it rather than refusing an object that lacks it.
+- **On the cells it was computed on.** To run scanpy on a result computed on
+  some of the cells, take those cells: `adata[adata.obs['leiden'].notna()]`.
+
 ### 1) Labels → renamed `adata.obs` columns and categories
 
 - `column-renamed`: an obs column the session renamed is renamed, keeping its

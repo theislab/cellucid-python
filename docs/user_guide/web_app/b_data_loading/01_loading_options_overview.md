@@ -158,9 +158,11 @@ dataset changes*.
 
 What is kept stays until you remove it, or until the browser needs the room:
 when a new file does not fit in the storage the browser grants this site,
-kept gene indexes and downloaded parts are removed first (they are the
-cheapest to make again),
-then the files opened least recently, never one a tab has open.
+computed results that no saved state and no open tab refers to go first,
+then kept gene indexes, downloaded parts and the intermediate results of a
+computation (a neighbor graph, for example: they are the cheapest to make
+again), then the files opened least recently and the results you keep,
+never anything a tab has open.
 **Session › Stored**, a section of its own right below Open data, sums it up
 on one line beside **Manage…**, never wrapped: the datasets and what they take
 (for example *2 datasets · 540 MB kept*), or with no dataset kept, the one kind
@@ -175,11 +177,14 @@ for a local file; never its link) and the size it all takes, with a row per
 kind kept of it: the parts downloaded of a file read in parts (*Downloaded
 parts*, with what keeping them saves the next opening), a converted copy (an
 R object, a MatrixMarket folder), a whole download (a file its host serves
-only whole), or the gene index of a
+only whole), the gene index of a
 matrix stored cell by cell (most atlases, every CELLxGENE file) for one
 choice of cells, so the same cells opened again read their genes at once
-({doc}`21_subsampled_loading`). Each row shows its size, when it was last
-used, and whether an open tab uses it. Tick rows and **Remove selected**,
+({doc}`21_subsampled_loading`), or what was computed on it (*Computed data*,
+with the number of results; **Results** under it opens the list: each
+result by its method and the arrays it made, its size, when it was last
+used, and whether a saved state still refers to it). Each row shows its
+size, when it was last used, and whether an open tab uses it. Tick rows and **Remove selected**,
 **Remove** one dataset's whole, or **Remove all**; a row an open tab uses
 cannot be ticked and stays until that tab closes.
 
@@ -202,15 +207,28 @@ Under the datasets come the other things this browser keeps:
 - *Connection speeds remembered (2 hosts)*: the hosts data was read from whose
   speed is kept (in `localStorage`, to size the next opening from each;
   {doc}`21_subsampled_loading`; its tooltip gives each host's round trip and
-  rate), with its own **Remove**.
+  rate), with its own **Remove**. Removing them leaves request spacing as it
+  is.
+- *Request spacing · zenodo.org · 1.2 s apart · kept 2 hours ago*: a row for
+  each host whose requests a visit starts spaced apart (in `localStorage`),
+  with its own **Forget**. A host gets one only when it stopped answering
+  this site more than once, or states a limit: a host that fails for a
+  moment spaces the requests of that visit only. Every visit halves the
+  spacing as the host keeps answering and keeps what it ends at, or nothing.
+  The same spacing is shown, with **Forget**, in an opening's progress and
+  in the Dataset box while it acts ("Requests spaced 1.2 s apart"). An
+  agent, Python or R forgets one host's spacing the same way
+  (`stored_remove(request_spacing=["zenodo.org"])`, the host as its row
+  names it); `stored_list` names the hosts.
 - *Decoder choices measured (4 chunk sizes)*: which decoder (WebAssembly or
   JavaScript, the browser's own or fflate) decodes each compression fastest in
-  this browser (in its IndexedDB, so a later visit skips measuring them; no
-  dataset is kept), with its own **Remove**.
+  this browser (in its IndexedDB, so a later visit starts from them and
+  measures each again once, while idle; no dataset is kept), with its own
+  **Remove**.
 
 **Remove all** removes everything no open tab uses: the kept files, every
-saved state, My datasets with its handles, the connection speeds and the
-decoder choices.
+saved state, My datasets with its handles, the connection speeds, the
+request spacing and the decoder choices.
 
 The dialog's foot, **Where it's kept**, answers where all of it lives, in
 any browser on any system:
@@ -218,7 +236,7 @@ any browser on any system:
 | Row | What it says |
 |---|---|
 | Place | This browser's private storage for this site: the *origin private file system*, IndexedDB and `localStorage` of the address you opened Cellucid at, for example `www.cellucid.com`. It lives inside your browser profile and is managed by the browser — Chrome and Edge, Firefox and Safari each keep a site's storage in their own profile data — so it is not a folder you can open from your file manager. |
-| Holds | *files, saved states, My datasets, connection speeds*: files in its private file system; the saved states, My datasets (in Chrome and Edge with the browser's handles of files to reopen) and the decoder choices in its IndexedDB; the connection speeds in its `localStorage`. All of them are this site's storage in this browser. |
+| Holds | *files, saved states, My datasets, connection speeds*: files in its private file system; the saved states, My datasets (in Chrome and Edge with the browser's handles of files to reopen) and the decoder choices in its IndexedDB; the connection speeds and the request spacing in its `localStorage`. All of them are this site's storage in this browser. |
 | Removed by | This dialog, or the browser's *Clear site data* (also clearing cookies and site data for the site, or removing the browser profile). |
 | Space | What the whole site uses and what its quota still leaves free, marked *browser's figures*: the browser's own estimate (`navigator.storage.estimate()`). Each browser decides how much one site may use, from the disk's size and free space; Cellucid sets no limit of its own. |
 | Kept when space is low | *yes* when the browser keeps the site's storage when the disk runs low; *no, the browser may clear it* otherwise (`navigator.storage.persisted()`). **Keep it when space is low** asks the browser (`navigator.storage.persist()`), only when you press it: Firefox asks you, other browsers decide from how the site is used. What a browser clears is read again on the next opening. |

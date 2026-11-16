@@ -229,8 +229,8 @@ dispatcher that checks its parameters, orders it against the actions running
 on the same state, records it as one **step** of the history and rolls a
 failed one back. A control dispatches the action it stands for
 (`dispatchFromControl`); settings controls and camera gestures are recorded by
-observation. The state is split into sixteen **state domains** (`cells`,
-`mapping`, `expression`, `field-overlays`, … `layout`), each with one owner in
+observation. The state is split into seventeen **state domains** (`cells`,
+`computed`, `mapping`, `expression`, `field-overlays`, … `layout`), each with one owner in
 `app/state/domains/` that captures and restores its value through the
 `DataState` methods the controls use. The **history** (`app/history/`) keeps
 trackers of step trees and every domain value by content hash, so undo, redo

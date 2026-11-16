@@ -201,7 +201,7 @@ What the file says about itself. Every key is optional to a reader, and a file
 without `uns['cellucid']` opens as any AnnData does; a key that is present must
 be exactly right, and a key not listed here makes the web app refuse the file,
 so a misspelt default never passes unnoticed. The writers always write
-`schema`, `id` and `name`. The last three keys are the records the Python and
+`schema`, `id` and `name`. The last four keys are the records the Python and
 R packages keep on the object a person works with (what a pull or an apply
 wrote), and that the web app's **Save AnnData with this state…** writes into
 its copy, so that object or file opens again in the viewer after a pull or an
@@ -222,6 +222,7 @@ apply.
 | `history_applied` | text | The records {func}`~cellucid.apply_cellucid_session_to_anndata` (cellucid-r: `cellucid_apply_session()`; the web app's browser copy, `package` `web`) appends, one per apply that wrote something: a JSON list as text ({func}`~cellucid.history_applied` reads it), each record the history model's `Provenance` (`session_sha256`, `tracker`, `branch`, `step`, `applied_at`, `cellucid_version`, `package`, `columns`, `renamed`, `skipped`, `expression`, `session`). `expression` is the step's expression values, `{normalize, log1p}` (null when the session holds none): what the genes were shown in, recorded and never applied, so `X` and the layers keep their values. The viewer never reads it. |
 | `gene_sets` | mapping by gene set name `{genes, description, origin, pulled_from, id}` | The gene sets a pull, an applied history or a browser copy wrote (an applied history's and a copy's with `origin` `session`; a copy's `pulled_from` `viewer`); an apply and a copy also mark each set it writes as a boolean `var` column, `cellucid_gene_set__<name>` (§4, {ref}`browser copy <browser-copy-profile>`). The viewer never reads it. |
 | `pulled` | mapping by column name `{kind, id, pulled_from, ...}` | What each `obs` column a pull wrote came from: the result it holds (`kind`, `id`, and its label, key or page) and `pulled_from` (`"viewer"` or the file's name). The viewer never reads it. |
+| `computed` | text | The computed results an applied history or a browser copy wrote into the data (a clustering, an embedding, a neighbor graph, an `uns` record: {doc}`Compute <../../web_app/h_analysis/14_compute_methods>`): a JSON list as text ({func}`~cellucid.computed_applied` reads it), each the history model's `AppliedComputed`: `id` (the SHA-256 of the result's recipe), `method`, `recipe` (everything its values depend on: the method's parameters, its inputs, the cells it ran on, the seed and the keys) and `keys` (the elements of it the data holds, each `slot/key`: `obs/leiden`, `obsm/X_umap`). The arrays themselves are ordinary elements under scanpy's own keys ({ref}`computed results in a file <computed-results-in-a-file>`). The viewer reads it when it plans a copy, never at opening. |
 
 Text is stored as one `string` scalar (the web app also reads a one-element
 list of text as that text) and must be drawable exactly as stored: no control or zero-width
@@ -872,6 +873,12 @@ test suites), applied to the step shown:
   `palette` (one `#rrggbb` a category, in its order), any other written
   column none, a renamed column's carried along, a merged category its first
   category's ({ref}`apply-column-colors`).
+- The computed results the state shows, each element under scanpy's own
+  key, on the file's rows ({ref}`by structure <computed-results-in-a-file>`); a result
+  whose values are not in this browser is left out, and its row says how to
+  get them (a copy computes nothing).
+- `uns['cellucid']['computed']`: each computed result written, with its
+  recipe and the elements of it the file holds.
 - `uns['cellucid']['gene_sets']`: each gene set, by name (`origin`
   `session`, `pulled_from` `viewer`).
 - `uns['cellucid']['history_applied']`: one record appended, `package`
@@ -880,6 +887,30 @@ test suites), applied to the step shown:
 - Never written: `obs['cellucid_original_position']`. A change that would
   write, rename or replace it is refused (the rows' original positions in a
   file stored in priority order), as `uns['cellucid']['priority']` is.
+
+(computed-results-in-a-file)=
+**Computed results** are written by structure, never by method: the three
+writers read one table (`computed_structures.json`, the web app's
+`app/compute/structures.js`) that says where each kind of computed element
+is, how it is encoded and what a cell outside the cells it was computed on
+holds.
+
+| Structure | Where | Stored as | A cell outside the cells computed on |
+|---|---|---|---|
+| `obs.labels` | `obs[key]` | a categorical column (codes at the narrowest signed width, text categories) | no category (code -1) |
+| `obsm.embedding` | `obsm[key]` | a dense `float32` array, one row a cell | a row of NaN |
+| `obsp.connectivities`, `obsp.distances` | `obsp[key]` | a `csr_matrix`, cells by cells, `float32` values | an empty row and an empty column |
+| `uns.record` | `uns[key]` | a mapping of text, numbers and mappings, as scanpy writes its own (`uns['neighbors']`, `uns['umap']`, `uns['leiden']`) | none: it holds no value a cell |
+
+The keys are scanpy's (`leiden`, `X_umap`, `connectivities`, `distances`,
+`neighbors`), so scanpy, scVelo and CellRank read the result where they
+expect it. A key the file already holds is never taken: a result computed on
+a file that stores `leiden` is `leiden_2`. A key that Cellucid did not write
+is never replaced by an apply; one an earlier apply wrote from another
+result is replaced only with `overwrite`; one the data holds from the same
+result already is left as it is (`unchanged`). A computed column renamed,
+relabeled or recolored in the session is written with those changes, as a
+stored column is.
 
 The gene-set columns follow one rule in the three apply writers: the name is
 `cellucid_gene_set__` and the set's name with each run of characters other

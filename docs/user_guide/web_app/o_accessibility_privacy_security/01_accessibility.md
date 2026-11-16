@@ -290,6 +290,29 @@ are safe to rely on:
   page chips are operable with both `Enter` and `Space`, keep focus after
   activation, and announce their state (“120 cells”, “no cells, cannot be
   selected”).
+- Compute's rows are native controls with labels: a method's options are
+  selects, number boxes, switches and text boxes, each named by its label and
+  each with an (i). The status line is a polite live region: a price, a
+  refusal and a run are announced without interrupting, a run at its start,
+  at each step and at each quarter of its way, not at every percent the line
+  shows. The line's (i) holds the steps of the run and the whole sentence of
+  a refusal or a failure. Progress is text ("42%"), never a bar alone; a
+  result's state is a word ("out of date"), never a color alone. Cancel is
+  named for what it cancels ("Cancel Leiden clusters"), Run for what it
+  runs, a result's buttons for the result ("Remove obs/leiden"). The
+  computations under way are an ordered list, the results a list whose rows
+  are buttons that open and close their details. Everything is reached and
+  operated from the keyboard, which keeps its place: when Cancel leaves it
+  is on Run, when a result is removed it is on the next result or the row's
+  header.
+- A control that holds a value its choices no longer offer (an analysis set
+  to a field that left the dataset) is marked invalid and described ("The
+  value held is no longer among the choices. Choose another."), and the line
+  that says why an analysis's **Run** is off is a status line, read out once
+  when it changes. A notification's button is described by its card's words,
+  so **Show** reached with `Tab` is heard as "Show, UMAP computed". When
+  **Forget** removes a request-spacing line, the focus goes on to the next
+  control (**Details** in the Dataset box, **Cancel** while a dataset opens).
 - Every dialog (the welcome, the license, a confirmation, Cite, Share, the
   history's dialogs, the community annotation dialogs) is the browser's own
   modal dialog: it takes focus, the page behind it is out of reach for the

@@ -146,6 +146,17 @@ it), `unchanged` (the object holds it already), `replace` (a column or gene
 set an earlier apply wrote, with `overwrite=True`) or `not-applied` (with the
 reason).
 
+### 0) Computed results → scanpy's own keys
+
+What Compute made in the viewer (Leiden clusters, a UMAP, the neighbor graph)
+is written under scanpy's keys when the session file carries its values:
+`adata.obs['leiden']`, `adata.obsm['X_umap']`, `adata.obsp['connectivities']`
+and `['distances']`, `adata.uns['neighbors']`. Nothing is computed in Python:
+a result the file holds as its recipe only is reported as `not-applied`, with
+how to get its values. `cellucid.computed_applied(adata)` lists what was
+written, each with its recipe
+({doc}`the rules <../e_jupyter_hooks/11_session_bundles_apply_session_to_anndata>`).
+
 ### 1) Labels → renamed `adata.obs` columns and categories
 
 - An obs column renamed in the session is renamed, keeping its place.

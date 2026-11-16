@@ -102,10 +102,13 @@ output is not either, whatever the host of the app sends:
 - Everything works, on buffers handed between threads: where a browser tab's
   app may share one copy of an array with its workers, the output's app hands
   each worker a copy. The results are the same; it costs memory and time,
-  more with the size of the dataset. Nothing in the app shares memory yet, so
-  today there is no difference. For the largest datasets, a viewer in a
-  browser tab from an R console is the one that will have the faster path
-  ({doc}`04_view_in_rstudio_positron`).
+  more with the size of the dataset. What shares memory is Compute
+  ({doc}`../../web_app/h_analysis/14_compute_methods`): on the largest
+  sample dataset (561,947 cells) on a 16 GB laptop, neighbors, a UMAP and
+  Leiden clusters took 45 to 62 s together in a tab that shares memory and
+  65 to 106 s where memory is not shared, as in a notebook's output. For the
+  largest datasets, a viewer in a browser tab from an R console has the
+  faster path ({doc}`04_view_in_rstudio_positron`).
 - A private Google Drive file opens through Cellucid's sign-in window, as in
   a tab: **Sign in to Google**, then **Continue to Google** in the small
   window that opens

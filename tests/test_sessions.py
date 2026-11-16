@@ -161,7 +161,7 @@ def test_the_header_reads_as_written(golden: CellucidSession) -> None:
     assert [(entry.tracker, entry.branches) for entry in golden.scope.branches] == [
         (entry["tracker"], tuple(entry["branches"])) for entry in scope["branches"]
     ]
-    for key in ("content", "results", "notes", "chats", "journal", "times", "source"):
+    for key in ("content", "results", "intermediates", "notes", "chats", "journal", "times", "source"):
         assert getattr(golden.scope, key) == scope[key]
     assert (list(golden.requires.obs), list(golden.requires.var)) == (session["requires"]["obs"], session["requires"]["var"])
     # Page chrome outside the history (the pressed selection tool), read-only and never applied.
@@ -295,7 +295,7 @@ def test_records_are_found_by_name_or_id_and_refused_naming_the_others(golden: C
     assert tracker.branch().id == tracker.active_branch
     with pytest.raises(ValueError) as refused:
         tracker.branch("Gone")
-    assert str(refused.value) == 'There is no branch "Gone"; the branches are "Main", "Without score", "Clusters", "Scratch" and "Tidy fork".'
+    assert str(refused.value) == 'There is no branch "Gone"; the branches are "Main", "Without score", "Clusters", "Scratch", "Tidy fork" and "Computed".'
     with pytest.raises(ValueError) as refused:
         tracker.step("s11")
     # The reader names its own call, not the agents' history_get.
@@ -413,7 +413,7 @@ def test_the_apply_sequence_gives_the_shared_plans(golden: CellucidSession) -> N
     assert marked.dtype == bool
     assert adata.var_names[marked.to_numpy()].tolist() == ["CD3E", "NKG7"]
     records = history_applied(adata)
-    assert [(record["step"], record["branch"]) for record in records] == [("s13", "b0"), ("s8", "b1")]
+    assert [(record["step"], record["branch"]) for record in records] == [("s13", "b0"), ("s8", "b1"), ("s23", "b5")]
     assert json.loads(adata.uns["cellucid"]["history_applied"]) == records
     assert cellucid.history_applied(adata) == records
 

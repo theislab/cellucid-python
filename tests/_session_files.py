@@ -147,6 +147,7 @@ def state(**changes: Any) -> dict[str, Any]:
     """Every domain an application reads, at its opening value, with ``changes``."""
     out: dict[str, Any] = {
         "cells": {"open": None, "genes": None},
+        "computed": {"results": [], "inputs": {}},
         "mapping": mapping(),
         "field-overlays": overlays(),
         "gene-sets": {"sets": []},
@@ -317,8 +318,17 @@ def session_file(
     times: str = "exact",
     piece_chars: int = CHUNK_TEXT_CHARS,
     codec: str = "auto",
+    computed: list[dict[str, Any]] | None = None,
+    intermediates: str = "recompute",
 ) -> Path:
     """Write a session file of format 4 (every record the model's).
+
+    ``computed`` lists the computed results the trackers' ``computed`` values
+    name, as the file carries them (``manifest.computed``): each ``{"id",
+    "cells": ascending original positions or None for every cell,
+    "elements": [{"slot", "key", "modality"?, "role"?, "literals"?,
+    "parts"?: {part: an array of ``typed``}}]}``; an element without
+    ``parts`` travels as its recipe (every element of a result, or none).
 
     Each tracker is ``{"id", "name", "root": {domain: value}, "steps": [...],
     "head"?, "branchNames"?: {branch id: name}, "activeBranch"?, "chats"?,
@@ -463,6 +473,30 @@ def session_file(
         if values else {}
     )
     eager_arrays, eager_parts = _reach(eager_skeletons.values(), parts)
+    # The computed results: the cells of each scope and each carried element's arrays, among the first chunks.
+    from cellucid.subsample import cell_set_digest
+
+    n_cells = cells_record["spec"]["nObs"] if cells_record is not None else fingerprint_record["cellCount"]
+    carried: dict[str, Any] = {"results": [], "scopes": {}}
+
+    def hold(array: _Array) -> str:
+        arrays.setdefault(array.digest, array)
+        eager_arrays.add(array.digest)
+        return array.digest
+
+    for result in sorted(computed or [], key=lambda item: item["id"]):
+        scope = None
+        if result.get("cells") is not None:
+            scope = cell_set_digest(n_cells, np.asarray(result["cells"]))
+            carried["scopes"][scope] = hold(cells(result["cells"]))
+        carried["results"].append({
+            "id": result["id"], "scope": scope,
+            "elements": [{
+                "slot": element["slot"], "key": element["key"], "modality": element.get("modality"), "role": element.get("role", "final"),
+                "literals": element.get("literals") if "parts" in element else None,
+                "arrays": {part: hold(array) for part, array in element["parts"].items()} if "parts" in element else None,
+            } for element in result["elements"]],
+        })
 
     chunk_entries: list[tuple[dict[str, Any], bytes]] = []
     for index, (manifest_record, steps, _) in enumerate(records):
@@ -498,7 +532,9 @@ def session_file(
         "scope": {
             "trackers": [record[0]["id"] for record in records],
             "branches": [{"tracker": record[0]["id"], "branches": [branch["id"] for branch in record[0]["branches"]]} for record in records],
-            "content": content, "results": "include" if values else "recompute", "notes": content != "state",
+            "content": content, "results": "include" if values else "recompute",
+            # A file says its intermediates only when they are included, and its computed results only when it names one.
+            **({"intermediates": "include"} if values and intermediates == "include" else {}), "notes": content != "state",
             "chats": any(tracker.get("chats") for tracker in trackers), "journal": False, "times": times, "source": "full",
         },
         "datasetFingerprint": fingerprint_record,
@@ -507,6 +543,7 @@ def session_file(
         "chrome": {"pressed": {}},
         **({"cells": cells_record} if cells_record is not None else {}),
         **({"genes": genes_record} if genes_record is not None else {}),
+        **({"computed": carried} if carried["results"] or carried["scopes"] else {}),
         "activeTracker": active_id,
         "trackers": [record[0] for record in records],
         "chunks": metas,

@@ -39,23 +39,52 @@ describes.
    while edges are shown, a worker's `'graph build'`, the page's
    `'cell identity'`, each reader's `'cell rows N'` (an open subsample's
    rows, runs, inverse and ranks), `'history'` (the typed arrays of the
-   action history's value pool, `app/history/dataset-history.js`: the
-   person's work, never evicted), a copy's `'anndata copy <ticket>'` while
+   action history's value pool that shown state uses: what is shown, the
+   head's values, a paused draft, work under way,
+   `app/history/dataset-history.js`; the arrays of earlier steps are a
+   holder of the share `history`, below), a copy's `'anndata copy <ticket>'` while
    the reader worker writes one (its slabs, its budget, the chunks being
    encoded and the batches posted to the page; the budget is the
-   `columnIndex` share, {ref}`browser-anndata-copy`), and `'unaccounted'` where the browser
+   `columnIndex` share, {ref}`browser-anndata-copy`), `'compute'` (a chain of
+   kernel programs from its opening to its close,
+   `app/worker-pool/kernel-run.js`: its arena, counted once on a page that
+   shares memory with its workers and once a worker on one that does not,
+   and each worker's scratch; the figure is the chain's peak, computed
+   before it starts by the plan the run follows), the reader worker's parts
+   of a computation (`'compute read <n>'`: what a fill of a latent space or
+   a graph holds while it runs, its scope rows, two slabs and the pieces
+   under way, and for a graph the check's triangle and the row merge,
+   `data/anndata/reader/compute-reads.js`; `'computed maps'`: the cells and
+   the placements of the scopes of mounted computed elements,
+   `data/anndata/reader/mounted.js`; `'computed scopes'`: the cell sets the
+   computed store holds itself (told for work that has not ended, a result
+   kept in memory, or, where nothing lasts, the open history's),
+   `data/kept/computed-store.js`; {doc}`40_decisions_compute`), and `'unaccounted'` where the browser
    measures the page (cross-origin isolated pages of Chromium only: a tab on
    a host that sends the isolation headers,
    {doc}`39_decisions_cross_origin_isolation`; never a notebook widget or
    another frame). The measurement is advice: whatever the browser does with
    the call, the model counts what it counted and the opening goes on.
+   While a computation's shared memory lives the measurement is not taken
+   (`holdMeasuredSamples`): the browser counts a shared buffer once in
+   every thread that holds it.
 4. **The caches** divide what is left by `RESIDENCY_SHARES` (summing to
    exactly one). Every cache registers as a holder (`registerResidentHolder`:
    `bytes()` and `trim(budget)`), in whichever thread it lives; workers
    report to the page. When the allowance or the working set changes, every
    share over budget is trimmed (`settleMemory`), cheapest to rebuild first
    (`RELEASE_ORDER`). Decoded chunks of every open store share one budget
-   (`formats/io/decoded-budget.js`).
+   (`formats/io/decoded-budget.js`). The share `history` holds the typed
+   arrays of the action history's steps that no shown state uses
+   (`app/history/value-pool.js`): past its budget the least recently used
+   move to the browser's storage (the saved states' own store of arrays in
+   IndexedDB, one array a transaction, dropped from memory only once the
+   transaction has committed) and are read back, checked against their
+   digest, when a move needs them. Like the selection undo steps it is kept
+   to its budget and never emptied by a hidden page: its arrays are the only
+   copy of a person's undo data until a write is confirmed. Where storage
+   takes none (no IndexedDB, no Web Locks, no room, a refused write) they
+   stay in memory, counted, over the budget.
 5. **Short of memory.** A refused allocation smaller than the allowance
    (`allocateTypedArray` → `recordAllocationFailure`, any thread) halves
    the allowance everywhere; it doubles back a step at a time on evidence
@@ -100,10 +129,39 @@ served store makes (`cache_bytes`, `cellucid-python/src/cellucid/_served_store.p
 | 2026-10-31 | **The page's inactive field data is counted from the cached fields only** (`state/managers/field/residency.js`: each inventory indexed by cache key once per fields array and length, then a memory report looks up the cached keys, each view's active field and the user-defined aliases). | The count is asked on every memory report (each worker report, each working-set change); it walked every field of every view, 30,000 genes, each time: 0.5-1.4 s of the page's main thread per markers run at 10M cells (traced). The same answer as the walk, bit for bit (`residency-cached-keys-contract`). | Walking the inventories per report. |
 | by 2026-11-12 | **The dimension manager a publication replaced is held beside the publication, not in it,** and retired once that publication's interface has settled (`app/dataset/publication.js`). | A publication lives as long as its dataset is shown, and its stage holds every position, so a replaced dataset's positions would stay in memory as long. | Keeping the replaced manager in the publication. |
 | 2026-11-06 | **A released field is no filter, and what cannot be read again is never released.** The visibility pass asks for a field's arrays only when it was read or its filter narrows (`hasCategoryFilter`, `hasRangeFilter`). Stay resident: a hidden category, the missing row hidden, a category's cell count (`_categoryCellLimits`), a filter on a deleted field, and a user-defined field's own arrays (its codes, a pushed column's values; a copy of a file's continuous column reads its values again). | A tab switch trims to nothing, so a field colored once kept `_categoryVisible` without codes and every later pass threw: on 0.9.7 live, "Verifying the branch failed: Observation category field 4 requires exact dataset-length codes", and the same for coloring, undo and jump. A continuous field threw the same way, and a category limited by cell count and a user's own column were lost: a pushed column's values and a duplicated field's codes exist nowhere else (`tests/browser/history-verify-released-fields.spec.mjs`). The check stays for a narrowing filter on a field not read. | Clearing `_categoryVisible` on release (a kept view's copy and every later reader would still have to know); skipping unread fields whatever their filter (wrong visibility). |
+| 2026-11-15 | **No measurement of the page's memory while a computation's shared memory lives** (`holdMeasuredSamples`); one under way when the hold is taken is dropped. | The browser counts a shared buffer once in every thread that holds it: it reported several times what the searches held, and the excess would trim every cache. | Sampling during a run on shared memory |
+| 2026-11-15 | **A chain of kernel programs is counted at its peak before it starts**, in one arena used step after step (`'compute'`, `app/worker-pool/kernel-run.js`). | Buffers of finished steps were not released by themselves; the plan that prices a chain is the plan the run follows, so the figure is what is held. | A step that relies on the collector; a price and a run from two computations |
+| 2026-11-15 | **After a chain on shared memory its arena is kept for the next chain that fits, as a holder of the `analysis` share; on handed-over buffers the chain's workers are ended.** | A dropped arena is freed only when the collector gets to it; ending a worker is the one sure way to give its arena back. | A new arena beside an uncollected one |
+| 2026-11-15 | **No buffer size is assumed** (`utils/large-arrays.js`): the engine is asked, and an array it refuses is made in a WebAssembly memory, a 64-bit one past 2^32 bytes. | The sizes this page stated were one build's (the measurements below). | A constant for an engine's largest buffer |
+| 2026-11-15 | **The history's arrays live in two places**: what shown state uses in the working set (`'history'`), the rest in the share `history` (1/32, taken from `columnIndex`, now 11/32) and past it in the browser's storage, least recently used first (`app/history/value-pool.js`). | The pool held every version of every per-cell array for the dataset's life: each edit of a column of a million cells was another 4 MB that never left, and with computed and pushed arrays (an embedding, a graph of tens to hundreds of MB) a day of work no longer fit. What is shown is drawn (the live state holds the same buffers), so it is not a cache; the rest is. | The history as one working-set part that only grows; a share whose holder cannot trim because everything in it is pinned |
+| 2026-11-15 | **Its storage is the saved states' own store of arrays** (IndexedDB `cellucid-history`, `arrays`, with one small record of `held` a pool and an array), not OPFS, though OPFS through a synchronous handle measured several times faster (a prototype of 2026-11-12, three engines: a write of 1.5 to 6 GB/s there against 0.15 to 0.8 GB/s for a typed array as an IndexedDB value). | The autosave writes every array of a kept history there already, so the second tier adds no second copy and, for those, no second write; the array and the record that says a page holds it commit in one transaction, which is what "dropped only after its write is confirmed" needs (a file and a record cannot commit together); a restore reads arrays whole; no worker hop. One array a transaction bounds what the browser holds while it writes (2.3 to 2.9 times the value, measured in that prototype). | A third store; two copies of each array; a drop before a commit |
+| 2026-11-15 | **A stored array is kept by a holder record of a page that is alive**, told by a Web Lock (`cellucid-history-pool/<id>`), never by a saved state. | A saved state can be removed in any tab (Stored, Remove all), switched off, full or taken over; the pool's array would go with it and an undo with it. A collect lists the holders, then asks the locks, and removes only holders listed and not locked: a pool takes its lock before its first holder, so one starting between the two reads is never taken for dead. | Undo data whose life depends on the autosave; a heartbeat (timers are throttled in hidden tabs) |
+| 2026-11-15 | **Comparisons read shapes, never arrays.** A value with an array out is kept as its shape (each typed array named `{"$array": digest}`, the form the canonical text already gives it); staleness by part, a delete's changed inputs, Verify's canonical hashes and a label's views read shapes. | They run synchronously and often (the State panel asks what is stale after every step); an array read from storage for a comparison would make each of them a wait, and two arrays are the same exactly when their digests are. | A comparison that awaits storage; `pool.get` answering half a value (it throws for a value that is out) |
+| 2026-11-15 | **The pool trims in a task of its own**, never in the turn that gave it a value, and the history tells it when what is shown changed. | A capture puts a value before the history names it as shown; a trim in between would move out what is about to be used. | A trim from a write's confirmation in the same turn |
 
 ## Measurements that justify it
 
 Apple M1 Pro, 16 GB, Chromium on Metal unless stated.
+
+- **A history array to storage and back** (2026-11-15; the real pool over
+  IndexedDB in a page of its own, Playwright's Chromium, Firefox and WebKit,
+  persistent profiles, arrays of floats with no pattern). Sixteen columns of
+  a million cells (4 MB each, 61 MB): written in 114, 296 and 1,362 ms (the
+  first write of a WebKit profile took 1,167 ms of that; the others about
+  13 ms each), so 7, 18 and 13 ms a column; read back and checked against
+  their digests in 77, 277 and 86 ms, so 5, 17 and 5 ms a column. One array
+  of 64 MB: written in 105, 261 and 230 ms, back in 66, 305 and 74 ms. A
+  cell set of a million of two million cells (stored in the cell-set
+  encoding): 16 to 21 ms out, 10 to 13 ms back. Digesting costs 1.6 to
+  1.9 GB/s (0.9 GB/s in Firefox). After each case no byte of the arrays was
+  left in page memory. So an undo to a step whose column is in storage waits
+  some milliseconds, and one whose 64 MB graph is in storage a tenth to a
+  third of a second.
+- **A long day, in the contract suite** (`history-pool-storage.test.mjs`):
+  about 150 edits of 16 KB arrays with moves and branches under a budget of three
+  arrays keep the memory beyond shown state within the budget after every
+  step, while more than twenty budgets' worth sit in storage; a reload
+  reads none of them until a step is shown.
 
 - **The model replacing heap pressure** (1M cells, 2026-10-28, before →
   after): analysis workers 15 s after a differential expression 11 → 2; a
@@ -147,11 +205,24 @@ Apple M1 Pro, 16 GB, Chromium on Metal unless stated.
   builds on macOS arm64). On a 16 GiB Mac, Chromium 151 reports
   `deviceMemory` 16 and its V8 heap limit is 3.76 GB (about a quarter of
   physical memory), so the estimate past an 8 GiB report that may be a cap
-  is 14 GiB, not 8. The largest `ArrayBuffer` is 2,145,386,496 bytes in
+  is 14 GiB, not 8. The largest `ArrayBuffer` an engine grants has changed
+  between builds. On 2026-10-28 (Chromium 151): 2,145,386,496 bytes in
   Chromium (2,080,374,783 in earlier builds), 2^32 in WebKit and 2^34 in
-  Firefox. A `WebAssembly.Memory` holds up to 2^32 bytes on all three and
-  behaves as an ordinary buffer for reads, writes, `set`, `subarray` and
-  `slice` (checked on each engine at 2^31, 2.6, 3 and 4 GiB).
+  Firefox. On 2026-11-15 (Playwright builds Chromium 158.0.8127.18, Firefox
+  159.0, WebKit 27.2): 8 GiB in Chromium, 16 GiB in Firefox and WebKit, for
+  an `ArrayBuffer` and a `SharedArrayBuffer` alike. A 32-bit
+  `WebAssembly.Memory` holds up to 2^32 bytes on all three and behaves as an
+  ordinary buffer for reads, writes, `set`, `subarray` and `slice` (checked
+  on each engine at 2^31, 2.6, 3 and 4 GiB); a 64-bit one was granted to
+  16 GiB on all three. The code assumes none of these sizes
+  (`utils/large-arrays.js`).
+- **A computation's memory against what the browser reports** (2026-11-15,
+  Suo's neighbour search, 561,947 cells): counted 339 MB on shared memory
+  and 1.91 GB on six workers with handed-over buffers (one 318 MB arena
+  each). During searches that held 0.7 to 1.6 GB on 8 workers of shared
+  memory, `measureUserAgentSpecificMemory` reported 5 to 9 GB. Over four
+  steps at 5M cells that each allocated their own buffers, WebKit's
+  processes grew from 2.8 to 6.3 GB.
 - **The level-of-detail build's heap** (Chromium on ANGLE Metal; `LOD_BUILD_*`
   in `rendering/high-perf-renderer.js`). Fitted from a 5M, 10M, 20M and 30M
   point curve: the settled heap is 79.8 bytes a point plus 24 MiB with the
@@ -206,13 +277,30 @@ Apple M1 Pro, 16 GB, Chromium on Metal unless stated.
 Real platform limits the model designs around (details in
 {doc}`28_decisions_rendering_layers`, its decision rows under "Stores, orders,
 trees and the frame" and its section "The point stores in detail"): one `ArrayBuffer`
-(Chromium 2,145,386,496 bytes, WebKit 2^32, Firefox 2^34), so larger
-per-cell arrays are made in a WebAssembly memory (`utils/large-arrays.js`);
-a WebAssembly memory's 2^32 bytes; Firefox and Safari report no device
+(a size of each engine's and build's own; an array the engine refuses is
+made in a WebAssembly memory, `utils/large-arrays.js`); a 32-bit
+WebAssembly memory's 2^32 bytes (past it a 64-bit memory, where the engine
+makes those); Firefox and Safari report no device
 memory (taken as 8 GiB; a tab ended mid-opening halves it).
 
 Open:
 
+- **One large array in IndexedDB.** A history array of hundreds of MB (a
+  pushed graph of a million cells) takes seconds to write in Firefox and
+  WebKit and is read whole; the autosave writes the same record. Moving the
+  `arrays` store's large records to OPFS files is one change for the
+  autosave and the pool together.
+- **A save reads the history whole.** A session file, a named save and a
+  shared file are written from memory (`history.readWhole()`): every array
+  in storage is read back for the write and let go after it, so for that
+  moment the page holds what it held all the time before the second tier.
+- **A history array held twice.** A step's parameters and the state it made
+  can hold the same bytes in two buffers (a pushed column and the field it
+  became); both are counted, and both leave memory together once neither is
+  shown.
+- **WebKit counts removed records.** `navigator.storage.estimate().usage`
+  did not fall in WebKit after 125 MB of arrays were collected (it fell to
+  0 in Chromium and Firefox).
 - **50M reader worker, held against counted.** After the pointer fix, a
   168 MB read held in a promise and about 250 MB of arrays with no owner in
   the snapshot (about 418 MB in all) were still unattributed at 50M (not
@@ -239,8 +327,10 @@ Open:
 | Decoded chunks' shared budget | `formats/io/decoded-budget.js`, `data/anndata/decoded-chunks.js` | `cellucid/tests/decoded-chunks.test.mjs` |
 | Allocations that report refusals | `data/sparse-column-index.js` (`allocateTypedArray`), `utils/large-arrays.js` | `cellucid/tests/per-cell-allocation-contract.test.mjs` |
 | Open rows and ranks counted | `data/anndata/reader.js` (`_cellRowsPart`), `data/anndata/views/cell-subset.js`, `data/subsample.js` | `cellucid/tests/cell-rows-lookups-contract.test.mjs` |
-| Analysis memory | `app/analysis/shared/gene-stream-runner.js`, `app/analysis/compute/worker-pool.js`, `app/analysis/data/data-layer.js` | `cellucid/tests/analysis-gene-reads-bounded-contract.test.mjs` |
+| Analysis memory | `app/analysis/shared/gene-stream-runner.js`, `app/worker-pool/worker-pool.js`, `app/analysis/data/data-layer.js` | `cellucid/tests/analysis-gene-reads-bounded-contract.test.mjs` |
+| A chain of kernel programs | `app/worker-pool/kernel-run.js`, `numerics/engine/chain.js`, `data/memory-budget.js` (`holdMeasuredSamples`) | `cellucid/tests/kernel-run-contract.test.mjs`, `cellucid/tests/memory-budget-contract.test.mjs` |
 | Auto-fit against the allowance | `data/anndata/subsample-plan.js` | `cellucid/tests/scale-auto-fit-budget.test.mjs` |
+| The history's arrays: what is shown, the share, storage | `app/history/value-pool.js`, `app/history/autosave.js` (`poolStorage`), `app/history/autosave-store.js` (`held`, `planCollect`, `deadPools`), `app/history/dataset-history.js` | `cellucid/tests/history-pool-storage.test.mjs`, `cellucid/tests/browser/history-pool-storage.spec.mjs`, `cellucid/tests/memory-budget-contract.test.mjs` |
 | Page holders and per-cell array ownership | `app/state/core/data-state.js` (inactive fields, unshown layouts, cell identity), `app/state/managers/field/residency.js`, `app/state/managers/per-cell-array-ownership.js` | `cellucid/tests/view-memory-ownership-contract.test.mjs`, `cellucid/tests/residency-cached-keys-contract.test.mjs`, `cellucid/tests/browser/kept-views-memory.spec.mjs` |
 | Lifecycles: nothing kept from one round of use to the next | every owner's teardown (`assets/js/ARCHITECTURE.md`, Rules that hold everywhere) | `cellucid/tests/browser/day-of-use-lifecycle.spec.mjs` |
 | Named limits and their reasons | (every module) | `cellucid/tests/size-limit-allowlist-contract.test.mjs` |

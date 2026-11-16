@@ -382,8 +382,7 @@ The message names the object or file and the R line that fixes it
   save the object to open on its own with `saveRDS()`.
 - **"… compressed with zstd"**, **"saved as text"**, **"in R's native binary
   form"**: save it again with `saveRDS(obj, file)` and its defaults.
-- **"This browser's storage has room for …"** or **"This browser's storage
-  for this site is full …"**: a compressed file is read into
+- **"This browser's storage for this site is full …"**: a compressed file is read into
   the browser's storage first, and the files kept from earlier openings that
   no tab has open were already removed to make room (least recently opened
   first). In a private window the storage is small: open it in a normal

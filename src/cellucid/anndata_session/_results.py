@@ -1074,6 +1074,111 @@ def _code_dtype(count: int) -> np.dtype:
     raise ValueError(f"{count} {plural(count, 'category', 'categories')} are more than a field holds")
 
 
+def embedding_push_params(values: Any, key: str, *, n_obs: int, obs_names: pd.Index | None) -> dict[str, Any]:
+    """The parameters of the ``embedding.push`` action of one embedding,
+    aligned to the viewer's cells: ``key``, ``n_obs``, ``cells`` (original
+    positions as ``uint32``, ascending, or None for every cell in order),
+    ``dimensions`` (2 or 3) and ``values`` (``float32``, the rows one after
+    another; NaN for a cell without a position).
+
+    A DataFrame is aligned by its index: the viewer's obs names (every cell,
+    or some). An array is one row per cell, in ``obs`` order.
+    """
+    if isinstance(values, pd.DataFrame):
+        frame = values
+    else:
+        array = np.asarray(values)
+        if array.ndim != 2:
+            raise TypeError("push_embedding takes a 2-D array (adata.obsm['X_umap']) or a DataFrame indexed by obs names")
+        if array.shape[0] != n_obs:
+            raise ValueError(
+                f"The embedding has {array.shape[0]} {plural(array.shape[0], 'row')} and the viewer's dataset "
+                f"{n_obs} {plural(n_obs, 'cell')}"
+            )
+        frame = pd.DataFrame(array)
+    if frame.shape[1] not in (2, 3):
+        raise ValueError(f"An embedding has 2 or 3 coordinates a cell; this one has {frame.shape[1]}")
+    cells: np.ndarray | None = None
+    index = frame.index
+    if obs_names is not None and index.equals(obs_names):
+        pass
+    elif obs_names is not None and not isinstance(index, pd.RangeIndex):
+        if not obs_names.is_unique:
+            raise ValueError("The viewer's obs names are not unique: push an array in obs order instead")
+        positions = obs_names.get_indexer(index)
+        if (positions < 0).any():
+            raise ValueError(
+                f"{int((positions < 0).sum())} of the embedding's index names are not cells of the viewer's dataset "
+                f"(first: {index[positions < 0][0]!r})"
+            )
+        if pd.Index(positions).has_duplicates:
+            raise ValueError("The embedding names a cell twice")
+        order = np.argsort(positions, kind="stable")
+        cells = positions[order].astype(np.int64)
+        frame = frame.iloc[order]
+        if cells.size == n_obs:
+            cells = None
+    elif len(frame) != n_obs or (isinstance(index, pd.RangeIndex) and not index.equals(pd.RangeIndex(n_obs))):
+        raise ValueError(
+            f"The embedding has {len(frame)} {plural(len(frame), 'row')} for the viewer's {n_obs} "
+            f"{plural(n_obs, 'cell')} and an index that names none "
+            "of them; push a DataFrame indexed by obs names, or one row per cell in order"
+        )
+    try:
+        rows = np.ascontiguousarray(frame.to_numpy(dtype=np.float32, na_value=np.nan))
+    except (TypeError, ValueError) as error:
+        raise TypeError("An embedding holds numbers") from error
+    if np.isinf(rows).any():
+        raise ValueError("An embedding holds finite coordinates (NaN for a cell without a position)")
+    return {
+        "key": key,
+        "n_obs": int(n_obs),
+        "cells": None if cells is None else cells.astype(np.uint32),
+        "dimensions": int(rows.shape[1]),
+        "values": rows.reshape(-1),
+    }
+
+
+def graph_push_params(graph: Any, key: str, *, n_obs: int) -> dict[str, Any]:
+    """The parameters of the ``graph.push`` action of one neighbor graph over
+    every cell of the viewer's dataset, in ``obs`` order: ``key``, ``n_obs``,
+    ``cells`` (None: every cell), and the graph in compressed rows,
+    ``indptr`` and ``indices`` as ``uint32`` and ``data`` as ``float32``.
+
+    Takes a SciPy sparse matrix (``adata.obsp['connectivities']``) or a
+    square array. Stored zeros are left out and duplicate entries summed, as
+    SciPy holds a matrix in canonical form; the viewer checks the rest
+    (symmetric, weights finite and not negative).
+    """
+    from scipy import sparse
+
+    try:
+        matrix = sparse.csr_matrix(graph)
+    except Exception as error:
+        raise TypeError("push_graph takes a SciPy sparse matrix (adata.obsp['connectivities']) or a square array") from error
+    if matrix.shape != (n_obs, n_obs):
+        raise ValueError(
+            f"The graph is {matrix.shape[0]} by {matrix.shape[1]} and the viewer's dataset has "
+            f"{n_obs} {plural(n_obs, 'cell')}: a neighbor graph has a row and a column a cell"
+        )
+    matrix = matrix.astype(np.float32)
+    matrix.sum_duplicates()
+    matrix.eliminate_zeros()
+    matrix.sort_indices()
+    if matrix.nnz > np.iinfo(np.uint32).max:
+        raise ValueError(
+            f"The graph holds {matrix.nnz} {plural(matrix.nnz, 'entry', 'entries')}, more than the viewer's graphs hold"
+        )
+    return {
+        "key": key,
+        "n_obs": int(n_obs),
+        "cells": None,
+        "indptr": matrix.indptr.astype(np.uint32),
+        "indices": matrix.indices.astype(np.uint32),
+        "data": np.ascontiguousarray(matrix.data, dtype=np.float32),
+    }
+
+
 def field_push_params(values: Any, key: str, *, n_obs: int, obs_names: pd.Index | None) -> dict[str, Any]:
     """The parameters of the ``field.push`` action of one column, aligned to
     the viewer's cells: ``key``, ``kind``, ``categories``, ``n_obs``,

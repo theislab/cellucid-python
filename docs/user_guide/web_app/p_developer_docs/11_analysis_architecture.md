@@ -77,7 +77,7 @@ Key entry point:
 
 Subdirectories (high-level):
 - `analysis/core/`: plot plugin contract, validation, the plot registry
-- `analysis/compute/`: compute operations and their Worker and CPU backends
+- `analysis/operations/`: the analyses' operations, their CPU backends and a worker's analysis tasks (`worker-tasks.js`); the pool that runs them is the app's one worker pool, `app/worker-pool/`, shared with the kernel programs
 - `analysis/data/`: data layer and streaming gene loader
 - `analysis/stats/`: statistical tests, corrections, result formatting
 - `analysis/plots/`: plot infrastructure and types
@@ -147,15 +147,15 @@ changes a number. The operations are:
   or more.
 - hierarchical clustering (`COMPUTE_PAIRWISE_DISTANCES` in row blocks across
   the pool, then `COMPUTE_AGGLOMERATION` in one worker,
-  `compute/hierarchical-clustering.js`), always in the workers;
-- per-cell CSV files (`COMPUTE_CSV_EXPORT`, `compute/csv-export.js`): each
+  `operations/hierarchical-clustering.js`), always in the workers;
+- per-cell CSV files (`COMPUTE_CSV_EXPORT`, `operations/csv-export.js`): each
   worker writes a range of rows as a Blob, joined after the header.
 
 Below those sizes the main thread computes the result directly, because posting
 the values to a worker would cost more than the work. A payload posted without
 transfer is copied on the main thread, so the worker pool copies at most 96 MiB
 per task and posts the rest in tasks of their own
-(`DISPATCH_CLONE_BYTES_PER_TASK` in `compute/worker-pool.js`): no dispatch
+(`DISPATCH_CLONE_BYTES_PER_TASK` in `app/worker-pool/worker-pool.js`): no dispatch
 holds the interface for more than about 10 ms. A worker that scanned a
 page also reports its finite values, which the main thread adopts instead of
 scanning the page again, and categorical counts are taken once, as the data
@@ -166,11 +166,12 @@ Marker-gene discovery dispatches its own `MARKERS_*` messages to the same
 worker pool. There is no GPU analysis backend.
 
 Key files:
-- `cellucid/assets/js/app/analysis/compute/operations.js`
-- `cellucid/assets/js/app/analysis/compute/operation-handlers.js`
-- `cellucid/assets/js/app/analysis/compute/compute-manager.js`
-- `cellucid/assets/js/app/analysis/compute/worker-pool.js`
-- `cellucid/assets/js/app/analysis/compute/data-worker.js`
+- `cellucid/assets/js/app/analysis/operations/operations.js`
+- `cellucid/assets/js/app/analysis/operations/operation-handlers.js`
+- `cellucid/assets/js/app/analysis/operations/compute-manager.js`
+- `cellucid/assets/js/app/worker-pool/worker-pool.js`
+- `cellucid/assets/js/app/worker-pool/pool-worker.js`
+- `cellucid/assets/js/app/analysis/operations/worker-tasks.js`
 
 Design goal:
 - select one declared, available backend before an operation starts; execution
@@ -208,7 +209,7 @@ Every gene and observation-field load goes through one download scheduler
   by the run's tuner (`analysis/shared/run-tuner.js`) from the worker count,
   the run's genes, the analysis memory budget (the `analysis` share of
   `data/memory-budget.js` less the per-cell state the run keeps in every
-  worker: `compute/worker-pool.js` `analysisRunBudgetBytes`), each
+  worker: `app/worker-pool/worker-pool.js` `analysisRunBudgetBytes`), each
   read's time and bytes and the link the reader measured: sixteen tasks per
   worker over the run, held so the tasks in flight fit half the budget: at
   each gene's densest form until a read is measured, then at the genes'
@@ -401,7 +402,7 @@ these properties, and each one is pinned by a test:
   each task's packed results.
 - **Rank tests tabulate values without a `Map`.** Wilcoxon (DE and markers),
   Spearman ranks and order statistics number distinct values through
-  `DistinctValueIndex` in `compute/math-utils.js` up to 4,096 distinct
+  `DistinctValueIndex` in `operations/math-utils.js` up to 4,096 distinct
   values and sort natively above that. Results are bit identical to the
   sort-based definition (`tests/analysis-engine-rank-kernel-identity.test.mjs`,
   `tests/statistical-tests.test.mjs`).
@@ -424,7 +425,7 @@ these properties, and each one is pinned by a test:
   `uns['log1p']` (EBI SCEA E-ANND-5: per-million values of 252–1,118 under an
   empty `uns['log1p']`) gave ±Infinity or NaN, and differential expression
   failed to draw. Where the ratio or a term overflows, `foldChangeOfMeans`
-  (`compute/gene-statistics.js`) takes the same formula in log space
+  (`operations/gene-statistics.js`) takes the same formula in log space
   (`logExpm1PlusEpsilon`: `ln(expm1(y) + ε) = y + ln1p((ε − 1)e^−y)`), so DE,
   marker genes and pseudobulk get its finite value; below the overflow the
   value is scanpy's bit for bit (tests `analysis-fold-change-scaled-data`, the

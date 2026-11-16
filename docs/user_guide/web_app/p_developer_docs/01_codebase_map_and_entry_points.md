@@ -245,7 +245,16 @@ It also exposes dev-friendly globals:
 - `window._cellucidState`
 - `window._cellucidHistories` (the dataset histories: `current()` is the
   history of the dataset shown)
+- `window._cellucidActions` (the page's action dispatcher) and `window._cellucidMemory()`
+  (the memory model's report)
+- `window._cellucidCompute` (Compute's queue, price and results) and
+  `window._cellucidComputed` (the computed data of the dataset shown)
+- `window._cellucidUi` (the interface's modules)
 - `window._comparisonModule` (analysis)
+
+They are what a console or a test reaches on a page that runs its bundle (a
+deployed site): there, importing a module by its path gives a second instance
+of it that knows nothing of the page.
 
 ### 3) `cellucid/assets/js/app/ui/core/ui-coordinator.js` (UI coordinator)
 
@@ -329,8 +338,8 @@ These show up everywhere (state, UI, analysis, sessions):
   `"View N"`, its row in the Compare views list.
 - **Action**: a named, parameterized change or read of the catalog
   (`color.by`, `filter.category.visibility`); every state change is one.
-- **State domain**: one of the sixteen units state is captured, undone and
-  saved in (`cells`, `mapping`, … `layout`).
+- **State domain**: one of the seventeen units state is captured, undone and
+  saved in (`cells`, `computed`, `mapping`, … `layout`).
 - **Step**, **tracker**: one recorded action in the history; a tree of
   steps of one dataset.
 - **Visibility**: what points are currently shown after filters/outliers.

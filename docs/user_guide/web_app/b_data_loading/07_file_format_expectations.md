@@ -73,6 +73,7 @@ without the mapping opens exactly as any AnnData file does.
 | `history_applied` | text: the records `apply_cellucid_session_to_anndata()` (R: `cellucid_apply_session()`; the web app's **Save AnnData with this state…**) appends, one per apply that wrote something (a JSON list) | never read by the web app |
 | `gene_sets` | a mapping by gene set name: the gene sets a pull, an applied history or **Save AnnData with this state…** wrote | never read by the web app |
 | `pulled` | a mapping by column name: what each column a pull wrote came from | never read by the web app |
+| `computed` | text: the computed results **Save AnnData with this state…** or an applied history wrote into the file, each with its recipe and the elements of it the file holds (a JSON list) | read when a copy of the file is saved (a result recorded here is not written again), never at opening; the arrays it names are the file's own |
 
 Rules the reader applies:
 

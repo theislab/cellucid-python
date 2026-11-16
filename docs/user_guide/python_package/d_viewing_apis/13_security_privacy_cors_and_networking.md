@@ -271,8 +271,13 @@ Cross-Origin-Resource-Policy: cross-origin
   isolated or not, reads `/_cellucid/…` under CORS; nothing a dataset server
   sends changes for it.
 
-Nothing in the app shares memory yet; the headers come first so that the code
-that will can rely on them ({doc}`../../web_app/p_developer_docs/39_decisions_cross_origin_isolation`).
+What shares memory on an isolated page is Compute
+({doc}`../../web_app/h_analysis/14_compute_methods`): its workers read and
+write one copy of the arrays of a computation. On a page that is not
+isolated the same computations run on buffers handed between the workers,
+with the same results, more slowly and with more memory
+({doc}`../../web_app/p_developer_docs/39_decisions_cross_origin_isolation`,
+{doc}`../../web_app/p_developer_docs/40_decisions_compute`).
 
 ## Notebook-specific security notes
 

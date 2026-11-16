@@ -98,6 +98,7 @@ catalog fails on it.
 | `coalesce(params)` | no | A key: consecutive steps with the same key merge into one (a slider drag, a camera gesture). |
 | `supersede` | no (default `false`) | A newer dispatch of the same type cancels an unfinished one (`color.by`, `cells.open`, `view.embedding.set`, `view.embedding.default`). |
 | `keepsWhenStopped` | no (default `false`) | Stopped while it runs (the person's Stop of an agent turn), it keeps what it did and its step instead of being rolled back; its implementation hears the signal and ends where it is (`camera-path.play`: the camera stays where the film stopped). Only for an action that records a step. Not in the shared catalog document: it is the page's own. |
+| `prepares` | no (default `false`) | Its result takes long work that changes no state (minutes of computing), so that work runs outside every order. Its implementation gives `plan` and `prepare` beside its handler (`provide(type, handler, {plan, prepare})`): `plan` reads what the work needs from one state, in order with the other actions; `prepare` does the work while the person goes on (other actions, undo, redo, another branch); the handler then puts the finished result into the state, and the step lands at the head as it is then, holding its inputs as `plan` read them ({ref}`prepared-actions`). Only for an action that records a step and reads an input, never with `supersede`, `coalesce` or `keepsWhenStopped`. In the shared catalog document. |
 | `rerun` | no (default `false`) | Whether the same parameters dispatched again bring a stale step's own result up to date with its inputs: `analysis.run`, and `highlight.category` and `highlight.range`, which give a group already on the page the cells the view shows now, in place ("Updated the cells of …"). Only a stale step of such an action gets **Run again** in the State panel (`ui/modules/state/step-details.js`); an action that adds another of what it made (`view.keep`, `field.duplicate`) or only sets options does not. Needs `reads` (only a step with inputs is stale). Not in the shared catalog document: it is the page's own. |
 | `describe(params, outcome)` | yes | The timeline label and the sentence the methods paragraph uses: one line, past tense. |
 | `code(params)` | yes | One line of pseudocode (`color_by("cell_type")`). |
@@ -180,9 +181,10 @@ in labels and pseudocode (`fieldWords`, `fieldArgument`, `categoriesWords`,
 `get`, `has`, `list` (sorted by type) and `check(type, params)`.
 `catalogDocument(catalog)` is the language-neutral document every other
 surface is generated from: `{schema: 1, actions: [{type, tool, title,
-summary, group, version, effect, confirm, opensLinks, touches, reads,
-captures, context, params, result, example}]}` (`version` null for an action
-that records no step), with no functions, byte-stable for a given catalog.
+summary, group, version, effect, confirm, opensLinks, prepares, touches,
+reads, captures, context, params, result, example}]}` (`version` null for an
+action that records no step), with no functions, byte-stable for a given
+catalog.
 
 ---
 
@@ -195,16 +197,19 @@ and `getStateDomains()`.
 | Member | What it does |
 |---|---|
 | `dispatch(type, params, meta)` | Apply (or read) one action; resolves `{outcome, step, unrecorded}` (`step` null for a read, a control, a history move or edit, a dataset opened, a change that changed nothing, or an action applied before the first tracker starts). `unrecorded` says why a change made no step: `unchanged` (it was so already), `retracted` (a merged change put back where its step began), `off` (only domains the History settings leave out changed), `paused`, `elsewhere` (another tracker shown meanwhile), `no-history` (no tracker started yet); null for a step made and for the effects that record none. An agent is told it after the result (`agent/bridge/mcp-content.js` `UNRECORDED_NOTES`); a notebook hears it in its `action_result` (`unrecorded`: the closed set `data/viewer-protocol.js` `VIEWER_ACTION_UNRECORDED`, with the sentence Python and R say), where `ActionRequest.unrecorded` / `request$unrecorded` keep it and collecting the outcome warns it. |
-| `provide(type, handler)` | Install the implementation; returns its remover. An unknown type, a second implementation of one type, or a handler that is not a function throws. A handler is `(params, {signal, meta, confirm, confirmLink, heavy}) => outcome` (`confirm(detail)`: for a `confirmAt: 'handler'` action, ask the person now; `confirmLink(address)`: for an `opensLinks` action, ask about an address the person has not seen in this tab, an agent's only; `heavy(estimate)`: heavy work found while it runs, asked of an agent as heavy work unless its start was already judged heavy, declined → `ActionRefused` `declined`). |
+| `provide(type, handler, {requires, plan, prepare})` | Install the implementation; returns its remover. An unknown type, a second implementation of one type, or a handler that is not a function throws. A handler is `(params, {signal, meta, confirm, confirmLink, heavy}) => outcome` (`confirm(detail)`: for a `confirmAt: 'handler'` action, ask the person now; `confirmLink(address)`: for an `opensLinks` action, ask about an address the person has not seen in this tab, an agent's only; `heavy(estimate)`: heavy work found while it runs, asked of an agent as heavy work unless its start was already judged heavy, declined → `ActionRefused` `declined`). The stages are optional and checked against the definition: `requires(params, {signal, meta})` answers the actions to apply first, `[{type, params}]` (only for an action that records a step); `plan(params, ctx)` and `prepare(planned, {signal, meta, heavy})` are given exactly for a definition with `prepares`, whose handler then also receives `ctx.planned` and `ctx.prepared` ({ref}`prepared-actions`). |
 | `provideEstimate(type, estimator)` | What an action of `type` would cost, from what this page measured: `{ms, bytes, what}` (each null when not known); the presence judges heavy work by it. Provided for `analysis.run`, `cells.read-genes` and `cells.open`, and by the history (`history/actions.js`) for `history.squash`, `history.branch.delete` and `history.step.delete` (what they would refuse, refused before the person is asked) and for what applies steps again, priced by the time those steps took when recorded: `history.step.delete`, `history.branch.without`, `history.branch.apply`, `history.verify` and `history.replay` (the saved state's steps, read from its first chunks; a replay of a step that summed the cells' totals is heavy before it starts). |
 | `recordObserved(type, params, meta, outcome, {after, person})` | Record a change its owner already made (below). |
 | `addSettler(settle)`, `settle()` | A gesture recorded only once it settles (a camera drag) registers how to end it now; the history calls `settle()` before it moves, so a move never starts before the gesture is a step. |
-| `stop(match)` | Stop the dispatches whose meta matches (the person's Stop of an agent turn), from the moment they are dispatched: one waiting for its estimate, the person's answer or the gate never runs; one running ends as a cancellation and a change is rolled back (one that `keepsWhenStopped` answers and keeps its step). |
-| `running()` | The changes running now, oldest first (what a move waits for: "Waiting for …"). |
+| `stop(match)` | Stop the dispatches whose meta matches (the person's Stop of an agent turn), from the moment they are dispatched: one waiting for its estimate, the person's answer or the gate never runs; one waiting for an action it requires ends with that action; one planning or preparing ends having changed nothing (a preparing one at once, whatever its implementation waits for); one running ends as a cancellation and a change is rolled back (one that `keepsWhenStopped` answers and keeps its step). |
+| `running()` | The changes running now, oldest first (what a move waits for: "Waiting for …"). An action that prepares is among them while it reads what it requires, while it plans and while it lands, never while it prepares. |
+| `preparing()` | The actions whose long work runs now (`prepare`), holding no state: `[{type, title}]`, oldest first. |
+| `whenPrepared()` | Resolves once no dispatch of an action that prepares, and none that waits for an action it requires, is under way: every such result has landed or its action has ended. What a test or a host waits for where `idle()` passes long work. |
+| `closePlanned(words)` | End the work planned in the history that is being replaced: every action that requires or prepares now is cancelled (kind `closed`, as when the dataset closes). `history.load` calls it once the saved history is read and before the trackers are replaced, so a computation planned on a state that is gone never lands in the loaded one; a load that is refused ends nothing, and an undo, a redo, a jump and a tracker switched end nothing. |
 | `provided(type)`, `unprovided()` | Whether a type has an implementation now; every type that has none. |
 | `setRecorder`, `setGate`, `setConfirmer` | Installed by the history (recorder and gate) and by the agent presence (`app/agent/presence/index.js`: the person's permissions). |
 | `subscribe(listener)` | Every dispatch, reads included, as it starts and ends: `{kind: 'start' | 'done' | 'failed', type, params, meta, step?, outcome?, error?}`; and `asking`, then `answered` (`allowed`), when the person is asked about an agent's change. |
-| `idle()` | Resolves once every dispatch has ended, those made meanwhile included, but for those waiting for the person's go-ahead. A dispatch counts from the moment it is made, so one waiting at the history's gate or for its estimate counts; one waiting for the person's answer does not, from the moment the confirmer asks the person (its `asking()`; a change the settings allow at once is never waiting) until the answer: asked at its start, by its implementation (`ctx.confirm`, `ctx.confirmLink`, `ctx.confirmReplacing`, `ctx.heavy`), or about heavy work an internal dispatch it runs finds. It is judged again whenever a dispatch ends or the person is asked or answers. For a control's caller (tests, a host); never awaited inside a dispatch. |
+| `idle()` | Resolves once every dispatch has ended, those made meanwhile included, but for those waiting for the person's go-ahead. A dispatch counts from the moment it is made, so one waiting at the history's gate or for its estimate counts; one waiting for the person's answer does not, from the moment the confirmer asks the person (its `asking()`; a change the settings allow at once is never waiting) until the answer: asked at its start, by its implementation (`ctx.confirm`, `ctx.confirmLink`, `ctx.confirmReplacing`, `ctx.heavy`), or about heavy work an internal dispatch it runs finds. Nor does one whose long work runs (`prepare`), or that waits for a required action in either state: that work holds no state, and the page awaits `idle()` (the history's `idle()`, which the State panel's step revealer awaits), so counting it would hold a revealed step for minutes. It is judged again whenever a dispatch ends, the person is asked or answers, or long work begins or ends. For a control's caller (tests, a host); never awaited inside a dispatch. |
 | `whenApplied()` | Resolves once no change is applying (the changes past the gate). What the history's own moves and the save path wait for from inside their turn, where a change waiting at the gate waits for them. |
 | `retire()` | The application's teardown (`main.js`), before the state domains' owners are withdrawn: every dispatch under way ends with one cancellation (kind `closed`) wherever it is, its recording included, so none records a step or puts state back into a withdrawn owner; every later dispatch is refused with it. Synchronous, and final for the page. |
 
@@ -219,7 +224,9 @@ kind: 'chat' | 'connector' | 'local', client, host}` (`AGENT_CONNECTION_KINDS`),
 what a permission "for this chat" or "for this connection" keys on. The
 history alone passes `rewrite` (a deleted step's dependant applied again into
 its own record), `replayOf` (the step a replay applies) and `internal` (a
-pass through its own gate).
+pass through its own gate). The dispatcher alone sets `chain` (`{id, of}`:
+the run of required actions a dispatch is part of, `of` the type of the
+action that required them): whatever `chain` a caller passes is never read.
 
 | Origin | Dispatched by |
 |---|---|
@@ -301,11 +308,87 @@ pass through its own gate).
 7. **After.** The recorder captures the touched domains again and adds one
    step when any hash changed (`recorder.after`). The handler's outcome is
    kept only as scalars on the step (`summarizeOutcome`: counts and names,
-   never arrays of cells).
+   never arrays of cells), and `arrays` when it has one: the stored arrays
+   the step made, `[{slot, key}]` in an order its parameters fix, which a
+   replay compares with the keys it makes
+   ({ref}`the arrays a replay made <replay-arrays>`).
 
 Before the dataset's first tracker starts (while its starting view is put
 back), the recorder answers nothing: an action is applied and not recorded,
 and what it did is part of the state the tracker starts from.
+
+(prepared-actions)=
+### Required actions, and results prepared by long work
+
+Two things an implementation may add to the order above, both between the
+go-ahead (step 4's confirmer) and the gate. The reasons are in
+{doc}`33_decisions_actions_domains_and_history`.
+
+**Required actions** (`provide(type, handler, {requires})`).
+`requires(params, {signal, meta})` answers the actions that must be applied
+first, `[{type, params}]`, or none when the state has what the action needs.
+It is read in order, as a plan is (below). Each is dispatched as an action
+of its own, one after the other: its own check, its own stages, its own
+step, for the same origin, agent and turn, under the outer dispatch's
+signal.
+
+- The run is one chain: the required dispatches' meta, and the outer
+  action's from then on, carry `chain: {id, of}`. A required dispatch is not
+  asked about again (the outer action's go-ahead was asked with the whole
+  run's estimate, which its `provideEstimate` prices), and heavy work it
+  finds (`ctx.heavy`) is asked as the outer action's.
+- A requirement is a change the history can undo: one that records no step
+  or names a `confirm` is a `TypeError`, since the outer go-ahead would cover
+  what no undo takes back.
+- One that fails or is refused ends the outer action with `ActionRefused`,
+  code `requirement-failed` ("Sum needs Mark first, which was not done:
+  …"), keeping the refusal's `missing` and the failure as `cause`. The
+  required steps already recorded stay: each is a valid step, and a retry
+  finds them done. A cancellation passes as itself.
+- In a replay the required dispatch is internal too and replays no step
+  (`replayOf` null): a step that needs here what its source's file stored
+  makes a step the source did not have. A step applied again in place
+  (`rewrite`, a deleted step's dependant) cannot add a step before itself,
+  so a requirement there is a refusal (`requirement-missing`) and the step
+  is kept, flagged.
+
+**An action that prepares** (`prepares` in its definition; `plan` and
+`prepare` in its implementation) is applied in three stages.
+
+1. **Plan**, short and in order. The dispatch waits at the gate (unless
+   `internal`) and for the actions in flight on the domains it reads or
+   touches, and is itself in flight over those domains: a move of the
+   history waits for it. Its `start` is told here. The recorder takes a
+   reading (`recorder.reading`: the hash of each declared input as shown
+   now, the time, and an agent's binding refusal, {ref}`declared-inputs`),
+   then `plan(params, ctx)` reads what the work needs and changes nothing. A
+   refusal here has cost nothing. What it answers is opaque to the
+   dispatcher but for `reads`: when given, the declared inputs it read, to
+   which the reading is narrowed.
+2. **Prepare**, long and outside every order.
+   `prepare(planned, {signal, meta, heavy})` holds no domain: it is not in
+   flight, so the person's actions, every move of the history and
+   `whenApplied()` pass it, and `idle()` does too. `preparing()` lists it
+   and `whenPrepared()` waits for it. Stopped, the dispatch ends at once;
+   the implementation hears the signal and gives back what it took.
+3. **Land.** The gate again, then steps 4 to 7 above as for any change, with
+   the reading handed to `recorder.before` and `ctx.planned` and
+   `ctx.prepared` to the handler, which only puts the result into the state.
+   The step is added at the head as it is then, on the branch a new step
+   takes there, with the reading as its inputs and the time since the plan
+   as its duration.
+
+Whatever ends it before the landing (a refusal, a failure, a Stop, the page
+closing) releases the reading; nothing was changed, so nothing is put back.
+The recorder that took the reading is the one the landing is recorded by:
+when another dataset's history takes its place meanwhile (`setRecorder`),
+the action is stopped there and then with a cancellation (kind `closed`),
+its work hears the signal, and its handler never runs. An
+agent's turn the person left is refused at the plan, before any work, and
+again at the landing (`moved`); the finished result is then named by no
+state, and its implementation lets it go.
+`tests/action-prepare-contract.test.mjs` holds all of this with toy
+actions.
 
 ### Refusals
 
@@ -313,7 +396,8 @@ and what it did is part of the state the tracker starts from.
 one sentence a person, an agent or a replay can act on: it says what there is
 instead. Codes in use include `unavailable`, `superseded`, `needs-confirmation`,
 `declined`, `no-target`, `no-such-page`, `ambiguous-page`, `no-such-group`,
-`ambiguous-group`, `ambiguous-branch`, `no-such-step`, `bad-value` and `busy`.
+`ambiguous-group`, `ambiguous-branch`, `no-such-step`, `bad-value`, `busy`,
+`moved`, `requirement-failed` and `requirement-missing`.
 A refusal whose name resolves to nothing carries `missing` (`{kind: 'field' |
 'category' | 'gene', name, field}`), which a replay's report keeps so "Use
 instead" can offer another name.
@@ -407,7 +491,7 @@ Cells are named by original position (their 0-based `obs` row), the
 
 ## The state domains
 
-### The sixteen domains
+### The seventeen domains
 
 `app/actions/domains.js` lists every domain, in the order a full restore
 applies them (each after what it depends on). Every piece of state a person
@@ -417,21 +501,22 @@ where a step or a comparison lists the parts it changed.
 | Order | Domain | Name | Owner module (`app/state/domains/`) | Value (plain data, typed arrays immutable) |
 |---:|---|---|---|---|
 | 1 | `cells` | Open cells | `cells.js` | `{open: null or the subsample's specification, genes: null or the count of open cells genes were asked to be read for}` |
-| 2 | `mapping` | Data mapping | `mapping.js` | The canonical DataMapping, or null with no dataset |
-| 3 | `expression` | Expression values | `expression.js` | `{normalize, log1p}`: the expression transform asked (Data mapping › Expression values); both false by default and in a history without it |
-| 4 | `field-overlays` | Fields and labels | `field-overlays.js` | `{renamedFields, renamedCategories, deletedFields, userFields}`; user fields' codes and values as columns by original position |
-| 5 | `gene-sets` | Gene sets | `gene-sets.js` | `{sets: [{name, description, genes}]}` |
-| 6 | `views` | Views | `views.js` | `{layout, focus, liveHidden, camerasLinked, views: [{embedding, followsDefault, centroids, name?}]}` (`name` only on a view given one, `view.rename`) |
-| 7 | `active-field` | Active field | `active-field.js` | `{views: [field ref or null]}` |
-| 8 | `filters` | Filters | `filters.js` | `{views: [[{field, off?, hidden?, limits?, missingHidden?, outlier?, outlierOff?, range?}]]}` |
-| 9 | `colors` | Colors | `colors.js` | `{views: [[{field, colors?, colormap?, range?, log?, rescale?, zeroGray?}]]}` |
-| 10 | `visibility` | Hidden cells | `visibility.js` | `{views: [Uint32Array of original positions hidden by hand]}` |
-| 11 | `highlights` | Highlights | `highlights.js` | `{active, pages: [{id, name, color, groups: [{id, type, label, enabled, cells, field?, category?, range?}]}]}` |
-| 12 | `camera` | Camera | `camera.js` | `{views: [camera state]}`, navigation mode included |
-| 13 | `camera-path` | Camera path | `camera-path.js` | The Camera Path's keyframes and playback settings, or null |
-| 14 | `settings` | Settings | `settings.js` | `{controls: {id: record}, figureExport}`: the generic control inventory's settings, and the Figure export panel's record |
-| 15 | `analysis` | Analysis | `analysis.js` | `{windows: [{modeId, headerTitle, settings, result}], docked}`: each analysis, its settings and its result |
-| 16 | `layout` | Layout | `layout.js` | `{theme, sections, panels: [{id, rect}], analysis: {windows: [{rect, open}], sizes}, sidebar: {open, width}}`: every accordion section open or not (every sidebar section), every panel's and analysis window's place, the sizes remembered per analysis (not which is in front) |
+| 2 | `computed` | Computed data | `computed.js` | `{results: [{id, method, asked, recipe, elements: [{slot, key, modality, role, structure, digest, about}], summary}], inputs: {id: {method, recipe}}}`: the results of computations the dataset is shown with, each by the hash of its recipe, in the order their keys joined, and the recipes of the results those were computed from that are mounted no more. Plain JSON: no array of values, and nothing a machine decides (where the bytes are, whether they are in this browser) |
+| 3 | `mapping` | Data mapping | `mapping.js` | The canonical DataMapping, or null with no dataset |
+| 4 | `expression` | Expression values | `expression.js` | `{normalize, log1p}`: the expression transform asked (Data mapping › Expression values); both false by default and in a history without it |
+| 5 | `field-overlays` | Fields and labels | `field-overlays.js` | `{renamedFields, renamedCategories, deletedFields, userFields}`; user fields' codes and values as columns by original position |
+| 6 | `gene-sets` | Gene sets | `gene-sets.js` | `{sets: [{name, description, genes}]}` |
+| 7 | `views` | Views | `views.js` | `{layout, focus, liveHidden, camerasLinked, views: [{embedding, followsDefault, centroids, name?}]}` (`name` only on a view given one, `view.rename`) |
+| 8 | `active-field` | Active field | `active-field.js` | `{views: [field ref or null]}` |
+| 9 | `filters` | Filters | `filters.js` | `{views: [[{field, off?, hidden?, limits?, missingHidden?, outlier?, outlierOff?, range?}]]}` |
+| 10 | `colors` | Colors | `colors.js` | `{views: [[{field, colors?, colormap?, range?, log?, rescale?, zeroGray?}]]}` |
+| 11 | `visibility` | Hidden cells | `visibility.js` | `{views: [Uint32Array of original positions hidden by hand]}` |
+| 12 | `highlights` | Highlights | `highlights.js` | `{active, pages: [{id, name, color, groups: [{id, type, label, enabled, cells, field?, category?, range?}]}]}` |
+| 13 | `camera` | Camera | `camera.js` | `{views: [camera state]}`, navigation mode included |
+| 14 | `camera-path` | Camera path | `camera-path.js` | The Camera Path's keyframes and playback settings, or null |
+| 15 | `settings` | Settings | `settings.js` | `{controls: {id: record}, figureExport}`: the generic control inventory's settings, and the Figure export panel's record |
+| 16 | `analysis` | Analysis | `analysis.js` | `{windows: [{modeId, headerTitle, settings, result}], docked}`: each analysis, its settings and its result |
+| 17 | `layout` | Layout | `layout.js` | `{theme, sections, panels: [{id, rect}], analysis: {windows: [{rect, open}], sizes}, sidebar: {open, width}}`: every accordion section open or not (every sidebar section), every panel's and analysis window's place, the sizes remembered per analysis (not which is in front) |
 
 An analysis window is split between the two last domains, as every panel's
 content and place are: what it shows is `analysis`'s, where it stands, its
@@ -453,10 +538,11 @@ again after it.
 
 ### The owner contract
 
-An owner is `{capture, restore, describe}` (and, optionally, `canonical` and
-`absent`), provided once per domain to the
+An owner is `{capture, restore, describe}` (and, optionally, `canonical`,
+`absent`, `settle`, `partRead`, `partMade` with `part`, and `holds`), provided once
+per domain to the
 page's registry (`createDomainRegistry`: `provide`, `owner`, `has`,
-`missing`) by `installStateDomains` (`app/state/domains/index.js`, from
+`settle`, `missing`) by `installStateDomains` (`app/state/domains/index.js`, from
 `main.js` once the state, viewer and interface exist; its `OWNERS` map names
 one factory per domain).
 
@@ -493,6 +579,80 @@ one factory per domain).
   coordinates (`views`), a field's or a gene's values (the per-view domains,
   `highlights`); stopped, the restore throws why and the history puts back
   what was shown. A rollback passes none: it must finish.
+- `settle()` (optional): for an owner whose restore must keep something the
+  value it leaves named until the other domains are back. Its
+  `restore(value)` then only adds what `value` names to what it holds, and
+  `settle()` drops what the value now put back does not name. Whoever
+  restores several domains settles them once all are back
+  (`domains.settle(ids)`: the owners of `ids` that have one, in domain
+  order, each asked even when one before it failed): the history after
+  every pass of `putBack`, a failed pass included. So a domain restored
+  later (the data mapping, the views, the coloring) never names something
+  the owner has already let go. Between the two, `capture()` answers the
+  value put back. `computed` has one: its restore mounts what the value
+  names beside what the reader presents (one mount), and its settle mounts
+  the value's results alone (a second). Neither computes: a result this
+  browser does not hold is presented all the same, and made when its values
+  are first read. A result the open file itself holds (a saved AnnData
+  records the results written into it, `uns['cellucid']['computed']`) is
+  not mounted over the file's arrays: it counts as made, every reference by
+  key reads the stored array, and the array stays when the state names the
+  result no more ({doc}`40_decisions_compute`). After a settle the history captures again the domains that
+  follow a settled one (`DERIVED_DOMAINS`), as after its restore: what the
+  owner dropped may have been named by a domain the pass did not put back
+  (one switched off, one whose restore failed).
+- `partRead(of)`, `partMade(of)` and `part(value, which)` (optional, `part`
+  exactly when one of the other two is given): for an owner whose value
+  holds more than one thing a step can make or read on its own (an entry
+  for each view; every result of a kind under its key). `partRead` answers
+  which part of the value a step read and `partMade` which part it made,
+  each as a small plain value (JSON), or undefined (the whole value, and
+  for `partMade`: no part that stands on its own); `part(value, which)` is
+  that part of any value, plain data compared by content, undefined when
+  the value has none. `of` is the step's own facts: `{type, params,
+  outcome, views, before, after}`, its action, parameters and outcome as
+  recorded, the `views` value it ran with (undefined when not known), and
+  this domain's own value before and after the step (undefined when the
+  step did not change it). Staleness, the steps a delete applies again and
+  the results a branch delete counts compare these parts
+  ({ref}`declared-inputs`; `history/parts.js`). Which part is said first and
+  taken second so that a comparison depends only on two values and a small
+  key: it is kept by that key and shared by every step that names the same
+  part. The per-view owners (`filters`, `visibility`, `active-field`,
+  `colors`, `camera`, `views`) give `partRead` and `part`
+  (`view-list.js` `viewPartRead`, `viewPart`: the entry of the view in
+  focus in the `views` value the step ran with) and no `partMade`.
+  `computed` gives all three (`app/compute/computed-value.js`): the part a
+  step made is the result its outcome names (`result`, the id), with the
+  digest of each element it presents; the part it read is the results its
+  recipe names as inputs and what is under the keys it was mounted under.
+  A result or an element is found through an index kept with the value
+  object, never by a scan. `mapping` gives `partRead` and `part`
+  (`mapping.js` `mappingPartRead`, `mappingPart`): a step that followed the
+  data mapping for some of what it read says the mapping's keys it followed
+  in its outcome's `followed` (one word a key, separated by spaces: "knn
+  latent") and is compared by those alone; a step that says none is
+  compared by the whole mapping. `analysis` gives `partMade` and `part`
+  (`state/domains/analysis.js` `analysisPartMade`, `analysisPart`): a step
+  of `analysis.run` made the result of the analysis it ran, where it ran it
+  (the panel, or a window by its number), and that part of a value is the
+  keys of the result's payload its analysis declares as computed
+  (`ANALYSIS_MODES` `computed`), without the run's records and with every
+  shared value written out (`writeOutResultRefs`), so a display option
+  changed since leaves the part the same and a run on other groups, cells
+  or values does not. Every other step of the analyses is compared whole.
+- `holds(value, {slot, key})` (optional): for an owner whose value holds
+  stored arrays a step can name by slot and key. It answers whether `value`
+  presents that array. A step of any action whose parameters name an array
+  the value shown holds reads that domain, whatever inputs its action
+  declares; the arrays it named reach the part functions as `of.arrays`
+  (`[{slot, key}]`), and the owner compares the step by what is under those
+  keys. `computed` gives it (`computed-value.js` `computedHolds`): a
+  coloring by a computed column, a filter on one, a view's computed
+  embedding, a mapping set to a computed graph and an analysis set to
+  computed clusters are each out of date once another result is under the
+  key, or none, naming the step that did it. Which parameters name an array
+  is read from the parameter schema ({ref}`declared-inputs`).
 - `describe(a, b)` returns the lines that say what differs between two values
   ("cell_type: 3 categories hidden"): the State panel's Compare two steps and
   the step details read them.
@@ -578,11 +738,21 @@ any step needs no recomputation.
   branch when the head is not its branch's tip, the branch is locked, or
   "Branch here" is pending; an agent's new branch is named after it.
   Deleting a branch removes its own steps after the last fork; shared ones
-  join the oldest branch forking there.
+  join the oldest branch forking there. A turn that went on from the last
+  shared step on that branch is one run again after the join, so its steps
+  below the join take the group of those above it (or those above take the
+  group of those below, when only they have one).
 - **Groups** (`Group`, `g<n>`): a named run of consecutive steps of one
   branch, metadata only. The step names its group and the group lists no
   step, so a group costs the same whatever it spans; it holds whole turns
-  and no group.
+  and no group. The history makes one itself for a chain of required
+  actions: a chain's step recorded right after the chain's previous step, on
+  the same branch, by the person, joins that step's group, and the chain's
+  second step makes the group, named by the title of the action that
+  required them ("Sum", then "Sum (again)"). A step the person's own act
+  came before, a step on another branch and a step of an agent's turn or of
+  a replay stand alone. Every required action's step says what it was for in
+  its label ("b from a, for Sum").
 - **Squash** (`history.squash`): consecutive steps become one squashed step
   (cause `steps`) that takes the id of the range's last step, the one
   exception to ids never being reused, so a step or a branch after the range
@@ -617,12 +787,27 @@ steps show the same state exactly when their hashes agree.
 - The pool keeps only what something refers to: a capture nothing took is
   released once nothing shows it, a gesture merged into one step keeps one
   value (`release`, `hold`), and its byte count is a counter kept as values
-  come and go.
+  come and go. The inputs work under way read and has not recorded yet (an
+  open reading of an action that prepares, an action being recorded) are
+  held one by one, as what is shown is: a sweep, a prune and a gesture's
+  merge pass over them, and they go with the reading when no step took
+  them.
 - SHA-256 is `utils/sha256.js`, so the history works outside a secure
   context (the Python package's plain-HTTP LAN address).
-- The pool's typed arrays are part of the memory working set
-  (`data/memory-budget.js`, part `'history'`): the person's work, never
-  evicted, held while the dataset is shown.
+- The pool keeps every typed array once, by digest, apart from the values
+  and the step parameters that name it. What shown state uses (what is
+  shown, the head's values, a paused draft, work under way, whatever is
+  loaded for a move or a writer) is part of the memory working set
+  (`data/memory-budget.js`, part `'history'`); the rest is a holder of the
+  share `history`, in memory to its budget and beyond it in the saved
+  states' store of arrays in this browser's storage, read back by
+  `pool.load(hashes)` when a move needs it
+  ({doc}`27_decisions_memory_model`). A value with an array out is kept as
+  its shape (each array named `{"$array": digest}`), which every comparison
+  reads (`history.shapeAt`, `history.shownShape`); `pool.get` refuses it,
+  naming `pool.load`. A step's parameters are a shape too:
+  `history.paramsOf(step)` fills them, and a writer takes
+  `history.readWhole()`.
 
 cellucid-python (`src/cellucid/session.py`) and cellucid-r (`R/json.R`,
 `src/number_text.c`) compute the same hashes when they read a session file.
@@ -637,7 +822,21 @@ the hashes of its result inputs. A step whose `coalesceKey` equals the step
 just recorded merges into it (after-values and parameters become the newer
 ones, before-values stay) when that step has no children and has the same
 origin and turn. A domain that follows another (`DERIVED_DOMAINS`) is
-captured with it.
+captured with it: the analyses follow the highlight pages, and what names a
+computed array follows `computed` (`mapping`, `views`, `active-field`,
+`filters`, `colors`, `highlights`: an array that leaves, or that another
+result replaces under its key, takes with it what was held of it).
+
+An action that prepares is recorded in two parts. At its plan,
+`recorder.reading({definition, params, meta})` reads the hash of each input
+it declares as shown then (and the branch tip a `history` input names), the
+time, and refuses an agent's turn the person left; `reading.narrow(inputs)`
+keeps the inputs its plan read. At its landing, `recorder.before` is given
+the reading: the step's `reads` are the reading's, and its `ms` runs from
+the plan. `recorder.release(reading)` closes it (the dispatcher always
+does, landed or not). A reading taken before the dataset's first tracker
+starts holds no hashes; its step records the narrowed inputs as they are
+when it lands.
 
 A capture that disagrees with what the history shows is a change made outside
 an action: it is kept as its own step (kind `outside`, "Changed outside the
@@ -670,9 +869,11 @@ another step by restoring only the domains whose value differs from what is
 shown, in domain order, then capturing what is shown again, so a value its
 owner normalizes (a camera's last digits) does not read as a change later;
 after `cells`, every domain is captured again. An analysis result, a merged
-field or a camera comes back as it was, without being computed again. If a
-restore fails, what was shown before is put back, and a rollback failure is
-attached to the error.
+field or a camera comes back as it was, without being computed again. Once
+every domain of the pass is back, the owners restored that have `settle` are
+settled, in domain order. If a restore fails, what the pass restored is
+settled, what was shown before is put back (and settled in turn), and a
+rollback failure is attached to the error.
 
 **Every move and every journaled edit runs alone** (`exclusive`): gestures
 still settling are ended (`dispatcher.settle()`), actions wait at the gate,
@@ -701,7 +902,11 @@ group held, `memberships`). The State panel's Recently deleted lists them.
 - **Restore** (`history.journal.undo`) puts them back exactly, as an entry
   of its own (undoable; tried on the records and checked whole, rolled back
   when the result would not be a valid tracker; a step added below one since,
-  or a move since, keeps it exact). When later edits changed what the entry
+  or a move since, keeps it exact). A branch made main again by a restore
+  is shown again when it was archived since, as any branch made main is. A
+  note taken off a squashed step (removed, or its adding undone) is carried
+  by it no more (`tree.js` `setStepNotes`).
+  When later edits changed what the entry
   made, the history **restores as new**: the steps (a squash's run in full)
   are applied again by name as branches, each line on its restored parent,
   and the restore is journaled itself. Its answer is `{entry, restored:
@@ -714,7 +919,18 @@ group held, `memberships`). The State panel's Recently deleted lists them.
   or reads a domain whose value changed there (by touched domains and result
   inputs, ignoring generated ids), each on its new parent's values (origin
   `replay`, `rewrite: <step>`); a step that no longer applies is kept,
-  `unapplicable`, with the refusal as its reason. Cancel puts everything
+  `unapplicable`, with the refusal as its reason (one that would now need
+  another action first among them: a step applied again in place adds no
+  step). A step of an action that prepares counts as reading the inputs it
+  recorded, not every input its definition declares, so a change of an input
+  its plan never read runs no long work again. An input counts as changed
+  for a step only where the step read it: the part its owner names
+  (`partRead`), compared in the canonical form between the step's old and
+  new parent, so the delete of a step that changed another view's filters,
+  or made an unrelated result, applies nothing again for it; the dialog's
+  dry run (`deletePlan`) reads the same from the deleted step's own change.
+  A domain the step's action may write is still a reason whole: its value
+  after the step has to be made again. Cancel puts everything
   back exactly. Values are compared in their owners' canonical form
   (`canonical`: generated ids renamed, times dropped), and every user
   field's generated id a value names (its colors, a filter of it) is
@@ -745,17 +961,18 @@ A step records the value hash of each result input its action declares
 step of any action whose result input differs later, with each changed
 input's own cause (`causes`; `staleReasons` words them, one sentence per
 input, for `history.stale`, `history.step` and the State panel). An input
-held per view is compared at the view the step acted in (the domain owner's
-`readPart(value, views)`, `view-list.js` `viewReadPart`: the entry at the
-`views` value's `focus` when the step ran), so keeping a view or changing
-another view's filters marks nothing stale. With several views, a
+held per view is compared at the view the step acted in (the part its owner
+names: the entry at the `views` value's `focus` when the step ran), so
+keeping a view or changing another view's filters marks nothing stale
+(parts, below). With several views, a
 step that changed some per-view domain in some views, not all, names them in
 its label (`history.js` `labelWithViews`, `viewNameInValue`), which the
 methods text and the pseudocode report repeat. The state an action's parameters' names resolve in is its
 `context`, never recorded, so a rename or a focus change never marks a step
 stale. Result inputs and name context together decide which dependants a
 deleted step applies again. `tests/action-reads-contract.test.mjs` checks the
-declarations (distinct, known, never a touched domain, never both, empty for
+declarations (distinct, known, never a touched domain but for an action
+that prepares its result, never both, empty for
 a stepless action, every name a parameter gives resolved in one of them);
 `tests/browser/action-reads.spec.mjs` checks the property on the real page:
 an action applied in two states that differ only in domains it neither
@@ -763,6 +980,80 @@ touches, reads nor resolves names in gives the same after-values.
 A stale step offers **Run again** only when its action is marked `rerun` in
 the catalog: the same parameters dispatched again as a new step, by
 `ops.runAgain`.
+
+A step of an action that prepares records its inputs as they were at its
+plan, narrowed to those the plan read, and lands after its long work. An
+input changed in between differed from what the step read already when it
+landed, so `staleOnPath` looks for its cause before the step first: the step
+that first moved the input away from what was read, or, when the path no
+longer shows the value read (the person moved to another branch meanwhile),
+the last step before it that changed the input. Such inputs are listed in
+the entry's `during`, and `staleReasons` says "Filters changed at step 23
+(…) while this was computed." An input set back to what was read before the
+landing stales nothing. For any other action a cause is only ever after the
+step.
+
+A step also reads what its parameters name. Beside the inputs its action
+declares, the history adds each domain whose owner `holds` an array the
+step's parameters name (`param-names.js` `arraysNamed`: a field of the
+cells, an embedding, an analysis variable, a string annotated `'x-array'`),
+so no action is listed anywhere and an action added later is found the same
+way. A definition may say what its step names beyond its parameters
+(`names(params, before) => [{slot, key}]`, a catalog key): `analysis.run`
+names the arrays its analysis's options name in the settings the run finds,
+since a run names no array in its own parameters; `analysis.open`,
+`analysis.pages.set` and `analysis.window.copy` name what an analysis that
+follows its settings alone reads then (Quick and Detailed compute on being
+opened; an analysis with a Run button computes nothing on open, so it names
+nothing there). An analysis without options says what it follows in its
+entry of `ANALYSIS_MODES` (`follows`: the `set` parameter, its kind, and
+where the settings record holds it), from which the parameters of
+`analysis.quick.set` and `analysis.detailed.set` are built (a column of
+the cells annotated `'x-array'`, a variable in the form `param-names.js`
+finds). An analysis's option
+says what its value names in its entry (`names: 'obs' | 'obsm' | 'obsp'`,
+`analysis/options/option-schema.js`); `analysis-options-schema-contract`
+fails an option that lists the dataset's fields and does not say so.
+
+An input a step itself changed has two values of its own: the one the step
+landed on (its before-value) and the one it left (its after-value). It is a
+reason when it changed between the plan and the landing (what the step read
+against what it landed on), or since the step (what it left against the
+head). Compared whole, the head shows the step's own change and the second
+never holds; by part it does, as below.
+
+**Parts.** A domain's value often holds more than one step is about: an
+entry for each view, every result of a kind under its key. Where its owner
+says which part a step made and which it read (`partMade`, `partRead`,
+`part`: the owner contract above), `staleOnPath` compares those parts
+(`history/parts.js`, which keeps each comparison by the two hashes and the
+part's key):
+
+- **What the step made is still shown** while the part it made is the same
+  in the head's value, whatever else joined the domain since. The domains
+  whose owner names a part the step made decide alone: what it changed
+  beside that (the view its result was shown in, the coloring) follows a
+  result, and changing it again leaves the result where it is. With no such
+  part, every domain the step changed must hold the value it left, as
+  before.
+- **An input differs** when the part the step read does. One more result in
+  a domain the step read another result of makes nothing stale; the result
+  it was made from, replaced, does.
+- **The cause** is the step since which that part has not been what the step
+  read: the first change of the part after the last value on the path that
+  still held it. A step that changed the domain elsewhere is never named,
+  and a part that left and came back made nothing stale in between. This is
+  the rule for every input, whole values included.
+
+An owner that names no part is compared whole. A step applied again in
+place that changed nothing (its record holds no value of the domain) is
+compared whole too. The toy keyed domain of the tests
+(`tests/helpers/prepared-actions.mjs` `keyedOwner`) is the pattern: a step
+that made a result says its id in its outcome; the part it made is that
+result, the part it read the results it was made from and what its key
+held. `tests/history-v2-stale.test.mjs` holds the rules, and the history's
+property test compares the stale steps of that domain with an independent
+reading of the values after every random operation.
 
 ### Replay on another dataset (`replay.js`)
 
@@ -776,6 +1067,31 @@ version by `upgradeParams`) while the person's actions wait at the gate.
 Names map by the parameter schema (`mapParams`: fields, genes, categories),
 and the person can map a missing name to another. The source's domain values
 are never put back.
+
+(replay-arrays)=
+A step that makes stored arrays says so in its outcome (`arrays: [{slot,
+key}]`, kept on the step). Here it may make them under other keys than
+where it was recorded: a key the file here already stores is never
+replaced. From that step on, the replay's later steps name what this replay
+made, never the file's array of the recorded name. `replaySteps` compares
+the source step's `arrays` with the outcome here, output by output
+(`mappingWithArrays`), and the mapping it applies gains `arrays: [{slot,
+from, to}]`. `mapParams` puts a pair's key wherever a parameter names an
+array of that slot: a field of the cells (`{source: 'obs', key}`, slot
+`obs`, before the person's `fields`), an embedding (`{key, columns}`, slot
+`obsm`), or a string its schema annotates with its slot (`'x-array':
+'obsp'`, read where it stands as `x-cells` is; a result named by slot and
+key in one string, as `compute.remove` takes it, carries `'x-array':
+'slot/key'`). `mapping.set`'s `knn` and `latent`, the Compute methods'
+inputs and the analyses' field options carry the annotation; it changes no
+value a parameter accepts, so it is no part of a version's shape, and the
+agents' tools leave it out. One walk of a schema finds these names for the
+replay and for the history alike (`app/actions/param-names.js`:
+`namesMapped`, `arraysNamed`). The pairs hold for the steps after the
+one that made them and are worked out again by every replay, so the mapping
+a tracker keeps (`start.mapping`) and the one a person gives (`mappingWith`)
+hold none. Outputs that do not line up (another count, another slot) pair
+nothing.
 
 Each step's report entry (`ReplayEntry`) is `{source, label, outcome,
 step, reason, missing}`: `outcome` `applied`, `unchanged`, `unmatched`,
@@ -1066,7 +1382,11 @@ MuData). The file's profile:
    for the agent data guard (`app/agent/bridge/data-guard.js`,
    {doc}`32_agents_in_the_tab`); one nobody classified is refused to agents
    while a dataset's switch "names and summaries only" is on. A later change
-   to its `params` bumps `version` and adds an upgrader.
+   to its `params` bumps `version` and adds an upgrader. An action whose
+   result takes long work that changes no state says `prepares: true` and
+   declares in `reads` every input any of its parameters can make it read;
+   its implementation gives `plan` and `prepare`, and `requires` when it
+   needs another action's result first ({ref}`prepared-actions`).
 4. **`describe(params, outcome)` and `code(params)`**: one line each, from the
    parameters (names, never positions), so a shared history reads the same on
    any machine.

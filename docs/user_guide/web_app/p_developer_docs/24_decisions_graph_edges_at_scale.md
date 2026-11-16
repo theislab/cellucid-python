@@ -13,8 +13,8 @@ are chosen and priced is in {doc}`23_decisions_partial_reading`.
 ## At a glance
 
 **Audience**
-- Developers changing the graph reader, the edge builder,
-  the edge layer or the k-NN tool.
+- Developers changing the graph reader, the check of a graph and what is
+  built from it, the edge layer or the k-NN tool.
 
 **Time**
 - 15 minutes.
@@ -40,8 +40,12 @@ Paths are under `cellucid/assets/js/`.
    entries; the next slab is asked for before the current one is handed out,
    so a 10M-cell graph (about 2 GB stored) is never held whole.
    `sparseGraphLines` reads a stored CSR/CSC group, `denseGraphLines` a dense
-   `n × n` array by row slab, `placedGraphLines` a MuData modality's graph in
-   its own rows.
+   `n × n` array by row slab, `placedGraphLines` a graph placed on other
+   rows than its own, in its own rows: a MuData modality's graph on the
+   store's cells, and a computed graph (mounted from the computed store,
+   {doc}`40_decisions_compute`) on the file's cells. Either names the stored
+   graph and its two row maps (`graphPlacement`), so the readers below work
+   on it as on a stored graph.
 2. **A subsample's graph is its induced subgraph, read in stored order**
    (`inducedGraphLines`). The open cells' stored rows are sorted once
    (`storedRowOrder`, a radix order from `utils/radix-order.js`), and each
@@ -59,13 +63,19 @@ Paths are under `cellucid/assets/js/`.
    chunk, the answer is known without pricing). Over a link slower than a
    disk, slabs are read ahead, bounded by the decoded-chunk share of memory
    (`_graphReadAhead`).
-3. **The edges are built in one checked pass** (`data/connectivity-edges.js`,
-   `createEdgeBuilder` via `connectivityEdgesFromLines`). As line `major`
+3. **The graph is checked in one pass** (`data/connectivity-edges.js`,
+   `createGraphCheck` via `connectivityEdgesFromLines`). As line `major`
    arrives, its upper entries are its forward edges; each lower entry must
    equal the next due edge of its partner's line. That one pass checks bounds,
    order, finite non-negative weights and **exact** symmetry of topology and
    weight. A diagonal entry (Seurat's self-neighbor) and a stored zero are
-   not edges.
+   not edges. What the check leaves is the graph's upper triangle with exact
+   weights, and two finishers read it: `strengthsOf` makes the drawn edges
+   of the next item, and `symmetricCsrInto` writes the graph in rows for a
+   computation (`reader/compute-reads.js` `fillGraph`;
+   {doc}`40_decisions_compute`). There is one check, so a graph the page draws is the graph a
+   computation reads, and a matrix one refuses the other refuses with the
+   same words.
 4. **What leaves the worker is the forward adjacency** (`ConnectivityEdges`):
    `forwardOffsets` (`Uint32Array`, 4 bytes a cell), `partners` (`Uint32Array`)
    and `strengths` (`Float32Array`, `weight / maxWeight`), 8 bytes an edge.
@@ -73,7 +83,7 @@ Paths are under `cellucid/assets/js/`.
    in draw order.
 5. **A subsample's edges are placed on the open cells** (`relabelledEdges`):
    each edge is counted at its smaller cell as its line arrives (the
-   builder's `cellOffsets`, `createEdgeBuilder` `relabel`), then prefix sum,
+   check's `cellOffsets`, `createGraphCheck` `relabel`), then prefix sum,
    scatter (typed loops), then sort each cell's few partners. The output is
    bit-identical to building from the cells' own lines. Strengths and
    partners are placed in one walk when the four edge arrays fit what every
@@ -131,6 +141,7 @@ Paths are under `cellucid/assets/js/`.
 | by 2026-11-12 | One read of the neighbor graph and one notice, whoever asks for it (a k-NN drag, Show connectivity edges, both at once): the read's own card shows its progress and the read is told under its key; failures are said on that card | Every asker waits for the same read; a card of its own for each would show one read twice | A read card of its own for each asker |
 | by 2026-11-12 | A k-NN request with no dataset open says that ("no dataset open to select cells by their neighbors"), not "this dataset has no neighbor graph" | A page with no dataset is not a dataset without a graph; the message names what is missing | One message for both |
 | by 2026-11-12 | A same-dataset graph read again (a mapping step, other cells) keeps the person's Max edges; a publication's reset of it is for another dataset | The graph is the same dataset's, so the person's choice of Max edges still describes it | Resetting the limit at each read of the graph |
+| 2026-11-15 | Replacing or releasing the neighbor graph (a data-mapping step, a graph a computation made taking the stored one's place, other cells opened) redraws the scene only when something of the graph was on screen: edges that were drawn, or a k-NN gesture under way or awaiting its confirmation. `setShowConnectivity`, `clearEdgesV2` and `clearKnnEdges` of the viewer say so themselves (`rendering/viewer.js` `SELF_INVALIDATING_VIEWER_METHODS`) | The replacement turns the edges off, clears the edge layer and drops the k-NN tool's graph whether or not any of them shows anything, and each of those calls counted as a change of the picture: one whole frame of every cell for a graph that drew nothing. On the 561,947-cell dataset that frame held the page 250 to 680 ms in headless Chromium and 73 to 113 ms in WebKit, a stored graph mapped by hand and a computed one alike; nothing was uploaded or freed in it (no buffer or texture call over 1 MB, no WebGL call over 4 ms) | Counting every call that releases the graph as a change of the picture; slicing the edge buffers' upload and release across frames (they were not what the frame held: a pane's edge buffers are K × 40 bytes) |
 | 2026-10-30 (owner) | A share never costs more than a larger share or every cell, in any measure; a cost of about s/n (share s of n cells) is the target to work toward | Partial reading has to be a speed gain on every source | Share plans priced above the whole |
 | 2026-10-30 (owner) | Speed comes before memory, as long as memory is counted and explained | Placing a share's edges holds about 1.5× the edges' bytes for a faster, exact build | Trading speed for an unexplained memory saving |
 
@@ -203,7 +214,7 @@ page holds nothing more afterwards.
 | Order-free edge builder (symmetry by a keyed 128-bit pair hash, lines in any order) | 2026-10-30 | 3–4× slower per edge than the ordered build plus relabel | Only the 100M disk-backed build needs it, where random access is impossible |
 | Unbounded slab read-ahead over a slow link | 2026-10-30 | The full HLCA's graph over S3 held 1.58 GB of slabs in flight | Now bounded by the decoded-chunk share (`_graphReadAhead`) |
 | Per-line JavaScript array and comparator sort for unsorted lines | 2026-10-30 | 1.5 s of a 2.5M-cell share's 20 s | Replaced by typed scratch sorting (`lineSorter`); lines of a share now ascend anyway |
-| Builder keeping its capacity arrays until it returned | 2026-10-30 | Held them beside the placed arrays (HLCA: 1,085 MB of buffers against 778 MB counted) | `createEdgeBuilder` now hands its arrays over and keeps none (not re-measured on HLCA) |
+| Builder keeping its capacity arrays until it returned | 2026-10-30 | Held them beside the placed arrays (HLCA: 1,085 MB of buffers against 778 MB counted) | `createGraphCheck` now hands its arrays over and keeps none (not re-measured on HLCA) |
 
 ## Known limits and open items
 
@@ -249,7 +260,8 @@ page holds nothing more afterwards.
 | Concern | Module(s) | Tests |
 |---|---|---|
 | Lines, induced subgraph, plan, k-NN rows | `cellucid/assets/js/data/anndata/graph-lines.js`, `cellucid/assets/js/data/anndata/reader/graphs.js` (`_connectivityLines`, `_graphReadPlan`, `_graphReadAhead`, `getConnectivityRows`) | `cellucid/tests/graph-lines-contract.test.mjs`, `cellucid/tests/edges-at-a-share-contract.test.mjs`, `cellucid/tests/analysis-subsample-differential.test.mjs` |
-| Edge builder, relabel, bytes, held-edge rows | `cellucid/assets/js/data/connectivity-edges.js` | `cellucid/tests/connectivity-extraction-contract.test.mjs`, `cellucid/tests/scale-boundaries-contract.test.mjs` |
+| The check, drawn edges, relabel, bytes, held-edge rows | `cellucid/assets/js/data/connectivity-edges.js` (`createGraphCheck`, `strengthsOf`, `relabelledEdges`, `connectivityEdgeBytes`, `forwardEdgeRows`) | `cellucid/tests/connectivity-extraction-contract.test.mjs`, `cellucid/tests/scale-boundaries-contract.test.mjs` |
+| The same check for a computation's rows | `cellucid/assets/js/data/connectivity-edges.js` (`symmetricCsrInto`, `rowsCsrInto`), `cellucid/assets/js/data/anndata/graph-lines.js` (`storedGraph`, `graphLinesOn`), `cellucid/assets/js/data/anndata/reader/compute-reads.js` (`graphShape`, `fillGraph`) | `cellucid/tests/graph-csr-contract.test.mjs` |
 | Graph summary published by the adapter | `cellucid/assets/js/data/connectivity-summary-contract.js` | `cellucid/tests/connectivity-summary-contract.test.mjs` |
 | Radix order of open rows | `cellucid/assets/js/utils/radix-order.js` | `cellucid/tests/scale-boundaries-contract.test.mjs` |
 | Shown-edge selection and drawing | `cellucid/assets/js/rendering/connectivity-edge-selection.js`, `cellucid/assets/js/rendering/connectivity-edge-layer.js` | `cellucid/tests/connectivity-edge-selection-contract.test.mjs`, `cellucid/tests/connectivity-edge-layer-contract.test.mjs`, `cellucid/tests/connectivity-lod-membership-contract.test.mjs`, `cellucid/tests/browser/connectivity-edges.spec.mjs`, `cellucid/tests/browser/connectivity-edge-gather-parity.spec.mjs` |

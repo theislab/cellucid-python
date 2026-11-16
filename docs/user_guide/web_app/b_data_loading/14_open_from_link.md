@@ -481,10 +481,16 @@ catalog.
   (Zenodo showed this machine an "unusual traffic" page after about 550
   range reads in a few minutes; CELLxGENE's S3 after about a gigabyte in a
   quarter of an hour): after such a block, Cellucid sends
-  that host at most half the requests of the minute that met it, remembers
-  that pace for the host in this browser (cleared with the hosts' speeds in
-  the Stored dialog), and starts every later visit at it, so it never sends
-  that burst again. A read the block meets part way (a graph's edges, genes
+  that host at most half the requests of the minute that met it, and halves
+  that spacing again each time the host answers six requests in a row, down
+  to none. While requests are spaced, the opening's progress and the Dataset
+  box say so (*Requests spaced 1.2 s apart*), with **Forget** beside it. A
+  host that fails for a moment looks the same as one that blocks, so one
+  block spaces the requests of that visit only; the spacing is remembered
+  for later visits only when the block comes back or the host states a
+  limit, and each later visit starts at it and relaxes it the same way
+  (**Session › Stored › Manage…** lists each remembered spacing with its own
+  **Forget**). A read the block meets part way (a graph's edges, genes
   for all cells) waits it out instead of failing: it says that the host
   stopped answering, asks again after a second, doubling up to a minute,
   keeps what it read, and goes on at the slower pace once the host answers;

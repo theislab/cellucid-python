@@ -490,6 +490,89 @@ def test_run_all_a_push_before_the_viewer_opened_goes_when_it_says_its_cells(
     assert len(out) == 1
 
 
+def test_an_embedding_is_pushed_as_rows_of_two_or_three_coordinates_aligned_to_the_cells() -> None:
+    from cellucid.anndata_session._results import embedding_push_params
+
+    obs_names = pd.Index(OBS_NAMES)
+    rows = np.arange(N_OBS * 2, dtype=np.float64).reshape(N_OBS, 2)
+    params = embedding_push_params(rows, "X_tsne", n_obs=N_OBS, obs_names=obs_names)
+    assert params["key"] == "X_tsne" and params["n_obs"] == N_OBS and params["cells"] is None
+    assert params["dimensions"] == 2 and params["values"].dtype == np.float32
+    assert params["values"].tolist() == rows.reshape(-1).tolist()
+    # Some cells, in another order: the cells named carry their rows, ascending.
+    some = pd.DataFrame([[1.0, 2.0, 3.0], [4.0, np.nan, 6.0]], index=["cell-4", "cell-1"])
+    params = embedding_push_params(some, "X_some", n_obs=N_OBS, obs_names=obs_names)
+    assert params["cells"].dtype == np.uint32 and params["cells"].tolist() == [1, 4]
+    assert params["dimensions"] == 3
+    np.testing.assert_array_equal(params["values"], np.array([4, np.nan, 6, 1, 2, 3], dtype=np.float32))
+    with pytest.raises(ValueError, match="2 or 3 coordinates"):
+        embedding_push_params(np.zeros((N_OBS, 4)), "X", n_obs=N_OBS, obs_names=obs_names)
+    with pytest.raises(ValueError, match="rows and the viewer's dataset"):
+        embedding_push_params(np.zeros((N_OBS - 1, 2)), "X", n_obs=N_OBS, obs_names=obs_names)
+    with pytest.raises(ValueError, match="not cells of the viewer's dataset"):
+        embedding_push_params(pd.DataFrame([[0.0, 0.0]], index=["nope"]), "X", n_obs=N_OBS, obs_names=obs_names)
+    with pytest.raises(ValueError, match="finite coordinates"):
+        embedding_push_params(np.full((N_OBS, 2), np.inf), "X", n_obs=N_OBS, obs_names=obs_names)
+    with pytest.raises(TypeError, match="2-D array"):
+        embedding_push_params(np.zeros(N_OBS), "X", n_obs=N_OBS, obs_names=obs_names)
+
+
+def test_a_graph_is_pushed_in_compressed_rows_over_every_cell() -> None:
+    from scipy import sparse
+
+    from cellucid.anndata_session._results import graph_push_params
+
+    ring = sparse.lil_matrix((N_OBS, N_OBS), dtype=np.float64)
+    for row in range(N_OBS):
+        ring[row, (row + 1) % N_OBS] = 0.5
+        ring[row, (row - 1) % N_OBS] = 0.5
+    params = graph_push_params(ring.tocsc(), "connectivities", n_obs=N_OBS)
+    assert params["key"] == "connectivities" and params["n_obs"] == N_OBS and params["cells"] is None
+    assert [params[name].dtype for name in ("indptr", "indices", "data")] == [np.uint32, np.uint32, np.float32]
+    assert params["indptr"].tolist() == [2 * row for row in range(N_OBS + 1)]
+    assert params["indices"][:2].tolist() == [1, N_OBS - 1], "each row's neighbors in the order of their columns"
+    assert set(params["data"].tolist()) == {0.5}
+    # A dense square array is read as its entries; a stored zero is no entry.
+    dense = graph_push_params(ring.toarray(), "dense", n_obs=N_OBS)
+    assert dense["indices"].tolist() == params["indices"].tolist()
+    with pytest.raises(ValueError, match="a row and a column a cell"):
+        graph_push_params(sparse.eye(N_OBS - 1), "bad", n_obs=N_OBS)
+    with pytest.raises(TypeError, match="SciPy sparse matrix"):
+        graph_push_params("connectivities", "bad", n_obs=N_OBS)
+
+
+def test_an_embedding_and_a_graph_are_sent_as_their_actions_at_once_or_once_the_viewer_says_its_cells(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scipy import sparse
+
+    served = serverless_viewer()
+    served._served_cell_count = N_OBS
+    served._obs_names_cache = pd.Index(OBS_NAMES)
+    out: list[dict[str, Any]] = []
+    monkeypatch.setattr(served, "send_message", out.append)
+    embedding = served.push_embedding(np.zeros((N_OBS, 2)), "X_tsne")
+    graph = served.push_graph(sparse.eye(N_OBS, format="csr"), " diagonal ")
+    assert [(message["action"], message["params"]["key"], message["requestId"]) for message in out] == [
+        ("embedding.push", "X_tsne", embedding.request_id), ("graph.push", "diagonal", graph.request_id),
+    ]
+    assert sorted(out[1]["params"]) == ["cells", "data", "indices", "indptr", "key", "n_obs"]
+    with pytest.raises(ValueError, match="Name the embedding"):
+        served.push_embedding(np.zeros((N_OBS, 2)), " ")
+    with pytest.raises(ValueError, match="2 or 3 coordinates"):
+        served.push_embedding(np.zeros((N_OBS, 5)), "X_wide")
+    assert len(out) == 2, "what is refused here is never sent"
+    # A format only the browser reads: both wait for the viewer's cell count.
+    waiting = serverless_viewer()
+    waiting._obs_names_cache = pd.Index(OBS_NAMES)
+    sent: list[dict[str, Any]] = []
+    monkeypatch.setattr(waiting, "send_message", sent.append)
+    later = waiting.push_embedding(np.ones((N_OBS, 3)), "X_later")
+    assert sent == [] and not later.done
+    waiting._handle_frontend_message({"type": "ready", "n_cells": N_OBS, "n_obs": N_OBS, "dimensions": 2})
+    assert [(message["action"], message["params"]["dimensions"]) for message in sent] == [("embedding.push", 3)]
+
+
 @pytest.mark.parametrize(
     ("values", "kind", "expected"),
     [

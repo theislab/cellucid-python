@@ -36,13 +36,21 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
   the history -- is one method of the viewer (`viewer.color_by(...)`,
   `viewer.highlight_cells(...)`, `viewer.history_get()`), generated from the
   web app's action catalog and recorded as a step of the viewer's history
+- **Compute, from a notebook**: `viewer.compute_neighbors()`,
+  `viewer.compute_umap()` and `viewer.compute_leiden()` have the viewer
+  compute a neighbor graph, a UMAP and Leiden clusters in the browser, with
+  scanpy's parameter names and keys (nothing is computed in Python);
+  `viewer.push_embedding(...)` and `viewer.push_graph(...)` send an embedding
+  or a neighbor graph of yours to the viewer, where it is shown, mapped and
+  saved like one it computed
 - **Sessions**: `viewer.request_session()` brings the viewer's whole history
   (session format 4) into Python as a `cellucid.CellucidSession`, and
   `cellucid.read_session(path)` reads any session file the web app saves
   (trackers, branches, steps, notes, methods and pseudocode);
   `cellucid.apply_cellucid_session_to_anndata(adata, session, step=...)` plans
-  the labels, highlights, fields and gene sets of any step and writes them
-  onto an AnnData on `plan.apply()`, recorded in
+  the labels, highlights, fields and gene sets of any step, and what Compute
+  made there (clusters, a UMAP, the neighbor graph, under scanpy's keys), and
+  writes them onto an AnnData on `plan.apply()`, recorded in
   `uns['cellucid']['history_applied']`
 - **Local agents**: `cellucid mcp` (`pip install 'cellucid[mcp]'`) lets Claude
   Code, Claude Desktop or Cursor work in a viewer on your computer (a

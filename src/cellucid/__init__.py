@@ -14,7 +14,8 @@ Main exports:
     - read_session / CellucidSession: Read a saved session's history (trackers,
       branches, steps, notes, turns, the journal; cellucid.history)
     - apply_cellucid_session_to_anndata / ApplyPlan / ApplyReport: Plan and apply
-      the state at one of its steps to an AnnData (history_applied reads the record)
+      the state at one of its steps to an AnnData (history_applied reads the record,
+      computed_applied the computed results written)
 """
 
 from importlib import metadata as _metadata
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
         Selection,
         ViewerResult,
         apply_cellucid_session_to_anndata,
+        computed_applied,
         history_applied,
         pull,
         read_gmt,
@@ -94,7 +96,7 @@ def __getattr__(name: str) -> Any:
         from . import session
 
         return getattr(session, name)
-    if name in {"apply_cellucid_session_to_anndata", "ApplyPlan", "ApplyReport", "history_applied"}:
+    if name in {"apply_cellucid_session_to_anndata", "ApplyPlan", "ApplyReport", "history_applied", "computed_applied"}:
         from . import anndata_session
 
         return getattr(anndata_session, name)
@@ -149,6 +151,7 @@ __all__ = [
     "ApplyPlan",
     "ApplyReport",
     "history_applied",
+    "computed_applied",
     # The round trip
     "pull",
     "write_gmt",

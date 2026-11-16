@@ -61,6 +61,25 @@ mapping's `expression` stays `"X"`; change the modality, the graph (`knn`) or
 the embeddings instead. A file given by path may hold layers
 (`expression = "layer:counts"`).
 
+**Compute in the viewer.** `cellucid_compute_neighbors()`,
+`cellucid_compute_umap()` and `cellucid_compute_leiden()` have the viewer
+compute a neighbor graph, a UMAP and Leiden clusters in the browser, as
+scanpy would, and add them to the dataset it shows
+({doc}`../../web_app/h_analysis/14_compute_methods`); nothing is computed in
+R. Each is one step of the history (a method that needs a neighbor graph the
+dataset lacks computes one first, as a step of its own):
+
+```r
+request <- cellucid_compute_leiden(viewer, resolution = 0.5, show = TRUE)
+cellucid_action_result(request, timeout = 600)   # its name ("leiden_r0.5"), clusters, modularity, what to cite
+cellucid_action_result(cellucid_compute_list(viewer))   # every computed result, by its name and state
+```
+
+`cellucid_compute_price(viewer, method = "leiden")` says what a run would
+take before it starts, and `cellucid_compute_cancel(viewer)` stops the one
+under way. Applying the viewer's session writes the results onto the object
+(below).
+
 ```{figure} ../../../_static/screenshots/r_package/cellucid-view-driven-from-r.png
 :alt: Cellucid opened by cellucid_view() on a Seurat object in an R session, after R called cellucid_color_by(viewer, ...) and cellucid_highlight_cells(viewer, ...) on the Ductal cells: the points are colored by clusters with the Ductal cells highlighted, and the Dataset box names the object.
 :width: 1440px
@@ -267,7 +286,8 @@ shared expected plan.
 
 **A plan first.** With `dry_run = TRUE` (the default) nothing is written:
 the `cellucid_apply_plan` returned lists every change, one row each, in
-domain order -- `column-renamed`, `categories-renamed`, `categories-merged`,
+domain order -- `computed` (an element of what Compute made, below),
+`column-renamed`, `categories-renamed`, `categories-merged`,
 `field-deleted` (recorded, never applied: the column stays), `user-field` (a
 column per field the session made: a factor, or numbers), `gene-set`,
 `highlight` (one `TRUE`/`FALSE` column per group,
@@ -298,6 +318,29 @@ object changed since it was made is refused: make it again.
   at the step differs from the tracker's opening (filters, colors, views,
   the camera, analyses, the expression values) is one `presentation` row:
   how the data was shown, not the data.
+- **What Compute made is written where the viewer reads it.** A session names
+  the results of the computations its dataset was shown with (neighbors,
+  UMAP, Leiden clusters) and carries their values when it was saved with them
+  (the Share dialog's **Results**, and **Intermediates** for a neighbor
+  graph). Each element is one `computed` row, named `slot/key`, and is
+  written where `cellucid_view()` reads that kind of data: a clustering as a
+  factor column of the cell metadata, an embedding `X_<name>` as the Seurat
+  reduction `<name>` or the `reducedDim` `<name>`, a graph as a Seurat
+  `Graph` or a `colPair`, a record (`neighbors`, `umap`, `leiden`) in `misc`
+  or `metadata(x)`. A cell outside the cells a result was computed on is `NA`
+  in a column, a row of `NaN` in an embedding, and has no edge. Elements are
+  written by structure, from one table shared with the web app and
+  cellucid-python, and no method is computed in R: a result the file holds as
+  its recipe only is `not-applied`, and its note says how to get its values.
+  An embedding or a graph `cellucid_push_embedding()` or
+  `cellucid_push_graph()` gave the viewer is always in the session with its
+  values and is written the same way.
+  A key the object holds that Cellucid did not write is never replaced. A
+  SummarizedExperiment and a data frame hold no embedding and no graph:
+  those rows say so. `cellucid_computed_applied(object)` lists the results an
+  object holds, each with its recipe; `session$computed` what the file
+  carries. The rules are cellucid-python's
+  ({doc}`../../python_package/e_jupyter_hooks/11_session_bundles_apply_session_to_anndata`).
 - **Each apply that writes is recorded.** One provenance record is appended
   to `cellucid$history_applied` (Seurat `misc$cellucid`;
   `metadata(x)$cellucid`): the session's SHA-256, the tracker, branch and

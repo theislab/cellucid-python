@@ -55,7 +55,12 @@ or value:
 - and, checked once its one step is read, its one state holds **neither the
   cells to open nor the layout**: which cells are open stays your choice (or
   the link's), and your panels, sidebar and **theme** stay yours, as does
-  the viewer background (held in its settings, not put back).
+  the viewer background (held in its settings, not put back);
+- **nothing computed in the browser**: a starting view shows what the file
+  stores, so it names no computed result, opening a sample never starts a
+  computation, and publishing refuses a capture whose view shows a computed
+  array (a UMAP made in the capture, a coloring by computed clusters),
+  naming the array.
 
 It is read like any other session file: the same signature, manifest and
 fingerprint checks, and the same check that the dataset has every field the

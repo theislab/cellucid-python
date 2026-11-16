@@ -107,8 +107,9 @@ floating window) and come back without being run again. A result is saved with
 what it was computed on: it comes back current, or marked **Stale · Run** when
 that has changed on the page it is loaded into. A session is still not the
 canonical scientific-results archive: export result tables for publication or
-downstream analysis. A saved result that names a gene or category the open
-dataset lacks is refused.
+downstream analysis. A saved result comes back with the groups it was computed
+on, whatever its field holds now; it is refused only when it names a gene the
+open dataset lacks.
 
 ## Different screens and browsers
 

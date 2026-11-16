@@ -378,22 +378,46 @@ ever:
   asked fewer at once after it (halved from what was on its way, one more
   per round it answers). A block -- a host that answered this site (most of
   the minute's requests) and then sends nothing a page may read to two
-  rounds in a row (Zenodo's and Google's "unusual traffic" pages) -- sets
+  rounds in a row (Zenodo's and Google's "unusual traffic" pages; GitHub
+  Pages' `503` without CORS headers looks the same) -- sets
   the host's **pace** (`learnPace`; a `429` is an answer, handled as above,
   and sets none): requests to it are spaced so a minute holds at most half
   the requests sent in the minute before the block, a further block halving
   again, whatever its headers allow; `requestCostMs` prices each request at
-  no less, so plans read through larger gaps in fewer requests. The pace is
-  told to the other realms, kept per origin by the page
-  (`host-link-memory.js` `rememberHostPace`, `cellucid:host-pace:v1`) and
-  seeded into the page's and the reader worker's books when the host is
-  opened again (`seedPace`), so a later visit never sends the burst that met
-  the block. It recovers slowly: a host that blocked once and has refused
-  nothing for a day (`PACE_RECOVERY_AFTER_MS`) starts each later visit a
-  step looser (`visitPace`: a quarter more requests a minute, once a visit);
-  a block met at a loosened pace snaps the kept pace back to the one the
-  first block taught and marks the host as one that blocks again, which then
-  stays paced, as does one that blocked twice. A host on this machine
+  no less, so plans read through larger gaps in fewer requests. A page
+  cannot tell a host that limits requests from one that failed for a moment,
+  so a pace is never a rule a later visit is bound by unmeasured:
+  - *It relaxes.* After each round of six requests of a realm the host
+    answers in a row (`PACE_RELAX_ANSWERS`) the pace halves, down to none
+    (under a millisecond between requests is no pace). A `5xx` or a `429`
+    starts the round again; nothing is counted while an address of the host
+    is left unasked; a step another realm took leaves a realm's own count
+    standing.
+  - *One block is not evidence.* A first block paces the visit only. One
+    that comes back after the pace relaxed, or at a pace an earlier visit
+    kept, holds for the rest of the visit (relaxing is what met the block)
+    and is kept. A first block from a host that stated a limit this visit (a
+    budget header, a `429`, a wait it named) is kept at once, and relaxes.
+  - *What is kept is a starting point*: `cellucid:host-pace:v1`, `{paceMs,
+    at}` per origin, written by `host-link-memory.js` `keepHostPace`, which
+    follows every change of the book (`watchPace`), and removed once the
+    pace relaxed to none. An opening seeds the page's book from the record
+    once a visit (`visitPace`) and the reader worker with the page's state
+    (`seedPace`), and the visit relaxes it the same way.
+  - *One pace for the site.* Every change (learnt, relaxed, forgotten) is
+    told to the other realms with a count of changes; the newest stands, of
+    two made at once the slower, and a person's Forget always.
+  - *Shown where it acts*, each with its own Forget (`forgetHostPace`): one
+    line in the opening's panel and in the Dataset box ("Requests spaced
+    1.2 s apart"), and a row a host in Session › Stored › Manage ("Request
+    spacing · zenodo.org · 1.2 s apart · kept 2 hours ago"); the Stored row
+    counts it. A request held by a pace is not said as "Waiting for the
+    host". An agent or a notebook reads the kept spacings with `stored.list`
+    (`request_spacing: [{host, apart_ms, kept}]`) and forgets the hosts it
+    names with `stored.remove` (`request_spacing: [host, …]`, as the rows
+    name them; `connection_speeds` forgets speeds only, `everything` both).
+
+  A host on this machine
   (`utils/loopback.js`) learns no pace and keeps none
   (`rememberedHostPace`). What one realm learns of a host (its budget, a
   wait it named) is told to the others of this site -- the page, its reader
@@ -777,7 +801,8 @@ round trip, the round trip under load (`LinkMeter.loadedLatencyMs`: a
 revisit's first reads are priced at it, scaled to the opening's round trip
 and never below its own, until the opening rests on as many bytes), the
 rate, the bytes they rest on (`LinkMeter.deliveredBytes`) and when they were
-measured, plus a blocked host's pace (`cellucid:host-pace:v1`). The rate is
+measured, plus the pace of a host that gave evidence of a limit
+(`cellucid:host-pace:v1`, above). The rate is
 what the reads sustained: bytes delivered over the time any request was in
 flight (`LinkMeter.busyMs`), round trips and all, never the link's fastest
 moment (`bytesPerMs`), which overstates a long read. A visit's measurement is
@@ -865,9 +890,12 @@ internet (Colab, a JupyterHub).
 | 2026-10-30 | A read that was delivered to before waits a host's refusal out, as long as it is wanted | CELLxGENE's S3 refused this machine part way through HLCA's graph twice on 2026-10-30, and the whole read failed | Failing a long read on a refusal for now |
 | Decision (2026-10-30) | Do not assume a stable connection | The owner's links vary and drop | A link measured once and trusted; whole downloads that restart from byte 0 |
 | 2026-10-30 | A block (no readable answer after most of a minute's requests were answered) sets a pace: half that minute's rate; a `429` sets none | Zenodo refused this network after ~550 range reads in minutes, inside its stated 133 a minute | Trusting stated budgets alone; learning paces from one `429` (gave 60-120 s paces) |
-| Decision (2026-10-30) | A pace loosens by 1.25x per visit after a day without refusals (`PACE_RECOVERY_AFTER_MS`); a block at a loosened pace snaps back and the host stays paced | A transient refusal on a fast host would otherwise slow it for every later visit | A pace that never relaxes; one that relaxes within a day |
+| 2026-11-16 | A first block paces the visit only; a pace is kept only when the block comes back (after the pace relaxed, or at a kept pace) or the host states a limit, and what is kept is a starting point each visit relaxes. This replaces the rule of 2026-10-30 (a pace loosened by 1.25 times a visit after a day without refusals, and never after two blocks) | A page cannot tell a limit from a moment's failure. Reproduced in WebKit with the 561,947-cell dataset served from another address of this machine's network: one episode of 8 s of `503` without CORS headers (47 requests refused) kept a pace of 1,237 ms, written at once, and each of the next three openings took 68.3 s to every cell against 2.7 s from an empty profile, with requests going out 1.24 s apart. Chromium and Firefox learnt none from the same episode (on a local network the refusal arrives sooner than half the host's quickest answer, which reads as a loss on this side); with the refusal delayed 25 ms, as late as an answer across a network, both learnt it (1,250 ms and 69.7 s; 1,237 ms and 68.0 s). After the change the same episode keeps nothing and the next openings take 2.3 and 1.5 s in WebKit. The price: a host that really limits requests is met once more in each visit before its pace holds | Keeping a pace at the first block; "never from a failure without CORS headers" (that is also how Zenodo's block looks) |
+| 2026-11-16 | A pace halves after each round of six answers in a row | The dataset's opening makes 68 requests of the app's own. With a window of eight, a 1 s pace ended the first opening at 3.9 ms; with six it ends at none. Seeded with an adversarial record (a pace of 1 s, a link of 1 KB/s resting on 50 MB of evidence, the slower DEFLATE decoder for every size class), the first opening took 13.0 / 13.8 / 12.1 s (WebKit / Chromium / Firefox; 2.7 / 2.9 / 1.4 s from an empty profile), no pace was kept after it, and the second took 2.8 / 4.1 / 5.2 s | Loosening by a quarter a visit after a day; a window of a minute's requests; relaxing a pace that came back within the visit |
+| 2026-11-16 | A request held by a pace is not said as a host's wait; the pace has its own line, with Forget, in the opening's panel, the Dataset box and Session › Stored › Manage | "Waiting for the host" said nothing a person could act on, and nothing showed that a remembered spacing was what slowed an opening | A pace only an empty profile could undo |
+| 2026-11-16 | An agent or a notebook forgets one host's request spacing by its host (`stored.remove` `request_spacing`), and `stored.list` names the hosts with their spacing | A person forgets one host's spacing where it acts and in the Stored dialog; an agent could forget it only with everything else the browser keeps (`everything`), while `connection_speeds` forgets speeds only, as the dialog's Remove of that row does. A host is named as its row names it, so an agent uses the words a person sees | A pace forgotten with the connection speeds; hosts named by origin |
 | Decision (2026-11-10) | A host on this machine (`utils/loopback.js`: localhost, 127.0.0.0/8, ::1, 0.0.0.0) learns no pace and keeps none (`hosts.js` `learnPace`, `host-link-memory.js` `rememberedHostPace`) | It blocks no network: its silence is a server restarting or down. Measured: lost answers from the local catalog server taught a pace that, kept for a day, read Suo at 5–60 KB/s for 95 s on every visit (3.1 s unpaced, measured the same day) | Pacing it as any host |
-| Decision (2026-11-11) | Requests lost on this side of the link teach a host no pace (`hosts.js` `lostOnThisSide`): this computer offline (`navigator.onLine`), or a request failing in less than half the quickest answer the host gave — a host's refusal (an "unusual traffic" page read as no answer for its missing CORS headers) is an answer and comes no sooner than its answers | A link that drops for a moment is no block. Measured: a 3 s drop while Suo opened from GitHub Pages (requests failing at once, `ERR_INTERNET_DISCONNECTED`) taught `theislab.github.io` a 2.4 s pace; the rest of the opening grew at 70 KB/s over a fast link (two steps: 24 s and 17 s), and the pace was kept for a day. Without it: 0.2–0.3 s a step; and an 18 s outage on 3G no longer adds up to 20 s of back-off before Suo resumes | Pacing every lost round; a pace that relaxes on its own (it could meet a real block again) |
+| Decision (2026-11-11) | Requests lost on this side of the link teach a host no pace (`hosts.js` `lostOnThisSide`): this computer offline (`navigator.onLine`), or a request failing in less than half the quickest answer the host gave — a host's refusal (an "unusual traffic" page read as no answer for its missing CORS headers) is an answer and comes no sooner than its answers | A link that drops for a moment is no block. Measured: a 3 s drop while Suo opened from GitHub Pages (requests failing at once, `ERR_INTERNET_DISCONNECTED`) taught `theislab.github.io` a 2.4 s pace; the rest of the opening grew at 70 KB/s over a fast link (two steps: 24 s and 17 s), and the pace was kept for a day. Without it: 0.2–0.3 s a step; and an 18 s outage on 3G no longer adds up to 20 s of back-off before Suo resumes | Pacing every lost round; a pace that relaxes on its own (it could meet a real block again; taken up all the same on 2026-11-16, below, since a kept pace bound every later visit unmeasured) |
 | Decision (2026-10-31) | A host that does not give what was asked for is said by **whose** problem it is, at one layer every source goes through (`HOST_FAULTS`, `hostFaultSentence` in `formats/io/byte-source.js`; `hostFaultFailure`, `hostFaultOf`, `hostFaultOfResponse` in `data/data-source.js`): `failing` (5xx, 408), `limiting` (429, a rate limit; the wait the host names is said), `refusing` (401/403 from a provider whose files are all public, `capabilities.public`: GEO, the Census, or from a host that answered this site before), `refused` (the link's permissions), `missing` (404, 410), `offline`; the link source names the provider (`providerFault`, "NCBI GEO (ftp.ncbi.nlm.nih.gov)"); a read that outlasts its repeats on a host-side status is said so by `withRetries` itself, so an opening, a gene and an analysis say the same; the faults that may pass are never settled (Try again first) | NCBI's GEO file service answered 500 (and 403) for every file under `/geo/` on 2026-10-31 (from 16:47 CET, for hours) while its folder listings answered with no files, or some: the live app said "GEO GSE327505 has no supplementary file Cellucid opens" (**Open without this link** first) and "`<host>` failed to give `<file>`. Try again later." — read as a wrong link or Cellucid's failure. Each layer wrote its own sentence, most without the status or the provider | A sentence per provider; a status-only message; a listing taken at its word while its host fails (GEO asks `filelist.txt`, else one byte of `geo/README.txt`, before saying a file is missing) |
 | Decision (2026-10-31) | Every surface says a host's answer the same way (`describeHostFault`, `data/data-source.js`): the link source and every read, the sample catalog's notice, a served source's (`cellucid serve`) and a notebook or R viewer's connection (their requests now carry `url` and `status`), the panel over the empty viewer, and a link's notification, which offers **Try again** for a fault that may pass | One sentence per class, wherever the person meets it; a status in the sentence is what tells a person the host is at fault | Per-surface wording ("the server reported a problem of its own" without the host or status) |
 | Decision (2026-10-31) | "Every host failing at once" is this computer's connection (`connection`): at least two unrelated sites (`siteOf`: the last two labels of a name, so one operator's addresses count once) that had answered this site before lost a request within one maximum retransmission timeout (60 s, RFC 6298 2.5), and no host answered since the earliest of those losses (`hosts.js` `connectionDown`) | A request is lost by TCP's own measure once its longest retransmission timeout passes; one host's outage leaves the others answering, a dropped connection silences them all within that time. A host that never answered this site is no witness: its silence may be CORS or a mistyped name | A count of failed requests; any silence within an arbitrary window; treating a new host's CORS refusal as the connection |
@@ -1057,6 +1085,22 @@ request's round trip; 360 of the time misses then counted were the model's.
 
 ## Known limits and open items
 
+- **A host that really limits requests is met once more in each visit**
+  long enough to relax its kept pace; the block that comes back then holds
+  the pace for that visit. It is the price of no remembered pace binding a
+  visit unmeasured.
+- **A pace is per realm**: the page and the reader worker each space their
+  own requests, and tell each other every change.
+- **A block coming back within one visit was never run in a browser**: the
+  rule is held by contract tests (`host-budget-contract`,
+  `host-link-memory-contract`), and the walks of `host-pace.spec` are
+  skipped in Firefox, where Playwright does not route the reader worker's
+  requests. Not walked in Safari itself.
+- **Openings from a host that is not this machine carry one gap of about
+  2 s between two requests in Chromium and Firefox**, with no pace
+  (second openings of 4.1 and 5.2 s where WebKit's took 2.8 s; an empty
+  profile shows the same: 5.3 s in Firefox, 4.2 to 5.2 s in Chromium).
+  Older than the pace's change; its cause was not looked for.
 - `LinkMeter.throttled()` and its `admitted` cap exist, but no path calls
   `throttled()`: the cap in force after a limit answer is the host book's
   (`hosts.js` `slowDown`), and only for `429` or a `403` naming a limit,

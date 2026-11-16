@@ -71,7 +71,9 @@ from ..anndata_session._results import (
     ViewerResult,
     _gene_sets_of,
     apply_results,
+    embedding_push_params,
     field_push_params,
+    graph_push_params,
     read_obs_names,
 )
 from ..data_mapping import EmbeddingKeySpec
@@ -718,7 +720,7 @@ class AnnDataViewer(ViewerActions):
         # What waits for the viewer, sent once it can be: columns pushed
         # before its cell count was known (`ready`), each with the request
         # already handed out for it.
-        self._pending_pushes: list[tuple[Any, str, str, tuple[str, str] | None]] = []
+        self._pending_pushes: list[tuple[str, Callable[[int], dict[str, Any]], str, tuple[str, str] | None]] = []
         # The actions sent and not answered yet, by request id: what answers
         # one (`action_result`, or the `command_error` of its id) is handed to
         # its waiter; and each one's type, to name it in a failure notice.
@@ -1866,16 +1868,92 @@ class AnnDataViewer(ViewerActions):
         name = key if key is not None else getattr(values, "name", None)
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Name the field: pass key=, or a Series with a name")
-        request = self._expect_action("field.push")
+        exact = name.strip()
+        return self._push(
+            "field.push",
+            lambda n_obs: field_push_params(values, exact, n_obs=n_obs, obs_names=self.obs_names),
+        )
+
+    def push_embedding(self, values: Any, key: str) -> ActionRequest:
+        """Show an embedding in the viewer as an embedding of the cells: a
+        t-SNE, a UMAP computed with other parameters, a layout of your own.
+        Pushing the same key again replaces it.
+
+        The ``embedding.push`` action, made from a Python array (its own
+        method, ``viewer.embedding_push(...)``, takes the rows as the viewer
+        stores them). The viewer keeps it as it keeps an embedding it
+        computed: it is listed in the data mapping, shown in a view, saved
+        with the session and written by "Save AnnData with this state…".
+
+        Args:
+            values: An array of one row of 2 or 3 coordinates per cell in
+                ``obs`` order (``adata.obsm["X_tsne"]``), or a
+                ``pandas.DataFrame`` of 2 or 3 columns indexed by obs names
+                (every cell, or some: a cell not named has no position). NaN
+                is "no position"; an infinite coordinate is refused.
+            key: Its ``obsm`` key in the viewer (``"X_tsne"``). A key the
+                dataset's file stores is never replaced, nor one the viewer
+                computed: the viewer refuses it, and says why.
+
+        Returns:
+            The :class:`ActionRequest`: its result is ``{"result", "name",
+            "arrays", "cells"}`` once the viewer added it. Sent at once, or,
+            for a format only the browser reads, once the viewer has said how
+            many cells it has, as :meth:`push` is.
+        """
+        exact = self._push_key(key, "embedding")
+        return self._push(
+            "embedding.push",
+            lambda n_obs: embedding_push_params(values, exact, n_obs=n_obs, obs_names=self.obs_names),
+        )
+
+    def push_graph(self, graph: Any, key: str) -> ActionRequest:
+        """Show a neighbor graph in the viewer as a graph of the cells: the
+        connectivities of ``sc.pp.neighbors`` run in the notebook, or a graph
+        of your own. Pushing the same key again replaces it.
+
+        The ``graph.push`` action, made from a matrix (its own method,
+        ``viewer.graph_push(...)``, takes the compressed rows as the viewer
+        stores them). The viewer keeps it as it keeps a graph it computed: it
+        can be chosen as the neighbor graph of the data mapping, drawn as
+        edges, and read by what the viewer computes from a graph.
+
+        Args:
+            graph: A SciPy sparse matrix or a square array over every cell in
+                ``obs`` order (``adata.obsp["connectivities"]``). It must be
+                symmetric, with weights that are finite and not negative;
+                the viewer checks it and refuses one that is not, saying why.
+            key: Its ``obsp`` key in the viewer (``"connectivities"``). A key
+                the dataset's file stores is never replaced, nor one the
+                viewer computed.
+
+        Returns:
+            The :class:`ActionRequest`: its result is ``{"result", "name",
+            "arrays", "cells", "edges"}`` once the viewer added it.
+        """
+        exact = self._push_key(key, "graph")
+        return self._push("graph.push", lambda n_obs: graph_push_params(graph, exact, n_obs=n_obs))
+
+    @staticmethod
+    def _push_key(key: Any, what: str) -> str:
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError(f"Name the {what}: pass its key")
+        return key.strip()
+
+    def _push(self, action: str, build: Callable[[int], dict[str, Any]]) -> ActionRequest:
+        """Dispatch ``action`` with the parameters ``build(n_obs)`` makes:
+        at once when the dataset's cell count is known, else once the viewer
+        says it (its ``ready``)."""
+        request = self._expect_action(action)
         n_obs = self._dataset_cell_count()
         if n_obs is None:
-            # Only the browser reads this format: the column goes once the
-            # viewer says how many cells it has (its `ready`).
+            # Only the browser reads this format: what was pushed goes once
+            # the viewer says how many cells it has.
             with self._state_lock:
-                self._pending_pushes.append((values, name.strip(), request.request_id, self._turn))
+                self._pending_pushes.append((action, build, request.request_id, self._turn))
             return request
         try:
-            params = field_push_params(values, name.strip(), n_obs=n_obs, obs_names=self.obs_names)
+            params = build(n_obs)
         except BaseException:
             request._forget()
             raise
@@ -1883,25 +1961,26 @@ class AnnDataViewer(ViewerActions):
         return request
 
     def _send_pending_pushes(self) -> None:
-        """Send the columns pushed before the viewer's cell count was known; a
-        column that does not fit the dataset fails its request."""
+        """Send what was pushed before the viewer's cell count was known (a
+        column, an embedding, a graph); one that does not fit the dataset
+        fails its request."""
         with self._state_lock:
             pending, self._pending_pushes = self._pending_pushes, []
         n_obs = self._dataset_cell_count()
         if n_obs is None:
             return
-        for values, name, request_id, turn in pending:
+        for action, build, request_id, turn in pending:
             with self._state_lock:
                 waiter = self._action_waiters.get(request_id)
             if waiter is None:
                 continue
             try:
-                params = field_push_params(values, name, n_obs=n_obs, obs_names=self.obs_names)
+                params = build(n_obs)
             except (TypeError, ValueError) as error:
                 self._report_local_command_error(request_id, error)
                 continue
             self.send_message({
-                "type": "action", "requestId": request_id, "action": "field.push", "params": params,
+                "type": "action", "requestId": request_id, "action": action, "params": params,
                 "turn": None if turn is None else turn[0], "turnLabel": None if turn is None else turn[1],
             })
 

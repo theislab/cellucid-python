@@ -115,9 +115,11 @@ to disk or read again, never what can be opened or shown.
   inverse, the inverse in the smaller of a table of the kept rows and an
   array of every row of the file, and the ranks the subsample was drawn
   from, kept so a growth or another size draws without ranking again), the
-  values the action history keeps for every step of the dataset shown
-  (`'history'`: the typed arrays of its value pool, each buffer once; the
-  person's work, never evicted, held while the dataset is shown), and,
+  values of the action history that shown state uses (`'history'`: the typed
+  arrays of its value pool that are shown, the head's, a paused draft's or
+  read by work under way, each buffer once; the arrays of earlier steps are
+  a share, below), a chain of kernel programs while a computation runs
+  (`'compute'`, {doc}`40_decisions_compute`), and,
   where the browser measures the page
   (`measureUserAgentSpecificMemory`: cross-origin isolated pages of Chromium
   only, {doc}`39_decisions_cross_origin_isolation`), what
@@ -127,7 +129,7 @@ to disk or read again, never what can be opened or shown.
 - **The shares** divide what the working set leaves of the allowance and sum
   to exactly one, so the working set and every cache together never exceed
   the allowance and no two caches count the same bytes: the gene-column index
-  with the CSR row pointers it is built from 3/8 (the index spills to disk
+  with the CSR row pointers it is built from 11/32 (the index spills to disk
   beyond it), positions of layouts no view shows 1/8, inactive fields 1/8,
   analysis runs 1/16 (the genes a run buffers, the per-cell state it keeps in
   every analysis worker, kept marker runs), the values analysis windows keep
@@ -137,8 +139,10 @@ to disk or read again, never what can be opened or shown.
   nothing draws it) 1/16, a latent space held for outlier quantiles 1/16,
   decoded chunks of every open store 1/32, bytes of remote files the page
   keeps for its reader workers 1/32 (`data/byte-range-cache.js`), decode
-  workers 1/32 (about 40 MB each; with the cores they size the pool) and
-  selection undo history 1/32.
+  workers 1/32 (about 40 MB each; with the cores they size the pool),
+  selection undo history 1/32, and the typed arrays of the action history's
+  steps that no shown state uses 1/32 (`history`; beyond it they live in the
+  browser's storage and are read back when a move needs them).
 - **The ledger.** Every cache registers as a holder of its share
   (`registerResidentHolder`): what it keeps now and how to keep less, least
   recently used first, never what is in use. Whenever the allowance or the
@@ -519,6 +523,14 @@ The bulk of this wiring lives under:
 In the browser console:
 - `window._cellucidState` gives you the active state.
 - `window._cellucidViewer` gives you the viewer.
+- `window._cellucidActions` gives you the page's action dispatcher
+  (`dispatch` a step as a person's control does).
+- `window._cellucidMemory()` reports the memory model: each share's budget and
+  what it holds, and the working set by part.
+
+These are what a console or a test reaches on a page that runs its bundle (a
+deployed site), where importing a module by its path gives a second instance
+that knows nothing of the page.
 
 ### 2) Subscribe to events interactively
 

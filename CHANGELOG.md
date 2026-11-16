@@ -15,8 +15,153 @@ release with the web app of this release. The main changes are:
 
 ### Web app
 
+#### Compute
+
+- **Cellucid computes new data in the browser: neighbors, a UMAP and Leiden
+  clusters.** The Analysis panel has a **Compute** section, one row a family
+  of methods (**Neighbors and embeddings**, **Clustering**) and a row
+  **Computed** that counts and lists what was computed. Each method stands
+  for one scanpy function (`pp.neighbors`, `tl.umap`, `tl.leiden`), takes its
+  parameters under scanpy's names and writes scanpy's own keys and `uns`
+  records (`obsp['distances']`, `obsp['connectivities']`, `uns['neighbors']`;
+  `obsm['X_umap']`, `uns['umap']`; `obs['leiden']`, `uns['leiden']`). They
+  start from a latent space the file stores (the one the data mapping names,
+  else the best by its name: an integrated latent before PCA). The page is
+  the guide: *Compute: the methods*, with a generated reference of every
+  option, default, key and number.
+- **What is computed is data like any the file stores.** Color and filter by
+  computed clusters, rename them, show a computed embedding in any
+  view, map a computed graph in Data mapping and draw its edges, run Marker
+  genes and Composition on computed clusters, export the figure, save it in a
+  session and write it into a saved AnnData. A computed column, embedding or
+  graph is listed at once in Color by, the field pickers and the Data mapping
+  panel.
+- **A method computes what it needs first.** UMAP or Leiden clusters on a
+  dataset with no neighbor graph compute the neighbors first, in the same
+  run, as a step of their own; a graph a computation made that is out of date
+  is made again first.
+- **A run is priced before it starts, and never refused for its size.** A
+  method's row says in one line what a run needs and about how long it takes
+  on this computer (`Needs neighbors · about 12 s`); the (i) beside it lists
+  the steps, the time of each, the memory, what is read from the file and the
+  workers, and what is found computed already. A run that may not fit in
+  this browser says so, with the number of cells that would; Run stays yours
+  to press. The first estimate of a method on a computer comes from rates
+  Cellucid ships with (what the method took on one reference machine, the
+  middle of three browsers: on another computer it can be off by its speed);
+  from then on it follows what the browser measured, on the number of
+  workers the run will take.
+- **Computations run beside your work, on every core, one at a time.** The
+  row shows the run's step, percent and time left with **Cancel**; a second
+  run waits its turn (`Queued, 2nd · UMAP`). Open another row, color by a
+  field, undo: nothing waits for a computation, and analyses keep answering
+  while one runs. The result arrives as one step where the history is then.
+  A stopped or failed run adds nothing and says why in one sentence; what it
+  had already computed first stays.
+- **Show when done never takes over the view of someone doing something
+  else.** With it on, a result is shown in the view in focus when it arrives
+  if you are still where you were when you pressed Run. If you did something
+  else in the view meanwhile (colored by another field, filtered, selected
+  cells, moved the camera, moved to another view, undid a step), or are
+  drawing a lasso or dragging a selection when it arrives, the result is
+  added, nothing shown changes and your gesture goes on: its notification
+  offers **Show**, and so does its row in the Computed list. Opening another row of the panel or
+  changing a setting is not doing something else. A step says whether its
+  result was shown (`shown`).
+- **The same result in every browser, on any number of cores.** A result
+  depends on the data, the options and the seed alone: not on the browser,
+  the cores, or whether the page shares memory with its workers. The same
+  computation asked again is found, not computed again.
+- **Compute on the cells you choose.** Every method takes **Cells**: all open
+  cells, the visible cells, a highlight page, or some categories of a field
+  (Leiden clusters of the `T cells` of `cell_type` split that label). The
+  cells it is not computed on get no value: no label, no position, no edge.
+- **A key the file stores is never replaced.** On a file that already has
+  `obs['leiden']`, the usual name becomes `leiden_2`. Among computed results
+  **When the key exists** decides: *Replace it* (the default; Undo brings the
+  earlier one back) or *Keep both*. A resolution other than 1 is a column of
+  its own (`leiden_r0.5`) and a UMAP in three dimensions is `X_umap_3d`, so
+  several stand side by side.
+- **Results are kept in this browser's storage, not in page memory.** They
+  are there on the next visit and read like stored data. **Session › Stored
+  › Manage** lists a dataset's computed data, with each result behind
+  *Results*. When the browser needs room, a result is removed (what nothing
+  refers to first) and computed again, with the same values, the first time
+  it is read; such a result says **not made yet** and has **Make**.
+- **Every result says what it is.** Its details give what it was computed
+  from, its numbers (cells, clusters, modularity, the recall of the neighbor
+  search), the scanpy line that asks for the same, where it differs from
+  scanpy, and what to cite. A result whose input changed since (the cells
+  shown, a filter, the data mapping, the graph it was computed from) says
+  **out of date**, with the step that changed it, one result at a time; so
+  does a coloring, a filter or an analysis on a computed column once other
+  clusters are under its name.
+- **Neighbors are found by Cellucid's own search**, exact under 5,600 cells
+  and approximate from there (a forest of random-projection trees, then
+  rounds of neighbor exchange, searching wider lists than it returns). Every
+  result reports its recall against an exact search of 2,000 sampled cells
+  and says when it is under what it aims for (95% on average, 80% for the
+  hardest hundredth of the cells). On the 24-dimension latent of the largest
+  sample dataset it found 99% of the true neighbors on average, as scanpy's
+  search did; on a 50-dimension latent of the same size 98%, where scanpy's
+  default found 92%.
+- **UMAP in 2 or 3 dimensions** starts from the principal components of the
+  latent space its graph was made from and runs 300 epochs at every size; its
+  layouts keep each cell's neighbors within 0.005 of umap-learn's
+  trustworthiness on the datasets measured. It takes scanpy's `alpha`
+  (**Learning rate**, under More options).
+- **Leiden clusters** are Cellucid's own implementation of the algorithm (2
+  iterations by default); a cell with no edge to another clustered cell is in
+  no cluster, where scanpy makes it a cluster of one. Its modularity on the
+  largest sample dataset was above igraph's and leidenalg's at 2 iterations at
+  resolutions 0.5 and 1, and at resolution 2 within the spread between its
+  own seeds of igraph's.
+- **How long it takes.** On the largest sample dataset (561,947 cells), on a
+  16 GB laptop with 10 cores, neighbors, a UMAP and Leiden clusters together
+  took 43 to 62 s where the page shares memory with its workers (a page
+  served cross-origin isolated, as a local `cellucid serve` tab is) and 65
+  to 106 s where it does not (a notebook widget), in Chrome's, Firefox's and
+  Safari's engines, with the browser holding up to 2.7 GiB and 4.8 GiB.
+- **What you do while a computation runs costs what it costs at rest.**
+  Coloring the view, undoing or opening a row during a UMAP of the largest
+  sample dataset took frames of 17 to 49 ms in Chrome's, Firefox's and
+  Safari's engines, and does not make later computations of the page run on
+  fewer workers: the page lowers the workers only when it had to wait for a
+  frame while it was free to draw one.
+- **Known.** In Safari's engine the page can pause for 53 to 198 ms at
+  moments while a computation runs, on a dataset of that size; in Chrome's
+  the page's frames stay under 50 ms, and in Firefox's one frame of 67 ms was
+  measured, as a layout landed on a heavily loaded machine. The three
+  methods read a latent space the file stores: gene selection and
+  PCA from the expression values are not computed yet.
+
 #### Opening and reading data
 
+- **Opening does not get slower as the browser keeps more.** What Cellucid
+  keeps in the browser (converted stores, downloads, the downloaded parts of
+  files, gene indexes, computed results) is recorded in one catalog; the
+  Stored list, forgetting a file's other versions and finding a file's kept
+  parts read its records instead of a file in every kept directory. Nothing
+  is swept when the app starts; what a closed tab left is removed when the
+  page idles. With 10,000 other things kept beside a dataset, what an
+  opening asks of the catalog took under a millisecond in every engine.
+- **The downloaded parts of a file are merged between visits**, so a file
+  visited many times opens from a few journals.
+- **Storage is called full only when the browser refuses a write.** The
+  browser's estimate alone removes only kept gene indexes and downloaded
+  parts, never a converted file or a download. **Session › Stored** refreshes
+  once for a burst of changes.
+- **Session › Stored › Manage lists a dataset's computed data**, with each
+  result behind *Results*.
+- **Gene indexes kept in the browser are built again once, and converted R
+  objects and MatrixMarket folders are converted again once**, after this
+  update: the code that decides what they hold changed.
+- **A categorical column says how many categories it has before it is read**
+  where the file's metadata holds that (Zarr stores) and for a computed
+  column. A column the metadata says has one category is no longer picked as
+  the first coloring or offered as the default grouping, and the first
+  coloring no longer reads other columns just to count their categories. A
+  stored column of an `.h5ad` says its count once it is read, as before.
 - **Offline, the sample list and the file reader say so and come back by
   themselves.** A sample listing, or the start of the file reader, that fails
   because this computer is offline now says "This computer is offline" (the
@@ -355,6 +500,25 @@ release with the web app of this release. The main changes are:
   Pages slowed the rest of the opening to 70 KB/s over a fast link ("limits how
   many requests it answers: the next go in 2.4 s") and kept that pace for a
   day; each step now reads in under a second once the link is back.
+- **A host that fails for a moment no longer slows later visits.** Requests
+  to a host that stopped answering are spaced apart for that visit only, and
+  the spacing halves each time the host answers six requests in a row. A
+  spacing is kept for later visits only for a host that blocks again or
+  states a limit, and each visit relaxes it the same way. (In Safari, 8
+  seconds of refused requests while the largest sample dataset opened kept a
+  spacing of 1.2 s, and every later opening took 68 s where it takes under
+  3 s.)
+- **The spacing is shown where it acts**, with **Forget**: in an opening's
+  progress and in the Dataset box (*Requests spaced 1.2 s apart*), and in
+  **Session › Stored › Manage**, a row for each host (*Request spacing ·
+  zenodo.org · 1.2 s apart · kept 2 hours ago*). Requests held by a spacing
+  are no longer said as "Waiting for the host". Forgetting connection speeds
+  no longer forgets request spacing; **Remove all** does. An agent, Python
+  and R forget one host's spacing too (`stored_remove(request_spacing=[…])`),
+  and `stored_list` names the hosts whose requests are spaced apart.
+- **Kept decoder choices are measured again once a visit**, while idle: a
+  visit starts decoding with what the last one measured fastest, and the
+  record follows what this one measures.
 - While this computer is offline, an opening or read in progress says "This
   computer is offline: reading goes on as soon as it is back; what was read is
   kept." (it said the host "may be refusing requests from this network") and
@@ -401,6 +565,34 @@ release with the web app of this release. The main changes are:
 
 #### Sessions and sharing
 
+- **What Compute made travels in a session file.** A file carries each
+  computed result with its values, or as its recipe (the method, its
+  parameters, what it read and the cells it ran on). The Share dialog's
+  **Results** decides the results you asked for (clusters, an embedding) and
+  a new **Intermediates** choice the neighbor graphs computed on the way,
+  which are large and quick to make again: a share opens on Results included
+  and Intermediates computed on open. With values a file opens with nothing
+  computed; as a recipe a result is listed as before and computed again, with
+  the sender's values, the first time it is read, also after the page was
+  reloaded (the cells a result was computed on are kept in this browser
+  exactly as long as a result or a history names them). An embedding or a graph a
+  notebook pushed always travels with its values. A result this browser no
+  longer holds travels as its recipe: saving never computes. A session file
+  of a history in which nothing was computed is byte for byte what it was.
+- **Save AnnData with this state writes computed results** under scanpy's
+  keys, as scanpy writes them, each recorded with its recipe in
+  `uns['cellucid']['computed']`, so scanpy, scVelo and CellRank read the
+  file as their own. A computed graph is streamed into the copy, not held (on
+  the largest sample dataset it adds 65 MB to the file and 15 MB to the
+  memory of the save). A key the file holds that Cellucid did not write is
+  never replaced; a result that is **not made yet** is left out, and the
+  save says so. A session restored onto such a copy finds its computed
+  results in the file.
+- **A starting view holds nothing computed.** Opening a sample dataset never
+  starts a computation, and publishing a starting view refuses a capture
+  whose view shows a computed array, naming it.
+- **A session's dataset check is taken over an embedding the file stores**,
+  so a session that shows its own computed UMAP opens on its dataset.
 - **Opening a section is no work to lose.** In a browser that keeps nothing
   for the site, opening the Agents section (a step) made the next dataset
   ask *Your work is not kept*. Steps that only arrange the page (the layout)
@@ -493,6 +685,16 @@ release with the web app of this release. The main changes are:
 
 #### Data mapping
 
+- **A computed embedding, graph or latent space is offered by the Data
+  mapping panel at once**, like the file's own arrays. A computed embedding
+  is enabled when it lands (and is the default of its dimension on a dataset
+  that had none); a computed graph becomes the neighbor graph when the
+  mapping names none.
+- **The panel lists an array that joined or left without waiting for the
+  mapping to change.**
+- **Changing the neighbor graph, or a computed graph taking its place, no
+  longer redraws every cell when no edges are shown** and no KNN selection is
+  under way: a pause of a quarter second and more on large datasets.
 - **Gene names and highly variable genes are checked on their own matrix's
   var axis**: a session saved on `X` or a layer with Highly
   variable genes `highly_variable` was refused on the same file ("… which this
@@ -571,6 +773,9 @@ release with the web app of this release. The main changes are:
 
 #### Legend, filters, highlights and the view
 
+- After **Apply** grows or cuts the open cells, the legend no longer counts
+  the earlier cells for a moment, and the **Color by** menu names the field
+  shown: both are drawn when the change ends.
 - **Smoke looks the same with and without its empty-space leaps.** A leap
   of the ray march over an empty block restarted at a new sample position,
   so the cloud differed slightly from the march without leaps (up to 8
@@ -835,6 +1040,40 @@ release with the web app of this release. The main changes are:
 
 #### The history
 
+- **A computation is a step like any other.** Undo, redo, branch and jump
+  across it; the results a state names are put back with everything that
+  names them (the coloring, the view's embedding, the mapped graph), and a
+  move never computes: a result this browser no longer holds is listed and
+  computed again when it is first read. What a method computed first
+  (neighbors for a UMAP) is a step of its own, grouped with it when the two
+  follow one another.
+- **A computed step says what it was computed on**, and is flagged out of
+  date, with the step that changed its input, also when the input changed
+  while it was being computed.
+- **Deleting a step no longer counts the computing time of the computed
+  steps below it**: they are applied again without computing, and one the
+  delete would change is kept and flagged.
+- **Loading a saved state or a session file in place of the history ends a
+  computation under way**, as closing the dataset does; it no longer lands
+  in the loaded history.
+- **Methods, the pseudocode and the report say a computation's step with
+  what to cite.**
+- Deleting a branch into the branch an agent's turn went on to no longer
+  leaves a group that cuts the turn, which made Continue refuse the history
+  after a reload.
+- Undoing "Set as main" from Recently deleted after the old main branch was
+  archived no longer fails: the branch is main and shown again.
+- Removing a note from a step that was squashed alone, or undoing the note's
+  adding, no longer leaves a history that the next save or Continue refuses.
+- **A long day of edits no longer keeps every version of every column in
+  page memory.** The history's arrays that nothing shown uses (earlier
+  versions of a column, the cells of earlier selections, the values a
+  notebook pushed) are kept in memory up to a share of what the page may use
+  and beyond it in this browser's storage, beside the saved states, least
+  recently used first; an undo, a jump or a Verify reads them back, checked.
+  Nothing leaves memory before its write is confirmed; where the browser
+  gives the page no storage (or it is full) they stay in memory as before.
+  Continuing a history after a reload reads only what its last step shows.
 - **A page an analysis drops as pages change records no step.** When a page
   an analysis had selected went away, the selector's own adjustment was
   recorded as if the person had chosen it.
@@ -1040,6 +1279,43 @@ release with the web app of this release. The main changes are:
 
 #### Analyses
 
+- **Analyses run on computed clusters**, and a run on them is flagged
+  **out of date** in the history once other clusters are computed under the
+  same name, or the clustering is removed (not when an unrelated result
+  lands).
+- With a Marker genes result shown, computing other clusters under its
+  column's name, undoing that, or removing the clustering no longer fails
+  every later action.
+- Undo and a saved session put back a Marker genes, Gene signature,
+  Correlation, Dot plot or Composition result whose field was replaced,
+  edited or removed since: it shows the groups it ran on. (A saved result
+  that names a field or category the open dataset lacks used to be refused;
+  it is refused now only for a gene the dataset lacks.)
+- **An analysis keeps what you set when the data changes under it.** A
+  setting that names a field stays when the column is replaced or removed
+  (deleting a field used to reset it to the default, and the Marker genes
+  reference group was reset when the cells changed): its control shows the
+  name with "(missing)" in a red frame, the line above Run says so in one
+  line (`Group by: not in this dataset`), and Run is off until another field
+  is chosen or the field is back. Quick and Detailed say it in one line of
+  their own and go on showing their other fields. Undo no longer
+  fails after a column an analysis was set to was replaced or removed (with
+  Quick set to a column that then left, every later Undo was refused).
+- Resizing the sidebar with a Dot plot or Correlation result drawn and
+  opening another row at once no longer leaves an error that failed the next
+  change of dataset.
+- Undo puts back a Correlation or Gene signature result whose highlight
+  page was removed or changed since; it was refused for good.
+- Cells to open no longer waits forever on a Detailed analysis in a closed
+  row of the panel.
+- Quick and Detailed show a column computed again under the same name at
+  once.
+- The history flags a Quick or Detailed step once the column it read is
+  replaced, and keeps flagging a run after other analyses were opened, set
+  or run since.
+- Marker genes run again after a category rename shows the new name (the
+  cached answer was keyed by the categories' positions), and the group
+  chosen in its expanded view is saved by its category.
 - **An expanded view closed while it opens draws nothing into it.** Closing
   an analysis's expanded view while it was still opening, or while the
   plotting library loaded, could draw a plot into the closed view.
@@ -1516,6 +1792,27 @@ release with the web app of this release. The main changes are:
 
 #### Agents
 
+- **Agents compute.** A tool for each method (`compute_neighbors`,
+  `compute_umap`, `compute_leiden`, each with every option a person has) and
+  for what surrounds them: `compute_price` (what a run would take here,
+  before it runs; a long one asks you first like any heavy work),
+  `compute_list`, `compute_result` (a result's numbers, what it was computed
+  from, what to know before relying on it), `compute_remove` and
+  `compute_cancel`; `embedding_push` and `graph_push` for an array of its
+  own. A result is named as in the Computed list (`obs/leiden`,
+  `obsm/X_umap`, `obsp/connectivities`). The ten tools add 5.2% to the tool
+  list sent with every request; the four options every method has are
+  described once, in the instructions.
+- With "Agents see names and summaries only" on, a computation's answer is
+  its summary numbers, and a computation on groups an agent made by naming
+  cells is refused like any summary over them.
+- `analysis_open` also opens a row of Compute, and `analysis_list` lists the
+  panel's analyses in the order of the panel's rows.
+- `fields_list` says a categorical field's number of categories before the
+  field is read, where it is known.
+- `stored_list` names the hosts whose requests a visit starts spaced apart,
+  with the spacing and when it was kept, and
+  `stored_remove(request_spacing=["zenodo.org"])` forgets one host's.
 - **Every call of a reply shows how it ended while the turn runs.** The
   results of a reply's calls are kept in one message as each comes; the chat
   redrew only when a message was added, so a result after the first (a
@@ -2184,6 +2481,20 @@ release with the web app of this release. The main changes are:
 
 #### Accessibility and keyboard
 
+- **Compute's rows are operable from the keyboard alone**: run, cancel and
+  remove, with focus kept in place (on Run when Cancel leaves, on the next
+  result when one is removed). The status line is a polite live region that
+  is read out when a run starts, at each of its steps and at each quarter of
+  its way, not at every percent; a result's state is a word, Cancel names
+  what it cancels, and nothing wraps or is cut at the sidebar's narrowest
+  width (280 px).
+- **A notification's button is described by its card**, so **Show** reached
+  with Tab is heard as "Show, UMAP computed".
+- **An analysis set to a field the dataset no longer holds says so to a
+  screen reader**: the control is marked invalid and described, and the line
+  that says why Run is off is read out once when it changes.
+- **Forget of a request spacing keeps the keyboard's place**: the focus goes
+  on to Details in the Dataset box, or to Cancel while a dataset opens.
 - **Tab reaches a dialog's controls after a rename in Firefox.** With nothing
   focused, Firefox starts Tab from the text selection; a caret left behind a
   dialog (a highlight page renamed just before) kept Tab off the dialog's
@@ -2307,6 +2618,12 @@ release with the web app of this release. The main changes are:
 
 #### Controls
 
+- **What the sidebar shows stays in place while something above it changes
+  height** (a result's legend row, a step joining the history, a dataset's
+  facts arriving): the control under the mouse from the moment it is pressed,
+  or after a key press the focused control, so a click's press and release land
+  on the same control and a keyboard user's control does not move. It is one
+  rule in every engine, in place of each browser's own scroll anchoring.
 - **The benchmark panel describes the dataset that is open.** After a
   synthetic benchmark run, opening a real dataset left the panel describing
   the synthetic data.
@@ -2561,6 +2878,17 @@ release with the web app of this release. The main changes are:
 
 #### Performance tools
 
+- **Notification cards no longer make the whole page recompute its style**
+  when they appear, change size or leave: frames of 70 ms and more in Safari
+  on large datasets whenever work was in progress.
+- **The selection bar and the agents' dock and panel no longer make the
+  whole page recompute its style** when they change size (a late frame at
+  each change in Safari on large datasets: 80 to 145 ms on a page of 5,478
+  elements, 17 to 18 ms now).
+- **The page's memory accounting counts a computation while it runs** (its
+  one arena, at its peak, before it starts), and the browser's own
+  measurement of the page is not taken while shared memory lives: it counted
+  a shared buffer once in every thread.
 - **Analyze performance finishes again.** It stayed on "Measuring
   performance…" for good, the button disabled and the viewer paused, after
   the renderer began to require the sprite cap the analysis did not pass; a frame that fails now ends the analysis with a notice saying why
@@ -2574,6 +2902,50 @@ release with the web app of this release. The main changes are:
 
 #### Development
 
+- **Compute's decision record** is developer doc 40: the methods and their
+  registry, the kernels and what they were validated against, the neighbor
+  search, the engine and the worker gang on shared memory and on handed-over
+  buffers, the computed store, the reader's mounted view, a computing step in
+  the action layer, the `computed` state domain, the run, the queue and the
+  price, the rows, sessions and the copy, and the page's frames, each with
+  what was measured, what was tried and dropped and what is open. Developer
+  doc 17 gains "Add a Compute method".
+- **A method is declared once** (`app/compute/methods/<id>.js`, its numbers
+  in `app/compute/kernels/<id>.js`): its action, agent tool, Python method, R
+  function, form, tips, kept kind, reference page and data-guard class are
+  derived, and `tests/compute-methods-contract.test.mjs` names what a method
+  lacks.
+- **An own numeric library** (`assets/js/numerics/`): kernel programs that
+  give the same bytes in one thread, on a gang of workers that share memory
+  and on one that does not, in every engine; `exp`, `log`, `log1p`, `expm1`
+  and a table-driven power that answer the same bits everywhere (the
+  expression transform's `log1p` is now this one; its float32 values are
+  unchanged); the neighbor search's kernels in WebAssembly
+  (`scripts/build-wasm-numerics.mjs`, a 32-bit and a 64-bit memory from one
+  source). Reference fixtures come from umap-learn, scanpy, scikit-learn,
+  networkx and FreeBSD's msun; no GPL code is used or read.
+- **One worker pool** (`app/worker-pool/`) runs the analyses' tasks and the
+  kernel programs; `app/analysis/compute/` is `app/analysis/operations/`.
+- **Actions**: an action can require other actions first (`requires`) and
+  prepare its result by long work that holds no state (`prepares`, with an
+  ordered `plan`); a state domain's owner may `settle()` after a restore, say
+  which part of its value a step made and read, and which stored arrays its
+  value holds; a string parameter that names an array says its slot
+  (`x-array`), so a replay on another dataset follows the key made there and
+  a step that names a computed array is flagged when it is replaced. The
+  action catalog document gains `prepares`, and the `computed` domain is the
+  seventeenth.
+- **The Analysis accordion's rows come from one list** (`ANALYSIS_MODES`),
+  and a row that is not an analysis is drawn by a renderer its owner
+  registers.
+- The packages ship `computed_structures.json` (what each kind of computed
+  element is), a copy of the web app's.
+- `window._cellucidActions` (the action dispatcher) and
+  `window._cellucidMemory()` (the memory model's report) join the page's
+  console handles: a page that runs its bundle, as a deployed site does,
+  cannot be reached by importing a module by its path. The scale and
+  never-blocking browser specs open the app as a deployed site, in every
+  engine, through them.
 - **The JavaScript is type-checked.** `npm run check` reads the JSDoc of every
   module with TypeScript's compiler (nothing emitted, no `.ts` source) and runs
   inside `npm test`. It fails on what is a defect whatever the typing style: an
@@ -2725,6 +3097,65 @@ release with the web app of this release. The main changes are:
 
 ### Python
 
+- **`apply_cellucid_session_to_anndata()` writes what Compute made in the
+  viewer, under scanpy's keys.** A session names the results of the
+  computations its dataset was shown with (neighbors, UMAP, Leiden clusters)
+  and carries their values when it was saved with them (the Share dialog's
+  **Results**, and **Intermediates** for a neighbor graph). Each element the
+  file carries is one row of the plan (`kind` `computed`, named `slot/key`,
+  before every other row) and is written as scanpy writes it:
+  `obs['leiden']` a categorical, `obsm['X_umap']`, `obsp['connectivities']`
+  and `obsp['distances']` in CSR, `uns['neighbors']`, `uns['umap']` and
+  `uns['leiden']`, so scanpy, scVelo and CellRank read the object as their
+  own. A cell outside the cells a result was computed on has no category, a
+  row of NaN, and no edge. Elements are written by structure from one table
+  shared with the web app and cellucid-r (`computed_structures.json`), never
+  by method, and no method is computed in Python: a result the file holds as
+  its recipe only is `not-applied`, with how to get its values. An embedding
+  or a graph a notebook pushed (`viewer.push_embedding()`,
+  `viewer.push_graph()`) is always in the session with its values and is
+  written the same way. A key the
+  object holds that Cellucid did not write is never replaced; one an earlier
+  apply wrote from another result only with `overwrite=True`. A computed
+  column renamed, relabeled or recolored in the session is, on the AnnData.
+  `cellucid.computed_applied(adata)` lists the results an object holds
+  (`uns['cellucid']['computed']`), each with its recipe.
+  `CellucidSession.computed` gives the carried values, and a session's scope
+  the new `intermediates`. R's `cellucid_apply_session()` and
+  `cellucid_computed_applied()` do the same.
+- A session's data mapping, or a column its state uses, that the session's
+  own computed results present is no longer asked of the object: the apply
+  writes it.
+- A tracker's `methods()` follows a computation's step with what to cite for
+  it in square brackets, and its `pseudocode()` with a `# Cite:` line, as the
+  web app's exports do.
+- Applying a session to an object that has the embedding its fingerprint
+  names no longer raises `TypeError` with NumPy 1.x: the cell-order digest
+  summed 32-bit words into a NumPy integer that refused the mask.
+- **`viewer.push_embedding()` and `viewer.push_graph()` send an embedding or
+  a neighbor graph to an open viewer**, beside `viewer.push()` for a column:
+  an array of 2 or 3 coordinates a cell (or a DataFrame indexed by obs names),
+  and a symmetric SciPy sparse matrix or square array over every cell. The
+  viewer keeps each as it keeps one it computed itself (listed in the data
+  mapping, shown in a view or drawn as edges, one step of the history);
+  pushing a key again replaces it, and a key the dataset's file stores, or
+  one the viewer computed, is refused. They are the viewer's
+  `embedding.push` and `graph.push` actions (`viewer.embedding_push(...)`,
+  `viewer.graph_push(...)`); R's `cellucid_push_embedding()` and
+  `cellucid_push_graph()` do the same.
+- **Compute from Python.** `viewer.compute_neighbors()`,
+  `viewer.compute_umap()` and `viewer.compute_leiden()` have the viewer
+  compute a neighbor graph, a UMAP and Leiden clusters in the browser (the
+  web app's `compute.*` actions, with scanpy's parameter names; nothing is
+  computed in Python), with `viewer.compute_price(method=...)`,
+  `viewer.compute_list()`, `viewer.compute_result(...)`,
+  `viewer.compute_remove(...)` and `viewer.compute_cancel()`. Their help says
+  what the four parameters every method has do (`cells`, `key_added`,
+  `if_exists`, `show`) and what each of a method's own options does;
+  `compute_umap` takes `alpha`.
+- `viewer.stored_list()` names the hosts whose requests the viewer spaces
+  apart (`request_spacing`: each host, the spacing and when it was kept), and
+  `viewer.stored_remove(request_spacing=["zenodo.org"])` forgets one host's.
 - **The server sends the cross-origin isolation headers with the web app it
   serves.** `cellucid serve`, `serve_anndata()` and `AnnDataViewer` answer
   every path of the app (the page, every script, every other file, a `HEAD`,

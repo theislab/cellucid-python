@@ -689,6 +689,17 @@ opens, `browser.newContext` included). Why, and what it replaced, is in
     `browser.newContext({ device: { openingMsPerCell: 2 } })` makes an
     opening progressive; `'measured'` lets the page record (the record's
     own spec in `open-cells-in-place`).
+  - `gangWorkers` (null: not lowered): the most workers a kernel program
+    runs on, as the page's frames taught: a frame the page waited for with
+    its thread free and nothing of its own being drawn
+    (`app/worker-pool/frame-watch.js`), and `kernelNs` (null: none
+    measured): what one count of a kernel program's phase takes on a number
+    of workers (`'<program>.<phase>@<workers>'`), from the runs' own phase
+    times. Held, a computation in a spec runs on the workers its program
+    asks for and is priced from the rates the program states, whatever the
+    runner's frames and speed were. `compute-scale.spec.mjs` sets both to
+    `'measured'`: it is held to one machine's budgets and is no part of a
+    hosted runner's suite ({doc}`40_decisions_compute`).
 
 `held-machine.spec.mjs` proves the holds in every engine; what it asserts and
 the runs that made the link and the decoding rate held:

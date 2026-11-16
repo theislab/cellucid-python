@@ -28,8 +28,25 @@ pressed button of each pressed-button group, ``{pressed: {<group id>:
 <button id>}}``, such as the selection tool; ``{pressed: {}}`` from a file
 written without a page), ``cells`` when it was saved on a
 subsample, ``genes`` when genes were read for a sample of the open cells,
+``computed`` (the computed results its values name, below),
 ``activeTracker``, ``trackers`` (each the model's ``Tracker``, its steps,
 journal and conversations as chunk ids) and ``chunks``.
+
+**Computed results** (``computed``, the model's ``ComputedCarried``). A
+``computed`` state value is plain JSON and travels as any value; the values
+of the results it names travel beside the history: ``results`` lists every
+result the file's values mount, by id, with the digest of the cells it was
+computed on (``scope``, null for every cell) and its ``elements``
+(``{slot, key, modality, role, literals, arrays}``). When the file carries a
+result's values, those are every element of it: ``literals`` (its form and
+what that names: a column's kind and categories, an array's shape, a sparse
+matrix's format and shape, an ``uns`` record's JSON) and each array by part
+(``codes``, ``values``, ``mask``, ``indptr``, ``indices``, ``data``) as the
+digest of an ``array`` chunk, on the rows of those cells. A result whose
+elements have ``arrays: null`` travels as its recipe and is computed again
+in Cellucid when its values are first needed. ``scopes`` maps each scope's
+digest (the cell-set digest of its cells) to the ``array`` chunk of its
+cells, ascending original positions.
 
 **Chunks**, every eager chunk before any lazy one and, within a priority,
 the kinds in this order:
@@ -1108,6 +1125,77 @@ class _Header:
     genes: dict[str, Any] | None
 
 
+_SCOPE_DIGEST_RE = re.compile(r"^[0-9a-f]{16}$")
+_SPECIAL_NUMBERS = {"NaN": float("nan"), "Infinity": float("inf"), "-Infinity": float("-inf"), "-0": -0.0}
+
+
+def _check_computed(computed: Any, chunks: list[dict[str, Any]]) -> None:
+    """What a manifest says of its computed results (``manifest.computed``),
+    before any chunk is read: the model's ``ComputedCarried``, every array it
+    names a chunk of the file, and the cells of each scope a ``Uint32Array``
+    among the first chunks (what a restore mounts on)."""
+    _check_model_record("ComputedCarried", computed, "session.computed")
+    array_chunk = {entry["digest"]: entry for entry in chunks if entry["kind"] == "array"}
+    for scope, digest in computed["scopes"].items():
+        chunk = array_chunk.get(digest)
+        if (
+            _SCOPE_DIGEST_RE.match(scope) is None or chunk is None or chunk["priority"] != "eager"
+            or _parse_array_digest(digest)[0] != "Uint32Array"
+        ):
+            raise _damaged("the cells of a scope its computed results name are not a Uint32Array among its first chunks.")
+    for result in computed["results"]:
+        for element in result["elements"]:
+            for digest in (element["arrays"] or {}).values():
+                if digest not in array_chunk:
+                    raise _damaged(f'its computed result {result["id"][:12]}… names an array the file does not hold.')
+
+
+def _read_literals(value: Any) -> Any:
+    """The literals of a carried element as the manifest holds them (JSON,
+    a number JSON cannot hold as ``{"$number": name}``), as values."""
+    if isinstance(value, list):
+        return [_read_literals(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if "$number" in value:
+        if len(value) != 1 or value["$number"] not in _SPECIAL_NUMBERS:
+            raise _damaged("a computed element names a number that is none.")
+        return _SPECIAL_NUMBERS[value["$number"]]
+    return {key: _read_literals(item) for key, item in value.items()}
+
+
+@dataclass(frozen=True)
+class CarriedElement:
+    """One element of a computed result a session file carries the values of:
+    where it is in an AnnData (``slot``, ``key``; ``modality`` for a ``var``
+    or ``varm`` element of a MuData's modality), whether a person asked for
+    it (``role``: ``final`` or ``intermediate``), what it is beside its
+    arrays (``literals``: its ``form`` -- ``column``, ``array``, ``sparse``
+    or ``value`` -- and what that form names) and its arrays by part
+    (``parts``, read-only numpy arrays on the rows of the result's scope)."""
+
+    slot: str
+    key: str
+    modality: str | None
+    role: str
+    literals: dict[str, Any]
+    parts: dict[str, np.ndarray]
+
+
+@dataclass(frozen=True)
+class CarriedResult:
+    """One computed result a session file names: its ``id`` (the SHA-256 of
+    its recipe), the cells it was computed on (``cells``: ascending original
+    positions, None for every cell of the dataset), and its ``elements`` by
+    ``(slot, key, modality)`` when the file carries their values (None: the
+    file holds its recipe only, and Cellucid computes it again when its
+    values are first needed)."""
+
+    id: str
+    cells: np.ndarray | None
+    elements: dict[tuple[str, str, str | None], CarriedElement] | None
+
+
 def _check_manifest(manifest: Any) -> _Header:
     """Check a whole manifest before any chunk is read (``assertHistoryManifest``):
     its dataset part, what wrote it and what it shares, its trackers' chunk
@@ -1115,8 +1203,13 @@ def _check_manifest(manifest: Any) -> _Header:
     eager before lazy."""
     if not isinstance(manifest, dict):
         raise _damaged("its manifest must be a JSON object.")
+    # What a file may leave out, as every file written before these existed does: it names no computed
+    # result, and what was computed on the way to a result is computed again. The manifest read holds both.
+    manifest.setdefault("computed", {"results": [], "scopes": {}})
+    if isinstance(manifest.get("scope"), dict):
+        manifest["scope"].setdefault("intermediates", "recompute")
     header_keys = [*_HEADER_KEYS, *(["cells"] if "cells" in manifest else []), *(["genes"] if "genes" in manifest else [])]
-    _require_exact_keys(manifest, (*header_keys, "activeTracker", "trackers", "chunks"), "Session manifest")
+    _require_exact_keys(manifest, (*header_keys, "computed", "activeTracker", "trackers", "chunks"), "Session manifest")
     _check_created_at(manifest["createdAt"])
     _check_model_record("AppStamp", manifest["app"], "session.app")
     if not isinstance(manifest["actions"], list):
@@ -1207,6 +1300,7 @@ def _check_manifest(manifest: Any) -> _Header:
     for entry in chunks:
         if entry["kind"] in ("steps", "chat", "journal") and entry["id"] not in named:
             raise _damaged(f'its chunk "{entry["id"]}" belongs to no tracker.')
+    _check_computed(manifest["computed"], chunks)
     return _Header(fingerprint=fingerprint, source=source, requires=requires, cells=cells, genes=genes)
 
 
@@ -1243,6 +1337,8 @@ class _Contents:
     #: Every tracker as the model's JSON records (params and outcome joined).
     trackers: list[dict[str, Any]]
     values: dict[str, Any]
+    #: The computed results the values name, by id, with the values the file carries of them.
+    computed: dict[str, CarriedResult]
     sha256: str
 
 
@@ -1274,6 +1370,11 @@ class _Reading:
         #: While the eager values are joined, a part or an array only the lazy chunks hold is refused.
         self.eager_only = False
         self.joiner = _PartJoiner(self.skeleton_of, self.array_of)
+        # The arrays the computed results name are theirs, whatever else names them.
+        self.referenced_arrays.update(manifest["computed"]["scopes"].values())
+        for result in manifest["computed"]["results"]:
+            for element in result["elements"]:
+                self.referenced_arrays.update((element["arrays"] or {}).values())
 
     def array_of(self, digest: str) -> _Array:
         array = self.arrays.get(digest)
@@ -1414,6 +1515,7 @@ class _Reading:
             "createdAt": self.manifest["createdAt"], "app": self.manifest["app"], "actions": self.manifest["actions"],
             "scope": scope, "datasetFingerprint": self.manifest["datasetFingerprint"], "source": self.manifest["source"],
             "requires": self.manifest["requires"], "cells": self.manifest.get("cells"), "genes": self.manifest.get("genes"),
+            "computed": self.manifest["computed"],
             "activeTracker": self.manifest["activeTracker"], "trackers": trackers,
         }
         try:
@@ -1447,6 +1549,41 @@ class _Reading:
         if any(digest not in self.referenced_arrays for digest in self.arrays):
             raise _damaged("it holds an array nothing refers to.")
         return trackers
+
+    def computed(self, header: _Header) -> dict[str, CarriedResult]:
+        """The computed results the file names, by id: the cells of each
+        scope checked against the digest that names it (ascending original
+        positions of the dataset the session was saved on), and each carried
+        element with its arrays."""
+        carried = self.manifest["computed"]
+        n_cells = header.cells["spec"]["nObs"] if header.cells is not None else header.fingerprint["cellCount"]
+        from .subsample import cell_set_digest
+
+        scopes: dict[str, np.ndarray] = {}
+        for name, digest in carried["scopes"].items():
+            cells = self.arrays[digest].data
+            if (
+                cells.size == 0 or int(cells[-1]) >= n_cells or bool(np.any(np.diff(cells.astype(np.int64)) <= 0))
+                or cell_set_digest(n_cells, cells) != name
+            ):
+                raise _damaged(f"the cells of the scope {name} are not the cells its digest names.")
+            scopes[name] = cells
+        results: dict[str, CarriedResult] = {}
+        for result in carried["results"]:
+            elements = None
+            if result["elements"][0]["arrays"] is not None:
+                elements = {
+                    (element["slot"], element["key"], element["modality"]): CarriedElement(
+                        slot=element["slot"], key=element["key"], modality=element["modality"], role=element["role"],
+                        literals=_read_literals(element["literals"]),
+                        parts={part: self.arrays[digest].data for part, digest in element["arrays"].items()},
+                    )
+                    for element in result["elements"]
+                }
+            results[result["id"]] = CarriedResult(
+                id=result["id"], cells=None if result["scope"] is None else scopes.get(result["scope"]), elements=elements,
+            )
+        return results
 
     @staticmethod
     def _check_share(trackers: list[dict[str, Any]], scope: dict[str, Any]) -> None:
@@ -1526,6 +1663,7 @@ def _read_contents(path: Path) -> _Contents:
             if frames.remaining != 0 or handle.read(1):
                 raise _damaged("it holds bytes after its last chunk.")
             trackers = reading.finish(header)
+            computed = reading.computed(header)
         except (ValueError, RecursionError) as error:
             if newer is not None:
                 raise ValueError(newer_session_message(newer, package_version())) from error
@@ -1540,6 +1678,7 @@ def _read_contents(path: Path) -> _Contents:
         header=header,
         trackers=trackers,
         values=reading.values,
+        computed=computed,
         sha256=digest.hexdigest(),
     )
 
@@ -1561,7 +1700,7 @@ class CellucidSession:
     Every record is the history model's (:mod:`cellucid.history`): the
     session's header (``created_at``, ``app``, ``actions``, ``scope``,
     ``dataset_fingerprint``, ``source``, ``requires``, ``chrome``, ``cells``, ``genes``,
-    ``active_tracker``) and its ``trackers``, each a
+    ``computed``, ``active_tracker``) and its ``trackers``, each a
     :class:`~cellucid.history.Tracker` with its branches, its steps (a table,
     and each a :class:`~cellucid.history.Step`), its turns, notes and journal.
 
@@ -1595,7 +1734,7 @@ class CellucidSession:
         self.actions: tuple[ActionStamp, ...] = tuple(model.build("ActionStamp", stamp) for stamp in manifest["actions"])
         """The action types its steps use, each with the digest of its parameter schema, sorted by type."""
         self.scope: Scope = model.build("Scope", manifest["scope"])
-        """What the share or save chose to include (trackers, branches, content, results, notes, chats, journal, times, source)."""
+        """What the share or save chose to include (trackers, branches, content, results, intermediates, notes, chats, journal, times, source)."""
         self.active_tracker: str = manifest["activeTracker"]
         """The id of the tracker the session shows."""
         header = self._contents.header
@@ -1687,6 +1826,25 @@ class CellucidSession:
         """
         genes = self._contents.header.genes
         return None if genes is None else copy.deepcopy(genes)
+
+    @property
+    def computed(self) -> dict[str, CarriedResult]:
+        """The computed results the session's states name, by id (the
+        SHA-256 of a result's recipe), with the values the file carries.
+
+        A result's method, recipe and the elements a state shows of it are in
+        that state's ``computed`` value (``step.state()["computed"]``); its
+        values travel beside the history. Each :class:`CarriedResult` holds
+        the cells it was computed on (``cells``: ascending original
+        positions, ``None`` for every cell) and its ``elements`` by ``(slot,
+        key, modality)``, each a :class:`CarriedElement` with its arrays on
+        those cells' rows; ``elements`` is ``None`` for a result the file
+        holds as its recipe only (saved with Results or Intermediates set to
+        compute again on open, or not in the browser that saved it), which
+        Cellucid computes again when its values are first needed.
+        :meth:`apply` writes the carried ones into an AnnData.
+        """
+        return dict(self._contents.computed)
 
     @property
     def chrome(self) -> dict[str, Any]:

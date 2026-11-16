@@ -12,7 +12,7 @@ catalog is `assets/js/app/actions/definitions/` in the `cellucid` repository
 (`app/actions/README.md` there); this page is generated from it. How the action layer, the
 state domains and the history work is {doc}`29_action_layer_domains_and_history`.
 
-The catalog holds 189 actions: 103 that change the state or open a dataset, 2 that stop work under way, 37 that move or edit the history, 13 that act outside the state (a file written, a publication, what this browser keeps), and 34 reads.
+The catalog holds 199 actions: 109 that change the state or open a dataset, 3 that stop work under way, 37 that move or edit the history, 13 that act outside the state (a file written, a publication, what this browser keeps), and 37 reads.
 Parameters name things, never positions: a field as `{source, key}` (`obs` for a column of
 the cells, `var` for a gene), a category by its label, a gene by its name, a highlight page
 by its name, a view as `"live"` or `"View N"`, and cells by their original position (the
@@ -30,6 +30,7 @@ when its result is stale.
 | Domain | Name | Holds |
 |---|---|---|
 | `cells` | Open cells | Which cells are open (every cell, or a subsample) and how many of them genes are read for. |
+| `computed` | Computed data | The results of computations the dataset is shown with (clusterings, embeddings, neighbor graphs, scores), each by its recipe. |
 | `mapping` | Data mapping | Which stored arrays are plotted and read (the data mapping). |
 | `expression` | Expression values | The values the genes are shown and analyzed in: normalized to 10,000 counts per cell, log1p, or as stored. |
 | `field-overlays` | Fields and labels | Field and category renames, deleted fields, user-defined fields with their values. |
@@ -1028,7 +1029,7 @@ Pseudocode: `history_report()`
 |---|---|---|---|
 | `name` | string | no | Its name; the dataset's name and the time when left out. Not empty. |
 | `content` | one of `"history"`, `"state"`, `"steps"` | no | history: the trackers and branches with their values; state: the current state only, without its history (one squashed step "Shared state"); steps: the steps only, no cells or values (a replay plan for any dataset). Default `"history"`. |
-| `results` | one of `"include"`, `"recompute"` | no | Analysis results: include them, or leave them out to compute again on open from their recorded inputs (smaller; always so for steps). Default `"include"`. |
+| `results` | one of `"include"`, `"recompute"` | no | Analysis results, and the values of computed results (a clustering, an embedding): include them, or leave them out to compute again on open from their recorded inputs (smaller; always so for steps). Default `"include"`. |
 
 Example:
 
@@ -1150,7 +1151,7 @@ Pseudocode: `history_saved_open("state-1")`
 | `by` | one of `"person"`, `"agent"`, `"python"`, `"r"`, `"replay"`, `"outside"` | no | Who took them. |
 | `kind` | one of `"state"`, `"view"`, `"layout"` | no | What their action changes. |
 | `step_kind` | one of `"root"`, `"action"`, `"outside"`, `"squashed"` | no | What they are: root, action, outside (changed outside an action) or squashed. |
-| `domain` | one of `"cells"`, `"mapping"`, `"expression"`, `"field-overlays"`, `"gene-sets"`, `"views"`, `"active-field"`, `"filters"`, `"colors"`, `"visibility"`, `"highlights"`, `"camera"`, `"camera-path"`, `"settings"`, `"analysis"`, `"layout"` | no | The part of the state they changed. |
+| `domain` | one of `"cells"`, `"computed"`, `"mapping"`, `"expression"`, `"field-overlays"`, `"gene-sets"`, `"views"`, `"active-field"`, `"filters"`, `"colors"`, `"visibility"`, `"highlights"`, `"camera"`, `"camera-path"`, `"settings"`, `"analysis"`, `"layout"` | no | The part of the state they changed. |
 | `has_note` | boolean | no |  |
 | `bookmarked` | boolean | no |  |
 | `flagged` | boolean | no | Stale, or no longer applying. |
@@ -1182,7 +1183,8 @@ It returns:
 |---|---|---|---|
 | `include` | list of object (`tracker`, `branches`) | no | The trackers to include, each with its branches (its main and shown branches when left out); the tracker in use when left out. At least 1 item. |
 | `content` | one of `"history"`, `"state"`, `"steps"` | no | history: the trackers and branches with their values; state: the current state only, without its history (one squashed step "Shared state"); steps: the steps only, no cells or values (a replay plan for any dataset). Default `"history"`. |
-| `results` | one of `"include"`, `"recompute"` | no | Analysis results: include them, or leave them out to compute again on open from their recorded inputs (smaller; always so for steps). Steps only always recompute, whatever is given. Default `"include"`. |
+| `results` | one of `"include"`, `"recompute"` | no | Analysis results, and the values of computed results (a clustering, an embedding): include them, or leave them out to compute again on open from their recorded inputs (smaller; always so for steps). Steps only always recompute, whatever is given. Default `"include"`. |
+| `intermediates` | one of `"recompute"`, `"include"` | no | What was computed on the way to a result (a neighbor graph): leave its values out to compute again when first needed, or include them (larger; never for steps). Default `"recompute"`. |
 | `notes` | boolean | no | Notes and bookmarks (never with a state). Default `true`. |
 | `chats` | boolean | no | Conversations kept with the trackers (never with a state). Default `false`. |
 | `journal` | boolean | no | Recently deleted (never with a state). Default `false`. |
@@ -1305,7 +1307,7 @@ It returns:
 | `until` | number or null |  |
 | `merged` | integer | Changes merged into it (a drag, a gesture). |
 | `ms` | number or null | How long its action took. |
-| `touches` | list of one of `"cells"`, `"mapping"`, `"expression"`, `"field-overlays"`, `"gene-sets"`, `"views"`, `"active-field"`, `"filters"`, `"colors"`, `"visibility"`, `"highlights"`, `"camera"`, `"camera-path"`, `"settings"`, `"analysis"`, `"layout"` |  |
+| `touches` | list of one of `"cells"`, `"computed"`, `"mapping"`, `"expression"`, `"field-overlays"`, `"gene-sets"`, `"views"`, `"active-field"`, `"filters"`, `"colors"`, `"visibility"`, `"highlights"`, `"camera"`, `"camera-path"`, `"settings"`, `"analysis"`, `"layout"` |  |
 | `reads` | list of string | The inputs its result depends on. |
 | `status` | one of `"applied"`, `"unapplicable"` |  |
 | `reason` | string or null |  |
@@ -1354,7 +1356,7 @@ Pseudocode: `delete_step("s3")`
 
 - Agent tool: `history_step_revert`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
-- Changes: Open cells (`cells`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Gene sets (`gene-sets`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Hidden cells (`visibility`), Highlights (`highlights`), Camera (`camera`), Camera path (`camera-path`), Settings (`settings`), Analysis (`analysis`), Layout (`layout`)
+- Changes: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Gene sets (`gene-sets`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Hidden cells (`visibility`), Highlights (`highlights`), Camera (`camera`), Camera path (`camera-path`), Settings (`settings`), Analysis (`analysis`), Layout (`layout`)
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
@@ -2484,13 +2486,13 @@ Pseudocode: `set_expression_transform()`
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `embeddings` | object (`enabled`, `defaults`) | no | The embeddings views can show, sorted by key then columns, and the default of each dimension. |
-| `knn` | string or null | no | The obsp neighbor graph, or null for none. Not empty. |
+| `knn` | string (a key of `obsp`) or null | no | The obsp neighbor graph, or null for none. Not empty. |
 | `modality` | string | no | The modality genes are read from (a dataset of several). Not empty. |
 | `gene_names` | string | no | "index", or "column:&lt;var column>". Not empty. |
 | `expression` | string or null | no | "X", "raw", "layer:&lt;name>", or null for no genes. Not empty. |
 | `log1p` | list of object (`matrix`, `base`) | no | Each expression matrix that holds log1p values, with its base (null: e). |
 | `highly_variable` | string or null | no | The boolean var column marking highly variable genes, or null. Not empty. |
-| `latent` | string or null | no | The obsm latent space outlier filters use, or null. Not empty. |
+| `latent` | string (a key of `obsm`) or null | no | The obsm latent space outlier filters use, or null. Not empty. |
 | `vector_fields` | list of object (`key`, `embedding`) | no | Vector fields bound to enabled embeddings, sorted by embedding then key. |
 
 Example:
@@ -4488,7 +4490,7 @@ Pseudocode: `analysis_set("markers", {})`
 
 ### `analysis.open`
 
-**Open an analysis.** Show an analysis in the Analysis panel, or open it in a new floating window with the panel's settings.
+**Open an analysis.** Show an analysis or a row of Compute in the Analysis panel, or open an analysis in a new floating window with the panel's settings.
 
 - Agent tool: `analysis_open`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
@@ -4497,7 +4499,7 @@ Pseudocode: `analysis_set("markers", {})`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"` | yes | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. |
+| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"`, `"neighbors"`, `"clustering"`, `"computed"` | yes | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: neighbors (neighbors and embeddings), clustering (clustering), computed (what was computed). |
 | `window` | boolean | no | Open it in a new floating window. Default `false`. |
 
 Example:
@@ -4548,8 +4550,8 @@ Pseudocode: `analysis_pages("markers", [])`
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `in` | `"panel"` or integer | no | Default `"panel"`. |
-| `categorical` | list of string | no | Categorical columns of the cells, by name (their composition). Each once. |
-| `continuous` | list of string | no | Continuous columns of the cells, by name (their statistics). Each once. |
+| `categorical` | list of string (a key of `obs`) | no | Categorical columns of the cells, by name (their composition). Each once. |
+| `continuous` | list of string (a key of `obs`) | no | Continuous columns of the cells, by name (their statistics). Each once. |
 
 Example:
 
@@ -4945,6 +4947,304 @@ Timeline label: Exported the figure
 
 Pseudocode: `export_figure()`
 
+## Compute
+
+### `compute.cancel`
+
+**Stop a computation.** Stop a computation that is running or waiting, at once: nothing it was computing is added, and the steps it already made stay.
+
+- Agent tool: `compute_cancel`
+- Effect: `control`: it stops work under way (a playing camera path, a running analysis) at once, never waiting behind it; the work's own step records what it changed, so this records no step
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `run` | integer or null | no | Its place in the queue, as compute_list gives it (null: the running one). At least 1. Default `null`. |
+
+Example:
+
+```json
+{}
+```
+
+It returns:
+
+| Field | Type | Notes |
+|---|---|---|
+| `stopped` | boolean | False when nothing was running or waiting there. |
+
+Timeline label: Stopped a computation
+
+Pseudocode: `compute_cancel()`
+
+### `compute.leiden`
+
+**Compute Leiden clusters.** Leiden clusters of a neighbor graph (sc.tl.leiden): obs leiden, or leiden_r<resolution> when it is not 1. Computes neighbors first when there is no neighbor graph.
+
+- Agent tool: `compute_leiden`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Fields and labels (`field-overlays`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`), Highlights (`highlights`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `resolution` | number | no | How fine the clusters are. Higher values give more, smaller clusters; lower values fewer, larger ones. A resolution other than 1 is written under its own name (leiden_r0.5). More than 0. Default `1`. |
+| `graph` | string (a key of `obsp`) or null | no | The obsp graph (null: the mapped one). Not empty. Default `null`. |
+| `n_iterations` | integer | no | How many times the algorithm passes over the graph, each starting from the clusters of the pass before. Two is what scanpy advises for its igraph flavor; more take longer in proportion. At least 1. Default `2`. |
+| `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under, as scanpy's key_added. Left blank, it is the method's usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced: the usual name then gets a number (leiden_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed Leiden clusters
+
+Pseudocode: `compute_leiden()`
+
+### `compute.list`
+
+**List the computed results.** Each computed result the dataset is shown with (its method, the elements it wrote, its cells, its state, whether it is stale and why), and the computations running or waiting.
+
+- Agent tool: `compute_list`
+- Effect: `read`: it reads, changes nothing and records no step
+
+It takes no parameters.
+
+Example:
+
+```json
+{}
+```
+
+It returns:
+
+| Field | Type | Notes |
+|---|---|---|
+| `results` | list of object (`result`, `method`, `keys`, `cells`, `state`, `stale`, `stale_reasons`) |  |
+| `queue` | list of object (`run`, `method`, `state`, `progress`, `remaining_ms`) | The computations under way, the running one first. |
+
+### `compute.neighbors`
+
+**Compute neighbors.** The k-nearest-neighbor graph of a latent space, with the recall of its search (sc.pp.neighbors): obsp distances and connectivities, uns neighbors.
+
+- Agent tool: `compute_neighbors`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Fields and labels (`field-overlays`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`), Highlights (`highlights`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `use_rep` | string (a key of `obsm`) or null | no | The obsm latent space (null: the mapped one, else the best ranked). Not empty. Default `null`. |
+| `n_neighbors` | integer | no | The cell itself counted. At least 2. Default `15`. |
+| `n_pcs` | integer or null | no | The latent's first columns (null: all). At least 1. Default `null`. |
+| `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under, as scanpy's key_added. Left blank, it is the method's usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced: the usual name then gets a number (leiden_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed neighbors (15 neighbors)
+
+Pseudocode: `compute_neighbors()`
+
+### `compute.price`
+
+**Price a computation.** What a method would cost here before it runs: time, memory, what it needs first and what it reuses. It never refuses: a limit is said, and the run stays the person's to start.
+
+- Agent tool: `compute_price`
+- Effect: `read`: it reads, changes nothing and records no step
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `method` | one of `"neighbors"`, `"umap"`, `"leiden"` | yes | A method, by its id. |
+| `cells` | string or object (`field`, `categories`) | no | Default `"all"`. |
+| `options` | list of object (`option`, `value`) | no | The method's options that are not at their default, each by its name and value. |
+
+Example:
+
+```json
+{"method":"neighbors"}
+```
+
+It returns:
+
+| Field | Type | Notes |
+|---|---|---|
+| `ms` | number or null | Its time (null: a program has not run here yet and states no rate). |
+| `peak_bytes` | integer | The memory it holds at its peak. At least 0. |
+| `download_bytes` | integer | What it reads of the file that is not read yet. At least 0. |
+| `workers` | integer | At least 1. |
+| `transport` | one of `"shared"`, `"handed"` | Whether its workers share memory with the page. |
+| `estimated` | boolean | A time rests on a rate not measured on this machine. |
+| `steps` | list of object (`method`, `title`, `ms`, `why`, `reuse`) |  |
+| `limit` | null or object (`what`, `words`) | Why it may not finish here, or null. |
+| `smaller` | null or object (`cells`, `ms`, `peak_bytes`) | A number of cells it would fit at, where it has a limit; else null. |
+| `words` | string | The price in one line, as the form says it. |
+
+### `compute.remove`
+
+**Remove a computed result.** Remove a computed result from the dataset: its fields, embeddings and graphs leave what showed them. What the file stores is never removed.
+
+- Agent tool: `compute_remove`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `result` | string (a key of `slot/key`) | yes | A computed result, by an element it wrote as slot/key. |
+| `with_dependents` | boolean | no | Also remove the results computed from it. Left false, a result others were computed from is refused, naming them. Default `false`. |
+
+Example:
+
+```json
+{"result":"obs/leiden"}
+```
+
+Timeline label: Removed the computed obs/leiden
+
+Pseudocode: `compute_remove("obs/leiden")`
+
+### `compute.result`
+
+**Read a computed result.** One computed result: what it was computed from, the elements it wrote, the numbers its method answers, the scanpy line that asks for the same, where it differs from scanpy, and whether it is stale.
+
+- Agent tool: `compute_result`
+- Effect: `read`: it reads, changes nothing and records no step
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `result` | string (a key of `slot/key`) | yes | A computed result, by an element it wrote as slot/key. |
+
+Example:
+
+```json
+{"result":"obs/leiden"}
+```
+
+It returns:
+
+| Field | Type | Notes |
+|---|---|---|
+| `result` | string |  |
+| `method` | one of `"neighbors"`, `"umap"`, `"leiden"`, `"pushed"` | Its method, by its id; pushed for an embedding or a graph a notebook pushed. |
+| `state` | one of `"ready"`, `"not-made"`, `"out-of-date"`, `"values-changed"`, `"input-changed"` | ready; not-made (its values are computed when first needed); out-of-date (an input it recorded changed since); values-changed (other code made it again with other values); input-changed (a result it was computed from is one of the last two). |
+| `recipe` | list of object (`name`, `value`) | What it was computed from, a row each: the method's parameters as they were resolved, its inputs, its cells, its seed. |
+| `elements` | list of object (`slot`, `key`, `final`, `encoding`, `shape`, `categories`, `cells_without_value`, `entries`) |  |
+| `summary` | object (`cells`, `edges`, `recall_mean`, `recall_p01`, `under_bar`, `exact`, `non_finite`, `epochs`, `dimensions`, `clusters`, `modularity`, `largest`, `smallest`, `edgeless`) | The numbers its method answers. |
+| `notes` | list of string | What to know before relying on it. |
+| `scanpy` | string | The scanpy line that asks for the same. |
+| `differs_from_scanpy` | list of string |  |
+| `cite` | list of string |  |
+| `stale` | boolean | It no longer matches what it was computed from (the reasons say what changed). |
+| `stale_reasons` | list of string |  |
+
+### `compute.umap`
+
+**Compute UMAP.** A UMAP of a neighbor graph in 2 or 3 dimensions (sc.tl.umap): obsm X_umap, or X_umap_3d in 3 dimensions. Computes neighbors first when there is no neighbor graph.
+
+- Agent tool: `compute_umap`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Fields and labels (`field-overlays`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`), Highlights (`highlights`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `n_components` | one of `2`, `3` | no | A layout in two or in three dimensions. Each is a result of its own (X_umap, X_umap_3d), so a view can show either. Default `2`. |
+| `min_dist` | number | no | How tightly neighbors are packed. Smaller values draw dense, separate clumps; larger values spread the cells evenly and keep the broad shape. At least 0. Default `0.5`. |
+| `graph` | string (a key of `obsp`) or null | no | The obsp graph (null: the mapped one). Not empty. Default `null`. |
+| `spread` | number | no | The scale of the layout. With the minimum distance it sets how clumped the cells are drawn. More than 0. Default `1`. |
+| `maxiter` | integer | no | How many passes the layout is refined for. More passes take longer in proportion and change a settled layout little. At least 1. Default `300`. |
+| `alpha` | number | no | How far a pull or a push moves a cell in the first pass; it falls to zero over the epochs. Smaller values move the cells less, so the layout stays nearer its start. More than 0. Default `1`. |
+| `gamma` | number | no | How strongly cells that are not neighbors are pushed apart. Larger values separate groups more. At least 0. Default `1`. |
+| `negative_sample_rate` | integer | no | How many cells drawn at random push a cell away each time one of its neighbors pulls it. More takes longer in proportion. At least 1. Default `5`. |
+| `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under, as scanpy's key_added. Left blank, it is the method's usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced: the usual name then gets a number (leiden_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed UMAP in 2D
+
+Pseudocode: `compute_umap()`
+
+### `embedding.push`
+
+**Add an embedding.** A notebook's embedding as an embedding of the cells (obsm): one row of 2 or 3 coordinates a cell. A later push under its key replaces it; a key the file stores is refused.
+
+- Agent tool: `embedding_push`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `key` | string | yes | Its obsm key. Not empty. |
+| `n_obs` | integer | yes | The cells of the dataset the array belongs to. At least 0. |
+| `cells` | cells (original positions) | yes | The cells the rows are of, each once; null for every cell in order. |
+| `dimensions` | one of `2`, `3` | yes | The coordinates of a row. |
+| `values` | one number per cell | yes | The rows one after another. |
+| `show` | boolean | no | Show it once it is added. Default `false`. |
+
+Example:
+
+```json
+{"key":"X_tsne","n_obs":0,"cells":[],"dimensions":2,"values":[]}
+```
+
+Timeline label: Added the embedding X_tsne
+
+Pseudocode: `push_embedding("X_tsne")`
+
+### `graph.push`
+
+**Add a neighbor graph.** A notebook's neighbor graph as a graph of the cells (obsp), in compressed rows: symmetric, weights finite and not negative, each pair once. A later push under its key replaces it; a key the file stores is refused.
+
+- Agent tool: `graph_push`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `key` | string | yes | Its obsp key. Not empty. |
+| `n_obs` | integer | yes | The cells of the dataset the array belongs to. At least 0. |
+| `cells` | cells (original positions) | yes | The cells the rows are of, each once; null for every cell in order. |
+| `indptr` | one number per cell | yes | Where each row starts in indices and data, then where the last ends. At least 1 item. |
+| `indices` | cells (original positions) | yes | The neighbor of each entry, one of the cells named. At least 0 items. |
+| `data` | one number per cell | yes | The weight of each entry. |
+| `show` | boolean | no | Show it once it is added. Default `false`. |
+
+Example:
+
+```json
+{"key":"connectivities","n_obs":0,"cells":[],"indptr":[0],"indices":[],"data":[]}
+```
+
+Timeline label: Added the neighbor graph connectivities
+
+Pseudocode: `push_graph("connectivities")`
+
 ## Datasets
 
 ### `dataset.open`
@@ -5078,7 +5378,7 @@ Pseudocode: `forget_dataset("Pancreatic endocrinogenesis (scVelo)")`
 
 ### `stored.list`
 
-**List what this browser keeps.** Everything kept in this browser for later visits, as the Stored dialog lists it: per dataset (its file's name and host) the converted copies, downloads, downloaded parts and gene indexes with their sizes; then the saved states, My datasets, the connection speeds and the decoder choices; and how much room the browser gives the site.
+**List what this browser keeps.** Everything kept in this browser for later visits, as the Stored dialog lists it: per dataset (its file's name and host) the converted copies, downloads, downloaded parts and gene indexes with their sizes; then the saved states, My datasets, the connection speeds, the request spacing kept for a host and the decoder choices; and how much room the browser gives the site.
 
 - Agent tool: `stored_list`
 - Effect: `read`: it reads, changes nothing and records no step
@@ -5099,13 +5399,14 @@ It returns:
 | `saved_states` | object (`count`, `bytes`) | The histories kept in this browser (history_saved_list lists each). |
 | `my_datasets` | object (`count`, `files`) | The datasets opened in this browser (datasets_list lists each) and the files of this computer among them it can reopen. |
 | `connection_speeds` | integer | Hosts whose connection speed is remembered. At least 0. |
+| `request_spacing` | list of object (`host`, `apart_ms`, `kept`) | The hosts whose requests a visit starts spaced apart (a host that stopped answering more than once, or states a limit), most recently kept first. |
 | `decoder_choices` | integer | Decoder choices measured in this browser. At least 0. |
 | `bytes` | integer | What the kept items and saved states take. At least 0. |
 | `room` | object (`usage`, `quota`, `kept_when_space_is_low`) | What the browser says of the site's storage. |
 
 ### `stored.remove`
 
-**Remove what this browser keeps.** Remove what the Stored dialog removes: kept items by id, all a dataset's kept items, every saved state, My datasets (the list and the files' handles), the connection speeds, the decoder choices, or everything (Remove all). An item an open tab uses stays until that tab closes. Nothing brings it back; the dataset opens again more slowly the first time.
+**Remove what this browser keeps.** Remove what the Stored dialog removes: kept items by id, all a dataset's kept items, every saved state, My datasets (the list and the files' handles), the connection speeds, the request spacing of a host, the decoder choices, or everything (Remove all). An item an open tab uses stays until that tab closes. Nothing brings it back; the dataset opens again more slowly the first time.
 
 - Agent tool: `stored_remove`
 - Effect: `outside`: it acts outside the dataset's state and history (writes a file the person receives, publishes, or keeps or removes something in this browser for later visits), which the history cannot take back, and records no step
@@ -5118,6 +5419,7 @@ It returns:
 | `saved_states` | boolean | no | Every saved state of this browser (history_saved_delete deletes one). Default `false`. |
 | `my_datasets` | boolean | no | My datasets: the list and the handles of its files (my_datasets_forget forgets one). Default `false`. |
 | `connection_speeds` | boolean | no | The connection speeds remembered per host. Default `false`. |
+| `request_spacing` | list of string | no | The request spacing kept for these hosts (stored_list): requests to each go unspaced again, now and on later visits. At least 1 item, each once. |
 | `decoder_choices` | boolean | no | The decoder choices measured in this browser. Default `false`. |
 | `everything` | boolean | no | Everything no open tab uses, as Remove all. Default `false`. |
 
@@ -5136,6 +5438,7 @@ It returns:
 | `saved_states` | integer | Saved states deleted. At least 0. |
 | `my_datasets` | integer | Datasets forgotten from My datasets. At least 0. |
 | `connection_speeds` | integer | Hosts whose connection speed was forgotten. At least 0. |
+| `request_spacing` | integer | Hosts whose request spacing was forgotten. At least 0. |
 | `decoder_choices` | integer | Decoder choices forgotten. At least 0. |
 | `said` | string | What the dialog says of it. |
 

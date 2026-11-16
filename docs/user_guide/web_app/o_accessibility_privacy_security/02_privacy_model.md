@@ -340,9 +340,15 @@ Contents:
   so the next opening from that host is sized from what it really
   delivered. At most 32 hosts, the least recently used dropped; removed
   under **Session › Stored › Manage…**
-- the pace of a host that once blocked this network for asking too often
-  (`cellucid:host-pace:v1`): by the host's address, the least time between two
-  requests it was found to bear, and when and how often it blocked
+- the request spacing of a host that gave evidence that it limits requests
+  (`cellucid:host-pace:v1`): by the host's address, the time between two
+  requests a visit starts at, and when it was kept. It is kept only for a
+  host that stopped answering this site more than once or states a limit;
+  every visit halves it as the host keeps answering and keeps what it ends
+  at, or nothing. Shown, each with **Forget**, where it acts (an opening's
+  progress, the Dataset box) and under **Session › Stored › Manage…**; an
+  agent, Python or R lists them with `stored_list` and forgets one host's
+  with `stored_remove(request_spacing=[…])`
 - Community Annotation: an auto-pull preference
   (`cellucid:community-annotations:auto-pull:v1`), which repository each
   dataset uses (`cellucid:community-annotations:repo-map`), the tabs' short
@@ -360,7 +366,7 @@ shared machine, leave **Remember on this browser** off (the key is then
 kept for the tab only), or **Forget** it when you are done.
 
 So `localStorage` can reveal:
-- which hosts you read data from (the host speeds, and the pace of a host that once blocked this network),
+- which hosts you read data from (the host speeds, and the request spacing kept for a host that limits requests),
 - which datasets you viewed (via dataset IDs in the keys),
 - which repositories you interacted with,
 - **the annotations and votes you made, in readable form**,
@@ -499,8 +505,9 @@ IndexedDB holds larger records that would be unreasonable to store in
 - **Decoder choices** (`cellucid-decoders`) — which decoder decodes each
   compression fastest in this browser: codec families, chunk size classes
   and decoder names under a version naming the decoders, the browser and its
-  cores; nothing about a dataset or a link. A later visit skips measuring
-  them. Forgotten under **Session › Stored › Manage…**.
+  cores; nothing about a dataset or a link. A later visit starts from them
+  and measures each again once, while idle. Forgotten under **Session ›
+  Stored › Manage…**.
 - **Community Annotation file cache**
   (`cellucid_community_annotation_file_cache`) — what each annotation file
   downloaded from GitHub holds for the dataset open (its suggestions, votes,
@@ -602,7 +609,9 @@ without being downloaded again: it stays until you remove it under
 **Session › Stored › Manage…**, until site data is cleared, or
 until the browser needs the room (kept gene indexes and downloaded parts
 first, then the least recently opened). Whatever no tab holds and is not kept for later visits is removed when
-the app next starts, or before another conversion is written. Where the
+a page of the app next idles after its first view, or when room is made for a write. What is
+kept is recorded in one small catalog (the IndexedDB database `cellucid-kept`: a record for
+each kept thing, never its content). Where the
 browser has no such file system (a Firefox or Safari private window), the
 conversion stays in memory and goes with the tab. In an ordinary Safari
 window it is kept like anywhere else.
@@ -1110,7 +1119,7 @@ Use this as a starting point for approvals and internal documentation.
      {ref}`analytics`.
 4) **What local persistence exists?**
    - `localStorage` preferences, the speed of each host data was read from
-     (and the pace of one that blocked this network)
+     (and the request spacing kept for one that limits requests)
      **and Community Annotation session content**; in IndexedDB, the saved
      states (the history of every step on each dataset, with analysis results
      and conversations with agents, while **Autosave in this browser** is on),

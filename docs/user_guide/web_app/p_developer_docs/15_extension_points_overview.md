@@ -75,7 +75,7 @@ Key files involved:
 - `cellucid/assets/js/app/analysis/comparison-module.js`
 - `cellucid/assets/js/app/analysis/ui/analysis-ui-manager.js`
 - `cellucid/assets/js/app/analysis/plots/types/*`
-- `cellucid/assets/js/app/analysis/compute/*`
+- `cellucid/assets/js/app/analysis/operations/*`
 
 ### 3) Add an export renderer
 

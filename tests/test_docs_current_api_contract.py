@@ -874,7 +874,7 @@ def test_prepare_reference_signature_is_the_runtime_signature() -> None:
 
 #: The records the packages keep in ``uns['cellucid']`` on the object a person
 #: works with (an apply, a pull); ``prepare()`` never writes them.
-PACKAGE_RECORD_KEYS = {"history_applied", "gene_sets", "pulled"}
+PACKAGE_RECORD_KEYS = {"history_applied", "gene_sets", "pulled", "computed"}
 
 
 def test_specification_lists_exactly_the_uns_cellucid_keys_the_writer_and_viewer_use(
@@ -895,7 +895,7 @@ def test_specification_lists_exactly_the_uns_cellucid_keys_the_writer_and_viewer
     defaults = _table_keys(text.split("### `defaults`", 1)[1])
     assert top == [
         "schema", "id", "name", "description", "citation", "source", "defaults", "outlierQuantiles", "totalCounts",
-        "priority", "history_applied", "gene_sets", "pulled",
+        "priority", "history_applied", "gene_sets", "pulled", "computed",
     ]
     assert defaults == [
         "embedding1d",

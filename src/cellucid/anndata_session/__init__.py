@@ -22,6 +22,10 @@ private submodules:
     The dataset checks (fingerprint, cell order, the fields a step uses),
     the plan (:class:`ApplyPlan`, one row per change), the atomic apply
     (:class:`ApplyReport`) and its record in ``uns['cellucid']['history_applied']``.
+``_computed``
+    The computed results of a step (a clustering, an embedding, a neighbor
+    graph, an ``uns`` record), written by structure from the values the
+    session file carries, and their record in ``uns['cellucid']['computed']``.
 ``_columns``
     The ``obs`` columns Cellucid writes (one rule per kind) and the one writer
     sessions and pulls share.
@@ -32,11 +36,13 @@ private submodules:
 """
 
 from ._apply import ApplyPlan, ApplyReport, apply_cellucid_session_to_anndata, history_applied
+from ._computed import computed_applied
 from ._results import PullSummary, Selection, ViewerResult, pull, read_gmt, write_gmt
 
 __all__ = [
     "ApplyPlan",
     "ApplyReport",
+    "computed_applied",
     "history_applied",
     "PullSummary",
     "Selection",

@@ -811,13 +811,48 @@ def validate_session(session: Mapping[str, Any]) -> Mapping[str, Any]:
     if len(stamped) != len(used) or any(stamp not in used for stamp in stamped):
         raise _fail("session.actions must stamp exactly each action and version its steps use")
     _check_scope_holds(session["scope"], session["trackers"])
+    validate_carried(session["computed"], session["scope"])
     return session
+
+
+def validate_carried(carried: Mapping[str, Any], scope: Mapping[str, Any]) -> None:
+    """Check the computed results a file names (``ComputedCarried``) against
+    what it shares (``validateCarried``): each result once, in the order of
+    their ids, with each element once; its values are carried for every
+    element or for none, and with them the file holds the cells of the scope
+    their rows are; a file of steps only names none."""
+    check_record("ComputedCarried", carried, "session.computed")
+    if scope["content"] == "steps" and (carried["results"] or carried["scopes"]):
+        raise _fail("session.computed of steps only names no computed result")
+    for index, result in enumerate(carried["results"]):
+        where = f"session.computed.results[{index}]"
+        if index > 0 and not carried["results"][index - 1]["id"] < result["id"]:
+            raise _fail("session.computed.results must be sorted by id, each result once")
+        if not result["elements"]:
+            raise _fail(f"{where} names no element")
+        with_values = result["elements"][0]["arrays"] is not None
+        if with_values and result["scope"] is not None and result["scope"] not in carried["scopes"]:
+            raise _fail(f"{where} carries values on a scope the file does not hold the cells of")
+        seen: set[tuple[Any, str, str]] = set()
+        for element in result["elements"]:
+            at = (element["modality"], element["slot"], element["key"])
+            if at in seen:
+                raise _fail(f'{where} holds {element["slot"]}/{element["key"]} twice')
+            seen.add(at)
+            if (element["arrays"] is not None) != with_values or (element["literals"] is not None) != with_values:
+                raise _fail(f"{where} carries the values of every element of it, or of none")
+            for digest in (element["arrays"] or {}).values():
+                if not isinstance(digest, str):
+                    raise _fail(f'{where} names an array of {element["slot"]}/{element["key"]} without its digest')
+    for digest in carried["scopes"].values():
+        if not isinstance(digest, str):
+            raise _fail("session.computed.scopes must name each scope's cells by the digest of an array")
 
 
 def _check_scope_holds(scope: Mapping[str, Any], trackers: Sequence[Mapping[str, Any]]) -> None:
     """What the share chose is what the file holds (``checkScopeHolds``)."""
-    if scope["content"] == "steps" and scope["results"] != "recompute":
-        raise _fail("session.scope of steps only holds no results (results is recompute)")
+    if scope["content"] == "steps" and (scope["results"] != "recompute" or scope["intermediates"] != "recompute"):
+        raise _fail("session.scope of steps only holds no results (results and intermediates are recompute)")
     for tracker in trackers:
         where = f'session: tracker "{tracker["id"]}"'
         if not scope["chats"] and tracker["chats"]:

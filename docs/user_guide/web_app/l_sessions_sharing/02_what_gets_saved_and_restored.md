@@ -31,7 +31,14 @@ includes it ({doc}`../m_state_history/06_sharing_and_replay`):
   settings, to compute on open: once the file opens, each analysis shown at
   its step is run again as a step by *Session*, and you are told why when its
   inputs differ from the shared result's; one not shown is left with its
-  settings and tried again at the next opening).
+  settings and tried again at the next opening);
+- what Compute made ({doc}`../h_analysis/14_compute_methods`): each result
+  by its recipe (the method, its parameters, what it read, the cells it ran
+  on), and its values (the column, the embedding, the graph) when the file
+  was written with them: **Results** decides the results you asked for,
+  **Intermediates** the neighbor graphs and other arrays computed on the way.
+  A result that travels as its recipe is listed as before and computed again
+  the first time its values are needed.
 
 **Current state** writes one step holding what is shown, with no notes,
 conversations, agents or times; **Steps only** writes the steps without cells
@@ -291,9 +298,10 @@ gene signatures, correlation, dot plot, composition) are stored with the
 session, genes and categories by name, so they come back without being run
 again. A result is saved with what it was computed on, so it comes back
 current, or marked **Stale · Run** when that has changed on the page it is
-loaded into. A result naming a gene or category the open dataset lacks is
-refused. A result's plot is drawn when its panel is shown; the load never
-waits for that.
+loaded into. A result comes back with the groups it was computed on, whatever
+its field holds now; it is refused only when it names a gene the open dataset
+lacks. A result's plot is drawn when its panel is shown;
+the load never waits for that.
 
 The per-cell gene values analyses read are not stored: they are read again
 from the dataset when needed.

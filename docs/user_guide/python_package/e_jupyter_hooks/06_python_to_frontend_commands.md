@@ -76,6 +76,28 @@ viewer.cells_visibility_set(cells=None, visible=True)
 viewer.push(adata.obs["leiden"], key="leiden")
 ```
 
+### Compute in the viewer: neighbors, a UMAP, clusters
+
+The viewer computes these in the browser, as scanpy would, and adds them to
+the dataset it shows ({doc}`../../web_app/h_analysis/14_compute_methods`);
+nothing is computed in Python. Each is one step of the viewer's history (a
+method that needs a neighbor graph the dataset lacks computes one first, as a
+step of its own):
+
+```python
+umap = viewer.compute_umap(min_dist=0.3, show=True)
+clusters = viewer.compute_leiden(resolution=0.5, show=True)
+# next cell
+clusters.result()                 # its name ('leiden_r0.5'), clusters, modularity, cells, what to cite
+viewer.compute_list().result()    # every computed result, each by its name and state
+```
+
+`viewer.compute_price(method="leiden")` says what a run would take before it starts, and
+`viewer.compute_cancel()` stops the one under way. To bring the results into
+Python, apply the viewer's session to your AnnData
+({doc}`11_session_bundles_apply_session_to_anndata`): the clusters, the
+embedding and the graph are written under scanpy's own keys.
+
 ### Read something back
 
 A read changes nothing and answers with its result:
@@ -230,6 +252,8 @@ A few methods turn Python objects into an action's parameters:
 | Python method | What it does | Action |
 |---|---|---|
 | `viewer.push(values, key=None)` | Shows a pandas column or an array as a field: labels, clusters and bools as a categorical, numbers as a continuous field, aligned by obs names | `field.push` |
+| `viewer.push_embedding(values, key)` | Shows an array of 2 or 3 coordinates per cell (or a DataFrame indexed by obs names) as an embedding of the cells, kept as one the viewer computed | `embedding.push` |
+| `viewer.push_graph(graph, key)` | Shows a symmetric SciPy sparse matrix or square array over every cell as a neighbor graph of the cells | `graph.push` |
 | `viewer.request_session()` | Asks for the viewer's whole history as a session file ({doc}`10_session_bundles_request_session_bundle`) | (the `requestSessionBundle` command) |
 | `viewer.apply_session_to_anndata(adata, request, ...)` | Plans applying a step of that session to an AnnData; `plan.apply()` writes it ({doc}`11_session_bundles_apply_session_to_anndata`) | (none: Python) |
 | `viewer.load_session(path)` | Adds a saved session's trackers to the viewer's history ({doc}`10_session_bundles_request_session_bundle`) | (the binary `load_session` command) |

@@ -77,10 +77,13 @@ host of the app sends. What follows:
 - **Everything works, on buffers handed between threads.** Where a browser
   tab's app may share one copy of an array with its workers, a widget's app
   hands each worker a copy. The results are the same; it costs memory and
-  time, more with the size of the dataset. Nothing in the app shares memory
-  yet, so today there is no difference; for the largest datasets, a viewer in
-  a browser tab ({class}`~cellucid.AnnDataViewer`, `cellucid serve`) is the
-  one that will have the faster path
+  time, more with the size of the dataset. What shares memory is Compute
+  ({doc}`../../web_app/h_analysis/14_compute_methods`): on the largest
+  sample dataset (561,947 cells) on a 16 GB laptop, neighbors, a UMAP and
+  Leiden clusters took 45 to 62 s together in a tab that shares memory and
+  65 to 106 s where memory is not shared, as in a widget. For the largest
+  datasets, a viewer in a browser tab ({class}`~cellucid.AnnDataViewer`,
+  `cellucid serve`) has the faster path
   ({ref}`served-app-isolation-headers`).
 - **A private Google Drive file opens through Cellucid's sign-in window**, as
   in a tab: **Sign in to Google**, then **Continue to Google** in the small

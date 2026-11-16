@@ -35,9 +35,9 @@ ROOT_LABELS: Final[_Mapping[str, str]] = {'import': 'Loaded from a session file'
 #: White space in a name, as code points: trimmed from both ends, each inner run one space.
 NAME_WHITE_SPACE: Final = (0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x0020, 0x00a0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff)
 #: The state domains, in the order a full restore applies them.
-DOMAINS: Final = ('cells', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout')
+DOMAINS: Final = ('cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout')
 #: What an action may declare it reads: the domains and ``history``.
-READ_INPUTS: Final = ('cells', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout', 'history')
+READ_INPUTS: Final = ('cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout', 'history')
 #: The structural edits the journal keeps.
 JOURNAL_OPS: Final = ('step.delete', 'branch.delete', 'branch.rename', 'branch.archive', 'branch.set-main', 'branch.lock', 'group.create', 'group.rename', 'group.extend', 'group.remove', 'squash', 'clear', 'note.add', 'note.edit', 'note.remove', 'bookmark.set', 'tracker.rename', 'tracker.remove', 'turn.undo', 'journal.undo', 'load')
 #: The tracker fields a journal entry may put back.
@@ -53,7 +53,7 @@ SHARE_CONTENTS: Final = ('history', 'state', 'steps')
 SHARE_RESULTS: Final = ('include', 'recompute')
 SHARE_TIMES: Final = ('exact', 'dates', 'none')
 SHARE_SOURCES: Final = ('full', 'name')
-APPLY_ROW_KINDS: Final = ('user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'presentation')
+APPLY_ROW_KINDS: Final = ('computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'presentation')
 APPLY_ROW_STATUSES: Final = ('write', 'replace', 'unchanged', 'not-applied')
 APPLY_PACKAGES: Final = ('python', 'r', 'web')
 #: The records read as maps of domain ids (``{domain: value hash}``), not as dataclasses.
@@ -70,6 +70,12 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('version', 'version', {'type': 'text', 'nullable': False}, False),
         ('catalog', 'catalog', {'type': 'hash', 'nullable': False}, False),
     ),
+    'AppliedComputed': (
+        ('id', 'id', {'type': 'hash', 'nullable': False}, False),
+        ('method', 'method', {'type': 'text', 'nullable': False}, False),
+        ('recipe', 'recipe', {'type': 'object', 'nullable': False}, False),
+        ('keys', 'keys', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
+    ),
     'ApplyPlan': (
         ('session_sha256', 'session_sha256', {'type': 'hash', 'nullable': False}, False),
         ('tracker', 'tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
@@ -79,8 +85,8 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('rows', 'rows', {'type': 'array', 'item': {'type': 'record', 'name': 'ApplyPlanRow', 'nullable': False}, 'nullable': False}, False),
     ),
     'ApplyPlanRow': (
-        ('kind', 'kind', {'type': 'enum', 'values': ['user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'presentation'], 'nullable': False}, False),
-        ('domain', 'domain', {'type': 'enum', 'values': ['cells', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout'], 'nullable': False}, False),
+        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'presentation'], 'nullable': False}, False),
+        ('domain', 'domain', {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout'], 'nullable': False}, False),
         ('name', 'name', {'type': 'text', 'nullable': False}, False),
         ('column', 'column', {'type': 'text', 'nullable': True}, False),
         ('from', 'from_', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
@@ -140,6 +146,23 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('key', 'key', {'type': 'text', 'nullable': False}, False),
         ('columns', 'columns', {'type': 'array', 'item': {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': False}, 'nullable': False}, False),
     ),
+    'ComputedCarried': (
+        ('results', 'results', {'type': 'array', 'item': {'type': 'record', 'name': 'ComputedResult', 'nullable': False}, 'nullable': False}, False),
+        ('scopes', 'scopes', {'type': 'object', 'nullable': False}, False),
+    ),
+    'ComputedElement': (
+        ('slot', 'slot', {'type': 'enum', 'values': ['obs', 'var', 'obsm', 'varm', 'obsp', 'uns'], 'nullable': False}, False),
+        ('key', 'key', {'type': 'text', 'nullable': False}, False),
+        ('modality', 'modality', {'type': 'text', 'nullable': True}, False),
+        ('role', 'role', {'type': 'enum', 'values': ['final', 'intermediate'], 'nullable': False}, False),
+        ('literals', 'literals', {'type': 'object', 'nullable': True}, False),
+        ('arrays', 'arrays', {'type': 'object', 'nullable': True}, False),
+    ),
+    'ComputedResult': (
+        ('id', 'id', {'type': 'hash', 'nullable': False}, False),
+        ('scope', 'scope', {'type': 'text', 'nullable': True}, False),
+        ('elements', 'elements', {'type': 'array', 'item': {'type': 'record', 'name': 'ComputedElement', 'nullable': False}, 'nullable': False}, False),
+    ),
     'DatasetIdentity': (
         ('id', 'id', {'type': 'text', 'nullable': True}, False),
         ('name', 'name', {'type': 'text', 'nullable': True}, False),
@@ -156,6 +179,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('camera-path', 'camera-path', {'type': 'hash', 'nullable': False}, True),
         ('cells', 'cells', {'type': 'hash', 'nullable': False}, True),
         ('colors', 'colors', {'type': 'hash', 'nullable': False}, True),
+        ('computed', 'computed', {'type': 'hash', 'nullable': False}, True),
         ('expression', 'expression', {'type': 'hash', 'nullable': False}, True),
         ('field-overlays', 'field-overlays', {'type': 'hash', 'nullable': False}, True),
         ('filters', 'filters', {'type': 'hash', 'nullable': False}, True),
@@ -262,6 +286,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('camera-path', 'camera-path', {'type': 'hash', 'nullable': False}, True),
         ('cells', 'cells', {'type': 'hash', 'nullable': False}, True),
         ('colors', 'colors', {'type': 'hash', 'nullable': False}, True),
+        ('computed', 'computed', {'type': 'hash', 'nullable': False}, True),
         ('expression', 'expression', {'type': 'hash', 'nullable': False}, True),
         ('field-overlays', 'field-overlays', {'type': 'hash', 'nullable': False}, True),
         ('filters', 'filters', {'type': 'hash', 'nullable': False}, True),
@@ -316,6 +341,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('journal', 'journal', {'type': 'boolean', 'nullable': False}, False),
         ('times', 'times', {'type': 'enum', 'values': ['exact', 'dates', 'none'], 'nullable': False}, False),
         ('source', 'source', {'type': 'enum', 'values': ['full', 'name'], 'nullable': False}, False),
+        ('intermediates', 'intermediates', {'type': 'enum', 'values': ['recompute', 'include'], 'nullable': False}, True),
     ),
     'ScopeBranches': (
         ('tracker', 'tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
@@ -331,11 +357,12 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('requires', 'requires', {'type': 'record', 'name': 'Requires', 'nullable': False}, False),
         ('cells', 'cells', {'type': 'object', 'nullable': True}, False),
         ('genes', 'genes', {'type': 'object', 'nullable': True}, False),
+        ('computed', 'computed', {'type': 'record', 'name': 'ComputedCarried', 'nullable': False}, False),
         ('activeTracker', 'active_tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
         ('trackers', 'trackers', {'type': 'array', 'item': {'type': 'record', 'name': 'Tracker', 'nullable': False}, 'nullable': False}, False),
     ),
     'Skipped': (
-        ('kind', 'kind', {'type': 'enum', 'values': ['user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'presentation'], 'nullable': False}, False),
+        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'presentation'], 'nullable': False}, False),
         ('name', 'name', {'type': 'text', 'nullable': False}, False),
         ('note', 'note', {'type': 'text', 'nullable': False}, False),
     ),
@@ -367,7 +394,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('until', 'until', {'type': 'time', 'nullable': True}, False),
         ('merged', 'merged', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': False}, False),
         ('ms', 'ms', {'type': 'number', 'minimum': 0, 'nullable': True}, False),
-        ('touches', 'touches', {'type': 'array', 'item': {'type': 'enum', 'values': ['cells', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout'], 'nullable': False}, 'nullable': False}, False),
+        ('touches', 'touches', {'type': 'array', 'item': {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout'], 'nullable': False}, 'nullable': False}, False),
         ('before', 'before', {'type': 'record', 'name': 'DomainValues', 'nullable': False}, False),
         ('after', 'after', {'type': 'record', 'name': 'DomainValues', 'nullable': False}, False),
         ('reads', 'reads', {'type': 'record', 'name': 'Reads', 'nullable': False}, False),
@@ -436,6 +463,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
 DESCRIPTIONS: Final[_Mapping[str, str]] = {
     'ActionStamp': "One version of one action a session's steps use (one stamp per type and version present).",
     'AppStamp': 'What wrote a session file.',
+    'AppliedComputed': "One computed result an apply or a copy wrote into an object, recorded in uns['cellucid']['computed'] (JSON text: a list of these; misc / metadata in R).",
     'ApplyPlan': 'What applying a step would change, written nowhere yet (a dry run).',
     'ApplyPlanRow': 'One change an apply makes to an AnnData, a Seurat object or a SingleCellExperiment.',
     'ApplyReport': 'What an apply did.',
@@ -447,6 +475,9 @@ DESCRIPTIONS: Final[_Mapping[str, str]] = {
     'CategoryMap': 'One category label used in place of another, in a field.',
     'CellOrder': 'The cell-order digest of a dataset (session-context.js).',
     'CellOrderEmbedding': 'The embedding a cell-order digest is over.',
+    'ComputedCarried': 'The computed results a session file names (manifest.computed), beside its history: their values travel as array chunks, never inside a state value.',
+    'ComputedElement': "One element of a computed result a session file names, with its values when the file carries them: on the rows of the result's scope (the cells it was computed on, in ascending original position).",
+    'ComputedResult': 'One computed result the values of a session file name.',
     'DatasetIdentity': 'The dataset a history is of.',
     'DatasetName': 'A dataset as a link names it.',
     'DomainValues': 'The value hash of each state domain a step changed (or, for the root, of every domain).',
@@ -522,6 +553,20 @@ class AppStamp:
 
 
 @dataclass(frozen=True)
+class AppliedComputed:
+    """One computed result an apply or a copy wrote into an object, recorded in uns['cellucid']['computed'] (JSON text: a list of these; misc / metadata in R)."""
+
+    id: str
+    """The SHA-256 of its recipe."""
+    method: str
+    """The method that made it."""
+    recipe: dict[str, Any]
+    """Everything its values depend on: the method, its parameters, its inputs, the cells, the seed and the keys."""
+    keys: tuple[str, ...]
+    """The elements of it the object holds, each as slot/key (obs/leiden, obsm/X_umap)."""
+
+
+@dataclass(frozen=True)
 class ApplyPlan:
     """What applying a step would change, written nowhere yet (a dry run)."""
 
@@ -548,13 +593,13 @@ class ApplyPlanRow:
     domain: str
     """The state domain it comes from."""
     name: str
-    """The column, gene set or domain it writes or reports."""
+    """The column, gene set or domain it writes or reports; a computed element as slot/key (obsm/X_umap)."""
     column: str | None
     """The column a category row is in."""
     from_: tuple[str, ...]
     """The earlier names (renames, merges)."""
     cells: int | None
-    """The cells it marks or labels."""
+    """The cells it marks or labels (a computed element: the cells it was computed on)."""
     status: str
     """write, replace (an earlier apply's column, with overwrite), unchanged (already applied) or not-applied."""
     note: str | None
@@ -681,6 +726,46 @@ class CellOrderEmbedding:
     """Its obsm key."""
     columns: tuple[int, ...]
     """Its 0-based columns."""
+
+
+@dataclass(frozen=True)
+class ComputedCarried:
+    """The computed results a session file names (manifest.computed), beside its history: their values travel as array chunks, never inside a state value."""
+
+    results: tuple[ComputedResult, ...]
+    """Every result a state value of the file mounts, by id."""
+    scopes: dict[str, Any]
+    """The cells of every scope a recipe of the file names: the scope's digest to the digest of an array chunk (a Uint32Array of ascending original positions)."""
+
+
+@dataclass(frozen=True)
+class ComputedElement:
+    """One element of a computed result a session file names, with its values when the file carries them: on the rows of the result's scope (the cells it was computed on, in ascending original position)."""
+
+    slot: str
+    """Where it is in an AnnData."""
+    key: str
+    """Its key there."""
+    modality: str | None
+    """The modality a var or varm element is of; null otherwise."""
+    role: str
+    """final: a person asked for it; intermediate: computed on the way."""
+    literals: dict[str, Any] | None
+    """What it is beside its arrays: its form (column, array, sparse or value) and what that form names (a column's kind, categories and order; an array's shape; a sparse matrix's format and shape; an uns record's JSON, an array inside it named {$part, shape} and a sparse matrix {$sparse, format, shape}). Null when the file does not carry its values."""
+    arrays: dict[str, Any] | None
+    """Its arrays by part (codes, values, mask, indptr, indices, data, or the path of one inside an uns record), each the digest of an array chunk of the file. Null when the file does not carry its values."""
+
+
+@dataclass(frozen=True)
+class ComputedResult:
+    """One computed result the values of a session file name."""
+
+    id: str
+    """The SHA-256 of its recipe."""
+    scope: str | None
+    """The digest of the cells it was computed on (a key of the file's scopes); null: every cell of the dataset."""
+    elements: tuple[ComputedElement, ...]
+    """Its elements: every one of them with its values, or (the file holds its recipe only, and it is computed again when its values are first needed) the ones the file's values mount, each without."""
 
 
 @dataclass(frozen=True)
@@ -994,7 +1079,7 @@ class Scope:
     content: str
     """history: the trackers and branches with their values; state: the current state only (one tracker: the root and one squashed step); steps: steps only, no values (a replay plan)."""
     results: str
-    """include: analysis results kept; recompute: left out, computed again on open from their recorded inputs (always so for steps)."""
+    """include: analysis results kept, and the values of the computed results a person asked for (a clustering, an embedding); recompute: left out, computed again on open from their recorded inputs (always so for steps)."""
     notes: bool
     """Notes and bookmarks included."""
     chats: bool
@@ -1005,6 +1090,8 @@ class Scope:
     """exact; dates (each time rounded down to its UTC day); none (every time null)."""
     source: str
     """full: where the dataset opens from; name: its name only (source null)."""
+    intermediates: str | None
+    """recompute: the values of what was computed on the way to a result (a neighbor graph) are left out and computed again when first needed (always so for steps); include: kept. A file leaves it out for recompute, as every file written before it existed does."""
 
 
 @dataclass(frozen=True)
@@ -1039,6 +1126,8 @@ class Session:
     """The subsample it was saved on (cell-subset-record.js)."""
     genes: dict[str, Any] | None
     """The cells genes were read for."""
+    computed: ComputedCarried
+    """The computed results its values name, with the values it carries of them."""
     active_tracker: str
     """The tracker shown."""
     trackers: tuple[Tracker, ...]
