@@ -10,12 +10,16 @@ first when one is missing, the keys it writes, the numbers its result answers, t
 that asks for the same, where its results differ from scanpy's, and what to cite. What each
 method is for, and how to read its result, is {doc}`14_compute_methods`.
 
-Compute offers 3 methods. Each is one action (`compute.<method>`): the same thing whether a
+Compute offers 7 methods. Each is one action (`compute.<method>`): the same thing whether a
 person runs it from the Analysis panel, an agent calls its tool, or a Python or R viewer calls its
 method, and one step of the history either way ({doc}`../p_developer_docs/30_action_reference`).
 
-| Family | Method | scanpy | Action |
+| Family | Method | Stands for | Action |
 |---|---|---|---|
+| Prepare | {ref}`QC metrics <compute-reference-qc-metrics>` | `sc.pp.calculate_qc_metrics` | `compute.qc-metrics` |
+| Prepare | {ref}`QC flags <compute-reference-qc-flags>` | `Single-cell best practices, quality control` | `compute.qc-flags` |
+| Prepare | {ref}`Gene selection <compute-reference-highly-variable-genes>` | `scry::devianceFeatureSelection` on counts, `sc.pp.highly_variable_genes` on a matrix that is not counts | `compute.highly-variable-genes` |
+| Prepare | {ref}`PCA <compute-reference-pca>` | `sc.pp.pca` | `compute.pca` |
 | Neighbors and embeddings | {ref}`Neighbors <compute-reference-neighbors>` | `sc.pp.neighbors` | `compute.neighbors` |
 | Neighbors and embeddings | {ref}`UMAP <compute-reference-umap>` | `sc.tl.umap` | `compute.umap` |
 | Clustering | {ref}`Leiden clusters <compute-reference-leiden>` | `sc.tl.leiden` | `compute.leiden` |
@@ -26,7 +30,7 @@ method, and one step of the history either way ({doc}`../p_developer_docs/30_act
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
 | `cells` | Cells | All open cells | `"all"`, `"visible"`, `"page:<page name>"`, or `{field, categories}` | Shown | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. |
-| `key_added` | Name | The method's usual name | Text, or nothing | More options | The name the result is written under, as scanpy's key_added. Left blank, it is the method's usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced: the usual name then gets a number (leiden_2), and a name you typed is refused with one that is free. |
+| `key_added` | Name | The method's usual name | Text, or nothing | More options | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. |
 | `if_exists` | When the key exists | Replace it | `replace` (Replace it), `keep` (Keep both) | More options | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). |
 | `show` | Show when done | Off | On or off | Shown | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. |
 
@@ -40,17 +44,396 @@ is written onto it (a saved AnnData, an object in Python or R).
 | Structure | In | Stored as | Once computed | A cell it was not computed on |
 |---|---|---|---|---|
 | `obs.labels` | `obs` | A categorical column: one code a cell, and the categories in order. | A field of the cells; when asked to show it, the view in focus is colored by it. | No value: the column's missing value (a categorical's code -1). |
-| `obsm.embedding` | `obsm` | A dense array of float32 rows, one a cell. | Enabled in the data mapping as an embedding; when asked to show it (or when the dataset shows none), the view in focus shows it. | A row of NaN. |
+| `obs.numbers` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | A field of the cells; when asked to show it, the view in focus is colored by it. | Not a number: a column's value, or a row of NaN. |
+| `obs.counts` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | A field of the cells; when asked to show it, the view in focus is colored by it. | A value under the column's mask (its nullable kind). |
+| `obs.flags` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | A field of the cells; when asked to show it, the view in focus is colored by it. | A value under the column's mask (its nullable kind). |
+| `var.numbers` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | Nothing shown changes. | It holds no value a cell. |
+| `var.selection` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | The data mapping's highly variable genes when it names none on this gene axis, or when asked to show. | It holds no value a cell. |
+| `var.flags` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | Nothing shown changes. | It holds no value a cell. |
+| `obsm.embedding` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | Enabled in the data mapping as an embedding; when asked to show it (or when the dataset shows none), the view in focus shows it. | Not a number: a column's value, or a row of NaN. |
+| `obsm.latent` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | The data mapping's latent space when it names none. | Not a number: a column's value, or a row of NaN. |
+| `varm.loadings` | `varm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | Nothing shown changes. | It holds no value a cell. |
 | `obsp.connectivities` | `obsp` | A sparse matrix in rows, cells by cells, with float32 values. | The data mapping's neighbor graph when it names none, or when asked to show it. | An empty row and an empty column. |
 | `obsp.distances` | `obsp` | A sparse matrix in rows, cells by cells, with float32 values. | Nothing shown changes. | An empty row and an empty column. |
-| `uns.record` | `uns` | A record of parameters and names: text, numbers, booleans and records of them. | Nothing shown changes. | It holds no value a cell. |
+| `uns.record` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Nothing shown changes. | It holds no value a cell. |
+| `uns.decomposition` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Nothing shown changes. | It holds no value a cell. |
+
+## Prepare
+
+(compute-reference-qc-metrics)=
+### QC metrics
+
+Each cell's and each gene's counts, genes and shares of gene families, as scanpy's calculate_qc_metrics. It stands for `sc.pp.calculate_qc_metrics`. As an action it is `compute.qc-metrics`: the agent tool `compute_qc_metrics`, and the method of that name of a Python or R viewer.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `qc_vars` | Gene families | Mitochondrial, Ribosomal, Hemoglobin | Any of `mt` (Mitochondrial), `ribo` (Ribosomal), `hb` (Hemoglobin) | Shown | The gene families whose share of each cell's counts it writes, found by the gene names the data mapping shows: mitochondrial (MT-), ribosomal (RPS, RPL) and hemoglobin (HB) genes, human or mouse. |
+| `percent_top` | Top genes | 20 | Any of `20` (20), `50` (50), `100` (100), `200` (200), `500` (500) | Shown | For each number N chosen, the share of each cell's counts its N largest genes hold. Single-cell Best Practices flags outliers by the top 20; a number above the genes is every gene, 100%. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Gene families (`var`): named by `qc_vars`.
+
+**Writes**
+
+With no name given: obs total_counts, n_genes_by_counts, their log1p, pct_counts_in_top_20_genes, total_counts_mt and pct_counts_mt (and ribo, hb); var n_cells_by_counts, mean_counts, pct_dropout_by_counts, total_counts.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `total_counts` | `obs['total_counts']` | `obs.numbers` | Yes | Always |
+| `log1p_total_counts` | `obs['log1p_total_counts']` | `obs.numbers` | Yes | Always |
+| `n_genes_by_counts` | `obs['n_genes_by_counts']` | `obs.counts` | Yes | Always |
+| `log1p_n_genes_by_counts` | `obs['log1p_n_genes_by_counts']` | `obs.numbers` | Yes | Always |
+| `pct_counts_in_top.20` | `obs['pct_counts_in_top_20_genes']` | `obs.numbers` | Yes | For `20` in `percent_top` |
+| `pct_counts_in_top.50` | `obs['pct_counts_in_top_50_genes']` | `obs.numbers` | Yes | For `50` in `percent_top` |
+| `pct_counts_in_top.100` | `obs['pct_counts_in_top_100_genes']` | `obs.numbers` | Yes | For `100` in `percent_top` |
+| `pct_counts_in_top.200` | `obs['pct_counts_in_top_200_genes']` | `obs.numbers` | Yes | For `200` in `percent_top` |
+| `pct_counts_in_top.500` | `obs['pct_counts_in_top_500_genes']` | `obs.numbers` | Yes | For `500` in `percent_top` |
+| `total_counts_qc.mt` | `obs['total_counts_mt']` | `obs.numbers` | Yes | For `mt` in `qc_vars` |
+| `total_counts_qc.ribo` | `obs['total_counts_ribo']` | `obs.numbers` | Yes | For `ribo` in `qc_vars` |
+| `total_counts_qc.hb` | `obs['total_counts_hb']` | `obs.numbers` | Yes | For `hb` in `qc_vars` |
+| `log1p_total_counts_qc.mt` | `obs['log1p_total_counts_mt']` | `obs.numbers` | Yes | For `mt` in `qc_vars` |
+| `log1p_total_counts_qc.ribo` | `obs['log1p_total_counts_ribo']` | `obs.numbers` | Yes | For `ribo` in `qc_vars` |
+| `log1p_total_counts_qc.hb` | `obs['log1p_total_counts_hb']` | `obs.numbers` | Yes | For `hb` in `qc_vars` |
+| `pct_counts_qc.mt` | `obs['pct_counts_mt']` | `obs.numbers` | Yes | For `mt` in `qc_vars` |
+| `pct_counts_qc.ribo` | `obs['pct_counts_ribo']` | `obs.numbers` | Yes | For `ribo` in `qc_vars` |
+| `pct_counts_qc.hb` | `obs['pct_counts_hb']` | `obs.numbers` | Yes | For `hb` in `qc_vars` |
+| `n_cells_by_counts` | `var['n_cells_by_counts']` | `var.numbers` | Yes | Always |
+| `mean_counts` | `var['mean_counts']` | `var.numbers` | Yes | Always |
+| `log1p_mean_counts` | `var['log1p_mean_counts']` | `var.numbers` | Yes | Always |
+| `pct_dropout_by_counts` | `var['pct_dropout_by_counts']` | `var.numbers` | Yes | Always |
+| `var_total_counts` | `var['total_counts']` | `var.numbers` | Yes | Always |
+| `var_log1p_total_counts` | `var['log1p_total_counts']` | `var.numbers` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `genes` | Genes | integer |
+| `median_total` | Median total counts (counts) | number |
+| `median_genes` | Median genes | number |
+| `zero_cells` | Cells with no counts | integer |
+| `mt_genes` | Mitochondrial genes | integer, for some options |
+| `ribo_genes` | Ribosomal genes | integer, for some options |
+| `hb_genes` | Hemoglobin genes | integer, for some options |
+| `counts` | Read counts | boolean |
+| `non_finite` | Values left out | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Counts and genes per cell (`histogram`)
+- Total counts against genes (`scatterplot`)
+- Total counts against genes (`scatterplot`)
+
+**What a result records beside its options:** .
+
+**The scanpy line** that asks for the same, with every option at its default:
+
+```python
+adata.var["mt"] = adata.var_names.str.contains(r"^(MT|mt|Mt)-")
+adata.var["ribo"] = adata.var_names.str.contains(r"^(RP[SL]\d|Rp[sl]\d)")
+adata.var["hb"] = adata.var_names.str.contains(r"^(HB(A1|A2|B|D|E1|G1|G2|M|Q1|Z)|Hb(a|b)-?\w*)$")
+sc.pp.calculate_qc_metrics(adata, qc_vars=["mt","ribo","hb"], percent_top=[20], log1p=True, inplace=True)
+```
+
+**Where it differs from scanpy**
+
+- The gene families are Cellucid's patterns of the gene names (human and mouse; a ribosomal gene has a digit after RPS or RPL), not var columns a person writes first.
+- A number of top genes above the genes is computed (100%), where scanpy raises.
+- n_genes_by_counts and n_cells_by_counts are int32 and total_counts float32 on every matrix, where scanpy follows the matrix's type.
+- A value of the matrix that is not a number is left out of every sum and counted, where scanpy's sums become not a number.
+- A cell outside the cells it is computed on has no value.
+- A file that already stores any key of the set gets the whole set numbered (total_counts_2).
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- McCarthy, D. J., Campbell, K. R., Lun, A. T. L. & Wills, Q. F. Scater: pre-processing, quality control, normalization and visualization of single-cell RNA-seq data in R. Bioinformatics 33, 1179-1186 (2017). [doi:10.1093/bioinformatics/btw777](https://doi.org/10.1093/bioinformatics/btw777)
+- Heumos, L. et al. Best practices for single-cell analysis across modalities. Nat. Rev. Genet. 24, 550-572 (2023). [doi:10.1038/s41576-023-00586-w](https://doi.org/10.1038/s41576-023-00586-w)
+
+(compute-reference-qc-flags)=
+### QC flags
+
+Outlier flags from the QC metrics, by median absolute deviations (Best Practices). It stands for `Single-cell best practices, quality control`. As an action it is `compute.qc-flags`: the agent tool `compute_qc_flags`, and the method of that name of a Python or R viewer. Computes QC metrics first when there is no result.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `nmads` | Deviations | 5 | A number, more than 0 | Shown | How many median absolute deviations from the median a cell's log1p total counts, log1p genes or top 20 share may lie, on either side, before it is flagged as an outlier. Best Practices takes 5, which flags only clear outliers. |
+| `mt_nmads` | Mitochondrial deviations | 3 | A number, more than 0, or nothing | Shown | How many median absolute deviations above the median a cell's mitochondrial fraction (as a logit) may lie before it is flagged in mt_outlier, together with the share below. Left blank, no mitochondrial flag is written. |
+| `mt_percent` | Mitochondrial share above | 8 | A number, at least 0 | Shown | The mitochondrial share, in percent, a cell must also be above to be flagged in mt_outlier: Best Practices flags only cells beyond both the deviations and this cut-off, since the share differs between cell types. |
+| `per_sample` | Per sample | On | On or off | Shown | Take the medians and deviations within each sample, so a sample sequenced deeper is not flagged as a whole. Off, every cell is held to one set of thresholds. |
+| `groupby` | Samples | The sample field, else every cell together | A categorical `obs` key, or nothing | Shown | The categorical field whose groups are thresholded each on their own. Left to Automatic, the field the data names as its sample, by its name; with none, every cell together. |
+| `metrics` | QC metrics | The newest QC metrics, else the file's own, else computed first | A computed result as `slot/key`, or nothing | More options | The QC metrics the flags are taken from. Left to Automatic, the newest QC metrics computed that hold the top 20 share and the mitochondrial counts; else the columns the file stores under scanpy's names; else QC metrics are computed first. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Result of QC metrics: named by `metrics`; when the dataset has none, QC metrics is computed first (its `total_counts`), with the same `cells`.
+- Labeling (`obs`): named by `groupby`.
+
+**Writes**
+
+With no name given: obs outlier and mt_outlier, uns outlier_thresholds.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `outlier` | `obs['outlier']` | `obs.flags` | Yes | Always |
+| `mt_outlier` | `obs['mt_outlier']` | `obs.flags` | Yes | With the mitochondrial deviations given |
+| `thresholds` | `uns['outlier_thresholds']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `outliers` | Outliers | integer |
+| `mt_outliers` | Mitochondrial outliers | integer |
+| `flagged_total` | Flagged by total counts | integer |
+| `flagged_genes` | Flagged by genes | integer |
+| `flagged_top` | Flagged by top 20 share | integer |
+| `groups` | Groups | integer |
+| `no_deviation` | Metrics with no deviation | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Thresholds per sample (`histogram`)
+
+**What a result records beside its options:** .
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+adata.obs["outlier"] = (is_outlier(adata, "log1p_total_counts", 5) | is_outlier(adata, "log1p_n_genes_by_counts", 5) | is_outlier(adata, "pct_counts_in_top_20_genes", 5))  # per sample, each group on its own
+adata.obs["mt_outlier"] = is_outlier(adata, "logit_mt_fraction", 3, side="upper") & (adata.obs["pct_counts_mt"] > 8)
+```
+
+**Where it differs from scanpy**
+
+- scanpy has no outlier flags: this is Single-cell Best Practices' rule as its quality control chapter stood when it was read (its notebook of 2026-09-29).
+- The medians and deviations are over the values that are numbers, where Best Practices' code gives no number and flags nothing.
+- A metric whose median absolute deviation is 0 flags nothing.
+- The thresholds are taken per sample when the data has a sample field, where Best Practices takes them over every cell.
+- The medians, deviations, thresholds and the logit are float64, where Best Practices computes on float32 columns, so a cell within float32 rounding of a cut can differ.
+- A cell outside the cells it is computed on, or the QC metrics were computed on, has no flag.
+
+**Cite**
+
+- Germain, P.-L., Sonrel, A. & Robinson, M. D. pipeComp, a general framework for the evaluation of computational pipelines, reveals performant single cell RNA-seq preprocessing tools. Genome Biol. 21, 227 (2020). [doi:10.1186/s13059-020-02136-7](https://doi.org/10.1186/s13059-020-02136-7)
+- Heumos, L. et al. Best practices for single-cell analysis across modalities. Nat. Rev. Genet. 24, 550-572 (2023). [doi:10.1038/s41576-023-00586-w](https://doi.org/10.1038/s41576-023-00586-w)
+
+(compute-reference-highly-variable-genes)=
+### Gene selection
+
+The genes that vary most across the cells, by binomial deviance, Pearson residuals or scanpy's dispersion flavors. It stands for `scry::devianceFeatureSelection` on counts, `sc.pp.highly_variable_genes` on a matrix that is not counts; with `flavor` `"pearson_residuals"`, `sc.experimental.pp.highly_variable_genes`. As an action it is `compute.highly-variable-genes`: the agent tool `compute_highly_variable_genes`, and the method of that name of a Python or R viewer.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `flavor` | Flavor | Automatic | `auto` (Automatic), `deviance` (Binomial deviance), when the data allows it, `pearson_residuals` (Pearson residuals), when the data allows it, `seurat_v3` (seurat_v3), when the data allows it, `seurat` (seurat), `cell_ranger` (cell_ranger) | Shown | How a gene's variation is measured. Automatic: the binomial deviance of the counts (Single-cell Best Practices), or seurat's dispersion on a matrix that holds no counts or when cut-offs select. Pearson residuals and seurat_v3 model the counts too; seurat and cell_ranger read normalised values. |
+| `n_top_genes` | Genes | seurat, cell_ranger: by cut-offs; others 4,000 | A whole number, at least 1, or nothing | Shown | How many genes are selected: exactly this many, the most variable first. Left blank, seurat and cell_ranger select by the cut-offs of mean and dispersion instead, as scanpy does; the other flavors only rank, and take 4,000. |
+| `min_cells` | Least cells of a gene | 20 | A whole number, at least 0 | More options | A gene with counts in fewer cells is not selected, as Single-cell Best Practices filters genes before it selects; its statistics are still written. 0 lets every gene in. |
+| `batch_key` | Batches | Every cell one batch | A categorical `obs` key, or nothing | More options | A categorical field whose batches are each measured apart and then combined, so genes that differ between batches are not taken for variable ones. Left to None, every cell is one batch. |
+| `n_bins` | Bins of the mean | 20 | A whole number, at least 1 | More options | seurat normalises a gene's dispersion within the genes of a similar mean, in this many bins of equal width; cell_ranger bins by percentiles and does not read it. |
+| `min_mean` | Least mean | 0.0125 | A number | Shown | Selecting by cut-offs, a gene's mean (seurat: of log1p values) must be above this. |
+| `max_mean` | Most mean | 3 | A number | Shown | Selecting by cut-offs, a gene's mean (seurat: of log1p values) must be below this, which leaves out the most highly expressed genes. |
+| `min_disp` | Least dispersion | 0.5 | A number | Shown | Selecting by cut-offs, a gene's dispersion normalised among genes of a similar mean must be above this: how far it varies beyond its peers. |
+| `max_disp` | Most dispersion | None | A number, or nothing | Shown | Selecting by cut-offs, a gene's normalised dispersion must be below this. Left blank, there is no upper cut-off. |
+| `span` | Loess span | 0.3 | A number, more than 0, at most 1 | More options | The share of the genes each local fit of the log variance on the log mean takes in, for seurat_v3's trend. |
+| `theta` | Overdispersion | 100 | A number, more than 0 | More options | The overdispersion of the negative binomial the Pearson residuals are of: larger is closer to a Poisson. 100 is scanpy's and Lause et al.'s choice. |
+| `clip` | Clip residuals at | The square root of each batch's cells | A number, at least 0, or nothing | More options | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, each batch its own. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Labeling (`obs`): named by `batch_key`.
+
+**Writes**
+
+With no name given: var highly_variable and the flavor's statistics, uns hvg.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `highly_variable` | `var['highly_variable']` | `var.selection` | Yes | Always |
+| `means` | `var['means']` | `var.numbers` | Yes | By every flavor but the deviance |
+| `dispersions` | `var['dispersions']` | `var.numbers` | Yes | By seurat and cell_ranger |
+| `dispersions_norm` | `var['dispersions_norm']` | `var.numbers` | Yes | By seurat and cell_ranger |
+| `variances` | `var['variances']` | `var.numbers` | Yes | By Pearson residuals and seurat_v3 |
+| `variances_norm` | `var['variances_norm']` | `var.numbers` | Yes | By seurat_v3 |
+| `residual_variances` | `var['residual_variances']` | `var.numbers` | Yes | By Pearson residuals |
+| `highly_variable_rank` | `var['highly_variable_rank']` | `var.numbers` | Yes | By Pearson residuals and seurat_v3 |
+| `binomial_deviance` | `var['binomial_deviance']` | `var.numbers` | Yes | By the deviance |
+| `nbatches` | `var['highly_variable_nbatches']` | `var.numbers` | Yes | With batches, by every flavor but the deviance |
+| `intersection` | `var['highly_variable_intersection']` | `var.flags` | Yes | With batches, by Pearson residuals, seurat and cell_ranger |
+| `record` | `uns['hvg']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `genes` | Genes | integer |
+| `candidates` | Candidates | integer |
+| `selected` | Selected | integer |
+| `asked` | Asked | integer |
+| `tied` | Tied at the cut and left out | integer |
+| `cells` | Cells | integer |
+| `counts` | Read counts | boolean |
+| `non_finite` | Values left out | integer |
+| `batches` | Batches | integer |
+| `batches_left_out` | Batches left out | integer |
+| `cells_no_batch` | Cells in no batch | integer, for some options |
+| `clipped` | Genes read twice | integer, for some options |
+| `merged_bins` | Bins merged | integer, for some options |
+| `distinct_totals` | Distinct cell totals | integer, for some options |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Dispersion against the mean (`scatterplot`)
+- Variance against the mean (`scatterplot`)
+- Residual variance against the mean (`scatterplot`)
+- Deviance of each gene (`scatterplot`)
+
+**What a result records beside its options:** normalized to, cell totals, base of the stored log1p.
+
+**The lines** that ask for the same, with every option at its default:
+
+On counts:
+
+```r
+# R (Bioconductor scry), on the cells of adata: scanpy has no deviance selection
+scry::devianceFeatureSelection(sce, assay = "counts", fam = "binomial", nkeep = 4000)
+```
+
+On a matrix that is not counts:
+
+```python
+sc.pp.highly_variable_genes(adata, flavor="seurat", n_top_genes=4000, n_bins=20)
+```
+
+**Where it differs from scanpy**
+
+- Exactly the number of genes asked is selected, in every batch too, ties going to the gene first in the file, where scanpy takes every gene tied with the last.
+- A gene in fewer cells than Least cells of a gene (20) is not selected, as Single-cell Best Practices filters genes first; its statistics are still written.
+- The default is the binomial deviance of the counts (scry's devianceFeatureSelection), which scanpy does not have.
+- seurat reads the counts normalised to the Expression values target directly, not expm1 of float32 log values.
+- cell_ranger merges percentile bins that share an edge, where scanpy fails with "Bin edges must be unique".
+- seurat_v3's loess is fitted directly at every gene (dloess's direct surface), not interpolated on a k-d tree, which can move genes at the cut.
+- Pearson residuals clip each batch at the square root of its own cells, where scanpy reuses the first batch's, and a cell with no counts has residual 0.
+- A batch of a single cell is left out, where scanpy's variance of it is no number; with no batch of two cells, no gene is selected.
+- Read as stored, a value of the matrix that is not a number is left out of its gene's numbers and counted, where scanpy's statistics of the gene become no number.
+- Where scanpy's rank leaves a gene unplaced, the median of its full places orders it.
+- A file that already stores any key of the set gets the whole set numbered (highly_variable_2).
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Townes, F. W., Hicks, S. C., Aryee, M. J. & Irizarry, R. A. Feature selection and dimension reduction for single-cell RNA-Seq based on a multinomial model. Genome Biol. 20, 295 (2019). [doi:10.1186/s13059-019-1861-6](https://doi.org/10.1186/s13059-019-1861-6)
+- Lause, J., Berens, P. & Kobak, D. Analytic Pearson residuals for normalization of single-cell RNA-seq UMI data. Genome Biol. 22, 258 (2021). [doi:10.1186/s13059-021-02451-7](https://doi.org/10.1186/s13059-021-02451-7)
+- Stuart, T. et al. Comprehensive integration of single-cell data. Cell 177, 1888-1902 (2019). [doi:10.1016/j.cell.2019.05.031](https://doi.org/10.1016/j.cell.2019.05.031)
+- Cleveland, W. S. Robust locally weighted regression and smoothing scatterplots. J. Am. Stat. Assoc. 74, 829-836 (1979). [doi:10.1080/01621459.1979.10481038](https://doi.org/10.1080/01621459.1979.10481038)
+- Satija, R., Farrell, J. A., Gennert, D., Schier, A. F. & Regev, A. Spatial reconstruction of single-cell gene expression data. Nat. Biotechnol. 33, 495-502 (2015). [doi:10.1038/nbt.3192](https://doi.org/10.1038/nbt.3192)
+- Zheng, G. X. Y. et al. Massively parallel digital transcriptional profiling of single cells. Nat. Commun. 8, 14049 (2017). [doi:10.1038/ncomms14049](https://doi.org/10.1038/ncomms14049)
+
+(compute-reference-pca)=
+### PCA
+
+Principal components of the selected genes' log-normalised values. It stands for `sc.pp.pca`; with `values` `"pearson_residuals"`, `sc.experimental.pp.normalize_pearson_residuals_pca`. As an action it is `compute.pca`: the agent tool `compute_pca`, and the method of that name of a Python or R viewer. Computes gene selection first when there is no gene selection.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `n_comps` | Components | 50 | A whole number, at least 1 | Shown | How many principal components to compute. They are capped at one fewer than the cells and than the genes the selection marks, where scanpy would refuse; the result says how many it holds. |
+| `use_mask` | Only the selected genes | On | On or off | Shown | Compute the components of the genes a gene selection marks (highly variable genes), as Single-cell Best Practices advises. Off, every gene of the matrix is used, which is slower and lets genes that only add noise in. |
+| `mask_var` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | Shown | The true/false column of genes the components are computed from. Left to Automatic, it is the gene selection computed last on this matrix's genes, else the highly variable genes the data mapping names. |
+| `values` | Values | Automatic | `auto` (Automatic), `log1p` (Log-normalised), when the data allows it, `pearson_residuals` (Pearson residuals), when the data allows it, `stored` (As stored) | More options | What the components are computed from. Automatic: on counts, each cell normalised to the Expression values target and log1p taken (log-normalised), as the values shown are; on a matrix that holds no counts, the values as stored. Pearson residuals model the counts instead of normalising them. |
+| `zero_center` | Centre each gene | On | On or off | More options | Take each gene's mean out before the components are computed, as principal components are defined. Off, the components are of the values as they are (scanpy's truncated SVD), which keeps the first component close to the mean. |
+| `scale` | Scale each gene | Off | On or off | More options | Divide each gene by its standard deviation, so every gene weighs the same whatever its spread. Off by default, as Single-cell Best Practices advises: scaling lifts genes that only vary by noise. A gene that never varies is left as it is. |
+| `theta` | Overdispersion | 100 | A number, at least 0 | More options | The overdispersion of the negative binomial the Pearson residuals are of: larger is closer to a Poisson. 100 is scanpy's and Lause et al.'s choice. |
+| `clip` | Clip residuals at | The square root of the cells | A number, at least 0, or nothing | More options | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, as scanpy clips them. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Gene selection (`var`): named by `mask_var`; when the dataset has none, gene selection are computed first (its `highly_variable`), with the same `cells`, `matrix`.
+
+**Writes**
+
+With no name given: obsm X_pca, varm PCs, uns pca.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `latent` | `obsm['X_pca']` | `obsm.latent` | No: later steps are computed from it | Always |
+| `loadings` | `varm['PCs']` | `varm.loadings` | No: later steps are computed from it | Always |
+| `record` | `uns['pca']` | `uns.decomposition` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `genes` | Genes | integer |
+| `components` | Components | integer |
+| `rank` | Components that vary | integer |
+| `explained` | Variance explained | number |
+| `first` | Variance of the first | number |
+| `elbow` | Elbow | integer |
+| `left_out` | Cells left out | integer |
+| `variance_ratio` | Variance ratio by component | list of numbers |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Variance by component (`barplot`)
+
+**What a result records beside its options:** normalized to, cell totals, krylov products after the start, block width.
+
+**The scanpy line** that asks for the same, with every option at its default:
+
+On counts:
+
+```python
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+sc.pp.pca(adata, n_comps=50, mask_var="highly_variable", random_state=0)
+```
+
+On a matrix that is not counts:
+
+```python
+sc.pp.pca(adata, n_comps=50, mask_var="highly_variable", random_state=0)
+```
+
+**Where it differs from scanpy**
+
+- The components are found by randomized block Krylov iteration, not ARPACK; against scanpy's ARPACK the subspace overlaps above 0.9999 and each cell keeps over 99.5% of its 15 nearest neighbours.
+- Each component's sign makes its largest loading positive, as scikit-learn does since 1.5.
+- The number of components follows the data (one fewer than the cells and than the genes) where scanpy refuses.
+- varm['PCs'] is float32, and 0 for a gene outside the selection.
+- Pearson residuals are of each cell's total over every gene of the matrix, not over the selected genes, and are never stored as a dense matrix.
+- The values are not scaled unless asked, and scaling never clips (scanpy's max_value is not offered).
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Halko, N., Martinsson, P. G. & Tropp, J. A. Finding structure with randomness: probabilistic algorithms for constructing approximate matrix decompositions. SIAM Rev. 53, 217-288 (2011). [doi:10.1137/090771806](https://doi.org/10.1137/090771806)
+- Musco, C. & Musco, C. Randomized block Krylov methods for stronger and faster approximate singular value decomposition. Preprint at arXiv (2015). [doi:10.48550/arXiv.1504.05477](https://doi.org/10.48550/arXiv.1504.05477)
+- Lause, J., Berens, P. & Kobak, D. Analytic Pearson residuals for normalization of single-cell RNA-seq UMI data. Genome Biol. 22, 258 (2021). [doi:10.1186/s13059-021-02451-7](https://doi.org/10.1186/s13059-021-02451-7)
 
 ## Neighbors and embeddings
 
 (compute-reference-neighbors)=
 ### Neighbors
 
-The k-nearest-neighbor graph of a latent space, with the recall of its search. It stands for scanpy's `sc.pp.neighbors`. As an action it is `compute.neighbors`: the agent tool `compute_neighbors`, and the method of that name of a Python or R viewer.
+The k-nearest-neighbor graph of a latent space, with the recall of its search. It stands for `sc.pp.neighbors`. As an action it is `compute.neighbors`: the agent tool `compute_neighbors`, and the method of that name of a Python or R viewer. Computes PCA first when there is no latent space.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -63,17 +446,17 @@ It also takes the options every method has ({ref}`compute-reference-shared`).
 
 **Reads**
 
-- Latent space (`obsm`): named by `use_rep`.
+- Latent space (`obsm`): named by `use_rep`; when the dataset has none, PCA are computed first (its `latent`), with the same `cells`.
 
 **Writes**
 
 With no name given: obsp distances and connectivities, uns neighbors.
 
-| Element | Key with no name given | Structure | Asked for |
-|---|---|---|---|
-| `distances` | `obsp['distances']` | `obsp.distances` | No: later steps are computed from it |
-| `connectivities` | `obsp['connectivities']` | `obsp.connectivities` | No: later steps are computed from it |
-| `neighbors` | `uns['neighbors']` | `uns.record` | No: later steps are computed from it |
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `distances` | `obsp['distances']` | `obsp.distances` | No: later steps are computed from it | Always |
+| `connectivities` | `obsp['connectivities']` | `obsp.connectivities` | No: later steps are computed from it | Always |
+| `neighbors` | `uns['neighbors']` | `uns.record` | No: later steps are computed from it | Always |
 
 **Answers**
 
@@ -111,7 +494,7 @@ sc.pp.neighbors(adata, n_neighbors=15, random_state=0)
 (compute-reference-umap)=
 ### UMAP
 
-A UMAP of a neighbor graph in 2 or 3 dimensions. It stands for scanpy's `sc.tl.umap`. As an action it is `compute.umap`: the agent tool `compute_umap`, and the method of that name of a Python or R viewer. Computes neighbors first when there is no neighbor graph.
+A UMAP of a neighbor graph in 2 or 3 dimensions. It stands for `sc.tl.umap`. As an action it is `compute.umap`: the agent tool `compute_umap`, and the method of that name of a Python or R viewer. Computes neighbors first when there is no neighbor graph.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -136,10 +519,10 @@ It also takes the options every method has ({ref}`compute-reference-shared`).
 
 With no name given: obsm X_umap, or X_umap_3d in 3 dimensions.
 
-| Element | Key with no name given | Structure | Asked for |
-|---|---|---|---|
-| `embedding` | `obsm['X_umap']` | `obsm.embedding` | Yes |
-| `umap` | `uns['umap']` | `uns.record` | Yes |
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `embedding` | `obsm['X_umap']` | `obsm.embedding` | Yes | Always |
+| `umap` | `uns['umap']` | `uns.record` | Yes | Always |
 
 **Answers**
 
@@ -175,7 +558,7 @@ sc.tl.umap(adata, min_dist=0.5, spread=1, n_components=2, maxiter=300, alpha=1, 
 (compute-reference-leiden)=
 ### Leiden clusters
 
-Leiden clusters of a neighbor graph. It stands for scanpy's `sc.tl.leiden`. As an action it is `compute.leiden`: the agent tool `compute_leiden`, and the method of that name of a Python or R viewer. Computes neighbors first when there is no neighbor graph.
+Leiden clusters of a neighbor graph. It stands for `sc.tl.leiden`. As an action it is `compute.leiden`: the agent tool `compute_leiden`, and the method of that name of a Python or R viewer. Computes neighbors first when there is no neighbor graph.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -194,10 +577,10 @@ It also takes the options every method has ({ref}`compute-reference-shared`).
 
 With no name given: obs leiden, or leiden_r<resolution> when it is not 1.
 
-| Element | Key with no name given | Structure | Asked for |
-|---|---|---|---|
-| `labels` | `obs['leiden']` | `obs.labels` | Yes |
-| `leiden` | `uns['leiden']` | `uns.record` | Yes |
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `labels` | `obs['leiden']` | `obs.labels` | Yes | Always |
+| `leiden` | `uns['leiden']` | `uns.record` | Yes | Always |
 
 **Answers**
 

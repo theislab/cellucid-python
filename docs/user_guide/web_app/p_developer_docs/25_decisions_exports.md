@@ -100,8 +100,6 @@ Paths are under `cellucid/assets/js/`. The user-facing side is
    files and then keeps the rest in memory (item 4): no part fails to be
    written for want of room.
    The export holds about two parts at a time, not every cell's rows.
-   `getMatrixRows` is the same read with its parts gathered, for callers that
-   want all rows at once.
 7. **Fields and embeddings.** Each obs field is loaded, written, and then
    released again under the residency budget
    (`releaseInactiveFieldsOverBudget`). Embedding rows are read for the
@@ -275,7 +273,8 @@ never closes it, and removes its spool. Progress
 is the copy's read activity (kind `cells`, of the job `owner`), the one
 channel the page shows reads by. `changes` adds or replaces `obs` columns
 (one value per original position, placed at each cell's file row), `var`
-columns (by var row; `varModality` in a MuData), `uns` keys and
+columns (by row of the frame of the gene axis `varAxis` names: `var`, or
+`raw/var` for the raw matrix's genes; `varModality` in a MuData), `uns` keys and
 `uns['cellucid']` keys; `priority` and unknown keys are refused, and so is
 any change that writes, renames or replaces
 `obs['cellucid_original_position']` or takes its name
@@ -354,7 +353,7 @@ version.
 | A copy of the open dataset | `cellucid/assets/js/data/anndata/write/` (`copy.js`, `gene-major.js`, `element-writer.js`, `layout.js`, `ready-writer.js`, `changes.js`, `names.js`, `acknowledged-sink.js`, `pool-encoder.js`), `cellucid/assets/js/formats/zarr/writer.js`, `cellucid/assets/js/formats/zip/writer.js` | `cellucid/tests/anndata-copy-contract.test.mjs`, `cellucid/tests/anndata-copy-cross-language.test.mjs`, `cellucid/tests/browser/anndata-copy.spec.mjs` |
 | Writers, order, spools, price | `cellucid/assets/js/app/exports/cell-exports.js`, `cellucid/assets/js/utils/radix-order.js`, `cellucid/assets/js/formats/hdf5/writer.js` | `cellucid/tests/scale-boundaries-contract.test.mjs`, `cellucid/tests/round-trip-contract.test.mjs` |
 | Buttons, card, Cancel | `cellucid/assets/js/app/ui/modules/cell-exports-ui.js`, `cellucid/assets/js/data/open-cells-work.js` | `cellucid/tests/cell-export-reads.test.mjs`, `cellucid/tests/open-cells-lease-contract.test.mjs`, `cellucid/tests/browser/cell-exports.spec.mjs` |
-| Streamed rows, gathered rows, price, listed names | `cellucid/assets/js/data/anndata/reader/matrix-rows.js` (`readMatrixRows`, `getMatrixRows`, `matrixRowsCost`), `cellucid/assets/js/data/anndata/reader/names.js` (`readObsNames`), `cellucid/assets/js/data/anndata/matrix-access.js` (`pipelined`), `cellucid/assets/js/data/base-anndata-adapter.js` (`readMatrixRowsOf`, `getMatrixRowsCostOf`) | `cellucid/tests/cell-export-reads.test.mjs` |
+| Streamed rows, gathered rows, price, listed names | `cellucid/assets/js/data/anndata/reader/matrix-rows.js` (`readMatrixRows`, `matrixRowsCost`), `cellucid/assets/js/data/anndata/reader/names.js` (`readObsNames`), `cellucid/assets/js/data/anndata/matrix-access.js` (`pipelined`), `cellucid/assets/js/data/base-anndata-adapter.js` (`readMatrixRowsOf`, `getMatrixRowsCostOf`) | `cellucid/tests/cell-export-reads.test.mjs` |
 | Read-once bytes, range cache | `cellucid/assets/js/formats/io/activity.js`, `cellucid/assets/js/formats/io/byte-reader.js`, `cellucid/assets/js/data/byte-range-cache.js` | `cellucid/tests/cell-export-reads.test.mjs` |
 | Failure words, cancellation | `cellucid/assets/js/utils/errors.js` (`failureText`), `cellucid/assets/js/utils/abort.js` | `cellucid/tests/cell-export-reads.test.mjs`, `cellucid/tests/cancellation-and-errors-contract.test.mjs` |
 | CSV format shared with Python and R | `cellucid/tests/fixtures/obs-columns.csv`, `cellucid-python/src/cellucid/anndata_session/_results.py` (`pull`), `cellucid-r/R/round-trip.R` (`cellucid_pull`) | `cellucid/tests/round-trip-contract.test.mjs`, `cellucid-python/tests/test_round_trip_contract.py`, `cellucid-r/tests/testthat/test-round-trip.R` |

@@ -99,9 +99,13 @@ The Session panel gathers every loading path under **Open data**.
 
 ## Required and optional inputs
 
-Required: `out_path`, `format`, at least one embedding (`embeddings=`, or a
-numeric `obsm` array of `data`), and `dataset_id` and `dataset_name` (passed,
-or read from `data`'s `uns['cellucid']`). Everything else is optional:
+Required: `out_path`, `format`, the cells (`data`, or one of `embeddings`,
+`obs` and `gene_expression`), and `dataset_id` and `dataset_name` (passed,
+or read from `data`'s `uns['cellucid']`). No embedding is required: a dataset
+written with none (a count matrix, its cells and genes) has an empty `obsm`,
+and the viewer opens it with nothing drawn and computes one on request
+({doc}`../../web_app/h_analysis/14_compute_methods`); `prepare()` says so as it
+writes. Everything else is optional:
 
 | Argument | Without it |
 |---|---|

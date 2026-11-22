@@ -83,6 +83,17 @@ def _known_inbound_events(viewer_id: str) -> list[tuple[str, dict[str, object], 
             {"n_cells": 3, "n_obs": 5, "dimensions": 2},
         ),
         (
+            # A dataset that stores no embedding opens with nothing drawn.
+            "ready",
+            {
+                "type": "ready",
+                "n_cells": 5,
+                "n_obs": 5,
+                "dimensions": None,
+            },
+            {"n_cells": 5, "n_obs": 5, "dimensions": None},
+        ),
+        (
             # Every cell visible: no cells, no values, an empty body.
             "result",
             {
@@ -590,6 +601,14 @@ def test_inbound_event_rejects_unknown_types_missing_fields_and_routing_extras(
 
     assert delivered == []
     assert viewer.state.last_event is None
+
+
+@pytest.mark.parametrize("dimensions", [0, 4, True, 2.0, "2"])
+def test_ready_names_a_dimension_of_one_to_three_or_none(dimensions: object) -> None:
+    viewer = serverless_viewer()
+    with pytest.raises(channel.ViewerProtocolError, match="ready dimensions"):
+        viewer._handle_frontend_message({"type": "ready", "n_cells": 1, "n_obs": 1, "dimensions": dimensions})
+    assert viewer.state.ready is None
 
 
 def _command_error(viewer_id: str, **overrides: object) -> dict[str, object]:

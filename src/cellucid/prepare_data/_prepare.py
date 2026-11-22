@@ -37,7 +37,10 @@ from ._data import (
     split_obsm,
 )
 from ._inputs import (
+    Cells,
     ObsColors,
+    cells_of,
+    frame_cells,
     held_obs_colors,
     linked_text,
     require_obs_colors,
@@ -275,6 +278,12 @@ def prepare(
     argument given explicitly replaces that one component. The output is
     byte for byte what the same components passed by hand write.
 
+    The cells are counted from the first component that names them: the
+    embeddings, ``obs``, ``gene_expression``, then ``data``; two that disagree
+    are refused. A dataset needs no embedding: one written with none (a count
+    matrix, cells and genes) opens in the viewer with nothing drawn, and
+    Cellucid computes an embedding on request.
+
     A MuData is written as a Cellucid-ready MuData (``format="h5mu"``,
     ``"zarr"`` or ``"zarr.zip"``): a standard MuData whose modalities share
     the cells, each modality a Cellucid-ready AnnData (gene-major ``X``,
@@ -356,8 +365,9 @@ def prepare(
           ``gene_identifiers`` are refused with a MuData: change
           ``mdata.mod[name]`` first.
     embeddings
-        ``{obsm key: (n_cells, k) array}``, at least one (with a MuData, at
-        the root or in a modality). Each is stored whole
+        ``{obsm key: (n_cells, k) array}``, any number (with a MuData, at
+        the root; a modality's own are in its ``obsm``); ``{}`` writes none.
+        Each is stored whole
         as ``obsm[key]`` in float32, every column, at its own coordinates (the
         viewer normalizes them). A latent space for outlier measurement is one
         of them, named by ``latent_key``. A plain ``(n_cells,)`` vector is one
@@ -536,13 +546,15 @@ def prepare(
     ------
     TypeError
         A required input is missing (``dataset_id`` or ``dataset_name`` that
-        ``data`` does not name, ``embeddings`` without ``data``) or an input
-        has the wrong type.
+        ``data`` does not name; nothing that names the cells: ``data``,
+        ``obs``, ``gene_expression`` or ``embeddings``) or an input has the
+        wrong type.
     ValueError
         An input is invalid or the inputs do not fit together (``out_path``
         not ending in the suffix of ``format``, a MuData of several
         modalities with ``format="h5ad"``, an AnnData with ``format="h5mu"``,
-        ``zarr_format`` with ``"h5ad"`` or ``"h5mu"``, ...).
+        ``zarr_format`` with ``"h5ad"`` or ``"h5mu"``, ``latent_key`` or
+        ``embedding_defaults`` with no embedding, ...).
     FileExistsError
         ``out_path`` exists and ``force`` is False.
     """
@@ -618,7 +630,10 @@ def prepare(
         arguments = {**_mudata_root_components(data, every, notes), **given, "priority_seed": priority_seed}
         _say_not_written(notes, given)
         _require_identity(arguments, data_given=True)
-        write_store(target, _mudata_layout(data, names, arguments, positions))
+        layout = _mudata_layout(data, names, arguments, positions)
+        write_store(target, layout)
+        if not layout.obsm and not any(modality.obsm for modality in layout.modalities):
+            console_print(_NO_EMBEDDING_NOTE)
     else:
         if selected is not None:
             if "modality" in given:
@@ -636,19 +651,25 @@ def prepare(
         arguments = {**components, **given, "priority_seed": priority_seed}
         _say_not_written(notes, given)
         _require_identity(arguments, data_given=data is not None)
-        if "embeddings" not in given and data is None:
-            raise TypeError(
-                "prepare() needs embeddings=: at least one {obsm key: (n_cells, k) array}, "
-                "for example embeddings={'X_umap': adata.obsm['X_umap']}, or data= an "
-                "AnnData or MuData that holds them."
-            )
-        if "embeddings" not in given and not arguments["embeddings"]:
-            raise ValueError(
-                "data holds no embedding: its obsm has no numeric array. Compute one, for "
-                "example sc.pp.neighbors(adata); sc.tl.umap(adata), or pass embeddings=."
-            )
-        write_store(target, _anndata_elements(arguments, positions))
+        elements = _anndata_elements(arguments, positions, n_obs=None if data is None else int(data.n_obs))
+        write_store(target, elements)
+        if not elements.obsm:
+            console_print(_NO_EMBEDDING_NOTE)
     return target.path
+
+
+#: What prepare() says of a dataset written with no embedding.
+_NO_EMBEDDING_NOTE = "Written with no embedding: Cellucid opens it with nothing drawn and computes one on request."
+
+
+def _require_no_embedding_named(arguments: Mapping[str, Any], keys: Sequence[str]) -> None:
+    """``latent_key`` and ``embedding_defaults`` name embeddings: refused when there are none."""
+    if keys:
+        return
+    for name in ("latent_key", "embedding_defaults"):
+        value = arguments.get(name)
+        if value is not None and (name == "latent_key" or len(value) > 0):
+            raise ValueError(f"{name} names an embedding, and there is none.")
 
 
 def _say_not_written(notes: list[tuple[str, str]], given: Mapping[str, Any]) -> None:
@@ -761,22 +782,39 @@ def _require_vector_field_default(field: object, fields: Sequence[str]) -> None:
         )
 
 
-def _anndata_elements(arguments: Mapping[str, Any], given: np.ndarray | None = None) -> Elements:
+def _anndata_elements(
+    arguments: Mapping[str, Any], given: np.ndarray | None = None, *, n_obs: int | None = None
+) -> Elements:
     """One Cellucid-ready AnnData's elements, every component checked.
 
     ``given`` is each row's original position when the components are an
     object's in a verified stored order (:func:`prepare`), None when each row
-    is its own.
+    is its own. ``n_obs`` is the cells of ``data`` (None without it). The
+    cells are counted from the first of the embeddings, ``obs``,
+    ``gene_expression`` and ``data`` (:func:`._inputs.cells_of`): a dataset
+    needs no embedding.
     """
     cellucid = _cellucid_identity(arguments)
-    obsm, n_cells = resolve_embeddings(arguments["embeddings"])
+    obsm, embedded = resolve_embeddings(arguments.get("embeddings"))
+    obs = arguments.get("obs")
+    gene_expression = arguments.get("gene_expression")
+    expression = None if gene_expression is None else resolve_expression(gene_expression)
+    cells = cells_of(
+        [
+            embedded,
+            frame_cells(obs, "obs"),
+            None if expression is None else Cells(int(expression.shape[0]), "gene_expression"),
+            None if n_obs is None else Cells(n_obs, "data"),
+        ]
+    )
+    n_cells = cells.count
+    _require_no_embedding_named(arguments, list(obsm))
     vectors, fields = resolve_vector_fields(arguments.get("vector_fields"), obsm, n_cells)
-    obs_index, obs_columns = resolve_obs(arguments.get("obs"), n_cells)
+    obs_index, obs_columns = resolve_obs(obs, cells)
     obs_columns = without_positions(obs_columns, "obs", verified=given is not None)
 
-    gene_expression = arguments.get("gene_expression")
     var_gene_id_column = arguments.get("var_gene_id_column")
-    if gene_expression is None:
+    if expression is None:
         supplied = [
             name for name in ("var", "gene_identifiers", "var_gene_id_column") if arguments.get(name) is not None
         ]
@@ -785,12 +823,10 @@ def _anndata_elements(arguments: Mapping[str, Any], given: np.ndarray | None = N
                 f"{supplied[0]} describes the genes of gene_expression, and no "
                 "gene_expression was supplied."
             )
-        expression = None
         genes = None
         var_index = np.asarray([], dtype=object)
         var_columns: dict[str, Any] = {}
     else:
-        expression = resolve_expression(gene_expression, n_cells)
         genes, var_index, var_columns = resolve_genes(
             int(expression.shape[1]),
             arguments.get("var"),
@@ -1104,16 +1140,13 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
     """
     cellucid = _cellucid_identity(arguments)
     n_cells = int(mdata.n_obs)
-    supplied = arguments.get("embeddings") or {}
-    if supplied:
-        obsm, rows = resolve_embeddings(supplied)
-        if rows != n_cells:
-            raise ValueError(
-                f"The embeddings have {rows:,} {plural(rows, 'row')}, and the MuData has {n_cells:,} {plural(n_cells, 'cell')} "
-                "(mdata.n_obs): a root embedding has one row per cell of the MuData."
-            )
-    else:
-        obsm = {}
+    obsm, embedded = resolve_embeddings(arguments.get("embeddings"))
+    if embedded is not None and embedded.count != n_cells:
+        raise ValueError(
+            f"{embedded.source[0].upper()}{embedded.source[1:]} has {embedded.count:,} {plural(embedded.count, 'row')}, "
+            f"and the MuData has {n_cells:,} {plural(n_cells, 'cell')} (mdata.n_obs): a root embedding has one row "
+            "per cell of the MuData."
+        )
     vectors, fields = resolve_vector_fields(arguments.get("vector_fields"), obsm, n_cells)
     given_obs = arguments.get("obs")
     if given_obs is not None and len(given_obs) != n_cells:
@@ -1121,7 +1154,7 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
             f"obs has {len(given_obs):,} {plural(len(given_obs), 'row')}, and the MuData has {n_cells:,} {plural(n_cells, 'cell')} (mdata.n_obs): "
             "obs has one row per cell of the MuData."
         )
-    obs_index, obs_columns = resolve_obs(given_obs, n_cells)
+    obs_index, obs_columns = resolve_obs(given_obs, Cells(n_cells, "the MuData (mdata.n_obs)"))
     obs_columns = without_positions(obs_columns, "obs", verified=given is not None)
     connectivities = arguments.get("connectivities")
     obsp = {} if connectivities is None else {
@@ -1163,16 +1196,10 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
         if priority.recorded:
             levels = prefix_levels(n_cells)
         modalities = {name: priority.modality(item, levels) for name, item in modalities.items()}
-    if not obsm and not any(modality.obsm for modality in modalities.values()):
-        raise ValueError(
-            "This MuData holds no embedding: neither mdata.obsm nor any modality's obsm has "
-            "a numeric array. Compute one, for example sc.pp.neighbors(mdata.mod['rna']); "
-            "sc.tl.umap(mdata.mod['rna']), or pass embeddings=."
-        )
-
     _require_vector_field_default(arguments.get("vector_field_default"), fields)
     all_obsm = {**obsm, **vectors}
     placed_widths = modality_obsm_widths(modalities)
+    _require_no_embedding_named(arguments, [*obsm, *placed_widths])
     latent_key = arguments.get("latent_key")
     latent: np.ndarray | None = None
     if latent_key is not None:

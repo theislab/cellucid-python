@@ -24,11 +24,31 @@ import pandas as pd
 from scipy import sparse
 
 from .._exact_integers import as_exact_text, holds_unsafe_integers
+from .._plural import plural
 
 
 def _placement(mdata: Any, name: str) -> np.ndarray:
     """Each global cell's 0-based row in modality ``name``, -1 where it measured none."""
     return np.asarray(mdata.obsmap[name], dtype=np.int64) - 1
+
+
+def modality_rows(mdata: Any, name: str, cells: np.ndarray | None, what: str) -> np.ndarray:
+    """The row in modality ``name`` of each of some global cells (``cells``:
+    ascending original positions, None for every cell of the MuData).
+
+    A computation of one modality runs on the cells that modality measured,
+    so a cell of its scope the modality has no row of is a defect of the
+    session, refused with how many there are (``what`` names the element).
+    """
+    placement = _placement(mdata, name)
+    rows = placement if cells is None else placement[np.asarray(cells, dtype=np.int64)]
+    unmeasured = int(np.count_nonzero(rows < 0))
+    if unmeasured:
+        raise ValueError(
+            f"This session's {what} holds values of {unmeasured} {plural(unmeasured, 'cell')} the modality "
+            f"'{name}' did not measure; a computation of one modality runs on the cells it measured."
+        )
+    return rows
 
 
 def _placed_column(values: pd.Series, rows: np.ndarray) -> Any:

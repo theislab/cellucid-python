@@ -36,7 +36,8 @@ includes it ({doc}`../m_state_history/06_sharing_and_replay`):
   by its recipe (the method, its parameters, what it read, the cells it ran
   on), and its values (the column, the embedding, the graph) when the file
   was written with them: **Results** decides the results you asked for,
-  **Intermediates** the neighbor graphs and other arrays computed on the way.
+  **Intermediates** the neighbor graphs, PCAs and other arrays computed on the
+  way (**What's inside** names them by their methods).
   A result that travels as its recipe is listed as before and computed again
   the first time its values are needed.
 
@@ -50,7 +51,9 @@ At every step, these sixteen parts are kept:
 - **data mapping**: which stored embeddings and arrays are plotted and read
   ({doc}`../b_data_loading/13_data_mapping`);
 - **expression values**: whether the genes are shown and analyzed normalized
-  to 10,000 counts per cell and/or `log1p` (Data mapping › Expression values);
+  (to 10,000 counts per cell, or to the median of the cells' totals, kept as
+  the number it was taken as) and/or `log1p` (Data mapping › Expression
+  values);
 - **fields and labels**: renamed fields and categories, deleted fields, and
   fields you made or a notebook pushed, with their values;
 - **gene sets**: made in the app or pushed by a notebook;
@@ -145,8 +148,10 @@ views, so every view the session names can be shown; see
 
 ### Expression values
 
-Whether the genes are normalized to 10,000 counts per cell and log-transformed
-(**Session › Data mapping › Expression values**), as asked. Put back right after
+Whether the genes are normalized (to 10,000 counts per cell, or to the median
+of the cells' totals) and log-transformed (**Session › Data mapping ›
+Expression values**), as asked. A median target is put back as the number it
+was taken as, with the cells it was taken over, on any subsample. Put back right after
 the data mapping and before the views, so a view colored by a gene, its color
 range and its filter are restored in the values they were set in; restoring a
 normalized state reads each cell's total first (an obs column, else every gene
@@ -297,7 +302,7 @@ Results that are expensive to compute (differential expression, marker genes,
 gene signatures, correlation, dot plot, composition) are stored with the
 session, genes and categories by name, so they come back without being run
 again. A result is saved with what it was computed on, so it comes back
-current, or marked **Stale · Run** when that has changed on the page it is
+current, or marked **Out of date** when that has changed on the page it is
 loaded into. A result comes back with the groups it was computed on, whatever
 its field holds now; it is refused only when it names a gene the open dataset
 lacks. A result's plot is drawn when its panel is shown;

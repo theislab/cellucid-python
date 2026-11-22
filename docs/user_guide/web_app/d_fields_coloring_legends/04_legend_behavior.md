@@ -282,8 +282,10 @@ At the top, you’ll see:
 - `Color scale (<ColormapName>)`
 - a gradient bar you can click
 - for a gene shown in transformed values, a line naming their units, as
-  `Values: log1p(norm.) (Data mapping › Expression values)` (`norm.`,
-  `log1p` or `log1p(norm.)`; none for values as stored or an obs field)
+  `Values: log1p(norm.)` (`norm.`, `log1p` or `log1p(norm.)`; none for values
+  as stored or an obs field); its **(i)** says the values in full (a median
+  target's number included) and where they are set (Data mapping › Expression
+  values)
 
 Click the gradient bar to open the **colormap menu**, then click a palette to apply it.
 

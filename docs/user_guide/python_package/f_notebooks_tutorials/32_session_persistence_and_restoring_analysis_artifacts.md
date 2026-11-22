@@ -293,13 +293,18 @@ embedding — the one `cellOrder.embedding` names, an `obsm` key with its
 0-based columns — each cell named by its original position, plus that
 embedding's dimension. A digest only means anything for the embedding it was
 taken over; how the viewer opened the cells (all of them, a share, grown step
-by step) does not change it.
+by step) does not change it. When the data mapping enabled no embedding the file stores (a dataset
+shown with no embedding: a raw count matrix, or one whose embeddings were all
+computed), `embedding` and `dimension` are both null and the digest is over
+the cells' obs names as stored, each cell named by its position: the names
+basis.
 
 The viewer compares it on the cells it opens. Applying a session compares it
 when `adata` has that embedding: the digest of its stored values over the
 session's cells must be the session's, or the apply is refused (a digest is a
 sum over the cells, so a mismatch says the cells differ, not which). An
-object without that embedding is not checked for cell order.
+object without that embedding is not checked for cell order. Over the names
+basis it is always checked, against `adata.obs_names` as they are.
 
 The practical consequence: **apply a session only to the `AnnData` that produced
 it, in its original cell order** (a session names cells by original position;

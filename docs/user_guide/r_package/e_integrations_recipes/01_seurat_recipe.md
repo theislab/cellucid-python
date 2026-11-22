@@ -95,8 +95,11 @@ folder (removed when the viewer stops).
 
 ## Troubleshooting
 
-- *"This Seurat holds no embedding (no reductions)"* — run `seu <- Seurat::RunUMAP(seu, dims = 1:30)`
-  first, or pass `embeddings = list(X_umap = coordinates)`.
+- *An object with no reduction* is written (or served) with an empty `obsm`:
+  the viewer opens it with nothing drawn and computes an embedding on request
+  ({doc}`../../web_app/h_analysis/14_compute_methods`). To show your own, run
+  `seu <- Seurat::RunUMAP(seu, dims = 1:30)` first, or pass
+  `embeddings = list(X_umap = coordinates)`.
 - *"This Seurat object was made by Seurat 2.x"* — `seu <- SeuratObject::UpdateSeuratObject(seu)`.
 - *"This Seurat object has Seurat v5 assays … which SeuratObject 4.x cannot read"* —
   `install.packages("SeuratObject")`.

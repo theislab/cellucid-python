@@ -199,8 +199,8 @@ It waits for nothing, and reports:
 - Construction raised “knn_key names obsp['connectivities'],
   which this store does not have.” → run `sc.pp.neighbors(adata)` first, or
   construct without the parameter.
-- Construction raised “Cellucid found nothing to plot” → no `obsm` array can be
-  plotted. The message lists every `obsm` entry and why it was not used; name a
-  usable one with `embedding_defaults={"2d": "<key>"}`. (“… has no cell embedding”
-  means `obsm` holds no dense numeric array at all: {ref}`no-cell-embedding`.)
+- The viewer says “No embedding yet” → no `obsm` array can be plotted
+  ({ref}`no-cell-embedding`). The line under it lists every `obsm` entry and
+  why it was not used; compute one (`viewer.compute_umap()`), or name a usable
+  one with `embedding_defaults={"2d": "<key>"}`.
   {doc}`08_anndata_mode_show_anndata_and_serve_anndata` has the complete rules.

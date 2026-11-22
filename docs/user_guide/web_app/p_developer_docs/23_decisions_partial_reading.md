@@ -145,7 +145,8 @@ All paths are under `cellucid/assets/js/`.
    a progressive first view, an analysis run's read-ahead) takes the loaded
    round trip; the shortest shapes reads. The rows are priced as runs
    (`PricedRows`): a `blocks` order a block at a time
-   (`subsampleBlockRuns`), a subsample's rows ordered once.
+   (`SubsampleCache.blockRuns`, `createSubsampleCache()`), a subsample's rows
+   ordered once.
 7. **The sample read, and grown.** The reader indexes a matrix in segments
    up to `genes.cells` only (`prefix-column-index.js`, `readRows`): a gene's
    column is NaN on the other open cells, a sparse column has no entry there,
@@ -827,7 +828,7 @@ and a write the browser refuses is the limit, for which room is made in full
 order and the work run once more.
 
 **A file's journals of parts** are merged once an opening's reads went quiet
-(`formats/io/kept-parts.js` `_merge`): the journals only this tab uses are
+(`data/kept/kept-parts.js` `_merge`): the journals only this tab uses are
 copied into one, the ranges read from it, and the old ones let go. A journal
 larger than all the smaller ones together stays out, so the bytes copied over
 a file's visits stay within a small multiple of the bytes kept, and the
@@ -950,6 +951,7 @@ It is shared byte for byte with Python and R:
 | 2026-11-11 | an obs column of 64-bit integers holding values past 2^53 is read exactly as text in every reader and format and listed as a categorical field, saying why in one line (owner decision); a column of 64-bit integers that are all safe stays numbers (float64) | such values are identifiers, never measurements, and no number holds them exactly | reading identifiers as rounded numbers |
 | — | stored outlier quantiles are accepted for a category of any size; under a subsample, stored ones describe the whole dataset and are gathered for the open cells | above 2^24 placed cells float32 no longer tells neighboring ranks apart, and recovering a rank with `round(q * n)` refused quantiles the rule wrote correctly: from about 17M cells in one category every opening read and ranked the whole latent space | a size above which quantiles are refused |
 | 2026-11-13 | the gene index's code fingerprint follows the reader's methods through `this` (`scripts/kept-code-fingerprints.mjs`, `compositionEdges`), so `reader/row-pointers.js`, whose pointers a kept run is written with, is covered; the reader's own core is left out (it plans how a matrix is read) | after the reader was divided into modules composed onto one class, the closure followed imports only and missed the module of the row pointers, so a change to how they are made would have kept stale runs | a fingerprint that follows imports only |
+| 2026-11-17 | a cell's row read for an analysis or a cell export is its canonical entries (`sparseRowFrom` calls `numerics/pass/entries.js` `canonicalInto`): no stored zero, duplicates summed in float32 in stored order | one rule for a cell's row, a gene's column (`sparseColumnOf`) and a computation's matrix pass ({doc}`40_decisions_compute`, "The matrix pass"); a row held stored zeros a column did not | rows read as stored |
 
 ### Cell subsets and analyses
 
@@ -1002,7 +1004,8 @@ It is shared byte for byte with Python and R:
 
 | Date | Decision | Why | Rules out |
 | --- | --- | --- | --- |
-| 2026-10-26 | data with no cell embedding is refused, not shown with a computed one: a 10x matrix, a Loom file, a Seurat object, a MatrixMarket folder; the refusal says how to compute one in Python and in R, or to pass coordinates already at hand (`data/anndata/views/refusal.js`) | Cellucid computes none; `prepare()` and `cellucid_prepare()` write one that exists and refuse data without one | computing an embedding in the viewer |
+| 2026-10-26 | data with no cell embedding is refused, not shown with a computed one: a 10x matrix, a Loom file, a Seurat object, a MatrixMarket folder; the refusal says how to compute one in Python and in R, or to pass coordinates already at hand (`data/anndata/views/refusal.js`). Replaced on 2026-11-17 (next row) | Cellucid computed none; `prepare()` and `cellucid_prepare()` wrote one that exists and refused data without one | computing an embedding in the viewer |
+| 2026-11-17 | data with no cell embedding opens: every view and transcoder presents it with an empty `obsm`, the app shows an empty view that points to Compute, and `views/refusal.js` keeps only where an embedding of that input is kept (`embeddingHintOf`, computed with the opening). The MatrixMarket map is built as for any folder: its lists and tables read whole and, of a matrix larger than them, only its size line, where the refusal read the tables' first lines before the lists ({doc}`40_decisions_compute`, "Opening a file with no embedding") | Compute computes the embedding (owner, 2026-11-16: "A file with no embedding opens everywhere"); an opening with no embedding reads exactly what its refusal had read | a refusal by format; an early table probe |
 | 2026-10-26 | a Cell Ranger `outs/` folder shows the folder's own analysis (UMAP, t-SNE and PCA projections, clusterings) as embeddings and obs columns (`views/tenx-outs.js`) | the matrix alone has no embedding | — |
 | 2026-10-26 | h5Seurat (SeuratDisk's own HDF5 layout of a Seurat object) is recognized and refused with what to do (`views/h5seurat.js`) | SeuratDisk has been unmaintained since 2023, and an `.rds` of the same object opens directly | — |
 | 2026-11-01 | when a file holds several single-cell objects the person picks one (`transcode/session.js`) | — | choosing for the person |
@@ -1302,6 +1305,20 @@ records (with the computed store), and these walks in a worker.
 
 ## Known limits and open items
 
+- **The kept-data catalog counts a kept directory's blobs, not its manifest
+  nor its page checks** (`data/anndata/transcode/space.js`: a record's `bytes`
+  is made from its blobs at a finish, a download, a journal's start and its
+  updates, and an adoption), so a store held in its manifest is counted as 0
+  bytes: measured in all three engines, a remote file's parts journals 534,208
+  and 32,813 bytes counted against 534,709 and 33,314 on disk (each
+  `manifest.json`, 501 bytes, left out), a MatrixMarket folder's matrix share
+  144,000 against 153,874 (its manifest of 9,834 bytes and two page-check
+  tables of 20), and the folder's map 0 against 157,255 (the whole store is its
+  manifest). Room made, the Stored dialog and the room estimate under-count what
+  they free or hold by that much; `compute-long-day.spec`'s two kept-data cases
+  compare the count with the files on disk and are red on it until one function
+  says what a directory takes (every file it writes) and every record's maker
+  reads it.
 - **CPU on fast links:** a 50% share's first gene reads through every
   stored row's index: at 4M and 5M cells, on a near-zero-latency
   link and at 20 ms / 50 MB/s, 1.00–1.04× every cell's in a loaded machine's
@@ -1447,7 +1464,7 @@ records (with the computed store), and these walks in a worker.
 | Segments, store order, every stored row's index restricted to a share (`wholeIsCheaper`, `PassRates`) | `data/anndata/prefix-column-index.js`, `data/anndata/reader/gene-segments.js` | `subsample-share-cost-contract`, `share-restricted-whole-contract`, `anndata-sparse-columns-contract`, `subsample-gene-read-memory` |
 | Two forms of a gene, gene delivery | `data/column-forms.js`, `data/gene-delivery.js`, `app/analysis/data/gene-route.js` | `gene-delivery-contract`, `expression-transform` |
 | Kept indexes, code fingerprints | `data/anndata/kept-column-index.js`, `data/anndata/transcode/space.js`, `data/anndata/transcode/kept-format.js`, `data/anndata/transcode/kept-journal.js`, `data/anndata/transcode/kept-code-fingerprints.js` | `kept-column-index-contract`, `transcode-cache-contract`, `kept-parts-contract`, `kept-code-fingerprints-contract` |
-| The catalog of kept data, its locks, room and idle collection; the merge of a file's journals | `data/kept/catalog.js`, `data/kept/locks.js`, `data/kept/room.js`, `utils/memory-database.js`, `data/anndata/transcode/space.js`, `formats/io/kept-parts.js`, `data/column-store-placement.js`, `app/ui/modules/kept-stores-line.js`, `app/ui/modules/kept-stores-dialog.js` | `kept-catalog-contract`, `kept-catalog-bounds`, `transcode-space-contract`, `transcode-cache-contract`, `kept-parts-contract`, `kept-store-file-locks-contract`, `kept-stores-dialog`, browser `kept-parts.spec` |
+| The catalog of kept data, its locks, room and idle collection; the merge of a file's journals | `data/kept/catalog.js`, `data/kept/locks.js`, `data/kept/room.js`, `utils/memory-database.js`, `data/anndata/transcode/space.js`, `data/kept/kept-parts.js`, `data/column-store-placement.js`, `app/ui/modules/kept-stores-line.js`, `app/ui/modules/kept-stores-dialog.js` | `kept-catalog-contract`, `kept-catalog-bounds`, `transcode-space-contract`, `transcode-cache-contract`, `kept-parts-contract`, `kept-store-file-locks-contract`, `kept-stores-dialog`, browser `kept-parts.spec` |
 | Page gene sample, top-up | `app/state/managers/field/gene-sample.js` | `gene-sample-contract`, browser `gene-sample.spec` |
 | Genes read for (steps, estimate, Read / Stop, the links to it), the Session sections | `app/ui/modules/gene-read-control.js`, `app/ui/modules/session-sections.js` | `gene-read-control-contract`, browser `gene-sample.spec` |
 | Reading again, growth in place, progressive opening | `data/anndata-reader-worker.js`, `data/anndata-file-source.js`, `data/open-cells-work.js`, `app/open-cells-resize.js`, `app/state/managers/open-cells.js`, `data/anndata/progressive-open.js`, `data/anndata/decoded-chunks.js`, `data/opening-cost.js` | `open-cells-resize-state`, `progressive-subsample`, browser `progressive-subsample.spec`, `open-cells-folder-reuse` |

@@ -127,7 +127,10 @@ Text frame:
 }
 ```
 
-`dimensions` is exactly `1`, `2`, or `3`.
+`dimensions` is exactly `1`, `2`, or `3`: the dimension of the embedding the
+view opened on; `None` when the viewer opened with no embedding shown (a
+dataset that stores none opens to an empty view, from which the viewer
+computes one).
 
 ### `pong`
 

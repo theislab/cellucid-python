@@ -29,7 +29,8 @@ See {doc}`07_versioning_compatibility_and_dataset_identity`.
 The fingerprint checks dataset id, cell count, gene count, the data mapping,
 and a `cellOrder` record: a digest of the stored coordinates of the embedding
 the live view showed, each cell by its position in the dataset's own order,
-plus that embedding and its dimension. It is not a hash of expression values,
+plus that embedding and its dimension (or, for a dataset shown with no
+embedding the file stores, a digest of the cells' obs names). It is not a hash of expression values,
 observation or gene fields, category inventories, cell identifiers, or the
 embeddings that were not displayed.
 
@@ -104,7 +105,7 @@ the one exception: it applies to any subsample of its dataset.
 Differential expression, marker-gene, signature, correlation, dot plot and
 composition results are saved with their analysis (in the sidebar panel or a
 floating window) and come back without being run again. A result is saved with
-what it was computed on: it comes back current, or marked **Stale · Run** when
+what it was computed on: it comes back current, or marked **Out of date** when
 that has changed on the page it is loaded into. A session is still not the
 canonical scientific-results archive: export result tables for publication or
 downstream analysis. A saved result comes back with the groups it was computed

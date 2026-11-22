@@ -77,11 +77,12 @@ DIMENSIONAL_UMAP_KEYS: tuple[str, ...] = ("X_umap_1d", "X_umap_2d", "X_umap_3d")
 
 #: The conventional names of one UMAP, in the order the default rule takes
 #: them: Scanpy's (``sc.tl.umap()`` writes ``X_umap``, as does a Seurat
-#: object's ``umap`` reduction), a SingleCellExperiment's (scater's
-#: ``runUMAP()`` names its reducedDim ``UMAP``), then a Seurat object's
-#: weighted-nearest-neighbor and Azimuth reference UMAPs (``wnn.umap``,
-#: ``ref.umap``). An R object's reductions and reducedDims are
-#: ``obsm['X_<name>']`` with the name's case kept.
+#: object's ``umap`` reduction and a SingleCellExperiment's ``UMAP``
+#: reducedDim), the same name in capitals (a Seurat reduction named ``UMAP``,
+#: or a file written elsewhere), then a Seurat object's weighted-nearest-neighbor
+#: and Azimuth reference UMAPs (``wnn.umap``, ``ref.umap``). An R object's
+#: reductions are ``obsm['X_<name>']`` with the name's case kept, and its
+#: reducedDims too but for scater's three names.
 UMAP_KEYS: tuple[str, ...] = ("X_umap", "X_UMAP", "X_wnn.umap", "X_ref.umap")
 
 #: The prefix AnnData names a representation with: ``obsm['X_<basis>']`` is the
@@ -627,17 +628,17 @@ def embedding_ref_sort_key(ref: Mapping[str, Any]) -> tuple[Any, ...]:
 def _validate_embeddings_group(value: object, *, label: str) -> dict[str, Any]:
     """Validate the ``embeddings`` group: ``{"enabled": [...], "defaults": {...}}``.
 
-    ``enabled`` lists every representation the dataset can be shown with: at
-    least one, in canonical order (:func:`embedding_ref_sort_key`), without
-    repeats. ``defaults`` names at most one enabled representation per
-    dimension slot, and at least one in all.
+    ``enabled`` lists every representation the dataset can be shown with, in
+    canonical order (:func:`embedding_ref_sort_key`), without repeats; it may
+    be empty (a dataset shown with nothing drawn, :func:`mapping_report`).
+    ``defaults`` names at most one enabled representation per dimension slot,
+    and at least one in all when anything is enabled: a mapping that enables
+    an embedding opens on one.
     """
     group = _require_exact_keys(value, _EMBEDDINGS_GROUP_KEYS, label=label)
     raw_enabled = group["enabled"]
     if not isinstance(raw_enabled, list):
         raise DataMappingError("not_list", f"{label}.enabled must be a list.")
-    if not raw_enabled:
-        raise DataMappingError("no_embedding", f"{label}.enabled must list at least one embedding.")
     enabled = [
         validate_embedding_ref(ref, dimension=None, label=f"{label}.enabled[{position}]")
         for position, ref in enumerate(raw_enabled)
@@ -669,9 +670,26 @@ def _validate_embeddings_group(value: object, *, label: str) -> dict[str, Any]:
                 f"{label}.defaults.{slot} must be one of the enabled embeddings.",
             )
         defaults[slot] = valid
-    if all(ref is None for ref in defaults.values()):
-        raise DataMappingError("no_embedding", f"{label}.defaults must name at least one default.")
+    if enabled and all(ref is None for ref in defaults.values()):
+        raise DataMappingError(
+            "no_default", f"{label}.defaults must name a default when an embedding is enabled."
+        )
     return {"enabled": enabled, "defaults": defaults}
+
+
+def mapping_report(mapping: object) -> list[str]:
+    """The facts of a valid data mapping a person or an agent is told, sorted.
+
+    ``"no_embedding"`` when it enables no embedding: the dataset is shown with
+    nothing drawn, and an embedding is computed on request. Nothing refuses on
+    them; a new fact of the same kind joins this list (the web app's
+    ``mappingReport``).
+    """
+    embeddings = validate_data_mapping(mapping)["embeddings"]
+    facts = []
+    if not embeddings["enabled"]:
+        facts.append("no_embedding")
+    return sorted(facts)
 
 
 def _binding_sort_key(binding: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -692,10 +710,10 @@ def validate_data_mapping(value: object, *, label: str = "dataMapping") -> dict[
     """Validate one DataMapping and return a canonical deep copy.
 
     The mapping is a closed shape: ``kind`` is ``"anndata"``, and an unknown
-    or missing key is a mapping this version does not understand. At least one
-    embedding must be enabled and at least one default named, since a mapping
-    that plots nothing describes no session; every vector binding is bound to
-    an enabled embedding.
+    or missing key is a mapping this version does not understand. A mapping
+    may enable no embedding (nothing drawn, every default None:
+    :func:`mapping_report`); one that enables any names at least one default;
+    every vector binding is bound to an enabled embedding.
 
     ``vectorFields`` must already be in canonical order -- by the bound
     embedding's ``key``, then its ``columns``, then the vector's ``obsm`` key --

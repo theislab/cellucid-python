@@ -148,12 +148,19 @@ reason).
 
 ### 0) Computed results → scanpy's own keys
 
-What Compute made in the viewer (Leiden clusters, a UMAP, the neighbor graph)
-is written under scanpy's keys when the session file carries its values:
-`adata.obs['leiden']`, `adata.obsm['X_umap']`, `adata.obsp['connectivities']`
-and `['distances']`, `adata.uns['neighbors']`. Nothing is computed in Python:
-a result the file holds as its recipe only is reported as `not-applied`, with
-how to get its values. `cellucid.computed_applied(adata)` lists what was
+What Compute made in the viewer is written under scanpy's keys when the
+session file carries its values: QC metrics and flags as `adata.obs` columns
+(`total_counts`, …, `outlier`) and `adata.var` columns, a gene selection as
+`adata.var['highly_variable']` with its statistics, PCA as `adata.obsm['X_pca']`,
+`adata.varm['PCs']` and `adata.uns['pca']`, `adata.obs['leiden']`,
+`adata.obsm['X_umap']`, `adata.obsp['connectivities']` and `['distances']`,
+`adata.uns['neighbors']`. A result of a MuData modality goes into
+`mdata.mod[<modality>]`, on its own rows, and one on the raw matrix's genes
+into `adata.raw.var` / `adata.raw.varm`; an element of a modality the object
+does not have is `not-applied`, with the reason. Marker genes results the
+session shows are written as `adata.uns['rank_genes_groups']`, as scanpy keeps
+them. Nothing is computed in Python: a result the file holds as its recipe
+only is reported as `not-applied`, with how to get its values. `cellucid.computed_applied(adata)` lists what was
 written, each with its recipe
 ({doc}`the rules <../e_jupyter_hooks/11_session_bundles_apply_session_to_anndata>`).
 
@@ -199,9 +206,9 @@ This is the “most useful” mapping because it makes interactive groups explic
 
 - The step's gene sets go to `adata.uns["cellucid"]["gene_sets"]`, as
   `viewer.pull(adata)` writes them, and each set written is also a boolean
-  `var` column, `cellucid_gene_set__<name>`, on the genes the data mapping
-  reads (`X` or a layer; a MuData: the mapping's modality), `True` on the
-  set's genes
+  column, `cellucid_gene_set__<name>`, on the genes the step's data mapping
+  reads (`adata.var` for `X` or a layer, `adata.raw.var` for `raw`; a
+  MuData: the mapping's modality), `True` on the set's genes
   ({ref}`apply-gene-set-var-columns`).
 - Every apply that writes something appends one record to
   `adata.uns["cellucid"]["history_applied"]` (JSON text holding a list; read
@@ -261,7 +268,8 @@ Before planning anything, Python checks the object against the session:
 - `varCount` vs the gene count of the mapped axis (`adata.raw.n_vars` when the
   mapping reads expression from `raw`, `0` when it reads none, `adata.n_vars`
   otherwise)
-- the `cellOrder` digest, when `adata` has the embedding it names
+- the `cellOrder` digest, when `adata` has the embedding it names (over the
+  names basis, `adata.obs_names`, always)
 - every obs column and gene the chosen step's state uses vs what `adata` holds
 
 Any mismatch raises `ValueError` before Cellucid changes the target object.
@@ -277,7 +285,11 @@ the three scalars (`datasetId`, `cellCount`, `varCount`), the dataset's display
 coordinates, each cell named by its original position. `embedding` is `{"key", "columns"}`: an `obsm` key with the 0-based
 columns that were read, one per dimension. It ties the session to one cell
 ordering, which the scalars cannot do: they all survive a rewrite of the
-same dataset from re-sorted input.
+same dataset from re-sorted input. When the data mapping enabled no embedding the file stores (a dataset
+shown with no embedding: a raw count matrix, or one whose embeddings were all
+computed), `embedding` and `dimension` are both null and the digest is over
+the cells' obs names as stored, each cell named by its position: the names
+basis.
 
 `dataMapping` records which stored arrays the session was showing: `kind`
 (`"anndata"`), `embeddings` (`enabled`, the embeddings that are turned on, and
@@ -291,7 +303,9 @@ rule — and its values are read from the mapping's expression matrix.
 When `adata` has the embedding `cellOrder` names, the apply takes the same
 digest of its stored values over the session's cells and refuses the object
 when it differs: the rows are other cells, or in another order. A digest is a
-sum over the cells, so a mismatch says the cells differ, not which.
+sum over the cells, so a mismatch says the cells differ, not which. Over the
+names basis it takes the digest of `adata.obs_names` as they are, and refuses
+an object whose cells were reordered or renamed, saying the cell names differ.
 
 ### Critical constraint: cells are named by original position
 

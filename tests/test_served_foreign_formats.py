@@ -255,14 +255,23 @@ def test_a_loom_file_is_served_as_the_browser_presents_it_in_priority_order(tmp_
     assert int(served.uns["cellucid"]["priority"]["seed"]) == SERVED_PRIORITY_SEED
 
 
-def test_a_loom_file_without_an_embedding_is_refused_in_the_browser_s_words(tmp_path: Path) -> None:
+def test_a_loom_file_without_an_embedding_is_served_with_an_empty_obsm(tmp_path: Path) -> None:
+    # The browser opens it with nothing drawn, and so does the store served for it.
     path = tmp_path / "bare.loom"
+    matrix = np.arange(24, dtype=np.float32).reshape(4, 6)
     with h5py.File(path, "w") as file:
-        file.create_dataset("matrix", data=np.ones((4, 6), dtype=np.float32))
+        file.create_dataset("matrix", data=matrix)
         file.create_dataset("col_attrs/CellID", data=np.asarray([f"c{i}" for i in range(6)], dtype="S4"))
         file.create_dataset("row_attrs/Gene", data=np.asarray([f"g{i}" for i in range(4)], dtype="S4"))
-    with pytest.raises(ValueError, match="has no cell embedding"):
-        PriorityStore.of_loom(classify_anndata_path(path))
+    store = PriorityStore.of_loom(classify_anndata_path(path))
+    try:
+        served = ad.read_zarr(_dump(store, tmp_path / "served.zarr"))
+    finally:
+        store.close()
+    order = _order(6)
+    assert dict(served.obsm) == {}
+    assert list(served.obs_names) == [f"c{i}" for i in order]
+    np.testing.assert_array_equal(served.X, matrix.T[order])
 
 
 def test_a_loom_matrix_reads_bounded_spans(tmp_path: Path) -> None:
@@ -329,11 +338,24 @@ def test_several_feature_types_are_modalities_each_a_window_of_the_matrix(tmp_pa
         assert np.array_equal(np.asarray(served.obsmap[name]), np.arange(1, N_CELLS + 1))
 
 
-def test_a_matrix_alone_is_refused_naming_the_outs_folder(tmp_path: Path) -> None:
+def test_a_matrix_alone_is_served_with_an_empty_obsm(tmp_path: Path) -> None:
+    # Its projections are in the outs/ folder beside it; alone it opens with
+    # nothing drawn, its feature types each a modality.
+    mudata = pytest.importorskip("mudata")
     path = tmp_path / "filtered_feature_bc_matrix.h5"
-    write_cell_ranger(path)
-    with pytest.raises(ValueError, match="serve the whole outs/ folder"):
-        PriorityStore.of_cell_ranger(classify_anndata_path(path))
+    cells = write_cell_ranger(path)
+    store = PriorityStore.of_cell_ranger(classify_anndata_path(path))
+    try:
+        served = mudata.read_zarr(_dump(store, tmp_path / "served.zarr"))
+    finally:
+        store.close()
+    order = _order()
+    # mudata keeps each modality's mask of measured cells in obsm; nothing else is there.
+    assert set(served.obsm) == set(served.mod)
+    assert list(served.obs_names) == [f"AAAC{i:06d}-1" for i in order]
+    np.testing.assert_array_equal(served.mod["Gene Expression"].X.toarray(), cells.toarray()[order][:, :12])
+    for name in served.mod:
+        assert dict(served.mod[name].obsm) == {}
 
 
 def test_cells_stored_unsorted_are_cut_into_feature_types_all_the_same(tmp_path: Path) -> None:

@@ -37,8 +37,8 @@ from **Visualization**.
 :alt: The Connectivity block of the Visualization panel with the Kanemaru heart sample loaded, and no Vector field block under it, because the dataset has none.
 :width: 496px
 
-**Kanemaru** — no vector field. Of the five built-in samples only the Pancreas
-sample ships one, so this is what four of the five look like.
+**Kanemaru** — no vector field. Of the six built-in samples only the Pancreas
+sample ships one, so this is what five of the six look like.
 ```
 
 ```{figure} ../../../_static/screenshots/vector_field_velocity/read-dataset-with-vector-field.png

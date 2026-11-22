@@ -246,7 +246,6 @@ def test_a_prepared_file_prepares_again_with_no_identity(tmp_path: Path) -> None
     ("change", "error", "message"),
     [
         pytest.param(lambda a: a.uns.pop("cellucid"), TypeError, "prepare() needs dataset_id: data's uns['cellucid'] has no 'id', so pass dataset_id=.", id="no-identity"),
-        pytest.param(lambda a: [a.obsm.pop(key) for key in list(a.obsm)], ValueError, "data holds no embedding: its obsm has no numeric array.", id="no-embedding"),
     ],
 )
 def test_what_data_lacks_is_named(tmp_path: Path, change: Any, error: type[Exception], message: str) -> None:
@@ -257,8 +256,8 @@ def test_what_data_lacks_is_named(tmp_path: Path, change: Any, error: type[Excep
     assert list(tmp_path.iterdir()) == []
 
 
-def test_without_data_the_identity_and_an_embedding_are_required(tmp_path: Path) -> None:
-    with pytest.raises(TypeError, match=re.escape("prepare() needs embeddings=")):
+def test_without_data_the_identity_and_the_cells_are_required(tmp_path: Path) -> None:
+    with pytest.raises(TypeError, match=re.escape("prepare() needs the cells: data=, obs=, gene_expression= or embeddings=.")):
         prepare(tmp_path / "data.h5ad", format="h5ad", dataset_id="x", dataset_name="X")
     with pytest.raises(TypeError, match=re.escape("prepare() needs dataset_name: pass dataset_name=.")):
         prepare(tmp_path / "data.h5ad", format="h5ad", dataset_id="x", embeddings={"X_umap": np.zeros((2, 2))})
@@ -655,7 +654,6 @@ def _no_embedding(mdata: Any) -> Any:
         pytest.param(_empty_modality, "h5mu", "Modality 'atac' has no features (50 x 0). Remove it before prepare: del mdata.mod['atac']; mdata.update().", id="empty-modality"),
         pytest.param(_repeated_cells, "h5mu", "repeat ('same'). MuData places each modality's cells among the global ones by name", id="repeated-cell-names"),
         pytest.param(_no_x, "h5mu", "Modality 'prot' has no expression matrix (no X, raw or layer). Give it the matrix the viewer reads", id="no-x"),
-        pytest.param(_no_embedding, "h5mu", "This MuData holds no embedding: neither mdata.obsm nor any modality's obsm", id="no-embedding"),
         pytest.param(lambda m: m, "h5ad", 'A MuData is written as format="h5mu", "zarr" or "zarr.zip"; an .h5ad holds one AnnData.', id="h5ad"),
     ],
 )
@@ -750,23 +748,52 @@ def _placed(values: np.ndarray, obsmap: np.ndarray) -> np.ndarray:
     return placed
 
 
-@pytest.mark.parametrize(("name", "output_format", "zarr_format"), MUDATA_OUTPUTS)
-def test_the_web_app_reads_the_prepared_mudata_as_mudata_does(
-    tmp_path: Path, name: str, output_format: str, zarr_format: int | None
-) -> None:
+def _web_read(path: Path, obsm: list[str], obs: list[str]) -> dict[str, Any]:
     node, web_root = _web_reader()
-    path = _write_mudata(tmp_path, name, output_format, zarr_format)
-    # Opened whole, the web app reads the cells as stored (priority order).
-    source = _stored_mudata(path)
     completed = subprocess.run(
-        [node, "--input-type=module", "-e", _WEB_READ, str(web_root), str(path), json.dumps(["X_wnn_umap", "rna:X_umap", "prot:X_umap"]), json.dumps(["sample", "rna:leiden", "prot:isotype_ratio"])],
+        [node, "--input-type=module", "-e", _WEB_READ, str(web_root), str(path), json.dumps(obsm), json.dumps(obs)],
         capture_output=True,
         text=True,
         check=False,
         timeout=CHILD_PROCESS_FENCE,
     )
     assert completed.returncode == 0, completed.stderr
-    read = json.loads(completed.stdout)
+    return dict(json.loads(completed.stdout))
+
+
+@pytest.mark.parametrize("kind", ["anndata", "mudata"])
+def test_data_holding_no_embedding_is_written_and_the_web_app_opens_it(tmp_path: Path, capsys: Any, kind: str) -> None:
+    """A count matrix with its cells and genes and nothing to draw: written
+    with an empty obsm, said so, and opened by the web app's reader."""
+    data = _no_embedding(_mudata()) if kind == "mudata" else _adata()
+    if kind == "anndata":
+        for key in list(data.obsm):
+            del data.obsm[key]
+        del data.uns["cellucid"]["defaults"]
+    path = prepare(tmp_path / ("m.h5mu" if kind == "mudata" else "a.zarr"), format="h5mu" if kind == "mudata" else "zarr", data=data, dataset_id="bare", dataset_name="Bare")
+    assert "Written with no embedding: Cellucid opens it with nothing drawn and computes one on request." in capsys.readouterr().out
+    if kind == "mudata":
+        written = _stored_mudata(path)
+        assert set(written.obsm) == set(written.mod)  # mudata's masks of measured cells only
+        assert all(dict(written.mod[name].obsm) == {} for name in written.mod)
+    else:
+        written = ad.read_zarr(path)
+        assert dict(written.obsm) == {}
+        np.testing.assert_array_equal(restore_original_order(written).X.toarray(), data.X.toarray().astype(np.float32))
+    assert "defaults" not in written.uns["cellucid"]
+    read = _web_read(path, [], [])
+    assert read["nObs"] == data.n_obs
+    assert read["obsm"] == {}
+
+
+@pytest.mark.parametrize(("name", "output_format", "zarr_format"), MUDATA_OUTPUTS)
+def test_the_web_app_reads_the_prepared_mudata_as_mudata_does(
+    tmp_path: Path, name: str, output_format: str, zarr_format: int | None
+) -> None:
+    path = _write_mudata(tmp_path, name, output_format, zarr_format)
+    # Opened whole, the web app reads the cells as stored (priority order).
+    source = _stored_mudata(path)
+    read = _web_read(path, ["X_wnn_umap", "rna:X_umap", "prot:X_umap"], ["sample", "rna:leiden", "prot:isotype_ratio"])
     assert read["format"] == ("h5mu" if output_format == "h5mu" else "mudata-zarr")
     assert read["nObs"] == source.n_obs
     assert read["defaultModality"] == "rna"

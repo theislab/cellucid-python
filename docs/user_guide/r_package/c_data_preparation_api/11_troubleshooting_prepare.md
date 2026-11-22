@@ -65,7 +65,10 @@ the other arguments instead.
 **`This Seurat object was made by Seurat 2.3.4, which Cellucid does not read. Update it first: data <- SeuratObject::UpdateSeuratObject(data).`**
 (and `This SingleCellExperiment was made by SingleCellExperiment 1.6.0, ... data <- updateObject(data).`)
 
-**`This Seurat holds no embedding (no reductions) for Cellucid to place its cells at. Compute one first, for example data <- Seurat::RunUMAP(data, dims = 1:30), or pass embeddings = list(X_umap = coordinates).`**
+**`latent_key names an embedding, and there is none.`** (or `embedding_defaults`)
+The object holds no reduction, which is allowed: it is written with an empty
+`obsm`, and the viewer opens it with nothing drawn and computes an embedding
+on request. Leave the argument out, or compute the embedding it names first.
 
 **`dataset_id and dataset_name are required: ... An object can declare its own in misc$cellucid (Seurat) or metadata(x)$cellucid (SingleCellExperiment): list(id = , name = ).`**
 
@@ -83,9 +86,9 @@ the other arguments instead.
 
 ## Embeddings
 
-**`embeddings must contain at least one embedding.`** /
 **`embeddings must be a named list: every embedding needs an obsm key.`**
-Pass `embeddings = list(X_umap = umap)`.
+Pass `embeddings = list(X_umap = umap)` (or no `embeddings` at all: a dataset
+needs none).
 
 **`All embeddings must have one row per cell: 'X_umap' has 3 rows and 'X_b' has 2.`**
 Every embedding must describe the same cells in the same order.
@@ -112,7 +115,7 @@ Pass the latent space (for example the PCA) in `embeddings` too.
 
 ## obs
 
-**`obs has 2 rows, but the embeddings have 3 cells.`**
+**`obs has 2 rows, but embedding 'X_umap' has 3.`**
 
 **`The row names of gene_expression and obs disagree at row 2 ('q' and 'y'). Every input must list the same cells in the same order.`**
 Reorder one input to match the other (for example
@@ -128,7 +131,7 @@ Reorder one input to match the other (for example
 
 ## Gene expression and var
 
-**`gene_expression has 2000 rows, but the embeddings have 5000 cells. gene_expression is cells x genes; transpose a genes x cells matrix with t().`**
+**`gene_expression has 2000 rows, but embedding 'X_umap' has 5000. gene_expression is cells x genes; transpose a genes x cells matrix with t().`**
 Use `Matrix::t(expr)`.
 
 **`gene_expression must contain only finite values. ...`**

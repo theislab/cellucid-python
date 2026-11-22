@@ -76,27 +76,53 @@ viewer.cells_visibility_set(cells=None, visible=True)
 viewer.push(adata.obs["leiden"], key="leiden")
 ```
 
-### Compute in the viewer: neighbors, a UMAP, clusters
+### Compute in the viewer: QC, gene selection, PCA, neighbors, a UMAP, clusters
 
 The viewer computes these in the browser, as scanpy would, and adds them to
 the dataset it shows ({doc}`../../web_app/h_analysis/14_compute_methods`);
-nothing is computed in Python. Each is one step of the viewer's history (a
-method that needs a neighbor graph the dataset lacks computes one first, as a
-step of its own):
+nothing is computed in Python. There is one method a Compute method:
+`viewer.compute_qc_metrics()`, `viewer.compute_qc_flags()`,
+`viewer.compute_highly_variable_genes()`, `viewer.compute_pca()`,
+`viewer.compute_neighbors()`, `viewer.compute_umap()` and
+`viewer.compute_leiden()`, each with the method's options under scanpy's
+names. Each is one step of the viewer's history; a method that needs what the
+dataset lacks computes it first, as a step of its own (a UMAP of a raw count
+matrix computes a gene selection, PCA and neighbors first):
 
 ```python
-umap = viewer.compute_umap(min_dist=0.3, show=True)
-clusters = viewer.compute_leiden(resolution=0.5, show=True)
+qc = viewer.compute_qc_metrics()
+flags = viewer.compute_qc_flags(nmads=5)
+genes = viewer.compute_highly_variable_genes(cells="visible", n_top_genes=4000)
+umap = viewer.compute_umap(cells="visible", min_dist=0.3, show=True)
+clusters = viewer.compute_leiden(cells="visible", resolution=0.5, show=True)
 # next cell
+flags.result()                    # outliers, by each metric, and the groups thresholded
 clusters.result()                 # its name ('leiden_r0.5'), clusters, modularity, cells, what to cite
 viewer.compute_list().result()    # every computed result, each by its name and state
+viewer.compute_result(result="obsm/X_pca", component=1).result()   # PC1's top genes
 ```
 
-`viewer.compute_price(method="leiden")` says what a run would take before it starts, and
+`viewer.compute_price(method="pca")` says what a run would take before it
+starts (the passes over the matrix, what is read and held), and
 `viewer.compute_cancel()` stops the one under way. To bring the results into
 Python, apply the viewer's session to your AnnData
-({doc}`11_session_bundles_apply_session_to_anndata`): the clusters, the
-embedding and the graph are written under scanpy's own keys.
+({doc}`11_session_bundles_apply_session_to_anndata`): QC columns, the gene
+selection, PCA, the clusters, the embedding and the graph are written under
+scanpy's own keys.
+
+### Normalized values: to 10,000 or to the median
+
+The values the genes are shown and analyzed in are the session's Expression
+values; a gene selection or a PCA that normalizes the counts takes the same
+target:
+
+```python
+viewer.expression_transform_set(normalize=True, log1p=True)   # to 10,000 counts per cell
+viewer.expression_transform_set(target="median")              # the median of the cells' totals, kept as a number
+```
+
+`target` is `"fixed"` (10,000) or `"median"`; a call may name the target
+alone, and the step records the number the median was taken as.
 
 ### Read something back
 

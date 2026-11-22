@@ -290,8 +290,9 @@ Gene expression fields behave like continuous fields with a few practical differ
 
 - Genes are selected via search and **loaded on demand** (first selection can be slower).
 - A gene is colored in the values **Session › Data mapping › Expression
-  values** sets: as stored by default, or normalized to 10,000 counts per cell
-  and/or `log1p` (`ln(1 + x · 10,000 / cell total)` with both on, scanpy's
+  values** sets: as stored by default, or normalized to a target total (10,000
+  counts per cell, or the median of the cells' totals) and/or `log1p`
+  (`ln(1 + x · target / cell total)` with both on, scanpy's
   `normalize_total(target_sum=1e4)` + `log1p`). The legend names the units
   (`Values: log1p(norm.)`) and a figure's legend titles the gene with them
   (`Ins1 · log1p(norm.)`). Changing them reads the gene again and drops its

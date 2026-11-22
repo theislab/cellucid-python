@@ -126,8 +126,8 @@ disagrees replaces the row, it does not sit beside it.
    for a whole chunk of known size (output allocated at the size plus one
    byte, Adler-32 or CRC-32 and size trailer checked). A stream of unknown
    size always goes through the platform's stream, fed the input in 32 KiB
-   slices so the size bound holds while it decodes. fflate cannot seek, so
-   `deflate-seek.js` keeps the streams read in parts. An inflate whose output
+   slices so the size bound holds while it decodes. fflate cannot seek, so a
+   stream of unknown size is read from its start. An inflate whose output
    cannot be allocated is refused as too large, naming the bytes.
 10. **Script policy**: `cellucid/index.html` grants `'wasm-unsafe-eval'` in
     `script-src` and nothing else that evaluates; no other page grants it.

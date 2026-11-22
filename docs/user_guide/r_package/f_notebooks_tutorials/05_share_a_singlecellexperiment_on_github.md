@@ -70,7 +70,8 @@ cellucid_prepare("pbmc_small.zarr", format = "zarr", data = sce)
 
 `data = sce` takes everything the object holds: `logcounts` as the expression
 matrix (gene-major, so the browser reads one gene at a time), `colData` as the
-cell metadata, each reduced dimension as an embedding (`X_PCA`, `X_TSNE`),
+cell metadata, each reduced dimension as an embedding (`X_pca`, `X_tsne`:
+scater's `PCA` and `TSNE` under the keys scanpy writes),
 `colPairs` as the neighbor graph. Any argument you pass replaces one of them
 ({doc}`../c_data_preparation_api/01_cellucid_prepare_overview`).
 

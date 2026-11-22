@@ -24,7 +24,7 @@ falls under one or more **kinds**, each set to **Ask**, **Allow** or
 
 | Kind | What it covers |
 |---|---|
-| **Changes in this tab** | color, filter, highlight, views, new fields, analyses, what Compute calculates (neighbors, a UMAP, Leiden clusters) and removing a computed result (each a step the history can undo), opening another dataset (its history stays kept), and opening a saved state to continue it |
+| **Changes in this tab** | color, filter, highlight, views, new fields, analyses, what Compute calculates (QC metrics and flags, a gene selection, PCA, neighbors, a UMAP, Leiden clusters) and removing a computed result (each a step the history can undo), opening another dataset (its history stays kept), and opening a saved state to continue it |
 | **Heavy work (longer than about 10 s)** | work this device and connection, as measured, would take longer than about ten seconds to do: a long analysis, a computation (priced before it starts by the same estimate the method's row shows: what it needs first, the time, the memory), reading genes for many cells, opening many cells, summing every gene for each cell's total (normalized expression values: turning them on, a mapping onto another counts matrix, more cells, or an undo or saved state restoring them; a replay is priced by the time its steps took when they were recorded, so replaying a step that summed the totals is heavy work before it starts). Work an action finds only while it runs (what a saved state restores) is asked then, unless the action was already asked as heavy work |
 | **Writing files** | writing a session file (**Share**), a new AnnData file of the dataset with the state shown (**Save AnnData with this state…**), the printable report, the figure of the view shown, the highlighted cells (CSV or `.h5ad`) or a field (CSV) |
 | **Deleting what was saved** | deleting a branch, a step or a tracker, squashing steps, clearing the history, emptying Recently deleted, deleting a saved state of this browser, forgetting a dataset of My datasets, removing what the **Stored** dialog lists |
@@ -140,9 +140,21 @@ as does a browser that keeps no site data. With it on, for every agent:
 
 - a read of single cells' values, and **a picture of the plot**, is refused
   before it runs (a picture counts as cell-level: the plot draws each cell);
-- a minimum, a maximum and a median (and the quantile columns of an
-  analysis's table) are left out of results, each said in a note: each is
-  one cell's own value; means, counts, sums and shares stay;
+- a minimum, a maximum and a median, a median absolute deviation and the
+  thresholds placed from it (QC flags' tables), and the quantile columns of an
+  analysis's table are left out of results, each said in a note: each is one
+  cell's own value or placed from one; means, counts, sums and shares stay. So
+  are a computation's numbers its method declares one cell's own (QC metrics'
+  medians, the 1st percentile of neighbors' recall) and a median target of
+  Expression values (the dataset's summary, a step that sets it, a
+  computation normalized to it). What is said in words is said without them:
+  the step an agent's call makes ("Computed QC metrics: 400 cells"), every
+  step of the history an agent reads (its steps and why they are out of date,
+  a search, what differs between two steps, the methods text, the report as
+  text, a replay's report), the names the history gives after a step (an
+  agent's branch and turn, for every reader), the values a gene's summary and
+  an analysis's result name ("normalized to the median · log1p"), and a
+  computed result's recipe and scanpy line;
 - a summary of values over **groups an agent made by naming cells** is
   refused: a highlight group an agent made from a list of cells, a column it
   pushed, and the fields and pages made from them. Groups from the dataset's
@@ -154,8 +166,8 @@ as does a browser that keeps no site data. With it on, for every agent:
 - a file written for you (the report, the figure, the highlighted cells, a
   field, a session file, an AnnData copy) is still written: it goes to your
   computer, not to the provider, and the agent is told only the file's name,
-  its size and counts (the report asked for as text holds what the history
-  holds, never a picture);
+  its size and counts (the report asked for as text holds what the agent's
+  reads of the history hold, never a picture);
 - switched on during a chat, earlier results that could hold values of
   cells, and earlier pictures, are withheld when the conversation is sent
   again;

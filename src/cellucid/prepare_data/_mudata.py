@@ -35,6 +35,7 @@ from .._console import console_print
 from .._plural import plural
 from ..data_mapping import default_graph
 from ._inputs import (
+    Cells,
     cell_matrix,
     require_distinct_element_keys,
     require_element_key,
@@ -229,7 +230,7 @@ def resolve_modality(mdata: Any, name: str, *, stored: bool = False) -> Modality
         frame, note = storable_columns(modality.obs, f"mdata.mod[{name!r}].obs")
         if note is not None:
             console_print(note)
-        obs_index, obs = resolve_obs(frame, modality.n_obs)
+        obs_index, obs = resolve_obs(frame, Cells(modality.n_obs, where))
         given = None
         if stored and ORIGINAL_POSITION_COLUMN in obs:
             given = _require_positions(modality.obs[ORIGINAL_POSITION_COLUMN].to_numpy(), modality.n_obs)
@@ -264,7 +265,7 @@ def resolve_modality(mdata: Any, name: str, *, stored: bool = False) -> Modality
 
     def matrix() -> Any:
         try:
-            return resolve_expression(chosen, modality.n_obs)
+            return resolve_expression(chosen)
         except (TypeError, ValueError) as error:
             raise _modality_error(name, error) from error
 

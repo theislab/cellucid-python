@@ -17,18 +17,138 @@ release with the web app of this release. The main changes are:
 
 #### Compute
 
-- **Cellucid computes new data in the browser: neighbors, a UMAP and Leiden
-  clusters.** The Analysis panel has a **Compute** section, one row a family
-  of methods (**Neighbors and embeddings**, **Clustering**) and a row
+- **Cellucid computes new data in the browser: QC metrics and outlier flags,
+  a gene selection, PCA, neighbors, a UMAP and Leiden clusters.** The Analysis
+  panel has a **Compute** section, one row a family of methods (**Prepare**,
+  **Neighbors and embeddings**, **Clustering**) and a row
   **Computed** that counts and lists what was computed. Each method stands
-  for one scanpy function (`pp.neighbors`, `tl.umap`, `tl.leiden`), takes its
+  for one scanpy function (`pp.calculate_qc_metrics`,
+  `pp.highly_variable_genes`, `pp.pca`, `pp.neighbors`, `tl.umap`,
+  `tl.leiden`; QC flags for Single-cell Best Practices' rule), takes its
   parameters under scanpy's names and writes scanpy's own keys and `uns`
-  records (`obsp['distances']`, `obsp['connectivities']`, `uns['neighbors']`;
-  `obsm['X_umap']`, `uns['umap']`; `obs['leiden']`, `uns['leiden']`). They
-  start from a latent space the file stores (the one the data mapping names,
-  else the best by its name: an integrated latent before PCA). The page is
-  the guide: *Compute: the methods*, with a generated reference of every
-  option, default, key and number.
+  records (`obs['total_counts']`, …; `var['highly_variable']`, `uns['hvg']`;
+  `obsm['X_pca']`, `varm['PCs']`, `uns['pca']`; `obsp['distances']`,
+  `obsp['connectivities']`, `uns['neighbors']`; `obsm['X_umap']`,
+  `uns['umap']`; `obs['leiden']`, `uns['leiden']`). Neighbors read a latent
+  space the file stores (the one the data mapping names, else the best by its
+  name: an integrated latent before PCA), and on a dataset with none, PCA is
+  computed first. The page is the guide: *Compute: the methods*, with a
+  generated reference of every option, default, key and number, and a
+  tutorial from a raw 10x file to named clusters.
+- **Compute › Prepare: QC metrics.** scanpy's `calculate_qc_metrics` columns
+  in one read of the matrix: each cell's total counts and genes (and their
+  log1p), the share of its 20 largest genes and of its mitochondrial,
+  ribosomal and hemoglobin genes, the gene families found by the gene names
+  (each family's chip says how many genes it names); each gene's cells, mean
+  and total. Its details draw the counts and genes per cell and the total
+  counts against genes, colored by each cell's mitochondrial share.
+- **Compute › Prepare: QC flags.** `outlier` and `mt_outlier` by Single-cell
+  Best Practices' median-absolute-deviation rule (5 MADs on log1p total
+  counts, log1p genes and the top-20 share; 3 MADs above the median
+  mitochondrial fraction and above 8%), per sample when the data names one
+  (with none, Samples says "Automatic: every cell together", and the
+  thresholds are taken over every cell as with Per sample off: the same
+  result, whose recipe, scanpy line and summary say so), with the
+  thresholds in `uns['outlier_thresholds']` and drawn per sample. A
+  new threshold never reads the matrix again; QC metrics are computed first
+  when there are none. A flag removes nothing: filter on it.
+- **Compute › Prepare: gene selection, in five flavors.** The binomial
+  deviance of the counts by default (as Best Practices advises; scry's
+  `devianceFeatureSelection`), Pearson residuals, `seurat_v3`, `seurat` and
+  `cell_ranger`, writing `var['highly_variable']` and each flavor's statistics
+  under scanpy's names, and `uns['hvg']`. Exactly the number of genes asked
+  (4,000 by default), ties to the gene first in the file; genes in fewer than
+  20 cells are not chosen. On a matrix that holds no counts, the flavors that
+  model counts are shown disabled, with why. A selection becomes the data
+  mapping's highly variable genes when the mapping names none of the genes it
+  reads, and the Computed list offers **Use as highly variable genes**; an
+  analysis kept to the highly variable genes goes out of date when another
+  selection takes the mapped key, and reads the new one.
+- **Compute › Prepare: PCA.** The principal components of the selected genes
+  by randomized block Krylov iteration (10 products after a random start),
+  centred without a copy of the matrix and not scaled by default, on
+  log-normalised counts, Pearson residuals or the values as stored, written
+  as `obsm['X_pca']`, `varm['PCs']` and `uns['pca']`, with the variance each
+  component explains and the elbow drawn. Against scanpy's ARPACK its
+  subspace overlaps above 0.9999, with the same signs (scikit-learn's rule).
+  On a dataset with no latent space, neighbors, UMAP and Leiden clusters
+  compute a gene selection and PCA first, in the same run: a raw count matrix
+  needs one press of Run to become a UMAP.
+- **Which matrix, and the total it is normalized to.** A Prepare method reads
+  the counts (a layer named as counts, else `raw`, else `X`, when they hold
+  whole numbers), else the mapped matrix as stored, and says which in its
+  form ("Automatic: layers['counts']"). **Normalized to (10,000 | Median)**
+  above a method that normalizes is the session's Expression values target,
+  one setting with Data mapping › Expression values. A run that read values
+  that are not counts where it reads counts is refused with how many, and
+  adds nothing.
+- **The matrix is read in blocks while a computation runs**, by cells or by
+  genes as the file stores it, from every format Cellucid opens, with the
+  same result either way, on every core (the computation's workers and the
+  reader's decoders run together). A 10x `.h5` is read for a computation about
+  five times faster than at first: the reader orders each row's genes with
+  one numeric sort, the same values bit for bit. A method that
+  passes over the matrix more than once (PCA: 13 times by cells, 23 by genes)
+  holds one pass for the run where this browser's memory room holds it, and
+  reads it again on every pass where it does not, with the same bytes; what
+  it held is given back when the run ends and never stored.
+- **The price says what a pass costs.** A run's line says "Needs 3 steps
+  first" for a longer chain and "Reads 1.4 GB" when its passes download the
+  matrix; its (i) says which matrix it reads and whether it holds counts, the
+  values, the total, the genes, the passes, what it holds while it runs, what
+  it downloads and what this browser keeps of it already and will keep. The
+  first time a computation reads a remote file this browser keeps, the price
+  counts writing what it downloads to this browser's storage.
+- **Diagnostics.** A Prepare result's details draw the plot its options are
+  chosen by (QC distributions and total counts against genes, QC thresholds
+  per sample, a gene selection's genes against their mean, PCA's variance by
+  component), with Expand, PNG, SVG and CSV, drawn from the result alone.
+  A list of numbers opens as a table; every element written is listed
+  (**Written as**); a result of several columns, or one the data mapping
+  takes, has one **Use** menu (*Color by*, *Use as graph*, *Use as latent
+  space*, *Use as highly variable genes*).
+- **A form offers what the dataset holds.** Each matrix, sample field, gene
+  selection and earlier result a method can read is one list, with Automatic
+  first saying what it reads now; a choice the data rules out stays in the
+  list, disabled, with the reason.
+- **A result's keys are one set.** A method that writes scanpy's fixed columns
+  numbers them together on a file that stores any of them (`total_counts_2`,
+  `n_genes_by_counts_2`, …), counted over every key it can write; a name
+  given to such a method is a suffix every key takes (`total_counts_raw`). A
+  result whose key a newer one takes is replaced whole: no column of an
+  earlier gene selection of another flavor, or an earlier Leiden's
+  modularity, stays beside it. A computed key never differs from a key the
+  dataset holds only in letter case or Unicode form, and never takes a name
+  Cellucid or anndata writes for itself (`cellucid_original_position`,
+  `cellucid_prefix_counts`, `cellucid_highlight__…`, `cellucid_gene_set__…`,
+  `uns['cellucid']`, `_index`): a name given that does is refused with the
+  reason.
+- **A MuData modality's results are its own.** A computation on a modality
+  runs on the cells that modality measured; its columns and embeddings are
+  kept on the modality's rows and shown on the cells as `rna:<key>`, as a
+  stored modality column is, missing on the cells the modality did not
+  measure, and a saved MuData holds them in `mod['rna']`. A gene-axis result
+  of a run on `raw.X` is on raw's genes (`raw.var`, `raw.varm`). Results are
+  named in the Computed list, `compute.result` and `compute.remove` by a
+  modality's element (`rna:var/highly_variable`) or raw's
+  (`raw.var/highly_variable`).
+- **A result computed on the visible cells stays current when the view shows
+  another embedding**: a computed UMAP that becomes the view no longer marks
+  the gene selection, PCA and neighbors it came from out of date.
+- **Room is made by what a result costs to make again**, its file's
+  downloads counted once the parts this browser kept of it are gone, not by
+  how long it took.
+- **Kept data is made again once after the update**: converted stores and
+  gene indexes (a gene's column is now read by the same rule as Compute's
+  matrix pass, and a cell's row read for an analysis or an export no longer
+  lists a stored zero as an entry), UMAP results (their start uses a new
+  eigensolver, below), and computed results, now laid out by one table of
+  slots (a modality's own elements under the modality, the genes of `raw.X`
+  under `raw`).
+- **The small symmetric eigenproblem** (UMAP's start, PCA's Rayleigh–Ritz
+  step) is solved by Householder tridiagonalisation and implicit QL instead
+  of cyclic Jacobi rotations: 8 to 12 times faster at PCA's sizes (300 to 540
+  rows) and as accurate; UMAP layouts change in their last bits.
 - **What is computed is data like any the file stores.** Color and filter by
   computed clusters, rename them, show a computed embedding in any
   view, map a computed graph in Data mapping and draw its edges, run Marker
@@ -47,10 +167,11 @@ release with the web app of this release. The main changes are:
   workers, and what is found computed already. A run that may not fit in
   this browser says so, with the number of cells that would; Run stays yours
   to press. The first estimate of a method on a computer comes from rates
-  Cellucid ships with (what the method took on one reference machine, the
-  middle of three browsers: on another computer it can be off by its speed);
-  from then on it follows what the browser measured, on the number of
-  workers the run will take.
+  Cellucid ships with (what each part took on one reference machine, on a
+  full set of workers, in the middle of the largest and a mid-sized sample
+  dataset: on another computer it can be off by its speed); from then on it
+  follows what the browser measured, on the number of workers the run will
+  take.
 - **Computations run beside your work, on every core, one at a time.** The
   row shows the run's step, percent and time left with **Cancel**; a second
   run waits its turn (`Queued, 2nd · UMAP`). Open another row, color by a
@@ -128,14 +249,287 @@ release with the web app of this release. The main changes are:
   Safari's engines, and does not make later computations of the page run on
   fewer workers: the page lowers the workers only when it had to wait for a
   frame while it was free to draw one.
-- **Known.** In Safari's engine the page can pause for 53 to 198 ms at
-  moments while a computation runs, on a dataset of that size; in Chrome's
-  the page's frames stay under 50 ms, and in Firefox's one frame of 67 ms was
-  measured, as a layout landed on a heavily loaded machine. The three
-  methods read a latent space the file stores: gene selection and
-  PCA from the expression values are not computed yet.
+- **A price adds up every part of a run, each at a measured rate**: the
+  computation's steps and what its workers exchange, the workers starting,
+  the reader's delivery of the matrix and its own work on each entry, each
+  input read (from the file, or from a result kept in this browser, which is
+  read about four times faster), storing the result and landing it. Workflow
+  1's steps, in a fresh browser, are priced within a factor of two of their
+  time on the synthetic file, the PBMC and Suo (0.69 to 1.48 of the time on
+  Suo). Before, QC flags was priced at a few milliseconds and took a second,
+  and handed PCA was priced at 20 s and took 55 s. A pass over a file served
+  from this computer (`cellucid serve`, a notebook's server) is priced at the
+  host's round trip at rest, or at what the host took a request of the last
+  pass where that is slower, not at what the opening's own busy reads
+  measured, so a price no longer varies with the moment a file opened in; a
+  later pass over the same matrix is priced from how the last one went; a
+  gene selection's pass at the share of entries its genes hold; a Zarr folder
+  on a web host one request a chunk. Gene selection with seurat_v3 says it
+  reads the matrix "up to twice". A phase quicker than a worker's clock can
+  tell is measured, not dropped, so a second run of it is priced from the
+  first. PCA that reads the matrix on every pass is priced with the values
+  its readers make on each, so holding the matrix is never priced above
+  reading it again.
+- **A host at an `http:` address answers over HTTP/1.1 from its first
+  request** (no browser speaks HTTP/2 or HTTP/3 without TLS), so a busy
+  machine can no longer make it look multiplexed and send it a hundred
+  background requests at once.
+- **A computation gives its memory back the moment it ends, on every page**:
+  its memory is held only by the workers that run it, which are ended when it
+  is done, so the next computation is planned in the memory the browser
+  really has. Before, on a cross-origin isolated page the page and the reader
+  kept a finished computation's memory until their own garbage collection
+  (0.8 GB beyond what was counted after PCA on 562,000 cells) while it was
+  counted free. A computation on such a page now starts its workers afresh,
+  as on any other page (43 to 90 ms from the deployed site), and each worker
+  loads only the code of what it runs.
+- **On a page that does not share memory with its workers** (a notebook's
+  frame, a host without cross-origin isolation), a computation's workers pass
+  the page only the bytes they wrote for each other, in pieces of at most 1
+  MiB, and give nothing back through it; each worker holds only the part of
+  the matrix its own share of the work reads; and PCA sums its cells ×
+  components working block where each part of it lives instead of copying it
+  to every worker, in the same bits. PCA on 561,947 cells passes 3.4 GB
+  through the page instead of 290 GB, is counted at 4.4 GiB instead of 6.6,
+  and takes about 30 s in Chromium; the page no longer collects its memory
+  several times a second, nor stalls while the system compresses memory for
+  the workers.
+- **What a computation holds is what its price counted.** No step makes
+  arrays as it goes (QC, gene selection, PCA's decompositions and eigen
+  problem, UMAP's start, Leiden's labels and the neighbor search's recall work
+  in memory planned for the run, in the same bits); a step's working memory is
+  counted on the workers that use it, and the data on its way between workers
+  as its two largest steps in a row; everything a worker made for a run is
+  given back when the run ends.
+- **A computation reads the next block of the matrix while it hands over the
+  one before**, keeping every request the link runs under way, so its time
+  depends less on how fast a host answers each request. A chunk of a Zarr
+  store read for a computation is decoded behind the page's own reads, as an
+  HDF5 chunk already was.
+- **QC flags reads QC metrics' columns on the cells they were computed on**,
+  with no round trip through the file's own row order: about a fifth of the
+  time on 562,000 cells (0.2 s against 0.9 s).
+- **PCA makes each log1p value once a run where it holds the matrix**, in
+  place over what it holds, with no memory added and the same bits: 13 to 15 %
+  faster on Suo. Its QR decompositions work in half the memory, in the same
+  bits.
+- **A gene-major (CSC) pass of every cell, or of a priority-ordered file's
+  first cells, looks nothing up an entry**, and any other cells look each entry
+  up once (a quarter of a byte a stored row on each decode worker); each block
+  is put together where the pass hands it on. Gene selection on Suo took 6.8
+  to 7.2 s instead of 9.0 to 10.9.
+- **Whether a matrix holds counts is read once, where the data mapping reads
+  it**, and a run plans by the same answer the form shows. A read of a
+  matrix's first values that fails says so (the price, and Run) and is read
+  again on the next ask; Automatic gene selection no longer falls back to
+  `seurat` because a read failed. A price stopped while it read (a form
+  changed) no longer fails a run that waits for the same read.
+- **A result made again from its recipe on a file that does not hold what it
+  read** (its matrix, graph, latent space, gene column or labeling) is refused
+  before anything is read, naming what is missing. Computing on a modality of
+  a MuData that measured only some of the cells is priced on the cells the
+  modality measured.
+- **Gene selection's Automatic flavor and PCA's Automatic values are said as
+  the run resolves them**: in the Computed details' scanpy line, in the method
+  reference (both on counts and on a matrix that is not counts; it no longer
+  puts scry's R line in a Python block), and in the options the form shows.
+  The form rules out a choice that needs counts by the matrix a run would read:
+  a layer of whole numbers under another name (scVelo's `spliced`) beside a
+  log-normalised `X` no longer offers the deviance, Pearson residuals,
+  seurat_v3 or PCA's log-normalised values that the run then refused.
+  cell_ranger no longer shows or records Bins of the mean, which it does not
+  read.
+- **Gene selection on one cell, or on batches of one cell each, selects no
+  gene and says why** (a variance needs two cells), for every flavor; seurat_v3,
+  Pearson residuals and the deviance no longer took the first genes of the
+  file. On a matrix read as stored it counts the values that are not a number
+  it leaves out (*Values left out*) and says so, as QC metrics does.
+- **A Compute step says what its run did**: a choice left to Automatic is
+  named as the one the run took, gene selection and PCA say the total their
+  values were normalized to, and the Computed details' *In scanpy* line is the
+  same run's. The history's methods text, pseudocode and report cite the run's
+  own papers (a gene selection its flavor's, PCA Pearson residuals' only when
+  it computed from them, neighbors' search paper only when the search was not
+  exact), apart by semicolons. A step of Expression values names the median it
+  froze, with the cells it was taken over ("normalized to the median (2,471.5,
+  of 40,000 cells) · log1p"), in the history and in the methods text Python
+  and R write.
+- **Every status line of a Compute row fits the narrowest sidebar**: one step
+  needed is named ("Needs PCA"), a chain of two or more, or one made again, is
+  counted ("Needs 2 steps first", "Updates 1 step first"), and the line's time
+  is in its largest unit ("about 12 min"; exact behind the (i)). A price that
+  fails says so on the row's line (`Could not price this run`) instead of
+  keeping the last price.
+- **A dataset whose only latent space is stored under a name Cellucid does not
+  recognize** (`obsm['X_custom']`) is told so before neighbors computes gene
+  selection and PCA over the matrix: the Neighbors row says "Needs PCA or a
+  latent space", its (i) names the array and what picking it skips, and
+  `compute.price` answers it as `passed_over`. An array named as an embedding,
+  or of three columns or fewer, is never offered. The Latent space select's
+  Automatic says "computes one" where it plans PCA.
+- **Running Prepare's steps one after another keeps the Prepare row open.** A
+  gene selection landing named itself the data mapping's highly variable genes,
+  and that change closed every analysis window and the Analysis panel's rows, as
+  if the gene list had changed. A Compute row drawn anew while its run is under
+  way prices and runs the method chosen next with that method's own options
+  (before, every price and Run of it was refused: "PCA: compute.pca options
+  have no option "flavor"."); what a drawing started does nothing once it is
+  gone, and a refusal of its run is said as a notification.
+- **A Compute result's diagnostics draw a plot of every cell without holding
+  the page** (QC metrics' Total counts against genes at half a million cells:
+  one task of half a second before): the point layer is handed the values and
+  lays out, colors and indexes every point on a worker, and the page hovers the
+  nearest one as Plotly would. A diagnostic's plot is as wide as its panel at
+  every sidebar width, PCA's cumulative share keeps its axis whole, and an
+  expanded view shows no empty pane. A newer pick, or closing a result's
+  details, stops the reads of the diagnostic it replaces; a result that lands
+  or goes out of date leaves another result's open details as they are. A
+  diagnostic's CSV writes a number that is not finite as a blank cell.
+- **A computation runs ahead of the reader's work nobody waits for** (a gene
+  index built ahead of need, a built index being kept in this browser): that
+  work waits while any of the computation's requests runs and while its result
+  is being written (from its claim to its record), and takes the reader thread
+  in parts of a few milliseconds. On a file stored cell by cell opened just
+  before (the PBMC), QC metrics and QC flags no longer wait about half a second
+  behind the opening's gene index. A gene asked for meanwhile still has the
+  index built for it at once. A gene index kept in this browser is written in
+  pieces sized to a few milliseconds of the reader's work, measured as it
+  writes, instead of pieces of 16 MiB.
+- **A computation asked as a dataset opens waits for the data mapping to read
+  the matrices' values**, so it reads the same counts matrix, and the same
+  log1p setting, as one asked a moment later. If those values cannot be read,
+  it reads the mapped matrix and its notes say why. The data mapping's catalog
+  keeps computed arrays mounted while it read the matrices' values.
+- **A computation's step names every role of the data mapping it read**
+  (`followed`), so turning an embedding on no longer marks a run on a named
+  matrix out of date, and a change of the gene names or the mapped modality
+  does. A computation on the visible cells is marked out of date when what
+  decides those cells changes: another latent space under the mapped key while
+  an outlier filter is on, the gene's values a range filter is on, the
+  expression values. One on categories of a computed column is marked out of
+  date when another column is computed under its key.
+- **A Marker genes or differential expression run kept to "Highly variable"
+  genes is out of date once another gene selection is computed under the key
+  the data mapping names**, and up to date again when that is undone. A run on
+  "Visible cells", and a highlight of the cells shown, is out of date once
+  another latent space is computed under the mapped one while an outlier
+  filter hides cells by it.
+- **A gene selection computed on a dataset whose expression is mapped to
+  `raw`** (`raw.var`) travels in a share with its values and is written by
+  Save AnnData.
+- **The price counts what the run waits for**: a start of the browser's
+  workers already under way for what is left of it when the run reaches it,
+  and the run's own stages (planning, claiming its result, recording its step),
+  which it left out; storing is priced by the elements stored and their bytes,
+  and a result asked to be shown by the elements it shows. A step that takes a
+  few tens of milliseconds (QC flags) is priced within a factor of 2 whenever
+  it is asked.
+- **The first price of a run is closer to what it takes**: gene selection's
+  seurat_v3 fit and its shares are priced over the genes that hold an entry
+  (on the PBMC, 1.3 times its run instead of 2.9), the reader's work on the
+  decoded matrix it takes in is counted, a pass's requests are priced at the
+  concurrency they run at, and the workers' first start at what it takes from
+  the bundle.
+- **A run's price reads what the reader measured of its own reads**: the time
+  the host took a request of the last matrix pass (a server on this computer
+  included), the reader's time on each decoded byte a pass takes in, and, on a
+  file stored cell by cell, the genes that hold an entry as its gene index
+  counts them, so gene selection by seurat_v3 run first is priced over those
+  genes once the index is built (on the PBMC, 1.1 times its run instead of
+  2.1), and said to be an estimate before. What a pass's requests took a host
+  is remembered in this browser with the host's other link figures, so a later
+  visit's first run over the same host is priced at that host's pace; a host
+  never visited is priced at its round trips until a first pass has run, and
+  the price says it is an estimate. Each remembered figure of a host follows
+  the visits that measured it.
+- **In Safari's engine a computation's workers no longer hold up to a gigabyte
+  of memory the page did not count** while PCA, gene selection or a UMAP runs
+  on shared memory, so the page no longer pauses on the system's paging during
+  PCA: a worker makes nothing for each unit of work it runs.
+- **On a page that does not share memory with its workers, PCA passes about a
+  quarter of the messages it did** and its workers keep hundreds of MB less
+  they cannot collect: a fold's tile travels between workers as its message
+  and nothing else, fold calls one after another over tiles apart flow on with
+  each hop passing a call's tiles in a few groups, only the last worker posts
+  at the end of a fold call, and a call none of whose bytes cross is two
+  messages a worker instead of one to every other. PCA's per-gene products
+  make nothing a unit, which in Safari's engine, where a worker holding its
+  memory collects nothing for a run, was most of what the workers kept.
+- **A computation's workers make nothing for each piece of work they run**:
+  every unit of every program reads its ranges as numbers, tells what it
+  writes and reads to lists its worker keeps for the run, works in its own
+  scratch (a QR decomposition, an eigen problem, a loess fit and a sort
+  included) and copies element by element, and a long unit runs in steps
+  instead of as a generator. In Safari's engine, where a worker that holds its
+  memory collects nothing through a run, the heap a handed PCA's workers keep
+  through its first 24 s on the largest sample dataset falls from about 100 MB
+  to 27 to 54 MB, and what is left follows the messages they receive. Every
+  result is the same, byte for byte.
+- **A run's memory price holds what the reader holds while it hands a step its
+  inputs**, beside the computation's own memory: a step's inputs are read at
+  once, so they are added together, each by the one rule of what an input read
+  holds, which the read counts as well (its rows and their lookups, a nullable
+  column's mask, the slabs of what it reads, never more than the element holds
+  whole, and the pieces under way, never more than the array). Before, only a
+  pass over the matrix and a graph's check were in the price, and every read
+  of an `obs` column or a latent space counted two whole slabs and three whole
+  pieces (117 MB) whatever it read, so a read of a 2 MB column counted about 60
+  times what it held. A read whose rows are not in the computation's order
+  names them a piece at a time, not a slab at a time.
+- **A pass over the matrix counts and prices what it holds** by the same rule:
+  its blocks and what their reads hold, each read bounded by what its requests
+  keep asked for over the link and never more than the matrix stores, each
+  value at its decoded size, and the blocks posted to the workers bounded by
+  the slots that take them. Before, a pass counted two whole slabs for each
+  block it read whatever the matrix held (128 MB for a matrix of a few
+  kilobytes), too few over a fast remote host or for float64 values, and
+  nothing bounded the blocks posted. The inputs of one step read at the same
+  cells share those cells' rows, made and counted once. A neighbor graph is
+  always handed to a computation through the one check of a graph.
+- **The workers of a computation are started one a frame**, when the page
+  first runs one and when a computation's workers are started again after it
+  ends, so their starts never fill the frames a result is being shown in.
+- **Known.** In Safari's engine, on a page that does not share memory with its
+  workers, a large computation leaves the page's memory at its high-water mark
+  until a later computation reuses it, and a page past the content process's
+  2 GB limit pauses for up to about 0.2 s as the browser releases memory: both
+  are the browser's own (developer doc 40 names the report for WebKit). On a
+  page that shares memory every frame of Prepare on the largest sample dataset
+  stays under 30 ms in Safari's engine with no test driver attached. In
+  Firefox a frame can wait for cores other programs hold.
 
 #### Opening and reading data
+
+- **A file with no embedding opens.** A 10x Cell Ranger `.h5` on its own, a
+  MatrixMarket folder with no table of coordinates, a Loom file with no
+  embedding attributes, a Seurat object with no reduction, a
+  SingleCellExperiment or SummarizedExperiment with no `reducedDim`, and an
+  AnnData or MuData whose `obsm` holds nothing to draw open with every cell,
+  field and gene, to an empty view: one line, "No embedding yet · Compute
+  one", and under it what `obsm` holds and where a file of that kind keeps an
+  embedding (Cell Ranger's `outs/` folder, a Loom file's cell attributes).
+  Coloring, filtering, highlighting and the analyses work as on any view.
+  **Compute one** opens UMAP with its Run focused, and the first embedding
+  computed becomes the view. They were refused before.
+- **While no view shows an embedding, what needs positions is off and says
+  why**: keeping a view, figure export, Select mode, the camera path, camera
+  reset, the dimension keys, the edges toggle and the spatial subsample. An
+  agent's `view_picture`, `camera_framing` and `view_keep` are refused with
+  the same words, and `dataset_summary` reports `mapping_notes:
+  ["no_embedding"]`. Turning off every embedding in Data mapping empties the
+  live view and retires the kept views; turning one on again, or computing
+  one, shows it; removing (or undoing) the only embedding of a file that
+  stores none returns to the empty view.
+- **A 10x `.h5` its host will not let this site read** is answered as any
+  file is: download it and open it from this computer.
+- **The sample catalog offers 10k PBMCs, healthy donor (10x Genomics)**: 10x
+  Genomics' filtered Cell Ranger file, unchanged (CC BY 4.0, cited on its
+  dataset card). It opens to the empty view, ready for Prepare.
+- **A dataset catalog entry may carry `citation` (`{text, url}`) and
+  `license`**; a file that states no citation of its own is cited by them
+  wherever the dataset is shown, and an entry's `name` names a file that names
+  itself nowhere (a raw `.h5`) once it is opened, as it did in the picker (a
+  file's own name still wins).
 
 - **Opening does not get slower as the browser keeps more.** What Cellucid
   keeps in the browser (converted stores, downloads, the downloaded parts of
@@ -562,8 +956,71 @@ release with the web app of this release. The main changes are:
   files once they have arrived and the service worker keeps them all at once,
   so a second visit finds them in the cache in Firefox too (the worker was
   ended about a minute after its event, leaving the cache half filled).
+- **With no dataset open, everything that needs the cells' positions** (Keep
+  view, figure export, Select mode, Save position and a camera path, Reset
+  camera, the dimension keys, a picture or framing of a view, a vector-field
+  summary) is off or refused with "Open a dataset to …", never with the advice
+  to compute an embedding; with a dataset that shows no embedding they say
+  where to compute one, as before.
+- **A SingleCellExperiment `.rds` opens with scater's reducedDims `PCA`,
+  `UMAP` and `TSNE` as `X_pca`, `X_umap` and `X_tsne`**, as cellucid-r reads
+  them and writes them back.
+- Fixed: a gene, a field or a data-mapping read cancelled while another read
+  waited for the same work (a priority-ordered file's prefix counts, a
+  subsample's row pointers or rows in store order, a 64-bit identifier
+  column's scan) no longer fails the other read. What a dataset's opening
+  reads ahead (a CSC matrix's column pointers, the title, a priority-ordered
+  file's prefix counts) is no longer lost when the opening's signal stops
+  after it opened, and a read ahead that failed is read again by the first
+  read that needs it instead of failing it: a transient failure of the prefix
+  counts no longer leaves a priority-ordered file's genes unreadable for the
+  whole opening. Whether each expression matrix holds counts is read again
+  after a read of its first values failed, instead of staying unknown.
+- How fast a chunk decodes is timed on its decode worker, from the start of its
+  decode, so a chunk waiting behind the worker's other task, or a worker
+  starting, no longer reads as slow decoding; a local file's read rate is
+  every decoder's together.
+- **While a dataset you chose is opening, the Dataset box keeps saying so**:
+  the dataset it replaces finishing its own opening, or growing its cells, no
+  longer writes itself back over it. If the choice then fails or is stopped,
+  the box shows the dataset still open.
+- A dataset choice, a connection, a reading of other cells or a dataset's
+  interface that is stopped by something other than you or a newer choice (a
+  reader closed under it) now says it failed and why, instead of ending
+  without a word.
+- A dataset's starting view no longer fails when the dataset it replaced was
+  still restoring its own: the earlier restore is stopped and waited for.
 
 #### Sessions and sharing
+
+- **Sessions of a dataset shown with no embedding.** A session saved while
+  the data mapping enables no embedding the file stores (a 10x `.h5`, a
+  MatrixMarket folder, a Loom file or an R object that stores none, or a
+  dataset whose embeddings are all computed) is bound to its cells by their
+  obs names (`cellOrder.embedding` and `cellOrder.dimension` null, the digest
+  over the names): it can be saved, shared and loaded, and a file whose cells
+  were reordered or renamed is refused saying so.
+- **Share › What's inside names the intermediates by the methods that made
+  them** ("2 (neighbors, PCA), computed again when first needed"); a PCA
+  computed again reads the expression matrix again, so it is priced and asked
+  first.
+- **"Save AnnData with this state…" writes each Marker genes result as scanpy
+  keeps it**, `uns['rank_genes_groups']` (the next `rank_genes_groups_2`, …):
+  `params` in scanpy's words, `names`, `scores`, `logfoldchanges`, `pvals`,
+  `pvals_adj` as record arrays and `pts` / `pts_rest` as data frames, so
+  `sc.get.rank_genes_groups_df` and `sc.pl.rank_genes_groups` read it, and
+  records it in `uns['cellucid']['analyses']`. Its row says how many cells it
+  was computed on when that is not every cell of the file. A copy of the copy
+  writes it again unchanged; a key the file holds of its own is never written
+  over.
+- **The copy writes Compute's Prepare results**: QC columns, the gene
+  selection, PCA's `X_pca` with its loadings and record (written only with
+  their `X_pca`), a modality's elements in its `mod`, and raw's genes in
+  `raw.var`. A computed element is never written over a key the file holds in
+  another letter case (`x_pca` beside a computed `X_pca`): its row says so. A
+  gene-axis element counts, in its row, the cells it was computed on.
+- **Sharing with times left out** (or rounded to the day) also leaves out the
+  time each Marker genes and other analysis result was computed at.
 
 - **What Compute made travels in a session file.** A file carries each
   computed result with its values, or as its recipe (the method, its
@@ -682,8 +1139,51 @@ release with the web app of this release. The main changes are:
   (`cells=131072&sample=uniform`), which reopened a quarter of Suo. A session
   or autosave saved while such an opening grew names the cells it grows to,
   so it no longer reopens only its first cells.
+- **A gene set saved while the data mapping reads the raw matrix** (`raw.X`) is
+  marked on `raw.var`, the raw matrix's genes, where a computed gene column of
+  that matrix goes; it was kept in `uns['cellucid']['gene_sets']` only. A
+  mapping that reads no expression matrix still marks nothing, and the save's
+  Details say so.
+- **A session file says which steps are out of date, as the history reads
+  them**: each step out of date at its tracker's head, with the step that made
+  it so and why, one sentence an input, compared by the part of each input the
+  step read. Python and R read it as it is. A share of the steps only holds it
+  too; a file in which no step is out of date leaves it out, as before.
+- **A step a file recorded with an action this version cannot replay as
+  recorded** (an action it lacks, a newer version, or its version with another
+  parameters shape) is shown with its values: the load's notice counts such
+  steps, and a replay or a delete keeps each one flagged ("Recorded with
+  another version (0.9.8): shown, not replayable.") instead of running it.
 
 #### Data mapping
+
+- **Expression values: normalized to 10,000 or to the median.** "To 10,000 |
+  To the median": the median of the cells' totals (Single-cell Best
+  Practices' choice, scanpy's `target_sum=None`) is taken once over the cells
+  whose totals are known (every cell of the file when it stores them, else a
+  computed QC total over more cells, else the open cells) and kept as that
+  number with the cells it was taken over; **Retake** takes it again. Undo,
+  redo and a restored state put the number back; a replay on another dataset
+  takes that dataset's. The same target is what Compute normalizes the counts
+  to. `expression.transform.set` is version 3 (`target`: `fixed` or
+  `median`; a call may name the target alone), and `dataset.summary` reports
+  `genes.values.target {rule, sum, cells}`.
+- **A matrix other than the mapped one has its own totals.** Normalized values
+  of another matrix (an analysis's Expression matrix set to `layers['counts']`
+  or `raw` while `X` is mapped), and pseudobulk's library sizes on it, divide
+  by that matrix's own summed totals: a column named like a total
+  (`total_counts`, `nCount_RNA`, …) and the file's `totalCounts` record are
+  taken for the mapped matrix only. A computed obs column (QC metrics'
+  `total_counts`) is never taken as the cells' totals.
+- **The data mapping may enable no embedding** (`mapping.set` version 2:
+  `embeddings.enabled` may be empty); it reports `no_embedding` instead of
+  refusing. A mapping that enables an embedding and names no default is
+  refused `no_default`; a default with nothing enabled, `default_not_enabled`.
+- Fixed: Expression values says where each cell's total comes from in one
+  line ("Totals: obs['total_counts']", "Totals: summed (reads ~74 MB, ~20 s)");
+  what the totals cover is its detail.
+- Fixed: "Only genes in: Highly variable" follows the mapped column when a
+  gene selection made again replaces it.
 
 - **A computed embedding, graph or latent space is offered by the Data
   mapping panel at once**, like the file's own arrays. A computed embedding
@@ -770,6 +1270,18 @@ release with the web app of this release. The main changes are:
   line, the Scanpy reason under Genes and the session messages said `raw`
   where the Expression menu says `raw.X`. One name, the menu's, is now given
   by one function (`expressionMatrixName`).
+- **Changing only Highly variable genes reads nothing and redraws nothing.**
+  A change of the highly variable genes alone (Data mapping › Highly variable
+  genes, or a gene selection landing as the mapping's) read the gene list
+  again and published it anew: every view colored by a gene was recolored and
+  every analysis window closed, though no gene and no value had changed. The
+  gene list, its values, the views and the analysis windows now stay as they
+  are; analyses that keep to the highly variable genes read the new column
+  when they next ask.
+- Whether an expression matrix holds counts is "not known" until the catalog
+  has read its first values; until then nothing that needs counts is ruled
+  out, and Expression values says it is not known yet instead of "does not
+  hold counts".
 
 #### Legend, filters, highlights and the view
 
@@ -1037,8 +1549,35 @@ release with the web app of this release. The main changes are:
   (`-0.448703`, not `-0.44870302081108093`). A view name of
   the form "View 3" is refused with "…, or none to number it again" (it said
   "no name (null)").
+- **The viewer no longer redraws every cell when the interface refreshes and
+  the layout is unchanged**: a gene selection landing on a large dataset drew a
+  needless frame of every cell (seconds where WebGL is drawn in software).
+- **Choosing the field the view is already colored by keeps its legend as it
+  is**, categorical or continuous: nothing in it is rebuilt or detached, a list
+  keeps its scroll, and an open rename or color picker stays open.
+- **A legend color restored by an undo, an agent, a notebook or a session is
+  shown at once**, also while its color input still has the focus; a color
+  being picked is left alone until it is committed. The same rule holds for
+  the share of genes to read, History settings and the chat's instructions
+  and budget.
+- The Atelier look's contact shadow is never cut at its map's edge, a tall
+  narrow cloud's included.
 
 #### The history
+
+- **A sidebar menu stays open, and under its button, while the panels above
+  fill in.** The History ⋯ menu (and the other menus a sidebar button opens
+  above the page) could close by itself, or be left away from its button,
+  when the Session panel above was still filling in with a dataset's facts:
+  the sidebar kept another element in place than the button whose menu was
+  open, and the menu took the late report of the scroll that brought its
+  button into view for a new scroll. The sidebar now keeps the button of an
+  open menu in place, to the whole pixel (it carries the half pixel it cannot
+  scroll into the next move, the same in every browser), and a menu, Open…,
+  My datasets and a cut row's full text follow their control through the
+  sidebar's own scroll and close only for a person's scroll.
+- Fixed: a Compute run whose data was read again under it says so and asks to
+  run it again, in every case.
 
 - **A computation is a step like any other.** Undo, redo, branch and jump
   across it; the results a state names are put back with everything that
@@ -1103,7 +1642,7 @@ release with the web app of this release. The main changes are:
 - **Every slider names its values in its own words.** The velocity sliders,
   the navigation speeds, the forced level of detail, the outlier filter, the
   camera path's Default speed and every slider of a panel built from the
-  shared slider now define their readout (`ui/core/control-readout.js`), so
+  shared slider now define their readout (`app/utils/control-readout.js`), so
   no comparison of steps names a slider by its position; a page test checks
   every slider with a readout.
 - **Comparing two steps names each setting as the sidebar reads it.**
@@ -1111,7 +1650,7 @@ release with the web app of this release. The main changes are:
   "Point size: 16.5" and "Render mode: smoke": the slider's position and the
   option's value, while the sidebar and the step's own label read "48³",
   "0.75" and "Volumetric smoke cloud (beta)". A slider's owner now defines
-  the readout of any value (`ui/core/control-readout.js`) and writes its own
+  the readout of any value (`app/utils/control-readout.js`) and writes its own
   readout with it, so the readout and the history say one thing: Point size,
   the depth cues, every smoke slider and the connectivity sliders. A choice
   is named by its option; a slider without a readout of its own by its value
@@ -1276,8 +1815,54 @@ release with the web app of this release. The main changes are:
   records while it loads, reading the analyses as nothing opened until it
   arrives, and the docked panel makes no mode until one is used and says
   "Loading the analysis tools…" meanwhile.
+- **A step is out of date only when what decides the cells it took changed.**
+  Renaming a field or a category (shown or hidden by a filter), recoloring or
+  renaming a highlight page, turning an embedding on, or adding a field no
+  filter names leaves every result up to date; changing the values of a field
+  a filter hides cells by, merging or deleting a category in it, or deleting
+  it makes the results on the visible cells out of date, from the step that
+  did. A computation on the visible cells while a gene's range filter hides
+  cells is out of date once the expression values' switches change (the range
+  then keeps other cells).
+- An analysis on every cell is no longer out of date when a filter of the view
+  changes: a step records the inputs it took, and an analysis takes what the
+  view shows only on "Visible cells". An analysis result is no longer marked
+  out of date when another latent space is mapped, unless its cells are the
+  visible ones and an outlier filter measures them in the latent space.
+- Squashing steps that would cut a group is refused with the squash's own
+  advice ("squash inside it, or all of its steps"), refusal code `cuts-group`;
+  it gave the advice for making a group ("extend it, or ungroup it first",
+  code `in-group`).
+- The history list's 30-second clock rewrites only the rows whose time words
+  changed ("3 h" to "4 h"), not every row.
+- **Deleting a step applies again only the steps whose part of a changed
+  input they read moved**: a Marker genes run on every cell is no longer run
+  again when a filter step before it is deleted, and a highlight of the
+  visible cells is made again when the values of a column its filter hides
+  cells by go back (it was left showing the old cells).
+- **A history row's Details button says whether its details are open** the
+  moment they open or close, and a row shows a note added to its group at once:
+  a row is written from one record of everything it shows.
+- **The History ⋯ menu opens on an item that can be used, and the keys reach
+  every item**, those that cannot be used now too, each saying why ("The
+  history has no steps yet."); the same holds for **Open…** and **My
+  datasets**. A menu opened right after a step with its button out of view no
+  longer closes by itself in Safari.
 
 #### Analyses
+
+- **The analyses compute the same numbers in every browser.** Markers,
+  differential expression, pseudobulk, composition, the Detailed view's tests
+  and density curves take their logarithms, exponentials and special
+  functions from Cellucid's own library instead of the browser's: on the
+  analyses' test datasets no printed value changed (0 of 18,211 values at six
+  significant figures); the full-precision numbers in a CSV may differ in the
+  last digits from an earlier export, and are now identical in Chrome,
+  Firefox and Safari. t-test p-values at very many degrees of freedom (above
+  400,000) are exact rather than R's former normal approximation.
+- Closing an expanded view stops adding the rows of a long gene table it was
+  still filling, and a failed PNG or SVG export of an expanded view is
+  reported once (it was reported twice).
 
 - **Analyses run on computed clusters**, and a run on them is flagged
   **out of date** in the history once other clusters are computed under the
@@ -1431,7 +2016,8 @@ release with the web app of this release. The main changes are:
   are all in such donors is not tested (one Langerhans cell from a spleen-only
   donor read as "significant" from seven pairs without it). Each cell type is
   tested over the pairs holding any of its cells, and not below 3 of them
-  (`too few pairs`, a chip, out of the multiple-testing correction): in a pair
+  (`too few pairs` in the result line's (i), out of the multiple-testing
+  correction): in a pair
   without the type on either side its two values are the samples' sizes, so
   myelocytes with cells in one donor's spleen read as adjusted p 0.03. A
   paired run needs 3 donors in both;
@@ -1471,6 +2057,73 @@ release with the web app of this release. The main changes are:
   scanpy does: the second column was folded into the first (the plot showed
   23 columns for 24 genes and the second set's bracket and dots sat on the
   wrong genes).
+- **An analysis's values line, the line saying which cells a result used,
+  and the line above a result** (Marker genes, Differential expression,
+  Composition, Dot plot) are each one line at the narrowest sidebar: a few
+  words (`Values: Normalized · log1p`, `First pass: 4.2% · refining…`, `23
+  groups vs the rest`), with the detail behind the line's (i) (the values in
+  full and where they are set, the counts) or in the Expand view's statistics
+  (the group names, the test, the matrix, the values, the genes tested). The
+  legend's units line is built the same way.
+- A Marker genes or Differential expression result names its test and
+  correction in the words of the form (for example "Wilcoxon rank-sum" and
+  "Benjamini–Hochberg"; Marker genes' Statistics said "BH").
+- Fixed: drawing a density plot or a histogram no longer holds the page for
+  more than a frame, in any browser at any load. The curve's kernel sum is
+  about twice as fast with the same bits (the exponential no longer reads the
+  bits of a double it has just written), and what the page's thread computes
+  for a density or a histogram is computed in slices before the draw (above
+  1,000,000 kernel terms, or 200,000 values, the analysis workers take it);
+  the curves and bars are unchanged to the bit.
+- Fixed: a plot whose panel changes width while it draws is laid out at the
+  panel's width; a plot replaced and dropped at the same moment is no longer
+  taken for the one shown (its next resize or export failed).
+- A plot in the sidebar or in an analysis window no longer makes the page
+  restyle itself for each label it measures: the page's styles follow the
+  sidebar, the camera path bar and the chat panel's drag from the page's root,
+  and a window's header from its own controls, so an element added anywhere
+  restyles itself alone. The volcano plot draws its genes from their values as
+  the scatter plot draws its cells.
+- **Box and violin plots are drawn from statistics Cellucid computes before
+  the draw, at every size and with every option** (points none, outliers or
+  all, notches, the mean, a log axis): Plotly is handed the entry its own box
+  calculation would build and never runs over the values, so a box without
+  points or with notches no longer holds the page for hundreds of
+  milliseconds on a large page (a million values without points: 18 ms
+  instead of 187), and the pictures are identical. A page's box and a
+  violin's plan are computed on the page in slices below 100,000 values and
+  by an analysis worker from there; a violin's density grid is summed on the
+  page in slices below 100,000 kernel terms and by the workers, split by grid
+  point, from there.
+- **An analysis's result says itself in one status line under Run**, in amber
+  when something needs a look; its (i) lists the rest: a group Marker genes
+  did not test, with why and what tests it; groups pooled or tested on few
+  cells; genes not found; samples left out; the cells the result used and how
+  the open cells were chosen; and that it is out of date. The chips and the
+  **Stale · Run** chip under a result are gone; **Recompute** and **Read genes
+  for more cells** are buttons in that (i).
+- **The expanded view reserves no empty area**: with no plot options its
+  Export buttons stand above the plot, which takes the whole width, and a
+  summary-statistics or statistical-analysis pane with nothing to show is not
+  shown. The marker genes table's controls wrap inside their pane at the
+  default view width.
+- **A plot whose points cannot be drawn says so as its render failure** and
+  draws them on its next render; the failure is no longer an unhandled
+  rejection, and it no longer fails every later change of that plot.
+- **A reload while a plot starts its point worker says nothing of the load the
+  leaving stopped**: a worker whose code fails to load while the page is being
+  left is held until the page hides, or said once the page shows it stays, as
+  the app's own code already was. Safari's engine fails a worker still loading
+  its code as a navigation starts; every worker the page starts follows the
+  rule.
+- **A category axis thinned to the room it has keeps evenly spaced labels that
+  never overlap** (the expanded PCA diagnostic drew PC5 beside PC6); the gene
+  heatmap's sparse labels follow the same rule.
+- **Sorted values (ranks, medians, quartiles) come from the faster of the
+  browser's own sort and the app's radix pass by length**, measured in all
+  three engines: from 512 values that are exactly float32 numbers and from
+  12,288 others: at 8,192 to 131,072 float32 values about five to six times
+  faster in Chromium and two to three times in Firefox.
 
 #### Vector field
 
@@ -1791,6 +2444,23 @@ release with the web app of this release. The main changes are:
   before, so format 4 sessions of 0.9.7 load unchanged.
 
 #### Agents
+
+- **Agents prepare a dataset**: the four Prepare methods are tools
+  (`compute_qc_metrics`, `compute_qc_flags`, `compute_highly_variable_genes`,
+  `compute_pca`); `compute_result` answers each diagnostic's table, a gene
+  selection's genes and, with `component`, a PCA component's top genes, and a
+  result's modality and axis; `compute_price` answers the passes over the
+  matrix, what is kept and held, and which matrix and values a run reads. The
+  instructions say that a dataset may open with no embedding and that
+  `compute_umap` computes gene selection, PCA and neighbors first when the
+  file has no latent space. With a dataset set to "Agents see names and
+  summaries only", QC's medians, median absolute deviations and thresholds
+  are left out of what agents are sent, each named in a note, and a
+  computation whose grouping was left to Automatic is refused when that
+  grouping is a field an agent made by naming cells, as a named one is.
+- `embedding.push` / `graph.push`: a key that differs from a stored one only
+  in letter case, or a name Cellucid keeps for itself, is refused, as for a
+  computed key.
 
 - **Agents compute.** A tool for each method (`compute_neighbors`,
   `compute_umap`, `compute_leiden`, each with every option a person has) and
@@ -2363,6 +3033,14 @@ release with the web app of this release. The main changes are:
   wrote it back as `**`, changing what you and the agent had written; like a
   single underscore, a double one marks bold only at a word's edge now, as
   every CommonMark viewer reads it.
+- **On a dataset set to "Agents see names and summaries only"**, QC metrics'
+  medians, the 1st percentile of neighbors' recall and a median target are
+  withheld from agents: in a step's result and its label, the dataset's
+  summary, every read of the history (its methods text, its report as text, a
+  search, what differs between two steps, a replay's report), a gene's
+  summary, an analysis's result and why it is out of date, and a computed
+  result's recipe and scanpy line. A branch or turn the history names after an
+  agent's step is named without them.
 
 #### Python and R viewers
 
@@ -2618,6 +3296,16 @@ release with the web app of this release. The main changes are:
 
 #### Controls
 
+- Fixed: a hovered pressed segment of a segmented control keeps its pressed
+  fill (its text was the inverse color on the hover gray).
+- Fixed: a form read again (a result landing) no longer moves the keyboard off
+  the control a person is on.
+- Fixed: a field with no value above 0 offered a log color scale (an error
+  when turned on) and could not be duplicated.
+- Fixed: with launch defaults that name the obs columns, a column computed on
+  one modality of a MuData (`rna:total_counts`) is listed beside them.
+- Fixed: the selection bar did not follow the sidebar while no cell was drawn.
+
 - **What the sidebar shows stays in place while something above it changes
   height** (a result's legend row, a step joining the history, a dataset's
   facts arriving): the control under the mouse from the moment it is pressed,
@@ -2632,7 +3320,7 @@ release with the web app of this release. The main changes are:
   outlived the application (a Save button still answered, a timer reached a
   closed viewer).
 - **One wording while no dataset is open**, from one module
-  (`app/ui/no-dataset.js`): "No dataset is open." and "Open a dataset to
+  (`words/no-dataset.js`): "No dataset is open." and "Open a dataset to
   keep views." everywhere, where panels said "No dataset selected", "No
   dataset loaded", "Load a dataset to …" (Load is the session file's button),
   "Open a dataset before …" and two wordings of the history's line. Every
@@ -2875,6 +3563,9 @@ release with the web app of this release. The main changes are:
   "Frame time"); notification titles are sentence case ("Generating data");
   in-progress text ends in "…" everywhere ("Preparing projectiles…", which
   was "Preparing projectile collision system...").
+- **In Firefox the sidebar no longer moves by a fraction of a pixel** when a
+  panel changes with nothing above the control moved, so a click on a two-line
+  control is never split between its lines.
 
 #### Performance tools
 
@@ -2899,8 +3590,81 @@ release with the web app of this release. The main changes are:
   as the most vertex-bound. Both sweeps now report how many times longer a
   frame takes with the largest points, or the most points, and **What to do**
   gives frame-time advice only below 55 frames a second.
+- Analyze performance reports "Main Thread Blocked" and gradual slowing
+  (thermal throttling) again: both read the measurement of the run.
 
 #### Development
+
+- **Compute's Prepare in the decision record**: developer doc 40 covers the
+  four Prepare methods, the matrix pass, the engine's streams and resident
+  streams, opening a file with no embedding, the median target, diagnostics
+  and the agents' Prepare tools; the folder maps and `ARCHITECTURE.md` say
+  where each lives.
+- **The matrix pass.** The reader reads an expression matrix for a
+  computation in blocks, at the computation's cells and genes, by cells or by
+  genes as the file stores it (`data/anndata/reader/matrix-pass.js`), into a
+  kernel program's streamed input (`numerics/engine/`: a stream, owned state
+  and `gather`), on shared memory and on handed-over buffers with the
+  same bytes. `numerics/pass/` holds the block form, the canonical entry
+  (`canonicalInto`, an unsorted major ordered by one numeric sort), the cuts,
+  per-cell sums, moments and Pearson residuals; `numerics/programs/` gains
+  `matrix-totals`, `qc-pass`, `qc-flags`, `hvg-pass`, `hvg-select`,
+  `pca-krylov` and `latent-columns`.
+- **Numerics.** det-math gains `log2`, `log10`, `pow`, `cbrt` (FreeBSD msun's,
+  bit for bit), `exponentOf` and `powerOfTwo`; the special functions
+  (incomplete gamma and beta, the normal, t, χ² and F tails, the polygamma
+  functions) live once in `numerics/special.js`; order statistics
+  (`numerics/order-stats.js`), a local regression as dloess's direct surface
+  fits it (`numerics/loess.js`), the expression transform's arithmetic
+  (`numerics/expression-values.js`) and a thin Householder QR and the
+  `tred2`/`tql2` eigensolver (`numerics/linalg/`). The app's statistics, its
+  numeric decisions in the reader and formats, colour generation, ticks and
+  number formatting take every elementary function from det-math.
+- **The registry's vocabulary**: options that name a matrix, a labeling, a
+  gene selection or a computed result; choices the data rules out
+  (`unusable`); outputs written only for some options or once for each value
+  of a list; the two forms of a result's name; summary lists; diagnostics;
+  `reference` where scanpy has no function. `computed-structures.json` is
+  schema 2: every structure in a slot (`data/anndata/element-slots.js`) with
+  its form and axis. One names rule (`data/anndata/reserved-names.js`,
+  `write/names.js` `computedKeyRefusal`) for computed keys, pushes and the
+  mount.
+- **The plot panel** (`app/analysis/ui/components/plot-panel.js`) draws every plot's
+  preview, its expanded view, Expand and its PNG, SVG and CSV, for the
+  analyses and Compute's diagnostics alike; the histogram and scatter plot
+  take reference lines, the bar plot given bars, a line and markers.
+- **The copy and the packages**: `CopyChanges.uns` takes record arrays
+  (`{$records}`, written `encoding-type: rec-array`) and data frames
+  (`{$frame}`), packed by `write/records.js`;
+  `app/analysis/shared/rank-genes-groups.js` is the one conversion of a Marker
+  genes result to scanpy's record; `readCopyTarget` lists the keys of every
+  slot by modality and reads root `uns` records back (`analyses`), and
+  `CELLUCID_UNS_KEYS` gains `analyses`.
+- **The mounted view**: every slot of `data/anndata/element-slots.js` is
+  mountable at its path (`raw/var`, `raw/varm`, below `mod/<m>/`), a
+  modality's per-cell element is presented on the cells by one rule
+  (`presentedRef`, `modalityKey`; `computed-value.js` `pageRef` is removed),
+  reserved names and gene-axis row counts are refused at the mount, and
+  `views/mounted.js` `MOUNTED_SLOTS` is removed. `DataState` emits
+  `highly-variable:changed`; `mapping.set`'s `highly_variable` is
+  `x-array: 'var'`. `data/anndata/reserved-names.js` is the only source of
+  the reserved names: `GENE_SET_PREFIX` and `HIGHLIGHT_COLUMN_PREFIX` are no
+  longer re-exported elsewhere, and `frame-recorder.js` no longer exports
+  `percentileOfSorted` (use `numerics/order-stats.js` `quantileLinear`).
+- A Compute step's outcome may carry `labelings` (the obs fields its
+  groupings read), which the agents' data guard checks once it ran.
+- **Workflow 1 is checked end to end in a browser**
+  (`tests/browser/compute-workflow-counts.spec.mjs`): from a 10x `.h5` of
+  counts with no embedding (a synthetic file with planted truth and the PBMC
+  10k sample) through QC metrics, QC flags, gene selection, PCA, UMAP, Leiden
+  and Marker genes to clusters named after their populations, saved as a
+  session and an AnnData copy that scanpy reads and that cellucid-python and
+  cellucid-r apply with the same values. Its references come from offline
+  generators in a pinned environment (`scripts/compute-references.lock`:
+  scanpy 1.11.5, scikit-misc, …), never run at test time.
+- The session round-trip specs wait for the kept view's own row and read their
+  captures once every action asked is done; the History panel spec covers a
+  menu open while the panel above it fills in.
 
 - **Compute's decision record** is developer doc 40: the methods and their
   registry, the kernels and what they were validated against, the neighbor
@@ -3094,8 +3858,275 @@ release with the web app of this release. The main changes are:
   `sphinx-design>=0.8,<0.9`): the home page's cards use the `card-header` and
   `card-footer` directives in place of the `^^^`/`+++` separators 0.8
   deprecates, which failed the `-W` build.
+- **Compute's price, memory and frames in the decision record**: developer doc
+  40 covers the price as a sum of measured parts, the memory a computation
+  holds and counts on both transports (each worker its share of a stream,
+  declared scratch and sends, a fold in place of a share, no array made in a
+  phase), the frames of handed-over PCA, the Chromium budgets of Prepare's
+  steps, and the review's fixes; docs 14, 27, 37 and 38 follow.
+- **The kernel engine.** A computation's arena is its gang's workers' alone on
+  both transports, ended with the chain. A phase declares the scratch it uses
+  and the most one call sends (`scratch`, `sends`, `writes: 'scattered'`), the
+  plan counts each where it is held (`numerics/engine/scratch.js`,
+  `chain.js`), and no phase or executor makes an array
+  (`tests/helpers/arrays-made.mjs`, `numerics-held-memory-contract`). A stream's
+  phases say what each unit reads (`reads`) and on handed-over buffers each
+  member is delivered its share (`numerics/engine/share.js`); a phase may
+  overwrite its stream's block in place (`overwrites`), and a run's shape says
+  whether its stream is resident (`resident`); a phase may fold into a state
+  buffer through its units (`Fold`). A program's `work` states every phase and
+  exchange its plan makes (`workOf`, `exchangesOf`, `workWithinOf`), held by a
+  contract over every program's examples. The pass programs take their block
+  form, shape and walk from `numerics/pass/stream.js`.
+- Every Compute method's kernel gives examples of whole runs
+  (`kernel.examples`), run in Node on the page's engine path on two and three
+  workers, on both transports, with each step's units reversed and the matrix
+  in other blocks and by genes (`tests/compute-kernel-examples.test.mjs`), and
+  in each browser engine in `tests/browser/compute-determinism.spec.mjs`
+  (three sections: the programs' examples, the methods' examples and the
+  analyses' statistics), which `scripts/compare-determinism.mjs` holds to one
+  result.
+- `tests/browser/compute-scale.spec.mjs` gains "Prepare from its matrix" (QC
+  metrics, QC flags per sample, gene selection by the deviance and by
+  seurat_v3, PCA of 50 components, neighbors on `X_pca`), each step held to a
+  Chromium budget of this machine, PCA's stored bytes held to its scores,
+  loadings and record, and its memory bar held on the model's count; each run
+  is measured from the page at rest to the page at rest, with the memory model
+  sampled outside the frames it times. `compute-long-day.spec.mjs` gains a day
+  of Prepare on a file of counts.
+- **A browser test that compares a time with a price or a budget runs only on
+  a machine running nothing else.** It declares the tag `@alone`, and
+  `CELLUCID_BROWSER_SET=alone` runs only those tests; no other run, CI's
+  included, holds them. Workflow 1's acceptance walk keeps its checks in every
+  run, and its price bar (each step within twice its price) is a test of its
+  own in that set.
+- **`npm run test:core` takes about 12 s** (it had grown to about a minute):
+  152 files, about 3,000 tests, a median of 11.5 s of five runs alone on the
+  development machine. The program
+  comparison's write guard compares an arena a word at a time and each
+  distinct cut is made once (`numerics-programs` 7 s instead of 51); the slow
+  core files are fast at their causes (no real-timer waits, one Python for the
+  copy tests, the HDF5 corpus decoded by fflate, two pool workers a test page);
+  files that start Python or read a corpus another core file reads, and those
+  that run the least code no other core file runs for their time, run in
+  `npm test` only; `compute-run-contract`'s other paths and its history cases
+  are files of their own (`compute-run-paths-contract`,
+  `compute-history-contract`).
+- `npm test` and `npm run test:core` run each contract file in a worker thread
+  of one runner process, about 60 ms of CPU less a file than a process each
+  (not under `node --test`, which started a second process for every file); a
+  file that starts a child process, changes the working directory, the
+  environment or a signal handler, or needs a failed allocation to throw, says
+  so by importing `tests/helpers/process-of-its-own.mjs` and runs in a process
+  of its own. In a thread those fail at once naming the helper; broadcast
+  channels and Web Locks stay within a file; a file that ends before
+  node:test's summary fails, and so does one that fails outside its tests (an
+  error at import, or one raised after its test ended), counted as one failure
+  in the summary. A test's synchronous child process goes through
+  `tests/helpers/sync-child.mjs` `runChild`, stopped at half the stall bound
+  (`scripts/test-stall.mjs`). `numerics-programs` compares each kernel program
+  under the cuts that lead and `numerics-programs-sweep` (in `npm test`) under
+  every other cut; the three sweeps over every module's text in core files are
+  rules of `one-implementation-contract`; the list starts its longest files
+  first. The stood-still page clock of the contract tests stands on a whole
+  millisecond, so the spans it measures are exact.
+- **Contract tests wait on the event they name**, on idle or on a virtual
+  clock, not on real-timer sleeps: `tests/fixed-waits-contract.test.mjs`
+  (renamed from `browser-spec-fixed-waits-contract`) lists every fixed wait
+  under `tests/`, and a core file holds none. New tests on virtual clocks hold a
+  gang member's lending, a collect whose parts have all come, and the byte
+  reader's idle surplus release. The AnnData reader worker's contract runs its
+  activity interval and links on fake clocks (its slow-link case opened a file
+  no link changes). The input format registry's scan of every module moved to
+  `tests/input-formats-one-home-contract.test.mjs`; the retired schemes are
+  held by their behaviour.
+- The specs' counters of the viewer's draw calls count `WEBGL_multi_draw`'s
+  calls too, and a counted action that throws fails its step.
+  `presented-layout.spec.mjs` records the grid's frames from before the grid
+  is shown and waits for the layout to follow the canvas. CI's browser job runs
+  nine shards of every engine; the control walk walks the Analysis section in
+  three pieces by its rows and runs in six shares. A WebKit test on a Mac that
+  is handed pointer input at coordinates that are not finite names every such
+  event when it fails, whatever the page did afterwards.
+- The first-class matrix holds every walk the design names for the Prepare
+  structures, on the stored and the computed element through the same
+  actions, and every walk runs and must pass; a stored gene selection's plot
+  is drawn from the file's columns (`readVarColumn`). QC flags' tests hold each rule they state at the layer it is made.
+- Every name a module of `assets/js` exports is imported by what runs the app
+  or used in its own file, and every code member of a class or an object has a
+  reader in what runs the app (`tests/module-exports-contract.test.mjs`, from
+  the module graph): its modules, pages, workers, scripts and relay, a vendored
+  script through its hook, and a browser spec with the test modules it
+  imports; a Node contract test's read or import keeps nothing. A member is a
+  class's method, accessor or function-valued field (mixed-in groups included)
+  and an object's code member (of an object a constant holds, frozen or not,
+  of one nested in it, of one a function returns); a call through `this`
+  counts for the class's own family. 266 exports and the analyses' uncalled
+  methods went first (the old image and CSV export of `BaseAnalysisUI` among
+  them), then 46 uncalled members across the tree (the benchmark's unused
+  metrics panel and live monitor among them), 43 code members of objects (with
+  the second request to keep the site's storage: the Stored dialog's is the
+  one), the 73 members and 91 exports only Node contract tests reached, with
+  the cases that only called them, cases routed through the app's own calls
+  and test conveniences moved to `tests/helpers/` (the neighbour kernels'
+  twin, the action classification, `graph-on-cells.mjs`, `matrix-rows.mjs`,
+  `kept-indexes.mjs`, `velocity-overlay.mjs`); the seams that reset a module's
+  own state are listed with their reasons. `formats/io/deflate-seek.js`,
+  imported by its test alone, is deleted, and so are the layout engine's
+  subplot layout, the reader's whole-graph read (`getConnectivities`), the
+  history's paused-draft restore, the benchmark harness's matrix sweep and
+  `codecs.wasm`'s lone bit-transpose export. A dense neighbor graph opened on
+  a subsample has its contract case. `element-slots.js` says
+  a slot's gene axis both ways (`geneAxisOfSlot`, `isGeneColumnSlot`,
+  `geneSlotOfMatrix`).
+- The scanpy names of a Marker genes result's test and correction, and
+  scater's reducedDim names, each have one home in the web repository
+  (`tests/fixtures/rank-genes-groups-names.json`,
+  `tests/fixtures/reduced-dim-names.json`, rendered from their modules), copied
+  to the packages; every generated home is checked against its module.
+- `CopyChanges.varAxis` (`'var'|'raw'`): the gene axis of `CopyChanges.var`;
+  every data frame of an AnnData group (`obs`, `var`, `raw/var`) is copied by
+  `copyFrame`. The golden history has a branch "Raw genes".
+- The counts-to-clusters tutorial quotes as results only numbers the PBMC
+  reference holds, and `tests/compute-tutorial-contract.test.mjs` holds it.
+- The kernel engine's owned state is read where it lives, by a call or a fold
+  that owns it, or on the first worker after a `gather`; the `share` plan step
+  is gone. The gang scheduling contract reaches a fold call's lending
+  checkpoint on purpose: a fold whose tiles outlast the lending interval lends
+  its member's worker to its messages after each tile (`toy-fold-lends`).
+- One function names the group a computed element is in, in an AnnData
+  (`elementGroupPath`): the store, the reader's mount, the stored keys and the
+  copy's gene frame use it.
+- A failed browser test names every notification its pages showed (on screen
+  or gone, and when, with each state it went through), the opening over the
+  viewer, and every console and page error, beside the startup phase; the
+  browser tests keep one record of the notifications a page published
+  (`tests/browser/helpers/what-pages-said.mjs`), and the specs and helpers that
+  kept a recorder of their own read it. Each browser run keeps its results in
+  `test-results/<port>/<run>/`; a run clears what earlier runs in its slot left
+  but their failures, which stay until removed by hand.
+- Sharing a history takes its default trackers and branches from the one
+  `SHARE_DEFAULTS` (no change a person sees).
+- The interface is the top layer: nothing below it imports it, held by
+  `tests/module-layers-contract.test.mjs`. The words every layer says moved to
+  `assets/js/words/` (`place-names.js`, `no-dataset.js`), the figure's model to
+  `app/exports/figure/`, the control readers to `app/utils/`, and a kept view's
+  configuration is built by one function (`view-snapshot-publication.js`
+  `keptViewConfigOf`).
+- Every import goes down: each module of `assets/js` is in one layer and
+  imports only its own or a lower one, held by
+  `tests/module-layers-contract.test.mjs` from one table (`LAYERS`). Every
+  layer publishes its notices to `utils/notices.js`, which the notice cards
+  receive; the typed-array allocator is `utils/large-arrays.js`'s, a file's
+  identity and a link's public form are `formats/io/`'s, the kept parts of a
+  file `data/kept/`'s, numbers in order `numerics/numeric-order.js`'s, and a
+  positions array's layout, the unplaced cells' mark, cell sets, category
+  codes and the field-key rule `data/`'s.
 
 ### Python
+
+- **`prepare()` writes a dataset with no embedding**: `embeddings` is optional
+  (`{}` writes none), and an AnnData or MuData that holds none is written with
+  an empty `obsm`; the viewer opens it with nothing drawn and computes an
+  embedding on request. The cells are counted from the first of the
+  embeddings, `obs`, `gene_expression` and `data`, and a refusal names the two
+  that disagree ("obs has 40 rows, but embedding 'X_umap' has 41.").
+  `latent_key` and `embedding_defaults` are refused when there is no
+  embedding.
+- **A Loom file or a Cell Ranger `.h5` with no embedding is served**
+  (`serve_anndata`, `cellucid serve`) with an empty `obsm` instead of refused.
+- **`cellucid.data_mapping`**: a mapping may enable no embedding; an enabled
+  embedding with no default is refused `no_default`, a default with nothing
+  enabled `default_not_enabled`; new `mapping_report(mapping)`
+  (`["no_embedding"]` or `[]`), with the shared conformance fixture at
+  version 10.
+- The viewer's `ready` event may carry `dimensions: None` (opened with no
+  embedding shown).
+- **Sessions bound by the cells' names**: a session whose `cellOrder` has
+  `embedding` and `dimension` null (saved on a dataset with no stored
+  embedding) is read, and an apply checks it by the same digest over
+  `adata.obs_names` as stored (an object renamed with
+  `obs_names_make_unique()` is refused, and the refusal says so).
+- **The viewer computes the Prepare methods**: `viewer.compute_qc_metrics()`,
+  `viewer.compute_qc_flags()`, `viewer.compute_highly_variable_genes()` and
+  `viewer.compute_pca()` (generated from the action catalog).
+  `viewer.compute_remove()` and `viewer.compute_result()` take a result named
+  by a modality's element (`"rna:var/highly_variable"`) or by raw's gene axis
+  (`"raw.var/highly_variable"`); `compute_result()` takes `top` and
+  `component` and answers each diagnostic's numbers (`tables`);
+  `compute_price()` answers the passes over the matrix, what is kept and
+  held, and which matrix and values a run reads. The help of every
+  `compute_*` method's `key_added` says how a method with fixed keys takes a
+  name.
+- **`viewer.expression_transform_set()` takes `target="fixed"|"median"`**
+  (action `expression.transform.set` version 3). The history model's
+  `ExpressionValues` gains `target` (`ExpressionTarget {rule, sum, cells}`);
+  `apply_cellucid_session_to_anndata()` and `history_applied()` read, check
+  and record it in the apply's `expression` (`{"normalize", "log1p",
+  "target"}`), and a session's expression value without it is refused.
+- **`apply_cellucid_session_to_anndata()` writes every structure Compute's
+  Prepare methods make**: QC metrics and QC flags as `obs` columns (nullable
+  where a cell has no value), gene statistics and the gene selection as `var`
+  columns, PCA's `obsm['X_pca']`, `varm['PCs']` and `uns['pca']`, each on the
+  object's rows, reading the shared structure table's schema 2 (each element
+  written by the form and axis of its slot). A result computed on a modality
+  of a MuData goes into `mdata.mod[<modality>]`, on that modality's rows; one
+  on the raw matrix's genes into `adata.raw.var` / `adata.raw.varm`. An
+  element of a modality the object does not have, or of the raw matrix's
+  genes on an object without one, is a `not-applied` row with the reason
+  instead of an error. An element written only with another of its result
+  (PCA's loadings and record with its `X_pca`) is not applied when that one is
+  not, and a key the object holds in another letter case is never written
+  over. A plan row of a gene-axis element counts the cells its result was
+  computed on, as a per-cell row does.
+- **Marker genes results go to `uns['rank_genes_groups']`.** The apply writes
+  each Marker genes result the session shows as scanpy keeps it (the next as
+  `rank_genes_groups_2`, …), with `pts` and `pts_rest`, read by
+  `sc.get.rank_genes_groups_df` and `sc.pl.rank_genes_groups`: one
+  `analysis-result` row each, and the record in
+  `uns['cellucid']['analyses']`, as the web app's "Save AnnData with this
+  state…" does.
+- **A gene set is marked on the gene axis of the step's data mapping**:
+  `apply_cellucid_session_to_anndata()` marks it on `adata.raw.var` when the
+  step's mapping reads `raw` (written in place, kept by `write_h5ad` and
+  `write_zarr`), as it places the computed elements of a run on `raw.X`; it was
+  kept in `uns['cellucid']['gene_sets']` only. The frame follows the step's
+  mapping, not the one the session was saved with (a step that set the mapping
+  to another matrix or modality marks its sets there). An object without that
+  frame (no `raw`, no such modality) keeps the sets in `uns` and warns why.
+- The scanpy names of a Marker genes result's test and correction
+  (`params.method`, `params.corr_method` of `uns['rank_genes_groups']`) are
+  read from `rank_genes_groups_names.json`, the web app's table shipped with
+  the package, instead of a copy written here.
+- `viewer.compute_price()`'s answer holds `passed_over`: stored latent spaces
+  of no recognized name a run could read instead of computing PCA. Compute's
+  prices (`compute_price`, an agent's estimate) count every part of a run at a
+  measured rate, so a first run in a fresh browser is priced within a factor
+  of two of its time, and a computation's memory is given back when it ends,
+  on every transport. No other Python API changes.
+- **The agents' tool list** (`cellucid mcp`) has the four Prepare methods, and
+  its instructions say that a dataset with no embedding opens and how
+  `compute_umap` makes one.
+- **`tracker.stale()` and `Step.stale` give what the web app's history read
+  when it wrote the session** (each input compared by the part of its value
+  the step read): a rename, a column of its own made by a merge, or a column
+  no filter names no longer makes a result out of date in a notebook while the
+  app shows it up to date. Each entry is `{"step", "cause", "inputs",
+  "reasons"}` (`Step.stale` without `"step"`): `inputs` (formerly `domains`)
+  can name `"history"`, the branch a kept view shows, and `reasons` says why,
+  one sentence each. `CellucidSession.stale` holds the file's `StaleStep`
+  records. The package's own whole-value comparison is removed. Reading a
+  session checks its stale steps against its trackers (each on its tracker's
+  head path, each input one the step read, causes on the path); a file in
+  which no step is stale names none.
+- The shared golden history the package is tested against holds a Prepare
+  branch (QC metrics, QC flags, gene selection and PCA on counts, a median
+  expression target), real Marker genes results, a MuData golden on two
+  modalities, and two small shared fixtures (`analysis_codec.json`,
+  `computed_folded_row.json`).
+- Documentation: the sample provenance page lists the sixth sample, `pbmc10k`,
+  a raw 10x Genomics Cell Ranger file published unchanged under CC BY 4.0, and
+  how it is pinned; a tutorial walks it from counts to named clusters.
 
 - **`apply_cellucid_session_to_anndata()` writes what Compute made in the
   viewer, under scanpy's keys.** A session names the results of the

@@ -109,7 +109,9 @@ Details the method and seed ("uniform, seed 0").
 2D or 3D, its 2D default first (columns 0 and 1 are thinned); a vector field,
 a table or an array the mapping does not show is not offered. Opened before any
 mapping exists (a link that names `sample=spatial`), it thins the best-ranked
-array of two columns or more, by the same ranking as the mapping's defaults.
+array of two columns or more, by the same ranking as the mapping's defaults. A dataset with no embedding (a raw count matrix,
+shown in the empty view) has nothing to thin over: **Spatial** is off there
+and says why, and the other methods open its share.
 
 Details also shows how far the open cells' categories are from every cell's
 (*Categories* "cell_type: within 0.3 percentage points (B cell)": the largest
@@ -164,9 +166,9 @@ it.
 Either way the camera does not move (the cells shown keep their
 coordinates: an embedding stays in the frame its first cells were shown
 in), each view keeps its field, filters and settings, and analysis windows
-stay open, their results marked **Stale · Run** since their cells changed.
+stay open, their results marked **Out of date** since their cells changed.
 An analysis still running, or a field still loading, finishes on the cells
-it started on first (its result is then marked **Stale · Run**); a field or
+it started on first (its result is then marked **Out of date**); a field or
 gene picked while the cells change loads on the new cells. An embedding
 whose new cells hold a value that cannot be drawn can no longer be shown,
 as when opening those cells (said); when it is the one shown, Apply opens
@@ -645,7 +647,8 @@ Everything works on the cells open, as if the file held only them:
   sample ({doc}`../h_analysis/02_analysis_ui_overview`) is a sample of the
   open cells, and the final answer is exactly a run on every open cell.
   Per-cell exports name each cell by its row in the whole file.
-- **Every result says how the open cells were chosen**, as a chip beside it
+- **Every result says how the open cells were chosen**, in its line under Run
+  or, when the analysis says something of its own there, in the line's **(i)**
   (*10% of cells · uniform*). A **uniform** subsample, or a **stratified,
   proportional** one with no minimum per category, is a random sample of the
   file at one rate: its proportions and p-values estimate the file's.
@@ -654,8 +657,8 @@ Everything works on the cells open, as if the file held only them:
   category), **spatial**, and the first chunks of a subsample still opening
   are not: a file stored by sample or cell type loses whole samples or types
   in blocks, cells of one block are alike, and the other methods give rare
-  categories or sparse regions more of their cells on purpose. Their chip is
-  a warning, and its tooltip says what that means for the result; open every
+  categories or sparse regions more of their cells on purpose. For these the
+  line is amber, and its **(i)** says what that means for the result; open every
   cell, or a uniform subsample, to analyze the file. **Composition** refuses
   to run when the open cells are stratified at unequal shares by the field
   it compares (its proportions would be the subsample's design).
@@ -680,12 +683,12 @@ Everything works on the cells open, as if the file held only them:
   (below), a vector field shows the open cells' vectors, and Data mapping
   offers each neighbor graph on the open cells.
 - **When the open cells change**, an analysis result is marked
-  **Stale · Run**, and is not saved, exported or sent to a notebook until it
+  **Out of date**, and is not saved, exported or sent to a notebook until it
   is run again; so is one that read genes when genes are then read for more
   of the open cells (**Genes read for**, {ref}`genes-read-for`).
 - **Genes read for a sample of the open cells**: an analysis that reads
-  genes computes on each group's cells among that sample, and one warning
-  line under its result says so, linked to Genes read for
+  genes computes on each group's cells among that sample, and its result's
+  line is amber; the line's **(i)** says so, with **Read genes for more cells**
   ({ref}`genes-on-a-sample-of-the-cells`).
 
 (fewest-cells-open)=

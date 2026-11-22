@@ -348,28 +348,27 @@ Showing 'X_tsne' as 2D. Change it under Session › Data mapping.
 Its **Show** button opens the Data mapping panel. See
 {doc}`13_data_mapping`.
 
-Only a file with no drawable `obsm` array at all is refused. The message lists
-what `obsm` holds and why each entry was not used:
+A file with no drawable `obsm` array at all is not refused either: it opens
+with every cell, field and gene, to an empty view that says **No embedding
+yet · Compute one**. Under it, the view says what `obsm` holds and why each
+entry was not used, for example:
 
 ```text
-Cellucid found nothing to plot. It needs an obsm array with one row per cell
-(10,000) and at least one numeric column. obsm holds: X_df (table),
-spatial (10,000 × 2, not representable as float32 at cell 17). Add a 2-D embedding to obsm (for example
-with sc.tl.umap in Scanpy), then open the data again.
+obsm holds: X_df (table), spatial (10,000 × 2, not representable as float32 at cell 17).
 ```
 
 The list is the useful half: a table, a sparse array, or a dense array and why
 it cannot be drawn (another row count, every cell missing, a value past
-float32 at the cell named). Fix that array, or add an embedding (for example
-`sc.tl.umap(adata)`), and open the file again. An `obsm` with no dense numeric
-array at all (empty, or only tables and sparse arrays) is refused sooner,
-before any cell is read, as having no cell embedding
+float32 at the cell named). **Compute one** computes a UMAP in the browser
+({doc}`../h_analysis/14_compute_methods`); or fix that array, or add an
+embedding (for example `sc.tl.umap(adata)`), and open the file again
 ({ref}`no-cell-embedding`).
 
 ## Common Failure Modes (and Why They Happen)
 
 ### “It worked for a demo dataset but not my data”
-- Your file is missing required embeddings.
+- Your file stores no embedding: it opens to the empty view, where **Compute
+  one** makes one.
 - Your Zarr ZIP is incomplete, contains multiple roots, or omits required
   `.zgroup`, `.zattrs`, or `.zarray` entries.
 
@@ -453,19 +452,19 @@ Use this like a checklist. Most issues are diagnosable in < 2 minutes.
 
 ---
 
-### Symptom: “It says Cellucid found nothing to plot”
+### Symptom: “The view says No embedding yet”
 
 **Likely causes**
 - `obsm` holds no dense numeric array with one row per cell: only tables
-  (DataFrames), sparse arrays, or arrays with another row count.
+  (DataFrames), sparse arrays, or arrays with another row count, or nothing.
 - Every array that could be drawn holds a value that cannot be: a NaN, an
   infinity, a value too large for 32-bit floats, or the same coordinates for
   every cell.
 
 **How to confirm**
-- Read the message itself: its `obsm holds: …` part lists every
-  entry with its shape and, for a dense array, the reason it was not used
-  (for example `not representable as float32 at cell 17`).
+- Read the line under the view: its `obsm holds: …` lists every entry with
+  its shape and, for a dense array, the reason it was not used (for example
+  `not representable as float32 at cell 17`).
 - In Python:
 
   ```python
@@ -473,9 +472,11 @@ Use this like a checklist. Most issues are diagnosable in < 2 minutes.
   ```
 
 **Fix**
-- Compute an embedding. `sc.tl.umap(adata)` writes the plain `X_umap`, which
-  this picker reads as written.
-- Or fix the array the message names (replace its missing values) and open the
+- Press **Compute one**: a UMAP is computed in the browser, with what it needs
+  first, and becomes the view ({doc}`../h_analysis/14_compute_methods`).
+- Or compute an embedding in Python: `sc.tl.umap(adata)` writes the plain
+  `X_umap`, which this picker reads as written.
+- Or fix the array the line names (replace its missing values) and open the
   file again.
 
 ---

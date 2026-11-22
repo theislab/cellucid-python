@@ -21,7 +21,12 @@ If you are trying to run Cellucid locally first, you can skim this and jump to {
 
 ## Big picture: layers (data ↔ state ↔ UI ↔ rendering)
 
-Cellucid is intentionally organized into layers so performance-critical code stays isolated:
+Cellucid is intentionally organized into layers so performance-critical code stays isolated.
+An import goes down: helpers, words and numerics, then the container readers, the data
+layer, rendering, the app below the interface, and the interface at the top; every module is
+in one layer and imports only its own or lower ones (`ARCHITECTURE.md`, Layers, held by
+`tests/module-layers-contract.test.mjs`). A notice any layer tells the person is published to
+`utils/notices.js`, which the interface's notice cards receive.
 
 - **Rendering layer** (`cellucid/assets/js/rendering/`)
   - Owns the WebGL renderer and per-frame loops.
@@ -45,7 +50,9 @@ Cellucid is intentionally organized into layers so performance-critical code sta
     and the history all dispatch them ({doc}`29_action_layer_domains_and_history`).
   - **History** (`app/history/`): trackers of step trees, undo, redo,
     branches, the autosave and saved states, the history in words.
-  - **UI** (`app/ui/`): DOM wiring and sidebar modules.
+  - **UI** (`app/ui/`, and each `ui/` folder of `app/`): DOM wiring and
+    sidebar modules. It is the top layer: nothing below it imports it; the words every layer says
+    (the names of the sidebar's places, "No dataset is open.") are `words/`'s.
   - **Sessions** (`app/session/`): the `.cellucid-session` file, session
     format 4, which holds the history ({doc}`10_sessions_persistence_and_serialization`).
   - Goal: connect data + rendering + UI without hot-path regressions.
@@ -91,7 +98,8 @@ cellucid/
         │   ├── dataset/           # The dataset shown: publication.js (stage, commit,
         │   │                      #   restore, settle the interface), reload.js (one
         │   │                      #   dataset change as a transaction), published-state.js
-        │   │                      #   (the catalog's starting view)
+        │   │                      #   (the catalog's starting view), positions-availability.js
+        │   │                      #   (whether what needs positions can act)
         │   ├── actions/           # The action catalog (catalog.js, schema.js,
         │   │                      #   definitions/<area>.js, definitions/params.js),
         │   │                      #   the dispatcher, the state domain list (domains.js),
@@ -140,7 +148,8 @@ cellucid/
         │   ├── analysis/          # Analysis module (compute backends + plugins + UI)
         │   ├── community-annotations/ # GitHub-backed annotation voting (auth + sync + cache)
         │   ├── dockable-accordions/   # Sidebar panel docking/undocking
-        │   ├── notification-center/   # The toast/notification surface
+        │   ├── notification-center/   # The notice cards: they show every notice
+        │   │                          #   published to utils/notices.js
         │   └── registries/            # Shared registration points
         ├── data/                  # Data sources, input-format registry, link providers
         │                          #   (data/sources/), AnnData reader worker + views;
@@ -159,7 +168,9 @@ cellucid/
         │                          #   the Benchmark panel. Lazily
         │                          #   imported; never on the product render path.
         ├── rendering/             # WebGL viewer + shaders + overlays (smoke, highlight, etc.)
-        ├── utils/                 # Shared utilities (debug, theme, style manager, exact records; cancellation abort.js, failures errors.js and error-wire.js)
+        ├── utils/                 # Shared utilities (debug, theme, style manager, exact records; cancellation abort.js, failures errors.js and error-wire.js; the page's notices notices.js)
+        ├── words/                 # The interface's words every layer says: place-names.js
+        │                          #   (the sidebar's places), no-dataset.js (no dataset open)
         └── workers/               # worker-script.js: where each worker starts from
                                    #   (its source on this machine, its bundle elsewhere)
     └── workers/                   # Generated, never edited: one bundle per worker
@@ -305,7 +316,7 @@ say why each subsystem is built the way it is.
 | “How are reads turned into requests, and how is the link measured?” | `cellucid/assets/js/formats/io/byte-reader.js` | `formats/io/link.js`, `formats/io/byte-source.js`, `formats/io/hosts.js`, {doc}`20_read_path_architecture` |
 | “Which cells does a dataset open with (subsample, auto-fit, block size)?” | `cellucid/assets/js/data/anndata/subsample-plan.js` | `data/subsample.js`, `data/anndata/views/cell-subset.js`, {doc}`19_subsampling_specification` |
 | “How is a gene read, priced and sampled?” | `cellucid/assets/js/data/anndata/matrix-access.js` | `data/anndata/subsample-plan.js` (`geneSampleOf`), `data/sparse-column-index.js`, `data/anndata/prefix-column-index.js`, `app/state/managers/field/gene-sample.js` |
-| “What is kept in this browser across visits?” | `cellucid/assets/js/data/anndata/transcode/space.js` | `data/anndata/transcode/kept-format.js`, `data/anndata/transcode/kept-journal.js`, `formats/io/kept-parts.js`, `data/anndata/kept-column-index.js`, `app/ui/modules/kept-stores-dialog.js` |
+| “What is kept in this browser across visits?” | `cellucid/assets/js/data/anndata/transcode/space.js` | `data/anndata/transcode/kept-format.js`, `data/anndata/transcode/kept-journal.js`, `data/kept/kept-parts.js`, `data/anndata/kept-column-index.js`, `app/ui/modules/kept-stores-dialog.js` |
 | “How much memory may the app use?” | `cellucid/assets/js/data/memory-budget.js` | `data/memory-census.js`, `app/page-memory.js` |
 | “Where are the codecs and decode workers?” | `cellucid/assets/js/formats/io/decode-pool.js` | `formats/io/decoder-choice.js`, `formats/io/wasm-codecs.js` |
 | “Where is a link provider (Zenodo, GEO, CELLxGENE, …)?” | `cellucid/assets/js/data/sources/providers/` | `data/sources/registry.js` |

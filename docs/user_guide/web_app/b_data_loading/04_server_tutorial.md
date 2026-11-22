@@ -856,16 +856,19 @@ Fix the name, or drop the flag and let the viewer's default rule choose.
 
 ### Nothing in `obsm` can be plotted
 
-The server checks names, not values, so a store with no usable embedding still
-starts. The viewer then reports it when it opens the store, listing every
-`obsm` entry and why it was not used:
+The server checks names, not values, and a store with no usable embedding is
+no error: it starts, and the viewer opens it with every cell, field and gene,
+to an empty view (**No embedding yet · Compute one**). Under that line the
+viewer lists every `obsm` entry and why it was not used:
 
 ```text
-Cellucid found nothing to plot. It needs an obsm array with one row per cell (4,096) and at least one numeric column. obsm holds: X_df (table), spatial (4,096 × 2, not representable as float32 at cell 17). Add a 2-D embedding to obsm (for example with sc.tl.umap in Scanpy), then open the data again.
+obsm holds: X_df (table), spatial (4,096 × 2, not representable as float32 at cell 17).
 ```
 
-Here a table and an array with a value past float32. Repair the array, compute an
-embedding, or name a usable one with `--embedding-2d KEY`, and serve again.
+Here a table and an array with a value past float32. Compute an embedding in
+the viewer (**Compute one**, {doc}`../h_analysis/14_compute_methods`), or
+repair the array, compute one in Python, or name a usable one with
+`--embedding-2d KEY`, and serve again.
 
 ### A missing package, an old package, and a Python that is too old
 

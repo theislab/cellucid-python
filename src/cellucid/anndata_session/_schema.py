@@ -26,9 +26,16 @@ EXPRESSION_DOMAIN = "expression"
 COLORS_DOMAIN = "colors"
 VIEWS_DOMAIN = "views"
 
-#: ``expression``: ``{normalize, log1p}``, the expression values the genes
-#: were shown in (``app/state/domains/expression.js``); both false: as stored.
-EXPRESSION_KEYS = frozenset({"normalize", "log1p"})
+#: ``expression``: ``{normalize, log1p, target}``, the expression values the
+#: genes were shown in (``app/state/domains/expression.js``); both switches
+#: false: as stored. ``target``: ``{rule, sum, cells}``, the total each cell is
+#: scaled to -- ``{"rule": "fixed", "sum": 10000, "cells": None}``, or the
+#: median of the cells' totals as taken (``rule`` ``"median"``, ``sum`` above 0,
+#: ``cells`` the cells it was taken over), held while normalize is off.
+EXPRESSION_KEYS = frozenset({"normalize", "log1p", "target"})
+EXPRESSION_TARGET_KEYS = frozenset({"rule", "sum", "cells"})
+#: The fixed target's total (the web app's ``EXPRESSION_TARGET_SUM``).
+EXPRESSION_FIXED_SUM = 10_000
 
 #: ``cells``: ``{open: null | the subsample's specification (without nObs), genes}``.
 CELLS_KEYS = frozenset({"open", "genes"})

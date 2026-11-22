@@ -24,8 +24,8 @@ A cell with no value of a gene — a MuData modality that did not measure it
 (CITE-seq protein on some cells, a multiome cell without ATAC), a layer holding
 `NaN` — is left out of that gene’s mean, fraction and violin, as differential
 expression and marker genes leave it out: they are over the group’s cells
-**with a value**. A `cells without a value left out` chip says when a gene has
-such cells, the hover names a group’s cells and how many hold a value, and the
+**with a value**. A **Cells without a value** row in the result line's
+**(i)** says when a gene has such cells, the hover names a group’s cells and how many hold a value, and the
 expanded view’s summary counts them.
 
 A dot plot answers “which groups express these genes, and how uniformly?” —
@@ -54,8 +54,8 @@ legend shows 20 to 100% of that fraction.
   columns.
 
 Gene names match exactly, else by case when only one gene matches (`cd3e`
-becomes `CD3E`). Genes the dataset does not have are left out and listed on a
-`not found` chip; they never stop the run. With another **Expression matrix**
+becomes `CD3E`). Genes the dataset does not have are left out and listed in
+the result line's **(i)** (an **n not found** row); they never stop the run. With another **Expression matrix**
 the genes are matched against that matrix's own names (`raw.X` has its own), so a
 gene only raw has is found there
 ([Expression matrix](08_analysis_mode_genes_panel.md#expression-matrix)).
@@ -93,8 +93,8 @@ Under **More options → Values**:
 | Mean of expressing cells only | off / on | `mean_only_expressed` |
 
 The values averaged are those **Data mapping › Expression values** sets for
-the whole app (as stored by default; normalized to 10,000 counts per cell
-and/or `log1p`: scanpy's dot plot of `normalize_total(target_sum=1e4)` +
+the whole app (as stored by default; normalized to 10,000 counts per cell, or
+the median of the cells' totals, and/or `log1p`: scanpy's dot plot of `normalize_total(target_sum=1e4)` +
 `log1p` data with both on), so the dots agree with the coloring; see
 [Values tested](08_analysis_mode_genes_panel.md#values-tested). The expanded
 view's **Values** row and `about.values` say which, and the color bar names
@@ -133,7 +133,8 @@ and scrolls.
 
 ## Results and export
 
-- **Sidebar**: the plot, a `not found` chip when genes were left out, and
+- **Sidebar**: the plot, one line under Run (`5 genes · 3 groups`) whose
+  **(i)** names the genes left out, and
   **Score as signature**, which opens Gene signature with one signature per
   gene set.
 - **Expanded view** (**Expand**): the plot at full size, with a summary of the run, and

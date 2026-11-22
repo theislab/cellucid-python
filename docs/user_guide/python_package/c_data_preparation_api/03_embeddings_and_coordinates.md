@@ -24,7 +24,11 @@ cellucid.prepare(
 )
 ```
 
-- At least one embedding is required; any number may be passed.
+- Any number may be passed, none included: with no embedding (`{}`, or a
+  `data` whose `obsm` holds none) the dataset is written with an empty `obsm`,
+  and the viewer opens it with nothing drawn and computes one on request.
+  `latent_key` and `embedding_defaults` name embeddings, so they are refused
+  then (`latent_key names an embedding, and there is none.`).
 - An array is `(n_cells, k)` with `k ≥ 1`; a plain `(n_cells,)` vector is one
   column. Sparse input is densified.
 - Values fit in float32. A row holding NaN (or an infinity) is a cell the

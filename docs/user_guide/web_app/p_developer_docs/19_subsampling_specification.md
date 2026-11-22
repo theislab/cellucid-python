@@ -287,7 +287,7 @@ source layout.
 | An AnnData or MuData object Python serves (`show_anndata`, `cellucid.Widget`, `serve_anndata`, `AnnDataViewer`) | a Zarr v2 store made from the object as the browser reads it (`cellucid._served_store.PriorityStore`; a MuData as a MuData store): `obs`, `uns` and the other small elements written once in memory; the object's arrays snapshotted into memory-mapped files removed with the server: expression matrices (`X`, layers, `raw/X`, sparse or dense) counted as the store is made and laid out gene-major in priority order by the store's background worker, `X` first, by the one layout pass `prepare()` writes with (`prepare_data/_gene_major.py`), stored as `prepare()` stores them (duplicates summed, zeros dropped, float32 unless integer counts need float64, non-finite refused), the arrays read-only while they are read; other dense arrays in priority order; every chunk made from that copy when it is asked for, a chunk of a matrix not laid out yet made from the snapshot at once, exactly as it will be laid out (cellucid-r's served store the same, its layout on a native thread) |
 | An AnnData file Python serves that is not in a verified priority order (`.h5ad`, Zarr folder or zip; `cellucid serve`) | the same store, made from the file's own arrays (h5py, zarr): a cell-major `X` laid out gene-major by the worker as above, its values as stored (layers and `raw/X` when first asked for), so a gene is one range; a gene-major one renumbered with `varm['cellucid_prefix_counts']` counted in one pass when first read |
 | A MuData file Python serves that is not in a verified priority order (`.h5mu`, MuData Zarr folder or zip) | a MuData Zarr store made the same way: the shared cells in priority order, each modality an AnnData group as above with its rows in the order of its cells (`obsmap` renumbered; a modality's prefix levels are its rows of cells below each global level), so a prefix of the cells is a prefix of every modality |
-| A Loom file or a 10x Cell Ranger `outs/` folder Python serves (`cellucid._served_formats`) | the AnnData the browser's layout view presents from the file (`views/loom.js`, `views/tenx-h5.js`, `views/tenx-outs.js`: the same `obs`, `var`, embeddings, graphs and names), as the same store: a Loom matrix read transposed by row spans, a Cell Ranger matrix cell-major with its rows in priority order; several feature types (or genomes) are a MuData of modalities, each a column window of the one matrix. A Cell Ranger `.h5` alone, or a Loom file, with no embedding is refused in the browser's words |
+| A Loom file or a 10x Cell Ranger `outs/` folder Python serves (`cellucid._served_formats`) | the AnnData the browser's layout view presents from the file (`views/loom.js`, `views/tenx-h5.js`, `views/tenx-outs.js`: the same `obs`, `var`, embeddings, graphs and names), as the same store: a Loom matrix read transposed by row spans, a Cell Ranger matrix cell-major with its rows in priority order; several feature types (or genomes) are a MuData of modalities, each a column window of the one matrix. A Cell Ranger `.h5` alone, or a Loom file, with no embedding is served with an empty `obsm`, as the browser presents the file itself |
 | An R object R serves (`cellucid_view`, `cellucid_serve`, the notebook widget) | the `cellucid_prepare()` plan in memory, in priority order |
 | An R object or MatrixMarket folder the browser converts | the converted store (origin-private file system), written in priority order with the same records (`transcode/priority.js`); an uncompressed R file, whose arrays are read in place and never copied, keeps the object's order and is read in blocks |
 
@@ -392,7 +392,7 @@ What the web app builds on it (`subsample-plan.js`, `views/cell-subset.js`,
   tables. The file's version is the one rule of every kept kind: runs are
   filed under the identity this opening established from the file's source
   (a content name where the source has one, else its size with its
-  Last-Modified date and strong ETag, `data/sources/identity.js` `writeVersion`; a local
+  Last-Modified date and strong ETag, `formats/io/identity.js` `writeVersion`; a local
   file's size and modification time), and opening a version first forgets
   what is kept of the file's other versions (`forgetOtherVersions`), so a
   run of another version is never found.
@@ -418,7 +418,7 @@ What the web app builds on it (`subsample-plan.js`, `views/cell-subset.js`,
   a subsample's, or every cell's `cellOrder`, filed as the `blocks`
   subsample whose order it is) and every chunk of the matrix's arrays this
   browser holds already (`heldChunkBands`: chunks of a file's downloaded
-  parts, `formats/io/kept-parts.js`, read from this machine's disk). A
+  parts, `data/kept/kept-parts.js`, read from this machine's disk). A
   later visit therefore reads genes for more cells within the same target;
   the fit records what was kept (`genes.fit.kept`: `{cells, bytes}`), which
   the details table names (*Kept here*).

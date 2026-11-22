@@ -90,7 +90,7 @@ napoleon_include_init_with_doc = True
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
     "numpy": ("https://numpy.org/doc/stable/", None),
-    "anndata": ("https://anndata.readthedocs.io/en/latest/", None),
+    "anndata": ("https://anndata.scverse.org/en/latest/", None),
     "scanpy": ("https://scanpy.readthedocs.io/en/stable/", None),
 }
 

@@ -140,8 +140,10 @@ with what to do — for example:
 - `cells.h5ad is a web page saved under a data file's name, not the data…`
   (a page saved from a browser; for a link: `… answered with a web page
   instead of the file (a sign-in, preview or error page). Open the file's
-  direct download link instead.`);
-- `Cellucid found nothing to plot. It needs an obsm array with one row per cell…`.
+  direct download link instead.`).
+
+A file that stores no embedding is not a failure: it opens, to an empty view
+({ref}`no-cell-embedding`).
 
 ---
 
@@ -255,32 +257,37 @@ waits for answers. Include that console line when you report a hang.
 
 ---
 
-### Symptom: “It says Cellucid found nothing to plot”
+(no-cell-embedding)=
+### Symptom: “No embedding yet”: the view is empty
 
-An `.h5ad` or Zarr store without a UMAP — selected in the browser, opened from
-a link, or served from Python — is not refused: it opens on a best guess (see
-{doc}`13_data_mapping`). A file whose `obsm` holds dense numeric arrays of which
-none can be drawn is refused, with this message:
+The file opened with every cell, field and gene, but stores no embedding the
+views can draw, so the view says **No embedding yet · Compute one**. That is
+how these open:
 
-```text
-Cellucid found nothing to plot. It needs an obsm array with one row per cell
-(<n_cells>) and at least one numeric column. obsm holds: <each entry>. Add a
-2-D embedding to obsm (for example with sc.tl.umap in Scanpy), then open the
-data again.
-```
+- a 10x Cell Ranger `.h5` opened alone, a MatrixMarket folder with no table of
+  coordinates, a Loom file without embedding attributes (a velocyto output),
+  an `.rds` object without a reduction or `reducedDim`;
+- an AnnData or MuData file (`.h5ad`, Zarr, `.h5mu`) whose `obsm` is empty,
+  holds only tables and sparse arrays, or holds dense arrays none of which can
+  be drawn: another row count than the cells, no cell placed (every row NaN or
+  infinite), a value too large for 32-bit floats, or every cell at the same
+  coordinates.
 
-The list names every `obsm` entry with its shape and, for a dense array, why it
-was not used: `X_df (table)`, `X_sparse (sparse 10,000 × 5)`,
-`spatial (10,000 × 2, not representable as float32 at cell 17)`. A file whose
-`obsm` holds no dense numeric array at all (an empty `obsm`, or only tables and
-sparse arrays) is refused sooner, before any cell is read, as having no cell
-embedding ({ref}`no-cell-embedding`).
+Under the line the view says what `obsm` holds and why none of it was used
+(`obsm holds: X_df (table), spatial (10,000 × 2, not representable as float32
+at cell 17).`), and, for a kind of file that keeps its embedding elsewhere,
+where: a Cell Ranger `.h5` is answered with "Cell Ranger writes UMAP and t-SNE
+projections beside it: open the whole outs/ folder (Open… › Folder…), which
+holds this file and analysis/." (opened from a link: the `outs/` folder "a link
+to one file cannot bring along: download the whole outs/ folder and open it
+from this computer"), a Loom file with where a Loom file keeps an embedding,
+and a MatrixMarket folder Cell Ranger wrote with the `outs/` folder it came
+from.
 
-**Likely causes**
-- Every dense numeric `obsm` array has another row count than the cells,
-  places no cell (every row holds NaN or an infinity), holds a value too large
-  for 32-bit floats, or gives every cell the same coordinates. (A NaN row only
-  leaves that cell unplaced in that view.)
+Coloring, filtering, highlighting and the analyses work as on any view. What
+needs positions (keeping a view, figure export, Select mode, the camera path,
+the dimension keys, the edges toggle, the spatial subsample) is off, and says
+why.
 
 **How to confirm**
 - AnnData (Python):
@@ -289,50 +296,11 @@ embedding ({ref}`no-cell-embedding`).
   print(adata.obsm.keys())
   ```
 
-
 **Fix**
-- Compute an embedding (for example `sc.tl.umap(adata)`) or fix the array the message names.
-- If the file opens but shows the wrong embedding, turn the one you want on
-  (and make it the default) under **Session › Data mapping**
-  ({doc}`13_data_mapping`), or show it in a view with **View N shows**.
-
----
-
-(no-cell-embedding)=
-### Symptom: “… has no cell embedding, and Cellucid draws cells at embedding coordinates”
-
-A count matrix with nothing to draw it with: a 10x Cell Ranger `.h5` opened
-alone, a Loom file without embedding attributes (a velocyto output), an `.rds`
-object without a reduction, or an AnnData or MuData file (`.h5ad`, Zarr,
-`.h5mu`) whose `obsm` holds no dense numeric array -- an empty `obsm`, or only
-tables and sparse arrays (refused from its metadata, before any cell is read;
-the message then names what `obsm` holds). The message names the file and what
-to do:
-
-```text
-filtered_feature_bc_matrix.h5 is a 10x Cell Ranger count matrix that has no
-cell embedding, and Cellucid draws cells at embedding coordinates (it does not
-compute them). Cell Ranger writes UMAP and t-SNE projections beside it: open
-the whole outs/ folder (Open… › Folder…), which holds this file and analysis/.
-Or compute one and open the result: in Python, sc.pp.normalize_total(adata);
-sc.pp.log1p(adata); sc.pp.pca(adata); sc.pp.neighbors(adata); sc.tl.umap(adata),
-then adata.write_h5ad(path) or cellucid.prepare(path, format="h5ad", data=adata);
-in R, Seurat::NormalizeData(), FindVariableFeatures(), ScaleData(), RunPCA() and
-RunUMAP() (or scater::runUMAP()), then cellucid::cellucid_prepare(path, data = obj).
-Coordinates you already have (a UMAP table) go in as they are:
-prepare(…, embeddings={'X_umap': coordinates}) or
-cellucid_prepare(…, embeddings = list(X_umap = coordinates)).
-```
-
-Neither `prepare()` nor `cellucid_prepare()` computes an embedding: each
-writes the one the data holds (or the one passed as `embeddings`), and refuses
-data without one.
-
-Opened from a link, the middle sentence says what a link allows instead: the
-`outs/` folder "a link to one file cannot bring along: download the whole
-outs/ folder and open it from this computer (Open… › Folder…)".
-
-**Fix**
+- Press **Compute one**: Compute makes a UMAP, with the gene selection, PCA
+  and neighbors it needs first, and the first embedding computed becomes the
+  view ({doc}`../h_analysis/14_compute_methods`,
+  {doc}`../h_analysis/16_tutorial_counts_to_clusters`).
 - Cell Ranger: open the `outs/` folder with **Open… › Folder…** (or drop it),
   so its `analysis/` projections are read with the matrix
   ({doc}`18_open_loom_and_10x`).
@@ -341,8 +309,13 @@ outs/ folder and open it from this computer (Open… › Folder…)".
   folder ({doc}`17_open_r_objects`).
 - A Seurat object or SingleCellExperiment (`.rds`): run `RunPCA()` and
   `RunUMAP()` (or `scater::runUMAP()`), then `saveRDS()` again.
-- Otherwise compute an embedding with the lines the message gives, and open
-  the file they write.
+- An array the line names: fix it, or compute an embedding
+  (`sc.tl.umap(adata)`) and open the file again.
+- If the file opens but shows the wrong embedding, turn the one you want on
+  (and make it the default) under **Session › Data mapping**
+  ({doc}`13_data_mapping`), or show it in a view with **View N shows**.
+
+---
 
 (recognized-but-refused)=
 ### Symptom: “… is a Cell Ranger molecule table” or “… a MuData store whose modalities share features”
@@ -412,7 +385,8 @@ The message names the object or file and the R line that fixes it
 
 **Likely causes (ordered)**
 1) WebGL/GPU issue (context lost, unsupported browser/GPU).
-2) Every row of the embedding holds NaN/Inf (no cell has a position), or it holds extreme values.
+2) Every row of the embedding holds NaN/Inf (no cell has a position), or it holds extreme values. (A
+   file with no embedding at all says **No embedding yet** instead: {ref}`no-cell-embedding`.)
 3) All points are filtered/hidden (rare on first load, but possible with a saved session).
 
 **How to confirm**
@@ -577,7 +551,7 @@ under **Details**.
 | `<provider>` (`<host>`) is not answering this site: no answer arrived | No answer a web page may read: the host's outage, a block of your network, or your connection | **Try again** later, or from another network |
 
 Any other message is Cellucid's own refusal of what it read (a format it
-does not read, a file with nothing to plot) and says what to do; quote
+does not read, a store that breaks its format) and says what to do; quote
 its **Details** if you report it.
 
 **How to check a host yourself.** Open the address the message names (or

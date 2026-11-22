@@ -249,7 +249,7 @@ Full detail is drawn from two `ARRAY_BUFFER`s bound into one VAO:
 
 - Positions are never padded to XYZ: every view's positions hold exactly as many
   components per cell as the embedding has, and that count is the view's dimension
-  level (`rendering/position-layout.js`). The shaders keep a `vec3` `a_position`,
+  level (`data/position-layout.js`). The shaders keep a `vec3` `a_position`,
   bound with 1, 2 or 3 components; CPU code that needs a 3D point reads it with
   `readPositionXYZ`. A view changes dimension only by publishing that dimension's
   positions (`updatePositions` / `setViewPositions`).
@@ -461,6 +461,22 @@ cells only, and each band of its draw order ends with its unplaced cells. NaN ne
 goes to the GPU (`positionsForGpu`), and every vertex shader that reads a cell's
 position rejects it (`isUnplacedPosition`). They are still cells: filters, analyses and
 every other embedding keep them.
+
+#### A live view with no layout holds no point
+
+A dataset whose data mapping enables no embedding (a file that stores none, or
+one emptied by its mapping) opens with its cells and no layout. One gate,
+`rendering/viewer.js` `liveShowsLayout()` (the live view's layout key is not
+null), decides whether the renderer holds the live cells: without a layout the
+renderer, its spatial trees, its levels of detail and its GPU stores hold no
+point, the frame loop draws the background only, and colors, transparency, the
+cell priority and the highlight are validated against the viewer's
+`pointCount` and kept in the viewer. `updatePositions(positions, dimension,
+layoutKey)` from no layout is the first layout of these cells: it loads the
+renderer with what was kept, as a new dataset's `loadData` does;
+`clearPositions()` goes back. Measured on 561,947 cells: 11.27 MB of GPU
+stores to 4 bytes, and no frame drawn at rest ({doc}`40_decisions_compute`,
+"Opening a file with no embedding").
 
 #### Level of detail and culling turn on when they are needed
 

@@ -106,7 +106,7 @@ same change as the code it describes.
     in Python `AnnData (<n> cells)`.
 12. **The browser keeps nothing of a served store across visits.**
     `servedResource` marks a served file `keptParts: false`, and
-    `formats/io/kept-parts.js` refuses loopback and the widget's host
+    `data/kept/kept-parts.js` refuses loopback and the widget's host
     (`sameMachine`). The server already reads the data from beside it, so a
     copy saves no download, and a store made from an object gets a new tag on
     every run.
@@ -344,7 +344,7 @@ plateau.
 | R widget | `cellucid-r/R/viewer-widget.R`, `cellucid-r/inst/widget/widget.js` | `cellucid-r/tests/testthat/test-viewer-widget.R`, `cellucid-r/tests/testthat/test-round-trip-widget.R` |
 | Web served source, viewer host, channel | `cellucid/assets/js/data/served-anndata.js`, `cellucid/assets/js/data/viewer-host-source.js`, `cellucid/assets/js/data/viewer-channel.js` | `cellucid/tests/served-anndata-contract.test.mjs`, `cellucid/tests/viewer-host-source-contract.test.mjs` |
 | Widget transport (web) | `cellucid/assets/js/formats/io/host-fetch.js`, `cellucid/assets/js/data/viewer-embed.js` | `cellucid/tests/notebook-widget-requests-contract.test.mjs`, `cellucid/tests/viewer-embed-contract.test.mjs`, `cellucid/tests/browser/notebook-widget-jupyterlab.spec.mjs` |
-| No kept parts for served stores | `cellucid/assets/js/formats/io/kept-parts.js` (`sameMachine`, `keptPartsOf`) | `cellucid/tests/kept-parts-contract.test.mjs` |
+| No kept parts for served stores | `cellucid/assets/js/data/kept/kept-parts.js` (`sameMachine`, `keptPartsOf`) | `cellucid/tests/kept-parts-contract.test.mjs` |
 | Real-GPU launch for timings | `cellucid/scripts/lib/browser-launch.mjs` | `cellucid/tests/browser-launch-contract.test.mjs` |
 
 ## Related pages

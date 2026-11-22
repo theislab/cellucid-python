@@ -25,7 +25,7 @@ expr <- Matrix::t(Seurat::GetAssayData(seu, layer = "data"))
 A wrong row count is refused with a reminder:
 
 ```text
-gene_expression has 2000 rows, but the embeddings have 5000 cells. gene_expression is cells x genes; transpose a genes x cells matrix with t().
+gene_expression has 2000 rows, but embedding 'X_umap' has 5000. gene_expression is cells x genes; transpose a genes x cells matrix with t().
 ```
 
 A square matrix in the wrong orientation cannot be detected from its shape;
@@ -73,8 +73,9 @@ viewer shows. See {doc}`05_var_gene_metadata`.
 When `X` holds counts (every value a whole number of at least 0),
 `cellucid_prepare()` writes each cell's sum over the genes stored as
 `obs['total_counts']` and records it in `uns['cellucid']['totalCounts']`
-(`over = "stored genes"`), so the viewer normalizes a gene (10,000 counts per
-cell, **Session › Data mapping › Expression values**) from one column instead
+(`over = "stored genes"`), so the viewer normalizes a gene (to 10,000 counts
+per cell or the median of the cells' totals, **Session › Data mapping ›
+Expression values**) from one column instead
 of reading every gene. Totals over a gene panel are not the cell's depth: name
 the column computed over every gene before any was selected,
 

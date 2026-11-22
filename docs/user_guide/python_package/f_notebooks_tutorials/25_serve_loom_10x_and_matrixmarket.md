@@ -119,13 +119,17 @@ AnnData.
 
 ## When something is refused
 
-- `filtered_feature_bc_matrix.h5` served alone has no embedding, and is
-  refused in step 1 saying so: serve the `outs/` folder that holds it and
-  `analysis/`.
 - A folder with neither a Cell Ranger matrix, a MatrixMarket matrix nor Zarr
   metadata: `<path> is not a folder Cellucid reads: …`, naming the folders it reads.
-- A Loom file with no embedding is refused in step 1 with the lines that
-  compute one; a MatrixMarket dataset with none, by the viewer ({doc}`../../web_app/b_data_loading/08_troubleshooting_data_loading`).
+
+A file with no embedding is not refused: `filtered_feature_bc_matrix.h5`
+served alone, a Loom file with no embedding attributes and a MatrixMarket
+dataset with no table of coordinates are served with an empty `obsm`, and the
+viewer opens them to an empty view, where it computes an embedding on request
+(**Compute one**, or `viewer.compute_umap()`;
+{doc}`../../web_app/h_analysis/16_tutorial_counts_to_clusters`). Serve the
+`outs/` folder instead of the `.h5` alone to see Cell Ranger's own
+projections.
 
 ## Next
 

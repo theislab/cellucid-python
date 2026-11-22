@@ -98,6 +98,9 @@ choosing one:
   does not look like a broken tool.
 - To leave Select mode, turn either switch off, or press `Esc` when no
   selection is in progress (the first `Esc` cancels a selection in progress).
+- With no dataset open, or while no view shows an embedding, both switches are
+  off and say why (open a dataset; compute an embedding), and Select mode is
+  left.
 
 Select mode is an input setting, like holding `Alt`: it is not saved in
 sessions.

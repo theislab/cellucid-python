@@ -950,14 +950,17 @@ REFUSALS = [
     pytest.param({"dataset_name": " \u00a0 "}, ValueError, "dataset_name must be a non-empty string", id="blank-name"),
     pytest.param({"citation_url": "https://x.org"}, ValueError, "citation_text is required whenever citation_url", id="url-without-text"),
     pytest.param({"source_name": "S", "source_url": "ftp://x.org"}, ValueError, "absolute http", id="non-http-url"),
-    pytest.param({"embeddings": {}}, ValueError, "at least one embedding", id="no-embeddings"),
+    pytest.param({"embeddings": {}, "vector_fields": None, "latent_key": "X_pca"}, ValueError, "latent_key names an embedding, and there is none", id="latent-without-embedding"),
+    pytest.param({"embeddings": {}, "vector_fields": None, "embedding_defaults": {"2d": "X_umap"}}, ValueError, "embedding_defaults names an embedding, and there is none", id="default-without-embedding"),
     pytest.param({"embeddings": {"X/umap": np.zeros((N_CELLS, 2))}}, ValueError, "cannot appear in a file name", id="slash-key"),
     pytest.param({"embeddings": {"X_umap": np.zeros((N_CELLS, 2)), "x_UMAP": np.zeros((N_CELLS, 2))}}, ValueError, "differ only in letter case", id="case-collision"),
     pytest.param({"embeddings": {"X_caf\u00e9": np.zeros((N_CELLS, 2)), "X_cafe\u0301": np.zeros((N_CELLS, 2))}}, ValueError, "differ only in letter case or Unicode form", id="unicode-form-collision"),
     pytest.param({"obs": pd.DataFrame({"\u7ec6\u80de" * 43: range(N_CELLS)})}, ValueError, "is 258 bytes long in UTF-8, longer than the 255 a file name may be", id="name-longer-than-a-file-name"),
     pytest.param({"embeddings": {"X_umap": np.full((N_CELLS, 2), np.nan)}}, ValueError, "every cell's values are missing (NaN or infinite)", id="no-cell-placed"),
     pytest.param({"embeddings": {"X_umap": np.where(np.arange(N_CELLS)[:, None] == 3, [np.nan, 0.0], [1e39, 1.0])}}, ValueError, "within the float32 range", id="placed-cell-beyond-float32"),
-    pytest.param({"embeddings": {"X_umap": np.zeros((N_CELLS + 1, 2))}, "vector_fields": None}, ValueError, "obs has 40 rows, but the embeddings have 41", id="row-mismatch"),
+    pytest.param({"embeddings": {"X_umap": np.zeros((N_CELLS + 1, 2))}, "vector_fields": None}, ValueError, "obs has 40 rows, but embedding 'X_umap' has 41", id="row-mismatch"),
+    pytest.param({"embeddings": {}, "vector_fields": None, "gene_expression": sparse.csr_matrix((N_CELLS + 1, N_GENES))}, ValueError, "gene_expression has 41 rows, but obs has 40. gene_expression is cells x genes", id="expression-rows-against-obs"),
+    pytest.param({"embeddings": {}, "vector_fields": None, "obs": pd.DataFrame(index=pd.Index([], dtype=object)), "gene_expression": None, "var": None, "connectivities": None}, ValueError, "A dataset needs at least one cell, and obs has none", id="no-cells"),
     pytest.param({"obs": pd.DataFrame({"_index": range(N_CELLS)})}, ValueError, "'_index' is reserved", id="index-column"),
     pytest.param({"obs": pd.DataFrame({"x": [np.inf] * N_CELLS})}, ValueError, "infinite", id="infinite-obs"),
     pytest.param({"obs": pd.DataFrame({"t": pd.to_datetime(["2026-01-01"] * N_CELLS)})}, TypeError, "no AnnData encoding", id="datetime-obs"),
@@ -1021,6 +1024,35 @@ def test_a_self_loop_is_no_edge_seurat_snn_is_written_without_its_diagonal(tmp_p
     written = _read(_write(tmp_path, "data.h5ad", "h5ad", None, connectivities=snn)).obsp["connectivities"]
     assert written.diagonal().sum() == 0
     assert (written != ring.astype(np.float32)).nnz == 0
+
+
+@pytest.mark.core
+@pytest.mark.parametrize(
+    "without",
+    [
+        pytest.param({}, id="cells-from-obs"),
+        pytest.param({"obs": None}, id="cells-from-gene-expression"),
+        pytest.param({"obs": None, "gene_expression": None, "var": None, "connectivities": None}, id="nothing-names-the-cells"),
+    ],
+)
+def test_a_dataset_with_no_embedding_is_written_and_names_its_cells(tmp_path: Path, without: dict[str, Any]) -> None:
+    """``embeddings`` is optional: the cells come from obs, else gene_expression;
+    the viewer opens the file with nothing drawn and computes one on request."""
+    given = {**_inputs(), "embeddings": {}, "vector_fields": None, **without}
+    if all(given.get(key) is None for key in ("obs", "gene_expression")):
+        with pytest.raises(TypeError) as raised:
+            prepare(tmp_path / "data.zarr", format="zarr", **given)
+        assert str(raised.value) == "prepare() needs the cells: data=, obs=, gene_expression= or embeddings=."
+        assert list(tmp_path.iterdir()) == []
+        return
+    adata = _read(prepare(tmp_path / "data.zarr", format="zarr", **given))
+    assert dict(adata.obsm) == {}
+    assert adata.n_obs == N_CELLS
+    expected_names = list(given["obs"].index) if given["obs"] is not None else [str(i) for i in range(N_CELLS)]
+    assert list(adata.obs_names) == expected_names
+    np.testing.assert_array_equal(adata.X.toarray(), given["gene_expression"].toarray().astype(np.float32))
+    assert "defaults" not in adata.uns["cellucid"]
+    assert "outlierQuantiles" not in adata.uns["cellucid"]
 
 
 @pytest.mark.core

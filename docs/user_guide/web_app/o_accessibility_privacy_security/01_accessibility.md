@@ -326,6 +326,9 @@ are safe to rely on:
   **Combine**) moves with the arrow keys, `Home` and `End`; `Escape` closes it
   and returns to its button, and `Tab` closes it and moves on from its button
   (`Shift+Tab`, back from it). A menu button states whether its menu is open.
+  A menu opens on its first item that can be used, and an item that cannot be
+  used now is still reached by the keys and says why (in its tooltip and to a
+  screen reader); choosing it does nothing.
 - A color swatch (legend, highlight pages, **Create categorical**, an
   analysis's page chips) draws the focus ring when its color input has
   keyboard focus.

@@ -187,27 +187,29 @@ Full rules: {doc}`08_anndata_mode_show_anndata_and_serve_anndata`.
 
 ---
 
-## Symptom: “Cellucid found nothing to plot”
+## Symptom: the view says “No embedding yet”
 
 ### Likely causes (ordered)
+- no embedding ever computed: `obsm` empty, or only tables and sparse arrays
+  ({ref}`no-cell-embedding`)
 - every candidate array places no cell (every row non-finite), holds a value
   past float32, or has no spread in the columns that would be plotted
 - arrays do not have one row per cell (`adata.n_obs`)
-- (no embedding ever computed -- `obsm` empty, or only tables and sparse
-  arrays -- is refused as having no cell embedding instead:
-  {ref}`no-cell-embedding`)
 
 ### How to confirm
 
-The message lists every `obsm` entry and says why it was not used:
+The data opened to an empty view, and the line under it lists every `obsm`
+entry and says why it was not used:
 
 ```text
-Cellucid found nothing to plot. It needs an obsm array with one row per cell (3,696) and at least one numeric column. obsm holds: X_df (table), spatial (3,696 × 2, not representable as float32 at cell 17). Add a 2-D embedding to obsm (for example with sc.tl.umap in Scanpy), then open the data again.
+obsm holds: X_df (table), spatial (3,696 × 2, not representable as float32 at cell 17).
 ```
 
 ### Fix
-- compute an embedding (`sc.tl.umap(adata)`), or repair the array the message
-  names (the first cell past float32 is given)
+- compute one in the viewer: **Compute one**, or `viewer.compute_umap()`
+  ({doc}`../../web_app/h_analysis/14_compute_methods`)
+- or compute an embedding in Python (`sc.tl.umap(adata)`), or repair the array
+  the line names (the first cell past float32 is given)
 - or name a usable array explicitly with `embedding_defaults` / `--embedding-<n>d`
 - a dimensional key whose array does not have exactly its own column count is an
   error, not a reinterpretation: `X_umap_3d` holding `(n_obs, 2)` is refused

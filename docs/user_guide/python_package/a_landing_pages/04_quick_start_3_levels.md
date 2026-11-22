@@ -25,8 +25,10 @@ This is the fastest way to prove “Cellucid works” and to start exploring a d
 - A notebook that shows widgets: JupyterLab (tested), Jupyter Notebook 7,
   VS Code, Google Colab, marimo or Databricks (expected, not tested by the
   project; see {doc}`03_compatibility_matrix_must_be_explicit`)
-- An AnnData object with at least one embedding in `obsm` — the `X_umap` that
-  `sc.tl.umap()` writes is read as written
+- An AnnData object. An embedding in `obsm` is shown as it is (the `X_umap`
+  that `sc.tl.umap()` writes is read as written); one with none (counts, cells
+  and genes alone) opens with nothing drawn, and the viewer computes one on
+  request ({doc}`../../web_app/h_analysis/14_compute_methods`)
 
 ```{tip}
 If you don’t want notebooks at all, skip to Level 2 and use the CLI: `cellucid serve ...`.
@@ -128,8 +130,10 @@ viewer.highlight_cells(cells=[0, 2], color="#00cc66")
 
 - **Not in a notebook**: `show_anndata(...)` raises and names the browser-tab
   alternatives (`AnnDataViewer`, `serve_anndata`, `cellucid serve`).
-- **Nothing to plot**: the error lists every `obsm` entry and why it was not
-  used; compute an embedding or name one with `embedding_defaults`.
+- **No embedding yet**: the viewer opens data with no drawable `obsm` array to
+  an empty view, listing every `obsm` entry and why it was not used; press
+  **Compute one** (or `viewer.compute_umap()`), compute an embedding in Python,
+  or name one with `embedding_defaults`.
 - **The viewer appears only after the cell ends**: the kernel handles the
   widget's messages between cells, so put commands and hooks in later cells
   (commands sent earlier are delivered once it connects).
@@ -157,9 +161,11 @@ host.
 ### Inputs
 
 `prepare(...)` requires an output path, its `format`, a `dataset_id` and a
-`dataset_name`, and at least one embedding: pass an AnnData (or a MuData) as
-`data=`, which fills every component it holds, or pass the components one by
-one, starting with `embeddings={...}`. An argument given explicitly replaces
+`dataset_name`, and the cells: pass an AnnData (or a MuData) as `data=`, which
+fills every component it holds, or pass the components one by one
+(`embeddings={...}`, `obs=`, `gene_expression=`). No embedding is required: a
+count matrix with its cells and genes is written with an empty `obsm`, and the
+viewer opens it with nothing drawn and computes one on request. An argument given explicitly replaces
 that one component of `data`. The identity may be omitted when `data` declares
 it in `uns['cellucid']`. Everything else is optional:
 - `obs` (cell metadata)

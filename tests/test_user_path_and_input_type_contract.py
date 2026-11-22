@@ -214,4 +214,4 @@ def test_row_count_mismatch_still_reports_the_real_row_counts(tmp_path: Path) ->
             **_prepare_kwargs(obs=pd.DataFrame({"score": [0.1, 0.2]})),
         )
 
-    assert str(error.value) == "obs has 2 rows, but the embeddings have 3."
+    assert str(error.value) == "obs has 2 rows, but embedding 'X_umap' has 3."

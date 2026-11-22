@@ -152,11 +152,14 @@ If you need gene-level answers, switch the variable type to **Gene expression** 
 
 :::{note}
 **How large pages are drawn.** Every plot shows exactly what it would draw from
-every cell; nothing is sampled. For a page of tens of thousands of cells or
-more, the box statistics, the violin's density and box statistics, the density
-curve, the histogram bins and the summary and tests below the plot are computed
-on the analysis workers before the view is drawn, so the page stays responsive
-while they run. A histogram bins the values itself and hands the plot a few
+every cell; nothing is sampled. Every box and violin is drawn from statistics
+Cellucid computes before the view is drawn, with every option (points, notches,
+the mean, a log axis), and the pictures are the ones Plotly would draw from the
+values. For a large page the box and violin statistics, the violin's density,
+the density curve, the histogram bins and the summary and tests below the plot
+are computed on the analysis workers (a box or violin of 100,000 values or
+more), and a smaller page's in short slices between frames, so the page stays
+responsive while they run. A histogram bins the values itself and hands the plot a few
 values per bin, so its bars and hover ranges are the same however many cells
 the page has.
 
@@ -183,8 +186,8 @@ If you see significance with tiny effect sizes:
 
 Detailed mode reads a gene in the values **Session › Data mapping ›
 Expression values** shows it in: as stored (the default; raw counts, or
-whatever the matrix holds), normalized to 10,000 counts per cell, `log1p`, or
-both (see {doc}`../b_data_loading/13_data_mapping`). When they are not as
+whatever the matrix holds), normalized to a target total (10,000 counts per
+cell, or the median of the cells' totals), `log1p`, or both (see {doc}`../b_data_loading/13_data_mapping`). When they are not as
 stored, everything that names the gene names them too — the axis title, the
 expanded view's heading (`Comparing: Ins1 · log1p(norm.)`), its Summary
 statistics and the CSV's value column (`Ins1 · log1p(norm.)`). An obs field is

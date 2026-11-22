@@ -61,24 +61,33 @@ mapping's `expression` stays `"X"`; change the modality, the graph (`knn`) or
 the embeddings instead. A file given by path may hold layers
 (`expression = "layer:counts"`).
 
-**Compute in the viewer.** `cellucid_compute_neighbors()`,
+**Compute in the viewer.** `cellucid_compute_qc_metrics()`,
+`cellucid_compute_qc_flags()`, `cellucid_compute_highly_variable_genes()`,
+`cellucid_compute_pca()`, `cellucid_compute_neighbors()`,
 `cellucid_compute_umap()` and `cellucid_compute_leiden()` have the viewer
-compute a neighbor graph, a UMAP and Leiden clusters in the browser, as
-scanpy would, and add them to the dataset it shows
+compute QC metrics and outlier flags, a gene selection, PCA, a neighbor
+graph, a UMAP and Leiden clusters in the browser, as scanpy would, and add
+them to the dataset it shows
 ({doc}`../../web_app/h_analysis/14_compute_methods`); nothing is computed in
-R. Each is one step of the history (a method that needs a neighbor graph the
-dataset lacks computes one first, as a step of its own):
+R. Each is one step of the history (a method that needs what the dataset
+lacks computes it first, as a step of its own: a UMAP of a raw count matrix
+computes a gene selection, PCA and neighbors first):
 
 ```r
-request <- cellucid_compute_leiden(viewer, resolution = 0.5, show = TRUE)
+cellucid_compute_qc_metrics(viewer)
+cellucid_compute_qc_flags(viewer, nmads = 5)
+request <- cellucid_compute_leiden(viewer, cells = "visible", resolution = 0.5, show = TRUE)
 cellucid_action_result(request, timeout = 600)   # its name ("leiden_r0.5"), clusters, modularity, what to cite
 cellucid_action_result(cellucid_compute_list(viewer))   # every computed result, by its name and state
 ```
 
 `cellucid_compute_price(viewer, method = "leiden")` says what a run would
 take before it starts, and `cellucid_compute_cancel(viewer)` stops the one
-under way. Applying the viewer's session writes the results onto the object
-(below).
+under way. `cellucid_expression_transform_set(viewer, normalize = TRUE,
+log1p = TRUE, target = "median")` sets the values the genes are shown in and
+the total a gene selection or a PCA normalizes to (`"fixed"`: 10,000;
+`"median"`: the median of the cells' totals, kept as a number). Applying the
+viewer's session writes the results onto the object (below).
 
 ```{figure} ../../../_static/screenshots/r_package/cellucid-view-driven-from-r.png
 :alt: Cellucid opened by cellucid_view() on a Seurat object in an R session, after R called cellucid_color_by(viewer, ...) and cellucid_highlight_cells(viewer, ...) on the Ductal cells: the points are colored by clusters with the Ductal cells highlighted, and the Dataset box names the object.
@@ -249,7 +258,7 @@ function cellucid-python's `cellucid.history`:
 | `cellucid_steps(tracker, branch = NULL)` | Every step in step order, or a branch's path from the root to its tip: `id`, `branch`, `parent`, `kind` (`root`, `action`, `outside`, `squashed`), `type`, `v` (the version of the action's parameters), `label`, `code`, `origin`, `agent`, `model`, `host`, `turn`, `at`, `status`, `stale`, `bookmark`, `group`, `n_notes` -- the columns of Python's `Tracker.steps` |
 | `cellucid_step(tracker, step)`, `cellucid_step_state(tracker, step)` | One step's record (a squashed step's `squashed` says why it was made, who acted and what the replaced steps carried: `carried`, their note ids and bookmarks; a squash in mid-branch keeps the last replaced step's id); the state after it, a named list by state domain |
 | `cellucid_step_diff(tracker, a, b, other = NULL)` | What differs between two steps, one row per change (`domain`, `name`, `line`, in the web app's words) |
-| `cellucid_stale(tracker)` | The results stale at the head: the step, the later step that changed an input it read, and those inputs |
+| `cellucid_stale(tracker)` | The results stale at the head, in path order: `list(step, cause, inputs, reasons)` each (the step it is stale from, the inputs that changed and why, one sentence each), as the web app's history read them when it wrote the file: it compares each input by the part of its value the step read, so a rename never makes a result out of date (`session$stale` holds the records) |
 | `cellucid_notes(tracker)`, `cellucid_turns(tracker)`, `cellucid_journal(tracker)` | Every note; every turn (a notebook's or an agent's group of steps); every edit of the history itself |
 | `cellucid_methods(tracker, branch = NULL)`, `cellucid_pseudocode(tracker, branch = NULL)` | A branch (main by default) as methods text and as pseudocode, as the web app writes them: the tracker's first note opens the methods; groups are headings in the methods and `# --- QC ---` … `# --- end of QC ---` in the pseudocode; a bookmark is `# Bookmark: <name>` (one a squashed step kept from a merged step adds "(on a step merged into this one)"); a squashed step is said as what it stands for and holds only values |
 | `cellucid_conversations(session, tracker = NULL)` | The agent conversations the file kept with a tracker |
@@ -319,35 +328,64 @@ object changed since it was made is refused: make it again.
   the camera, analyses, the expression values) is one `presentation` row:
   how the data was shown, not the data.
 - **What Compute made is written where the viewer reads it.** A session names
-  the results of the computations its dataset was shown with (neighbors,
-  UMAP, Leiden clusters) and carries their values when it was saved with them
-  (the Share dialog's **Results**, and **Intermediates** for a neighbor
-  graph). Each element is one `computed` row, named `slot/key`, and is
-  written where `cellucid_view()` reads that kind of data: a clustering as a
-  factor column of the cell metadata, an embedding `X_<name>` as the Seurat
-  reduction `<name>` or the `reducedDim` `<name>`, a graph as a Seurat
-  `Graph` or a `colPair`, a record (`neighbors`, `umap`, `leiden`) in `misc`
-  or `metadata(x)`. A cell outside the cells a result was computed on is `NA`
-  in a column, a row of `NaN` in an embedding, and has no edge. Elements are
-  written by structure, from one table shared with the web app and
-  cellucid-python, and no method is computed in R: a result the file holds as
-  its recipe only is `not-applied`, and its note says how to get its values.
-  An embedding or a graph `cellucid_push_embedding()` or
-  `cellucid_push_graph()` gave the viewer is always in the session with its
-  values and is written the same way.
-  A key the object holds that Cellucid did not write is never replaced. A
+  the results of the computations its dataset was shown with and carries
+  their values when it was saved with them (the Share dialog's **Results**,
+  and **Intermediates** for a neighbor graph or a PCA). Each element is one
+  `computed` row, named `slot/key`, written by its structure, from one table
+  shared with the web app and cellucid-python (no method is computed in R),
+  where `cellucid_view()` reads that kind of data:
+
+  | Element | Seurat | SingleCellExperiment |
+  |---|---|---|
+  | A cell column: a clustering (a factor), QC's numbers (doubles), its whole numbers (integers), its flags (logicals) | `meta.data` | `colData` |
+  | A gene column: QC's per-gene numbers, a gene selection and its statistics | the assay's feature metadata; a gene selection also its `VariableFeatures()` when the assay holds none of its own | `rowData` (of the experiment or of an altExp) |
+  | An embedding or latent space `X_<name>` | the reduction `<name>`, in lower case (`X_pca` is `pca`) | the `reducedDim` under scater's name (`X_pca` is `PCA`, `X_umap` `UMAP`, `X_tsne` `TSNE`) |
+  | PCA's loadings and variance | the reduction's `feature.loadings` (the genes it used) and `stdev` | the reducedDim's `"rotation"` and `"percentVar"` attributes |
+  | A graph | a `Graph` in `graphs` | a `colPair` |
+  | A record (`neighbors`, `pca`, `hvg`, `outlier_thresholds`, …) | `misc` | `metadata(x)` |
+
+  A result of one modality of a dataset of several (a Seurat object's
+  assays, a SingleCellExperiment's main experiment and altExps) goes to that
+  modality: its gene columns to its feature metadata, its reduction to its
+  assay. An R object has one cell frame, so a modality's cell column is
+  `<key>_<modality>` there (`total_counts_rna`, Seurat's own `nCount_RNA`
+  convention), where cellucid-python writes `mod['rna'].obs['total_counts']`;
+  a reduction or record of a modality other than the default one is
+  `<name>_<modality>`. An element of a modality the object does not have, or
+  on the genes of a raw matrix (which an R object does not have), is
+  `not-applied` and says why. A cell outside the cells a result was computed
+  on is `NA` in a column, a row of `NaN` in an embedding, and has no edge.
+  PCA's loadings and record go with its scores: when the scores are not
+  applied, neither are they. A key the object holds that Cellucid did not
+  write is never replaced, nor one it holds in another letter case (its row
+  names it). A result the file holds as its recipe only is `not-applied`, and
+  its note says how to get its values. An embedding or a graph
+  `cellucid_push_embedding()` or `cellucid_push_graph()` gave the viewer is
+  always in the session with its values and is written the same way. A
   SummarizedExperiment and a data frame hold no embedding and no graph:
   those rows say so. `cellucid_computed_applied(object)` lists the results an
   object holds, each with its recipe; `session$computed` what the file
   carries. The rules are cellucid-python's
   ({doc}`../../python_package/e_jupyter_hooks/11_session_bundles_apply_session_to_anndata`).
+- **Marker genes results are written as scanpy keeps them.** Each Marker
+  genes result the step shows is written under `rank_genes_groups` (the next
+  `rank_genes_groups_2`, …, past a key the object holds of its own) in `misc`
+  or `metadata(x)`: a list of `params` (scanpy's words), `names`, `scores`,
+  `logfoldchanges`, `pvals` and `pvals_adj` (data frames, as R holds scanpy's
+  record arrays: one column a tested group, one row a gene, each group's genes
+  by score, best first) and `pts` / `pts_rest`. One `analysis-result` row
+  each: `unchanged` when the object holds the same record from an earlier
+  apply, `replace` with `overwrite = TRUE`, `not-applied` with the reason.
+  Each written is recorded in `cellucid$analyses`.
 - **Each apply that writes is recorded.** One provenance record is appended
   to `cellucid$history_applied` (Seurat `misc$cellucid`;
   `metadata(x)$cellucid`): the session's SHA-256, the tracker, branch and
   step, when, the package and its version, the columns it wrote, what it
   renamed, what it did not apply, and the expression values the genes were
-  shown in at the step (`expression`: `list(normalize, log1p)`, `NULL` when
-  the session holds none) -- what the person looked at, recorded and never
+  shown in at the step (`expression`: `list(normalize, log1p, target)`,
+  `target` being `list(rule, sum, cells)`: `"fixed"` with 10,000, or
+  `"median"` with the median it was taken as and its cells; `NULL` when the
+  session holds none) -- what the person looked at, recorded and never
   applied: the object's expression values stay as stored, and
   `NormalizeData()` (`scale.factor = 1e4`) gives normalized and log1p
   together. `cellucid_history_applied(seu)` reads
@@ -357,7 +395,7 @@ object changed since it was made is refused: make it again.
   records.
 - **Gene sets mark their genes.** Each set written or replaced is one
   `TRUE`/`FALSE` column, `cellucid_gene_set__<name>`, of the feature
-  metadata of the gene axis the data mapping reads: the assay's for a Seurat
+  metadata of the gene axis the step's data mapping reads: the assay's for a Seurat
   object (`meta.features`, or an Assay5's `meta.data`), `rowData()` of the
   main experiment, or of the `altExp()` the mapping names, for a
   SingleCellExperiment or SummarizedExperiment (a data frame has none).
@@ -366,8 +404,13 @@ object changed since it was made is refused: make it again.
   cellucid-python's: the set's name with each run of characters other than
   ASCII letters and digits one `_`, trimmed (`gene_set` when nothing is
   left), `_2`, `_3` on a clash, given over every set of the step in order. A
-  mapping that reads the raw matrix or no expression gets no column (the
-  sets stay in the record, with a warning). A set an earlier apply wrote and
+  mapping that reads no expression gets no column, and neither does one that
+  reads the raw matrix's genes (an AnnData's `raw.var`, where
+  cellucid-python and the browser's copy put them): R's readers present one
+  matrix per modality and no raw matrix, so no session saved on an R object
+  reads it, and a session saved on an AnnData whose step does keeps its sets
+  in the record, with a warning that says why, as its computed `raw.var`
+  elements are not applied. A set an earlier apply wrote and
   that is replaced (`overwrite = TRUE`) has its column replaced in place; a
   column of that name beside a set no apply wrote is the object's own and is
   never replaced (a warning says so). A set the step no longer holds gets no
@@ -412,8 +455,10 @@ object changed since it was made is refused: make it again.
   an object declaring the id the viewer's data declared -- else the one its
   cellucid record names, when it names one), the data mapping the session was saved with and its gene count, the
   cells' order when the object has the embedding the session names (a
-  cell-order digest of its stored values), and the obs columns and genes the
-  step's state uses.
+  cell-order digest of its stored values), or, for a session saved on a
+  dataset shown with no stored embedding, by the cells' names (`colnames()`:
+  an object whose cells were reordered or renamed is refused, saying the cell
+  names differ), and the obs columns and genes the step's state uses.
 
 A step's state knows the cells the viewer had open then: a cell outside them
 is `NA` in a highlight column and in a field's, never "not selected". A

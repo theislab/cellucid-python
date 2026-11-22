@@ -12,7 +12,7 @@ catalog is `assets/js/app/actions/definitions/` in the `cellucid` repository
 (`app/actions/README.md` there); this page is generated from it. How the action layer, the
 state domains and the history work is {doc}`29_action_layer_domains_and_history`.
 
-The catalog holds 199 actions: 109 that change the state or open a dataset, 3 that stop work under way, 37 that move or edit the history, 13 that act outside the state (a file written, a publication, what this browser keeps), and 37 reads.
+The catalog holds 203 actions: 113 that change the state or open a dataset, 3 that stop work under way, 37 that move or edit the history, 13 that act outside the state (a file written, a publication, what this browser keeps), and 37 reads.
 Parameters name things, never positions: a field as `{source, key}` (`obs` for a column of
 the cells, `var` for a gene), a category by its label, a gene by its name, a highlight page
 by its name, a view as `"live"` or `"View N"`, and cells by their original position (the
@@ -32,7 +32,7 @@ when its result is stale.
 | `cells` | Open cells | Which cells are open (every cell, or a subsample) and how many of them genes are read for. |
 | `computed` | Computed data | The results of computations the dataset is shown with (clusterings, embeddings, neighbor graphs, scores), each by its recipe. |
 | `mapping` | Data mapping | Which stored arrays are plotted and read (the data mapping). |
-| `expression` | Expression values | The values the genes are shown and analyzed in: normalized to 10,000 counts per cell, log1p, or as stored. |
+| `expression` | Expression values | The values the genes are shown and analyzed in: normalized to 10,000 counts per cell or to the median of the cells' totals, log1p, or as stored. |
 | `field-overlays` | Fields and labels | Field and category renames, deleted fields, user-defined fields with their values. |
 | `gene-sets` | Gene sets | Gene sets pushed by a notebook or made in the app. |
 | `views` | Views | Kept views, their layout, the focused view, camera lock, the representation each view shows. |
@@ -2454,7 +2454,7 @@ Pseudocode: `read_genes_for(1)`
 
 ### `expression.transform.set`
 
-**Set the expression values.** Show and analyze the genes normalized to 10,000 counts per cell and/or log1p (Data mapping › Expression values; scanpy normalize_total(target_sum=1e4) then log1p). One setting for coloring, legends, filters, the cell card, reads and every analysis (pseudobulk differential expression always sums raw counts). The person's setting: an agent changes it only when the person asks. Offered when the mapped matrix holds counts; normalizing reads each cell's total from an obs column, else sums every gene once (heavy on a large matrix: asked first).
+**Set the expression values.** Show and analyze the genes normalized to a common total per cell and/or log1p (Data mapping › Expression values; scanpy normalize_total then log1p), the total being 10,000 or the median of the cells' totals (`target`). One setting for coloring, legends, filters, the cell card, reads, every analysis and the computations that normalize (pseudobulk differential expression always sums raw counts). The person's setting: an agent changes it only when the person asks. Offered when the mapped matrix holds counts; normalizing, or taking the median, reads each cell's total from an obs column, else sums every gene once (heavy on a large matrix: asked first). The median is taken when asked, over the cells whose totals are known (every cell of the file when it stores them), and kept as that number: the step records it, and a state put back keeps it.
 
 - Agent tool: `expression_transform_set`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
@@ -2462,8 +2462,9 @@ Pseudocode: `read_genes_for(1)`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `normalize` | boolean | no | Each cell's values scaled to 10,000 counts: x · 10,000 / the cell's total. |
+| `normalize` | boolean | no | Each cell's values scaled to the target total: x · target / the cell's total. |
 | `log1p` | boolean | no | ln(1 + x), after the normalization when both are on. |
+| `target` | one of `"fixed"`, `"median"` | no | The total each cell is scaled to: fixed, 10,000 (scanpy's usual target_sum=1e4); median, the median of the cells' totals, taken now and kept as that number (Single-cell Best Practices' target_sum=None). Kept while normalize is off. |
 
 Example:
 
@@ -2485,13 +2486,13 @@ Pseudocode: `set_expression_transform()`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `embeddings` | object (`enabled`, `defaults`) | no | The embeddings views can show, sorted by key then columns, and the default of each dimension. |
+| `embeddings` | object (`enabled`, `defaults`) | no | The embeddings views can show, sorted by key then columns (none: no embedding shown), and the default of each dimension. |
 | `knn` | string (a key of `obsp`) or null | no | The obsp neighbor graph, or null for none. Not empty. |
 | `modality` | string | no | The modality genes are read from (a dataset of several). Not empty. |
 | `gene_names` | string | no | "index", or "column:&lt;var column>". Not empty. |
 | `expression` | string or null | no | "X", "raw", "layer:&lt;name>", or null for no genes. Not empty. |
 | `log1p` | list of object (`matrix`, `base`) | no | Each expression matrix that holds log1p values, with its base (null: e). |
-| `highly_variable` | string or null | no | The boolean var column marking highly variable genes, or null. Not empty. |
+| `highly_variable` | string (a key of `var`) or null | no | The boolean column of the genes the expression matrix is on (var, or raw.var for raw) marking highly variable genes, or null. Not empty. |
 | `latent` | string (a key of `obsm`) or null | no | The obsm latent space outlier filters use, or null. Not empty. |
 | `vector_fields` | list of object (`key`, `embedding`) | no | Vector fields bound to enabled embeddings, sorted by embedding then key. |
 
@@ -3953,6 +3954,7 @@ It returns:
 | `cells` | object (`total`, `open`, `share`, `subsample`, `digest`) |  |
 | `genes` | object (`count`, `modality`, `modalities`, `read_for`, `values`) |  |
 | `embeddings` | list of object (`name`, `dimension`, `key`, `columns`, `width`, `enabled`, `usable`, `reason`) | Every embedding the data mapping offers (Data mapping), on or off: view_embedding_set shows one that is on by its key and columns; mapping_set turns one on (any columns of an array wider than 3, one column for a 1D embedding). |
+| `mapping_notes` | list of one of `"no_embedding"` | Facts of the data mapping: "no_embedding" when no embedding is on, so no view draws the cells (they are all there to color, filter and analyze); compute_umap computes one, and the first one computed is shown. |
 | `vector_fields` | list of string | Per-cell vectors (RNA velocity, drift) the vector field overlay draws on the embeddings they belong to, by name; settings.list has its settings. |
 | `fields` | object (`categorical`, `continuous`, `user_defined`) |  |
 
@@ -4499,7 +4501,7 @@ Pseudocode: `analysis_set("markers", {})`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"`, `"neighbors"`, `"clustering"`, `"computed"` | yes | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: neighbors (neighbors and embeddings), clustering (clustering), computed (what was computed). |
+| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"`, `"prepare"`, `"neighbors"`, `"clustering"`, `"computed"` | yes | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), computed (what was computed). |
 | `window` | boolean | no | Open it in a new floating window. Default `false`. |
 
 Example:
@@ -4976,6 +4978,47 @@ Timeline label: Stopped a computation
 
 Pseudocode: `compute_cancel()`
 
+### `compute.highly-variable-genes`
+
+**Compute gene selection.** The genes that vary most across the cells, by binomial deviance, Pearson residuals or scanpy's dispersion flavors (sc.pp.highly_variable_genes): var highly_variable and the flavor's statistics, uns hvg.
+
+- Agent tool: `compute_highly_variable_genes`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `flavor` | one of `"auto"`, `"deviance"`, `"pearson_residuals"`, `"seurat_v3"`, `"seurat"`, `"cell_ranger"` | no | How a gene's variation is measured. Automatic: the binomial deviance of the counts (Single-cell Best Practices), or seurat's dispersion on a matrix that holds no counts or when cut-offs select. Pearson residuals and seurat_v3 model the counts too; seurat and cell_ranger read normalised values. Default `"auto"`. |
+| `n_top_genes` | integer or null | no | How many genes; null: seurat and cell_ranger by cut-offs, the others 4000. At least 1. Default `4000`. |
+| `min_cells` | integer | no | A gene with counts in fewer cells is not selected, as Single-cell Best Practices filters genes before it selects; its statistics are still written. 0 lets every gene in. At least 0. Default `20`. |
+| `batch_key` | string (a key of `obs`) or null | no | A categorical obs key whose batches are selected in apart (null: one batch). Not empty. Default `null`. |
+| `n_bins` | integer | no | seurat normalises a gene's dispersion within the genes of a similar mean, in this many bins of equal width; cell_ranger bins by percentiles and does not read it. At least 1. Default `20`. |
+| `min_mean` | number | no | Selecting by cut-offs, a gene's mean (seurat: of log1p values) must be above this. Default `0.0125`. |
+| `max_mean` | number | no | Selecting by cut-offs, a gene's mean (seurat: of log1p values) must be below this, which leaves out the most highly expressed genes. Default `3`. |
+| `min_disp` | number | no | Selecting by cut-offs, a gene's dispersion normalised among genes of a similar mean must be above this: how far it varies beyond its peers. Default `0.5`. |
+| `max_disp` | number or null | no | Selecting by cut-offs, a gene's normalised dispersion must be below this. Left blank, there is no upper cut-off. Default `null`. |
+| `span` | number | no | The share of the genes each local fit of the log variance on the log mean takes in, for seurat_v3's trend. More than 0, at most 1. Default `0.3`. |
+| `theta` | number | no | The overdispersion of the negative binomial the Pearson residuals are of: larger is closer to a Poisson. 100 is scanpy's and Lause et al.'s choice. More than 0. Default `100`. |
+| `clip` | number or null | no | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, each batch its own. At least 0. Default `null`. |
+| `matrix` | string or null | no | X, raw or layer:&lt;name> (null: the counts, else the mapped matrix). Default `null`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Selected genes by the Automatic flavor
+
+Pseudocode: `compute_highly_variable_genes()`
+
 ### `compute.leiden`
 
 **Compute Leiden clusters.** Leiden clusters of a neighbor graph (sc.tl.leiden): obs leiden, or leiden_r<resolution> when it is not 1. Computes neighbors first when there is no neighbor graph.
@@ -4983,7 +5026,7 @@ Pseudocode: `compute_cancel()`
 - Agent tool: `compute_leiden`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
 - Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
-- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Fields and labels (`field-overlays`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`), Highlights (`highlights`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
 - Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
 - Run again on a stale step (the State panel) brings its result up to date
 
@@ -4994,7 +5037,7 @@ Pseudocode: `compute_cancel()`
 | `n_iterations` | integer | no | How many times the algorithm passes over the graph, each starting from the clusters of the pass before. Two is what scanpy advises for its igraph flavor; more take longer in proportion. At least 1. Default `2`. |
 | `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
-| `key_added` | string or null | no | The name the result is written under, as scanpy's key_added. Left blank, it is the method's usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced: the usual name then gets a number (leiden_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
 | `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 
@@ -5032,12 +5075,12 @@ It returns:
 
 ### `compute.neighbors`
 
-**Compute neighbors.** The k-nearest-neighbor graph of a latent space, with the recall of its search (sc.pp.neighbors): obsp distances and connectivities, uns neighbors.
+**Compute neighbors.** The k-nearest-neighbor graph of a latent space, with the recall of its search (sc.pp.neighbors): obsp distances and connectivities, uns neighbors. Computes PCA first when there is no latent space.
 
 - Agent tool: `compute_neighbors`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
 - Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
-- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Fields and labels (`field-overlays`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`), Highlights (`highlights`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
 - Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
 - Run again on a stale step (the State panel) brings its result up to date
 
@@ -5048,7 +5091,7 @@ It returns:
 | `n_pcs` | integer or null | no | The latent's first columns (null: all). At least 1. Default `null`. |
 | `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
-| `key_added` | string or null | no | The name the result is written under, as scanpy's key_added. Left blank, it is the method's usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced: the usual name then gets a number (leiden_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
 | `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 
@@ -5062,6 +5105,44 @@ Timeline label: Computed neighbors (15 neighbors)
 
 Pseudocode: `compute_neighbors()`
 
+### `compute.pca`
+
+**Compute PCA.** Principal components of the selected genes' log-normalised values (sc.pp.pca): obsm X_pca, varm PCs, uns pca. Computes gene selection first when there is no gene selection.
+
+- Agent tool: `compute_pca`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `n_comps` | integer | no | How many principal components to compute. They are capped at one fewer than the cells and than the genes the selection marks, where scanpy would refuse; the result says how many it holds. At least 1. Default `50`. |
+| `use_mask` | boolean | no | Compute the components of the genes a gene selection marks (highly variable genes), as Single-cell Best Practices advises. Off, every gene of the matrix is used, which is slower and lets genes that only add noise in. Default `true`. |
+| `mask_var` | string (a key of `var`) or null | no | A boolean var column of the matrix's gene axis (null: the newest computed gene selection, else the data mapping's highly variable genes). Not empty. Default `null`. |
+| `values` | one of `"auto"`, `"log1p"`, `"pearson_residuals"`, `"stored"` | no | What the components are computed from. Automatic: on counts, each cell normalised to the Expression values target and log1p taken (log-normalised), as the values shown are; on a matrix that holds no counts, the values as stored. Pearson residuals model the counts instead of normalising them. Default `"auto"`. |
+| `zero_center` | boolean | no | Take each gene's mean out before the components are computed, as principal components are defined. Off, the components are of the values as they are (scanpy's truncated SVD), which keeps the first component close to the mean. Default `true`. |
+| `scale` | boolean | no | Divide each gene by its standard deviation, so every gene weighs the same whatever its spread. Off by default, as Single-cell Best Practices advises: scaling lifts genes that only vary by noise. A gene that never varies is left as it is. Default `false`. |
+| `theta` | number | no | The overdispersion of the negative binomial the Pearson residuals are of: larger is closer to a Poisson. 100 is scanpy's and Lause et al.'s choice. At least 0. Default `100`. |
+| `clip` | number or null | no | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, as scanpy clips them. At least 0. Default `null`. |
+| `matrix` | string or null | no | X, raw or layer:&lt;name> (null: the counts, else the mapped matrix). Default `null`. |
+| `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed PCA
+
+Pseudocode: `compute_pca()`
+
 ### `compute.price`
 
 **Price a computation.** What a method would cost here before it runs: time, memory, what it needs first and what it reuses. It never refuses: a limit is said, and the run stays the person's to start.
@@ -5071,14 +5152,14 @@ Pseudocode: `compute_neighbors()`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `method` | one of `"neighbors"`, `"umap"`, `"leiden"` | yes | A method, by its id. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"leiden"` | yes | A method, by its id. |
 | `cells` | string or object (`field`, `categories`) | no | Default `"all"`. |
 | `options` | list of object (`option`, `value`) | no | The method's options that are not at their default, each by its name and value. |
 
 Example:
 
 ```json
-{"method":"neighbors"}
+{"method":"qc-metrics"}
 ```
 
 It returns:
@@ -5092,9 +5173,81 @@ It returns:
 | `transport` | one of `"shared"`, `"handed"` | Whether its workers share memory with the page. |
 | `estimated` | boolean | A time rests on a rate not measured on this machine. |
 | `steps` | list of object (`method`, `title`, `ms`, `why`, `reuse`) |  |
+| `passes` | integer | Its traversals of the expression matrix. At least 0. |
+| `matrix_reads` | integer | Those that read the matrix from its source; the rest read what the run holds of it. At least 0. |
+| `kept_bytes` | integer | What this browser keeps already of the matrix it reads. At least 0. |
+| `keeps_bytes` | integer | What it adds to what this browser keeps. At least 0. |
+| `resident_bytes` | integer | What it holds of the matrix to read it once (part of peak_bytes). At least 0. |
+| `reads` | null or object (`matrix`, `modality`, `orientation`, `values`) | The matrix it reads and the values it computes from, or null when it reads none. |
 | `limit` | null or object (`what`, `words`) | Why it may not finish here, or null. |
 | `smaller` | null or object (`cells`, `ms`, `peak_bytes`) | A number of cells it would fit at, where it has a limit; else null. |
+| `passed_over` | list of object (`method`, `option`, `keys`, `instead_of`) | Stored latent spaces an option left to Automatic passed over (no name Cellucid recognizes): with the option set to one, it is read and instead_of is not computed. |
 | `words` | string | The price in one line, as the form says it. |
+
+### `compute.qc-flags`
+
+**Compute QC flags.** Outlier flags from the QC metrics, by median absolute deviations (Best Practices) (Single-cell best practices, quality control): obs outlier and mt_outlier, uns outlier_thresholds. Computes QC metrics first when there is no result.
+
+- Agent tool: `compute_qc_flags`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `nmads` | number | no | How many median absolute deviations from the median a cell's log1p total counts, log1p genes or top 20 share may lie, on either side, before it is flagged as an outlier. Best Practices takes 5, which flags only clear outliers. More than 0. Default `5`. |
+| `mt_nmads` | number or null | no | How many median absolute deviations above the median a cell's mitochondrial fraction (as a logit) may lie before it is flagged in mt_outlier, together with the share below. Left blank, no mitochondrial flag is written. More than 0. Default `3`. |
+| `mt_percent` | number | no | The mitochondrial share, in percent, a cell must also be above to be flagged in mt_outlier: Best Practices flags only cells beyond both the deviations and this cut-off, since the share differs between cell types. At least 0. Default `8`. |
+| `per_sample` | boolean | no | Take the medians and deviations within each sample, so a sample sequenced deeper is not flagged as a whole. Off, every cell is held to one set of thresholds. Default `true`. |
+| `groupby` | string (a key of `obs`) or null | no | A categorical obs key (null: the sample field by its name, else every cell together). Not empty. Default `null`. |
+| `metrics` | string (a key of `slot/key`) or null | no | A computed QC metrics result as obs/&lt;key> (null: the newest one holding what is read, else the file's own columns, else one computed first). Default `null`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Flagged QC outliers
+
+Pseudocode: `compute_qc_flags()`
+
+### `compute.qc-metrics`
+
+**Compute QC metrics.** Each cell's and each gene's counts, genes and shares of gene families, as scanpy's calculate_qc_metrics (sc.pp.calculate_qc_metrics): obs total_counts, n_genes_by_counts, their log1p, pct_counts_in_top_20_genes, total_counts_mt and pct_counts_mt (and ribo, hb); var n_cells_by_counts, mean_counts, pct_dropout_by_counts, total_counts.
+
+- Agent tool: `compute_qc_metrics`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `qc_vars` | list of one of `"mt"`, `"ribo"`, `"hb"` | no | The gene families whose share of each cell's counts it writes, found by the gene names the data mapping shows: mitochondrial (MT-), ribosomal (RPS, RPL) and hemoglobin (HB) genes, human or mouse. Each once. Default `["mt","ribo","hb"]`. |
+| `percent_top` | list of one of `"20"`, `"50"`, `"100"`, `"200"`, `"500"` | no | For each number N chosen, the share of each cell's counts its N largest genes hold. Single-cell Best Practices flags outliers by the top 20; a number above the genes is every gene, 100%. Each once. Default `["20"]`. |
+| `matrix` | string or null | no | X, raw or layer:&lt;name> (null: the counts, else the mapped matrix). Default `null`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed QC metrics
+
+Pseudocode: `compute_qc_metrics()`
 
 ### `compute.remove`
 
@@ -5129,6 +5282,8 @@ Pseudocode: `compute_remove("obs/leiden")`
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `result` | string (a key of `slot/key`) | yes | A computed result, by an element it wrote as slot/key. |
+| `top` | integer | no | The rows of each table and genes answered. At least 1. Default `20`. |
+| `component` | integer | no | PCA: the component whose top genes it answers. At least 1. |
 
 Example:
 
@@ -5141,13 +5296,15 @@ It returns:
 | Field | Type | Notes |
 |---|---|---|
 | `result` | string |  |
-| `method` | one of `"neighbors"`, `"umap"`, `"leiden"`, `"pushed"` | Its method, by its id; pushed for an embedding or a graph a notebook pushed. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"leiden"`, `"pushed"` | Its method, by its id; pushed for an embedding or a graph a notebook pushed. |
 | `state` | one of `"ready"`, `"not-made"`, `"out-of-date"`, `"values-changed"`, `"input-changed"` | ready; not-made (its values are computed when first needed); out-of-date (an input it recorded changed since); values-changed (other code made it again with other values); input-changed (a result it was computed from is one of the last two). |
 | `recipe` | list of object (`name`, `value`) | What it was computed from, a row each: the method's parameters as they were resolved, its inputs, its cells, its seed. |
-| `elements` | list of object (`slot`, `key`, `final`, `encoding`, `shape`, `categories`, `cells_without_value`, `entries`) |  |
-| `summary` | object (`cells`, `edges`, `recall_mean`, `recall_p01`, `under_bar`, `exact`, `non_finite`, `epochs`, `dimensions`, `clusters`, `modularity`, `largest`, `smallest`, `edgeless`) | The numbers its method answers. |
+| `elements` | list of object (`slot`, `key`, `modality`, `axis`, `final`, `encoding`, `shape`, `categories`, `cells_without_value`, `entries`) |  |
+| `summary` | object (`cells`, `genes`, `median_total`, `median_genes`, `zero_cells`, `mt_genes`, `ribo_genes`, `hb_genes`, `counts`, `non_finite`, `outliers`, `mt_outliers`, `flagged_total`, `flagged_genes`, `flagged_top`, `groups`, `no_deviation`, `candidates`, `selected`, `asked`, `tied`, `batches`, `batches_left_out`, `cells_no_batch`, `clipped`, `merged_bins`, `distinct_totals`, `components`, `rank`, `explained`, `first`, `elbow`, `left_out`, `variance_ratio`, `edges`, `recall_mean`, `recall_p01`, `under_bar`, `exact`, `epochs`, `dimensions`, `clusters`, `modularity`, `largest`, `smallest`, `edgeless`) | The numbers its method answers. |
+| `genes` | null or object (`names`, `of`) | The genes it ranks first (a gene selection; with component, a component's), at most top, or null for a result that ranks none or is not made. |
+| `tables` | list of object (`id`, `columns`, `rows`, `of`) | The numbers of each of its diagnostics that has a table, at most top rows each in the table's order; none for a result that is not made. |
 | `notes` | list of string | What to know before relying on it. |
-| `scanpy` | string | The scanpy line that asks for the same. |
+| `scanpy` | string | The lines that ask for the same in the package it stands for. |
 | `differs_from_scanpy` | list of string |  |
 | `cite` | list of string |  |
 | `stale` | boolean | It no longer matches what it was computed from (the reasons say what changed). |
@@ -5160,7 +5317,7 @@ It returns:
 - Agent tool: `compute_umap`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
 - Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
-- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Fields and labels (`field-overlays`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`), Highlights (`highlights`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
 - Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
 - Run again on a stale step (the State panel) brings its result up to date
 
@@ -5176,7 +5333,7 @@ It returns:
 | `negative_sample_rate` | integer | no | How many cells drawn at random push a cell away each time one of its neighbors pulls it. More takes longer in proportion. At least 1. Default `5`. |
 | `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
-| `key_added` | string or null | no | The name the result is written under, as scanpy's key_added. Left blank, it is the method's usual name (leiden, X_umap, neighbors). A name the file already stores is never replaced: the usual name then gets a number (leiden_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
 | `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 

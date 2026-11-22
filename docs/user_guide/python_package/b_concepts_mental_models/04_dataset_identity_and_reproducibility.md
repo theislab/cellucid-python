@@ -125,7 +125,8 @@ safety guard, checking only what the chosen step needs:
   `adata.raw.n_vars` for `expression: "raw"`, `0` for a mapping without
   expression, `adata.n_vars` otherwise,
 - takes the `cellOrder` digest of `adata`'s stored embedding over the
-  session's cells, when `adata` has that embedding,
+  session's cells, when `adata` has that embedding, or of `adata.obs_names` as
+  they are, for a session bound by the cells' names,
 - requires every obs column and gene the chosen step's state uses, naming all
   that are missing.
 
@@ -142,7 +143,11 @@ coordinates, each cell named by its original position. `embedding` is `{"key", "
 columns that were read, one per dimension. It closes a hole the three scalars
 cannot: sessions name cells by their original position, and a dataset
 rewritten at the same id from re-sorted input matches all three scalars while
-every position now denotes a different cell.
+every position now denotes a different cell. When the data mapping enabled no embedding the file stores (a dataset
+shown with no embedding: a raw count matrix, or one whose embeddings were all
+computed), `embedding` and `dimension` are both null and the digest is over
+the cells' obs names as stored, each cell named by its position: the names
+basis.
 
 `dataMapping` records which stored arrays the session was showing: `kind`
 (`"anndata"`), `embeddings` (`enabled`, the embeddings that are turned on, and
@@ -159,7 +164,11 @@ digest of that embedding's stored values over the session's cells, and a
 mismatch refuses the object (its rows are other cells, or in another order; a
 digest is a sum over the cells, so it says the cells differ, not which). An
 `AnnData` without that embedding is not checked for cell order, and an
-embedding computed again changes the digest without changing the cells.
+embedding computed again changes the digest without changing the cells. Over
+the names basis the digest is always compared, with `adata.obs_names` as they
+are: an object whose cells were reordered or renamed (`obs_names_make_unique()`
+after the session was saved) is refused, the refusal saying the cell names
+differ.
 
 ```{important}
 These guards prevent the most dangerous failure mode: silently applying highlights/labels to the wrong cells.

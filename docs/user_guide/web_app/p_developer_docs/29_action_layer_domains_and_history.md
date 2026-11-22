@@ -503,10 +503,10 @@ where a step or a comparison lists the parts it changed.
 | 1 | `cells` | Open cells | `cells.js` | `{open: null or the subsample's specification, genes: null or the count of open cells genes were asked to be read for}` |
 | 2 | `computed` | Computed data | `computed.js` | `{results: [{id, method, asked, recipe, elements: [{slot, key, modality, role, structure, digest, about}], summary}], inputs: {id: {method, recipe}}}`: the results of computations the dataset is shown with, each by the hash of its recipe, in the order their keys joined, and the recipes of the results those were computed from that are mounted no more. Plain JSON: no array of values, and nothing a machine decides (where the bytes are, whether they are in this browser) |
 | 3 | `mapping` | Data mapping | `mapping.js` | The canonical DataMapping, or null with no dataset |
-| 4 | `expression` | Expression values | `expression.js` | `{normalize, log1p}`: the expression transform asked (Data mapping › Expression values); both false by default and in a history without it |
+| 4 | `expression` | Expression values | `expression.js` | `{normalize, log1p, target}`: the expression transform asked (Data mapping › Expression values); `normalize` and `log1p` false by default, `target` `{rule: 'fixed', sum: 10000, cells: null}` or `{rule: 'median', sum, cells}` (the median of the cells' totals, frozen as a number when chosen, with the cells it was taken over). A step of `compute.*` reads its `target` part only (`partRead`, `part`) |
 | 5 | `field-overlays` | Fields and labels | `field-overlays.js` | `{renamedFields, renamedCategories, deletedFields, userFields}`; user fields' codes and values as columns by original position |
 | 6 | `gene-sets` | Gene sets | `gene-sets.js` | `{sets: [{name, description, genes}]}` |
-| 7 | `views` | Views | `views.js` | `{layout, focus, liveHidden, camerasLinked, views: [{embedding, followsDefault, centroids, name?}]}` (`name` only on a view given one, `view.rename`) |
+| 7 | `views` | Views | `views.js` | `{layout, focus, liveHidden, camerasLinked, views: [{embedding, followsDefault, centroids, name?}]}` (`name` only on a view given one, `view.rename`; the live view's `embedding` is null while it shows no layout, and the mapping's moves, `mapping-manager.js` `planRepresentationMoves`, move it) |
 | 8 | `active-field` | Active field | `active-field.js` | `{views: [field ref or null]}` |
 | 9 | `filters` | Filters | `filters.js` | `{views: [[{field, off?, hidden?, limits?, missingHidden?, outlier?, outlierOff?, range?}]]}` |
 | 10 | `colors` | Colors | `colors.js` | `{views: [[{field, colors?, colormap?, range?, log?, rescale?, zeroGray?}]]}` |
@@ -610,18 +610,40 @@ one factory per domain).
   for `partMade`: no part that stands on its own); `part(value, which)` is
   that part of any value, plain data compared by content, undefined when
   the value has none. `of` is the step's own facts: `{type, params,
-  outcome, views, before, after}`, its action, parameters and outcome as
-  recorded, the `views` value it ran with (undefined when not known), and
-  this domain's own value before and after the step (undefined when the
-  step did not change it). Staleness, the steps a delete applies again and
+  outcome, views, before, after, arrays, found, genes}`, its action,
+  parameters and outcome as recorded, the `views` value it ran with
+  (undefined when not known), this domain's own value before and after the
+  step (undefined when the step did not change it), the arrays the step
+  names, any domain as the step found it (`found(domain)`: as the step read
+  it, else as it was before it changed it) and the genes its parameters name
+  (from the parameter schema by `namesMapped`). Staleness, the steps a delete applies again and
   the results a branch delete counts compare these parts
   ({ref}`declared-inputs`; `history/parts.js`). Which part is said first and
   taken second so that a comparison depends only on two values and a small
   key: it is kept by that key and shared by every step that names the same
   part. The per-view owners (`filters`, `visibility`, `active-field`,
-  `colors`, `camera`, `views`) give `partRead` and `part`
-  (`view-list.js` `viewPartRead`, `viewPart`: the entry of the view in
-  focus in the `views` value the step ran with) and no `partMade`.
+  `colors`, `camera`, `views`) give `partRead` (`view-list.js`
+  `viewPartRead`: the view in focus in the `views` value the step ran with)
+  and no `partMade`; their `part` is that view's entry (`viewPart`), except
+  for `views`, whose part is that the view is there (`views.js`
+  `viewShownRead`): what a view shows (its embedding, centroids, name)
+  decides none of the cells a step takes, which the per-view filters and
+  hidden cells decide. The `filters` owner says `named: true`: its part names
+  each category a filter hides or keeps by what no rename changes, in the
+  names of the value's own state (`filters.js` `filtersPart`: a file field's
+  category by its own label, a user field's by its place, its code), so
+  `part(value, which, names)` is handed the `field-overlays` value beside each
+  value, and provenance compares such a part in the names of each value's
+  state and looks for its cause among the steps that changed either domain.
+  `field-overlays` gives `partRead` and `part`: of each field a step's
+  parameters or settings name, and for a step that took the visible cells each
+  field and gene a filter of the view hides cells by, whether it is deleted
+  (and for good) and, for a user field, its kind and values, never a name, a
+  label or a palette. `highlights` reads the cells of the pages a step names
+  (by id, its groups switched on by id), never names, colors, labels, order or
+  the page shown; `expression` the target, and the whole value where a gene's
+  range filter decides the visible cells a step took; `cells` the open cells
+  alone for a computation.
   `computed` gives all three (`app/compute/computed-value.js`): the part a
   step made is the result its outcome names (`result`, the id), with the
   digest of each element it presents; the part it read is the results its
@@ -921,12 +943,15 @@ group held, `memberships`). The State panel's Recently deleted lists them.
   `replay`, `rewrite: <step>`); a step that no longer applies is kept,
   `unapplicable`, with the refusal as its reason (one that would now need
   another action first among them: a step applied again in place adds no
-  step). A step of an action that prepares counts as reading the inputs it
-  recorded, not every input its definition declares, so a change of an input
-  its plan never read runs no long work again. An input counts as changed
-  for a step only where the step read it: the part its owner names
-  (`partRead`), compared in the canonical form between the step's old and
-  new parent, so the delete of a step that changed another view's filters,
+  step). A step counts as reading the inputs it recorded (what its action's
+  `reading` or, for an action that prepares, its plan took) and its name
+  context, not every input its definition declares, so a change of an input
+  it never read applies nothing again and runs no long work again. An input
+  counts as changed for a step only where the step read it: the part its
+  owner names (`partRead`, `parts.js` `partIn`), compared in the canonical
+  form between the step's old and new parent, with the part's user-field ids
+  put into each state's canonical form (`canonicalIds`) and a `named` owner's
+  part in each state's names, so the delete of a step that changed another view's filters,
   or made an unrelated result, applies nothing again for it; the dialog's
   dry run (`deletePlan`) reads the same from the deleted step's own change.
   A domain the step's action may write is still a reason whole: its value
@@ -1015,6 +1040,35 @@ says what its value names in its entry (`names: 'obs' | 'obsm' | 'obsp'`,
 `analysis/options/option-schema.js`); `analysis-options-schema-contract`
 fails an option that lists the dataset's fields and does not say so.
 
+What a step names is resolved in the state the step found, by one rule for the
+recording and for every comparison after it (`app/history/parts.js`
+`arraysOfStep`, the owner contract's `found`): each domain as the step read it,
+else as it was before the step changed it. A run kept to the highly variable
+genes names the column the data mapping it read marks them with; options that
+read the visible cells name what those are read through beyond their filters'
+fields (`definitions/params.js` `arraysOfVisibleCells`: the mapped latent space
+while an outlier filter of the view in focus is on). A domain a step neither
+read nor changed is at hand to neither, so an action whose names resolve in a
+domain declares it among its inputs.
+
+What the visible cells are read through is one rule for every action that takes
+them and for a computation's plan (`definitions/params.js` `visibleCellsFollow`):
+the data mapping's roles they follow (the latent space while an outlier filter
+is on; the gene's roles while a gene's range filter is), the latent array, the
+fields the view's filters hide cells by, and the domains read (always the open
+cells, the filters, the cells hidden by hand and the views; the mapping while a
+role is followed, the expression values while a gene's range hides cells, the
+fields and labels while a filter names a field). A computation's step records
+the reads its plan names, every role of the mapping it read in `followed`, and
+names the arrays its visible cells are read through. An action whose steps take
+only some of the inputs it declares says which (`reading(params, before)`, a key
+of the catalog, from its parameters and the state the step found), and the
+history records those alone, as a prepared action's plan narrows its reads; it
+is checked to be among the declared inputs. The analyses take what the view
+shows only on "Visible cells". A rename makes no result less current: that holds
+for the fields and labels a step reads through its cells too (`field-overlays`
+compared by part, below).
+
 An input a step itself changed has two values of its own: the one the step
 landed on (its before-value) and the one it left (its after-value). It is a
 reason when it changed between the plan and the landing (what the step read
@@ -1100,7 +1154,13 @@ step, reason, missing}`: `outcome` `applied`, `unchanged`, `unmatched`,
 `missing`) or null. A step that does not apply here changes nothing and is
 kept, flagged with the reason; a step flagged where it was recorded is kept
 flagged; a step of an unknown action, or recorded with a newer version, is
-kept flagged ("Recorded with a newer Cellucid"); a squashed step is values
+kept flagged ("Recorded with a newer Cellucid"); a step the file recorded with
+an action this catalogue cannot replay as recorded (by the file's stamps,
+`session/app-stamp.js` `foreignActions`: its version with another parameters
+shape among them) is kept flagged with its sentence ("Recorded with another
+version (…): shown, not replayable.") and never dispatched, the plan carrying
+the file's stamps (`readReplayPlan`'s `stamps`), and so is such a step of a
+tracker the page imported, in a replay and in a delete's re-apply; a squashed step is values
 only, flagged; a change made outside the steps is skipped; a stop keeps the
 steps applied before it. A file of steps only (a share of `content:
 'steps'`) opens as a replay plan.
@@ -1292,14 +1352,18 @@ applied, never over the dataset's own file:
    (`writeShare` with `STATE_DEFAULTS`, whose blob's SHA-256 is the
    provenance's `session_sha256`). `planAnnDataCopy` (pure) plans the step
    shown against the dataset as stored (`BaseAnnDataAdapter.readCopyTarget`:
-   obs columns, the columns a row reads whole, `uns['cellucid']`, the var
-   columns of the mapping's modality), with the open cells as the cells the
-   state is known on. Its rows, statuses and var columns are the packages'
-   (`expected.apply.sequence[].rows` and `.var_columns` of the shared golden
-   history, `tests/history-anndata-copy.test.mjs`); its provenance has
-   `package: 'web'`. Gene sets get `cellucid_gene_set__<name>` booleans on
-   the var of the mapping's genes (`geneSetColumns`); a mapping reading
-   `raw` has none (the sets stay in `uns`, said in the left-out lines).
+   obs columns, the columns a row reads whole, `uns['cellucid']`, the keys of
+   every element slot by modality, a frame's columns among them), with the
+   open cells as the cells the state is known on. Its rows, statuses and
+   gene-set columns are the packages' (`expected.apply.*.rows`, `.var_axis`
+   and `.var_columns` of the shared golden history,
+   `tests/history-anndata-copy.test.mjs`); its provenance has `package:
+   'web'`. Gene sets get `cellucid_gene_set__<name>` booleans
+   (`geneSetColumns`) on the frame of the gene axis the step's mapping reads
+   (`geneSetFrame`: `var`, or `raw.var` for `raw.X`, where a computed gene
+   column of that matrix goes; `CopyChanges.varAxis`); a mapping reading no
+   expression matrix has none (the sets stay in `uns`, said in the left-out
+   lines).
    Each written, renamed or relabeled column's colors go with it as
    `CopyChanges.uns` (`colorChanges`: `uns['<column>_colors']`, a
    categorical field's colors as the view in focus shows them,

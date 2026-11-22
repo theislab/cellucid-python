@@ -8,11 +8,12 @@
 
 Every per-cell input — each embedding, `obs`, `gene_expression`,
 `connectivities`, each vector field — has **one row per cell, in the same
-order**. The first embedding sets the cell count; any other input with a
-different count is refused with both counts named:
+order**. The first of the embeddings, `obs`, `gene_expression` and `data`
+that is given sets the cell count (a dataset needs no embedding); any other
+input with a different count is refused with both counts named:
 
 ```text
-obs has 40 rows, but the embeddings have 41.
+obs has 40 rows, but embedding 'X_umap' has 41.
 ```
 
 `prepare()` cannot check that the rows *mean* the same cells, only that they

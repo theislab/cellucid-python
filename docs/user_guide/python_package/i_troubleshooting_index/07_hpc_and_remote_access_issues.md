@@ -163,14 +163,15 @@ Python); that costs no startup time.
 You named a graph the store does not carry. Compute one with
 `sc.pp.neighbors(adata)` and save the file again, or leave `knn_key` unset.
 
-### The wrong embedding is shown, or `Cellucid found nothing to plot`
+### The wrong embedding is shown, or the view says `No embedding yet`
 
 A single UMAP of 1, 2, or 3 columns under a conventional name (`X_umap`, then
 `X_UMAP`, `X_wnn.umap`, `X_ref.umap`) fills the slot of its own width. Without
 any of them, the viewer guesses a slot and reports it as guessed; name
 the array you want with `--embedding-2d KEY` (or `--embedding-2d KEY:0,1` for
-chosen columns). When nothing can be plotted, the viewer's message lists every
-`obsm` entry and why it was not used.
+chosen columns). When nothing can be plotted, the viewer opens to an empty
+view that lists every `obsm` entry and why it was not used: press **Compute
+one** there (or `viewer.compute_umap()`), or name an array.
 
 ## Related pages
 

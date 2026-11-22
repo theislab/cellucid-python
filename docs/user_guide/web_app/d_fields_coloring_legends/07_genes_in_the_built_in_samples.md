@@ -131,6 +131,10 @@ published at all.
 | Developing human lung (He) | `he` | 8,192 | 5,152 | 3,040 |
 | Developing human heart (Kanemaru) | `kanemaru` | 8,192 | 3,691 | 4,501 |
 
+The 10x PBMC sample (`pbmc10k`) is a raw Cell Ranger file published unchanged:
+it keeps all 33,538 genes, named by their symbols, with the Ensembl ids in
+`var['gene_ids']` ({doc}`../b_data_loading/12_sample_dataset_provenance`).
+
 Most of the genes left out are absent from the symbol table altogether — 2,067
 for Suo, 1,654 for Garcia, 2,091 for He, and 3,802 for Kanemaru. The remainder
 are in the table but map to another accession: 1,022, 784, 949, and 699

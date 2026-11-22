@@ -61,9 +61,9 @@ like this one are of two types, so they open as two modalities, as a 10x
 opened first) and **Peaks** (the 239,160 peaks), chosen under
 **Session › Data mapping › Genes › Modality** ({doc}`19_multimodal_mudata`).
 
-A GEO sample without such a table is refused with the lines that compute an
-embedding in Python and in R, because Cellucid draws cells at embedding
-coordinates ({ref}`no-cell-embedding`). A series that holds several samples
+A GEO sample without such a table opens to an empty view, with every cell
+and gene, and Compute makes an embedding in the browser
+({ref}`no-cell-embedding`, {doc}`../h_analysis/16_tutorial_counts_to_clusters`). A series that holds several samples
 names each one's link when you paste the series alone (`geo:GSE336826`).
 
 ---

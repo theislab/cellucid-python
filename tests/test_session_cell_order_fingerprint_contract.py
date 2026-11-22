@@ -107,6 +107,24 @@ def test_every_embedding_dimension_is_accepted(dimension: int) -> None:
     )
 
 
+_NO_EMBEDDING_MAPPING: dict[str, Any] = {
+    **_ANNDATA_MAPPING,
+    "embeddings": {"enabled": [], "defaults": {"1d": None, "2d": None, "3d": None}},
+}
+
+
+def test_a_session_of_a_dataset_shown_with_no_embedding_digests_its_obs_names() -> None:
+    # Nothing drawn: the mapping enables no embedding, and the digest is over
+    # the cells' obs names (embedding and dimension both null).
+    names_basis = {"embedding": None, "dimension": None, "digest": "ea48ecd4fb41d8e9"}
+    validated = _validate_fingerprint(_fingerprint(mapping=_NO_EMBEDDING_MAPPING, cellOrder=names_basis))
+    assert validated["cellOrder"] == names_basis
+    assert validated["dataMapping"] == _NO_EMBEDDING_MAPPING
+    # A mapping that enables embeddings may still be digested over the names
+    # (every embedding it shows was computed).
+    assert _validate_fingerprint(_fingerprint(cellOrder=names_basis))["cellOrder"] == names_basis
+
+
 def test_the_cell_order_embedding_need_not_be_a_dimension_default() -> None:
     # A session saved while the live view showed another enabled representation
     # digests that representation.
@@ -157,6 +175,18 @@ _EMBEDDING = {"key": "X_tsne", "columns": [0, 1]}
         (
             {"embedding": {"key": "", "columns": None}, "dimension": 2, "digest": "a" * 16},
             "cellOrder embedding.key must be a non-empty string",
+        ),
+        (
+            {"embedding": None, "dimension": 2, "digest": "a" * 16},
+            "cellOrder embedding and dimension must both be null",
+        ),
+        (
+            {"embedding": _EMBEDDING, "dimension": None, "digest": "a" * 16},
+            "cellOrder embedding and dimension must both be null",
+        ),
+        (
+            {"embedding": None, "dimension": None, "digest": "A" * 16},
+            "digest must be 16 lowercase hexadecimal characters",
         ),
     ],
 )
@@ -213,7 +243,7 @@ def test_an_unknown_fingerprint_field_is_still_rejected() -> None:
                     "defaults": {"1d": None, "2d": None, "3d": None},
                 }
             },
-            "dataMapping.embeddings.defaults must name at least one default",
+            "dataMapping.embeddings.defaults must name a default when an embedding is enabled",
         ),
         (
             {
@@ -222,7 +252,7 @@ def test_an_unknown_fingerprint_field_is_still_rejected() -> None:
                     "defaults": {"1d": None, "2d": {"key": "X_tsne", "columns": [0, 1]}, "3d": None},
                 }
             },
-            "dataMapping.embeddings.enabled must list at least one embedding",
+            r"dataMapping.embeddings.defaults.2d must be one of the enabled embeddings",
         ),
         (
             {

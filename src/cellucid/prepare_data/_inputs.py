@@ -121,10 +121,7 @@ def _require_frame(frame: object, what: str, *, rows: int, rows_of: str) -> pd.D
     if not isinstance(frame, pd.DataFrame):
         raise TypeError(f"{what} must be a pandas DataFrame, got {type(frame).__name__}.")
     if len(frame) != rows:
-        raise ValueError(
-            f"{what} has {len(frame):,} {_plural(len(frame), 'row', 'rows')}, but {rows_of} "
-            f"{_plural(rows, 'has', 'have')} {rows:,}."
-        )
+        raise ValueError(f"{what} has {len(frame):,} {_plural(len(frame), 'row', 'rows')}, but {rows_of} has {rows:,}.")
     columns = list(frame.columns)
     for column in columns:
         require_element_key(column, f"{what} column")
@@ -235,22 +232,78 @@ def cell_matrix(values: object, label: str) -> np.ndarray:
 
 
 # =============================================================================
+# The cells
+# =============================================================================
+
+
+@dataclass(frozen=True)
+class Cells:
+    """A dataset's cell count and the component it was taken from, named in
+    a refusal as the subject of "has" (``obs``, ``embedding 'X_umap'``)."""
+
+    count: int
+    source: str
+
+
+#: What a refusal adds when a component's rows are not the cells.
+_ROWS_HINT = {
+    "gene_expression": " gene_expression is cells x genes; transpose a genes x cells matrix first.",
+}
+
+
+def cells_of(counts: Sequence[Cells | None]) -> Cells:
+    """The dataset's cells: the first count given (the embeddings', obs's,
+    gene_expression's, then the data's), every other one the same.
+
+    A dataset needs no embedding, so the cells come from whichever component
+    names them; one that disagrees is refused, naming both.
+    """
+    given = [count for count in counts if count is not None]
+    if not given:
+        raise TypeError("prepare() needs the cells: data=, obs=, gene_expression= or embeddings=.")
+    first = given[0]
+    for other in given[1:]:
+        if other.count != first.count:
+            raise ValueError(
+                f"{other.source} has {other.count:,} {plural(other.count, 'row')}, but {first.source} "
+                f"has {first.count:,}.{_ROWS_HINT.get(other.source, '')}"
+            )
+    if first.count < 1:
+        raise ValueError(f"A dataset needs at least one cell, and {first.source} has none.")
+    return first
+
+
+def frame_cells(frame: object, what: str) -> Cells | None:
+    """The cells a data frame component (``obs``) names: one a row; None when not given."""
+    if frame is None:
+        return None
+    if not isinstance(frame, pd.DataFrame):
+        raise TypeError(f"{what} must be a pandas DataFrame, got {type(frame).__name__}.")
+    return Cells(len(frame), what)
+
+
+# =============================================================================
 # obsm: the embeddings and the vector fields
 # =============================================================================
 
 
-def resolve_embeddings(embeddings: object) -> tuple[dict[str, np.ndarray], int]:
+def resolve_embeddings(embeddings: object) -> tuple[dict[str, np.ndarray], Cells | None]:
     """Every embedding becomes ``obsm[key]``, whole: every column, as given.
 
-    The viewer picks the columns it plots and normalizes them itself.
+    The viewer picks the columns it plots and normalizes them itself. None or
+    ``{}`` is no embedding: the viewer opens the dataset with nothing drawn
+    and computes one on request. Returns the arrays by key and their cell
+    count (None with no embedding).
     """
+    if embeddings is None:
+        return {}, None
     if isinstance(embeddings, str | bytes) or not isinstance(embeddings, Mapping):
         raise TypeError(
             "embeddings must map each obsm key to an array, for example "
             "embeddings={'X_umap': adata.obsm['X_umap']}."
         )
     if not embeddings:
-        raise ValueError("embeddings must contain at least one embedding.")
+        return {}, None
     keys = list(embeddings)
     for key in keys:
         require_element_key(key, "Embedding")
@@ -271,9 +324,7 @@ def resolve_embeddings(embeddings: object) -> tuple[dict[str, np.ndarray], int]:
             )
         matrices[key] = matrix
     assert n_cells is not None
-    if n_cells < 1:
-        raise ValueError("Embeddings must contain at least one cell.")
-    return matrices, n_cells
+    return matrices, Cells(n_cells, f"embedding {first!r}")
 
 
 def resolve_vector_fields(
@@ -511,7 +562,7 @@ def _row_names(frame: pd.DataFrame, what: str) -> list[str] | None:
     return names
 
 
-def resolve_obs(obs: object, n_cells: int) -> tuple[np.ndarray, dict[str, Any]]:
+def resolve_obs(obs: object, cells: Cells) -> tuple[np.ndarray, dict[str, Any]]:
     """The obs index (the cell names) and the stored obs columns.
 
     The cells are named by ``obs.index``, or ``"0"`` to ``"n - 1"`` (as
@@ -519,9 +570,10 @@ def resolve_obs(obs: object, n_cells: int) -> tuple[np.ndarray, dict[str, Any]]:
     Repeated names are made unique as anndata's ``obs_names_make_unique``
     makes them, and the change is reported.
     """
+    n_cells = cells.count
     if obs is None:
         return np.asarray([str(i) for i in range(n_cells)], dtype=object), {}
-    frame = _require_frame(obs, "obs", rows=n_cells, rows_of="the embeddings")
+    frame = _require_frame(obs, "obs", rows=n_cells, rows_of=cells.source)
     names = _row_names(frame, "obs")
     if names is None:
         names = [str(i) for i in range(n_cells)]
@@ -673,7 +725,7 @@ def _is_lazy(value: object) -> bool:
     return hasattr(value, "compute") and hasattr(value, "dask") and not sparse.issparse(value)
 
 
-def resolve_expression(gene_expression: object, n_cells: int) -> Any:
+def resolve_expression(gene_expression: object) -> Any:
     """X, cells by genes, checked: a sparse matrix as given (scipy, any format,
     a backed AnnData's on-disk matrix, or a dask array of sparse blocks), or a
     dense array.
@@ -683,7 +735,8 @@ def resolve_expression(gene_expression: object, n_cells: int) -> Any:
     memory (:func:`cellucid._source_arrays.sparse_source`). A dense dask array
     is computed (a dense X is written from memory). A sparse matrix's values
     are checked as they are laid out (:func:`stored_expression`): real, finite
-    within the float32 range; a dense one's here.
+    within the float32 range; a dense one's here. Its rows are the cells
+    (:func:`cells_of`).
     """
     label = "gene_expression"
     if gene_expression is None:
@@ -701,12 +754,6 @@ def resolve_expression(gene_expression: object, n_cells: int) -> Any:
         if matrix.ndim != 2:
             raise ValueError(f"{label} must be a 2-D cells x genes matrix, got shape {matrix.shape}.")
         _require_finite_float32(matrix, label)
-    if matrix.shape[0] != n_cells:
-        raise ValueError(
-            f"{label} has {matrix.shape[0]:,} {_plural(matrix.shape[0], 'row', 'rows')}, but the "
-            f"embeddings have {n_cells:,} {plural(n_cells, 'cell')}. gene_expression is cells x genes; transpose a "
-            "genes x cells matrix first."
-        )
     return matrix
 
 

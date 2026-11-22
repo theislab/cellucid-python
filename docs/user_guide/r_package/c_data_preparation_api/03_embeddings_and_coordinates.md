@@ -18,9 +18,13 @@ embeddings = list(
 ```
 
 Each value may be a numeric matrix, a numeric `data.frame`, a `Matrix` matrix,
-or a plain numeric vector (one column). At least one embedding is required, and
-all must have the same number of rows; that number is the cell count of the
-whole store.
+or a plain numeric vector (one column). All must have the same number of rows;
+that number is the cell count of the whole store. None is required: without
+`embeddings` (and with an object that holds no reduction) the store is written
+with an empty `obsm`, the cells counted from `obs`, `gene_expression` or the
+object, and the viewer opens it with nothing drawn and computes one on
+request. `latent_key` and `embedding_defaults` are then refused
+(`latent_key names an embedding, and there is none.`).
 
 ## How they are stored
 
@@ -48,10 +52,11 @@ the path rules on the same page.
 
 Without launch defaults the viewer shows a UMAP under its conventional name:
 `X_umap_1d`/`X_umap_2d`/`X_umap_3d`, else the first 1- to 3-column one of
-`X_umap` (a Seurat object's `umap` reduction), `X_UMAP` (a
-SingleCellExperiment's `UMAP` reducedDim, as scater's `runUMAP()` names it),
-`X_wnn.umap` and `X_ref.umap`. An object's reductions and reducedDims become
-`X_<name>` with the name's case kept. Without one of those, it picks an
+`X_umap` (a Seurat object's `umap` reduction, a SingleCellExperiment's `UMAP`
+reducedDim), `X_UMAP` (the same name in capitals, as a Seurat reduction named
+`UMAP` gives), `X_wnn.umap` and `X_ref.umap`. An object's reductions and
+reducedDims become `X_<name>` with the name's case kept, but for scater's `PCA`,
+`UMAP` and `TSNE`, which become `X_pca`, `X_umap` and `X_tsne`. Without one of those, it picks an
 embedding for each view dimension itself, by name, and says so: a UMAP before a
 t-SNE before other layouts, and PCA, scVI, Harmony or other latent-space names
 last. To decide yourself, use `embedding_defaults`:

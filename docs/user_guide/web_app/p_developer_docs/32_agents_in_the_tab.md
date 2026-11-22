@@ -252,7 +252,8 @@ applied), so a model accepts it again.
   `turnNoteOf`) kept as the turn's note through `history.note.add`
   (`from_reply`) when the agent wrote none.
 - `undoAgentTurn`: the one Undo turn of the chat, the activity line and the
-  State panel, through `history.turn.undo`: back to before the turn when it
+  State panel, through `history.turn.undo`, each passing the dialog it asks
+  with (`ask`, `app/agent/undo-turn-question.js`): back to before the turn when it
   is alone at the end of the branch; when someone else acted after it began,
   the person chooses only its own steps (to Recently deleted, dependants
   applied again) or everything since.
@@ -285,13 +286,36 @@ agents alike):
   (`SHAPED_INPUTS`; `data-scope.js` `createShapeTracker` follows, from the
   dispatcher's events, groups an agent made with `highlight.cells`, columns it
   pushed, and fields and pages made from them, by id and every name they
-  had);
+  had); a Compute step's outcome names the obs fields its groupings read, an
+  Automatic one as it resolved (`labelings`), so a grouping left to Automatic
+  is checked from the outcome once the run has ended;
 - checks again once the action ran (the person may have turned the switch on
   meanwhile);
 - sends what runs without pictures and without single-cell statistics
-  (`SINGLE_CELL_STATISTICS`: a minimum, a maximum, a median are each one
-  cell's own value; means, counts, sums and shares stay), each said after the
-  data;
+  (`SINGLE_CELL_STATISTICS`: a minimum, a maximum, a median, and a median
+  absolute deviation and the bounds placed from a median, are each one cell's
+  own value or placed from a few; means, counts, sums and shares stay), each
+  said after the data; a table's columns are classified by name at run time
+  (`SINGLE_CELL_COLUMN`: QC flags' `median`, `mad`, `lower`, `upper`, an
+  analysis's quantile columns), in `analysis.result` and `compute.result`
+  alike. A computation's summary numbers are classified by its method's
+  declaration (`cellValue` in `methods/define-method.js`: QC metrics'
+  medians, neighbors' 1st percentile recall), never by a key's spelling, and
+  a median target of Expression values by its path (the dataset's summary,
+  `expression.transform.set`'s outcome, a computation's `resolved.target_sum`);
+- says in words none of what it withholds. A step is said from its
+  parameters and outcome (`describe`), so `stepAsSent` says it again from
+  the outcome without them: the step a change's call answers with, and,
+  through `history/describe.js` `trackerAsSent`, every step of the history
+  such a reader reads. The actions that say words for their reader
+  (`SAID_FOR_THE_READER`: the history's reads, its methods text and report
+  as text, its moves that answer with a replay's report or the lines of
+  what differs, `field.summary`, the analyses' reads, `compute.list` and
+  `compute.result`) are told the switch by the call (`meta.summariesOnly`),
+  and one read before the switch was turned on is not sent. A name the
+  history makes from a label (an agent's branch, its turn, "Without …") is
+  made from the label as sent, since a name is said to every reader as it was
+  made;
 - withholds, when the chat sends the conversation again, earlier results that
   could hold cell values (`earlierResultContent`: cell-level, unclassified, or
   summaries with extremes or shaped groups) and their pictures.

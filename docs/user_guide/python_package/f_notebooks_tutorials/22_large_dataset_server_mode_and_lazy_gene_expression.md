@@ -351,21 +351,21 @@ Fix:
 - choose the graph there, or restart with `knn_key="connectivities"`
   (`--knn connectivities` from the terminal).
 
-### Symptom: “Cellucid found nothing to plot”
+### Symptom: the view says “No embedding yet”
 
 Likely causes:
-- no `obsm` array can be plotted: each dense one has another row count than
-  the cells, places no cell (every row non-finite), or holds a value past
-  float32 in the columns that would be drawn (an `obsm` with no dense numeric
-  array at all is refused as having no cell embedding:
-  {ref}`no-cell-embedding`)
+- no `obsm` array can be plotted: `obsm` is empty or holds only tables and
+  sparse arrays, or each dense array has another row count than the cells,
+  places no cell (every row non-finite), or holds a value past float32 in the
+  columns that would be drawn ({ref}`no-cell-embedding`)
 
 How to confirm:
-- read the message in the viewer. It lists every `obsm` entry and why it was
+- read the line under the view. It lists every `obsm` entry and why it was
   not used.
 
 Fix:
-- repair or compute an embedding, or name a usable one with
+- compute one in the viewer (**Compute one**, or `viewer.compute_umap()`),
+  repair or compute an embedding in Python, or name a usable one with
   `embedding_defaults={"2d": "<key>"}` (`--embedding-2d <key>` from the terminal),
   then re-save the file if you serve a path rather than an in-memory object.
 

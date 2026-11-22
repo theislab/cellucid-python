@@ -51,12 +51,15 @@ they appear in the panel. The panel groups its rows by what they ask about:
 ## Compute: calculating new data
 
 The analyses above answer a question with a table or a plot. **Compute**
-calculates new data and adds it to the dataset, as scanpy does: a neighbor
-graph, a UMAP, Leiden clusters. What it adds is colored by, filtered, shown
-in views and analyzed like the data the file stores.
+calculates new data and adds it to the dataset, as scanpy does: QC metrics
+and outlier flags, a gene selection, PCA, a neighbor graph, a UMAP, Leiden
+clusters. What it adds is colored by, filtered, shown in views and analyzed
+like the data the file stores, and a raw count matrix with no embedding is
+where it starts.
 
 - What each method computes, its options and how it differs from scanpy: {doc}`14_compute_methods`
 - Every option, default, key and number, generated from the app's method list: {doc}`15_compute_method_reference`
+- From a raw 10x file to named clusters, step by step: {doc}`16_tutorial_counts_to_clusters`
 
 ---
 

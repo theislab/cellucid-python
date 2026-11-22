@@ -118,6 +118,11 @@ What it holds:
 - every step that changed the data, its labels, what is shown of it or what
   was computed (fields and labels, filters, hidden cells, highlights, the data
   mapping, gene sets, analyses), numbered in order;
+- for a computation, what its run did (a choice left to Automatic as the one
+  it took, the total its values were normalized to) and what to cite for that
+  run in brackets after it, the references apart by semicolons; for a step of
+  Expression values, the total every value is scaled to (a median with its
+  number and the cells it was taken over);
 - which steps an agent (with its model, when known) or a notebook took;
 - a step that holds only values, said as what it is, with the parts of the
   state it changed: "changes made with recording paused (filters, colors)",

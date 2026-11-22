@@ -317,7 +317,9 @@ figure-export workers) follows the same three rules. A contract test
   platform's own aborts count too, and `cancellationKind(error)` tells the
   kinds apart. **A cancellation is never shown as a failure.** Shared work
   (`SharedWork`) stops only once every waiter has left, and its own abort
-  names no waiter's reason. `awaitWithSignal` and `onAbort` keep one listener
+  names no waiter's reason. Every read the AnnData reader keeps for the reads
+  after it is such work ({doc}`40_decisions_compute`, "The reader's pass").
+  `awaitWithSignal` and `onAbort` keep one listener
   on a signal however many reads wait on it. They are the only way to wait on
   a signal: nothing calls `addEventListener('abort', …)` itself
   (`tests/abort-listener-contract.test.mjs`). An `abort` event fires once and

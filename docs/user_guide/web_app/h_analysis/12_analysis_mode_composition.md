@@ -50,7 +50,7 @@ Each role takes a different field: a field chosen for one is not offered for
 the others.
 
 A sample whose cells fall into two conditions is counted once per condition
-(as two units); the result says so with a `split samples` chip.
+(as two units); the result line's **(i)** says so in a `split samples` row.
 
 ```{figure} ../../../_static/screenshots/analysis/composition-result.png
 :alt: The Composition panel on the Kanemaru heart sample with Cell types LVL1, Samples sample_ID and Condition sex, and the stacked bars beneath: one bar per sample, grouped under its condition, split by cell type.
@@ -106,8 +106,8 @@ samples of each condition. **More options → Test** chooses how:
   depend only on how many cells each sample has, so it would look changed
   whenever conditions differ in size. It stays out of the centered log-ratio's
   mean, the tests and the multiple-testing correction; the table reads
-  `No cells in scope` for it, and the result carries a
-  `N types without cells` chip.
+  `No cells in scope` for it, and the result line's **(i)** has a
+  `N types without cells` row.
 
 These match SciPy (`ttest_ind(equal_var=False)`, `f_oneway`, `mannwhitneyu`,
 `kruskal`, `false_discovery_control`) on the same values; the parity is held by
@@ -145,7 +145,7 @@ does that:
   that is not there. The signed-rank test drops such a pair anyway (a zero
   difference); the t-tests drop it too. A type with cells in fewer than
   **3 pairs** is not tested: the table reads `Cells in 2 pairs of 7`, the
-  result carries a `N types in too few pairs` chip, and the type stays out of
+  result line's **(i)** has a `N types in too few pairs` row, and the type stays out of
   the multiple-testing correction (it still counts in the centered log-ratio's
   mean and the pseudo-proportions, as a type with cells).
 - Pairing compares exactly two conditions: when the field has more, choose the
@@ -173,8 +173,9 @@ test for a 2 × 2 table with an expected count below 5, two-sided as R's
 view's tests too, from one kernel, so one table gets one answer in both.
 
 Treating cells as replicates ignores how much samples differ from one another,
-so these p-values overstate the evidence. The result carries a
-`Cells as replicates` chip; choose a samples field whenever the data has one.
+so these p-values overstate the evidence. The result's line is amber, and its
+**(i)** has a `Cells as replicates` row; choose a samples field whenever the
+data has one.
 
 ---
 
@@ -193,7 +194,8 @@ again):
 
 ## Results and export
 
-- **Sidebar**: the stacked bars, and chips for what limits the test.
+- **Sidebar**: the stacked bars, and one line under Run (`4 cell types · 480
+  cells`) whose **(i)** says what limits the test.
 - **Expanded view** (**Expand**): the stacked bars or, with samples, **Per sample** — one
   point per sample and type over a box per condition, with `*` (adj. p ≤ 0.05),
   `**` (≤ 0.01) and `***` (≤ 0.001) above the types. The summary lists the

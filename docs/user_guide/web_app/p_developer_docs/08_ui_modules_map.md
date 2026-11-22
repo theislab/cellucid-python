@@ -116,7 +116,7 @@ is the one confirmation built on it), `ui/category-builder/`,
 | Cell info | `ui/modules/cell-info.js` | the card describing the cell under the pointer (**Show cell info**) |
 | Cite dialog | `ui/modules/cite-dialog.js` | the footer's Cite Cellucid dialog, read from the deployed `CITATION.cff` |
 | License dialog | `ui/modules/license-dialog.js` | the footer's license link and the BSD 3-Clause text it opens |
-| Place names | `ui/place-names.js` | the names of the panels and blocks a message sends someone to (`PLACES`, `placePath`), as their headings write them; `tests/ui-place-names-contract.test.mjs` holds each to its heading in `index.html` and fails on a message that names a place in words of its own |
+| Place names | `words/place-names.js` (below the interface: every layer names a place from it) | the names of the panels and blocks a message sends someone to (`PLACES`, `placePath`), as their headings write them; `tests/ui-place-names-contract.test.mjs` holds each to its heading in `index.html` and fails on a message that names a place in words of its own |
 
 ### Dataset + session modules
 

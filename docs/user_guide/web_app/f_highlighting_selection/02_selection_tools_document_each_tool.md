@@ -15,7 +15,9 @@ This page documents each tool, how the modifier keys work, and the tricky parts 
 - ~20–40 minutes (longer if you try every tool carefully)
 
 **Prerequisites**
-- A dataset loaded with at least one embedding
+- A dataset loaded with at least one embedding shown (while no view shows
+  one, Select mode is off and says why; compute one with
+  {doc}`../h_analysis/14_compute_methods`)
 - For KNN drag: a neighbor graph/edges must be available and loaded
 
 **What you’ll learn**

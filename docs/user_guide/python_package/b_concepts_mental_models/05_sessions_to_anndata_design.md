@@ -51,6 +51,17 @@ cellucid-r reads the same records function for function
 `apply_cellucid_session_to_anndata(...)` plans the state at one step
 (default: the active tracker's head) as rows, and writes them only when asked
 (`dry_run=True` is the default; `plan.apply()` or `dry_run=False` writes):
+- **Computed results** → the elements Compute made (QC columns, a gene
+  selection, PCA, neighbors, a UMAP, clusters), by structure, under scanpy's
+  keys: each written by the form and axis of its slot (a column or an array
+  of the cells or of the genes, a sparse matrix of the cells, a value), a
+  modality's into `mdata.mod[<modality>]` on its own rows, raw's genes into
+  `adata.raw`; an element written only with another (PCA's loadings with
+  `X_pca`) is left out when that one is, and a key the object holds in another
+  letter case is never written over
+- **Marker genes results** → `adata.uns["rank_genes_groups"]` (the next
+  `rank_genes_groups_2`, …) as scanpy keeps them, one `analysis-result` row
+  each, recorded in `adata.uns["cellucid"]["analyses"]`
 - **Labels** → renamed `.obs` columns and categories
 - **Highlights** → one boolean `.obs` column per highlight group
 - **User-defined categorical and continuous fields** → cell-aligned `.obs` columns
@@ -61,12 +72,13 @@ cellucid-r reads the same records function for function
   colors), any other written column none; a dataset column recolored in the
   view in focus, the colors it is shown in ({ref}`apply-column-colors`)
 - **Gene sets** → `adata.uns["cellucid"]["gene_sets"]`, and one boolean
-  `var` column each, `cellucid_gene_set__<name>`, on the gene axis the data
-  mapping reads
+  column each, `cellucid_gene_set__<name>`, on the gene axis the step's data
+  mapping reads (`var`, or `raw.var` for the raw matrix)
 - **Presentation** (filters, colors, views, the camera, analyses, the
   expression values) → one row per domain the step changed, reported and
-  never applied; the expression values (normalized, log1p) are recorded in
-  the apply's provenance (`expression`), and `X` keeps its values
+  never applied; the expression values (normalized, log1p, and the target
+  total) are recorded in the apply's provenance (`expression`), and `X` keeps
+  its values
 
 Each row's status is `write`, `unchanged`, `replace` (with `overwrite=True`,
 only a column or gene set an earlier apply wrote) or `not-applied` (with the
@@ -241,7 +253,11 @@ are required. `cellOrder` is exactly `embedding`, `dimension` (1, 2, or 3), and 
 coordinates, each cell named by its original position. `embedding` is `{"key", "columns"}`: an `obsm` key with the 0-based
 columns that were read, one per dimension. It exists because the three scalars
 all survive a rewrite of the same dataset from re-sorted input, and index-based
-selections would then silently denote different cells.
+selections would then silently denote different cells. When the data mapping enabled no embedding the file stores (a dataset
+shown with no embedding: a raw count matrix, or one whose embeddings were all
+computed), `embedding` and `dimension` are both null and the digest is over
+the cells' obs names as stored, each cell named by its position: the names
+basis.
 
 `dataMapping` records which stored arrays the session was showing: `kind`
 (`"anndata"`), `embeddings` (`enabled`, the embeddings that are turned on, and
@@ -257,7 +273,7 @@ The two readers check them as follows:
 | `cellOrder` and `dataMapping` present | required | required |
 | record shapes | validated | validated |
 | `dataMapping` keys exist on the dataset | checked | checked against the `AnnData` |
-| `cellOrder` digest value | compared against the stored embedding of the cells it opens | compared against the `AnnData`'s stored embedding over the session's cells, when it has that embedding |
+| `cellOrder` digest value | compared against the stored embedding of the cells it opens, or their obs names (names basis) | compared against the `AnnData`'s stored embedding over the session's cells, when it has that embedding; over the names basis, against `adata.obs_names`, always |
 
 A digest is a sum over the cells: a mismatch says the cells differ (other
 cells, or another order), not which. An `AnnData` without the session's

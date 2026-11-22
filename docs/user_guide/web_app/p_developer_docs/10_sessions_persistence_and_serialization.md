@@ -50,7 +50,7 @@ All paths are under `cellucid/assets/js/app/`.
 | Module | Owns |
 |---|---|
 | `session/index.js` | `createSessionSerializer({state, dataSourceManager, getHistory, dispatcher, onLoaded})` |
-| `session/session-serializer.js` | `SessionSerializer`: writing (`createSessionBundle`, `downloadSession`), Load (`loadSessionFromFile`, `restoreFromBlob`), a saved state of this browser (`loadSavedHistory`), a session file as a replay plan (`pickSessionFile`, `openSessionFile`), a starting view (`restorePublishedDefaultState`), the manifest alone (`readSessionDataset`), one owned operation at a time |
+| `session/session-serializer.js` | `SessionSerializer`: writing (`createSessionBundle`), Load (`loadSessionFromFile`, `restoreFromBlob`), a saved state of this browser (`loadSavedHistory`), a session file as a replay plan (`pickSessionFile`, `openSessionFile`), a starting view (`restorePublishedDefaultState`), the manifest alone (`readSessionDataset`), one owned operation at a time |
 | `session/share-scope.js` | What a Save or a Share chose (`ShareChoice`, `SAVE_DEFAULTS`, `SHARE_DEFAULTS`, `STATE_DEFAULTS`), made into the trackers a file holds (`shareHistory`) |
 | `history/persistence-actions.js` | The catalog actions that write, list or delete: `history.share` (a session file to download), `history.save` (a saved state of this browser), `history.saved.list`, `history.saved.delete` (one saved state of this browser, by its id; `deletes-saved`), and `history.methods`, `history.pseudocode`. Opening one to continue it (`history.saved.open`) is Load…'s Open, provided with the dataset opening (`ui/modules/dataset-open-action.js`) |
 | `history/anndata-copy-save.js`, `history/exports/anndata-copy.js` | `history.anndata.save` (History ⋯ › **Save AnnData with this state…**; `writes-file`): the state shown, written as a "Current state only" share to name it by its SHA-256, applied to a new Cellucid-ready AnnData `.zarr.zip` of the open dataset by the packages' apply plan ({ref}`history-anndata-save-action`) |
@@ -102,8 +102,9 @@ default), so both kinds share one framing.
 
 The manifest has exactly `createdAt`, `app`, `actions`, `scope`,
 `datasetFingerprint`, `source`, `requires`, `chrome`, `activeTracker`,
-`trackers` and `chunks`, in that order, plus `cells` for a session saved on a subsample and
-`genes` for one saved while genes were read for a sample of the open cells.
+`trackers` and `chunks`, in that order, plus `cells` for a session saved on a subsample,
+`genes` for one saved while genes were read for a sample of the open cells, and
+`stale` (before `chunks`) for one in which a step is stale at its tracker's head.
 `assertHistoryManifest` checks it whole before any chunk is read. The layout
 is written out in `app/session/README.md` ("The file"); every record is
 `app/history/model.js`'s (`historyModelDocument()`, mirrored to Python and R as
@@ -123,6 +124,7 @@ is written out in `app/session/README.md` ("The file"); every record is
 | `genes` | `{cells, order, digest}`: how many of the open cells genes were read for (the first in their order), the cell order they were open in (`{method: 'blocks', seed, blockSize}` when every cell was open, else null), and the cell-set digest of their original positions |
 | `activeTracker` | The id of the tracker shown |
 | `trackers` | Each the history model's `Tracker` (`app/history/model.js`) whose `steps` lists its steps chunks, `journal` names its journal chunk (or null) and `chats` its conversation chunks |
+| `stale` | There when a step is stale (a file without it names none): the history model's `StaleStep` list, every step stale at its tracker's head in the file, tracker by tracker, then in path order, each `{tracker, step, cause, inputs}` and each input `{input, cause, during, reason}` (its own cause, whether it changed while the step was computed, the sentence `history.stale` says). The writing history reads it by part (`history.staleAt` at the head the file shows; a state shared alone holds none), so Python and R, which cannot compare a value by the part a step read, take it as it is; the web app derives it again from the steps. `validateSession` checks it against the steps |
 | `chunks` | Every chunk, in file order |
 
 Every chunk record has exactly `id`, `kind`, `priority` (`eager` or `lazy`),
@@ -307,7 +309,8 @@ only with `chats`; the journal only with `journal`.
 - `times: 'dates'` rounds every time down to its UTC day, `'none'` writes
   every time as null (the file's own time 1970-01-01): the records' times,
   the times values hold (a user field's `createdAt`, an analysis result's
-  `computedAt`, `share-scope.js` `VALUE_TIMES`) and a conversation's own.
+  `computedAt`, also inside its encoded payload, `share-scope.js`
+  `VALUE_TIMES`) and a conversation's own.
 - `source: 'name'` writes `source: null`. Chunks are compressed from paced slices
 (`formats/io/inflate.js` `createSlicedInputStream`), so a large value is never
 one long task.
@@ -404,7 +407,16 @@ never as a problem inside Cellucid; the same holds for a whole-load failure
 (`describeLoadFailure`). A continued autosave with a part not restored is not
 written into (`autosave.js`: the `loaded` event's `unrestored`); the history
 goes on as a new saved state. An agent's `history_saved_open` returns the
-sentences as `not_restored`. A kept conversation the chat cannot show is
+sentences as `not_restored`. A step a file recorded with an action this
+catalogue cannot replay as recorded (`app-stamp.js` `foreignActions`, from the
+file's `app` and `actions` stamps: a type it lacks, a newer version, or the
+version it is at with another parameters shape) is shown and its values
+restore; the import's notice counts such steps ("2 steps: Recorded with another
+version (0.9.8): shown, not replayable."), and a replay of the file or of its
+tracker and a delete's re-apply keep each flagged with that sentence, never
+dispatched. The page keeps which steps they are while it is open: after a
+reload the catalogue still names a type it lacks and a newer version, and the
+parameter check refuses another shape. A kept conversation the chat cannot show is
 said too (`conversation.js` `unreadConversationNotice`).
 
 Heavy work a load finds once its file is read (the cells' totals a
@@ -551,20 +563,22 @@ into the manifest at save and re-derived from the open dataset at load:
 | `name` | `dataSourceManager.getCurrentMetadata().name` | trimmed display name or `null`; informational, never compared |
 | `cellCount` | `state.pointCount` | |
 | `varCount` | the dataset's own var fields in `state.varData.fields` | user-defined fields are not counted; at load, the count of the var axis the saved mapping names (`describeMappingVarCount`: `raw.X` has its own) |
-| `cellOrder.embedding` | `state.getViewLayoutKey('live')`, named under the data mapping | `{key, columns}`: an `obsm` key with its 0-based columns |
-| `cellOrder.dimension` | `state.getViewDimensionLevel('live')` | exactly 1, 2, or 3 |
-| `cellOrder.digest` | `state.dimensionManager.getCellOrderDigest(<the live layout>)`: the reader worker's sums of that embedding's stored values (`data/cell-order-digest.js`) | 16 lowercase hex characters |
+| `cellOrder.embedding` | the live layout when it is an embedding the file stores, else the first enabled stored one, named under the data mapping; null when the mapping enables none the file stores (a dataset shown with no embedding, or only computed ones) | `{key, columns}`: an `obsm` key with its 0-based columns, or null |
+| `cellOrder.dimension` | that embedding's dimension | exactly 1, 2, or 3; null with the names basis |
+| `cellOrder.digest` | `state.dimensionManager.getCellOrderDigest(<that layout>)`: the reader worker's sums of that embedding's stored values; or `getCellOrderDigest(null)`: the sums over the open cells' obs names as stored (`data/cell-order-digest.js`) | 16 lowercase hex characters |
 | `dataMapping` | `state.getDataMapping()` | a canonical data mapping (`data/data-mapping.js`): the embeddings turned on and each dimension's default, vector bindings, neighbor graph, gene names, expression matrix, `log1p`, highly variable genes, latent space, and `modality` for a dataset of several modalities |
 
 `getDatasetFingerprint()` is asynchronous (the digest is the reader worker's)
-and throws unless `state.positionsArray` is a `Float32Array` of exactly
-`cellCount * cellOrder.dimension` values, so a fingerprint is never produced
+and, when the live view shows a layout, throws unless `state.positionsArray`
+is a `Float32Array` of exactly `cellCount ×` the live dimension's values, so a
+fingerprint is never produced
 from a partially published dataset. Once the digest is answered, the capture
 re-checks every other field (`datasetFingerprintStillCurrent()`).
 `assertDatasetFingerprint` validates a record from untrusted input (exact
 six-key set, nullable strings for the id and name, safe integers for the
 counts, a valid and already canonical `dataMapping`, a `cellOrder` with exactly
-`embedding`, `dimension` in 1–3 and a `/^[0-9a-f]{16}$/` digest);
+`embedding` and `dimension` (1–3) both set or both null and a
+`/^[0-9a-f]{16}$/` digest);
 `datasetFingerprintMatches(a, b)` compares every field but `name`.
 
 ### Cell-order digest
@@ -621,6 +635,20 @@ embedding the session names, over the cells the session names (opened first),
 whichever embedding is on screen and without loading it for display, so a
 session saved on a 2D t-SNE opens while a 3D UMAP is shown.
 
+**The names basis.** When the data mapping enables no embedding the file
+stores, there are no stored coordinates to digest, and the digest is over the
+open cells' obs names as stored: each cell's four little-endian words are its
+original position, MurmurHash3 x86_32 of its name's UTF-8 bytes (seed 0), 0 and
+0, summed and finished as the embedding digest is. The reader worker reads the
+names in blocks and keeps only the digest (`reader/names.js`); Python and R
+compute the same from `adata.obs_names` and `colnames(object)`. A computed
+embedding never becomes the basis (a session that carries only its recipe has
+nothing to digest when it opens). A load digests the names whenever the saved
+`cellOrder.embedding` is null, whatever the open dataset shows now. It is weaker
+than the coordinates basis (it cannot tell two exports with the same names in
+the same order but other values apart), so it applies only where there is no
+stored embedding; every session of a dataset with one keeps its bytes.
+
 The fingerprint is still not a content hash: the digest covers one embedding's
 coordinates, not expression or metadata. Dataset publishers must assign a new
 identity when scientific content changes; what `cellOrder` adds is that a
@@ -646,7 +674,8 @@ another embedding would make them distrust a sound dataset.
 | A different dataset | the counts differ, or the counts agree but the id differs | both cell and gene counts, or both datasets by name, and to open the one the session was saved on |
 | An enabled embedding this dataset cannot show; a data-mapping group (neighbor graph, modality, gene names, expression, `log1p`, highly variable genes, latent space, vector fields) whose saved choice this dataset cannot use, or which this dataset cannot change and is shown with another value | `describeDataMappingMismatch()` | the embedding or the group is named, with the reason it cannot be used, or both values |
 | `cellOrder.embedding` names no layout of this dataset | `verifySessionFingerprint()` | the embedding and its dimension are named |
-| `cellOrder.digest` differs, everything else matches | `verifySessionFingerprint()` | the same name and counts but other cell coordinates: the cells are listed in another order, or were exported again from a re-computed embedding, so every saved selection could mark the wrong cells |
+| A digest over an embedding differs, everything else matches | `verifySessionFingerprint()` | the same name and counts but other cell coordinates: the cells are listed in another order, or were exported again from a re-computed embedding, so every saved selection could mark the wrong cells |
+| A digest over the obs names differs, everything else matches | `verifySessionFingerprint()` | the cell names differ: the cells are listed in another order, or were renamed |
 | A field or gene in `requires` is missing | `describeMissingRequiredFields()` | every missing key at once |
 | A state domain this version does not have | `history.load` | not refused: left out of every step and named in the notice that ends the load |
 

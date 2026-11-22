@@ -73,7 +73,7 @@ number of categories.
   ```
 
 - **A different number of rows** than the embeddings:
-  `obs has 2 rows, but the embeddings have 3 cells.`
+  `obs has 2 rows, but embedding 'X_umap' has 3.`
 
 Both column checks happen while the store is being written, so the call stops
 with nothing at `out_path` (see {doc}`01_cellucid_prepare_overview`).

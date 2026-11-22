@@ -107,11 +107,15 @@ embedding of that dimension that is on, as listed, its default; turning on the
 first embedding of a dimension makes it the default. A dimension the file names
 no default for (a file with `X_umap` names only the 2D one) shows its first
 embedding that is on, in the order of their keys, and **Default** marks it;
-Apply never names it unless you press its **Default**. At least one embedding stays on, and an embedding a vector field is
-drawn on cannot be turned off.
+Apply never names it unless you press its **Default**. An embedding a vector
+field is drawn on cannot be turned off.
 
 On Apply, a view that shows an embedding you turned off switches to its
 dimension's default (or, with none left, to the dataset's opening embedding).
+Turning every embedding off is allowed: the live view then shows no
+embedding, the empty view of a file that stores none
+({ref}`compute-no-embedding`), and the kept views are retired; turning one on
+again, or computing one, shows it.
 A view that follows its dimension's default — one you did not switch to a
 particular embedding — follows a new default. Every other view keeps what it
 shows. The embeddings those views switch to are loaded and checked first; if
@@ -159,12 +163,14 @@ A file opened in the browser normally shows the UMAP it carries:
 `obsm['X_umap_1d']`, `obsm['X_umap_2d']` and `obsm['X_umap_3d']` are the
 defaults of their dimensions, or, when none of those exist, one UMAP under its
 conventional name is the default of the dimension of its width: the first 1- to
-3-column array of `X_umap` (what `sc.tl.umap()` writes, and a Seurat object's
-`umap` reduction), `X_UMAP` (a SingleCellExperiment's `UMAP` reducedDim, as
-scater's `runUMAP()` names it), `X_wnn.umap` and `X_ref.umap` (a Seurat
-object's weighted-nearest-neighbor and Azimuth reference UMAPs). An R
-object's reductions and reducedDims keep their names, case and all, as
-`obsm['X_<name>']`. A present UMAP is always used, even when it cannot be
+3-column array of `X_umap` (what `sc.tl.umap()` writes, a Seurat object's
+`umap` reduction, and a SingleCellExperiment's `UMAP` reducedDim), `X_UMAP`
+(the same name in capitals: a Seurat reduction named `UMAP`, or a file written
+elsewhere), `X_wnn.umap` and `X_ref.umap` (a Seurat object's
+weighted-nearest-neighbor and Azimuth reference UMAPs). An R object's
+reductions keep their names, case and all, as `obsm['X_<name>']`; so do its
+reducedDims, but for scater's `PCA`, `UMAP` and `TSNE`, which are `X_pca`,
+`X_umap` and `X_tsne`. A present UMAP is always used, even when it cannot be
 drawn: a NaN in `X_umap` is an error, not a reason to show something else.
 
 Every other dimension, and every dimension of a file with no UMAP at all, gets
@@ -218,15 +224,17 @@ key the default rule looks for, what is shown instead, and where to change it.
 marked **Default** and **guessed**.
 ```
 
-When nothing in `obsm` can be drawn, the file is refused with a list of what
-`obsm` holds and why each entry was not used:
-
-```text
-Cellucid found nothing to plot. It needs an obsm array with one row per cell
-(10,000) and at least one numeric column. obsm holds: X_df (table),
-spatial (10,000 × 2, not representable as float32 at cell 17). Add a 2-D embedding to obsm (for example
-with sc.tl.umap in Scanpy), then open the data again.
-```
+When nothing in `obsm` can be drawn (a 10x `.h5`, a MatrixMarket folder, a
+Loom file or an R object with no embedding, or an AnnData whose `obsm` holds
+only tables and sparse arrays), the file opens with no embedding shown, to the
+empty view, and nothing is guessed. The view says what `obsm` holds and why
+none of it was used (`obsm holds: X_df (table), spatial (10,000 × 2, not
+representable as float32 at cell 17).`), and where a file of its kind keeps
+an embedding when it has one. Compute one there
+({doc}`../h_analysis/14_compute_methods`), or add one to the file (for example
+with `sc.tl.umap` in Scanpy) and open it again. The data mapping reports the
+state as `no_embedding` (an agent's `dataset_summary` says
+`mapping_notes: ["no_embedding"]`).
 
 ## Launch defaults
 
@@ -298,7 +306,10 @@ integer one, or one whose first stored values are all whole and non-negative
 (raw counts written as floats, as a 10x or CELLxGENE conversion writes them);
 an analysis on it names it `· counts` and says the values it computed from
 ([Expression values](#expression-values): raw counts are not corrected for
-each cell's sequencing depth). **None** shows no genes. A file opens where Scanpy reads
+each cell's sequencing depth). Whether a matrix holds counts is known once its
+first values are read, right after the first view; until then it is listed
+without `· counts`, nothing that needs counts is ruled out, and Expression
+values says it is not known yet. **None** shows no genes. A file opens where Scanpy reads
 genes for the files that convention is for: on `raw.X` when the file has one
 and either `raw` holds more genes than `X` (`X` was cut to the highly variable
 genes) or `X` holds scaled values (`sc.pp.scale`: its first chunk has negative
@@ -426,25 +437,56 @@ colored by, before anything changes. Then:
   **Details** use the new list; any
   other gene loads when it is first used.
 - Analysis windows close, since what they computed came from the previous
-  values.
+  values. A change of **Highly variable genes** alone keeps them open: the
+  genes and their values are the same, and an analysis that keeps to the
+  highly variable genes reads the new column when it next asks.
+
+A change of **Highly variable genes** alone (here, or a gene selection landing
+as the mapping's highly variable genes) reads no gene list: the genes, their
+values, the views and the analysis windows stay as they are.
 
 ## Expression values
 
 **Expression values**, right after Genes, is collapsed by default; its header
 says what the genes are shown in: **Raw values**, **Normalized**, **log1p** or
-**Normalized · log1p**. It has two switches, both off by default, each a
-change made at once (not staged with Apply):
+**Normalized · log1p**. It has two switches, both off by default, and the
+total the values are normalized to, each a change made at once (not staged
+with Apply):
 
-| Switch | Each value becomes | scanpy | Seurat |
+| Control | Each value becomes | scanpy | Seurat |
 | --- | --- | --- | --- |
-| **Normalize to library size** | `x · 10,000 / t`, `t` the cell's total count | `sc.pp.normalize_total(adata, target_sum=1e4)` | `NormalizeData(normalization.method = "RC", scale.factor = 1e4)` |
+| **Normalize to library size** | `x · target / t`, `t` the cell's total count | `sc.pp.normalize_total(adata, target_sum=1e4)` (or `target_sum=None`, the median) | `NormalizeData(normalization.method = "RC", scale.factor = 1e4)` |
+| **Normalized to**: *To 10,000* or *To the median* | the `target` above | `target_sum` | `scale.factor` |
 | **Log transform (log1p)** | `ln(1 + x)`, after the normalization when both are on | `sc.pp.log1p(adata)` | with the first: `NormalizeData(normalization.method = "LogNormalize", scale.factor = 1e4)` |
 
-The common total is fixed at 10,000, not scanpy's default median of the totals:
-the median moves with the open cells (a subsample, the cells genes are read
-for), a fixed total does not, so one value means one thing whatever is open. A
-zero stays zero; a cell whose total is 0 holds only zeros; a cell genes were not
-read for stays not read.
+**The target: 10,000 or the median.** *To 10,000* (the default) is scanpy's
+usual `target_sum=1e4` and Seurat's `scale.factor`. *To the median* is
+scanpy's default when it is told no target (`target_sum=None`) and Single-cell
+Best Practices' choice: the median of the cells' totals, cells with no count
+left out. The median is **taken once, when you choose it, and kept as that
+number**; the line under the control says it, `Median 6,521 of 11,769 cells`.
+It is taken over every cell whose total is known then: every cell of the file
+when the file stores each cell's total, else every cell a QC metrics result
+counted ({doc}`../h_analysis/14_compute_methods`), else the open cells genes
+are read for. Nothing later moves it: a subsample, more cells read, a session
+opened on another subsample keep the number, so one value means one thing.
+When more cells' totals are known than it was taken over, **Retake** takes it
+again (a step of its own). Undo, redo and a restored state put the number back;
+a replay on another dataset takes that dataset's median.
+
+A zero stays zero; a cell whose total is 0 holds only zeros; a cell genes were
+not read for stays not read. The same target is what Compute normalizes the
+counts to (**Normalized to** in Analysis › Compute › Prepare is this control):
+changing it there changes it here, and a computed result that normalized to
+another total says it is out of date.
+
+```{figure} ../../../_static/screenshots/data_loading/data-mapping-expression-values-median.svg
+:alt: Placeholder for a screenshot of Session, Data mapping, Expression values on the 10k PBMC sample: Normalize to library size on, Normalized to set To the median with the line Median 6,521 of 11,769 cells, Log transform on, and the Totals line.
+:width: 480px
+
+Expression values normalized to the median of the cells' totals, the number
+it was taken as under the control.
+```
 
 **One setting for the whole app.** Coloring by a gene, the legend (its color
 scale is named in the values' units: `Values: log1p(norm.)`, and a figure's
@@ -471,27 +513,36 @@ to its dataset (**Save AnnData with this state…**, Python
 `apply_cellucid_session_to_anndata()`, R `cellucid_apply_session()`) never
 changes the values either: the apply's record in
 `uns['cellucid']['history_applied']` holds the step's expression values
-(`expression: {normalize, log1p}`, as asked: a matrix that does not hold
-counts was shown as stored), so a notebook knows what you looked at.
+(`expression: {normalize, log1p, target}`, as asked, the target as `{rule,
+sum, cells}`: a matrix that does not hold counts was shown as stored), so a
+notebook knows what you looked at.
 
-**Where each cell's total comes from.** The line under the first switch says it:
+**Where each cell's total comes from.** The line under the first switch says it
+in one line, `Totals: obs['total_counts']` or `Totals: summed (reads ~74 MB,
+~20 s)`; what the totals cover is its detail, shown on hover:
 
 - the obs column the file names as its cells' totals
   (`uns['cellucid']['totalCounts']`: `prepare()` and `cellucid_prepare()` write
   `obs['total_counts']`, over all genes, over the source's gene panel or over
-  the genes stored; the line names which, `Cell totals from obs['total_counts']
-  (source panel)`), read as one column — free;
+  the genes stored; the detail says which), read as one column — free;
 - else a continuous obs column named like a total — `total_counts` (scanpy
   `calculate_qc_metrics`), `n_counts`, `nCount_RNA` (Seurat), `nUMI`,
   `total_umis`, `umi_count`, `library_size` — whose every value is a total of 0
   or more;
 - else every gene of the matrix, read once and summed per cell (as
   `normalize_total` sums `X`), only the cells genes are read for. The line says
-  what that reads at the link as measured (`Cell totals: every gene summed
-  (reads ~74 MB, ~20 s)`), and an agent is asked first (heavy work). The totals
+  what that reads at the link as measured (`Totals: summed (reads ~74 MB,
+  ~20 s)`), and an agent is asked first (heavy work). The totals
   are kept for the open dataset, one set per matrix, shared by the coloring and
   every analysis; the open cells grown later or genes read for more cells add
   only the cells added, once however many genes are shown.
+
+An obs column of totals (the file's `totalCounts`, or one named like a total)
+is taken for **the mapped matrix only**: it need not be over another matrix, so
+an analysis reading another matrix (`layers['counts']` or `raw` while `X` is
+mapped) sums that matrix's own totals, once. A column Compute made (QC
+metrics' `total_counts`) is never taken as the cells' totals: what the values
+divide by does not follow a computation.
 
 **Every change that sums them asks first.** Summing a matrix is never done
 behind your back by a later read: the change that needs the totals reads them
@@ -527,7 +578,8 @@ units (the line says which genes). Analysis results stay, each saying the values
 it was computed from, and are marked **Stale** (`The expression values changed
 since this result`). The change is one step of the history (`Expression values:
 normalized · log1p`), is saved in sessions, and is the agents' action
-`expression_transform_set {normalize, log1p}`. A dataset opens with both off.
+`expression_transform_set {normalize, log1p, target}` (`target`: `fixed` or
+`median`; a call may name the target alone). A dataset opens with both off.
 A session or saved state loaded onto the dataset open puts back the values it
 holds; one saved without them means the values as stored, whatever was shown
 before, so one file always shows the same values.
@@ -699,8 +751,14 @@ embedding it shows. Loading the session restores both:
 - If it names an embedding this dataset does not have, the session is refused
   and names it: "This session shows obsm['X_tsne'] columns [0, 1], which this
   dataset does not have."
-- Its expression values (normalized, log1p) are restored with it; a session
-  saved before they existed opens with the values as stored.
+- Its expression values (normalized, log1p, and the target with the number a
+  median was taken as) are restored with it; a session saved before they
+  existed opens with the values as stored.
+- A session saved while the mapping enabled no embedding the file stores (a
+  dataset shown with no embedding, or only computed ones) is bound to the
+  cells by their obs names instead of an embedding's coordinates: it opens
+  on the same file with its cells in the same order, and is refused, saying
+  so, on one whose cells were reordered or renamed.
 - If it was saved with another neighbor graph, modality, gene names, expression
   matrix, values (`log1p`) of a matrix, highly variable genes column, latent
   space or vector fields, that choice is restored when this

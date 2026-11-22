@@ -65,7 +65,7 @@ the same way.
 |---|---|---|
 | `Cells(obj)`, `obj[[]]` (`meta.data`) | `colnames(sce)`, `colData(sce)` | the cells and their obs fields |
 | `Idents(obj)` | | the obs field `active_ident` |
-| `Embeddings(obj, "<r>")` for every reduction | `reducedDim(sce, "<name>")` | the embedding `X_<name>` (`X_umap`, `X_PCA`: the name's case is kept) |
+| `Embeddings(obj, "<r>")` for every reduction | `reducedDim(sce, "<name>")` | the embedding `X_<name>` (`X_umap`; scater's `PCA`, `UMAP`, `TSNE` are `X_pca`, `X_umap`, `X_tsne`; any other name keeps its case) |
 | the default assay's `data` layer (else `counts`) | `logcounts` (else `counts`) | the expression matrix `X`; the other is a layer |
 | `meta.features` / the Assay5 feature table, `VariableFeatures()` | `rowData(sce)`, row names | the gene table; `highly_variable` marks the variable features |
 | other assays (`ADT`, `peaks`, `SCT`) | `altExps(sce)` | modalities ({doc}`19_multimodal_mudata`), the default assay first |
@@ -189,13 +189,11 @@ serve every matrix below it (one `GSE1_barcodes.tsv.gz` for
 `GSE1_RNA_matrix.mtx.gz` and `GSE1_ADT_matrix.mtx.gz`), but never a matrix
 that has lists of its own. A sample whose barcode or feature list is missing,
 or that has both a `features` and a `genes` list, is refused naming the
-files. A matrix has no embedding: one of the folder's cell tables must name
-one (`UMAP_1`/`UMAP_2` columns, Cell Ranger's `projection.csv`). Whether one
-can is told from each table's first lines, so a folder none of whose tables
-names an embedding is refused before its lists, tables or matrix are read
-(GEO's 1.46M-cell GSE158055: refused in about 2 s after under 1 MB, instead of
-reading 15 MB of lists and tables and part of an 8.2 GB matrix). A GEO sample can also be opened from its link without downloading it
-({doc}`14_open_from_link`).
+files. A matrix has no embedding: one of the folder's cell tables gives it
+one when a table names one (`UMAP_1`/`UMAP_2` columns, Cell Ranger's
+`projection.csv`); a folder without one opens to the empty view, where
+Compute makes one. A GEO sample can also be opened from its link without
+downloading it ({doc}`14_open_from_link`).
 
 A list's first line is its header when the list has one line more than the
 matrix's size line says it names, whatever the line says; when its length
@@ -279,8 +277,8 @@ without reading the folder again. A visit left while the matrix is read keeps
 the cells, not the part of the matrix read so far: the next visit reads the
 matrix again.
 
-A count matrix has **no cell embedding**, and Cellucid draws cells at
-embedding coordinates. The folder's own cell tables give it one:
+A count matrix has **no cell embedding**. The folder's own cell tables give
+it one:
 
 - Cell Ranger's `analysis/` folder: `analysis/umap/*/projection.csv`,
   `tsne`, `pca` (as `X_umap`, `X_tsne`, `X_pca`) and
@@ -294,8 +292,10 @@ embedding coordinates. The folder's own cell tables give it one:
   categorical even when its labels are numbers, as Cell Ranger's
   `clusters.csv` is, and as a Loom file's integer clustering is.
 
-Without either the folder is refused with the lines that compute an
-embedding in Python and in R. A Cell Ranger `outs/` folder that also holds
+Without either the folder opens to an empty view, **No embedding yet ·
+Compute one**, with every cell, field and gene; Compute makes an embedding in
+the browser ({doc}`../h_analysis/16_tutorial_counts_to_clusters`), and a
+folder Cell Ranger wrote is told about the `outs/` folder it came from. A Cell Ranger `outs/` folder that also holds
 `filtered_feature_bc_matrix.h5` opens through that file instead, read in
 place ({doc}`18_open_loom_and_10x`).
 
@@ -385,9 +385,8 @@ Each refusal says what the file is and what to do; the sections of
 | … has no layers in the file (SaveSeuratRds() moved them …) | `SaveSeuratRds(move = TRUE)` keeps the layers beside the file | load it with `LoadSeuratRds()` and save the object with its layers as `dgCMatrix` |
 | This is a Seurat v2 object | Seurat 2 (2017–2018) classes | `UpdateSeuratObject()`, then `saveRDS()` |
 | This is an h5Seurat file | SeuratDisk's own format, not read | `SeuratDisk::LoadH5Seurat()`, then `saveRDS()` |
-| … has no cell embedding | no reduction, no `reducedDims` | run PCA and UMAP (`RunPCA()`, `RunUMAP()`; `scater::runUMAP()`) and save again |
 | … saved as text / in R's native binary form | `saveRDS(ascii = TRUE)`, `xdr = FALSE` | save with the defaults |
-| … holds an R data frame (or *an R list with a class (a data frame, for one)*, *an R numeric vector or matrix*), not a Seurat object or a SingleCellExperiment | the file holds some other R value; an `.rds` whose object is not an S4 object is told so from its first bytes (*told from its first bytes, nothing more of it was read*) | save the single-cell object itself; a count matrix opens once it is part of one with an embedding (`CreateSeuratObject()` … `RunUMAP()`) |
+| … holds an R data frame (or *an R list with a class (a data frame, for one)*, *an R numeric vector or matrix*), not a Seurat object or a SingleCellExperiment | the file holds some other R value; an `.rds` whose object is not an S4 object is told so from its first bytes (*told from its first bytes, nothing more of it was read*) | save the single-cell object itself; a count matrix opens once it is part of one (`CreateSeuratObject()`) |
 | This MatrixMarket matrix is symmetric / complex / a dense array | not a count matrix | write the counts as a coordinate matrix |
 
 `.qs` and `.qs2` files (the `qs` packages) are not R serialization: save the

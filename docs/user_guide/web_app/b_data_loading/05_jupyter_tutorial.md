@@ -755,22 +755,26 @@ wait for the viewer's answer, which cannot arrive while the cell runs. Read
 session collect `request.result()` (or
 `viewer.apply_session_to_anndata(adata, request)`, the plan) in the next cell.
 
-### Symptom: “The viewer says Cellucid found nothing to plot”
+### Symptom: “The viewer says No embedding yet”
 
 **Likely causes**
-- No `obsm` array can be plotted: each dense one has another row count than
-  the cells, places no cell (every row non-finite), or holds a value past
-  float32. (An `obsm` with no dense numeric array at all is refused as having
-  no cell embedding: {ref}`no-cell-embedding`.)
+- No `obsm` array can be plotted: `obsm` is empty or holds only tables and
+  sparse arrays, or each dense array has another row count than the cells,
+  places no cell (every row non-finite), or holds a value past float32. The
+  data opened with every cell, field and gene, to the empty view
+  ({ref}`no-cell-embedding`).
 
 **How to confirm**
 - `print(adata.obsm.keys())`
-- Read the message the viewer shows: it lists every `obsm` entry and why it
-  was not used.
+- Read the line under the view: it lists every `obsm` entry and why it was
+  not used.
 
 **Fix**
-- Compute UMAP (`sc.tl.umap(adata)` writes a two-column `X_umap`, which is read
-  as 2D as written), or
+- Press **Compute one** in the viewer, or call
+  `viewer.compute_umap()` (it computes the gene selection, PCA and neighbors it
+  needs first; {doc}`../h_analysis/14_compute_methods`), or
+- compute UMAP in Python (`sc.tl.umap(adata)` writes a two-column `X_umap`,
+  which is read as 2D as written), or
 - name a usable array explicitly:
   `show_anndata(adata, embedding_defaults={"2d": "X_tsne"}, dataset_name=..., dataset_id=...)`.
 - If you show a `.h5ad` or Zarr store path rather than an in-memory object,

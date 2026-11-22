@@ -124,7 +124,7 @@ import numpy as np
 
 from . import _history_model as model
 from . import _history_rules as _rules
-from ._history_model import ActionStamp, AppStamp, Requires, Scope
+from ._history_model import ActionStamp, AppStamp, Requires, Scope, StaleStep
 from ._plural import plural
 from .data_mapping import DataMappingError, validate_data_mapping, validate_embedding_ref
 from .history import Tracker, build_tracker
@@ -717,9 +717,12 @@ def _validate_fingerprint(value: Any) -> dict[str, Any]:
     and latent space the session was saved with, in canonical form;
     ``cellOrder`` names the one embedding whose stored values the viewer
     digested, each cell by its original position (the web app's
-    ``data/cell-order-digest.js``). Its shape is checked here; the viewer
-    checks the digest when it restores a session, and an apply checks it when
-    the object has that embedding (``anndata_session/_apply.py``
+    ``data/cell-order-digest.js``) -- or, with ``embedding`` and
+    ``dimension`` both None, says the digest is over the cells' obs names, as
+    stored (a session of a dataset whose mapping enables no embedding the
+    file stores). Its shape is checked here; the viewer checks the digest
+    when it restores a session, and an apply checks it when the object has
+    what it was taken over (``anndata_session/_apply.py``
     ``cell_order_digest``).
     """
     label = "Session manifest datasetFingerprint"
@@ -737,12 +740,22 @@ def _validate_fingerprint(value: Any) -> dict[str, Any]:
         raise _damaged(f"{label} dataMapping must be in canonical form.")
     order_label = f"{label} cellOrder"
     cell_order = _require_exact_keys(fingerprint["cellOrder"], _CELL_ORDER_KEYS, order_label)
-    dimension = _require_safe_integer(cell_order["dimension"], f"{order_label} dimension", minimum=1, maximum=3)
+    # Both null: the digest is over the obs names (the names basis).
+    if (cell_order["embedding"] is None) != (cell_order["dimension"] is None):
+        raise _damaged(
+            f"{order_label} embedding and dimension must both be null (a digest over the obs names) or both be set."
+        )
+    names_basis = cell_order["dimension"] is None
+    dimension = None if names_basis else _require_safe_integer(
+        cell_order["dimension"], f"{order_label} dimension", minimum=1, maximum=3
+    )
     digest = _require_trimmed(cell_order["digest"], f"{order_label} digest")
     if not _HEX16_RE.match(digest):
         raise _damaged(f"{order_label} digest must be 16 lowercase hexadecimal characters.")
     try:
-        embedding = validate_embedding_ref(cell_order["embedding"], dimension=dimension, label=f"{order_label} embedding")
+        embedding = None if names_basis else validate_embedding_ref(
+            cell_order["embedding"], dimension=dimension, label=f"{order_label} embedding"
+        )
     except DataMappingError as error:
         raise _damaged(str(error)) from error
     out = copy.deepcopy(fingerprint)
@@ -1204,12 +1217,16 @@ def _check_manifest(manifest: Any) -> _Header:
     if not isinstance(manifest, dict):
         raise _damaged("its manifest must be a JSON object.")
     # What a file may leave out, as every file written before these existed does: it names no computed
-    # result, and what was computed on the way to a result is computed again. The manifest read holds both.
+    # result, no step stale at a head, and what was computed on the way to a result is computed again. The
+    # manifest read holds all three. A file says which steps are stale only when one is.
+    if "stale" in manifest and (not isinstance(manifest["stale"], list) or not manifest["stale"]):
+        raise _damaged("its manifest names the steps stale at the head as a list of at least one, or leaves it out.")
     manifest.setdefault("computed", {"results": [], "scopes": {}})
+    manifest.setdefault("stale", [])
     if isinstance(manifest.get("scope"), dict):
         manifest["scope"].setdefault("intermediates", "recompute")
     header_keys = [*_HEADER_KEYS, *(["cells"] if "cells" in manifest else []), *(["genes"] if "genes" in manifest else [])]
-    _require_exact_keys(manifest, (*header_keys, "computed", "activeTracker", "trackers", "chunks"), "Session manifest")
+    _require_exact_keys(manifest, (*header_keys, "computed", "activeTracker", "trackers", "stale", "chunks"), "Session manifest")
     _check_created_at(manifest["createdAt"])
     _check_model_record("AppStamp", manifest["app"], "session.app")
     if not isinstance(manifest["actions"], list):
@@ -1516,7 +1533,7 @@ class _Reading:
             "scope": scope, "datasetFingerprint": self.manifest["datasetFingerprint"], "source": self.manifest["source"],
             "requires": self.manifest["requires"], "cells": self.manifest.get("cells"), "genes": self.manifest.get("genes"),
             "computed": self.manifest["computed"],
-            "activeTracker": self.manifest["activeTracker"], "trackers": trackers,
+            "activeTracker": self.manifest["activeTracker"], "trackers": trackers, "stale": self.manifest["stale"],
         }
         try:
             _rules.validate_session(session)
@@ -1753,10 +1770,15 @@ class CellucidSession:
         self.trackers: tuple[Tracker, ...] = tuple(
             build_tracker(
                 record, value=self._value, values_included=self.scope.content != "steps", dataset=facts,
+                stale=[entry for entry in manifest["stale"] if entry["tracker"] == record["id"]],
             )
             for record in self._contents.trackers
         )
         """Every tracker, in the file's order (one in Recently deleted has ``removed`` set)."""
+        self.stale: tuple[StaleStep, ...] = tuple(model.build("StaleStep", entry) for entry in manifest["stale"])
+        """Every step stale at its tracker's head, tracker by tracker, in path order: the web app's reading
+        when it wrote the file (each a ``StaleStep``: ``tracker``, ``step``, ``cause`` and ``inputs``, each
+        input with its own ``cause``, ``during`` and ``reason``). ``tracker.stale()`` gives one tracker's."""
 
     # -- the header ---------------------------------------------------------
 

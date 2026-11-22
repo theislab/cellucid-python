@@ -196,7 +196,7 @@ are not settings one by one, and its transient state (a preview, an open
 dialog) is never kept. Its settings are instead one record of the `settings`
 state domain (`figureExport`: `exportSessionSettings()` captures it,
 `importSessionSettings()` puts it back, both validated by
-`figure-export/utils/session-settings.js`), so a history step and a session
+`app/exports/figure/session-settings.js`), so a history step and a session
 file hold them with every other setting
 ({doc}`29_action_layer_domains_and_history`).
 

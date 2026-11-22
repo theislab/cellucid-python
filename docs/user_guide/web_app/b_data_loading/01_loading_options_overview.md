@@ -665,14 +665,17 @@ and keeps the dataset on screen. How it ended goes to the notification center.
 With no dataset open and nothing opening (**None** chosen, a link opened
 without, an opening canceled), the same panel over the viewer says **No
 dataset open**, where to open one (**Session › Open data**, or a file dropped
-on the page) and offers **Show Open data**, which opens the sidebar there.
+on the page) and offers **Show Open data**, which opens the sidebar there. What
+needs the cells' positions (Keep view, Figure export, Select mode, Save
+position) is off meanwhile, and its tooltip says to open a dataset.
 
 ## Edge Cases (Read This If Something Feels “Weird”)
 
 ### Data edge cases
 - **No UMAP**: an AnnData without `X_umap_1d`, `X_umap_2d`, `X_umap_3d` or
   `X_umap` opens on a best guess from its other `obsm` arrays
-  ({doc}`13_data_mapping`); only a file with nothing drawable is refused.
+  ({doc}`13_data_mapping`); a file with nothing drawable opens to the empty
+  view ({ref}`no-cell-embedding`).
 - **NaN/Inf in embeddings**: a cell whose row holds NaN or an infinity has
   no position in that embedding (one computed on some of the cells, a MuData
   modality that did not measure it). The embedding opens; the cell is not
@@ -722,18 +725,19 @@ on the page) and offers **Show Open data**, which opens the sidebar there.
 
 ---
 
-### Symptom: “It says Cellucid found nothing to plot”
+### Symptom: “The view says No embedding yet”
 **Likely causes**
-- AnnData has no drawable `obsm` array: each dense one has another row count,
-  places no cell (every row missing or infinite), or holds a value past
-  float32 (the message lists each entry and why). An `obsm` with no dense
-  numeric array at all (empty, or only tables and sparse arrays) is refused
-  sooner as having no cell embedding
-  ({ref}`no-cell-embedding`).
+- The file stores no embedding the views can draw: a raw count matrix (a 10x
+  `.h5`, a MatrixMarket folder, a Loom file, an R object with no reduction),
+  or an AnnData whose `obsm` is empty or holds only tables, sparse arrays, or
+  arrays no cell of which can be placed. It opened with every cell, field and
+  gene, to the empty view ({ref}`no-cell-embedding`).
 
 **Fix**
-- Compute an embedding (for example `sc.tl.umap(adata)`) before viewing, or
-  fix the array the message names. See {doc}`13_data_mapping`.
+- Press **Compute one**: Compute makes a UMAP, with the gene selection, PCA and
+  neighbors it needs first ({doc}`../h_analysis/14_compute_methods`).
+- Or add an embedding to the file (for example `sc.tl.umap(adata)`) and open
+  it again. See {doc}`13_data_mapping`.
 
 ---
 

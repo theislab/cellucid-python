@@ -59,23 +59,23 @@ Key utilities/components:
 - Per-panel provenance record shared by both formats: `cellucid/assets/js/app/ui/modules/figure-export/utils/figure-provenance.js`
 - Panel letters (`A`…`Z`, `AA`…) shared by the drawn label and the metadata, and the panel title (`panelTitle`: letter and view name) that the grid layout measures and both renderers draw: `cellucid/assets/js/app/ui/modules/figure-export/utils/panel-label.js`
 - `n = N selected` badge, counted per panel: `cellucid/assets/js/app/ui/modules/figure-export/utils/selection-badge.js`
-- Render-mode fidelity gate: `cellucid/assets/js/app/ui/modules/figure-export/utils/render-mode.js`
-- Viewer-background reader and reference-layer appearance (mirrors `viewer.setBackground()`; the background enum itself is `cellucid/assets/js/rendering/viewer-backgrounds.js`): `cellucid/assets/js/app/ui/modules/figure-export/utils/viewer-background.js`
+- Render-mode fidelity gate: `cellucid/assets/js/app/exports/figure/render-mode.js`
+- Viewer-background reader and reference-layer appearance (mirrors `viewer.setBackground()`; the background enum itself is `cellucid/assets/js/rendering/viewer-backgrounds.js`): `cellucid/assets/js/app/exports/figure/viewer-background.js`
 - Reference-grid geometry, shared by SVG rules and Canvas strokes, and the entry point for either reference layer: `cellucid/assets/js/app/ui/modules/figure-export/components/reference-grid.js`
 - Studio backdrop as vectors, from the constants and functions its shader is built from (`cellucid/assets/js/rendering/studio-backdrop.js`): `cellucid/assets/js/app/ui/modules/figure-export/components/studio-backdrop-export.js`
 - The one placement of a view on its plot, used by every layer (points, centroids, labels, reference layers, backdrop look, preview, raster plan): the plot takes the view's or the crop's aspect (`fitPlotSize()`, used by the layout) and the view fills it (`createPlotPlacement()`, which refuses any other aspect, so nothing is letterboxed): `cellucid/assets/js/app/ui/modules/figure-export/utils/plot-fit.js`
 - Axes as rulers of the plot (`computeSourceAxisBounds()`: the coordinates the plot's edges show; `planAxisTicks()`: the ticks between them whose labels, at the figure's font, never overlap; `planFigureAxes()`: every line and text of a plot's axes and the margins they need, which the layout reserves and both formats draw): `cellucid/assets/js/app/ui/modules/figure-export/components/axes-builder.js`
 - The legend entry for highlighted cells (the highlight's color, the page's name, its cell count) and which panels draw them: `cellucid/assets/js/app/ui/modules/figure-export/utils/highlight-legend.js`
 - Model-to-plot projection shared by both reference layers: `cellucid/assets/js/app/ui/modules/figure-export/utils/plot-projection.js`
-- Data-overlay fidelity gates (connectivity, velocity) and the disclosed viewer chrome: `cellucid/assets/js/app/ui/modules/figure-export/utils/overlay-fidelity.js`
+- Data-overlay fidelity gates (connectivity, velocity) and the disclosed viewer chrome: `cellucid/assets/js/app/exports/figure/overlay-fidelity.js`
 - Atmospheric fog for the vector strategies: `cellucid/assets/js/app/ui/modules/figure-export/utils/fog.js`
 - Background-derived annotation ink: `cellucid/assets/js/app/ui/modules/figure-export/utils/figure-ink.js`
 - Density reduction: `cellucid/assets/js/app/ui/modules/figure-export/utils/density-reducer.js`
 - Point projection: `cellucid/assets/js/app/ui/modules/figure-export/utils/point-projector.js`
 - Vector point markup (written in the export worker): `cellucid/assets/js/app/ui/modules/figure-export/renderers/svg-point-markup.js`
-- Session record of the panel's settings: `cellucid/assets/js/app/ui/modules/figure-export/utils/session-settings.js`
+- Session record of the panel's settings: `cellucid/assets/js/app/exports/figure/session-settings.js`
 - WebGL point rasterizer (PNG + Hybrid SVG): `cellucid/assets/js/app/ui/modules/figure-export/utils/webgl-point-rasterizer.js`
-- PNG UTF-8 iTXt metadata: `cellucid/assets/js/app/ui/modules/figure-export/utils/png-metadata.js`
+- PNG UTF-8 iTXt metadata: `cellucid/assets/js/app/exports/figure/png-metadata.js`
 - Deterministic stored ZIP batches: `cellucid/assets/js/app/ui/modules/figure-export/utils/zip-archive.js`
 - Fidelity warnings dialog: `cellucid/assets/js/app/ui/modules/figure-export/components/fidelity-warning-dialog.js`
 
@@ -125,7 +125,7 @@ publicly — see {ref}`figure-export-source-file-privacy`.
 
 - Connectivity/edges overlay is not exported (point layer only).
 - Only the **Points** render mode is exported; any other mode is a fidelity
-  blocker, not a degraded render (`utils/render-mode.js`).
+  blocker, not a degraded render (`app/exports/figure/render-mode.js`).
 - A multi-panel export uses **one shared legend only when every panel publishes
   the same field and a semantically equal legend model, hidden categories
   included** (`resolveSharedGridLegend()`). Panels that disagree each get their
@@ -141,7 +141,7 @@ publicly — see {ref}`figure-export-source-file-privacy`.
   widest plot whose figure keeps to the width, each step narrowing the plot by
   what the figure is too wide (the rest never shrinks as the plot narrows, so
   it never steps past the answer). The units are one model
-  (`utils/figure-size.js`): a figure pixel is 1/96 inch, the width is set in
+  (`app/exports/figure/figure-size.js`): a figure pixel is 1/96 inch, the width is set in
   millimetres and text in points, a PNG at D dpi is D/96 device pixels a
   figure pixel, an SVG says millimetres. A grid keeps the on-screen
   arrangement (`payload.gridColumns`, the viewer's `getPresentedGridColumns`).

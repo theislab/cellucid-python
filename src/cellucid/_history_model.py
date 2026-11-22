@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 #: The model's version (``HISTORY_MODEL_VERSION``).
-HISTORY_MODEL_VERSION: Final = 2
+HISTORY_MODEL_VERSION: Final = 4
 
 #: Id forms, as regular expressions (``HISTORY_ID_PATTERNS``).
 ID_PATTERNS: Final[_Mapping[str, str]] = {'branch': '^b(0|[1-9][0-9]*)$', 'group': '^g(0|[1-9][0-9]*)$', 'journal': '^j(0|[1-9][0-9]*)$', 'note': '^n(0|[1-9][0-9]*)$', 'step': '^s(0|[1-9][0-9]*)$', 'tracker': '^t-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
@@ -53,7 +53,7 @@ SHARE_CONTENTS: Final = ('history', 'state', 'steps')
 SHARE_RESULTS: Final = ('include', 'recompute')
 SHARE_TIMES: Final = ('exact', 'dates', 'none')
 SHARE_SOURCES: Final = ('full', 'name')
-APPLY_ROW_KINDS: Final = ('computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'presentation')
+APPLY_ROW_KINDS: Final = ('computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation')
 APPLY_ROW_STATUSES: Final = ('write', 'replace', 'unchanged', 'not-applied')
 APPLY_PACKAGES: Final = ('python', 'r', 'web')
 #: The records read as maps of domain ids (``{domain: value hash}``), not as dataclasses.
@@ -66,9 +66,19 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('version', 'version', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': False}, False),
         ('params', 'params', {'type': 'hash', 'nullable': True}, False),
     ),
+    'AnalysisProvenance': (
+        ('cells', 'cells', {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': False}, False),
+        ('scope', 'scope', {'type': 'text', 'nullable': True}, False),
+        ('gene_sample', 'gene_sample', {'type': 'boolean', 'nullable': False}, False),
+    ),
     'AppStamp': (
         ('version', 'version', {'type': 'text', 'nullable': False}, False),
         ('catalog', 'catalog', {'type': 'hash', 'nullable': False}, False),
+    ),
+    'AppliedAnalysis': (
+        ('kind', 'kind', {'type': 'enum', 'values': ['markers'], 'nullable': False}, False),
+        ('key', 'key', {'type': 'text', 'nullable': False}, False),
+        ('provenance', 'provenance', {'type': 'record', 'name': 'AnalysisProvenance', 'nullable': False}, False),
     ),
     'AppliedComputed': (
         ('id', 'id', {'type': 'hash', 'nullable': False}, False),
@@ -85,7 +95,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('rows', 'rows', {'type': 'array', 'item': {'type': 'record', 'name': 'ApplyPlanRow', 'nullable': False}, 'nullable': False}, False),
     ),
     'ApplyPlanRow': (
-        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'presentation'], 'nullable': False}, False),
+        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation'], 'nullable': False}, False),
         ('domain', 'domain', {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout'], 'nullable': False}, False),
         ('name', 'name', {'type': 'text', 'nullable': False}, False),
         ('column', 'column', {'type': 'text', 'nullable': True}, False),
@@ -138,8 +148,8 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('to', 'to', {'type': 'text', 'nullable': False}, False),
     ),
     'CellOrder': (
-        ('embedding', 'embedding', {'type': 'record', 'name': 'CellOrderEmbedding', 'nullable': False}, False),
-        ('dimension', 'dimension', {'type': 'integer', 'minimum': 1, 'maximum': 3, 'nullable': False}, False),
+        ('embedding', 'embedding', {'type': 'record', 'name': 'CellOrderEmbedding', 'nullable': True}, False),
+        ('dimension', 'dimension', {'type': 'integer', 'minimum': 1, 'maximum': 3, 'nullable': True}, False),
         ('digest', 'digest', {'type': 'string', 'pattern': '^[0-9a-f]{16}$', 'nullable': False}, False),
     ),
     'CellOrderEmbedding': (
@@ -151,7 +161,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('scopes', 'scopes', {'type': 'object', 'nullable': False}, False),
     ),
     'ComputedElement': (
-        ('slot', 'slot', {'type': 'enum', 'values': ['obs', 'var', 'obsm', 'varm', 'obsp', 'uns'], 'nullable': False}, False),
+        ('slot', 'slot', {'type': 'enum', 'values': ['obs', 'var', 'raw.var', 'obsm', 'varm', 'raw.varm', 'obsp', 'uns'], 'nullable': False}, False),
         ('key', 'key', {'type': 'text', 'nullable': False}, False),
         ('modality', 'modality', {'type': 'text', 'nullable': True}, False),
         ('role', 'role', {'type': 'enum', 'values': ['final', 'intermediate'], 'nullable': False}, False),
@@ -191,9 +201,15 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('views', 'views', {'type': 'hash', 'nullable': False}, True),
         ('visibility', 'visibility', {'type': 'hash', 'nullable': False}, True),
     ),
+    'ExpressionTarget': (
+        ('rule', 'rule', {'type': 'enum', 'values': ['fixed', 'median'], 'nullable': False}, False),
+        ('sum', 'sum', {'type': 'number', 'minimum': 0, 'nullable': False}, False),
+        ('cells', 'cells', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': True}, False),
+    ),
     'ExpressionValues': (
         ('normalize', 'normalize', {'type': 'boolean', 'nullable': False}, False),
         ('log1p', 'log1p', {'type': 'boolean', 'nullable': False}, False),
+        ('target', 'target', {'type': 'record', 'name': 'ExpressionTarget', 'nullable': False}, False),
     ),
     'Group': (
         ('id', 'id', {'type': 'id', 'kind': 'group', 'nullable': False}, False),
@@ -360,9 +376,10 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('computed', 'computed', {'type': 'record', 'name': 'ComputedCarried', 'nullable': False}, False),
         ('activeTracker', 'active_tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
         ('trackers', 'trackers', {'type': 'array', 'item': {'type': 'record', 'name': 'Tracker', 'nullable': False}, 'nullable': False}, False),
+        ('stale', 'stale', {'type': 'array', 'item': {'type': 'record', 'name': 'StaleStep', 'nullable': False}, 'nullable': False}, False),
     ),
     'Skipped': (
-        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'presentation'], 'nullable': False}, False),
+        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation'], 'nullable': False}, False),
         ('name', 'name', {'type': 'text', 'nullable': False}, False),
         ('note', 'note', {'type': 'text', 'nullable': False}, False),
     ),
@@ -371,6 +388,18 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('count', 'count', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': True}, False),
         ('by', 'by', {'type': 'array', 'item': {'type': 'record', 'name': 'By', 'nullable': False}, 'nullable': False}, False),
         ('carried', 'carried', {'type': 'record', 'name': 'Carried', 'nullable': False}, False),
+    ),
+    'StaleInput': (
+        ('input', 'input', {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout', 'history'], 'nullable': False}, False),
+        ('cause', 'cause', {'type': 'id', 'kind': 'step', 'nullable': True}, False),
+        ('during', 'during', {'type': 'boolean', 'nullable': False}, False),
+        ('reason', 'reason', {'type': 'text', 'nullable': False}, False),
+    ),
+    'StaleStep': (
+        ('tracker', 'tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
+        ('step', 'step', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
+        ('cause', 'cause', {'type': 'id', 'kind': 'step', 'nullable': True}, False),
+        ('inputs', 'inputs', {'type': 'array', 'item': {'type': 'record', 'name': 'StaleInput', 'nullable': False}, 'nullable': False}, False),
     ),
     'Start': (
         ('kind', 'kind', {'type': 'enum', 'values': ['opened', 'shown', 'replay', 'import'], 'nullable': False}, False),
@@ -462,7 +491,9 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
 #: What each record is, in the model's words.
 DESCRIPTIONS: Final[_Mapping[str, str]] = {
     'ActionStamp': "One version of one action a session's steps use (one stamp per type and version present).",
+    'AnalysisProvenance': 'The cells an analysis result written into an object was computed on.',
     'AppStamp': 'What wrote a session file.',
+    'AppliedAnalysis': "One analysis result an apply or a copy wrote into an object as scanpy keeps it, recorded in uns['cellucid']['analyses'] (JSON text: a list of these; misc / metadata in R).",
     'AppliedComputed': "One computed result an apply or a copy wrote into an object, recorded in uns['cellucid']['computed'] (JSON text: a list of these; misc / metadata in R).",
     'ApplyPlan': 'What applying a step would change, written nowhere yet (a dry run).',
     'ApplyPlanRow': 'One change an apply makes to an AnnData, a Seurat object or a SingleCellExperiment.',
@@ -473,14 +504,15 @@ DESCRIPTIONS: Final[_Mapping[str, str]] = {
     'By': 'Who acted: a person, an agent for them, a notebook, a replay, a session, the opening, or a change made outside an action.',
     'Carried': 'The notes and bookmarks of the steps a squash replaced, kept by the squashed step.',
     'CategoryMap': 'One category label used in place of another, in a field.',
-    'CellOrder': 'The cell-order digest of a dataset (session-context.js).',
-    'CellOrderEmbedding': 'The embedding a cell-order digest is over.',
+    'CellOrder': "The cell-order digest of a dataset (session-context.js): over an embedding the file stores, or, when the data mapping enables none, over the cells' obs names.",
+    'CellOrderEmbedding': 'The stored embedding a cell-order digest is over.',
     'ComputedCarried': 'The computed results a session file names (manifest.computed), beside its history: their values travel as array chunks, never inside a state value.',
-    'ComputedElement': "One element of a computed result a session file names, with its values when the file carries them: on the rows of the result's scope (the cells it was computed on, in ascending original position).",
+    'ComputedElement': "One element of a computed result a session file names, with its values when the file carries them: on the rows of the result's scope (the cells it was computed on, in ascending original position); an element of a gene axis on every gene of that axis.",
     'ComputedResult': 'One computed result the values of a session file name.',
     'DatasetIdentity': 'The dataset a history is of.',
     'DatasetName': 'A dataset as a link names it.',
     'DomainValues': 'The value hash of each state domain a step changed (or, for the root, of every domain).',
+    'ExpressionTarget': "The total normalized values scale each cell to: fixed, 10,000; or the median of the cells' totals, a number taken when chosen and kept (a state put back onto another subsample keeps it).",
     'ExpressionValues': "The expression values the genes were shown and analyzed in at a step (its `expression` value: the Data mapping's Expression values): the transform asked, which never changes the values an object stores.",
     'Group': 'A named folder over consecutive steps of one branch (metadata only): each of its steps names it (Step.group).',
     'History': 'Every tracker of the open dataset.',
@@ -506,6 +538,8 @@ DESCRIPTIONS: Final[_Mapping[str, str]] = {
     'Session': 'A session file as read: its header and every tracker it holds.',
     'Skipped': 'One change an apply did not make.',
     'Squash': 'What a squashed step stands for: why it was made and from what.',
+    'StaleInput': 'One input a stale step read that changed, as the history that wrote the file told it.',
+    'StaleStep': "A step whose result no longer matches what it read, at its tracker's head in the file: what the web app's history computed when it wrote the file (each input compared by the part its domain's owner names), which a reader takes as it is.",
     'Start': 'What a tracker started from.',
     'Step': 'One action as recorded, or the root (which records none).',
     'Tracker': 'One tree of steps on the dataset, with its branches, turns, notes and journal.',
@@ -516,13 +550,15 @@ DESCRIPTIONS: Final[_Mapping[str, str]] = {
 #: The rules each record keeps beyond its fields' types.
 INVARIANTS: Final[_Mapping[str, tuple[str, ...]]] = {
     'By': ('agent is set exactly when origin is "agent"; model only for an agent.', 'host is set exactly when origin is "host".', 'turn is set only for an agent or a host.'),
+    'CellOrder': ('embedding and dimension are both set (a digest over a stored embedding) or both null (over the obs names).',),
     'History': ('Tracker ids are unique; names of trackers not removed are unique by key and none has the form of a tracker id.', 'The active tracker is one of them and is not removed.'),
     'JournalEntry': ('before and after are set exactly until it is purged, and replace the same tracker fields.', 'A group edit (group.*) records memberships, never steps.', 'A load (a tracker loaded beside the others from a file) records no change of its own: both patches are empty; undoing it removes the tracker to Recently deleted.', "A squash makes one squashed step (cause steps) with the id of the last step it replaced (the one exception to ids never being reused), the first one's parent and the last one's children; the replaced steps are consecutive steps of one branch; its count adds up theirs (a squashed one counts its own); it carries their notes and bookmarks; it keeps a group only when every replaced step was in it."),
     'Note': ('fromReply only for a note by an agent.',),
     'Patch': ('memberships run from an earlier step to a later one, one per group.',),
     'Pause': ('by is not empty and names each author once.',),
-    'Session': ('scope.trackers names exactly its trackers, in order; scope.branches only theirs.', 'actions stamp exactly each action type and version its steps use (journal included), sorted by type then version.', 'No tracker keeps a paused draft (a file squashes it first).', 'What scope leaves out is not held: no conversation without chats, no journal without journal, no note or bookmark without notes.', 'scope.content steps has results recompute.', 'scope.content state holds one tracker of one branch: the root and one squashed step (cause share), shown, with no turn, group, note, journal or conversation, and names nobody (every by the person or the opening).'),
+    'Session': ('scope.trackers names exactly its trackers, in order; scope.branches only theirs.', 'actions stamp exactly each action type and version its steps use (journal included), sorted by type then version.', 'No tracker keeps a paused draft (a file squashes it first).', 'What scope leaves out is not held: no conversation without chats, no journal without journal, no note or bookmark without notes.', 'scope.content steps has results recompute.', 'scope.content state holds one tracker of one branch: the root and one squashed step (cause share), shown, with no turn, group, note, journal or conversation, and names nobody (every by the person or the opening).', 'stale names steps of its trackers, tracker by tracker in their order, each once, in path order.'),
     'Squash': ('count is set exactly for steps and clear (the steps it replaced); paused and share leave it null.', 'by names each author once, in the order they first acted; it is empty exactly for share.', 'carried is empty but for cause steps.'),
+    'StaleStep': ("step is an applied step on the path from its tracker's root to its head.", 'inputs is not empty; each is an input the step read (a key of its reads), once, in the order of x-readInputs.', "Each input's cause is null or a step on that path other than the step: before it exactly when during, else after it; history's is null and never during.", "cause is the input cause that comes first on the path, or null when every input's is."),
     'Start': ('from is set exactly for replay and import; report exactly for replay; mapping only for replay.', 'An import names its file (from.file).'),
     'Step': ('kind is root exactly for the root, s0: no parent, no action (type, params, v, code null; touches, before, reads empty; merged 1; ms null; status applied; no group).', "Every other step's id is greater than its parent's.", 'An action names its type, its parameters and their version (v); an outside change its type (history.outside-change) and parameters; a squashed step none of them (type, params, v, code, coalesceKey, replayOf null) and says what it stands for (squashed).', 'squashed is set exactly for kind squashed; v only for kind action.', 'touches are distinct, in domain order, and before and after hold exactly those domains.', 'unapplicable steps say why (reason).', 'until is not before at.', 'kind is outside exactly when type is history.outside-change, and exactly when by.origin is "outside".'),
     'Tracker': ('Steps, branches and the journal are listed in id order; every id is below its counter (nextStep, …).', "One root (s0); every step is its parent's child and every child its step's.", 'Exactly one branch has no fork step (base null); it holds the root.', 'The steps of a branch form one line, from the child of its base to its tip, with no other step.', 'A branch does not fork from its own step.', 'Branch and group names are unique by key, and none has the form of an id of its kind; bookmarks are unique by key.', 'Every group has at least one step; its steps (those naming it) are consecutive steps of one branch.', "A group never cuts a run of one turn's consecutive steps on its branch: a step and its parent on the same branch, of the same turn, are in the same group (or both in none). A turn acting again after someone else's step starts a new run.", 'A paused tracker names who paused it, then who acted while paused, each once.', 'Bookmarks are unique by key across steps and the bookmarks squashed steps carry; a squashed step holds the notes it carries.', "The head is on the path of the active branch's tip; an archived active branch holds the head.", 'The main branch is not archived.', 'Note ids are unique across the tracker (its notes, branches, groups, steps and turns).', "Every step's turn is one of its turns; the root is by whoever started the tracker.", 'A removed tracker keeps its removal (an unpurged tracker.remove entry) in its journal.'),
@@ -543,6 +579,18 @@ class ActionStamp:
 
 
 @dataclass(frozen=True)
+class AnalysisProvenance:
+    """The cells an analysis result written into an object was computed on."""
+
+    cells: int
+    """How many cells."""
+    scope: str | None
+    """The digest of the open cells it was computed among (cell-identity.js digest); null when every cell was open."""
+    gene_sample: bool
+    """Computed on the cells genes were read for (a cell-major file's gene sample)."""
+
+
+@dataclass(frozen=True)
 class AppStamp:
     """What wrote a session file."""
 
@@ -550,6 +598,18 @@ class AppStamp:
     """The Cellucid version."""
     catalog: str
     """The SHA-256 of the action catalog document it was written with."""
+
+
+@dataclass(frozen=True)
+class AppliedAnalysis:
+    """One analysis result an apply or a copy wrote into an object as scanpy keeps it, recorded in uns['cellucid']['analyses'] (JSON text: a list of these; misc / metadata in R)."""
+
+    kind: str
+    """markers: a Marker genes result, written as scanpy's rank_genes_groups."""
+    key: str
+    """Its key in uns (rank_genes_groups, rank_genes_groups_2, ...)."""
+    provenance: AnalysisProvenance
+    """The cells it was computed on."""
 
 
 @dataclass(frozen=True)
@@ -563,7 +623,7 @@ class AppliedComputed:
     recipe: dict[str, Any]
     """Everything its values depend on: the method, its parameters, its inputs, the cells, the seed and the keys."""
     keys: tuple[str, ...]
-    """The elements of it the object holds, each as slot/key (obs/leiden, obsm/X_umap)."""
+    """The elements of it the object holds, each as slot/key (obs/leiden, obsm/X_umap, raw.var/highly_variable), <modality>:slot/key for a modality's (rna:obsm/X_pca)."""
 
 
 @dataclass(frozen=True)
@@ -593,17 +653,17 @@ class ApplyPlanRow:
     domain: str
     """The state domain it comes from."""
     name: str
-    """The column, gene set or domain it writes or reports; a computed element as slot/key (obsm/X_umap)."""
+    """The column, gene set or domain it writes or reports; a computed element as slot/key (obsm/X_umap), <modality>:slot/key for a modality's; an analysis result as uns/<key> (uns/rank_genes_groups)."""
     column: str | None
     """The column a category row is in."""
     from_: tuple[str, ...]
     """The earlier names (renames, merges)."""
     cells: int | None
-    """The cells it marks or labels (a computed element: the cells it was computed on)."""
+    """The cells it marks or labels; a computed element on an axis (cells or genes): the cells it was computed on; an analysis result: the cells it was computed on."""
     status: str
     """write, replace (an earlier apply's column, with overwrite), unchanged (already applied) or not-applied."""
     note: str | None
-    """Why, when not applied or replaced."""
+    """Why, when not applied or replaced; for a computed element or an analysis result written, the cells it was computed on when they are not every cell."""
 
 
 @dataclass(frozen=True)
@@ -708,19 +768,19 @@ class CategoryMap:
 
 @dataclass(frozen=True)
 class CellOrder:
-    """The cell-order digest of a dataset (session-context.js)."""
+    """The cell-order digest of a dataset (session-context.js): over an embedding the file stores, or, when the data mapping enables none, over the cells' obs names."""
 
-    embedding: CellOrderEmbedding
-    """The embedding it is over."""
-    dimension: int
-    """Its dimension."""
+    embedding: CellOrderEmbedding | None
+    """The embedding it is over; null: over the obs names."""
+    dimension: int | None
+    """Its dimension; null: over the obs names."""
     digest: str
     """16 lower-case hex digits."""
 
 
 @dataclass(frozen=True)
 class CellOrderEmbedding:
-    """The embedding a cell-order digest is over."""
+    """The stored embedding a cell-order digest is over."""
 
     key: str
     """Its obsm key."""
@@ -740,14 +800,14 @@ class ComputedCarried:
 
 @dataclass(frozen=True)
 class ComputedElement:
-    """One element of a computed result a session file names, with its values when the file carries them: on the rows of the result's scope (the cells it was computed on, in ascending original position)."""
+    """One element of a computed result a session file names, with its values when the file carries them: on the rows of the result's scope (the cells it was computed on, in ascending original position); an element of a gene axis on every gene of that axis."""
 
     slot: str
-    """Where it is in an AnnData."""
+    """Where it is in an AnnData (raw.var and raw.varm: the genes of raw.X)."""
     key: str
     """Its key there."""
     modality: str | None
-    """The modality a var or varm element is of; null otherwise."""
+    """The modality the element is of (an obs, var, obsm, varm or uns element of one modality's computation, under mod/<modality>/); null otherwise."""
     role: str
     """final: a person asked for it; intermediate: computed on the way."""
     literals: dict[str, Any] | None
@@ -791,13 +851,27 @@ class DatasetName:
 
 
 @dataclass(frozen=True)
+class ExpressionTarget:
+    """The total normalized values scale each cell to: fixed, 10,000; or the median of the cells' totals, a number taken when chosen and kept (a state put back onto another subsample keeps it)."""
+
+    rule: str
+    """fixed (10,000) or median."""
+    sum: float
+    """The total: exactly 10,000 for fixed; for median the median of the cells' totals above 0, above 0."""
+    cells: int | None
+    """The cells a median was taken over (their totals above 0); null for fixed."""
+
+
+@dataclass(frozen=True)
 class ExpressionValues:
     """The expression values the genes were shown and analyzed in at a step (its `expression` value: the Data mapping's Expression values): the transform asked, which never changes the values an object stores."""
 
     normalize: bool
-    """Each cell scaled to 10,000 total counts (scanpy's normalize_total(target_sum=1e4))."""
+    """Each cell scaled to the target total (scanpy's normalize_total(target_sum=<target>))."""
     log1p: bool
     """Then ln(1 + x) (scanpy's log1p); both false: the values as stored."""
+    target: ExpressionTarget
+    """The total each cell is scaled to, held while normalize is off."""
 
 
 @dataclass(frozen=True)
@@ -1132,6 +1206,8 @@ class Session:
     """The tracker shown."""
     trackers: tuple[Tracker, ...]
     """Its trackers."""
+    stale: tuple[StaleStep, ...]
+    """Every step stale at its tracker's head, tracker by tracker in the order of trackers, then in path order: the web app's reading, written with the file (a reader that cannot compare values by part takes it as it is)."""
 
 
 @dataclass(frozen=True)
@@ -1158,6 +1234,34 @@ class Squash:
     """Everyone who acted in what it replaced, in the order they first acted; empty for share."""
     carried: Carried
     """What the steps it replaced carried that it keeps: their notes (now its own) and bookmarks."""
+
+
+@dataclass(frozen=True)
+class StaleInput:
+    """One input a stale step read that changed, as the history that wrote the file told it."""
+
+    input: str
+    """The input: a state domain, or history (the branch a kept view of a branch shows)."""
+    cause: str | None
+    """The step since which it is not what the step read (before the step when it changed while the step's result was computed); null for history, and when that step is no longer in the history."""
+    during: bool
+    """It changed while the step's result was computed: its cause comes before the step."""
+    reason: str
+    """Why, in a sentence, as the web app says it ("Filters changed at step 23 (…).")."""
+
+
+@dataclass(frozen=True)
+class StaleStep:
+    """A step whose result no longer matches what it read, at its tracker's head in the file: what the web app's history computed when it wrote the file (each input compared by the part its domain's owner names), which a reader takes as it is."""
+
+    tracker: str
+    """Its tracker."""
+    step: str
+    """The step, on the path from the root to the tracker's head."""
+    cause: str | None
+    """The step it is stale from: the earliest of its inputs' causes; null when none of them is in the history."""
+    inputs: tuple[StaleInput, ...]
+    """The inputs that changed, in the order of x-readInputs."""
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="160" viewBox="0 0 480 160" role="img">
+  <rect x="1" y="1" width="478" height="158" rx="8" fill="#f1f3f4" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="8 6"/>
+  <g font-family="system-ui, -apple-system, Segoe UI, sans-serif" text-anchor="middle">
+  <text x="240" y="34" font-size="13" font-weight="600" fill="#5f6368">Screenshot to come</text>
+  <text x="240" y="66" font-size="14" fill="#3c4043">Data mapping › Expression values</text>
+  <text x="240" y="92" font-size="14" fill="#3c4043">Normalize to 10,000 | Median, the median's line, Retake</text>
+  <text x="240" y="118" font-size="14" fill="#3c4043">10k PBMC sample</text>
+  </g>
+</svg>

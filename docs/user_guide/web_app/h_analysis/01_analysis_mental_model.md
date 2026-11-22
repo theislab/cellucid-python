@@ -130,7 +130,7 @@ Cellucid analysis uses caching at multiple levels:
 Quick and Detailed recompute when their inputs change. Every other mode computes
 only when you press **Run**; after that, a change that would change the numbers —
 options, selected pages, page membership, and the filters when **Cells** /
-**Within** is **Visible cells** — marks the result **Stale · Run**, even in a
+**Within** is **Visible cells** — marks the result **Out of date**, even in a
 mode you are not looking at, and a change that only changes what is shown
 (display filters, ranking, the plot) redraws it at once. A copied (floating) analysis window starts with the settings, not the
 result.

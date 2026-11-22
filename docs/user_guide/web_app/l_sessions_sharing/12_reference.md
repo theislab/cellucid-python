@@ -196,7 +196,11 @@ is the web app's `assets/js/app/session/README.md` ("The file"), in the
 - `cellOrder` has exactly `embedding`, `dimension`, and `digest`. `embedding` is
   `{"key", "columns"}`: an AnnData `obsm` key with its 0-based columns (a list
   of integers, never null): the embedding the live view showed when the
-  session was saved. `dimension` is its dimension, exactly `1`, `2`, or `3`.
+  session was saved (else the first enabled embedding the file stores).
+  `dimension` is its dimension, exactly `1`, `2`, or `3`. When the data
+  mapping enables no embedding the file stores, `embedding` and `dimension`
+  are both null and `digest` is over the cells' obs names as stored (the
+  names basis); a dataset whose names differ is refused, saying so.
   `digest` is 16 lowercase hexadecimal characters computed over the stored
   values of that embedding's columns for the cells the session was saved on,
   each cell named by its original position (MurmurHash3 lanes summed over the
@@ -207,9 +211,10 @@ is the web app's `assets/js/app/session/README.md` ("The file"), in the
 - `dataMapping` records the arrays the dataset was shown with. Its `kind` is
   always `"anndata"` (any other `kind` is refused: `kind must be "anndata"`),
   and it has exactly `kind`, `embeddings` (`enabled`: the embedding
-  references that are turned on, at least one, sorted by key then columns
-  without repeats; and `defaults`: the `1d`/`2d`/`3d` default, each an enabled
-  reference or null, at least one named), `knn` (an `obsp` key or null),
+  references that are turned on, sorted by key then columns without repeats,
+  possibly none (a dataset shown with no embedding); and `defaults`: the
+  `1d`/`2d`/`3d` default, each an enabled reference or null, at least one
+  named when any is enabled), `knn` (an `obsp` key or null),
   `modality` (only for a dataset with several modalities, such as a MuData
   file: the modality's name, whose genes the next four keys then describe),
   `geneNames` (`"index"` or `"column:<name>"`), `expression` (`"X"`, `"raw"`,
@@ -346,7 +351,7 @@ and refused, naming what is missing, when it cannot; a group the dataset
 cannot change must equal the one it is shown with. The digest is checked on
 the embedding `cellOrder.embedding` names, over the cells the session was
 saved on (opened first), whichever embedding is on screen; it is not loaded
-for display. Cellucid does not put back the layout alone and does not skip the
+for display. A names-basis digest is checked on the cells' obs names. Cellucid does not put back the layout alone and does not skip the
 parts that name cells. Any departure from the fingerprint's six-key shape is a
 format violation.
 

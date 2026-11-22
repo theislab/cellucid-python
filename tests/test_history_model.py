@@ -241,7 +241,7 @@ def _session_record(session: Any, trackers: list[dict[str, Any]]) -> dict[str, A
         "createdAt": manifest["createdAt"], "app": manifest["app"], "actions": manifest["actions"], "scope": manifest["scope"],
         "datasetFingerprint": manifest["datasetFingerprint"], "source": manifest["source"], "requires": manifest["requires"],
         "cells": manifest.get("cells"), "genes": manifest.get("genes"), "computed": manifest["computed"],
-        "activeTracker": manifest["activeTracker"], "trackers": trackers,
+        "activeTracker": manifest["activeTracker"], "trackers": trackers, "stale": manifest["stale"],
     }
 
 
@@ -266,3 +266,42 @@ def test_a_session_stamps_each_action_and_version_and_keeps_no_draft() -> None:
     with pytest.raises(rules.HistoryModelError) as refused:
         rules.validate_session(drafted)
     assert str(refused.value) == f'session: tracker "{trackers[1]["id"]}" keeps a paused draft; a file squashes it into a step first'
+
+
+def _stale_edit(record: dict[str, Any], change: Any) -> dict[str, Any]:
+    edited = copy.deepcopy(record)
+    change(edited["stale"][0], edited)
+    return edited
+
+
+STALE_RULES = [
+    pytest.param(lambda entry, _: entry.__setitem__("tracker", "t-00000000-0000-4000-8000-000000000000"),
+                 'session.stale[0] names a tracker the file does not hold ("t-00000000-0000-4000-8000-000000000000")', id="tracker"),
+    pytest.param(lambda entry, _: entry.__setitem__("step", "s9"),
+                 'session.stale[0] names step s9, which is not on the path to the head of "{tracker}"', id="off-path"),
+    pytest.param(lambda entry, record: record["stale"].append(copy.deepcopy(entry)),
+                 'session.stale lists the steps of "{tracker}" more than once or out of path order', id="twice"),
+    pytest.param(lambda entry, _: entry.__setitem__("inputs", []), "session.stale[0] names no input that changed", id="no-input"),
+    pytest.param(lambda entry, _: entry["inputs"].append({**entry["inputs"][0], "input": "cells"}),
+                 "session.stale[0] lists its inputs more than once or out of order", id="order"),
+    pytest.param(lambda entry, _: entry["inputs"].__setitem__(0, {**entry["inputs"][0], "input": "camera"}),
+                 "session.stale[0] names camera, which step s4 did not read", id="not-read"),
+    pytest.param(lambda entry, _: entry["inputs"][0].__setitem__("during", True),
+                 "session.stale[0]: field-overlays's cause comes after the step", id="during"),
+    pytest.param(lambda entry, _: entry["inputs"][0].__setitem__("cause", "s4"),
+                 "session.stale[0]: the cause of field-overlays is not another step on the path to the head", id="own-cause"),
+    pytest.param(lambda entry, _: entry.__setitem__("cause", "s5"),
+                 "session.stale[0]'s cause must be the earliest of its inputs' causes", id="cause"),
+]
+
+
+@pytest.mark.parametrize(("change", "message"), STALE_RULES)
+def test_a_session_names_stale_steps_that_hold_on_its_trackers(change: Any, message: str) -> None:
+    session, trackers = _golden_records()
+    record = _session_record(session, trackers)
+    rules.validate_session(record)
+    assert [entry["step"] for entry in record["stale"]] == ["s4"]
+    tracker = record["stale"][0]["tracker"]
+    with pytest.raises(rules.HistoryModelError) as refused:
+        rules.validate_session(_stale_edit(record, change))
+    assert str(refused.value) == message.replace("{tracker}", tracker)

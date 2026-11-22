@@ -23,10 +23,13 @@ compared with one shared expected plan (``history_golden.expected.json``,
   (:mod:`._computed`); every row after it is planned against the object with
   those elements written. ``field-overlays``: renamed columns, then
   renamed categories, then deleted fields, then user-defined fields;
-  ``gene-sets``: each set; ``highlights``: each group of every page; every
+  ``gene-sets``: each set; ``highlights``: each group of every page;
+  ``analysis``: one ``analysis-result`` row a Marker genes result of the
+  step, written as scanpy's ``uns['rank_genes_groups']``
+  (:mod:`._rank_genes_groups`), then the domain's presentation row; every
   other domain whose value at the step differs from the tracker's opening is
   one ``presentation`` row, not applied (filters, colors, views, the camera,
-  analyses are how the data was shown, not the data).
+  the analyses' settings are how the data was shown, not the data).
 - **Statuses**: ``write`` (the object lacks it), ``unchanged`` (the object
   holds exactly it already: applying again is a no-op, never a failure),
   ``replace`` (a column or gene set an earlier apply wrote, holding other
@@ -39,30 +42,36 @@ compared with one shared expected plan (``history_golden.expected.json``,
   the package and its version, the columns it owns (which a later apply
   replaces only with ``overwrite=True``), what it renamed, what it did not
   apply, the step's expression values (``expression``: its ``expression``
-  value, ``{"normalize": bool, "log1p": bool}``, None when the session
-  holds none), and, with ``keep_session=True``, the session file itself
-  (base64), so the history can be rebuilt from the object. The expression
-  values say what the person looked at the genes in (normalized to 10,000
-  counts per cell, log1p, both, or as stored); they are never applied: ``X``
+  value, ``{"normalize": bool, "log1p": bool, "target": {"rule", "sum",
+  "cells"}}``, None when the session holds none), and, with
+  ``keep_session=True``, the session file itself (base64), so the history
+  can be rebuilt from the object. The expression values say what the person
+  looked at the genes in (normalized to 10,000 counts per cell or to the
+  median of the cells' totals -- the number used and the cells it was taken
+  over --, log1p, both, or as stored); they are never applied: ``X``
   and the layers keep their values, and the ``expression`` domain is a
   ``presentation`` row like the others.
 - **Gene sets** go to ``uns['cellucid']['gene_sets']`` by name (origin
-  ``session``) and, one ``bool`` column each, to the ``var`` of the genes the
-  data mapping reads: ``var`` when it reads ``X`` or a layer, the modality's
-  ``var`` of a MuData (``mdata.mod[modality].var``; the global ``mdata.var``
-  is not written). The columns are named over every set of the step, in its
-  order: ``cellucid_gene_set__<name>``, the highlight columns' rule, with
-  ``_2``, ``_3``... on a clash (``gene_set_columns``). Only a set written
-  or replaced gets its column, ``True`` on each row whose gene (as the
-  mapping names genes) the set lists, a gene the dataset lacks left out and
-  warned: a new column goes after ``var``'s columns, an earlier apply's
+  ``session``) and, one ``bool`` column each, to the frame of the gene axis
+  the step's data mapping reads, where a computed gene-axis output of that
+  matrix goes (:func:`._computed.mapped_gene_slot`, :func:`._computed._place`):
+  ``var`` when it reads ``X`` or a layer, ``adata.raw.var`` when it reads
+  ``raw`` (written in place), of the modality the mapping names in a MuData
+  (``mdata.mod[modality]``; the global ``mdata.var`` is not written). The
+  columns are named over every set of the step, in its order:
+  ``cellucid_gene_set__<name>``, the highlight columns' rule, with ``_2``,
+  ``_3``... on a clash (``gene_set_columns``). Only a set written or
+  replaced gets its column, ``True`` on each row whose gene (as the mapping
+  names genes) the set lists, a gene the dataset lacks left out and warned:
+  a new column goes after the frame's columns, an earlier apply's
   (``replace``) is replaced in place, and a column of that name beside a set
   no apply wrote is the dataset's own, kept and warned. A mapping that reads
-  ``raw`` or no expression has no ``var`` to mark: the sets stay in ``uns``
-  only, warned. A set the step no longer holds has no row: its record and
-  its column stay. ``expected.apply.sequence[].var_columns`` pins the
-  columns. The plan's rows and the provenance's ``columns`` (obs columns)
-  are the same as without them.
+  no expression matrix has no genes to mark, and an object without the
+  frame (no raw matrix, no such modality) has no place for them: the sets
+  stay in ``uns`` only, warned. A set the step no longer holds has no row:
+  its record and its column stay. ``expected.apply.*.var_columns`` pins the
+  columns, on ``var_axis``. The plan's rows and the provenance's ``columns``
+  (obs columns) are the same as without them.
 - **Colors** go with the columns, as Scanpy keeps them
   (``uns['<column>_colors']``, :func:`._columns.write_columns`; a MuData's
   global ``uns``): a categorical user field written or replaced with the
@@ -88,7 +97,9 @@ compared with one shared expected plan (``history_golden.expected.json``,
   ``AppliedComputed``, :func:`._computed.computed_applied`). A key of the
   session's data mapping, or a column its state uses, that the session's own
   computed results present is the session's own: it is not asked of the
-  object before the apply writes it.
+  object before the apply writes it. The Marker genes results written are
+  recorded in ``uns['cellucid']['analyses']`` (JSON text: a list of the
+  model's ``AppliedAnalysis``, :func:`._rank_genes_groups.analyses_applied`).
 - **The dataset** is the session's: its id (``datasetId``) must be the one
   the object declares (``uns['cellucid']['id']``), or the one it was shown
   under when the viewer was given another (``dataset_id=``; a viewer's
@@ -107,9 +118,10 @@ import copy
 import hashlib
 import json
 import warnings
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -123,6 +135,7 @@ from .._contracts import _require_dataset_id
 from .._plural import plural
 from ..data_mapping import (
     MODALITY_KEY,
+    mapped_var_axis,
     mapped_var_count,
     require_mapping_matches_anndata,
     require_mapping_modality,
@@ -137,22 +150,35 @@ from ._computed import (
     COMPUTED_DOMAIN,
     COMPUTED_KEY,
     _ComputedWrite,
+    _Place,
+    _place,
     computed_keys,
+    mapped_gene_slot,
     mapping_without_computed,
     plan_computed,
+    write_column,
     write_computed,
 )
 from ._fields import _plan_user_fields
 from ._highlights import _plan_highlights, column_part, unique_column
 from ._labels import _plan_labels
 from ._mudata import MuDataSessionView
-from ._primitives import _require_bool, _require_exact_keys, _require_list, _require_text
+from ._primitives import (
+    _require_bool,
+    _require_exact_keys,
+    _require_finite_number,
+    _require_list,
+    _require_text,
+)
+from ._rank_genes_groups import ANALYSES_KEY, ANALYSIS_DOMAIN, ANALYSIS_NOTE, plan_analyses
 from ._records import _Candidate, _ColumnPlan
 from ._schema import (
     CELLS_DOMAIN,
     COLORS_DOMAIN,
     EXPRESSION_DOMAIN,
+    EXPRESSION_FIXED_SUM,
     EXPRESSION_KEYS,
+    EXPRESSION_TARGET_KEYS,
     FIELD_OVERLAYS_DOMAIN,
     GENE_SET_KEYS,
     GENE_SETS_DOMAIN,
@@ -178,10 +204,10 @@ _ADATA = "_adata"
 PRESENTATION_NOTE = "Presentation: not applied to the object."
 #: The start of every gene set's ``var`` column.
 GENE_SET_PREFIX = "cellucid_gene_set__"
-#: Why the gene sets an apply writes have no ``var`` columns: the mapping reads ``raw.var`` or no genes.
+#: Why the gene sets an apply writes have no columns: the step's data mapping reads no genes (the web app's words).
 GENE_SETS_UNS_ONLY_NOTE = (
-    "The gene sets are kept in uns['cellucid']['gene_sets'] only: the data mapping reads its genes from another "
-    "matrix than var, so they have no var columns."
+    "The gene sets are kept in uns['cellucid']['gene_sets'] only: the data mapping reads no expression matrix, "
+    "so they have no var columns."
 )
 #: Why an apply refuses a plan that would write, rename or replace the priority-order column.
 ORIGINAL_POSITION_MESSAGE = (
@@ -203,17 +229,24 @@ def taken_column_note(name: str) -> str:
     return f'The object already has an obs column "{name}" that Cellucid did not write; it is never replaced.'
 
 
-def own_var_column_note(name: str, column: str) -> str:
-    """Why a gene set no apply wrote gets no ``var`` column: one of that name is the dataset's own."""
-    return f'The gene set "{name}" has no var column: the var column "{column}" is the dataset\'s own.'
+def gene_sets_without_place_note(reason: str) -> str:
+    """Why the gene sets an apply writes have no columns: the object has no
+    frame of the gene axis the step's data mapping reads (``reason``, what
+    :func:`._computed._place` says of a column there)."""
+    return f"The gene sets are kept in uns['cellucid']['gene_sets'] only: {reason}"
 
 
-def missing_genes_note(name: str, missing: list[str]) -> str:
-    """The genes a gene set names that the dataset lacks, left out of its ``var`` column (the first three)."""
+def own_var_column_note(name: str, column: str, slot: str = "var") -> str:
+    """Why a gene set no apply wrote gets no column: one of that name in the frame ``slot`` is the dataset's own."""
+    return f'The gene set "{name}" has no {slot} column: the {slot} column "{column}" is the dataset\'s own.'
+
+
+def missing_genes_note(name: str, missing: list[str], slot: str = "var") -> str:
+    """The genes a gene set names that the dataset lacks, left out of its column of ``slot`` (the first three)."""
     shown = ", ".join(missing[:3]) + (", …" if len(missing) > 3 else "")
     return (
         f'The gene set "{name}" names {len(missing)} {plural(len(missing), "gene")} the dataset does not have '
-        f"({shown}), left out of its var column."
+        f"({shown}), left out of its {slot} column."
     )
 
 
@@ -301,6 +334,61 @@ def _check_fingerprint(
     return shown
 
 
+# The cell-order digest (``data/cell-order-digest.js``): MurmurHash3 (x86,
+# 32-bit) arithmetic on uint64 arrays, each value kept to 32 bits.
+_MASK32 = np.uint64(0xFFFFFFFF)
+_SEEDS = (0x9E3779B1, 0x85EBCA6B)
+
+
+def _mul(a: np.ndarray, b: int) -> np.ndarray:
+    return (a * np.uint64(b)) & _MASK32
+
+
+def _rotl(a: np.ndarray, r: int) -> np.ndarray:
+    return ((a << np.uint64(r)) | (a >> np.uint64(32 - r))) & _MASK32
+
+
+def _scramble(word: np.ndarray) -> np.ndarray:
+    return _mul(_rotl(_mul(word, 0xCC9E2D51), 15), 0x1B873593)
+
+
+def _step(h: np.ndarray, k: np.ndarray) -> np.ndarray:
+    return (_mul(_rotl(h ^ k, 13), 5) + np.uint64(0xE6546B64)) & _MASK32
+
+
+def _fmix(h: np.ndarray) -> np.ndarray:
+    h = h ^ (h >> np.uint64(16))
+    h = _mul(h, 0x85EBCA6B)
+    h = h ^ (h >> np.uint64(13))
+    h = _mul(h, 0xC2B2AE35)
+    mixed: np.ndarray = h ^ (h >> np.uint64(16))
+    return mixed
+
+
+def _digest_of(positions: np.ndarray, words: list[np.ndarray]) -> str:
+    """The digest of some cells, each by its original position and three
+    scrambled words: two lanes a cell under the two seeds, summed modulo
+    2^32, finished with the cell count."""
+    cells = int(positions.size)
+    scrambled = _scramble(positions.astype(np.uint64) & _MASK32)
+    lanes = []
+    for seed in _SEEDS:
+        h = np.full(cells, seed, dtype=np.uint64)
+        h = _step(h, scrambled)
+        for word in words:
+            h = _step(h, word)
+        # The sum as a Python integer before it is masked: numpy 1 refuses a uint64 scalar and a Python int together.
+        lanes.append(int(_fmix(h ^ np.uint64(16)).sum()) & 0xFFFFFFFF)
+    low, high = lanes
+
+    def fmix_one(value: int) -> int:
+        return int(_fmix(np.array([value & 0xFFFFFFFF], dtype=np.uint64))[0])
+
+    first = fmix_one(high ^ fmix_one(cells ^ 0x297A2D39))
+    second = fmix_one(low ^ fmix_one(cells ^ 0x2C1B3C6D))
+    return f"{first:08x}{second:08x}"
+
+
 def cell_order_digest(values: np.ndarray, positions: np.ndarray | None = None) -> str:
     """The cell-order digest of some cells' stored embedding values
     (``data/cell-order-digest.js``): two MurmurHash3 lanes per cell over its
@@ -319,56 +407,72 @@ def cell_order_digest(values: np.ndarray, positions: np.ndarray | None = None) -
     bits = array.view(np.uint32).astype(np.uint64)
     nan = (bits & 0x7F800000) == 0x7F800000
     bits = np.where(nan & ((bits & 0x007FFFFF) != 0), np.uint64(0x7FC00000), bits)
-    mask = np.uint64(0xFFFFFFFF)
+    zero = _scramble(np.zeros(cells, dtype=np.uint64))
+    words = [_scramble(bits[:, axis]) if axis < width else zero for axis in range(3)]
+    return _digest_of(np.arange(cells, dtype=np.uint64) if positions is None else np.asarray(positions, dtype=np.uint64), words)
 
-    def mul(a: np.ndarray, b: int) -> np.ndarray:
-        return (a * np.uint64(b)) & mask
 
-    def rotl(a: np.ndarray, r: int) -> np.ndarray:
-        return ((a << np.uint64(r)) | (a >> np.uint64(32 - r))) & mask
+def name_hashes(names: Any) -> np.ndarray:
+    """The 32-bit hash of each obs name (``nameHash``): MurmurHash3 (x86,
+    32-bit) of its UTF-8 bytes under seed 0 -- its 4-byte blocks read
+    little-endian, a tail of 1 to 3 bytes, the byte length mixed in before
+    the final mix. Names of one byte length are hashed together (barcodes
+    are one such group)."""
+    encoded = [str(name).encode("utf-8") for name in names]
+    lengths = np.fromiter((len(item) for item in encoded), dtype=np.int64, count=len(encoded))
+    out = np.zeros(len(encoded), dtype=np.uint64)
+    for length in (int(value) for value in np.unique(lengths)):
+        at = np.flatnonzero(lengths == length)
+        data = np.frombuffer(b"".join(encoded[index] for index in at), dtype=np.uint8).reshape(at.size, length).astype(np.uint64)
+        h = np.zeros(at.size, dtype=np.uint64)
+        whole = length & ~3
+        for start in range(0, whole, 4):
+            block = data[:, start] | (data[:, start + 1] << np.uint64(8)) | (data[:, start + 2] << np.uint64(16)) | (data[:, start + 3] << np.uint64(24))
+            h = _step(h, _scramble(block))
+        if length & 3:
+            k = np.zeros(at.size, dtype=np.uint64)
+            for offset in range(length & 3):
+                k |= data[:, whole + offset] << np.uint64(8 * offset)
+            h = h ^ _scramble(k)
+        out[at] = _fmix(h ^ np.uint64(length))
+    return out
 
-    def scramble(word: np.ndarray) -> np.ndarray:
-        return mul(rotl(mul(word, 0xCC9E2D51), 15), 0x1B873593)
 
-    def step(h: np.ndarray, k: np.ndarray) -> np.ndarray:
-        return (mul(rotl(h ^ k, 13), 5) + np.uint64(0xE6546B64)) & mask
+def cell_order_name_digest(names: Any, positions: np.ndarray | None = None) -> str:
+    """The cell-order digest of some cells' obs names, as stored (the names
+    basis: a session saved while the data mapping enabled no embedding the
+    file stores): each cell's original position, its name's hash
+    (:func:`name_hashes`) and two zero words.
 
-    def fmix(h: np.ndarray) -> np.ndarray:
-        h = h ^ (h >> np.uint64(16))
-        h = mul(h, 0x85EBCA6B)
-        h = h ^ (h >> np.uint64(13))
-        h = mul(h, 0xC2B2AE35)
-        mixed: np.ndarray = h ^ (h >> np.uint64(16))
-        return mixed
-
-    zero = scramble(np.zeros(cells, dtype=np.uint64))
-    words = [scramble(bits[:, axis]) if axis < width else zero for axis in range(3)]
-    position = np.arange(cells, dtype=np.uint64) if positions is None else np.asarray(positions, dtype=np.uint64)
-    scrambled = scramble(position & mask)
-    lanes = []
-    for seed in (0x9E3779B1, 0x85EBCA6B):
-        h = np.full(cells, seed, dtype=np.uint64)
-        h = step(h, scrambled)
-        for word in words:
-            h = step(h, word)
-        # The sum as a Python integer before it is masked: numpy 1 refuses a uint64 scalar and a Python int together.
-        lanes.append(int(fmix(h ^ np.uint64(16)).sum()) & 0xFFFFFFFF)
-    low, high = lanes
-
-    def fmix_one(value: int) -> int:
-        return int(fmix(np.array([value & 0xFFFFFFFF], dtype=np.uint64))[0])
-
-    first = fmix_one(high ^ fmix_one(cells ^ 0x297A2D39))
-    second = fmix_one(low ^ fmix_one(cells ^ 0x2C1B3C6D))
-    return f"{first:08x}{second:08x}"
+    ``positions`` is each name's original position (None: name ``i`` is
+    position ``i``)."""
+    hashes = name_hashes(names)
+    zero = np.zeros(hashes.size, dtype=np.uint64)
+    at = np.arange(hashes.size, dtype=np.uint64) if positions is None else np.asarray(positions, dtype=np.uint64)
+    if at.size != hashes.size:
+        raise ValueError("A cell-order digest names one original position per cell.")
+    return _digest_of(at, [_scramble(hashes), zero, zero])
 
 
 def _check_cell_order(fingerprint: dict[str, Any], shown: Any, kept: np.ndarray | None) -> None:
-    """The cell-order digest of the embedding the session names, over the
-    cells it was saved on, when the object has that embedding: a mismatch
+    """The cell-order digest the session names, over the cells it was saved
+    on: of the embedding it names when the object has that embedding, or of
+    the cells' obs names when it names none (the names basis). A mismatch
     means the rows are other cells (or in another order), so every cell
     position the session holds would name the wrong cell."""
     order = fingerprint["cellOrder"]
+    rows = None if kept is None else np.asarray(kept, dtype=np.int64)
+    if order["embedding"] is None:
+        names = np.asarray(shown.obs_names, dtype=object)
+        digest = cell_order_name_digest(names if rows is None else names[rows], rows)
+        if digest != order["digest"]:
+            raise ValueError(
+                f"This object's cells are not the cells the session was saved on, in the same order: the cell-order "
+                f"digest of its obs names is {digest}, and the session's is {order['digest']}. Its cells are in "
+                "another order, or its obs names differ from the file's (obs_names_make_unique() renames them): put "
+                "the cells in their original order and their names back, or apply the session to the object as read."
+            )
+        return
     key = order["embedding"]["key"]
     columns = list(order["embedding"]["columns"])
     obsm = getattr(shown, "obsm", None)
@@ -377,8 +481,8 @@ def _check_cell_order(fingerprint: dict[str, Any], shown: Any, kept: np.ndarray 
     values = np.asarray(obsm[key])
     if values.ndim != 2 or max(columns) >= values.shape[1]:
         return
-    rows = values[:, columns] if kept is None else values[np.asarray(kept, dtype=np.int64)][:, columns]
-    digest = cell_order_digest(rows, kept)
+    picked = values[:, columns] if rows is None else values[rows][:, columns]
+    digest = cell_order_digest(picked, kept)
     if digest != order["digest"]:
         raise ValueError(
             f"This object's cells are not the cells the session was saved on, in the same order: the cell-order "
@@ -467,7 +571,7 @@ def history_applied(adata: Any) -> list[dict[str, Any]]:
     SHA-256, the tracker, branch and step, ``applied_at``,
     ``cellucid_version``, ``package``, the ``columns`` it wrote, what it
     ``renamed`` and ``skipped``, the step's ``expression`` values
-    (``{"normalize": bool, "log1p": bool}``: what the person looked at the
+    (``{"normalize": bool, "log1p": bool, "target": {...}}``: what the person looked at the
     genes in, recorded and never applied; None when the session holds none)
     and the kept ``session`` (or None)."""
     uns = getattr(adata, "uns", None)
@@ -507,27 +611,37 @@ def _same_column(existing: pd.Series, planned: pd.Series) -> bool:
 
 @dataclass(frozen=True)
 class _VarColumn:
-    """One gene set's ``bool`` column of the ``var`` its data mapping reads."""
+    """One gene set's ``bool`` column of the frame of the gene axis its data mapping reads."""
 
     name: str
     values: np.ndarray
 
 
 @dataclass(frozen=True)
+class _GeneSetColumns:
+    """The gene sets' columns of a plan: the frame they go to (``slot``,
+    ``var`` or ``raw.var``, of ``modality`` in a MuData; None when they go
+    nowhere), the columns, and what was left out of them (``notes``, warned
+    when written)."""
+
+    slot: str | None
+    modality: str | None
+    columns: list[_VarColumn]
+    notes: list[str]
+
+
+@dataclass(frozen=True)
 class _Writes:
     """What applying a plan writes: obs columns (added, replaced, rebuilt with
-    renamed categories, renamed), gene sets, and their ``var`` columns (on
-    ``adata.var``, or on modality ``var_modality``'s of a MuData), with what
-    was left out of those (``var_notes``, warned when written)."""
+    renamed categories, renamed), gene sets, and their columns on the gene
+    axis the step's data mapping reads (``gene_set_columns``)."""
 
     columns: list[_ColumnPlan]
     replaced: list[_ColumnPlan]
     rename: dict[str, str]
     gene_sets: dict[str, dict[str, Any]]
     renamed: list[dict[str, Any]]
-    var_columns: list[_VarColumn]
-    var_modality: str | None
-    var_notes: list[str]
+    gene_set_columns: _GeneSetColumns
     #: The dataset columns recolored, by their name after the renames, to the
     #: colors each is shown in (:func:`._colors.plan_column_colors`).
     recolor: dict[str, tuple[str, ...]]
@@ -535,6 +649,10 @@ class _Writes:
     #: and what ``uns['cellucid']['computed']`` becomes (None: as it is).
     computed: list[_ComputedWrite]
     computed_record: str | None
+    #: The Marker genes results written or replaced as scanpy keeps them, by
+    #: ``uns`` key, and what ``uns['cellucid']['analyses']`` becomes (None: as it is).
+    analyses: dict[str, dict[str, Any]]
+    analyses_record: str | None
 
 
 @dataclass(frozen=True)
@@ -716,6 +834,14 @@ def _plan(
     known = known_cells(saved_on=saved_on, cells_value=raw[CELLS_DOMAIN], shown=shown, n_obs=n_obs, step=chosen.id)
     # The computed elements first: everything after is planned against the object with them written.
     computed = plan_computed(raw.get(COMPUTED_DOMAIN), adata, session.computed, overwrite=overwrite)
+    # The data mapping at the step: the matrix a Marker genes result of the mapped matrix read, and its genes' names.
+    at_step = plain.get("mapping")
+    step_mapping: Mapping[str, Any] = at_step if isinstance(at_step, Mapping) else fingerprint["dataMapping"]
+    analyses = plan_analyses(
+        plain.get(ANALYSIS_DOMAIN), adata, overwrite=overwrite, matrix=step_mapping.get("expression") or "X",
+        taken=[write.key for write in computed.writes if write.slot == "uns" and write.modality is None],
+        id_of=partial(_gene_ids, adata, step_mapping),
+    )
     planned = adata if not computed.obs else _WithObs(adata, computed.obs)
     overlays = _require_exact_keys(raw[FIELD_OVERLAYS_DOMAIN], OVERLAY_KEYS, label="field-overlays value")
     modality_columns = set(map(str, shown.obs.columns)) - set(map(str, adata.obs.columns))
@@ -754,7 +880,7 @@ def _plan(
     )
     step_sets = _read_gene_sets(raw[GENE_SETS_DOMAIN])
     gene_set_rows, gene_sets = _plan_gene_sets(step_sets, adata, session, overwrite=overwrite)
-    var_columns, var_notes = _plan_gene_set_columns(step_sets, gene_set_rows, gene_sets, shown=shown, mapping=mapping)
+    gene_set_columns = _plan_gene_set_columns(step_sets, gene_set_rows, gene_sets, adata=adata, mapping=step_mapping)
     highlight_rows = [settle(candidate) for candidate in _plan_highlights(raw[HIGHLIGHTS_DOMAIN], n_obs=n_obs, index=adata.obs_names, known=known)]
     _refuse_original_position(columns, labels.replaced, labels.rename)
     column_colors = plan_column_colors(
@@ -765,9 +891,12 @@ def _plan(
     )
     # Whether any colors went with a column: a field's, or a recolored dataset column's.
     colors_went = recolored_written or any(row["status"] != "not-applied" for row in column_colors.rows)
+    # Whether a Marker genes result went as scanpy keeps it.
+    analyses_went = any(row["status"] != "not-applied" for row in analyses.rows)
     presentation = {
         domain: _row("presentation", domain, DOMAIN_NAMES[domain], "not-applied",
-                     note=COLORS_NOTE if domain == COLORS_DOMAIN and colors_went else PRESENTATION_NOTE)
+                     note=COLORS_NOTE if domain == COLORS_DOMAIN and colors_went
+                     else ANALYSIS_NOTE if domain == ANALYSIS_DOMAIN and analyses_went else PRESENTATION_NOTE)
         for domain in model.DOMAINS
         if domain not in DATA_DOMAINS and hashes.get(domain) != root.get(domain)
     }
@@ -779,6 +908,8 @@ def _plan(
     }
     if column_colors.rows:
         by_domain[COLORS_DOMAIN] = [*column_colors.rows, *([presentation[COLORS_DOMAIN]] if COLORS_DOMAIN in presentation else [])]
+    if analyses.rows:
+        by_domain[ANALYSIS_DOMAIN] = [*analyses.rows, *([presentation[ANALYSIS_DOMAIN]] if ANALYSIS_DOMAIN in presentation else [])]
     rows = [row for domain in model.DOMAINS for row in by_domain.get(domain, [presentation[domain]] if domain in presentation else [])]
     plan = ApplyPlan(
         session_sha256=session.sha256,
@@ -790,8 +921,8 @@ def _plan(
     )
     writes = _Writes(
         columns=columns, replaced=labels.replaced, rename=labels.rename, gene_sets=gene_sets, renamed=labels.renamed,
-        var_columns=var_columns, var_modality=fingerprint["dataMapping"][MODALITY_KEY] if is_mudata(adata) else None,
-        var_notes=var_notes, recolor=column_colors.recolor, computed=computed.writes, computed_record=computed.record,
+        gene_set_columns=gene_set_columns, recolor=column_colors.recolor, computed=computed.writes, computed_record=computed.record,
+        analyses=analyses.uns, analyses_record=analyses.record,
     )
     object.__setattr__(plan, _CONTEXT, _PlanContext(
         session=session, adata=adata, tracker=tracker, branch=branch, step=step, overwrite=overwrite, shown_as=shown_as,
@@ -799,6 +930,21 @@ def _plan(
         expression=_expression_values(raw.get(EXPRESSION_DOMAIN), chosen.id),
     ))
     return plan
+
+
+def _gene_ids(adata: Any, mapping: Mapping[str, Any], matrix: str) -> Callable[[str], str]:
+    """A gene's ``var`` index name from the name a result of ``matrix``
+    holds: for the matrix the step's data mapping reads, its genes as the
+    mapping names them (a ``var`` column, or the index) on that matrix's
+    axis (``raw.var`` for the raw matrix; a MuData's modality the mapping
+    names); a result of another matrix holds the index names themselves."""
+    if matrix != mapping.get("expression"):
+        return str
+    shown = MuDataSessionView(adata, mapping[MODALITY_KEY]) if is_mudata(adata) else adata
+    reads = {key: value for key, value in mapping.items() if key != MODALITY_KEY}
+    names = resolve_gene_names(shown, reads).names
+    ids = {name: str(index) for name, index in zip(names, mapped_var_axis(shown, reads).index, strict=True)}
+    return lambda name: ids.get(name, name)
 
 
 class _WithObs:
@@ -818,15 +964,35 @@ class _WithObs:
         return getattr(self._target, name)
 
 
-def _expression_values(value: Any, step: str) -> dict[str, bool] | None:
+def _expression_values(value: Any, step: str) -> dict[str, Any] | None:
     """The expression values a step's state holds, as the provenance records
-    them (the model's ``ExpressionValues``): ``{"normalize", "log1p"}``, or
-    None when the session holds no ``expression`` value."""
+    them (the model's ``ExpressionValues``): ``{"normalize", "log1p",
+    "target"}``, the target ``{"rule", "sum", "cells"}`` (exactly the fixed
+    10,000 with no cells, or a median above 0 taken over a whole number of
+    cells from 1), or None when the session holds no ``expression`` value."""
     if value is None:
         return None
     label = f"expression value at step {step}"
     record = _require_exact_keys(value, EXPRESSION_KEYS, label=label)
-    return {key: _require_bool(record[key], label=f"{label}'s {key}") for key in ("normalize", "log1p")}
+    switches = {key: _require_bool(record[key], label=f"{label}'s {key}") for key in ("normalize", "log1p")}
+    return {**switches, "target": _expression_target(record["target"], label=f"{label}'s target")}
+
+
+def _expression_target(value: Any, *, label: str) -> dict[str, Any]:
+    """An expression value's target, checked: the fixed one, or a median."""
+    target = _require_exact_keys(value, EXPRESSION_TARGET_KEYS, label=label)
+    rule, total, cells = target["rule"], target["sum"], target["cells"]
+    if rule == "fixed":
+        if isinstance(total, bool) or total != EXPRESSION_FIXED_SUM or cells is not None:
+            raise ValueError(f"This session's {label} is fixed: a sum of {EXPRESSION_FIXED_SUM:,} and no cells.")
+    elif rule == "median":
+        if _require_finite_number(total, label=f"{label}'s sum") <= 0:
+            raise ValueError(f"This session's {label}'s sum must be above 0.")
+        if isinstance(cells, bool) or not isinstance(cells, int) or cells < 1:
+            raise ValueError(f"This session's {label}'s cells must be a whole number from 1.")
+    else:
+        raise ValueError(f"This session's {label}'s rule must be \"fixed\" or \"median\".")
+    return {"rule": rule, "sum": total, "cells": cells}
 
 
 def _plan_gene_sets(
@@ -880,35 +1046,45 @@ def _plan_gene_set_columns(
     rows: list[dict[str, Any]],
     writes: dict[str, dict[str, Any]],
     *,
-    shown: Any,
+    adata: Any,
     mapping: Mapping[str, Any],
-) -> tuple[list[_VarColumn], list[str]]:
-    """The ``var`` column of each gene set an apply writes or replaces, and
-    what is left out of them.
+) -> _GeneSetColumns:
+    """The column of each gene set an apply writes or replaces, the frame it
+    goes to, and what is left out of them.
 
-    The columns go to the ``var`` of the genes the data mapping reads (``X``
-    or a layer: ``var``, a MuData modality's for a MuData); a mapping that
-    reads ``raw`` or no expression has none, and the sets stay in ``uns``
-    only. A column of a set written (no apply wrote it before) whose name
-    ``var`` holds already is the dataset's own and is not written; a set
-    replaced replaces its column. ``True`` on each row whose gene, as the
-    mapping names genes, the set lists; a gene the dataset lacks is left out.
+    The columns go to the frame of the gene axis the step's data ``mapping``
+    reads, placed as a computed gene-axis output of that matrix is
+    (:func:`._computed.mapped_gene_slot`, :func:`._computed._place`): ``var``
+    for ``X`` or a layer, the raw matrix's ``var`` for ``raw``, of the
+    modality the mapping names in a MuData. A mapping that reads no
+    expression matrix, or an object without that frame, has none, and the
+    sets stay in ``uns`` only. A column of a set written (no apply wrote it
+    before) whose name the frame holds already is the dataset's own and is
+    not written; a set replaced replaces its column. ``True`` on each row
+    whose gene, as the mapping names genes, the set lists; a gene the
+    dataset lacks is left out.
     """
+    slot = mapped_gene_slot(mapping)
+    modality = mapping.get(MODALITY_KEY) if is_mudata(adata) else None
     if not writes:
-        return [], []
-    if mapping["expression"] in (None, "raw"):
-        return [], [GENE_SETS_UNS_ONLY_NOTE]
-    names = resolve_gene_names(shown, mapping).names
-    row_of = {gene: position for position, gene in enumerate(names)}
-    held = set(shown.var.columns)
-    status = {row["name"]: row["status"] for row in rows}
+        return _GeneSetColumns(slot=None, modality=None, columns=[], notes=[])
+    if slot is None:
+        return _GeneSetColumns(slot=None, modality=None, columns=[], notes=[GENE_SETS_UNS_ONLY_NOTE])
     column_of = gene_set_columns([entry["name"] for entry in sets])
+    place = _place(adata, slot, next(iter(column_of.values())), modality)
+    if not isinstance(place, _Place):
+        return _GeneSetColumns(slot=None, modality=None, columns=[], notes=[gene_sets_without_place_note(place)])
+    shown = MuDataSessionView(adata, modality) if modality is not None else adata
+    names = resolve_gene_names(shown, {key: value for key, value in mapping.items() if key != MODALITY_KEY}).names
+    row_of = {gene: position for position, gene in enumerate(names)}
+    held = set(place.keys())
+    status = {row["name"]: row["status"] for row in rows}
     columns: list[_VarColumn] = []
     notes: list[str] = []
     for name, entry in writes.items():
         column = column_of[name]
         if column in held and status[name] != "replace":
-            notes.append(own_var_column_note(name, column))
+            notes.append(own_var_column_note(name, column, slot))
             continue
         values = np.zeros(len(names), dtype=bool)
         missing: list[str] = []
@@ -919,9 +1095,9 @@ def _plan_gene_set_columns(
             else:
                 values[position] = True
         if missing:
-            notes.append(missing_genes_note(name, missing))
+            notes.append(missing_genes_note(name, missing, slot))
         columns.append(_VarColumn(name=column, values=values))
-    return columns, notes
+    return _GeneSetColumns(slot=slot, modality=modality, columns=columns, notes=notes)
 
 
 def _refuse_original_position(columns: list[_ColumnPlan], replaced: list[_ColumnPlan], rename: Mapping[str, str]) -> None:
@@ -978,20 +1154,23 @@ def _write(plan: ApplyPlan) -> ApplyReport:
     record[HISTORY_APPLIED_KEY] = json.dumps([*entries, provenance], ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     if writes.computed_record is not None:
         record[COMPUTED_KEY] = writes.computed_record
-    # A new column goes after var's columns; a replaced one keeps its place.
-    var_owner = target if writes.var_modality is None else target.mod[writes.var_modality]
-    next_var = None
-    if writes.var_columns:
-        next_var = var_owner.var.copy(deep=False)
-        for column in writes.var_columns:
-            next_var[column.name] = column.values
+    if writes.analyses_record is not None:
+        record[ANALYSES_KEY] = writes.analyses_record
     # The computed elements first: the labels of the step rename and relabel their columns as any other.
     write_computed(target, writes.computed)
     write_columns(target, writes.columns, replace=writes.replaced, rename=writes.rename, recolor=writes.recolor)
-    if next_var is not None:
-        var_owner.var = next_var
+    # The gene sets' columns, where a computed column of the same gene axis goes: a new one after the frame's
+    # columns, a replaced one in its place.
+    gene_set_columns = writes.gene_set_columns
+    for column in gene_set_columns.columns:
+        assert gene_set_columns.slot is not None
+        place = _place(target, gene_set_columns.slot, column.name, gene_set_columns.modality)
+        assert isinstance(place, _Place)
+        write_column(place, column.name, column.values)
+    for key, value in writes.analyses.items():
+        target.uns[key] = value
     target.uns["cellucid"] = record
-    for note in writes.var_notes:
+    for note in gene_set_columns.notes:
         warnings.warn(note, UserWarning, stacklevel=3)
     report = ApplyReport(plan=plan, applied=True, provenance=model.build("Provenance", provenance))
     object.__setattr__(report, _ADATA, target)
@@ -1043,7 +1222,13 @@ def apply_cellucid_session_to_anndata(
       views color by or filter on, and its highlight groups are bound to);
       the session's own ``requires`` is the shown state's.
 
-    What a plan's rows are, in domain order: ``column-renamed`` (an obs
+    What a plan's rows are, in domain order: ``computed`` (an element of a
+    computation the step shows -- a column, an embedding or latent space, a
+    neighbor graph, gene statistics, an ``uns`` record -- written by its
+    structure: a value a cell on the cells it was computed on, a modality's
+    into ``mdata.mod[modality]``, the raw matrix's genes' into ``adata.raw``;
+    an element written only with another, PCA's loadings and record with its
+    ``X_pca``, is not applied when that one is not), ``column-renamed`` (an obs
     column renamed in place), ``categories-renamed`` and
     ``categories-merged`` (a category renamed, or renamed into one the column
     has: the two become one), ``field-deleted`` (recorded, never applied:
@@ -1053,16 +1238,19 @@ def apply_cellucid_session_to_anndata(
     ``var`` column, below), ``highlight``
     (one ``bool`` column per group, ``cellucid_highlight__<page>__<group>``
     from the page's name and the group's label, ASCII letters and digits with
-    every other run one underscore, ``_2``, ``_3``... when two read alike) and
+    every other run one underscore, ``_2``, ``_3``... when two read alike),
+    ``analysis-result`` (a Marker genes result the step shows, written as
+    scanpy's ``uns['rank_genes_groups']``, the next ``rank_genes_groups_2``
+    and so on, and recorded in ``uns['cellucid']['analyses']``) and
     ``presentation`` (a domain the step changed that is how the data was shown
-    -- filters, colors, views, the camera, analyses, the expression values --
-    never applied).
+    -- filters, colors, views, the camera, the analyses' settings, the
+    expression values -- never applied).
 
     The expression values the genes were shown in at the step (Session ›
-    Data mapping › Expression values: normalized to 10,000 counts per cell,
-    log1p, both, or as stored) go into the apply's record (``expression``),
-    so a notebook knows what the person looked at; ``X`` and the layers keep
-    their values.
+    Data mapping › Expression values: normalized to 10,000 counts per cell or
+    to the median of the cells' totals, log1p, both, or as stored) go into
+    the apply's record (``expression``), so a notebook knows what the person
+    looked at; ``X`` and the layers keep their values.
 
     What each row's status is: ``write``; ``unchanged`` (the object holds it
     already: applying the same step again changes nothing and reports so);
@@ -1070,17 +1258,19 @@ def apply_cellucid_session_to_anndata(
     values, with ``overwrite=True``); ``not-applied`` with the reason in
     ``note`` -- a column or gene set the person made is never replaced.
 
-    Each gene set written or replaced also gets a ``bool`` column in the
-    ``var`` of the genes the data mapping reads (``adata.var``; for a MuData,
-    the ``var`` of the modality the mapping names), named
-    ``cellucid_gene_set__<name>`` by the highlight columns' rule over every
-    set of the step (``_2``, ``_3``... on a clash), ``True`` on each row whose
-    gene, as the mapping names genes, the set lists. A new column goes after
-    ``var``'s columns; a replaced set's column is replaced in place. Warned
-    (``UserWarning``) when written: genes the dataset lacks (left out of the
-    column), a ``var`` column of that name beside a set no apply wrote (the
-    dataset's own: kept, no column written), and a mapping that reads ``raw``
-    or no expression (no ``var`` to mark: the sets stay in ``uns`` only).
+    Each gene set written or replaced also gets a ``bool`` column on the
+    gene axis the step's data mapping reads, where a computed column of that
+    axis goes: ``adata.var`` when it reads ``X`` or a layer,
+    ``adata.raw.var`` when it reads ``raw``; for a MuData, the modality the
+    mapping names. It is named ``cellucid_gene_set__<name>`` by the highlight
+    columns' rule over every set of the step (``_2``, ``_3``... on a clash),
+    ``True`` on each row whose gene, as the mapping names genes, the set
+    lists. A new column goes after the frame's columns; a replaced set's
+    column is replaced in place. Warned (``UserWarning``) when written: genes
+    the dataset lacks (left out of the column), a column of that name beside
+    a set no apply wrote (the dataset's own: kept, no column written), a
+    mapping that reads no expression matrix, and an object without the frame
+    (no raw matrix, no such modality): the sets stay in ``uns`` only.
     Nothing is removed: a gene set the step no longer holds keeps its record
     and its column.
 

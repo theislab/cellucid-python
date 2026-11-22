@@ -116,7 +116,9 @@ The fingerprint has exactly:
 - `cellOrder`, itself exactly the `embedding` the digest was taken over, its
   `dimension` (1, 2, or 3), and a 16-character hexadecimal `digest` of that
   embedding's stored coordinates, each cell by its position in the dataset's
-  own order; and
+  own order (for a dataset shown with no embedding the file stores,
+  `embedding` and `dimension` null and the digest over the cells' obs names);
+  and
 - `dataMapping`, the stored embeddings and arrays the dataset was shown with.
 
 All but `name` must match, except that the data mapping may differ when this

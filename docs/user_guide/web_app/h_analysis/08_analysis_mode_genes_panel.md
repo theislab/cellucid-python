@@ -48,7 +48,7 @@ Nothing runs until you press **Run**. When nothing can be tested, Run is disable
 and the line above it says why (see
 [When Run is disabled](#when-run-is-disabled)). Every option of **Direction**,
 the filters above the gene filters, and **Ranking** re-applies to the shown
-result at once; any other change marks it **Stale · Run**.
+result at once; any other change marks it **Out of date**.
 
 ### Defaults
 
@@ -117,17 +117,16 @@ is never an error. **Small groups** decides what happens to it:
 
 | Choice | The small group |
 | --- | --- |
-| **Skip and list** (default) | is not tested and stays in the rest; the result shows **n skipped** and the notification names them |
-| **Pool into one group** | is tested together with the other small groups as `Other small groups (k)` (**n pooled**); a pool still under the minimum is skipped |
-| **Test anyway, flagged** | is tested when it has at least 2 cells, and marked **low n** |
+| **Skip and list** (default) | is not tested and stays in the rest; the result's line says **N of M groups tested** in amber, its **(i)**'s **Not tested** row names each group, its cells, the minimum and what tests it, and the notification names them |
+| **Pool into one group** | is tested together with the other small groups as `Other small groups (k)` (the **(i)**'s **Pooled** row); a pool still under the minimum is not tested |
+| **Test anyway, flagged** | is tested when it has at least 2 cells, and named in the **(i)**'s **Few cells** row |
 
 When genes are read for a sample of the open cells
 ({ref}`genes-on-a-sample-of-the-cells`), a group's cells are its cells among
-that sample, so a common cell type can fall under the minimum there. The chip
-then says so: **n skipped: too few sampled cells** (or **n skipped (k for too
-few sampled cells)** when some are small in every cell too), and its tooltip
-gives each skipped group's cells among the sample of its cells
-(`ionocyte (3 of 1,523)`). Reading genes for more cells (**Session ›
+that sample, so a common cell type can fall under the minimum there. The
+**Not tested** row then says so, with each group's cells among the sample of
+its cells (`ionocyte (3 of 1,523)`), and the **(i)** has **Read genes for more
+cells**. Reading genes for more cells (**Session ›
 Subsampling › Genes read for**, {ref}`genes-read-for`), then **Run**, tests
 them on more cells.
 
@@ -220,25 +219,30 @@ the open dataset cannot change its expression matrix; its (i) says so. Every way
 opening a dataset — a file opened here, a link, `cellucid serve`, a notebook — reads
 the file in the browser as AnnData, so each offers the file's other matrices.
 
-The result line names a matrix other than the mapped one
-(`12 groups · Wilcoxon · BH · 33,538 genes · raw`), the expanded view's statistics name
-the matrix read, and clicking a gene that only that matrix has says so instead of
-coloring by it. Results and sessions record the choice.
+The expanded view's statistics name the matrix read (**Expression matrix**), and
+clicking a gene that only that matrix has says so instead of coloring by it.
+Results and sessions record the choice.
 
 ### Values tested
 
 The genes are tested in the values **Data mapping › Expression values** sets
 for the whole app (see {doc}`../b_data_loading/13_data_mapping`, Expression
-values): as stored (the default), normalized to 10,000 counts per cell,
-`log1p`, or both — `x' = ln(1 + x · 10,000 / t)`, scanpy's
-`normalize_total(target_sum=1e4)` then `log1p`, `t` the cell's total count. The
+values): as stored (the default), normalized to a target total, `log1p`, or
+both — `x' = ln(1 + x · target / t)`, scanpy's `normalize_total` then
+`log1p`, `t` the cell's total count and the target 10,000
+(`target_sum=1e4`) or the median of the cells' totals, frozen as a number when
+chosen (`target_sum=None` as scanpy takes it, on the cells it was taken
+over). The
 analysis has no option of its own for it: the values it tests are the ones every
 view, legend and filter shows. A matrix other than the mapped one
 ([Expression matrix](#expression-matrix)) is transformed the same way when it
-holds counts and is not `log1p` already, else read as stored.
+holds counts and is not `log1p` already, else read as stored. Its cells'
+totals are its own genes summed, once, and kept for the open dataset: an obs
+column of totals (the file's `totalCounts`, or one named like a total) is
+taken for the mapped matrix only, since it need not be over another.
 
 A run fixes its values when it starts: the cells' totals are read first when it
-normalizes (an obs column, else every gene summed once, kept for the open
+normalizes (for the mapped matrix an obs column, else every gene summed once, kept for the open
 dataset and shared with the coloring and every other analysis), genes a view
 already shows are taken as shown, and genes read from the file are put in the
 run's values where they arrive (zeros stay zeros, so a sparse gene stays
@@ -247,8 +251,9 @@ sparse). Changing Expression values after a run marks its result **Stale**
 
 With log1p values, **Fold change from → Automatic** undoes the `log1p` (natural
 log) as scanpy's `logfoldchanges` does; with values normalized but not logged it
-is the ratio of the means. The result line ends in the values when they are not
-as stored (`… · Normalized · log1p`), and the heatmap's color bar names them
+is the ratio of the means. The line under the form says the values in a few words
+(`Values: Normalized · log1p`; its **(i)** says them in full, the median's number
+included, and where they are set), and the heatmap's color bar names them
 (`z-score · log1p(norm.)`); the expanded view's statistics (**Values**)
 and an agent's `analysis.result` (`about.values`) say the formula and where the
 cells' totals came from, or `raw counts as stored`. Differential expression
@@ -306,11 +311,17 @@ Ties are broken by gene order in the dataset.
 
 ## Outputs (what you see)
 
-Above the result a line says what was compared
-(`12 groups · Wilcoxon · BH · 3,753 genes`, or `… vs <reference>`), with chips for
-**skipped**, **pooled** and **low n** groups (hover for their names and sizes) and
-**Cached** with **Recompute** when the answer came from memory. A run on an
-expression matrix other than the mapped one ends the line with that matrix's name.
+Under Run one line says what was compared (`12 groups vs the rest`, or
+`2 groups vs a reference`), or, when a group was not tested, `23 of 24 groups
+tested` in amber. Its **(i)** names the rest: each group **Not tested**, with
+its cells, the minimum it is under, that its cells stay in the rest and what
+tests it (**Pool into one group**, **Test anyway, flagged**, a lower **Min
+cells per group**, or on a gene sample **Read genes for more cells**); the
+groups **Pooled** and those tested on **Few cells**; and **From memory** with
+**Recompute** when the answer came from memory. The line holds counts only, so it stays on one line in the
+narrowest sidebar; the expanded view's statistics name the rest: the reference group
+(**Compared against**), the test, the correction, the matrix, the values and the genes
+tested.
 
 **Show** switches the view without testing again:
 - **List** — each tested group and its markers, in rank order;
@@ -402,8 +413,8 @@ reason.
 
 ### Symptom: a group is missing from the result
 
-It was smaller than **Min cells per group** and skipped (see the **skipped**
-chip). Choose **Pool into one group** or **Test anyway, flagged**, or lower the
+It was smaller than **Min cells per group** and not tested (the result line's
+**(i)**, its **Not tested** row, names it). Choose **Pool into one group** or **Test anyway, flagged**, or lower the
 minimum.
 
 ### Symptom: “Analysis is slow”

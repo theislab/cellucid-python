@@ -54,7 +54,7 @@ Nothing runs until you press **Run**. When the groups cannot be compared, Run is
 disabled and the line above it says why (see
 [When Run is disabled](#when-run-is-disabled)). Changing a filter or the labels
 after a run redraws the volcano at once; changing anything else marks the result
-**Stale · Run** until you run again.
+**Out of date** until you run again.
 
 ### Defaults
 
@@ -123,8 +123,8 @@ only when **Within** is set to **Visible cells**. See
 ### Minimum group size: flagged, not refused
 
 **Min cells per group** (10 by default, at least 2) does not stop a run. A group
-smaller than it is tested all the same, and the result carries a **low n** chip
-naming the group (the notification says the same). Only two things refuse a
+smaller than it is tested all the same: the result's line is amber, and its
+**(i)** names the group in a **Low n** row (the notification says the same). Only two things refuse a
 run: overlapping groups, and a group with fewer than 2 cells.
 
 Each gene is then tested when **both groups hold at least 2 cells with a
@@ -181,7 +181,8 @@ benchmarks recommend (Law et al. 2014, *Genome Biol* 15:R29; Crowell et al.
 - a sample with fewer of a group’s cells than **Min cells per sample** (10 by
   default) is left out of that side: every observation weighs the same in the
   fit, and a handful of cells is mostly noise. The result says how many were (a
-  `small samples left out` chip, and **Samples left out** in the expanded view);
+  `small samples left out` row in its line's **(i)**, and **Samples left out**
+  in the expanded view);
 - **every gene of the matrix** is summed per sample, in one pass over each gene’s
   non-zero entries, from the **raw stored values** — whatever the expression
   transform of the Data mapping: normalizing cells before summing them would be
@@ -190,11 +191,15 @@ benchmarks recommend (Law et al. 2014, *Genome Biol* 15:R29; Crowell et al.
   asked for;
 - **a matrix of counts** (the Data mapping’s counts flag): each sample’s summed
   counts are normalized as edgeR normalizes bulk samples. Library sizes are the
-  sum of the sample’s cells’ stored totals (the obs column
+  sum of the sample’s cells’ stored totals of the mapped matrix (the obs column
   `uns['cellucid']['totalCounts']` names, `obs['total_counts']` as `prepare()`
   writes it, else a column named like a total: `n_counts`, `nCount_RNA`), read
-  as one column and never by a pass over the genes; else the sample’s summed
-  counts over every gene (edgeR’s default, `colSums`). **TMM** factors as
+  as one column and never by a pass over the genes; for another matrix (the
+  **Expression matrix** set to `layers['counts']` or `raw` while `X` is mapped),
+  and with no such column, the sample’s summed counts over every gene of the
+  matrix tested (edgeR’s default, `colSums`): a file's totals need not be
+  over another matrix. A column Compute made (QC metrics' `total_counts`) is
+  never taken. **TMM** factors as
   `edgeR::calcNormFactors(y, method = "TMM")` (`normLibSizes`): genes no sample
   counts left out, the reference sample the one whose upper quartile over its
   library size is closest to their mean, 30% of log-ratios and 5% of
@@ -208,8 +213,8 @@ benchmarks recommend (Law et al. 2014, *Genome Biol* 15:R29; Crowell et al.
   is left out of the sample’s sum, and **Min cells per sample** counts the cells
   with a value: a sample short of them is **missing** (NA) for that gene only —
   never silently: each gene’s samples fit are `n_a` and `n_b` in the CSV, and a
-  `genes with fewer samples` chip (and **Genes with samples left out** in the
-  expanded view) counts the genes. TMM takes the samples’ complete sums;
+  `genes with fewer samples` row in the result line's **(i)** (and **Genes with
+  samples left out** in the expanded view) counts the genes. TMM takes the samples’ complete sums;
 - a gene no cell of the compared samples expresses (no value above 0) has
   nothing to fit: it is left out of the fit and of the prior below — the minimal
   expression filter of an edgeR/limma pipeline — and reported untested;
@@ -234,7 +239,7 @@ benchmarks recommend (Law et al. 2014, *Genome Biol* 15:R29; Crowell et al.
 
 Each group needs at least 2 samples with **Min cells per sample** of its cells or
 more, else Run says so. **Method** and **Wilcoxon p-values** do not apply and are
-hidden. The result line reads `Pseudobulk limma`, and the expanded view states
+hidden. The expanded view's **Method** reads `Pseudobulk limma`, and it states
 the field, the samples on each side, how many samples have cells in both groups,
 the values (the raw counts summed, where the library sizes came from, the range
 of the TMM factors) and the model (design, `d0`, the range of `s0²`); an agent
@@ -295,15 +300,16 @@ chosen matrix is tested (after the gene filters). See
 genes for how each matrix names its genes and when only **Mapped** is offered.
 
 The values tested follow **Data mapping › Expression values** (as stored by
-default; normalized to 10,000 counts per cell and/or `log1p`), described in
+default; normalized to 10,000 counts per cell, or the median of the cells'
+totals, and/or `log1p`), described in
 [Values tested](08_analysis_mode_genes_panel.md#values-tested). Cells as
 observations, every gene is tested in those values (with both switches on, the
 Wilcoxon and t-test on log-normalized values, as scanpy's `rank_genes_groups`
 and Seurat's `FindMarkers` expect them); with **Replicates**, each sample's
 **Replicates** (pseudobulk) never normalize cells: they sum each sample's raw
 counts and normalize the samples ([Replicates](#replicates-pseudobulk)),
-whatever Expression values says; the form says so on its values line, the
-result records the raw counts it read (`computed_on.values`: raw values), and
+whatever Expression values says; the form says so on its values line
+(`Values: raw counts per sample`, the reason in its **(i)**), the result records the raw counts it read (`computed_on.values`: raw values), and
 changing Expression values leaves it current.
 
 ### Fold change from
@@ -401,10 +407,12 @@ genes when the data mapping names them, or a gene list).
 
 ### The result line
 
-Above the volcano a line says what was compared:
-`Group A (n) vs Group B (n) · Wilcoxon · 3,753 genes`, ending with the matrix's
-name when the run read one other than the mapped matrix, and a **low n** chip
-when a group is under **Min cells per group**.
+Above the volcano one line says how many cells were compared (`1,062 vs 2,634
+cells`), amber when a group is under **Min cells per group** (its **(i)**'s
+**Low n** row names it). The
+line holds counts only, so it stays on one line in the narrowest sidebar; the
+expanded view's statistics name the rest: **Group A** and **Group B** with their
+cells, the **Method**, the matrix, the values and the genes tested.
 
 ### While it runs
 

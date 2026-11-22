@@ -49,6 +49,7 @@ instead of answering a question ({doc}`14_compute_methods`):
   - **Detailed** (choose a variable + plot type + options)
   - **Correlation** (choose X and Y variables; scatter plot + stats)
 - **Compute**
+  - **Prepare** (QC metrics and outlier flags, gene selection, PCA: from a count matrix to a latent space)
   - **Neighbors and embeddings** (a neighbor graph of a latent space; a UMAP in 2 or 3 dimensions)
   - **Clustering** (Leiden clusters)
   - **Computed** (what was computed, with its count: show it, run it again, remove it)
@@ -137,15 +138,18 @@ Every default is stated in a **Defaults** table on the mode’s page. Which grou
 you left open is remembered with the session.
 
 **After a run.** Changing an option that would change the numbers leaves the
-result in place, dimmed, with a **Stale · Run** chip: press it (or Run) to run
-again. Options that only change what is shown — the filters and labels of a
+result in place, dimmed, and its line under Run says **Out of date** (why is
+behind its **(i)**): press **Run** to run again. Options that only change what is shown — the filters and labels of a
 volcano, the ranking and number of markers, a signature’s plot and rescaling —
 redraw the result at once, without computing again. Changing pages or page
 contents marks a result stale the same way. So does changing **Data mapping ›
 Expression values**, for a result whose genes were read in them: each mode
 declares the values it reads (the values line under its form, and an agent's
 `computed_on.values`), so a pseudobulk result (raw counts summed per sample),
-a UCell signature (ranks) or a Composition (no gene values) stays current.
+a UCell signature (ranks) or a Composition (no gene values) stays current. The
+values line is a few words (`Values: Normalized · log1p`, `Values: raw counts per
+sample`); its **(i)** says the values in full (a median target's number included),
+where they are set, and why an analysis reads its genes as stored.
 
 ---
 
@@ -183,14 +187,15 @@ every cell, whose result replaces the first in place. The sample is the first
 cells of the open cells' priority order (the same cells the coarsest levels of
 detail draw; {doc}`../n_benchmarking_performance/02_performance_considerations_what_gets_slow_and_why`),
 and each page or group is taken as its cells in it, so the first pass is an
-unbiased preview of the final answer. A line under the progress box says which
-cells the shown result used:
-`First pass: each group's cells in a uniform sample of 4.2% of the open cells (about 420,000 of 10,000,000) · refining on every cell…`,
-then `Every cell: computed on all cells of its groups (10,000,000 open cells).`
+unbiased preview of the final answer. One line under the progress box says which
+cells the shown result used, `First pass: 4.2% · refining…`, then `Every open
+cell`; its **(i)** says it in full: `First pass: each group's cells in a uniform
+sample of 4.2% of the open cells (about 420,000 of 10,000,000); refining on every
+cell.`, then `Computed on all cells of its groups (10,000,000 open cells).`
 When genes are read for a sample of the open cells (below), the line never
 says *every cell*: a result on every cell genes are read for has no such line
-(the gene sample's own line says it), and a first pass says `… · refining on
-the cells genes are read for…`.
+(the gene sample's own line says it), and a first pass refines on the cells
+genes are read for.
 The final result is exactly what a single run on every cell gives, bit for
 bit; it is the one saved in sessions and exported.
 
@@ -224,26 +229,28 @@ cells of their order
 ({ref}`genes-on-a-sample-of-the-cells`); the other cells have no gene value
 yet, which is not 0. An analysis that reads genes (Differential expression,
 Marker genes, Gene signature, Dot plot, and Detailed or Correlation on a
-gene) then computes on each group's cells among that sample, and one
-warning line under the result says so in compact counts that fit the
-narrowest panel (*Genes read for 3.8K of 2.3M cells*; under a subsample's
-own chip when a subsample is open). Its (i) holds the exact words: the
-counts, how many of its groups' cells that is and each group's share
-(*Genes are read for 3,769 of the 2,282,447 open cells … 3,769 of its groups'
-2,282,447 cells*). The line is a link: it opens Session › Subsampling at
+gene) then computes on each group's cells among that sample, and the
+result's line under Run is amber: it says the result in a few words, or, when
+the analysis has nothing of its own to say, the gene sample in compact counts
+that fit the narrowest panel (*Genes read for 3.8K of 2.3M cells*). Its
+**(i)**'s **Genes read for** row holds the exact words: the counts, how many of
+its groups' cells that is and each group's share (*Genes are read for 3,769 of
+the 2,282,447 open cells … 3,769 of its groups' 2,282,447 cells*); an **Open
+cells** row says how the open cells were chosen when a subsample is open. The
+(i)'s **Read genes for more cells** opens Session › Subsampling at
 **Genes read for** and puts the focus on its slider, the one place that
 changes how many cells genes are read for (there is no size control inside an
 analysis). A group with fewer than two cells among the sample is named with
 how many it has.
 Marker genes counts each group among the sample: a group with fewer than
-**Min cells per group** of its cells there is skipped, and the chip says why
-(*15 skipped: too few sampled cells*, each group's cells among the sample of
-its cells in its tooltip).
+**Min cells per group** of its cells there is not tested, and its result line's
+**(i)** says which group and why (its **Not tested** row: each group's cells
+among the sample of its cells).
 Per-cell gene scores have no value on the other cells, and the gene means a
 module score bins and a z-score divides by are over the sample's cells.
 **Genes read for** reads genes for more cells (up to every open cell,
-{ref}`genes-read-for`); results that read genes are then marked **Stale ·
-Run**, and run again use the cells now read; a Detailed view of a gene draws
+{ref}`genes-read-for`); results that read genes are then marked **Out of
+date**, and run again use the cells now read; a Detailed view of a gene draws
 itself again on them.
 
 **Cancel.** Canceling stops the job where it is: its gene reads stop in the
@@ -251,18 +258,19 @@ file reader (a remote file stops downloading), and its computations stop in
 the analysis workers (a worker still busy a quarter of a second after the
 cancel is replaced by a fresh one, so nothing keeps running for a canceled
 job). Nothing of the canceled pass is kept: no partial result is shown, cached
-or exported. A first pass already on screen stays, and its line says so:
-`… Stopped before every cell; run again for all of them.`; it is not saved in
+or exported. A first pass already on screen stays, and its line says so
+(`First pass: 4.2% · stopped`; its **(i)**: `… Stopped before every cell; run
+again for all of them.`); it is not saved in
 sessions or exported as the analysis's result. A read that something else also
 waits for, the gene the embedding is colored by, or the same gene another
 analysis window reads, goes on for it.
 
 The same happens, without asking, when you close the analysis window or switch
 to another dataset. Changing an option while a run goes does not stop it: the
-result arrives and is marked **Stale · Run** if the form no longer matches it. So is a result when the
+result arrives and is marked **Out of date** if the form no longer matches it. So is a result when the
 open cells change (a larger or smaller share applied in place, a large
 dataset's progressive opening growing; {doc}`../b_data_loading/21_subsampled_loading`):
-the window stays, the chip's tooltip says the open cells changed (with the
+the window stays, the line's **(i)** says the open cells changed (with the
 counts then and now), and Run computes on the cells open now. A run under
 way when the cells are to change finishes first, on the cells it started
 on (the change waits for it), and its result is then marked stale; a run
@@ -425,7 +433,7 @@ Two consequences worth remembering:
   moving a differential-expression threshold is instant.
 - Changing a **form control** back in the sidebar re-runs an auto-run mode the
   moment the control changes; in a mode with **Run** it marks the result
-  **Stale · Run**, unless it only changes what is shown.
+  **Out of date**, unless it only changes what is shown.
 
 ---
 

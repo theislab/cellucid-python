@@ -135,7 +135,7 @@ slots from `adata.obsm`, in this order:
    `X_umap_2d`, and `X_umap_3d` each fill their own slot. When none of them is
    present, one UMAP under its conventional name fills the slot of its own
    column count: the first 1- to 3-column one of `X_umap` (the key
-   `sc.tl.umap()` writes), `X_UMAP` (a SingleCellExperiment's `UMAP`),
+   `sc.tl.umap()` writes), `X_UMAP` (the same name in capitals),
    `X_wnn.umap` and `X_ref.umap` (a Seurat object's). So the ordinary Scanpy
    object is shown exactly as Scanpy left it, and an object converted from R
    as R named it.
@@ -148,14 +148,15 @@ slots from `adata.obsm`, in this order:
    guessed slot as guessed under **Session › Data mapping**.
 
 The viewer applies these rules when it opens the store, the same rules it
-applies to a file opened in the browser. If `obsm` holds no dense numeric
-array at all (empty, or only tables and sparse arrays), the viewer stops at
-once with the no-cell-embedding message ({ref}`no-cell-embedding`). If it holds
-some but none can be plotted, the viewer stops with a message that lists what
-`obsm` holds and why each entry was not used:
+applies to a file opened in the browser. If nothing in `obsm` can be plotted
+(an empty `obsm`, only tables and sparse arrays, or dense arrays none of which
+can be drawn), the viewer opens the data with nothing drawn, to an empty view
+(**No embedding yet · Compute one**, {ref}`no-cell-embedding`), and computes
+an embedding on request (`viewer.compute_umap()`). Under that line it lists
+what `obsm` holds and why each entry was not used:
 
 ```text
-Cellucid found nothing to plot. It needs an obsm array with one row per cell (3,696) and at least one numeric column. obsm holds: X_df (table), spatial (3,696 × 2, not representable as float32 at cell 17). Add a 2-D embedding to obsm (for example with sc.tl.umap in Scanpy), then open the data again.
+obsm holds: X_df (table), spatial (3,696 × 2, not representable as float32 at cell 17).
 ```
 
 Those are the embeddings each dimension shows first, its *defaults*. The
@@ -285,14 +286,18 @@ its embedding id (`X_umap`, or `X_pca[0,1]` when only some columns are read).
 
 ### When nothing can be plotted
 
+The data opens with every cell, field and gene, to an empty view, and the
+view lists what `obsm` holds:
+
 ```text
-Cellucid found nothing to plot. It needs an obsm array with one row per cell (3,696) and at least one numeric column. obsm holds: X_df (table), spatial (3,696 × 2, not representable as float32 at cell 17). Add a 2-D embedding to obsm (for example with sc.tl.umap in Scanpy), then open the data again.
+obsm holds: X_df (table), spatial (3,696 × 2, not representable as float32 at cell 17).
 ```
 
 Each entry says what the array is and, for a dense array, why it was not used:
 the first non-finite cell, a row count that is not the cell count, a dtype that
-is not numeric, or its role (`a vector field`, `the latent space`). `obsm holds:
-nothing.` means `obsm` is empty. Compute an embedding, or name one with
+is not numeric, or its role (`a vector field`, `the latent space`). An empty
+`obsm` lists nothing. Compute an embedding (in the viewer with **Compute one**
+or `viewer.compute_umap()`, or in Python), or name one with
 `embedding_defaults`.
 
 ### Where the same rule applies
@@ -620,23 +625,26 @@ case where the tunnel has to terminate on a login node,
 - pass the old ID as `dataset_id=` (`--dataset-id`), or write one into the data
   with `cellucid.prepare()` (`uns['cellucid']['id']`)
 
-### “Cellucid found nothing to plot”
+### The view says “No embedding yet”
 
 **Likely causes**
+- no embedding computed at all: an empty `obsm`, or only tables and sparse
+  arrays ({ref}`no-cell-embedding`)
 - every dense `obsm` array places no cell (every row non-finite), holds a
   value past float32, or gives every cell the same coordinates, in the columns
   that would be plotted
 - `n_cells` mismatch between `adata.obsm[...]` and `adata.n_obs`
-- (no embedding computed at all -- an empty `obsm`, or only tables and sparse
-  arrays -- is refused as having no cell embedding instead:
-  {ref}`no-cell-embedding`)
 
 **How to confirm**
-- read the `obsm holds:` list: each entry names the array and why it was not used
+- read the `obsm holds:` list under the view: each entry names the array and
+  why it was not used
 
 **Fix**
-- compute an embedding (`sc.tl.umap(adata)`), repair the named array, or name a
-  usable one with `embedding_defaults={"2d": "<key>"}` / `--embedding-2d <key>`
+- compute an embedding in the viewer (**Compute one**, or
+  `viewer.compute_umap()`, which computes the gene selection, PCA and
+  neighbors it needs first), or in Python (`sc.tl.umap(adata)`), repair the
+  named array, or name a usable one with `embedding_defaults={"2d": "<key>"}` /
+  `--embedding-2d <key>`
 
 ### The wrong embedding is shown
 

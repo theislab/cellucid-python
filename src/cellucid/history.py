@@ -13,7 +13,8 @@ than hold their fields:
   ``tracker.step("s12")`` one step, ``tracker.branch("Main")`` one branch (by
   its name or its id), ``tracker.methods()`` and ``tracker.pseudocode()`` a
   branch as the web app writes it, ``tracker.stale()`` the results whose
-  inputs changed since they were made;
+  inputs changed since they were made, as the web app read them when it
+  wrote the file;
 - :class:`Branch`: a line of steps from its fork step (``base``) to its tip;
   ``branch.steps`` is its path from the root, as a table;
 - :class:`Group`: a named run of consecutive steps of one branch (a folder:
@@ -78,6 +79,8 @@ from ._history_model import (
     ScopeBranches,
     Skipped,
     Squash,
+    StaleInput,
+    StaleStep,
     Start,
     TrackerName,
     TrackerPatch,
@@ -123,6 +126,8 @@ __all__ = [
     "ScopeBranches",
     "Skipped",
     "Squash",
+    "StaleInput",
+    "StaleStep",
     "Start",
     "Step",
     "Tracker",
@@ -706,7 +711,7 @@ def _plain_value(value: Any) -> Any:
 _OWNER = "_owner"
 _READING = "_reading"
 _BY_ID = "_steps_by_id"
-_STALE = "_stale_cache"
+_STALE = "_stale_steps"
 
 
 @dataclass(frozen=True)
@@ -748,7 +753,10 @@ class Step(model.Step):
     @property
     def stale(self) -> dict[str, Any] | None:
         """Why this step's result no longer matches its inputs at the tracker's
-        head, or None: ``{"cause": step id or None, "domains": [...]}``."""
+        head, or None: ``{"cause": step id or None, "inputs": [...],
+        "reasons": [...]}``, as the web app read it when it wrote the file
+        (each input compared by the part of its value the step read: a
+        rename never makes a result out of date)."""
         return self._tracker()._stale().get(self.id)
 
     def diff(self, other: Step | str) -> Diff:
@@ -962,34 +970,17 @@ class Tracker(model.Tracker):
         return {domain: context.value(value_hash) for domain, value_hash in self._hashes(step).items()}
 
     def _stale(self) -> dict[str, dict[str, Any]]:
-        cached: dict[str, dict[str, Any]] | None = getattr(self, _STALE, None)
-        if cached is not None:
-            return cached
-        path = self.path_to(self.head_id)
-        head = self._hashes(self.head_id)
-        out: dict[str, dict[str, Any]] = {}
-        for index, step in enumerate(path):
-            read = {domain: value for domain, value in step.reads.items() if domain != "history"}
-            if not read or step.status != "applied":
-                continue
-            if not all(head.get(domain) == step.after[domain] for domain in step.touches):
-                continue
-            changed = [domain for domain, value_hash in read.items() if head.get(domain) != value_hash]
-            if not changed:
-                continue
-            cause = next((later for later in path[index + 1 :] if any(domain in changed for domain in later.touches)), None)
-            out[step.id] = {
-                "cause": None if cause is None else cause.id,
-                "domains": [domain for domain in model.DOMAINS if domain in changed],
-            }
-        object.__setattr__(self, _STALE, out)
-        return out
+        return cast(dict[str, dict[str, Any]], getattr(self, _STALE))
 
     def stale(self) -> list[dict[str, Any]]:
-        """The results stale at the head: each step on
-        the head's path whose output is still what the head shows while an
-        input it read changed since, with the first later step that changed
-        it (``cause``) and the inputs (``domains``), in step order."""
+        """The results stale at the head, in path order: each step on the
+        head's path whose output is still what the head shows while an input
+        it read changed since, with the step it is stale from (``cause``),
+        the inputs that changed (``inputs``) and why, one sentence each
+        (``reasons``). This is what the web app's history read when it wrote
+        the file (it compares each input by the part of its value the step
+        read, which only the web app's state owners know): a reader takes it
+        as it is."""
         return [{"step": step, **reason} for step, reason in self._stale().items()]
 
     # -- words --------------------------------------------------------------
@@ -1093,10 +1084,12 @@ def build_tracker(
     value: Callable[[str], Any],
     values_included: bool,
     dataset: Mapping[str, Any],
+    stale: Sequence[Mapping[str, Any]],
 ) -> Tracker:
     """A :class:`Tracker` from its record as the model's JSON (already
     checked): its steps (params and outcome with their typed arrays read in),
-    branches, groups, turns, notes, journal and conversations."""
+    branches, groups, turns, notes, journal and conversations, and the
+    session's ``StaleStep`` records of it (``stale``, checked with it)."""
     plain = {
         **record,
         "steps": [{**step, "params": _plain_value(step["params"]), "outcome": _plain_value(step["outcome"])} for step in record["steps"]],
@@ -1118,6 +1111,14 @@ def build_tracker(
     )
     object.__setattr__(tracker, "journal", journal)
     object.__setattr__(tracker, _READING, _Context(value=value, values_included=values_included, dataset=dataset))
+    object.__setattr__(tracker, _STALE, {
+        entry["step"]: {
+            "cause": entry["cause"],
+            "inputs": [item["input"] for item in entry["inputs"]],
+            "reasons": [item["reason"] for item in entry["inputs"]],
+        }
+        for entry in stale
+    })
     for item in (*tracker.step_records, *tracker.branches, *tracker.groups):
         object.__setattr__(item, _OWNER, tracker)
     return tracker

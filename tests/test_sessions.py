@@ -25,6 +25,7 @@ import json
 import math
 import re
 import struct
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+import scipy.sparse as sp
 from _web_root import assert_shared_file, web_file
 
 import cellucid
@@ -43,13 +45,17 @@ from cellucid import (
     apply_cellucid_session_to_anndata,
     read_session,
 )
+from cellucid.anndata_session._analysis_codec import decode_analysis_result
 from cellucid.anndata_session._apply import (
+    GENE_SET_PREFIX,
     GENE_SETS_UNS_ONLY_NOTE,
     ORIGINAL_POSITION_MESSAGE,
     PRESENTATION_NOTE,
     cell_order_digest,
+    cell_order_name_digest,
     gene_set_columns,
     history_applied,
+    name_hashes,
 )
 from cellucid.anndata_session._colors import COLORS_NOTE
 from cellucid.history import NOTE_COLUMNS, STEP_COLUMNS, Diff
@@ -80,7 +86,7 @@ def golden() -> CellucidSession:
 
 
 def golden_adata() -> ad.AnnData:
-    """The dataset the golden session was saved on, as expected.json describes it."""
+    """The dataset the golden session was saved on, as expected.json describes it: its counts, obs, var and embedding."""
     dataset = EXPECTED["dataset"]
     obs = pd.DataFrame(
         {
@@ -89,13 +95,29 @@ def golden_adata() -> ad.AnnData:
         },
         index=pd.Index(dataset["obs_names"]),
     )
+    counts = dataset["X"]
     adata = ad.AnnData(
-        X=np.zeros((dataset["n_obs"], len(dataset["var_names"])), dtype=np.float32),
+        X=sp.csr_matrix((np.asarray(counts["data"], dtype=counts["dtype"]), counts["indices"], counts["indptr"]), shape=counts["shape"]),
         obs=obs,
-        var=pd.DataFrame(index=pd.Index(dataset["var_names"])),
+        var=pd.DataFrame(dataset["var"], index=pd.Index(dataset["var_names"])),
     )
     adata.obsm["X_umap"] = np.asarray(dataset["obsm"]["X_umap"], dtype=np.float32)
     return adata
+
+
+def golden_adata_with_raw() -> ad.AnnData:
+    """The golden dataset with its raw matrix (``adata.raw``): every gene ``var`` has and two more, as
+    expected.json names them; the values of ``raw.X`` enter no gene set's column, so they are zeros here."""
+    adata = golden_adata()
+    names = EXPECTED["dataset"]["raw"]["var_names"]
+    adata.raw = ad.AnnData(X=sp.csr_matrix((adata.n_obs, len(names)), dtype=np.float32), obs=adata.obs[[]],
+                           var=pd.DataFrame(index=pd.Index(names)))
+    return adata
+
+
+def _gene_set_frame(adata: ad.AnnData, var_axis: str | None) -> pd.DataFrame:
+    """The frame an apply's gene-set columns are on: ``var``, or ``raw.var`` for the raw matrix's genes."""
+    return adata.raw.var if var_axis == "raw" else adata.var
 
 
 def _rows(plan: ApplyPlan) -> list[dict[str, Any]]:
@@ -139,7 +161,8 @@ def test_the_web_apps_current_state_only_reads_as_one_state(golden: CellucidSess
         "root", "startup", "squashed", "share", "user"
     )
     assert tracker.head_id == shared.id
-    # What the golden shows, value for value; a user field's creation time is left out as every time is.
+    # What the golden shows, value for value; a user field's creation time and an analysis result's time of
+    # computing are left out, as every time is.
     shown = tracker.step(shared.id).state()
     was = golden.tracker().step(golden.tracker().head_id).state()
     assert set(shown) == set(was)
@@ -147,7 +170,30 @@ def test_the_web_apps_current_state_only_reads_as_one_state(golden: CellucidSess
         if domain == "field-overlays":
             assert [field["createdAt"] for field in shown[domain]["userFields"]] == [None] * len(was[domain]["userFields"])
             continue
+        if domain == "analysis":
+            results = [_markers_payload(value) for value in (shown[domain], was[domain])]
+            assert results[0]["stats"].pop("computedAt") is None and isinstance(results[1]["stats"].pop("computedAt"), int)
+            assert _same_decoded(results[0], results[1])
+            continue
         assert tracker._hashes(shared.id)[domain] == golden.tracker()._hashes(golden.tracker().head_id)[domain], domain
+
+
+def _markers_payload(value: dict[str, Any]) -> Any:
+    """The docked Marker genes result of an ``analysis`` value, decoded."""
+    return decode_analysis_result(value["docked"]["modes"]["markers"]["result"]["payload"])
+
+
+def _same_decoded(a: Any, b: Any) -> bool:
+    """Two decoded values the same: the same keys and items, arrays of one type holding the same values (NaN as NaN)."""
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return isinstance(a, np.ndarray) and isinstance(b, np.ndarray) and a.dtype == b.dtype and np.array_equal(a, b, equal_nan=a.dtype.kind == "f")
+    if isinstance(a, dict) or isinstance(b, dict):
+        return isinstance(a, dict) and isinstance(b, dict) and list(a) == list(b) and all(_same_decoded(a[key], b[key]) for key in a)
+    if isinstance(a, list) or isinstance(b, list):
+        return isinstance(a, list) and isinstance(b, list) and len(a) == len(b) and all(_same_decoded(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
+        return True
+    return bool(type(a) is type(b) and a == b)
 
 
 def test_the_header_reads_as_written(golden: CellucidSession) -> None:
@@ -232,6 +278,23 @@ def test_every_tracker_reads_as_expected(golden: CellucidSession, index: int) ->
     assert [entry["conversation"] for entry in golden.conversations(tracker)] == expected["conversations"]
 
 
+def test_a_step_is_out_of_date_as_the_web_app_read_it_when_it_wrote_the_file(golden: CellucidSession) -> None:
+    # The removed tracker: a column "gate" pushed, its "out" cells hidden, the T cells shown highlighted (s4),
+    # a category of cell_type renamed (s5), the gate's values pushed again (s6). Compared by what decides the
+    # highlight's cells, the rename changes nothing; the gate's new values do, from s6.
+    tracker = golden.tracker(T3)
+    assert tracker.head_id == "s6"
+    reasons = ['Fields and labels changed at step 6 ("Added the categorical column gate").']
+    assert tracker.stale() == [{"step": "s4", "cause": "s6", "inputs": ["field-overlays"], "reasons": reasons}]
+    assert tracker.step("s4").stale == {"cause": "s6", "inputs": ["field-overlays"], "reasons": reasons}
+    assert tracker.step("s5").type == "category.rename" and tracker.step("s5").stale is None
+    assert tracker.steps.set_index("id")["stale"].to_dict() == {f"s{n}": n == 4 for n in range(7)}
+    # The session holds it as the web app wrote it: each input with its own cause.
+    assert [(entry.tracker, entry.step, entry.cause, [(item.input, item.cause, item.during) for item in entry.inputs]) for entry in golden.stale] == [
+        (T3, "s4", "s6", [("field-overlays", "s6", False)]),
+    ]
+
+
 def test_the_state_at_a_step_is_the_one_written(golden: CellucidSession) -> None:
     for state in EXPECTED["states"].values():
         tracker = golden.tracker(state["tracker"])
@@ -295,7 +358,10 @@ def test_records_are_found_by_name_or_id_and_refused_naming_the_others(golden: C
     assert tracker.branch().id == tracker.active_branch
     with pytest.raises(ValueError) as refused:
         tracker.branch("Gone")
-    assert str(refused.value) == 'There is no branch "Gone"; the branches are "Main", "Without score", "Clusters", "Scratch", "Tidy fork" and "Computed".'
+    # Every branch named, in the tracker's order, as the expected reading lists them.
+    names = [f'"{branch["name"]}"' for branch in EXPECTED["trackers"][0]["branches"]]
+    assert str(refused.value) == f'There is no branch "Gone"; the branches are {", ".join(names[:-1])} and {names[-1]}.'
+    assert names[:2] == ['"Main"', '"Without score"']
     with pytest.raises(ValueError) as refused:
         tracker.step("s11")
     # The reader names its own call, not the agents' history_get.
@@ -336,7 +402,8 @@ def test_steps_carry_every_field_of_the_model(golden: CellucidSession) -> None:
     with pytest.raises(ValueError):
         tracker.step("s15")
     analysis = tracker.step("s4")
-    assert analysis.stale == {"cause": "s13", "domains": ["field-overlays"]}
+    # Grouped by cell_type, whose merge (s13) made a column of its own: up to date, as the web app reads it.
+    assert analysis.stale is None
     assert set(analysis.reads) == {"cells", "mapping", "expression", "field-overlays", "views", "filters", "visibility", "highlights"}
     camera = tracker.step("s10")
     assert (camera.merged, camera.until - camera.at, camera.ms, camera.coalesce_key) == (3, 2000, None, "camera:View 1")
@@ -381,16 +448,19 @@ def test_the_apply_sequence_gives_the_shared_plans(golden: CellucidSession) -> N
         assert {"obs": list(plan.requires.obs), "var": list(plan.requires.var)} == entry["requires"]
         assert _rows(plan) == entry["rows"], entry["name"]
         assert list(plan.table.columns) == ["kind", "domain", "name", "column", "from", "cells", "status", "note"]
-        before = {name: adata.var[name].tolist() for name in adata.var.columns}
+        frame = _gene_set_frame(adata, entry["var_axis"])
+        before = {name: frame[name].tolist() for name in frame.columns}
         report = plan.apply()
         assert isinstance(report, ApplyReport) and report.adata is adata
-        # The var columns the apply wrote: new ones, and replaced ones (their values changed).
+        # The gene sets' columns the apply wrote, on the gene axis the step's mapping reads: new ones, and replaced
+        # ones (their values changed).
+        frame = _gene_set_frame(adata, entry["var_axis"])
         written = [
-            {"name": name, "values": adata.var[name].tolist()}
-            for name in adata.var.columns if before.get(name) != adata.var[name].tolist()
+            {"name": name, "values": frame[name].tolist()}
+            for name in frame.columns if name.startswith(GENE_SET_PREFIX) and before.get(name) != frame[name].tolist()
         ]
         assert written == entry["var_columns"], entry["name"]
-        assert all(adata.var[column["name"]].dtype == bool for column in written)
+        assert all(frame[column["name"]].dtype == bool for column in written)
         assert report.applied is entry["applied"], entry["name"]
         assert (report.provenance is None) is not entry["applied"]
         if first is None:
@@ -413,9 +483,48 @@ def test_the_apply_sequence_gives_the_shared_plans(golden: CellucidSession) -> N
     assert marked.dtype == bool
     assert adata.var_names[marked.to_numpy()].tolist() == ["CD3E", "NKG7"]
     records = history_applied(adata)
-    assert [(record["step"], record["branch"]) for record in records] == [("s13", "b0"), ("s8", "b1"), ("s23", "b5")]
+    applied = [(entry["expect"]["step"], entry["expect"]["branch"]) for entry in EXPECTED["apply"]["sequence"] if entry["applied"]]
+    assert [(record["step"], record["branch"]) for record in records] == applied
     assert json.loads(adata.uns["cellucid"]["history_applied"]) == records
     assert cellucid.history_applied(adata) == records
+
+
+def test_a_step_that_reads_the_raw_matrix_marks_its_gene_sets_on_raw_var(golden: CellucidSession, tmp_path: Path) -> None:
+    """The golden's "Raw genes" branch: its mapping reads ``raw.X`` while the session was saved reading ``X``, so the
+    gene set's column is on raw's genes (``adata.raw.var``, a gene ``var`` lacks marked too), the shared plan's."""
+    entry = EXPECTED["apply"]["raw"]
+    adata = golden_adata_with_raw()
+    plan = golden.apply(adata, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"])
+    assert isinstance(plan, ApplyPlan)
+    assert (plan.tracker, plan.branch, plan.step) == (entry["expect"]["tracker"], entry["expect"]["branch"], entry["expect"]["step"])
+    assert {"obs": list(plan.requires.obs), "var": list(plan.requires.var)} == entry["requires"]
+    assert _rows(plan) == entry["rows"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        report = plan.apply()
+    assert report.applied is entry["applied"]
+    assert entry["var_axis"] == "raw"
+    raw = adata.raw.var
+    assert [{"name": name, "values": raw[name].tolist()} for name in raw.columns if name.startswith(GENE_SET_PREFIX)] == entry["var_columns"]
+    assert raw["cellucid_gene_set__Raw_markers"].dtype == bool
+    assert adata.raw.var_names[raw["cellucid_gene_set__Raw_markers"].to_numpy()].tolist() == ["NKG7", "NEAT1"]
+    assert not any(name.startswith(GENE_SET_PREFIX) for name in adata.var.columns), "var keeps its columns as stored"
+    assert adata.uns["cellucid"]["gene_sets"]["Raw markers"]["genes"] == ["NKG7", "NEAT1"]
+    # Kept by anndata's writers, and read back the same step is there already.
+    adata.write_h5ad(tmp_path / "raw.h5ad")
+    adata.write_zarr(tmp_path / "raw.zarr")
+    for read in (ad.read_h5ad(tmp_path / "raw.h5ad"), ad.read_zarr(tmp_path / "raw.zarr")):
+        assert read.raw.var["cellucid_gene_set__Raw_markers"].tolist() == entry["var_columns"][0]["values"]
+        assert not golden.apply(read, branch=entry["branch"], dry_run=False).applied
+    # An object without the raw matrix has no raw.var: the set is kept in uns only, and the apply says why.
+    plain = golden_adata()
+    message = ("The gene sets are kept in uns['cellucid']['gene_sets'] only: raw.var['cellucid_gene_set__Raw_markers'] is on "
+               "the genes of the raw matrix, which this object does not have.")
+    with pytest.warns(UserWarning, match=re.escape(message)):
+        kept = golden.apply(plain, branch=entry["branch"], dry_run=False)
+    assert _rows(kept.plan) == entry["rows"]
+    assert plain.uns["cellucid"]["gene_sets"]["Raw markers"]["genes"] == ["NKG7", "NEAT1"]
+    assert not any(name.startswith(GENE_SET_PREFIX) for name in plain.var.columns)
 
 
 def test_applying_again_is_a_no_op_and_dry_run_false_applies_at_once(golden: CellucidSession) -> None:
@@ -520,6 +629,38 @@ def test_the_cells_must_be_the_sessions_in_its_order(golden: CellucidSession) ->
     moved.obsm["X_umap"] = moved.obsm["X_umap"] + 1
     with pytest.raises(ValueError, match="cell-order digest of obsm\\['X_umap'\\] \\(columns 0, 1\\)"):
         golden.apply(moved)
+
+
+def test_the_cell_order_digest_over_the_obs_names_is_the_web_apps() -> None:
+    # The shared vectors: each name's hash (an empty name, an ASCII barcode, tails of 1 to 3 bytes, a name
+    # that is not ASCII), and the digest of every cell's name and of some cells' at their original positions.
+    vectors = EXPECTED["dataset"]["name_hashes"]
+    assert name_hashes([entry["name"] for entry in vectors]).tolist() == [entry["hash"] for entry in vectors]
+    bases = [entry for entry in EXPECTED["dataset"]["cell_order"] if entry["basis"] == "names"]
+    assert len(bases) == 2
+    for entry in bases:
+        assert cell_order_name_digest(entry["names"], np.asarray(entry["positions"])) == entry["digest"]
+
+
+def test_a_session_saved_on_no_stored_embedding_checks_the_cells_by_their_obs_names(tmp_path: Path) -> None:
+    n = 6
+    gate = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
+    names = [f"cell_{i}" for i in range(n)]
+    record = {
+        **_fingerprint(n),
+        "dataMapping": files.mapping(embeddings={"enabled": [], "defaults": {"1d": None, "2d": None, "3d": None}}),
+        "cellOrder": {"embedding": None, "dimension": None, "digest": cell_order_name_digest(names)},
+    }
+    session = read_session(files.session_file(tmp_path / "names.cellucid-session", fingerprint_record=record,
+                                              trackers=[{"id": "t1", "name": "Tracker 1", "root": files.state(), "steps": [{"set": {"highlights": gate}}]}]))
+    assert session.apply(_small(n), dry_run=False).applied
+    # Its cells in another order, or renamed since the file was read (obs_names_make_unique), are other cells.
+    reordered = _small(n)[[1, 0, 2, 3, 4, 5]].copy()
+    renamed = _small(n)
+    renamed.obs_names = [f"{name}-1" for name in names]
+    for other in (reordered, renamed):
+        with pytest.raises(ValueError, match=r"the cell-order digest of its obs names is [0-9a-f]{16}, and the session's is "):
+            session.apply(other)
 
 
 def test_the_dataset_must_be_the_sessions(golden: CellucidSession) -> None:
@@ -1053,17 +1194,18 @@ def test_a_gene_sets_var_column_is_replaced_in_place_only_with_overwrite(golden:
     adata = golden_adata()
     adata.var["highly_variable"] = True
     golden.apply(adata, dry_run=False)
-    assert list(adata.var.columns) == ["highly_variable", T_CELL_MARKERS]
+    assert list(adata.var.columns) == ["gene_ids", "highly_variable", T_CELL_MARKERS]
     adata.uns["cellucid"]["gene_sets"]["T cell markers"]["genes"] = ["LYZ"]
-    adata.var[T_CELL_MARKERS] = [False, False, False, True]
+    lyz = (adata.var_names == "LYZ").tolist()
+    adata.var[T_CELL_MARKERS] = lyz
     kept = golden.apply(adata, dry_run=False)
     assert [row.status for row in kept.plan.rows if row.kind == "gene-set"] == ["not-applied"]
-    assert not kept.applied and adata.var[T_CELL_MARKERS].tolist() == [False, False, False, True]
+    assert not kept.applied and adata.var[T_CELL_MARKERS].tolist() == lyz
     replaced = golden.apply(adata, overwrite=True, dry_run=False)
     assert [row.status for row in replaced.plan.rows if row.kind == "gene-set"] == ["replace"]
-    assert adata.var[T_CELL_MARKERS].tolist() == [True, False, True, False]
+    assert adata.var_names[adata.var[T_CELL_MARKERS].to_numpy()].tolist() == ["CD3E", "NKG7"]
     assert adata.var[T_CELL_MARKERS].dtype == bool
-    assert list(adata.var.columns) == ["highly_variable", T_CELL_MARKERS], "replaced in its place"
+    assert list(adata.var.columns) == ["gene_ids", "highly_variable", T_CELL_MARKERS], "replaced in its place"
     # The provenance's columns stay obs columns.
     assert replaced.provenance is not None and T_CELL_MARKERS not in replaced.provenance.columns
 
@@ -1091,18 +1233,52 @@ def _gene_set_session(tmp_path: Path, genes: list[str], *, data_mapping: dict[st
     )
 
 
-@pytest.mark.parametrize(("expression", "var_count"), [("raw", 3), (None, 0)])
-def test_a_mapping_that_reads_no_var_genes_keeps_the_gene_sets_in_uns_only(
-    tmp_path: Path, expression: str | None, var_count: int,
-) -> None:
+def test_a_mapping_that_reads_no_expression_keeps_the_gene_sets_in_uns_only(tmp_path: Path) -> None:
     adata = _small()
-    adata.raw = ad.AnnData(X=np.ones((6, 3), dtype=np.float32), obs=adata.obs[[]], var=pd.DataFrame(index=["G1", "G2", "G3"]))
-    path = _gene_set_session(tmp_path, ["G1"], data_mapping=files.mapping(expression=expression), var_count=var_count)
+    path = _gene_set_session(tmp_path, ["G1"], data_mapping=files.mapping(expression=None), var_count=0)
     with pytest.warns(UserWarning, match=re.escape(GENE_SETS_UNS_ONLY_NOTE)):
         report = read_session(path).apply(adata, dry_run=False)
     assert [row.status for row in report.plan.rows] == ["write"]
     assert adata.uns["cellucid"]["gene_sets"]["Markers"]["genes"] == ["G1"]
     assert list(adata.var.columns) == []
+
+
+def _with_raw(adata: ad.AnnData) -> ad.AnnData:
+    """``adata`` with a raw matrix of three genes: ``var``'s two and ``R1`` between them."""
+    adata.raw = ad.AnnData(X=np.ones((adata.n_obs, 3), dtype=np.float32), obs=adata.obs[[]], var=pd.DataFrame(index=["G1", "R1", "G2"]))
+    return adata
+
+
+def test_a_gene_sets_column_is_on_the_gene_axis_of_the_steps_mapping_raw_var_for_raw(tmp_path: Path) -> None:
+    sets = {"sets": [{"name": "Markers", "description": "", "genes": ["R1", "G2"]}]}
+    # Saved reading raw: the column is on raw.var, written in place; var keeps its columns.
+    raw_session = _gene_set_session(tmp_path, ["R1", "G2"], data_mapping=files.mapping(expression="raw"), var_count=3)
+    adata = _with_raw(_small())
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        read_session(raw_session).apply(adata, dry_run=False)
+    assert adata.raw.var["cellucid_gene_set__Markers"].tolist() == [False, True, True]
+    assert list(adata.var.columns) == []
+    # Saved reading X, with a step that sets the mapping to raw before the set: the step's mapping decides.
+    stepped = _write(tmp_path, {"set": {"mapping": files.mapping(expression="raw")}}, {"set": {"gene-sets": sets}})
+    later = _with_raw(_small())
+    read_session(stepped).apply(later, dry_run=False)
+    assert later.raw.var["cellucid_gene_set__Markers"].tolist() == [False, True, True]
+    assert list(later.var.columns) == []
+    # The same step on an object without a raw matrix: no frame to mark, the set in uns only, said so.
+    plain = _small()
+    message = ("The gene sets are kept in uns['cellucid']['gene_sets'] only: raw.var['cellucid_gene_set__Markers'] is on the "
+               "genes of the raw matrix, which this object does not have.")
+    with pytest.warns(UserWarning, match=re.escape(message)):
+        read_session(stepped).apply(plain, dry_run=False)
+    assert plain.uns["cellucid"]["gene_sets"]["Markers"]["genes"] == ["R1", "G2"]
+    assert list(plain.var.columns) == []
+    # A raw.var column of that name beside no set an apply wrote is the dataset's own.
+    own = _with_raw(_small())
+    own.raw.var["cellucid_gene_set__Markers"] = ["mine"] * 3
+    with pytest.warns(UserWarning, match=re.escape('has no raw.var column: the raw.var column "cellucid_gene_set__Markers" is the dataset\'s own.')):
+        read_session(stepped).apply(own, dry_run=False)
+    assert own.raw.var["cellucid_gene_set__Markers"].tolist() == ["mine"] * 3
 
 
 def test_a_gene_sets_genes_the_dataset_lacks_are_left_out_of_its_column(tmp_path: Path) -> None:
@@ -1189,8 +1365,10 @@ def test_the_steps_expression_values_are_recorded_never_applied(tmp_path: Path) 
     """The step's expression values go into its apply's record (what the person
     looked at the genes in); X keeps its values, and the domain is a presentation row."""
     gate = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
-    root = files.state(expression={"normalize": False, "log1p": False})
-    shown = {"normalize": True, "log1p": True}
+    as_stored = {"normalize": False, "log1p": False, "target": {"rule": "fixed", "sum": 10000, "cells": None}}
+    root = files.state(expression=as_stored)
+    # Normalized to a median: the number used and the cells it was taken over travel as they were taken.
+    shown = {"normalize": True, "log1p": True, "target": {"rule": "median", "sum": 2471.5, "cells": 40000}}
     path = _write(tmp_path, {"set": {"expression": shown}}, {"set": {"highlights": gate}}, root=root)
     adata = _small()
     stored = adata.X.copy()
@@ -1199,7 +1377,10 @@ def test_the_steps_expression_values_are_recorded_never_applied(tmp_path: Path) 
     assert [(row.kind, row.domain, row.name, row.status, row.note) for row in report.plan.rows if row.kind == "presentation"] == [
         ("presentation", "expression", "Expression values", "not-applied", PRESENTATION_NOTE),
     ]
-    assert report.provenance is not None and report.provenance.expression == cellucid._history_model.ExpressionValues(normalize=True, log1p=True)
+    model = cellucid._history_model
+    assert report.provenance is not None and report.provenance.expression == model.ExpressionValues(
+        normalize=True, log1p=True, target=model.ExpressionTarget(rule="median", sum=2471.5, cells=40000),
+    )
     assert [record["expression"] for record in history_applied(adata)] == [shown]
     assert np.array_equal(adata.X, stored)
     # Read back from a file, as a notebook reads it later.
@@ -1212,7 +1393,10 @@ def test_the_steps_expression_values_are_recorded_never_applied(tmp_path: Path) 
     path = _write(tmp_path, {"set": {"highlights": gate}}, root=root)
     adata = _small()
     read_session(path).apply(adata, dry_run=False)
-    assert history_applied(adata)[-1]["expression"] == {"normalize": False, "log1p": False}
+    assert history_applied(adata)[-1]["expression"] == as_stored
+
+
+_FIXED = {"rule": "fixed", "sum": 10000, "cells": None}
 
 
 def test_a_session_without_expression_values_records_none(tmp_path: Path) -> None:
@@ -1226,13 +1410,22 @@ def test_a_session_without_expression_values_records_none(tmp_path: Path) -> Non
 @pytest.mark.parametrize(
     ("value", "message"),
     [
-        ({"normalize": True}, r"expression value at step s1 has other fields than this version reads \(missing log1p\)"),
-        ({"normalize": True, "log1p": 1}, r"expression value at step s1's log1p must be true or false"),
+        ({"normalize": True}, r"expression value at step s1 has other fields than this version reads \(missing log1p, target\)"),
+        ({"normalize": True, "log1p": False}, r"expression value at step s1 has other fields than this version reads \(missing target\)"),
+        ({"normalize": True, "log1p": 1, "target": _FIXED}, r"expression value at step s1's log1p must be true or false"),
+        ({"normalize": True, "log1p": False, "target": {"rule": "fixed", "sum": 2471.5, "cells": None}},
+         r"expression value at step s1's target is fixed: a sum of 10,000 and no cells"),
+        ({"normalize": True, "log1p": False, "target": {"rule": "median", "sum": 0, "cells": 3}},
+         r"expression value at step s1's target's sum must be above 0"),
+        ({"normalize": True, "log1p": False, "target": {"rule": "median", "sum": 2.5, "cells": 0}},
+         r"expression value at step s1's target's cells must be a whole number from 1"),
+        ({"normalize": True, "log1p": False, "target": {"rule": "mean", "sum": 2.5, "cells": 1}},
+         r"expression value at step s1's target's rule must be \"fixed\" or \"median\""),
     ],
 )
 def test_expression_values_of_another_shape_are_refused(tmp_path: Path, value: dict[str, Any], message: str) -> None:
     gate = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
-    path = _write(tmp_path, {"set": {"expression": value, "highlights": gate}}, root=files.state(expression={"normalize": False, "log1p": False}))
+    path = _write(tmp_path, {"set": {"expression": value, "highlights": gate}}, root=files.state(expression={"normalize": False, "log1p": False, "target": _FIXED}))
     with pytest.raises(ValueError, match=message):
         read_session(path).apply(_small())
 

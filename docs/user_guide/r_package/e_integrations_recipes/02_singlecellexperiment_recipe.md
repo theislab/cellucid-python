@@ -31,7 +31,7 @@ store <- cellucid_prepare(
   data = sce,
   dataset_id = "sce-dataset",
   dataset_name = "My SCE dataset",
-  latent_key = "X_PCA"
+  latent_key = "X_pca"
 )
 ```
 
@@ -40,7 +40,7 @@ store <- cellucid_prepare(
 | SingleCellExperiment | In the store |
 | --- | --- |
 | `colnames(sce)`, `colData(sce)` | the `obs` index and columns (`Rle` columns expanded); size factors as `sizeFactor` (or `size_factor`) |
-| `reducedDims(sce)` | `obsm['X_<name>']`, the name's case kept (`X_UMAP`, `X_PCA`) |
+| `reducedDims(sce)` | `obsm['X_<name>']`, the name's case kept (`X_Diffmap`), but scater's `PCA`, `UMAP` and `TSNE` are `X_pca`, `X_umap` and `X_tsne`, the keys scanpy writes; `cellucid_apply_session()` writes those back under scater's names |
 | `logcounts` (else `counts`, else the first assay) | `X`, gene-major float32 CSC (one matrix per experiment: the other assays are not written) |
 | `rownames(sce)`, `rowData(sce)` | the `var` index and columns |
 | `altExps(sce)` | one modality each, the main experiment (`mainExpName()`, else `"main"`) first: a Cellucid-ready MuData |
@@ -59,8 +59,9 @@ dimensions: pass `embeddings = list(X_umap = coordinates)`.
 
 ## Troubleshooting
 
-- *"This SingleCellExperiment holds no embedding"* — `sce <- scater::runUMAP(sce)`,
-  or pass `embeddings`.
+- *An object with no `reducedDim`* is written (or served) with an empty `obsm`:
+  the viewer opens it with nothing drawn and computes an embedding on request.
+  To show your own, `sce <- scater::runUMAP(sce)`, or pass `embeddings`.
 - *"This SingleCellExperiment was made by SingleCellExperiment 1.6"* —
   `sce <- updateObject(sce)`.
 - *"… has unnamed assays and was not read"* — name them with `assayNames(sce) <- …`.

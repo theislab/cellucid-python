@@ -42,9 +42,10 @@ is uploaded, and the dataset itself is never in it.
 Then **Results** (**Include** the analysis results and the values of what
 Compute made, clusters and embeddings, or **Compute on open** from their
 settings; always computed again for **Steps only**), **Intermediates** (the
-neighbor graphs and other arrays computed on the way to a result: **Compute
-on open**, or **Include**; the line is shown when the branches ticked hold
-one), **Times**
+neighbor graphs, PCAs and other arrays computed on the way to a result:
+**Compute on open**, or **Include**; the line is shown when the branches
+ticked hold one, and **What's inside** names them by their methods, "2
+(neighbors, PCA), computed again when first needed"), **Times**
 (**Exact**, **Dates**, or **None**; **None** by default for **Current state**)
 and **Dataset** (**Name and where** it opens, the file name, link or server, or
 **Name only**).
@@ -66,7 +67,9 @@ parameters, what it read and the cells it ran on): the result is listed and
 named as before, and is computed again the first time its values are needed,
 for instance when the step shown colors by it. By default a shared file
 carries the values of the results you asked for and the recipes of the
-intermediates, since a neighbor graph is large and quick to make again; the
+intermediates, since a neighbor graph is large and quick to make again (a
+PCA computed again reads the expression matrix again, so it is priced and
+asked first); the
 session a notebook collects from the viewer (`viewer.request_session()`,
 `cellucid_request_session()`) carries both, so applying it writes them. A
 result whose values this browser no longer holds travels as its recipe
@@ -74,6 +77,13 @@ whatever is chosen: saving never computes. An embedding or a graph a notebook
 pushed into the viewer (`viewer.push_embedding()`, `cellucid_push_graph()`)
 is data, not a computation: it is always in the file with its values, since
 nothing could compute it again.
+
+**Which steps are out of date travels too.** The file says which steps are
+stale at each tracker's head, with the step that made each one stale and why,
+as the history read them when it saved (each input compared by the part the
+step read: a rename never makes a result stale). Python
+(`tracker.stale()`) and R (`cellucid_stale()`) read that list as it is, so a
+notebook says what the app says.
 
 The line above the buttons counts what the file will hold (`14 steps · 2
 branches · 3 results`). **What's inside** lists each kind of content with its
@@ -111,9 +121,9 @@ by the same rules as `apply_cellucid_session_to_anndata()` in Python and
 | A column of the dataset you or an agent recolored, in the view in focus | Its colors, `uns['<column>_colors']`, as it is shown: the categories recolored in their new colors, the rest as the column opens (the file's colors for it, else Cellucid's own), under the column's and categories' names after the save's renames; the plan's `column-colors` row says `write`, `unchanged`, or why not (a column that is not categorical, a modality's column, none of its categories there) |
 | A highlight group, on any page | One true/false obs column, `cellucid_highlight__<page>__<group>` |
 | What Compute made: Leiden clusters, a UMAP, the neighbor graph | Under scanpy's own keys, as scanpy writes them: `obs['leiden']` (a categorical), `obsm['X_umap']`, `obsp['connectivities']` and `obsp['distances']`, with their records `uns['leiden']`, `uns['umap']` and `uns['neighbors']`, so scanpy, scVelo and CellRank read the file as their own. A result computed on some of the cells leaves the others without a category, with NaN coordinates and without edges. Each result written is recorded with its recipe in `uns['cellucid']['computed']` ({ref}`the structures <computed-results-in-a-file>`) |
-| A gene set | Kept in `uns['cellucid']['gene_sets']`, and one true/false var column, `cellucid_gene_set__<name>`, true on the genes the set lists |
+| A gene set | Kept in `uns['cellucid']['gene_sets']`, and one true/false column, `cellucid_gene_set__<name>`, true on the genes the set lists, on the genes the data mapping reads: `var`, or `raw.var` when it reads the raw matrix |
 | Filters, colors, views, the camera, analyses, the expression values | Not written: they are how the data was shown, not the data (X keeps its values); the colors of the fields you made, and of the dataset's columns recolored, go with their columns (above) |
-| The save itself | One record added to `uns['cellucid']['history_applied']`, with the package `web`, the step applied, its expression values (`expression`: `{normalize, log1p}`, what the genes were shown in) and the SHA-256 of the "Current state only" session file of that state |
+| The save itself | One record added to `uns['cellucid']['history_applied']`, with the package `web`, the step applied, its expression values (`expression`: `{normalize, log1p, target}`, what the genes were shown in, the target `{rule, sum, cells}`) and the SHA-256 of the "Current state only" session file of that state |
 
 Everything else is copied as the dataset stores it: every cell, whichever
 cells are open, every layer, `raw`, every embedding and graph, every value
@@ -134,11 +144,14 @@ A few things to know:
 - **Cells not opened.** When only part of the cells are open (a subsample),
   a cell that was never opened has no known value: it is missing in a
   field's column and `<NA>` in a highlight's, never "not selected".
-- **Gene set columns.** They go on the var whose genes the data mapping
-  reads (`X` or a layer). When it reads the raw matrix's genes, the sets are
-  kept in `uns['cellucid']['gene_sets']` only. A gene the dataset does not
-  have is left out of the column. A var column of that name that Cellucid
-  did not write is the dataset's own and is never replaced.
+- **Gene set columns.** They go on the genes the data mapping reads, where
+  a computed gene column of that matrix goes: `var` for `X` or a layer,
+  `raw.var` for the raw matrix (whose genes can be more than var's, as
+  scanpy keeps them after `adata.raw = adata`). When it reads no expression
+  matrix, the sets are kept in `uns['cellucid']['gene_sets']` only. A gene
+  the dataset does not have is left out of the column. A column of that
+  name that Cellucid did not write is the dataset's own and is never
+  replaced.
 - **The cells' order.** The cells stay in the order the file stores them. A
   file Cellucid prepared keeps its priority order, so put the cells back in
   their original order after reading it (below).
@@ -251,6 +264,7 @@ did not match.`), and the report opens by itself when a step did not match.
 | A step that holds only values (changes made while paused, merged steps, a fresh start, a shared state) | Flagged: its values belong to the dataset it was recorded on |
 | A change made outside the history | Skipped (`–`) |
 | A step recorded by a newer Cellucid | Flagged (*Recorded with a newer Cellucid*) |
+| A step the file recorded with another version of its action (its parameters of another shape) | Shown with its values, counted when the file is loaded, and flagged (*Recorded with another version (…): shown, not replayable.*); never run |
 | A step flagged where it was recorded | Kept, flagged |
 
 Nothing is put back from the source: every step is applied again from what

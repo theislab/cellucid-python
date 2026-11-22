@@ -75,19 +75,6 @@ _ARC_PROJECTION = re.compile(r"(?:^|/)analysis/dimensionality_reduction/([^/]+)/
 _CLUSTERS = re.compile(r"(?:^|/)analysis/clustering/([^/]+)/clusters\.csv$")
 
 
-def no_embedding_message(what: str, where: str = "") -> str:
-    """The web app's refusal of data with no embedding (``views/refusal.js``)."""
-    return (
-        f"{what} has no cell embedding, and Cellucid draws cells at embedding coordinates. "
-        + (f"{where} " if where else "")
-        + ("Or compute" if where else "Compute")
-        + " one and open the result: in Python, sc.pp.normalize_total(adata); sc.pp.log1p(adata); "
-        "sc.pp.pca(adata); sc.pp.neighbors(adata); sc.tl.umap(adata), then adata.write_h5ad(path); "
-        "in R, Seurat::NormalizeData(), FindVariableFeatures(), ScaleData(), RunPCA() and RunUMAP(), "
-        "then cellucid::cellucid_prepare(path, data = obj)."
-    )
-
-
 @dataclass
 class Presented:
     """One AnnData as the browser presents a source: metadata read, arrays where they are."""
@@ -350,14 +337,6 @@ def loom_presented(root: Any, name: str) -> Presented:
             if embeddings_x.dtype[member].shape != () or embeddings_y.dtype[member].shape != ():
                 continue
             obsm[key] = _stacked([xs[member], ys[member]])
-    if not obsm:
-        raise ValueError(
-            no_embedding_message(
-                f"{name} is a Loom file that",
-                "A Loom file keeps an embedding as cell attributes (an n × 2 X_umap, or _X and _Y); this one has none.",
-            )
-        )
-
     var_index_key = next(
         (key for key in LOOM_VAR_INDEX_KEYS if key in row_attrs and len(row_attrs[key].shape) == 1 and _kind(row_attrs[key]) == "string"),
         None,
@@ -619,20 +598,12 @@ def cell_ranger_presented(
     """A Cell Ranger matrix as the browser presents it: one AnnData, or one modality per feature type or genome.
 
     ``analysis(barcodes)``: an ``outs/`` folder's obs columns and obsm (None
-    for the file alone, which then has no embedding and is refused, saying to
-    serve the folder).
+    for the file alone, which then has no embedding: the viewer opens it with
+    nothing drawn, as it opens the file itself).
     """
     matrices = cell_ranger_matrices(root, name)
     barcodes = _text(matrices[0].group["barcodes"])
     obs_columns, obsm = ({}, {}) if analysis is None else analysis(barcodes)
-    if not obsm:
-        where = (
-            "Its analysis/ folder holds no UMAP or t-SNE projection (Cell Ranger was run with --nosecondary)."
-            if analysis is not None
-            else "Cell Ranger writes UMAP and t-SNE projections beside it: serve the whole outs/ folder, which holds "
-            "this file and analysis/."
-        )
-        raise ValueError(no_embedding_message(f"{name} is a 10x Cell Ranger count matrix that", where))
     obs = _frame(None, barcodes, len(barcodes), obs_columns)
 
     def presented(matrix: CellRangerMatrix, start: int, count: int) -> Presented:

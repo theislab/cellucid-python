@@ -940,7 +940,8 @@ short:
   (the chat, the connector, local apps) and no agent can turn it off.
 - **With the switch on**, reads of single cells' values and pictures of the
   plot are refused (a picture counts as cell-level: the plot draws each
-  cell); minimums, maximums and medians are left out of results; summaries
+  cell); minimums, maximums and medians, and the deviations and thresholds
+  placed from medians, are left out of results; summaries
   over groups an agent made by naming cells are refused (these marks are
   kept for the page only, never saved in a session); a read Cellucid has not
   classified is refused; and results read earlier in a chat that could hold

@@ -955,8 +955,11 @@ class AnnDataViewer(ViewerActions):
         Called when viewer finishes loading and is ready for interaction.
 
         Event data:
-            - n_cells: int - number of cells in dataset
-            - dimensions: int - embedding dimensionality (1, 2, or 3)
+            - n_cells: int - number of cells open
+            - n_obs: int - number of cells in the dataset
+            - dimensions: int | None - dimensionality of the embedding shown
+              (1, 2, or 3); None when the viewer opened with no embedding
+              shown (a dataset that stores none)
 
         Example::
 

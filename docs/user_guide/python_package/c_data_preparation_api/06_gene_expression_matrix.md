@@ -24,8 +24,8 @@ value must be finite and within float32's range.
 Pass the matrix you want to color by: raw counts, normalized values, or a
 layer (`gene_expression=adata.layers["log1p"]`). Only one matrix is stored.
 Raw counts keep every choice open: the web app's **Session › Data mapping ›
-Expression values** normalizes them to 10,000 counts per cell and takes
-`log1p` for coloring, filters and analyses when asked, and its pseudobulk
+Expression values** normalizes them to 10,000 counts per cell (or to the
+median of the cells' totals) and takes `log1p` for coloring, filters and analyses when asked, and its pseudobulk
 differential expression sums raw counts per sample.
 
 (total-counts-prepare)=

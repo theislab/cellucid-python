@@ -42,8 +42,8 @@ identifies the cause on its own.
 server the address names (`?data=`, `?remote=`, `?dataset=`, a sample
 catalog's default) cannot be read, Cellucid still starts, without it. The
 panel over the empty viewer says **The data could not be opened** and the
-reason, as its notification says it (a file Cellucid does not read, a file
-with no embedding, a folder without `datasets.json`, a file that is not
+reason, as its notification says it (a file Cellucid does not read, a folder
+without `datasets.json`, a file that is not
 shared, a host that did not answer); **Details** holds the raw error, which
 the notification log and the browser console keep too. **Try again** reloads
 the same address; **Open without this link** closes the panel and removes

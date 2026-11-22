@@ -36,10 +36,13 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
   the history -- is one method of the viewer (`viewer.color_by(...)`,
   `viewer.highlight_cells(...)`, `viewer.history_get()`), generated from the
   web app's action catalog and recorded as a step of the viewer's history
-- **Compute, from a notebook**: `viewer.compute_neighbors()`,
+- **Compute, from a notebook**: `viewer.compute_qc_metrics()`,
+  `viewer.compute_qc_flags()`, `viewer.compute_highly_variable_genes()`,
+  `viewer.compute_pca()`, `viewer.compute_neighbors()`,
   `viewer.compute_umap()` and `viewer.compute_leiden()` have the viewer
-  compute a neighbor graph, a UMAP and Leiden clusters in the browser, with
-  scanpy's parameter names and keys (nothing is computed in Python);
+  compute QC metrics and outlier flags, a gene selection, PCA, a neighbor
+  graph, a UMAP and Leiden clusters in the browser, with scanpy's parameter
+  names and keys (nothing is computed in Python);
   `viewer.push_embedding(...)` and `viewer.push_graph(...)` send an embedding
   or a neighbor graph of yours to the viewer, where it is shown, mapped and
   saved like one it computed
@@ -48,9 +51,11 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
   `cellucid.read_session(path)` reads any session file the web app saves
   (trackers, branches, steps, notes, methods and pseudocode);
   `cellucid.apply_cellucid_session_to_anndata(adata, session, step=...)` plans
-  the labels, highlights, fields and gene sets of any step, and what Compute
-  made there (clusters, a UMAP, the neighbor graph, under scanpy's keys), and
-  writes them onto an AnnData on `plan.apply()`, recorded in
+  the labels, highlights, fields and gene sets of any step, what Compute made
+  there (QC metrics and flags, a gene selection, PCA, clusters, a UMAP, the
+  neighbor graph, under scanpy's keys) and its Marker genes results (as
+  scanpy's `rank_genes_groups`), and writes them onto an AnnData or MuData on
+  `plan.apply()`, recorded in
   `uns['cellucid']['history_applied']`
 - **Local agents**: `cellucid mcp` (`pip install 'cellucid[mcp]'`) lets Claude
   Code, Claude Desktop or Cursor work in a viewer on your computer (a
@@ -152,7 +157,9 @@ prepare(
 with `format="h5mu"`, or as MuData Zarr with `"zarr"`/`"zarr.zip"`; `pip
 install "cellucid[mudata]"`); any
 component passed explicitly (`embeddings=`, `obs=`, `gene_expression=`, …)
-replaces that one component.
+replaces that one component. A count matrix with its cells and genes is
+enough: a file with no embedding opens with nothing drawn, and Cellucid
+computes one.
 
 `format` is required: `"zarr"` (a folder of small files) for GitHub, which
 refuses files over 100 MB and serves many small files at once over HTTP/2;

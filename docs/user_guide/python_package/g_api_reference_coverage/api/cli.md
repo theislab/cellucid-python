@@ -159,12 +159,14 @@ optionally with 0-based columns (`--embedding-2d X_pca:0,1`). Every other slot
 follows the default rule: `X_umap_1d`, `X_umap_2d`, and `X_umap_3d` each fill
 their own slot, and when an object declares none of them, the first 1- to
 3-column UMAP under a conventional name — `X_umap` (what `sc.tl.umap()` writes),
-`X_UMAP` (a SingleCellExperiment's), `X_wnn.umap` or `X_ref.umap` (a Seurat
+`X_UMAP` (the same name in capitals), `X_wnn.umap` or `X_ref.umap` (a Seurat
 object's) — fills the slot of its own column count. When neither
 fills any slot, the viewer makes a deterministic best guess from the other
 `obsm` arrays and reports it as guessed. Nothing is renamed and the object is
-not modified. When nothing can be plotted, the viewer reports `Cellucid found
-nothing to plot…`, listing every `obsm` entry and why it was not used.
+not modified. When nothing can be plotted (a count matrix, an empty `obsm`),
+the viewer opens the dataset with nothing drawn, to an empty view that lists
+every `obsm` entry and why it was not used, and computes an embedding on
+request.
 
 ## `--knn KEY`
 

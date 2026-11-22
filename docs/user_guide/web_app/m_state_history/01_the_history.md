@@ -242,8 +242,15 @@ the step that changed it
 Renaming a category or a field never makes a result stale, nor does
 focusing another view. A result follows the view it was made in: keeping
 another view, or changing another view's filters or hidden cells, leaves it
-current, since none of the cells it used changed. Click `⚠ 1 stale` to see
-every stale step.
+current, since none of the cells it used changed. A result is stale only when
+what decides its cells changed: recoloring or renaming a highlight page,
+turning an embedding on, or adding a field no filter names leaves it current;
+changing the values of a field a filter hides cells by, merging or deleting a
+category in it, or deleting the field makes a result on the visible cells
+stale, as does changing the expression values while a gene's range filter
+hides cells. An analysis on every cell reads no filter of the view, so a filter
+changed since leaves it current; one on **Visible cells** reads them. Click
+`⚠ 1 stale` to see every stale step.
 
 With several views open, a step that changed some of them, not all, names
 them, as the Compare views list does (*Colored by gene Sox9 in View 2

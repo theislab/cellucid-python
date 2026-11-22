@@ -30,7 +30,7 @@ Fix:
 ### 2) Expression in the wrong orientation
 
 Symptoms:
-- `gene_expression has <n> rows, but the embeddings have <m> cells. gene_expression is cells x genes; transpose a genes x cells matrix with t().`
+- `gene_expression has <n> rows, but embedding '<key>' has <m>. gene_expression is cells x genes; transpose a genes x cells matrix with t().`
 - `var has <n> rows, but gene_expression has <m> genes (columns).`
 
 Fix:

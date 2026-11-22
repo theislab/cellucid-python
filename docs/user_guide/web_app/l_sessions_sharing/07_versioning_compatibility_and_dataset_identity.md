@@ -88,7 +88,12 @@ live view showed when the session was saved) as an `obsm` key with the
 0-based columns plotted (`{"key": "X_pca", "columns": [0, 1]}`).
 `cellOrder.dimension` is its dimension, exactly 1, 2, or 3. The embedding is
 part of the record because a digest only means anything within one
-embedding's columns. The digest is specified in
+embedding's columns. When the data mapping enables no embedding the file
+stores (a dataset shown with no embedding, or with computed ones only),
+`cellOrder.embedding` and `cellOrder.dimension` are null and the digest is
+over the cells' obs names as the file stores them instead: such a session is
+refused, saying the cell names differ, on a dataset whose cells were reordered
+or renamed. The digest is specified in
 {doc}`../p_developer_docs/10_sessions_persistence_and_serialization`.
 
 `dataMapping` names the embeddings that are turned on and each dimension's
@@ -195,8 +200,9 @@ Treat a dataset id as a content identity:
 ## The Python and R readers
 
 The `cellucid` Python package reads the same format and the same six-field
-fingerprint, and requires every field: a file without `cellOrder.embedding` or
-`dataMapping` is refused. `cellucid.read_session()` reads the trackers,
+fingerprint, and requires every field: a file without `cellOrder` (its
+`embedding` and `dimension` may be null together, a digest of the cells' obs
+names) or `dataMapping` is refused. `cellucid.read_session()` reads the trackers,
 branches, steps, notes and turns and gives the state at any step;
 `apply_cellucid_session_to_anndata(adata, session, tracker=..., branch=..., step=...)`
 plans, then writes, one step's labels, highlight groups, fields you made and

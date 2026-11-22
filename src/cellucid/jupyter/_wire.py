@@ -1050,12 +1050,11 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
         _require_nonnegative_event_integer(message["n_obs"], label="ready n_obs")
         if message["n_cells"] > message["n_obs"]:
             raise ValueError("ready n_cells must not exceed n_obs")
-        if type(message["dimensions"]) is not int or message["dimensions"] not in {
-            1,
-            2,
-            3,
-        }:
-            raise TypeError("ready dimensions must be the native integer 1, 2, or 3")
+        # null: the viewer opened with no embedding shown (a dataset that
+        # stores none); a later first embedding is not a protocol event.
+        dimensions = message["dimensions"]
+        if dimensions is not None and (type(dimensions) is not int or dimensions not in {1, 2, 3}):
+            raise TypeError("ready dimensions must be the native integer 1, 2, or 3, or null")
     elif event_type == "pong":
         _require_exact_message_text(
             message["requestId"],

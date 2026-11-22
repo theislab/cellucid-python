@@ -156,7 +156,10 @@ rule takes over.
 - **The picker is disabled**: the dataset shows one embedding. Turn more on
   under **Session › Data mapping**, if it has more.
 - **A key does nothing**: no embedding of that dimension is turned on (the
-  notice says so), or a text field has focus.
+  notice says so), or a text field has focus. While no view shows an
+  embedding (a file that stores none: the view says **No embedding yet**),
+  the dimension keys and the picker are off and say why; compute one first
+  ({doc}`../h_analysis/14_compute_methods`).
 - **Switch fails with an error**: the embedding's values were refused (for
   example a NaN); the notice names the cell, and the view keeps what it showed.
   See {doc}`../b_data_loading/13_data_mapping`.

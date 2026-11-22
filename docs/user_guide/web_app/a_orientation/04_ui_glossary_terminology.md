@@ -226,7 +226,7 @@ is open is remembered in this browser, never in a session or the address)
   With nothing open it says "No dataset open"
   ({doc}`../b_data_loading/01_loading_options_overview`).
 - **`Sample dataset`**: the dropdown listing the catalog Cellucid was
-  configured to read. On www.cellucid.com that is the five built-in samples
+  configured to read. On www.cellucid.com that is the six built-in samples
   ({doc}`../b_data_loading/12_sample_dataset_provenance`); on a copy you host
   yourself it is whatever catalog you pointed it at. While a linked catalog
   that holds several datasets is connected, it lists that catalog's datasets

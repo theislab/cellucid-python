@@ -150,7 +150,7 @@ leaves the object as it was. The object is written in place.
 
 As implemented in `cellucid-python/src/cellucid/anndata_session/`:
 
-### 0) Computed results → `obs`, `obsm`, `obsp` and `uns`, under scanpy's keys
+### 0) Computed results → `obs`, `var`, `obsm`, `varm`, `obsp` and `uns`, under scanpy's keys
 
 What Compute made in the viewer ({doc}`../../web_app/h_analysis/14_compute_methods`)
 is written when the session file carries its values (saved with **Results**
@@ -159,6 +159,10 @@ element, `kind` `computed`, named `slot/key`, before every other row:
 
 | In the session | On the AnnData |
 |---|---|
+| QC metrics | `adata.obs['total_counts']`, `n_genes_by_counts`, `pct_counts_mt`, … and `adata.var['n_cells_by_counts']`, `mean_counts`, … |
+| QC flags | `adata.obs['outlier']`, `adata.obs['mt_outlier']` (booleans; the nullable `boolean` dtype where a cell has none) and `adata.uns['outlier_thresholds']` |
+| A gene selection | `adata.var['highly_variable']` with the flavor's statistics (`means`, `binomial_deviance`, …) and `adata.uns['hvg']` |
+| PCA | `adata.obsm['X_pca']`, `adata.varm['PCs']` and `adata.uns['pca']` |
 | Leiden clusters | `adata.obs['leiden']`, a categorical |
 | A UMAP | `adata.obsm['X_umap']`, `float32` |
 | The neighbor graph | `adata.obsp['connectivities']` and `adata.obsp['distances']`, CSR, and `adata.uns['neighbors']` as scanpy writes it |
@@ -174,9 +178,39 @@ cellucid.computed_applied(adata)   # each result written: its id, method, recipe
 
 - **Written by structure, never by method.** The package reads one table it
   shares with the web app and cellucid-r (`computed_structures.json`): where
-  each kind of element is, how it is encoded, and what a cell outside the
-  cells it was computed on holds (no category, a row of NaN, no edge). No
-  method is computed in Python.
+  each kind of element is, how it is encoded, what a cell outside the cells it
+  was computed on holds (no category, a row of NaN, a masked value, no edge),
+  what a gene the method did not use holds, and the form and axis it is
+  written by. No method is computed in Python.
+
+  | Form and axis | Written as | On the rows of |
+  |---|---|---|
+  | a column of the cells | a frame's column (its nullable dtype where whole numbers or booleans have cells outside) | the cells |
+  | a column of the genes | a frame's column | every gene of the axis |
+  | an array of the cells | a dense array, NaN rows outside | the cells |
+  | an array of the genes | a dense array (PCA's loadings: 0 for a gene outside the selection) | every gene of the axis |
+  | a sparse matrix of the cells | a CSR matrix, no edge outside | the cells, both ways |
+  | a value | a dict as scanpy keeps one, its arrays numpy arrays | none |
+
+- **Where a modality's or raw's elements go.** A result computed on a modality
+  of a MuData goes into `mdata.mod[<modality>]`, on that modality's own rows
+  (through the MuData's `obsmap`); one computed on the raw matrix's genes
+  (`raw.X`) into `adata.raw.var` / `adata.raw.varm`. An element of a modality
+  the object does not have, or of raw's genes on an object without `raw`, is
+  `not-applied`: "mod['adt'].var['highly_variable'] is an element of the
+  modality 'adt', which this object does not have; apply the session to the
+  MuData (or the object) it was made on." / "raw.var['means'] is on the genes
+  of the raw matrix, which this object does not have."
+- **Written together, or not at all.** An element written only with another
+  of its result (PCA's loadings and record with its `X_pca`) is `not-applied`
+  when that one is not: "Written with obsm['X_pca'], which is not applied."
+- **A key in another letter case is never written over.** "The object has
+  obsm['x_pca'], which differs only in letter case from obsm['X_pca']; it is
+  never replaced." (a file system that folds case would hold the two in one
+  folder).
+- **A row's `cells`** are the cells its result was computed on, for an element
+  of the cells and for one of the genes (a gene selection, PCA's loadings)
+  alike; None for an `uns` record.
 - **A recipe-only result is not applied.** A result the file holds as its
   recipe (saved with **Compute on open**, or not in the browser that saved
   it) gets a `not-applied` row whose note says how to get its values: Cellucid
@@ -200,6 +234,33 @@ cellucid.computed_applied(adata)   # each result written: its id, method, recipe
   the apply writes it rather than refusing an object that lacks it.
 - **On the cells it was computed on.** To run scanpy on a result computed on
   some of the cells, take those cells: `adata[adata.obs['leiden'].notna()]`.
+
+### 0b) Marker genes results → `adata.uns["rank_genes_groups"]`
+
+Each Marker genes result the step shows is written as scanpy keeps one:
+`adata.uns['rank_genes_groups']` (the next `rank_genes_groups_2`, …), the
+record `sc.tl.rank_genes_groups(..., pts=True)` writes, so
+`sc.get.rank_genes_groups_df(adata, group=...)` and
+`sc.pl.rank_genes_groups(adata)` read it. One `analysis-result` row a result,
+before the analyses' presentation row (whose note then says "The marker gene
+results are written as uns['rank_genes_groups']; the other analyses' settings
+and results are presentation.").
+
+- **The record.** `params` (`groupby`, `reference`, `method` and `corr_method`
+  in scanpy's words, `use_raw`, and `layer` when the result read one);
+  `names`, `scores`, `logfoldchanges`, `pvals` and `pvals_adj` as record
+  arrays, one field a tested group, one row a gene (a group's tested genes by
+  score, best first, then the genes it has no test for, with NaN); `pts` and
+  `pts_rest` as data frames of the genes by the groups.
+- **The key** is the first of `rank_genes_groups`, `rank_genes_groups_2`, …
+  that the object does not hold of its own (letter case folded).
+- **Statuses**: `write`; `unchanged` (an earlier apply wrote it with the same
+  values); `replace` (other values, with `overwrite=True`); `not-applied`
+  (other values without `overwrite`, a result the session left out).
+- **Cells.** A row's `cells` are the cells the result was computed on; its
+  note says so when they are not every cell of the object.
+- **What was written** is recorded in `adata.uns['cellucid']['analyses']`
+  (JSON text: a list of `{kind, key, provenance}`).
 
 ### 1) Labels → renamed `adata.obs` columns and categories
 
@@ -286,17 +347,21 @@ adata.var["cellucid_gene_set__T_cell_markers"]  # True on the set's genes
   `_3`, … on a clash. The names are given over every set of the step, in
   its order, so a set's column is the same whichever of them an apply
   writes.
-- **The `var`** is that of the gene axis the data mapping reads: `adata.var`
-  when it reads `X` or a layer; for a MuData, the var of the mapping's
-  modality (`mdata.mod[modality].var`; the global `mdata.var` is not
-  written). A mapping that reads `raw` or no expression has no `var` to mark:
-  the sets stay in `uns` only, with a warning.
+- **The `var`** is that of the gene axis the step's data mapping reads, where
+  a computed gene column of that matrix goes: `adata.var` when it reads `X`
+  or a layer, `adata.raw.var` when it reads `raw` (written in place; the raw
+  matrix's genes can be more than `var`'s, and a gene only `raw` has is
+  marked too); for a MuData, the mapping's modality (`mdata.mod[modality]`;
+  the global `mdata.var` is not written). A mapping that reads no expression
+  has no genes to mark, and an object without that frame (no `raw`, no such
+  modality) has no place for them: the sets stay in `uns` only, with a
+  warning that says why.
 - **The values**: `True` on each row whose gene, as the mapping names genes
   (`geneNames`), the set lists. A gene the dataset does not have is left out,
   with a warning.
-- **Replacing.** A new column goes after `var`'s columns. A set an earlier
-  apply wrote and that is replaced (`overwrite=True`) has its column replaced
-  in place. A `var` column of that name beside a set no apply wrote is the
+- **Replacing.** A new column goes after the frame's columns. A set an
+  earlier apply wrote and that is replaced (`overwrite=True`) has its column
+  replaced in place. A column of that name beside a set no apply wrote is the
   dataset's own: it is never replaced (a warning says so).
 - **A set the step no longer holds** gets no row: its record and its column
   stay, as for a user-defined field.
@@ -316,14 +381,19 @@ value at the step differs from the tracker's opening is one `presentation`
 row, `not-applied`. The session file keeps them; `step.state()` reads them.
 
 The **expression values** (Session › Data mapping › Expression values:
-normalized to 10,000 counts per cell, log1p, both, or as stored) are a way of
-looking at the stored values, so an apply never changes `X` or a layer.
-What the person looked at is recorded instead: each apply's record (below)
-holds the step's `expression`, `{"normalize": bool, "log1p": bool}`, as the
-person asked it (a matrix that does not hold counts was shown as stored; None
-for a session that holds no expression values), so a notebook can follow the
-same transform, for example with `sc.pp.normalize_total(adata,
-target_sum=1e4)` and `sc.pp.log1p(adata)` on a copy.
+normalized to 10,000 counts or to the median of the cells' totals, log1p,
+both, or as stored) are a way of looking at the stored values, so an apply
+never changes `X` or a layer. What the person looked at is recorded instead:
+each apply's record (below) holds the step's `expression`,
+`{"normalize": bool, "log1p": bool, "target": {"rule", "sum", "cells"}}`, as
+the person asked it (`target`: `rule` `"fixed"` or `"median"`, `sum` the total
+each cell is scaled to, the median frozen as the number it was taken as, and
+`cells` the cells it was taken over, None for the fixed rule; a matrix that
+does not hold counts was shown as stored; None for a session that holds no
+expression values), so a notebook can follow the same transform, for example
+with `sc.pp.normalize_total(adata, target_sum=expression["target"]["sum"])`
+and `sc.pp.log1p(adata)` on a copy. A session whose expression value has no
+`target` is refused.
 
 ### 6) Provenance → `adata.uns["cellucid"]["history_applied"]`
 
@@ -337,7 +407,8 @@ cellucid.history_applied(adata)[-1]
 # {"session_sha256": ..., "tracker": "t1", "branch": "b1", "step": "s7",
 #  "applied_at": "2026-11-04T09:12:44.512Z", "cellucid_version": ..., "package": "python",
 #  "columns": [...], "renamed": [...], "skipped": [...],
-#  "expression": {"normalize": True, "log1p": True}, "session": None}
+#  "expression": {"normalize": True, "log1p": True,
+#                 "target": {"rule": "fixed", "sum": 10000, "cells": None}}, "session": None}
 ```
 
 `columns` are the columns it wrote (an earlier apply's columns are the ones
@@ -394,21 +465,31 @@ mapped gene axis.
 
 ### `cellOrder`: the cells, in their order
 
-`cellOrder` is exactly `embedding`, `dimension` (1, 2, or 3), and a
-16-character lowercase hexadecimal `digest` of that embedding's stored
-coordinates, each cell named by its original position. `embedding` is
-`{"key", "columns"}`: an `obsm` key with the 0-based columns that were read,
-one per dimension. It is what stops a dataset republished under the same name
+`cellOrder` is exactly `embedding`, `dimension` and a 16-character lowercase
+hexadecimal `digest`. Over **an embedding the file stores** (the data mapping
+enabled one when the session was saved), `embedding` is `{"key", "columns"}`
+(an `obsm` key with the 0-based columns that were read, one per dimension),
+`dimension` is 1, 2, or 3, and the digest is of that embedding's stored
+coordinates, each cell named by its original position. Over **the obs names**
+(a dataset shown with no embedding the file stores: a raw count matrix, or one
+whose embeddings were all computed), `embedding` and `dimension` are both
+None and the digest is of the cells' obs names as stored, each cell named by
+its position. It is what stops a dataset republished under the same name
 with the same cell and gene counts but a different row order from silently
 re-pointing every saved selection at different cells.
 
 - **It is required.** A session without it is refused when the file is read,
-  as is anything other than the three keys above, a `dimension` outside 1–3,
-  a malformed `digest`, or an `embedding` whose columns do not fit its kind.
+  as is anything other than the three keys above, `embedding` and
+  `dimension` not both set or both None, a `dimension` outside 1–3, a
+  malformed `digest`, or an `embedding` whose columns do not fit its kind.
 - **Its digest is checked when `adata` has that embedding**, over the cells
   the session was saved on: a mismatch means the rows are other cells, or in
   another order, and the apply is refused. A digest is a sum over the cells,
   so a mismatch says that the cells differ, not which.
+- **Over the obs names it is always checked**, against `adata.obs_names` as
+  they are: an object whose cells were reordered, or renamed (for example by
+  `obs_names_make_unique()` after the session was saved), is refused, and the
+  refusal says the cell names differ.
 - **An object without that embedding** (or with fewer columns) is not checked
   on cell order.
 

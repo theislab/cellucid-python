@@ -44,7 +44,7 @@ Intuition for wet lab users:
 Typing never runs anything: press **Run**. The line above Run says what is
 missing (`Add genes to a set`, `Select at least one page, or group by a field`,
 `Choose at least one group`, `None of the genes are in this dataset`). After a run, changing the genes, the pages or a scoring option
-marks the result **Stale · Run**; the display options redraw at once.
+marks the result **Out of date**; the display options redraw at once.
 
 ### Defaults
 
@@ -94,8 +94,8 @@ matches it ignoring case (`Cd3e` → `CD3E`; the chip says what it matched). A n
 that matches nothing, or several genes ignoring case, is **not found**:
 
 - its chip is amber, and **Remove not found** drops all of them;
-- it is left out of the score — never an error — and the result names it in a
-  **n not found** chip;
+- it is left out of the score — never an error — and the result line's
+  **(i)** names it in an **n not found** row;
 - a set with no gene of the dataset is not scored and is named in the result.
 
 No alias table is applied. An export can publish fewer genes than its source
@@ -139,7 +139,7 @@ Details:
 - **Mean** and **Median** use the cell’s finite values; a cell with none gets no
   score and is left out of the statistics and plots.
 - **Mean z-score** leaves out a gene that is constant over every cell (it has no
-  z-score) and names it in a **n constant** chip.
+  z-score) and names it in the result line's **(i)**, an **n constant** row.
 - **Module score** bins every gene by the rank of its mean over all cells into
   **Expression bins** bins (25), draws **Control genes** genes (50) from each bin
   a set gene falls in, and removes the set’s own genes from the draw — scanpy
@@ -192,8 +192,8 @@ The result's `about.values` says which.
 
 ## Outputs and interpretation
 
-- A distribution per page (and set), with chips for genes not found and constant
-  genes.
+- A distribution per page (and set), and one line under Run (`2 genes · 1
+  set`) whose **(i)** names the genes not found and the constant genes.
 - **Expanded view:** summary statistics per page; with two or more distributions,
   the same tests Detailed uses for a continuous variable (Welch’s t-test and
   Mann–Whitney U for two, with effect sizes); each set’s genes as chips, amber for

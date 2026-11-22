@@ -125,8 +125,8 @@ sentence), `code` (its line of pseudocode, as recorded), `origin` (`user`,
 `agent`, `host` -- a Python or R notebook --, `session`, `replay`, `startup`
 or `outside`), `agent`, `model`, `host`, `turn`, `at` (a UTC timestamp),
 `status` (`applied` or `unapplicable`), `stale` (its result no longer matches
-its inputs at the head), `bookmark`, `group` (the group it is in) and
-`n_notes`.
+its inputs at the head, as `tracker.stale()` says), `bookmark`, `group` (the
+group it is in) and `n_notes`.
 
 A **squashed** step has no action of its own (`type`, `params`, `v` and
 `code` are `None`): it is the net change of several steps merged into one
@@ -150,7 +150,7 @@ as they were; the web app upgrades them only to replay them.
 | `tracker.group(name_or_id)` | one group (`cellucid.history.Group`): `name`, `notes`, `step_ids`, `first`, `last`, `branch`, `steps` (its steps as a table); each step names its group (`step.group`) |
 | `tracker.turn(turn_id)` | one turn: a notebook's or an agent's group of steps (`tracker.turns` lists them; `viewer.turn()` makes one) |
 | `tracker.path_to("s8")` | the steps from the root to a step, root first |
-| `tracker.stale()` | the results stale at the head: `{"step", "cause", "domains"}` each |
+| `tracker.stale()` | the results stale at the head, in path order: `{"step", "cause", "inputs", "reasons"}` each (the step it is stale from, the inputs that changed, state domains or `"history"` for the branch a kept view shows, and why, one sentence each); `step.stale` is one step's, or `None`. It is what the web app's history read when it wrote the file: it compares each input by the part of its value the step read (a rename never makes a result out of date), which only the web app's state owners know, so the package takes it as it is (`session.stale` holds the records, each input with its own cause) |
 | `tracker.methods(branch)` / `tracker.pseudocode(branch)` | a branch (the main one when left out) as methods text, or as pseudocode, as the web app writes them: the tracker's first note opens the methods; groups are headings in the methods and `# --- QC ---` … `# --- end of QC ---` in the pseudocode; a bookmark is `# Bookmark: <name>` (one a squashed step kept from a merged step adds "(on a step merged into this one)"); a squashed step is said as what it stands for (changes made with recording paused, steps merged, a fresh start, a shared state) and holds only values |
 | `session.conversations(tracker)` | the agent conversations kept with a tracker, when the person chose to include them |
 
@@ -213,7 +213,7 @@ The rows, in domain order:
 | `categories-renamed` / `categories-merged` | a category renamed, or renamed into one the column has: the two become one |
 | `field-deleted` | a deletion, recorded and never applied: the column stays |
 | `user-field` | one column per field the session made, named by its key: a categorical as `category` (no category: missing), a column a notebook pushed as `float32` (no value: `NaN`), a continuous copy of another field copied from that obs column or gene (under the session's data mapping); a field deleted in the session is not applied |
-| `gene-set` | each gene set, written to `adata.uns["cellucid"]["gene_sets"]` as `cellucid.pull` writes them, and as one `bool` column `cellucid_gene_set__<name>` of the `var` of the gene axis the data mapping reads, `True` on the set's genes ({ref}`apply-gene-set-var-columns`) |
+| `gene-set` | each gene set, written to `adata.uns["cellucid"]["gene_sets"]` as `cellucid.pull` writes them, and as one `bool` column `cellucid_gene_set__<name>` of the gene axis the step's data mapping reads (`adata.var`, or `adata.raw.var` for `raw`), `True` on the set's genes ({ref}`apply-gene-set-var-columns`) |
 | `highlight` | one boolean column per group of every page, `cellucid_highlight__<page>__<group>` from the page's name and the group's label |
 | `column-colors` | a dataset column whose categories were recolored in the view in focus: its `uns['<column>_colors']` written with the colors it is shown in ({ref}`apply-column-colors`) |
 | `presentation` | one row per other domain the step changed (filters, colors, views, the camera, analyses, the expression values): how the data was shown, reported and never applied |

@@ -32,8 +32,8 @@ on disk. The message names the argument, what was found, and usually the fix.
 
 | Message | Cause and fix |
 |---|---|
-| `All embeddings must have one row per cell: ...` / `obs has N rows, but the embeddings have M.` | Inputs come from different cell sets or orders; take every array from one AnnData. |
-| `gene_expression has N rows, but the embeddings have M cells. gene_expression is cells x genes; transpose ...` | Pass cells × genes (`matrix.T` for a genes × cells matrix). |
+| `All embeddings must have one row per cell: ...` / `obs has N rows, but embedding 'X_umap' has M.` | Inputs come from different cell sets or orders; take every array from one AnnData. |
+| `gene_expression has N rows, but embedding 'X_umap' has M. gene_expression is cells x genes; transpose ...` | Pass cells × genes (`matrix.T` for a genes × cells matrix). |
 | `... must hold finite numbers within the float32 range. ...: of N values, 3 NaN. First affected positions: ...` | Remove or replace the NaN/infinite values at the positions named, or cast values beyond float32's range. |
 | `obs column 'x' holds N infinite values (first at row r)` | Replace infinities with NaN, which is stored as missing. |
 | `obs column 'x' mixes text with int values` | `obs["x"] = obs["x"].astype(str)`. |
@@ -77,13 +77,13 @@ on disk. The message names the argument, what was found, and usually the fix.
 |---|---|
 | `data must be an anndata.AnnData or a mudata.MuData, got ...` | Pass the object, or its parts as `embeddings=`, `obs=`, ... |
 | `prepare() needs dataset_id: data's uns['cellucid'] has no 'id', so pass dataset_id=.` | The object does not name itself; pass `dataset_id` and `dataset_name`. |
-| `data holds no embedding: its obsm has no numeric array.` | Compute one (`sc.pp.neighbors(adata); sc.tl.umap(adata)`) or pass `embeddings=`. |
+| `latent_key names an embedding, and there is none.` (or `embedding_defaults`) | The data holds no embedding, which is allowed: leave the argument out, or pass the embedding it names. |
+| `prepare() needs the cells: data=, obs=, gene_expression= or embeddings=.` | Nothing names the cells; pass `data=` or one of the components. |
 | `format="h5mu" writes a MuData: ...` / `A MuData is written as format="h5mu", "zarr" or "zarr.zip"; ...` | `.h5mu` is for a MuData, `.h5ad` for an AnnData; for one modality alone pass `data=mdata.mod["rna"]`. |
 | `This MuData shares features, not cells (axis=1); ...` | Prepare each modality as an AnnData: `data=mdata.mod["<name>"]`. |
 | `... repeat (...). MuData places each modality's cells among the global ones by name, ...` | `mdata.obs_names_make_unique(); mdata.update()` (or the modality's). |
 | `Modality '<name>' has no cells` / `has no features` | `del mdata.mod["<name>"]; mdata.update()`. |
 | `Modality '<name>' has no X. ...` | Give it one: `mdata.mod["<name>"].X = mdata.mod["<name>"].layers["counts"]`. |
-| `This MuData holds no embedding: ...` | Compute one in a modality or at the root, or pass `embeddings=`. |
 | `gene_expression describes the genes of one matrix, and a MuData's genes are each modality's own.` (also `var`, `gene_identifiers`) | Change the modality first: `mdata.mod["rna"] = mdata.mod["rna"][:, genes].copy(); mdata.update()`. |
 | `modality names '<name>', which this data does not have. Its modalities: [...]` | Name one of `mdata.mod`. |
 | `modality names '<name>', and this data has one feature space: ...` | With an AnnData, leave `modality` unset. |

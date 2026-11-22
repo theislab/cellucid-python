@@ -27,9 +27,11 @@ Every route ends in the same viewer, with millions of cells drawn on the GPU in
    **File…** and pick your file (or **Folder…** for a Zarr store, a Cell
    Ranger `outs/` folder or a MatrixMarket folder), or drop it on the page.
 
-The data needs at least one embedding (in AnnData, an array in `obsm`; in a
-Seurat object, a reduction). The `X_umap` that `sc.tl.umap()` writes is read
-as it is; see {doc}`../b_data_loading/03_browser_file_picker_tutorial` for the
+The data needs no embedding: a count matrix with its cells and genes opens,
+to an empty view from which Compute makes one
+({doc}`../h_analysis/16_tutorial_counts_to_clusters`). An embedding the file
+stores (in AnnData, an array in `obsm`; in a Seurat object, a reduction) is
+shown as it is: the `X_umap` that `sc.tl.umap()` writes is read as it is; see {doc}`../b_data_loading/03_browser_file_picker_tutorial` for the
 exact rule and how a large file is read, and
 {doc}`../b_data_loading/17_open_r_objects` and
 {doc}`../b_data_loading/18_open_loom_and_10x` for the other formats.

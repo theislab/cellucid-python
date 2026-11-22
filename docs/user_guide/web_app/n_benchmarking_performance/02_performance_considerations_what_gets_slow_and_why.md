@@ -322,8 +322,8 @@ first.
 
 Per-page statistics are linear in the number of cells: medians, quartiles and
 ranks (Quick, Detailed summaries and tests, Spearman correlation, Kruskal–Wallis,
-high-cardinality Wilcoxon) come from linear-time radix ordering, never from a
-comparison sort. At one million cells a Detailed summary and its tests take
+high-cardinality Wilcoxon) come from linear-time radix ordering (a short list
+from the browser's own numeric sort, which is faster there). At one million cells a Detailed summary and its tests take
 tens of milliseconds; at ten million they take a few hundred. For large pages
 that work runs on the analysis workers rather than the thread that draws the
 interface: the Detailed and Gene signature summaries and tests, the Quick
@@ -335,9 +335,9 @@ gene signature, counting a Quick composition — hand the interface back
 every few milliseconds. Measured in Chromium on a ten-million-cell page, no
 summary, test, histogram, density, violin, bar, pie or Quick step
 holds the interface for more than 50 ms at a time (a violin used to hold it for
-1.5 s). Box plots are the exception: Plotly draws every outlier as its own SVG
-element, so a continuous page with tens of thousands of outliers still holds it
-for about a third of a second while they are drawn.
+1.5 s). Box and violin plots are drawn from statistics computed before the draw
+at every size and with every option, and their points are drawn as one image a
+box, so a box of a million values without points draws in about 20 ms.
 
 A gene that is about to be chosen starts loading early: in a gene search list,
 the option kept under the pointer or highlighted with the arrow keys for

@@ -43,7 +43,7 @@ What it is *not*:
 
 Press **Run** to compute. The line above Run says what is missing (`Choose the X
 and Y variables`, `X and Y are the same variable`, `Select at least one page`).
-After a run, changing any of these marks the result **Stale · Run** until you run
+After a run, changing any of these marks the result **Out of date** until you run
 again (see {doc}`02_analysis_ui_overview`).
 
 ### X and Y

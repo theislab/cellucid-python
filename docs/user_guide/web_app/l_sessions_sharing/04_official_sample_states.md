@@ -68,6 +68,11 @@ view uses. So a starting view must carry the dataset's cell-order record and
 data mapping, and it must have been captured in the dataset's default data
 mapping, with at most more embeddings turned on.
 
+A starting view of a sample that stores no embedding (the 10x PBMC file) is
+an empty view: its cell-order record is over the cells' obs names
+(`cellOrder.embedding` null), and it shows no embedding until one is
+computed.
+
 The same dataset read again on other cells (**Cells to open**) keeps its
 history and puts no starting view back.
 

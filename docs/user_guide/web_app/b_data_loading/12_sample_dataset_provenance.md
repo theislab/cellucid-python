@@ -1,16 +1,18 @@
 # Sample dataset provenance and reproducibility
 
-Cellucid's built-in sample picker offers five datasets, published in
-[`cellucid-datasets`](https://github.com/theislab/cellucid-datasets) as
-Cellucid-ready AnnData Zarr stores (`anndata/<id>.zarr/`) listed by one dataset
-catalog, `anndata/datasets.json`, which GitHub Pages serves at
-`https://theislab.github.io/cellucid-datasets/anndata/`. Any AnnData reader
-opens them (`anndata.read_zarr`). Each is built from
-a published study, and each names its upstream study, that study's URL, and
-the citation to use in its own `uns['cellucid']` (`source` and `citation`),
-which the **Dataset** box shows (**Details**: **Source**, **Citation**).
+Cellucid's built-in sample picker offers six datasets, published in
+[`cellucid-datasets`](https://github.com/theislab/cellucid-datasets) and
+listed by one dataset catalog, `anndata/datasets.json`, which GitHub Pages
+serves at `https://theislab.github.io/cellucid-datasets/anndata/`. Five are
+Cellucid-ready AnnData Zarr stores (`anndata/<id>.zarr/`), which any AnnData
+reader opens (`anndata.read_zarr`). Each of those is built from a published
+study and names its upstream study, that study's URL, and the citation to use
+in its own `uns['cellucid']` (`source` and `citation`), which the **Dataset**
+box shows (**Details**: **Source**, **Citation**). The sixth, `pbmc10k`, is a
+raw Cell Ranger file published unchanged (see "The raw 10x Genomics file"
+below).
 
-All five carry the same reproducibility guarantee. Each is rebuilt by a pinned
+The five stores carry the same reproducibility guarantee. Each is rebuilt by a pinned
 build script that verifies its source file, its environment, the writer's own
 code, and everything it writes, and that stops rather than publishes when a
 rebuild differs anywhere. What differs between them is where the source comes
@@ -28,6 +30,7 @@ that does and does not let you do.
 | Developing human lung (He) | `he` | 71,650 | 5,152 | [E-MTAB-11278](https://www.ebi.ac.uk/biostudies/arrayexpress/studies/E-MTAB-11278) |
 | Developing human heart (Kanemaru) | `kanemaru` | 131,636 | 3,691 | [Developing Heart Cell Atlas](https://www.heartcellatlas.org/foetal.html) ([doi:10.1101/2024.04.29.591736](https://doi.org/10.1101/2024.04.29.591736)) |
 | Pancreatic endocrinogenesis (scVelo) | `pancreas` | 3,696 | 3,753 | [GSE132188](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE132188) |
+| 10k PBMCs, healthy donor (10x Genomics) | `pbmc10k` | 11,769 | 33,538 | [10k PBMCs from a Healthy Donor (v3 chemistry)](https://www.10xgenomics.com/datasets/10-k-pbm-cs-from-a-healthy-donor-v-3-chemistry-3-standard-3-0-0) |
 
 `suo` is the catalog default. The counts are the cell and gene counts each
 file holds, as the dataset list and the **Dataset** box show them.
@@ -40,7 +43,7 @@ bioRxiv 2024), whose RNA data have no public archive accession, so it is
 identified by its preprint DOI and its data portal; the adult-heart study
 E-MTAB-12916 shares none of its donors.
 
-Each file holds its embeddings in `obsm`. The four human atlases each carry a
+Each store holds its embeddings in `obsm`. The four human atlases each carry a
 1D, 2D, and 3D UMAP computed from one shared neighbor graph (`X_umap_1d`,
 `X_umap_2d`, `X_umap_3d`), the first two components of the unintegrated PCA
 (`X_pca`), and the integrated latent space the graph was built on (`scvi`, or
@@ -58,6 +61,24 @@ variable, nonconstant genes of its 27,998-gene source. Neither reduction is
 recoverable in the viewer, so if you are looking for a specific gene, read
 {doc}`../d_fields_coloring_legends/07_genes_in_the_built_in_samples` before
 concluding it is absent from the study.
+
+## The raw 10x Genomics file
+
+`pbmc10k` is 10x Genomics' public dataset "10k PBMCs from a Healthy Donor (v3
+chemistry)": its filtered feature-barcode matrix, written by Cell Ranger 3.0.0,
+published byte for byte as 10x Genomics serves it, as
+`anndata/pbmc10k_v3_filtered_feature_bc_matrix.h5`. It holds the raw counts of
+every cell Cell Ranger called (33,538 genes, all Gene Expression) and nothing
+else: no embedding, no clustering, no cell metadata. Cellucid opens it to an
+empty view, from which everything else is computed.
+
+It is not built, so nothing about it is a build's choice. Its build record,
+`sources/pbmc10k.json`, pins the source URL with its byte count and SHA-256,
+and `scripts/fetch_source_file.py` downloads it, checks both, and places it
+unchanged (`--check` verifies the published file). A file states no name or
+citation of its own, so its catalog entry carries them: the dataset's title,
+10x Genomics, the year and its page, and its licence, CC BY 4.0, which the
+**Dataset** box shows after the citation. Cite it as that entry says.
 
 ## How each sample is built
 

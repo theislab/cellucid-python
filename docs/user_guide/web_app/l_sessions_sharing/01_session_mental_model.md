@@ -176,7 +176,11 @@ record is a short digest of the stored coordinates of one embedding, each cell
 named by its position, plus that embedding and its dimension (a digest only
 means anything within one embedding). Cellucid checks the digest on that
 embedding whichever one is on screen when you load; how the cells were opened
-does not change it.
+does not change it. A dataset shown with no embedding the file stores
+(a raw count matrix, or one whose embeddings are all computed) has no
+coordinates to digest: its record is a digest of the cells' obs names as the
+file stores them, each cell named by its position, with no embedding and no
+dimension ({doc}`../p_developer_docs/10_sessions_persistence_and_serialization`).
 
 If any part of the fingerprint does not match the open dataset:
 - Cellucid refuses the whole load;
@@ -191,6 +195,7 @@ You will see one of these messages, each naming what actually happened:
 | The session was saved on a different dataset with the same number of cells and genes (naming both datasets by the names they show) | the sizes agree exactly and the identity does not: two datasets, or one dataset reached two ways under two ids | open the dataset the session was saved on |
 | The session uses an embedding (or neighbor graph, modality, gene names, expression matrix, expression transform, highly variable genes, latent space, or vector field) this dataset does not have or cannot use, naming it | it was saved on another version of the dataset (a saved choice this dataset does have is put back, not refused) | open the dataset version the session was saved on |
 | The dataset has the same name and counts but its cell coordinates differ | either the cells are listed in a different order, or the same cells were exported again from a re-computed embedding; a one-way digest cannot say which | load the version the session was saved on, or re-create the selections here |
+| The dataset has the same name and counts, but the cell names differ | the session was saved on a dataset shown with no embedding, and here the cells are listed in a different order or were renamed | load the version the session was saved on, or re-create the selections here |
 | The session uses observation fields or genes the dataset does not have, naming every one | it was saved on another version of the dataset | open the dataset version the session was saved on |
 | The session was saved by an earlier version of Cellucid (session format 3, or older), which this version no longer reads | a session file now holds the history of every step (session format 4); an earlier one held one saved state | open it in the version of Cellucid that saved it, or re-create the session in this version |
 | The file is not a Cellucid session file of format 4 | it does not start with the format-4 signature `CELLUCID_SESSION/4` | check that you picked a session file saved by this release |

@@ -71,6 +71,16 @@ Nothing else lists the analyses:
   packages build from it; {doc}`29_action_layer_domains_and_history` says
   when an action's version moves.
 
+**What its result says.** A mode says its shown result through one call,
+`_showResultSummary({text, tone, facts, actions})` (`ui/base-analysis-ui.js`):
+`text` a few words of a known length that fit the 280 px sidebar ("23 groups vs
+the rest"), `tone` the most pressing of what the run decided, `facts` one
+label and sentence each for the line's (i), `actions` the buttons that act on
+the result. The base puts it on the result line under Run beside out of date,
+a first pass, the cells used and how the open cells were chosen; a mode draws
+no chip or line of its own. A pane of its expanded view with nothing to say is
+left empty, never given a placeholder sentence, and the view does not offer it.
+
 The optional usage analytics count only what they list by name: to count the
 openings of a new analysis, add its header's id (`analysis-header-<id>`) to
 `CLICK_CONTROLS` in `cellucid/assets/js/analytics/tracker.js` and its value
@@ -212,8 +222,9 @@ Stat tests typically live under:
 (adding-a-compute-method)=
 ## Option D: Add a Compute method
 
-A Compute method calculates new data and adds it to the dataset (neighbors, an
-embedding, clusters): {doc}`../h_analysis/14_compute_methods`. It is not an
+A Compute method calculates new data and adds it to the dataset (QC metrics,
+a gene selection, principal components, neighbors, an embedding, clusters):
+{doc}`../h_analysis/14_compute_methods`. It is not an
 analysis mode: it has no UI factory and no result panel. A method is declared
 once, and its form, its action (so its agent tool, its Python method and its
 R function), its kept results, its page of the docs and its place in the data
@@ -224,34 +235,79 @@ A method is these places, in this order:
 
 1. **Its programs**, if it needs a kernel no method has yet: one file in
    `numerics/programs/` and one line in `numerics/programs/index.js`
-   (`numerics/engine/README.md`, "Writing a program").
+   (`numerics/engine/README.md`, "Writing a program"). A program that reads
+   the expression matrix uses `numerics/pass/` (`pass/README.md`): its shape
+   and its stream are `pass/stream.js`'s (`streamShape`, `streamBuffers`), it
+   finds its grain or gene unit of a block there and in `pass/grain.js`, and
+   it sums in the pass's orders. `numerics/programs/matrix-totals.js` is the
+   smallest such program, by cells and by genes. A value every later
+   traversal of a resident stream reads is made once, in place over the
+   block's `val`, by a phase that overwrites it (`overwrites`;
+   `pca-krylov.js` `values`); the shape's `resident` says when. Every phase
+   names the scratch it uses and the most one call sends (`scratch`, `sends`),
+   makes nothing in its units or its declarations (a unit reads its ranges as
+   numbers, tells its writes, reads and tiles to the sink it is handed, and
+   runs a long piece of work in steps; `numerics/engine/README.md`, rule 9),
+   and says what each unit reads of a stream's block (`reads`); a sum over
+   owned parts folds (`Fold`) rather than sharing
+   ({doc}`40_decisions_compute`, the engine).
 2. **Its numbers**: `app/compute/kernels/<id>.js`, an object with `programs`,
    `resolve(params, shape)` (every value the result depends on: this is the
-   result's recipe), `chain(resolved, shape)` (the engine steps, what each
-   input fills and each output is read from), `elements(made)` (what each
-   output holds) and `summary(made)` (the numbers it answers). This module
-   and what it imports are the method's code fingerprint: changing it makes
-   kept results of the method again, so it holds numeric decisions only.
+   result's recipe; an `auto` choice is resolved here into the choice taken),
+   `chain(resolved, shape, fed)` (the engine steps, what each input fills and
+   each output is read from; `fed` names the inputs a step of the same run
+   makes, with their widths), `elements(made)` (what each output holds) and
+   `summary(made)` (the numbers it answers), and where they apply:
+   `widths(resolved, shape)` (the columns of an output that is an array of
+   rows), `marked(resolved, shape)` (the most genes a gene selection marks),
+   `reads` (outputs read into the page once the steps ran, never cells-sized),
+   `ended(made)` (values read that the method cannot compute from, which refuse
+   the run: `kernels/counts.js` `notCountsOf`), and `examples` (the shapes the
+   comparison and the determinism spec run). A method that reads the
+   expression matrix declares an `expression` input and, in its `chain`, the
+   steps that read it as `streams: {X: {matrix: <role>, order: <its u32 order
+   input>, genes: <its genes input>}}`; it does not list that input in
+   `takes`, and what the reader read is `filled[role].matrix`. This module and
+   what it imports are the method's code fingerprint: changing it makes kept
+   results of the method again, so it holds numeric decisions only.
 3. **Its words**: `app/compute/methods/<id>.js`, one `defineMethod({...})`
    (`methods/define-method.js` documents every part): its family and scanpy
-   function, its options with their help, what it reads (`inputs`, with
-   `makes` for an input another method computes when it is missing), what it
-   writes (`outputs`, each by its `structure`), its names, its summary's
-   labels, its step's label, the scanpy line, the citation and the
-   differences from scanpy.
+   function, its options with their help, what it reads (`inputs`, one of
+   `INPUT_KINDS`, with `makes` for an input another method computes when it is
+   missing), what it writes (`outputs`, each by its `structure`; an output
+   written only for some options says `when` and `writtenWhen`, one written
+   once a value of a flags option says `each`; the column of each cell's
+   total of the matrix read, which a median target may be taken over, says
+   `cellTotals`), the form of its name (`named`,
+   scanpy's `key_added`, or `set`, scanpy's fixed keys that a given name
+   suffixes), its summary's labels (a list of numbers says its `length`), its
+   diagnostics (plots that read the result alone, each with a builder in
+   `app/compute/diagnostics.js`; each declares what it reads, `reads` with
+   `ranked` for the genes its recipe ranks, and a plot of points its `axes`,
+   and its builder reaches nothing else) and `notes`, its step's label, the scanpy line
+   (`code(params)` reads the asked params with the recipe's over them), what it
+   stands for where that is not one scanpy function (`reference`), the citation
+   and the differences from scanpy. A select, segmented or flags option keeps
+   fixed choices; what the data rules out is `unusable(context, record)`, and
+   `auto` is a choice the kernel resolves. A title reads as it does inside a
+   sentence ("gene selection").
 4. **One line** in `METHODS` of `app/compute/methods/index.js`.
-5. **A structure**, only if it writes a kind of element no method writes yet:
-   an entry of `app/compute/structures.js` (its slot, anndata's encoding of
-   it, what a cell outside the result's cells holds, what landing does with
-   it; then `node scripts/sync-shared-files.mjs`: the packages read the
-   table as `computed-structures.json`). A new structure also needs a result
-   of it in the golden history (`scripts/generate-history-golden.mjs`, the
-   branch "Computed"), a row of the first-class matrix
-   (`tests/browser/helpers/compute-first-class.mjs` `FIRST_CLASS_MATRIX`:
-   what the same actions answer on a stored twin and on the computed
-   element), and, where its pair of encoding and outside rule is new, a
-   writer in each package (cellucid-python
-   `anndata_session/_computed.py`, cellucid-r `R/session-computed.R`).
+5. **A structure**, only if it writes a kind of element no method writes yet.
+   It is a five-place change: the slot table `data/anndata/element-slots.js`
+   if its slot is new; an entry of `app/compute/structures.js` (its slot,
+   whose form and axis it takes, anndata's encoding of it, what a cell outside
+   the result's cells holds, what a gene the method did not use holds
+   (`unused`), what landing does with it, and the structure it is written with
+   (`with`); `checkStructure` holds the rules; then
+   `node scripts/sync-shared-files.mjs`: the packages read the table as
+   `computed-structures.json`, schema 2, with each structure's form and axis);
+   a result of it in the golden history (`scripts/generate-history-golden.mjs`,
+   the branch "Computed" or "Prepare"); a row of the first-class matrix
+   (`tests/browser/helpers/compute-first-class.mjs` `FIRST_CLASS_MATRIX`: what
+   the same actions answer on a stored twin and on the computed element, on the
+   fixture the row names); and, only where its slot's pair of form and axis is
+   new, a writer in each package (cellucid-python `anndata_session/_computed.py`,
+   cellucid-r `R/session-computed.R`).
    A method that writes only structures that exist reaches the landing, the
    saved AnnData, Python and R with no code of its own.
 6. **Its validation test**: `tests/compute-validation-<id>.test.mjs`, which
@@ -264,7 +320,11 @@ A method is these places, in this order:
    first letter: `methods/index.js` `guideHeading`).
 
 Nothing else is written by hand: a family gains its row in the Analysis
-panel with its first method, the form is drawn from the options, the price,
+panel with its first method (which moves `analysis.open` to a new version,
+since its row names follow the families that have a method), the form is drawn
+from the options (every option kind has a control; a kind naming what the data
+holds is one row of `DATA_CHOICES` and a list in `app/compute/candidates.js`),
+the price,
 the queue, the run, the landing and the Computed list are the same code for
 every method (`app/compute/run.js`, `price.js`, `landing.js`), and a method
 that needs another's output first says so in its input (`makes`).
@@ -286,7 +346,14 @@ kind, an option with no tip or default, a tip the tip registry lacks, an
 action that is not what the options derive, a structure no saved history
 holds, a scanpy line that leaves an option out, no validation test, a price
 that falls as the cells grow, no section of the guide or the reference, no
-data-guard class, a structure with no row of the first-class matrix).
+data-guard class, a structure with no row of the first-class matrix). It walks
+each method's parameter grid (`parameterGrid`: every option moved alone to each
+value its declaration names, resolved as a run resolves it), so an output never
+written, an `auto` left in a recipe or a scanpy line that does not call what the
+recipe stands for fails too. `tests/compute-diagnostics-contract.test.mjs`
+names a diagnostic with no builder, and draws every diagnostic for every
+recipe of the grid and every gene-selection flavour of the flavour table from
+reads that answer only what it declares.
 `tests/compute-tools-budget.test.mjs` holds what the methods cost every
 agent turn: the characters of the Compute tools against a stated ceiling,
 which the change that adds a method or an option raises to what it

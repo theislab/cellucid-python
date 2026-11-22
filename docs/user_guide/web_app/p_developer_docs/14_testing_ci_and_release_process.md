@@ -40,7 +40,8 @@ The goal here is to make validation repeatable.
 - `npm run test:browser` runs the Playwright browser suite.
 - `npm run test:core` runs the core contract tests: for each layer of the
   application, the files that run that layer's modules and say the most for
-  their time (about 15 seconds). It is what to run after a change, while
+  their time (under 15 seconds, with at least 1.5 s to spare). It is what to
+  run after a change, while
   working.
 - `npm run test:browser:smoke` runs the smoke specs, one walk from start to
   export (start, open each format, color, filter, select, analyze, undo,
@@ -51,6 +52,16 @@ The goal here is to make validation repeatable.
   to the tree by `tests/test-suites-contract.test.mjs`; the table "What to
   run when" in the web repository's `CONTRIBUTING.md` (Testing & validation)
   says which to run at each point.
+- A browser test that compares a time with a price or a budget declares the
+  tag `@alone` (`BROWSER_ALONE_TAG` in `scripts/test-suites.mjs`). A time
+  taken beside other work measures that work too, so no other run holds it,
+  CI's included: `CELLUCID_BROWSER_SET=alone npm run test:browser --
+  --project=chromium` runs only those tests, one engine a run, on a machine
+  running nothing else, and each says the machine's load beside its numbers
+  (`compute-scale.spec.mjs`; the price test of
+  `compute-workflow-counts.spec.mjs`, whose walk every run holds).
+  `tests/test-suites-contract.test.mjs` holds each set to Playwright's own
+  listing.
 - `npm run test:browser:repeat` runs the browser specs a change touches many
   times in every engine; see
   [Browser specs that wait for state, not time](#browser-spec-stability).
@@ -74,17 +85,29 @@ The goal here is to make validation repeatable.
 
 `npm test` runs `scripts/run-web-tests.mjs`, which discovers every
 `tests/*.test.mjs` file, so a new contract file is picked up by adding it.
-Each file runs in a process group of its own, and the runner stops every file
-it started when it is interrupted (Ctrl-C, a canceled CI job). A file is
-bounded by its progress, not its duration: it is stopped only after finishing
-no test for 5 minutes (`CELLUCID_TEST_STALL_MS` sets another bound), and then
-fails naming the last test it finished.
+Each file runs as the entry module of a worker thread of the runner's process,
+with the network guard and `scripts/test-thread-preload.cjs` preloaded (not
+under `node --test`, which starts a second process for each file). A file that
+starts a child process, changes the working directory, the environment or a
+signal handler, or needs a failed allocation to throw, imports
+`tests/helpers/process-of-its-own.mjs` (saying why beside it) and runs as the
+entry module of a Node process of its own, in a process group of its own, so an
+interrupted run (Ctrl-C, a canceled CI job) stops every process it started. In
+a thread those fail at once, naming the helper; a `BroadcastChannel` and a Web
+Lock stay within the file. A file that fails outside its tests, at import or
+after a test has ended, fails, and so does one that ends before node:test has
+said its summary; the summary counts it as one failure. A test runs a
+synchronous child process with `tests/helpers/sync-child.mjs` `runChild` only,
+which stops it at half the stall bound (`scripts/test-stall.mjs`) and names the
+command. A file is bounded by its progress, not its duration: it is stopped only
+after finishing no test for 5 minutes (`CELLUCID_TEST_STALL_MS` sets another
+bound), and then fails naming the last test it finished.
 
 In CI (the workflow "Web app tests", `cellucid/.github/workflows/test.yml`),
 `npm test` runs on Ubuntu, macOS, and Windows across Node 22, 24, and 26
 (Node.js 22.15 or newer is required). Every push and pull request runs the
 browser suite in Chromium, Firefox, and WebKit on Ubuntu, plus WebKit on
-macOS, in eight shards each; every engine on every operating system runs
+macOS, in nine shards each; every engine on every operating system runs
 nightly and on manual dispatch, except WebKit on Windows (Playwright's
 Windows WebKit is the WinCairo port, not Safari). A failed browser job
 uploads its Playwright screenshots and error context as a workflow artifact.
@@ -94,7 +117,7 @@ packages installed from their checkouts ({ref}`sibling-repositories-and-environm
 Each browser job runs one shard through `scripts/run-browser-shard-bounded.mjs`,
 which refuses a shard whose files need more browser processes than its
 runner allows. A test belongs to the spec file whose top-level suite holds
-it, not to the file its `test()` call is written in (the control walk's four
+it, not to the file its `test()` call is written in (the control walk's six
 files declare theirs through `helpers/control-walk.mjs`), and before each
 batch runs the runner lists exactly what it will pass to Playwright and
 refuses a selection other than the plan.
@@ -244,8 +267,14 @@ CELLUCID_BROWSER_TEST_PORT=4183 npm run test:browser
 `CELLUCID_BROWSER_TEST_SAMPLE_PORT` defaults to `CELLUCID_BROWSER_TEST_PORT + 1`
 and can be set separately. The servers and the specs resolve the address from
 the same module, so a moved run also fetches its fixtures from the port it was
-moved to, and failure artifacts land in `test-results/<port>/` where concurrent
-runs cannot overwrite each other's evidence.
+moved to, and failure artifacts land in `test-results/<port>/<run>/`, where
+neither a concurrent run nor the next run in the same slot can delete them; a
+run clears what earlier runs left but their failures
+(`tests/browser/helpers/run-results.mjs`), which stay until removed by hand. A
+failed test also names every notification its pages showed, on screen or gone,
+and their console and page errors (`tests/browser/helpers/what-pages-said.mjs`);
+a spec that asserts what was said reads the same record (`notificationsShown`,
+`notificationsMark`, `whenNotified`), never a recorder of its own.
 
 (browser-suite-served-either-way)=
 ### The browser suite served either way
@@ -431,11 +460,12 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   `ui-keyboard-lifecycle.spec.mjs`), then asserts. A held request is held on
   a deferred the test releases (`holdOpening` or `holdRequests`, and `releaseAndDrain`, in
   `tests/browser/helpers/dataset-loading.mjs`), not for a set time.
-- **No fixed sleeps.** `tests/browser-spec-fixed-waits-contract.test.mjs`
+- **No fixed sleeps.** `tests/fixed-waits-contract.test.mjs`
   (`npm test`) finds every `page.waitForTimeout(…)` and every promise a timer
   resolves (`new Promise(resolve => setTimeout(resolve, ms))`, and a timer
-  callback that resolves its promise) in `tests/browser/`, page code in
-  template literals included. Each must be listed in the contract by file and
+  callback that resolves its promise) under `tests/`, contract tests and their
+  helpers as well as browser specs, page code in template literals included; a
+  core file holds none. Each must be listed in the contract by file and
   source line. `ALLOWED_FIXED_WAITS` holds only waits whose length is not
   standing in for a state, each with its kind and reason: `time` when time is
   the subject (an observation window in which nothing may be drawn, an
@@ -446,6 +476,23 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   removed from: a sleep is never added to it, and its `todo` test reports it
   whenever it is not empty. A timer of no delay (a turn of
   the event loop) and a timer that rejects are not fixed waits.
+- **A contract test waits for the state it names**: the event or the promise
+  the code gives (a handler that signals it began, a writer's hand-over), the
+  state it changes asked again (`tests/helpers/until.mjs`, whose 1 ms poll sets
+  only how soon it notices), or the process gone idle
+  (`tests/helpers/virtual-time.mjs` `settle`), after which code that waits on
+  nothing but this thread's promises, macrotasks and zlib has done all it can.
+  A test of something that must not happen waits for that, then asserts.
+  Where time itself is the subject, the test runs it on a virtual clock that
+  moves only when the process is idle, so a grace of 30 ms, a link of 4 MB/s or
+  a debounce of 20 ms is exactly what the test set on any machine:
+  `virtualTime()` for the test's sleeps and timers, `onTimers` to put the
+  code's `setTimeout` on the same clock, `onClock` for code that measures with
+  `performance.now`, and `t.mock.timers` where the code's timer alone is the
+  subject. A sweep that once cancelled at real moments now cancels at virtual
+  moments, or after 0, 1, 2, 4, … turns of the event loop until the work had
+  ended, which meets every stage the same way on every machine
+  ({doc}`38_decisions_testing_and_hosted_runners`).
 - **A wait is as long as the machine, and the test's timeout is its fence.**
   A loop that asks the product's state once an animation frame does not count
   its frames, and sets itself no clock.
@@ -468,7 +515,9 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
 - **A page is at rest before a spec acts on it.** One helper waits for all the
   work a page starts on its own after an opening, `waitForPageAtRest`
   (`tests/browser/helpers/dataset-ready.mjs`): startup `ready`, the gene list
-  read, the frame loop settled (the opening's frame-cost measurement
+  read, the history of the dataset shown begun (also for a dataset opened later,
+  from the picker or by an agent), the frame loop settled (the opening's
+  frame-cost measurement
   included; a scene drawing for a highlight's pulse alone is at rest too) and
   every view on its final geometry. A spec that sets the camera or the GPU
   waits for it first. What that work is:
@@ -484,11 +533,45 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
     the last one's fence passes: `getFrameScheduleState().settled` is false
     while a sample's fence is awaited or a measurement is armed
     (`frameCostPhase` names the measurement's phase).
+
+  `waitForDatasetReady` ends at the same point for a dataset just opened: its
+  cells open, its genes listed and its history begun, since an action taken
+  before the history begins is applied and not recorded
+  (`app/history/dataset-history.js`); both read `state-history.mjs`
+  `waitForHistory`.
+- **A helper's script runs once where it acts.** A script a helper runs in every
+  document of a context (`addInitScript`) goes through `addInitScriptOnce`
+  (`tests/browser/helpers/init-scripts.mjs`): once a window for what patches the
+  window, once a document for what watches the document. A popup on the page's
+  own site keeps the window of its empty first document, and WebKit runs the
+  context's scripts for both.
+- **A payload a spec hands the viewer itself** (the live cells, a kept view, an
+  edge graph) is made by `tests/browser/helpers/viewer-payloads.mjs`, in the
+  page, and checked with the viewer's own contract, so a key the viewer comes to
+  require is one edit.
 - **A change made through the interface is done when the dispatcher says
   so.** A control's change is an action, applied when those before it have
   finished and with what it reads on the way. A spec that goes on through
   the page's internals (a domain restored directly, a pick) waits for
   `getActions().idle()` first (`whenActionsDone`, `dataset-ready.mjs`).
+- **A change the history observes is recorded on its turn.** A section opened
+  or closed, an analysis row shown and the theme chosen are recorded after
+  their event, each read when its turn comes, which the dispatcher's `idle`
+  does not wait for. A helper that changes by script what a recorded domain
+  reads and puts it back (the walk's sidebar width) waits for the history first
+  and again after (`whenRecorded`, `dataset-ready.mjs`), and the panels a spec
+  opens are opened once no opening is under way (`openCollapsedPanels`,
+  `panels.mjs`; a spec that holds an opening says so, `opening: 'held'`, or
+  `'waits-on-person'` for a sign-in), so every engine records the same
+  history. Workflow 1's spec holds that its saved session has no "Changed
+  outside the history" step (`session-files.mjs` `outsideChangeSteps`).
+- **A wait for CSS transitions waits for rendered elements only**
+  (`style-transitions.mjs` `settleStyleTransitions`): content an ancestor's
+  `content-visibility: auto` skips is not rendered, and Firefox starts no
+  transition there until it is shown.
+- **A synchronous child process is bounded.** A browser spec or helper starts
+  one only through `tests/helpers/sync-child.mjs` `runChild`: a synchronous
+  child holds Playwright's worker, whose test timeout then cannot stop it.
 - **A selection gesture is made once, when the page can take it.** A press on
   the plot is read by the tool in use against the frame on screen; the tool's
   mode is switched by an action, and a pick is of the frame that was drawn.
@@ -695,9 +778,12 @@ opens, `browser.newContext` included). Why, and what it replaced, is in
     (`app/worker-pool/frame-watch.js`), and `kernelNs` (null: none
     measured): what one count of a kernel program's phase takes on a number
     of workers (`'<program>.<phase>@<workers>'`), from the runs' own phase
-    times. Held, a computation in a spec runs on the workers its program
-    asks for and is priced from the rates the program states, whatever the
-    runner's frames and speed were. `compute-scale.spec.mjs` sets both to
+    times (a phase quicker than the worker's clock kept as 0, not dropped),
+    and each exchange of owned state's time a byte
+    (`'<program>.<exchange>:<buffer>@<workers>'`). Held, a computation in a spec
+    runs on the workers its program asks for and is priced from the rates the
+    program states (one worker of a full gang, the geometric mean of what Suo
+    and the PBMC measured), whatever the runner's frames and speed were. `compute-scale.spec.mjs` sets both to
     `'measured'`: it is held to one machine's budgets and is no part of a
     hosted runner's suite ({doc}`40_decisions_compute`).
 
@@ -729,7 +815,7 @@ safe with it.
 | Measured | Decides | In a test | Safe on a slow runner because |
 | --- | --- | --- | --- |
 | The link's round trip, rate, round trip under load, cost of a request (`formats/io/link.js`), as the reader plans on it | The gene sample, the block rung of the cell order, a progressive opening, values read on demand or ahead, a kept index against building it again | Held: `link` (browser: the device; Node: `LINK_AT_REST` where the host has no time of its own, else the file's own clock) | held |
-| What earlier visits and the page's own downloads measured of the host (`data/host-link-memory.js`) | The prices above until the opening measures more | Not weighed while `link` is held (`plannedHostLink`) | held |
+| What earlier visits and the page's own downloads measured of the host (a pass's time a request among them; `data/host-link-memory.js`) | The prices above until the opening measures more | Not weighed while `link` is held (`plannedHostLink`) | held |
 | The same link as requests are shaped by it (merge gaps, request size, the concurrency search, the protocol guess) | How many requests carry a read, and how long each is | Measured | the bytes read are the same: no spec asserts a count of requests, and a Node test of requests gives its byte reader a clock |
 | Response times (`ResponseClock`) | When a stalled request is given up and asked again | Measured | it must follow the real link: its patience grows with what the runner measures |
 | A host's pace (`formats/io/hosts.js`) | The spacing of requests to a host that refused some | Measured | learned only from refusals (429, 403), which a fixture gives only where that is its subject |
@@ -737,6 +823,13 @@ safe with it.
 | Which decoder is fastest (`formats/io/decoder-choice.js`) | The decoder of a codec family | Measured | every decoder gives the same bytes |
 | How long making every cell's order took | File order or a `blocks` order for every cell | Held: `orderMadeMs` | held |
 | How fast kept gene indexes were read | A kept index read, or built again | Held: `keptReadBytesPerMs` | held |
+| How fast fetched pieces were written through to the kept parts (`data/kept/kept-parts.js`) | A pass's first traversal of a versioned remote file, priced with its writes | Held: `keptWriteBytesPerMs` (null: none measured) | held |
+| What the reader spends on an entry of a matrix pass (`passEntryNs`, by orientation, from each stream fill's reader time) | The read term of a Compute price | Held: `passEntryNs` (null: a pass is priced by its downloads and decoding, and the reader's work an entry as stated) | held |
+| What the reader spends on a decoded byte a matrix pass takes in (`passIntakeNs`, from each stream fill's counted thread time over its decoded bytes) | The read term of a Compute price | Held: `passIntakeNs` (null: as the price states it) | held |
+| What the reader's last traversal of a matrix took an entry, by fetching or not (`reader/matrix-pass.js` `delivered`, carried as `cost.readNs`) | The price of a later traversal of the same matrix | Measured (a fill from blocks a thread holds reads nothing: its time is null, not 0) | it is the page's own last traversal of that matrix; a spec asserts the price's factor only in the scale spec, alone |
+| A Compute run's fills by kind, stores and landings (`app/compute/price.js` `noteFill`, `noteStored`, `noteLanded`) | What the run does beside its programs in its price (`besideMs`) | Measured, else the stated `STATED_FILLS`, `STATED_STORE`, `STATED_LANDING` | a price is compared with a time only in the specs run alone |
+| The pool's latest start of its workers (`WorkerPool#startWaitMs`) | A chain priced while its gang's workers start (`startMs`): what is left of the start when the chain opens | Measured | a test that compares prices waits for the start to end first |
+| What a method's action spends of its own (`app/compute/price.js` `noteAction`) | A first price of any method, before this page ran one | Measured, else the stated `STATED_ACTION` (25 ms, 12 ms before the chain) | a test of its measurement stands the page's clock still (`tests/helpers/page-clock.mjs`) |
 | What a gene index pass's work cost an entry (`PassRates`) | Which pass indexes a share spread through the store | Held: `indexPassMs` | held |
 | What showing a cell cost (`data/opening-cost.js`) | A progressive opening | Held: `openingMsPerCell` | held |
 | How long the first gene and each top-up read took (`field/gene-sample.js`) | How many more cells genes are read for after the first gene | Measured | it runs only on a gene sample fitted to the gene time, which the held link and decoding never make; a spec that gives a slow link asserts what holds for any top-up |
@@ -771,10 +864,17 @@ safe with it.
   another branch none of which follows the step shown (Clear history keeping
   the state, Branch without this step replaying the later steps) are judged
   as an edit of the history.
-  It is one test per sidebar section, one for everything outside them and the
-  graph-and-vectors test, spread over `control-walk-1-of-4.spec.mjs` …
-  `4-of-4`, as many tests in each (Playwright's `--shard` splits by test
-  count) and filled by weight, so the longest tests are in different files (a
+  It is one test per sidebar section, one for everything outside them, the
+  graph-and-vectors test and the counts test; a section too long for one test
+  is walked in pieces, a test each (`PIECES` in
+  `tests/browser/helpers/control-walk-parts.mjs`: the Analysis section in
+  three, by its rows, the last piece holding every control the others leave,
+  so a row added later is walked there), because a test must end well within
+  a CI job's and a local heavy slot's time and the Analysis section whole took
+  most of fifteen minutes. The tests are spread over
+  `control-walk-1-of-6.spec.mjs` … `6-of-6`, as many tests in each
+  (Playwright's `--shard` splits by test count) and filled by weight, so the
+  longest tests are in different files (a
   test weighs the controls its walk operated when last recorded:
   `tests/browser/helpers/control-walk-weights.json`, written by a run of the
   walk with `CELLUCID_CONTROL_WALK_WEIGHTS=record`, never by hand; a part the
@@ -783,14 +883,15 @@ safe with it.
   `tests/browser-workflow-sharding-contract.test.mjs`), and runs on Chromium only (headless Chromium has no volume
   renderer, so its smoke settings are never shown). In CI it runs in a job
   of its own, a file a job (`control-walk` in `.github/workflows/test.yml`:
-  `CELLUCID_CONTROL_WALK=only`, `--shard=k/4`), and the eight shards of the
+  `CELLUCID_CONTROL_WALK=only`, `--shard=k/6`), and the nine shards of the
   browser job leave it out (`CELLUCID_CONTROL_WALK=apart`): Playwright splits
-  shards by test count, so four walk files of minutes a test would all fall
+  shards by test count, so six walk files of minutes a test would all fall
   into one shard. Run one part with
-  `npx playwright test tests/browser/control-walk- --project=chromium --grep "<section id>"`,
-  or the four files side by side with `--shard=<i>/4`; each part prints
-  where its time went, by section, its slowest controls and phase (about 15
-  minutes for the whole walk on a GPU). A control is judged by what it does,
+  `npx playwright test tests/browser/control-walk- --project=chromium --grep "<section id>"`
+  (every piece of it, where it is walked in pieces),
+  or the six files side by side with `--shard=<i>/6`; each part prints
+  where its time went, by section, its slowest controls and phase (about 45
+  minutes for the whole walk on a GPU, no share over ten). A control is judged by what it does,
   never by how long it takes. What bounds the walk is its progress: a wait
   of the walk that has not ended after ten times the slowest wait the part
   has seen end (and at least two minutes) is a hang, which names the control
@@ -1020,9 +1121,9 @@ The guards that fail when the layers of
 | `tests/history-autosave.test.mjs`, `tests/browser/history-autosave.spec.mjs` | The autosave writes more or less than what changed, loses a step on a closed page, or stops pausing on a full storage |
 | `tests/session-history-file.test.mjs`, `tests/history-golden-fixture.test.mjs` (with cellucid-python `tests/test_sessions.py` and cellucid-r `tests/testthat/test-sessions.R`) | The session file stops round-tripping a history, or the shared golden history no longer reads as `history-golden.expected.json` says, is no longer what the generator makes, or a package's copy differs from the web repository's ({doc}`10_sessions_persistence_and_serialization`) |
 | `tests/history-exports.test.mjs` | The pseudocode, methods paragraph or report drops a step, an outside change, a squashed step (any cause) or a note, loses a group heading, a bookmark or the abstract, or cannot export a branch that is not shown |
-| `tests/action-method-classification-contract.test.mjs` | A public `DataState` method (its mixins in `app/state/managers/`) or a key of the viewer's public API is not classified in `app/actions/classification.js` as `reads()`, `internal(reason)` or `mutates(domains, actions)`; a classification names a method that is gone, or an owning action the catalog lacks or that does not touch the method's domains |
+| `tests/action-method-classification-contract.test.mjs` | A public `DataState` method (its mixins in `app/state/managers/`) or a key of the viewer's public API is not classified in `tests/helpers/action-classification.mjs` as `reads()`, `internal(reason)` or `mutates(domains, actions)`; a classification names a method that is gone, or an owning action the catalog lacks or that does not touch the method's domains |
 | `tests/action-mutation-owners-contract.test.mjs` (the static mutation scan) | A `mutates` method is called outside the modules `MUTATION_OWNERS` names (an action's implementation, a domain owner, an observation recorder, a dataset's publication), naming the file, the line and the action to dispatch instead; an owner entry no longer holds; an underscore member of the state is called outside `app/state/` (`NAME_COLLISIONS` lists same-named methods of other objects) |
-| The control walk (`tests/browser/helpers/control-walk.mjs`; `tests/browser/control-walk-1-of-4.spec.mjs` … `4-of-4`) | A control the page shows changes state with no step, keeps a "Changed outside the history" step, makes more than one step after the step shown or a step without a label, or its step's undo does not put back exactly (the state fingerprint). What it walks and how it runs: {ref}`long-suites` |
+| The control walk (`tests/browser/helpers/control-walk.mjs`; `tests/browser/control-walk-1-of-6.spec.mjs` … `6-of-6`) | A control the page shows changes state with no step, keeps a "Changed outside the history" step, makes more than one step after the step shown or a step without a label, or its step's undo does not put back exactly (the state fingerprint). What it walks and how it runs: {ref}`long-suites` |
 | `tests/browser/history-keyboard-chrome.spec.mjs` | A global key shortcut, a movement key, a key no shortcut uses or a chord changes state with more or fewer than one step, or keeps an outside change; a keyboard camera gesture is not one step; the phone sheet changes the history |
 | `tests/browser/action-catalog-coverage.spec.mjs` | An action of the catalog has no implementation on a page with a dataset open (`unprovided()`), a domain has no owner (`missing()`), or a method of the live state or viewer is not classified |
 | `tests/action-reads-contract.test.mjs`, `tests/browser/action-reads.spec.mjs` | A `reads` or `context` declaration is unknown, duplicated, a touched domain, both, non-empty for a stepless action, or leaves a parameter's name unresolved; an action applied in two states that differ only in domains it neither touches, reads nor resolves names in gives different after-values |

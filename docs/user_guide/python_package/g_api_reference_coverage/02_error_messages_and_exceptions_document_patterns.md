@@ -61,9 +61,7 @@ Example (shape mismatch):
 - “Vector field 'velocity' on embedding 'X_umap' must have exactly 2 columns, got 3.”
 
 Example (missing input):
-- “prepare() needs embeddings=: at least one {obsm key: (n_cells, k) array},
-  for example embeddings={'X_umap': adata.obsm['X_umap']}, or data= an AnnData
-  or MuData that holds them.”
+- “prepare() needs the cells: data=, obs=, gene_expression= or embeddings=.”
 
 ---
 

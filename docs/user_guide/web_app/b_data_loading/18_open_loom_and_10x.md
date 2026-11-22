@@ -3,8 +3,8 @@
 **Audience:** anyone with a `.loom` file or a Cell Ranger output  
 **Time:** 5 minutes  
 **What you’ll learn:** how to open a Loom file, a 10x Cell Ranger `.h5` and a
-Cell Ranger `outs/` folder directly, what Cellucid reads from each, and what to
-do with a count matrix that has no embedding  
+Cell Ranger `outs/` folder directly, what Cellucid reads from each, and how a
+count matrix with no embedding opens  
 **Prerequisites:** none
 
 Cellucid opens these files as they are: there is no conversion step. Each is
@@ -48,21 +48,11 @@ place, as an `.h5ad` is: no *Read once* line and nothing kept. Its `title`
 attribute names the dataset, and its `X_umap` cell attribute is the embedding.
 ```
 
-**A Loom file with no embedding is refused**: Cellucid draws cells at
-embedding coordinates, and a velocyto output, for example, has only counts.
-The message gives the lines that compute one; with scanpy:
-
-```python
-import scanpy as sc
-
-adata = sc.read_loom("cells.loom")
-sc.pp.normalize_total(adata)
-sc.pp.log1p(adata)
-sc.pp.pca(adata)
-sc.pp.neighbors(adata)
-sc.tl.umap(adata)
-adata.write_h5ad("cells.h5ad")
-```
+**A Loom file with no embedding opens to an empty view**: a velocyto output,
+for example, has only counts. Every cell, field and gene is there, and the view
+says **No embedding yet · Compute one**, with where a Loom file keeps an
+embedding (an n × 2 `X_umap` cell attribute, or `_X` and `_Y`). Compute makes
+one in the browser ({doc}`../h_analysis/14_compute_methods`).
 
 A file is recognized as Loom by its attribute groups (`col_attrs`,
 `row_attrs`), whatever its name. One without a two-dimensional `/matrix` is
@@ -122,24 +112,26 @@ Expression and shows a **Modality** select under Data mapping › Genes, one
 modality per feature type ({doc}`19_multimodal_mudata`). A Cell Ranger 2 file
 of several genomes has one modality per genome.
 
-**The `.h5` alone** (**Open… › File…**, a drop or a link) is refused with this
-message, because it has no embedding:
+**The `.h5` alone** (**Open… › File…**, a drop or a link) has no embedding,
+and opens to an empty view: every cell and gene, and the line **No embedding
+yet · Compute one**. Under it the view says where Cell Ranger keeps its
+projections:
 
 ```text
-filtered_feature_bc_matrix.h5 is a 10x Cell Ranger count matrix that has no
-cell embedding, and Cellucid draws cells at embedding coordinates. Cell Ranger
-writes UMAP and t-SNE projections beside it: open the whole outs/ folder
-(Open… › Folder…), which holds this file and analysis/. Or compute one and open
-the result: …
+Cell Ranger writes UMAP and t-SNE projections beside it: open the whole outs/
+folder (Open… › Folder…), which holds this file and analysis/.
 ```
 
-Opened from a link (Google Drive, OneDrive, a web address), the advice is what
-a link allows: a link opens one file, never a folder, and no provider shares a
-folder Cellucid could read, so the message says to download the whole `outs/`
-folder and open it from this computer (**Open… › Folder…**), or to compute an
-embedding.
+Opened from a link (Google Drive, OneDrive, a web address), it says what a
+link allows: a link opens one file, never a folder, and no provider shares a
+folder Cellucid could read, so to see Cell Ranger's projections, download the
+whole `outs/` folder and open it from this computer (**Open… › Folder…**).
 
-To compute an embedding of your own instead, in Python:
+Or compute an embedding in the browser: **Compute one** opens UMAP, which
+computes a gene selection, PCA and neighbors first, and Prepare finds the poor
+cells first if you like. {doc}`../h_analysis/16_tutorial_counts_to_clusters`
+walks it on a 10x file from start to named clusters. In Python, the same
+steps are:
 
 ```python
 import scanpy as sc
@@ -155,7 +147,8 @@ adata.write_h5ad("pbmc.h5ad")
 ```
 
 or in R, with Seurat, then `cellucid::cellucid_prepare("pbmc.zarr", data = seu)`
-after `RunUMAP()`.
+after `RunUMAP()`; and `cellucid_prepare()` or `prepare()` also write the
+counts alone, with no embedding, for the browser to compute one.
 
 `molecule_info.h5` is a table of molecules, not a count matrix: it is refused,
 naming the matrix to open. The 10x download site does not let other websites
@@ -169,3 +162,4 @@ the file or folder.
 - {doc}`19_multimodal_mudata`: the Modality select.
 - {doc}`13_data_mapping`: which embedding, graph and genes a view shows.
 - {doc}`08_troubleshooting_data_loading`: every refusal and what to do.
+- {doc}`../h_analysis/16_tutorial_counts_to_clusters`: from a raw 10x file to named clusters.

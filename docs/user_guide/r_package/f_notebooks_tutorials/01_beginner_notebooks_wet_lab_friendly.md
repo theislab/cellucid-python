@@ -70,7 +70,7 @@ Color the cells by `cluster`, `condition` or `quality` from the field list.
 
 ## If something goes wrong
 
-- *"obs has … rows, but the embeddings have … cells"* — the table and the
+- *"obs has … rows, but embedding 'X_umap' has …"* — the table and the
   coordinates describe different numbers of cells.
 - *"… already exists; pass force = TRUE to replace it"* — add `force = TRUE`.
 - *"format = \"zarr.zip\" writes one .zarr.zip file, and out_path … does not

@@ -146,7 +146,7 @@ across all of them at once and is usually over in an instant.
 **Cancel** stops the run, its reads and its computations, and keeps nothing; the
 box then reads `Differential expression canceled` with **Run again**.
 Changing the form while a run is in flight does not stop it: the result arrives
-dimmed, marked **Stale · Run**, so a result that no longer matches the form is
+dimmed, its line saying **Out of date**, so a result that no longer matches the form is
 never mistaken for one that does.
 
 ---

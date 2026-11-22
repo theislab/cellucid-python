@@ -272,7 +272,7 @@ The key point:
 - **highlights are layered on top of visibility** (filtered-out points can still “be in a highlight group”).
 
 Selections in progress (the annotation, lasso, KNN and proximity candidates)
-are `CellSet`s (`app/utils/cell-set.js`): one bit a cell, with word-wise union,
+are `CellSet`s (`data/cell-set.js`): one bit a cell, with word-wise union,
 intersection and difference. Never hold a set of cells in a JavaScript `Set`
 or `Map`: V8 refuses more than 16,777,216 entries, so a selection of a large
 cluster in a 30M-cell dataset would fail. Cell lists are checked with
@@ -400,7 +400,9 @@ that throws is reported once on the console ("[cellucid] A listener of DataState
 | `field:changed` | `{ source, fieldIndex, changeType, detail }` | Field metadata/state changed (rename/delete/load/filter/color changes) |
 | `highlight:changed` | none | Highlight groups changed (membership/colors/enabled) |
 | `page:changed` | none | Highlight page set changed (add/remove/rename/switch) |
-| `view:representation-changed` | `{ viewId, layoutKey, dimension, previousLayoutKey }` | The representation a view shows changed (any view, active or not), or focus moved to a view showing another one |
+| `view:representation-changed` | `{ viewId, layoutKey, dimension, previousLayoutKey }` | The representation a view shows changed (any view, active or not), or focus moved to a view showing another one; `layoutKey` and `dimension` are null while the live view shows no layout (a dataset whose mapping enables no embedding), and `previousLayoutKey` null for its first layout |
+| `expression:changed` | `{ asked, shown, dropped }` | The Expression values setting asked or shown changed (normalize, log1p, the target: 10,000 or a frozen median) |
+| `highly-variable:changed` | `{}` | The mapping's highly variable genes column was replaced under its key (a gene selection made again); a form that lists them asks again |
 | `mapping:changed` | `{ mapping, cause, origin }` | The data mapping was applied; `origin` is `user` (Session › Data mapping, the action `mapping.set`), `session` (the `mapping` domain's restore: an undo, a jump, a session or saved state loaded) or `notebook` (a host program's `mapping.set`) |
 | `representations:changed` | `{ enabled }` | The enabled representations changed (fires with `mapping:changed`) |
 | `vectorFields:changed` | list of available fields | Vector-field availability changed (dataset load / manager attached) |

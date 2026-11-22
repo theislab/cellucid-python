@@ -781,8 +781,9 @@ def _check_trackers(trackers: Sequence[Mapping[str, Any]], active_tracker: str, 
 
 
 def validate_session(session: Mapping[str, Any]) -> Mapping[str, Any]:
-    """Check a session file as read: its header records, every tracker, and
-    that its scope names exactly the trackers it holds (``validateSession``)."""
+    """Check a session file as read: its header records, every tracker, that
+    its scope names exactly the trackers it holds, and that the stale steps it
+    names hold on those trackers (``validateSession``)."""
     check_record("Session", session, "session")
     _check_trackers(session["trackers"], session["activeTracker"], "session")
     held = [tracker["id"] for tracker in session["trackers"]]
@@ -812,7 +813,66 @@ def validate_session(session: Mapping[str, Any]) -> Mapping[str, Any]:
         raise _fail("session.actions must stamp exactly each action and version its steps use")
     _check_scope_holds(session["scope"], session["trackers"])
     validate_carried(session["computed"], session["scope"])
+    _check_stale(session["stale"], session["trackers"])
     return session
+
+
+def _check_stale(stale: Sequence[Mapping[str, Any]], trackers: Sequence[Mapping[str, Any]]) -> None:
+    """The stale steps a file names against its trackers (``checkStale``):
+    grouped by tracker in the file's order, each step once and in path order,
+    applied and on the path to its tracker's head; each input one the step
+    read, once, in the order of ``READ_INPUTS``, its cause on that path
+    (before the step exactly when it changed while the step's result was
+    computed); the step's cause the earliest of them."""
+    order = [tracker["id"] for tracker in trackers]
+    by_id = {tracker["id"]: tracker for tracker in trackers}
+    last = (-1, -1)
+    for index, entry in enumerate(stale):
+        where = f"session.stale[{index}]"
+        if entry["tracker"] not in by_id:
+            raise _fail(f'{where} names a tracker the file does not hold ("{entry["tracker"]}")')
+        at = order.index(entry["tracker"])
+        if at < last[0]:
+            raise _fail("session.stale lists its trackers in another order than the file holds them")
+        tracker = by_id[entry["tracker"]]
+        steps = {step["id"]: step for step in tracker["steps"]}
+        path: list[Mapping[str, Any]] = []
+        current = steps.get(tracker["headId"])
+        while current is not None:
+            path.insert(0, current)
+            current = None if current["parent"] is None else steps.get(current["parent"])
+        depth = {step["id"]: position for position, step in enumerate(path)}
+        own = depth.get(entry["step"])
+        if own is None:
+            raise _fail(f'{where} names step {entry["step"]}, which is not on the path to the head of "{tracker["id"]}"')
+        if at == last[0] and own <= last[1]:
+            raise _fail(f'session.stale lists the steps of "{tracker["id"]}" more than once or out of path order')
+        last = (at, own)
+        step = path[own]
+        if step["status"] != "applied":
+            raise _fail(f'{where} names step {step["id"]}, which no longer applies')
+        if not entry["inputs"]:
+            raise _fail(f"{where} names no input that changed")
+        ranks = [model.READ_INPUTS.index(item["input"]) for item in entry["inputs"]]
+        if any(position > 0 and rank <= ranks[position - 1] for position, rank in enumerate(ranks)):
+            raise _fail(f"{where} lists its inputs more than once or out of order")
+        first: str | None = None
+        for item in entry["inputs"]:
+            if item["input"] not in step["reads"]:
+                raise _fail(f'{where} names {item["input"]}, which step {step["id"]} did not read')
+            if item["cause"] is None:
+                if item["during"]:
+                    raise _fail(f'{where}: {item["input"]} changed while the step was computed, so its cause is a step')
+                continue
+            position = depth.get(item["cause"])
+            if item["input"] == "history" or position is None or position == own:
+                raise _fail(f'{where}: the cause of {item["input"]} is not another step on the path to the head')
+            if (position < own) != item["during"]:
+                raise _fail(f'{where}: {item["input"]}\'s cause comes {"after" if item["during"] else "before"} the step')
+            if first is None or position < depth[first]:
+                first = item["cause"]
+        if entry["cause"] != first:
+            raise _fail(f"{where}'s cause must be the earliest of its inputs' causes")
 
 
 def validate_carried(carried: Mapping[str, Any], scope: Mapping[str, Any]) -> None:

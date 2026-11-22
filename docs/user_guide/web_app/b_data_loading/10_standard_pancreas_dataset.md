@@ -128,10 +128,12 @@ that file if you are verifying a build.
 
 The environment — the exact Python and scientific-package set in
 `requirements-build.lock` — and the exact Cellucid 0.9.8 producer-source digest, over
-the modules the build executes, are pinned once for all five samples in
+the modules the build executes, are pinned once for all five built stores in
 `sources/build-environment.json`.
 
-Every one of the five built-in samples has a build contract of this kind. The
+Every one of the five built stores has a build contract of this kind (the
+sixth sample, the 10x PBMC file, is published unchanged and pinned by a fetch
+record instead). The
 build refuses to start in a different environment and refuses to publish a
 store that does not match the recorded store digest, so Pancreas can be
 rebuilt and checked from the recipe in `cellucid-datasets`. That pin covers the
@@ -139,7 +141,7 @@ producer and the output, not the upstream file itself, which the build
 downloads from the URL above unless it is handed a local copy. Pancreas is the
 one sample built from a public source file; the four human atlases are rebuilt from
 integration outputs the dataset repository does not redistribute.
-{doc}`12_sample_dataset_provenance` states what is pinned for each of the five.
+{doc}`12_sample_dataset_provenance` states what is pinned for each of the six.
 
 The source data correspond to
 [GSE132188](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE132188).

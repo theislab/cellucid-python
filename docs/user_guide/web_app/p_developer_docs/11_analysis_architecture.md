@@ -79,10 +79,11 @@ Subdirectories (high-level):
 - `analysis/core/`: plot plugin contract, validation, the plot registry
 - `analysis/operations/`: the analyses' operations, their CPU backends and a worker's analysis tasks (`worker-tasks.js`); the pool that runs them is the app's one worker pool, `app/worker-pool/`, shared with the kernel programs
 - `analysis/data/`: data layer and streaming gene loader
-- `analysis/stats/`: statistical tests, corrections, result formatting
+- `analysis/stats/`: statistical tests, corrections, result formatting; the special functions behind their p-values are `numerics/special.js` and their order statistics `numerics/order-stats.js`, shared with Compute's kernels, and every elementary function is `numerics/det-math.js`'s, so a value is the same bits in every engine
 - `analysis/plots/`: plot infrastructure and types
 - `analysis/ui/`: UI manager, analysis-type UIs, floating windows, shared UI components
-- `analysis/shared/`: plot theme, debug utils, cleanup utilities, the run tuner
+- `analysis/shared/`: plot theme, debug utils, cleanup utilities, the run tuner, the plot panel (`plot-panel.js`), a Marker genes result as scanpy keeps it (`rank-genes-groups.js`), the gene families (`gene-sets.js`)
+- `analysis/options/`: the analyses' list (`analysis-modes.js`), the accordion's rows (`analysis-rows.js`), each analysis's options schema, the option kinds (`option-schema.js`) and the form that draws every kind (`render-options-form.js`: a kind that names what the data holds, `latent`, `graph`, `expression`, `labeling`, `genes`, `result`, is one select listed by the context call `DATA_CHOICES` names; a choice the data rules out is disabled with its reason, `unusable`)
 
 ---
 
@@ -126,17 +127,19 @@ changes a number. The operations are:
 
 - correlation (`COMPUTE_CORRELATION`) and differential expression
   (`COMPUTE_DIFFERENTIAL`);
-- kernel density (`COMPUTE_KERNEL_DENSITY`): a density-plot curve of more than
-  3,000,000 kernel terms is split by curve point across the worker pool, and
+- kernel density (`COMPUTE_KERNEL_DENSITY`): a density-plot curve of 1,000,000
+  kernel terms or more is split by curve point across the worker pool, and
   every point runs the same loop as the single-thread sum, so the curve is bit
   identical; `COMPUTE_DENSITY_PLAN` filters a page of 200,000 values or more,
   picks its bandwidth and returns the curve or the plan the sum is split by;
-- box statistics (`COMPUTE_BOX_STATISTICS`, pages of 100,000 values or more)
-  and violin density slices (`COMPUTE_VIOLIN_DENSITY`, pages of 20,000 or
-  more), which mirror Plotly's own calculation. For a violin the worker also
-  returns the calcdata entry Plotly's box calc would build, which the vendored
-  Plotly takes instead of building a point record per value (see the header of
-  `cellucid/assets/external/plotly.min.js`);
+- a box's or a violin's calc (`COMPUTE_BOX_STATISTICS`, pages of 100,000
+  values or more; `COMPUTE_VIOLIN_PLAN` adds a violin's grid and kernel) and a
+  violin's density grid split by grid point (`COMPUTE_VIOLIN_DENSITY`, 100,000
+  kernel terms or more), which mirror Plotly's own calculation: the calcdata
+  entry Plotly's box calc would build, which the vendored Plotly takes instead
+  of computing it over the values (see the header of
+  `cellucid/assets/external/plotly.min.js`); smaller pages are computed on the
+  page's thread in slices;
 - histogram bins and samples (`COMPUTE_HISTOGRAM_SAMPLES`, 200,000 values or
   more over all pages);
 - the summary statistics and the statistical tests a Detailed or Gene signature
@@ -269,7 +272,32 @@ Plots are managed via:
   starts loading it at the page's next idle moment (`prefetchPlotly`), so the
   library's evaluation, one long main-thread task, happens while the analysis
   is being set up rather than inside the run that draws the first plot
-- plot types registered as modules under `analysis/plots/types/`
+- plot types registered as modules under `analysis/plots/types/`; the
+  additions are options read with their absence as off: reference lines on the
+  histogram and the scatter plot (`analysis/plots/reference-lines.js`), the
+  scatter plot's `pointLayer` (every point drawn as one image), `pointNames`,
+  `colorValues` and `curves`, and the bar plot's given bars (`categories`,
+  `heights`, `heightsLabel`), `line` and `markers`, each documented in its
+  type's header
+- one plot panel (`app/analysis/ui/components/plot-panel.js`, `createPlotPanel`) for every
+  plot shown as a preview and, on Expand, in the expanded view: it owns the two
+  render slots, the expanded view and its teardown, the Expand button and the
+  PNG, SVG and CSV exports; its owner (a form-based analysis, Detailed,
+  Compute's diagnostics) says what is drawn. `FormBasedAnalysisUI` makes its
+  panel in `_createPlotPanel` and draws through it from `_renderPreviewPlot` and
+  `_renderModalPlot`; a mode that overrides those draws through the panel too,
+  which also writes its PNG, SVG and the CSV of its table. The expanded view
+  offers a pane only while it holds something (`ui/components/modal.js`
+  `offerPanes`): an analysis leaves a pane with nothing to say empty, with no
+  placeholder sentence, and the view does not offer it
+- one result line under Run for every analysis
+  (`app/analysis/ui/components/result-line.js`, owned by `base-analysis-ui.js`
+  `_getResultLine`): an analysis says its result through
+  `_showResultSummary({text, tone, facts, actions})` (a few words of a known
+  length; each fact a label and its sentence, shown in the line's (i); the
+  buttons that act on the result), and the base adds out of date, a first pass,
+  the cells used and how the open cells were chosen. An analysis draws no chip,
+  no result line and no stale chip of its own
 
 Theme integration:
 - CSS variables must be resolved into concrete colors for Plotly.
@@ -403,7 +431,10 @@ these properties, and each one is pinned by a test:
 - **Rank tests tabulate values without a `Map`.** Wilcoxon (DE and markers),
   Spearman ranks and order statistics number distinct values through
   `DistinctValueIndex` in `operations/math-utils.js` up to 4,096 distinct
-  values and sort natively above that. Results are bit identical to the
+  values and sort above that (`numerics/numeric-order.js` `sortedAscending`:
+  the radix pass from 512 values that are exactly float32 numbers and from
+  12,288 others, the engine's native sort below,
+  {doc}`37_decisions_analysis`). Results are bit identical to the
   sort-based definition (`tests/analysis-engine-rank-kernel-identity.test.mjs`,
   `tests/statistical-tests.test.mjs`).
 - **Page membership is recomputed only when the page changes.**

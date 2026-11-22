@@ -26,28 +26,29 @@ Most “analysis is broken” reports reduce to one of these.
    - If DE/signature/marker genes look empty, confirm gene search returns genes and expression loads.
 5) **Is this a mode that ignores pages?**  
    - Marker Genes (Genes Panel) groups by a categorical obs field, not by highlight pages.
-6) **Is Run disabled, or the result marked Stale?**  
-   - The line above Run says why it cannot run; **Stale · Run** means the form, or the open cells (a share applied in place, a progressive opening growing), changed since the result was computed. A stale result is not saved, exported or sent to a notebook until it is run again.
+6) **Is Run disabled, or the result marked Out of date?**  
+   - The line above Run says why it cannot run; **Out of date** on the result's line means the form, or the open cells (a share applied in place, a progressive opening growing), changed since the result was computed. A stale result is not saved, exported or sent to a notebook until it is run again.
 
 If any of these fail, fix them first; most downstream symptoms disappear.
 
 ---
 
-## Symptom: “Run is disabled” or a chip on the result
+## Symptom: “Run is disabled” or an amber result line
 
 Every mode with **Run** says what it needs in a muted line above the button, and
-labels a result with chips for what the run decided. None of them is an error.
+says its result in one line under it; the line's **(i)** lists what the run
+decided, one row each. None of them is an error.
 
 | You see | Meaning | What to do |
 | --- | --- | --- |
 | A line above Run (`Choose two pages`, `Add genes to a set`, …) | The form cannot run yet | Do what it says; each mode’s page lists every reason |
-| **Stale · Run** | The options, pages or page contents, or the open cells (its tooltip gives the counts then and now), changed after this result | Press it to run again, or change the form back |
-| **n skipped** (Marker genes) | Groups under **Min cells per group** were not tested and stayed in the rest | Hover for their names; choose **Pool into one group** or **Test anyway, flagged** under Small groups |
-| **n pooled** (Marker genes) | Small groups were tested together as one | — |
-| **low n** | A group was tested with fewer cells than the minimum | Read its p-values with care |
-| **n not found** (Gene signature) | Gene names the dataset does not have were left out | Hover for them; fix the names or **Remove not found** |
+| **Out of date** on the result's line | The options, pages or page contents, or the open cells (its **(i)** gives the counts then and now), changed after this result | Press **Run**, or change the form back |
+| **N of M groups tested** (Marker genes), its **(i)**'s **Not tested** row | Groups under **Min cells per group** were not tested and stayed in the rest | The row names them; choose **Pool into one group** or **Test anyway, flagged** under Small groups |
+| **Pooled** (Marker genes) | Small groups were tested together as one | — |
+| **Few cells** (Marker genes), **Low n** (Differential expression) | A group was tested with fewer cells than the minimum | Read its p-values with care |
+| **n not found** (Gene signature, Dot plot) | Gene names the dataset does not have were left out | The row names them; fix the names or **Remove not found** |
 | **n constant** (Gene signature, Mean z-score) | Genes the same in every cell were left out | — |
-| **Cached** (Marker genes) | The same run was answered from memory | **Recompute** runs it again |
+| **From memory** (Marker genes) | The same run was answered from memory | **Recompute**, in the **(i)**, runs it again |
 
 ---
 
@@ -307,13 +308,13 @@ things. It does not produce `NaN` from the UI.
 ### Likely causes (ordered)
 
 1) **The group is smaller than Min cells per group** (10 by default)
-   - Under the default **Small groups → Skip and list**, it is not tested, stays in the rest, and the result shows **n skipped**.
+   - Under the default **Small groups → Skip and list**, it is not tested, stays in the rest, and the result's line says **N of M groups tested**.
 2) **Cells narrows the groups**
    - With **Cells** set to visible cells or a page, groups are counted inside those cells only.
 
 ### How to confirm
 
-- Hover the **n skipped** chip: it names each group and its cell count.
+- Open the **(i)** beside the result's line: its **Not tested** row names each group and its cell count.
 - Open **Groups to test**: every group shows its cell count, and small ones are flagged.
 
 ### Fix
@@ -364,7 +365,7 @@ things. It does not produce `NaN` from the UI.
 
 1) **You changed visibility, but analysis uses page membership**
 2) **The result is from before the change**
-   - Modes with **Run** keep their result until you run again; a change to pages or page contents marks it **Stale · Run**.
+   - Modes with **Run** keep their result until you run again; a change to pages or page contents marks it **Out of date**.
 
 ### How to confirm
 

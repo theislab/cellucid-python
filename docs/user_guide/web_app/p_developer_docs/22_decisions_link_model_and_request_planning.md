@@ -100,6 +100,15 @@ these records, where the day of the decision itself was not recorded.
      `requestCostMs`, so of `requestMs`, every merge gap and `linkReadMs`: a
      read's floor is the longer of its requests at that rate and its bytes at
      the bandwidth, and plans merge through the gaps that pay at that price.
+   - `passRequestMs`: a matrix pass's time a request, measured over the link's
+     own requests of background work: over a stretch of ends with the
+     background concurrency of such requests under way (a pass keeps exactly
+     that many under way and none queued), the time between completions less
+     their bytes' transfer, over every end of the stretch, kept once the
+     stretch ends. A page's reads are not counted (an opening's bursts are
+     timed by whatever else the reader thread does as they come). A pass is
+     priced at no less a request ({doc}`40_decisions_compute`, the matrix
+     pass).
    - `bytesPerMs`: the fastest of the latest deliveries, per request or over
      a stretch of requests continuously in flight. A delivery bounded by its
      round trip (under `TRANSFER_BOUND`, three round trips: small reads, a
@@ -128,7 +137,10 @@ these records, where the day of the decision itself was not recorded.
    `nextHopProtocol`) or, where the host hides it (no `Timing-Allow-Origin`,
    as GitHub), from bursts: over HTTP/1.1 the seventh request of a burst
    completes a whole round trip after the first, so the seventh completion
-   within half a round trip of the first proves multiplexing, and two bursts
+   within half a round trip of the first, and within one and a half of the
+   burst's beginning, proves multiplexing (completions are timed as the
+   reader's thread handles them, so a busy thread that handles them late and
+   together cannot make an HTTP/1.1 host look multiplexed), and two bursts
    whose first six end together followed by half a round trip of silence
    prove HTTP/1.1 (the reader drops to six). A request belongs to the burst
    it began in even when its round trip is timed from later (a read that
@@ -142,7 +154,14 @@ these records, where the day of the decision itself was not recorded.
    keeps to `backgroundConcurrency` (one fewer than the connections until the
    host multiplexes, then one fewer than the level that paid: never more
    than five on an HTTP/1.1 host), so a read a view waits for always finds a
-   connection. A local file needs none of this: it is read ahead from the
+   connection. A matrix pass is such work: over HTTP/1.1 it keeps five
+   requests under way for its whole length, over HTTP/2 as many as the search
+   found to pay (48 under way at a 30 ms answer time; {doc}`40_decisions_compute`).
+   An `http:` host is HTTP/1.1 from its first request (`watchProtocol`): no
+   browser asks for an `http:` address over HTTP/2 or HTTP/3, which are
+   negotiated over TLS or run over QUIC. A burst's test of multiplexing holds
+   the burst to its own round trip where that is shorter than the link's
+   shortest so far (an upper bound of a round trip now). A local file needs none of this: it is read ahead from the
    start, whatever one small read measures.
 5. **What follows from the link**: `requestCostMs` = the larger of the host
    budget's price (`hosts.js` `requestCostMs`) and `loadedRequestMs`;
@@ -671,7 +690,7 @@ ever:
    nothing the tab fetched before.
 3. **Downloaded parts, kept across visits.** Beneath the page's memory, what
    a reader fetches of a remote file is kept in this browser across visits:
-   its **downloaded parts** (`formats/io/kept-parts.js`, `withKeptParts`, in
+   its **downloaded parts** (`data/kept/kept-parts.js`, `withKeptParts`, in
    the reader worker). Every range fetched is kept as it arrives, whatever
    the visit's length: each reader keeps a **journal**
    (`transcode/space.js` `openKeptJournal`), one directory whose manifest is
@@ -799,15 +818,20 @@ bound. So what each host delivered is kept across visits
 (`scheme://host[:port]`, never a path, a dataset, a query or a token), the
 round trip, the round trip under load (`LinkMeter.loadedLatencyMs`: a
 revisit's first reads are priced at it, scaled to the opening's round trip
-and never below its own, until the opening rests on as many bytes), the
-rate, the bytes they rest on (`LinkMeter.deliveredBytes`) and when they were
+and never below its own, until the opening rests on as many bytes), the time
+a request of a matrix pass took the host (`LinkMeter.passRequestMs`: a
+revisit's passes are priced at it until one of the visit's own measures the
+host, never scaled by the round trips), the rate, the bytes they rest on
+(`LinkMeter.deliveredBytes`) and when they were
 measured, plus the pace of a host that gave evidence of a limit
 (`cellucid:host-pace:v1`, above). The rate is
 what the reads sustained: bytes delivered over the time any request was in
 flight (`LinkMeter.busyMs`), round trips and all, never the link's fastest
-moment (`bytesPerMs`), which overstates a long read. A visit's measurement is
-blended into the record, each weighed by its bytes, the record at half its
-weight (`rememberHostLink`); at most `HOST_LINK_RECORDS` (32) hosts are kept,
+moment (`bytesPerMs`), which overstates a long read. A visit's measures are
+blended into the record's by one rule (`blendedMeasure`): each weighed by the
+bytes of the visits that measured it, the record at half its weight; a visit
+that did not measure the round trip under load or a pass leaves that measure,
+and its weight, as they were (`rememberHostLink`); at most `HOST_LINK_RECORDS` (32) hosts are kept,
 the least recently measured dropped. The page records it from the reader's
 link measurements and hands the host's record to each opening (`hostLink`);
 the reader prices with `pricingLink(snapshot, record)`: the opening's own
@@ -1149,7 +1173,7 @@ request's round trip; 360 of the time misses then counted were the model's.
 | S3 addresses and mirrors | `formats/io/s3.js`, `formats/io/mirrors.js` | `formats-io-contract.test.mjs`, `zarr-web-host-guards.test.mjs` |
 | Zarr folders on disk and on web hosts, witnesses of a store's bytes | `formats/zarr/stores/directory.js`, `formats/zarr/stores/http.js`, `formats/io/read-witness.js` | `formats-io-contract.test.mjs`, `zarr-folder-reads.test.mjs`, `zarr-web-host-guards.test.mjs`, `kept-parts-contract.test.mjs`, `host-redeploy-content-contract.test.mjs` |
 | Bytes shared between readers | `formats/io/range-cache.js`, `data/byte-range-cache.js` | `formats-io-contract.test.mjs` |
-| Kept parts and page checks | `formats/io/kept-parts.js`, `formats/io/page-checks.js` | `kept-parts-contract.test.mjs`, `kept-parts-leave-contract.test.mjs`, `page-checks-contract.test.mjs`, `browser/kept-parts.spec.mjs` |
+| Kept parts and page checks | `data/kept/kept-parts.js`, `formats/io/page-checks.js` | `kept-parts-contract.test.mjs`, `kept-parts-leave-contract.test.mjs`, `page-checks-contract.test.mjs`, `browser/kept-parts.spec.mjs` |
 | Remembered link and pace | `data/host-link-memory.js` | `host-link-memory-contract.test.mjs` |
 | Read prices from the link | `data/anndata/subsample-plan.js` (`linkReadMs`), `data/anndata/progressive-open.js` | `subsample-share-cost-contract.test.mjs` |
 | Opening rounds per source | `data/sources/` | `public-link-opening-rounds-contract.test.mjs` |

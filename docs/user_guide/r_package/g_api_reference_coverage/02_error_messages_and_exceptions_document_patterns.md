@@ -48,7 +48,8 @@ Only the arguments you left out are listed.
 | `data is a Seurat v2 object (class 'seurat'), which Cellucid does not read. Update it first: data <- SeuratObject::UpdateSeuratObject(data).` / `This Seurat object was made by Seurat <version>, which Cellucid does not read. ...` | Update the object as the message says. |
 | `This Seurat object has Seurat v5 assays (<assays>), which SeuratObject <version> cannot read. Install SeuratObject 5 or later: install.packages("SeuratObject").` | Install SeuratObject 5. |
 | `This SingleCellExperiment was made by SingleCellExperiment <version>, which Cellucid does not read. Update it first: data <- updateObject(data).` | `updateObject()`. |
-| `This <class> holds no embedding (no reductions) for Cellucid to place its cells at. Compute one first, for example <the line>, or pass embeddings = list(X_umap = coordinates).` | Compute a UMAP, or pass `embeddings`. |
+| `latent_key names an embedding, and there is none.` (or `embedding_defaults`) | The object holds no embedding, which is allowed (the viewer computes one); leave the argument out, or pass the embedding it names. |
+| `Cellucid needs the cells: give data =, obs =, gene_expression = or embeddings =.` | Nothing names the cells; pass `data` or one of the components. |
 | `data holds no expression matrix Cellucid reads.` | The object has no assay with `data` or `counts` (Seurat), or no named assay (SingleCellExperiment). |
 | `dataset_id and dataset_name are required: ... An object can declare its own in misc$cellucid (Seurat) or metadata(x)$cellucid (SingleCellExperiment): list(id = , name = ).` | Pass them, or set the object's record. |
 | `<path> must be a list such as list(id = "my-study", name = "My study").` | Fix `misc$cellucid` or `metadata(x)$cellucid`. |
@@ -94,7 +95,6 @@ Only the arguments you left out are listed.
 | Message | Fix |
 |---|---|
 | `embeddings must be a named list mapping each obsm key to a matrix, for example list(X_umap = umap).` | Wrap the matrix in a named `list()`. |
-| `embeddings must contain at least one embedding.` | The viewer needs something to plot. |
 | `embeddings must be a named list: every embedding needs an obsm key.` | Name every element. |
 | `Embedding '<key>' must be a real numeric matrix or vector.` | Pass numbers. |
 | `Embedding '<key>' has no columns.` | Pass at least one column. |
@@ -124,7 +124,7 @@ subject:
 | Message | Fix |
 |---|---|
 | `obs must be a data.frame with one row per cell.` | Pass a `data.frame` (for example `as.data.frame(colData(sce))`). |
-| `obs has <n> rows, but the embeddings have <m> cells.` | Align the cells. |
+| `obs has <n> rows, but embedding '<key>' has <m>.` | Align the cells. |
 | `The row names of <a> and <b> disagree at row <i> ('<x>' and '<y>'). Every input must list the same cells in the same order.` | Reorder so `obs`, `gene_expression` and the embeddings list the same cells in the same order. |
 | `Cell names must not be missing (<source>).` | Fix the row names. |
 | `obs column '<name>' is a Date column, which has no AnnData encoding Cellucid writes. Convert it first, for example with as.character() or as.numeric().` | Convert dates, times, and other classed columns. |
@@ -138,7 +138,7 @@ subject:
 | `var describes the genes of gene_expression, and no gene_expression was supplied.` (also for `gene_identifiers`, `var_gene_id_column`) | Pass `gene_expression`, or drop the argument. |
 | `gene_expression must be a real numeric matrix, a Matrix::Matrix, or a matrix held outside R's memory (BPCells, DelayedArray).` | Pass a numeric matrix, a `Matrix` sparse matrix, or a BPCells / DelayedArray matrix. |
 | `gene_expression must hold numbers, not a pattern of non-zeros.` | Convert a pattern matrix (`ngCMatrix`) to numbers. |
-| `gene_expression has <n> rows, but the embeddings have <m> cells. gene_expression is cells x genes; transpose a genes x cells matrix with t().` | Usually `Matrix::t(expr)`. |
+| `gene_expression has <n> rows, but embedding '<key>' has <m>. gene_expression is cells x genes; transpose a genes x cells matrix with t().` | Usually `Matrix::t(expr)`. |
 | `gene_expression must contain only finite values. gene_expression cannot be stored: of <n> stored non-zero values, 1 +Inf. ...` | Remove `NA`, `NaN`, `Inf`. |
 | `gene_expression holds values beyond the float32 range (magnitude above 3.4e38), which would be stored as infinities.` | Rescale. |
 | `Gene <i> holds more values than were counted: the matrix changed while it was read.` / `... fewer values ...` | A matrix held outside R's memory (BPCells, DelayedArray) changed on disk between its passes; keep it unchanged while `cellucid_prepare()` or `cellucid_view()` reads it. |

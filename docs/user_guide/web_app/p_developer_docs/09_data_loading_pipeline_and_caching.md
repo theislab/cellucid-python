@@ -184,7 +184,7 @@ dataset's saved-state restore, waiting for the GPU, allocating its memory and
 drawing the first view (`reloadActiveDatasetInPlace`); the file and
 connection layers name updating the dataset list. A wait on the person
 (`utils/person-wait.js`) is not silence, and while a startup step's deadline
-runs (`onStartupStepDeadline` in `app/startup-phase.js`) that deadline is the
+runs (`onStartupStepDeadline` in `utils/startup-step-deadline.js`) that deadline is the
 one measure: it ends startup and names the stall, so the opening's measure
 stands down and the stall is reported once. The opening goes on, and Cancel
 stays.
@@ -661,7 +661,10 @@ entry lines, are decoded off the reader thread (`formats/rds/gunzip-worker.js`,
 | Dense, in one piece or in wide chunks | indexed by gene once, streaming | its row |
 
 A CSC matrix's column pointers are read while the dataset opens, beside the
-obs and var indexes, so the first gene shown is one round trip, not two.
+obs and var indexes, so the first gene shown is one round trip, not two. They
+are the store's: read on no signal of the opening, carried to another opening
+of the same store, and read by the first gene itself if the read ahead
+failed.
 
 **Reading a large file in parts.** What a gene, a share of the cells or a
 cell subset reads is described once, in the "What it does now" of
@@ -791,7 +794,7 @@ it ends:
 nothing else shows as one progress notification, in plain words ("Reading
 field cell_type and the neighbor graph · 4.1 MB of 9.3 MB · ~3 s left"), on
 screen once the reads have run a second (`NOTICE_AFTER_MS` in
-`app/notification-center.js`: the one rule for every card of work in
+`utils/notices.js`: the one rule for every card of work in
 progress) and gone when they end. A failed read only leaves that card: what
 asked for it (the opening, the field or gene, the job) reports the failure,
 once, and the read's own words are in its `[cellucid:read]` warning line. Not
@@ -960,8 +963,8 @@ Cellucid uses multiple caches; knowing which one you’re hitting makes debuggin
 | 3. `DataState` field residency | Loaded obs fields and gene vectors, inactive ones least recently used released | The page; a share of the memory allowance, all inactive ones when the page is hidden | `state/managers/field/residency.js`, `data/memory-budget.js` | below |
 | 4. Community annotation caches | What each Pull read, by Git blob id; the last Pull's commit and tree ids (IndexedDB); the working annotation session (localStorage) | Across visits | `app/community-annotations/file-cache.js` | below |
 | 5. Marker cache | Marker-discovery results, with their statistic arrays | Memory, for the dataset load they were computed on | `app/analysis/genes-panel/marker-cache.js` | below |
-| 6. Origin-private file system | Converted stores, whole downloads, the downloaded parts of remote files, kept gene indexes | Across visits, under the file's version; checked as read | `data/anndata/transcode/space.js`, `formats/io/kept-parts.js`, `data/anndata/kept-column-index.js` | below |
-| 7. Host link memory | What each host delivered (round trips, rate), and the pace kept for a host that gave evidence of a limit | `localStorage`, across visits, 32 hosts | `data/host-link-memory.js` | below |
+| 6. Origin-private file system | Converted stores, whole downloads, the downloaded parts of remote files, kept gene indexes | Across visits, under the file's version; checked as read | `data/anndata/transcode/space.js`, `data/kept/kept-parts.js`, `data/anndata/kept-column-index.js` | below |
+| 7. Host link memory | What each host delivered (round trips, rate, a pass's time a request), and the pace kept for a host that gave evidence of a limit | `localStorage`, across visits, 32 hosts | `data/host-link-memory.js` | below |
 
 ### 1) HTTP cache (browser)
 
@@ -1068,7 +1071,7 @@ Code:
 The reader worker keeps what is costly to read again in the browser's
 origin-private file system: an R object or MatrixMarket folder converted
 once, a file a host serves only whole, the parts of remote files its reads
-downloaded (`formats/io/kept-parts.js`, written as journals as the bytes
+downloaded (`data/kept/kept-parts.js`, written as journals as the bytes
 arrive: {ref}`link-model-kept-bytes`), and the gene index of a
 matrix stored cell by cell, built over the open cells and found again by a
 later opening of the same cells of the same file (what each run is checked
@@ -1173,7 +1176,7 @@ kind (`forgetKeptFile`), and the page's memory drops it
 A dataset is one address: GitHub and Hugging Face links name their ref in
 it (`gh:owner/repo@<ref>/path`, `hf:repo@<revision>/path`), so two refs are
 two datasets and never replace each other's kept copies; a link's address
-is taken in its public form (`data/sources/link-credentials.js`
+is taken in its public form (`formats/io/link-credentials.js`
 `publicLink`: the address and only the query parameters on an allow-list of
 those that name a file or its version and grant nothing, such as
 `versionId`, `generation`, `alt` or `download`; never a user name,
@@ -1214,7 +1217,7 @@ row pointers they write (`reader/row-pointers.js`). A directory
 stamped by other code is removed, never read, and what it held is made
 again on the next opening. A file downloaded whole and a file's parts are
 the file's own bytes, so their fingerprints cover only `kept-format.js`,
-`page-checks.js`, `sources/identity.js` and `sources/link-credentials.js`
+`page-checks.js`, `formats/io/identity.js` and `formats/io/link-credentials.js`
 (the parts' also `kept-journal.js`): a release that changes readers,
 decoders or transport keeps every download.
 
@@ -1241,7 +1244,7 @@ opens without anything kept.
 
 Code:
 - `cellucid/assets/js/data/anndata/transcode/space.js`
-- `cellucid/assets/js/formats/io/kept-parts.js`
+- `cellucid/assets/js/data/kept/kept-parts.js`
 - `cellucid/assets/js/data/anndata/kept-column-index.js`
 - `cellucid/assets/js/formats/io/page-checks.js`
 - `cellucid/assets/js/app/ui/modules/kept-stores-line.js`
@@ -1253,8 +1256,10 @@ of its link, and its first requests are small, so what it measures is a
 lower bound. So what each host delivered is kept across visits
 (`data/host-link-memory.js`, `localStorage` `cellucid:host-link:v1`): by
 origin (`scheme://host[:port]`, never a path, a dataset, a query or a token),
-the round trip, the round trip under load, the rate its reads sustained, the
-bytes they rest on and when they were measured; at most `HOST_LINK_RECORDS`
+the round trip and the rate its reads sustained, with the bytes they rest on;
+the round trip under load and the time a request of a matrix pass took the
+host, each with the bytes of the visits that measured it; and when they were
+measured; at most `HOST_LINK_RECORDS`
 (32) hosts, the least recently measured dropped. The reader prices with
 `pricingLink`: the opening's own measurement once it has measured its
 bandwidth or rests on as many bytes as the record, the record before that. A

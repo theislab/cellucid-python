@@ -7,16 +7,18 @@ test compares its copy with the web repository's file. The rules it holds --
 making names unique, the best-guess ranking, the
 embedding-column checks, canonical embedding ids, the default expression, the
 vector-field key rule and the default vector bindings, the representations
-enabled when a dataset opens, the "nothing to plot" text, and DataMapping
-validation -- are the ones every reader and writer must apply identically, so a
+enabled when a dataset opens, what obsm holds when none of it is an embedding,
+DataMapping validation and the facts of a valid mapping -- are the ones every
+reader and writer must apply identically, so a
 change to any of them changes the fixture and the other two implementations
 together.
 
 The Python package runs the sections whose rules it implements: making names
 unique and the note that reports it, the embedding-column check, the
 vector-field key rule (``prepare()``, the launch defaults and the transition
-drift helper name and read vector fields with it), DataMapping validation, the
-modality a multimodal dataset opens with, the check of a mapping's modality
+drift helper name and read vector fields with it), DataMapping validation and
+the facts of a valid mapping (``mapping_report``), the modality a multimodal
+dataset opens with, the check of a mapping's modality
 against the dataset's, and the neighbor graph a dataset opens with
 (``prepare()`` writes the one it chooses).
 The other sections are rules of the web app.
@@ -52,7 +54,7 @@ def test_the_fixture_is_the_web_apps_byte_for_byte() -> None:
 
 def test_the_fixture_has_the_sections_this_suite_runs() -> None:
     fixture = _fixture()
-    assert fixture["version"] == 9
+    assert fixture["version"] == 10
     assert list(fixture) == [
         "_about",
         "version",
@@ -66,8 +68,9 @@ def test_the_fixture_has_the_sections_this_suite_runs() -> None:
         "defaultExpression",
         "vectorFieldKeys",
         "defaultVectorBindings",
-        "nothingPlottable",
+        "noEmbeddingDetail",
         "dataMapping",
+        "mappingReport",
         "defaultModality",
         "mappingModality",
         "defaultGraph",
@@ -187,6 +190,17 @@ def test_data_mapping_validation(case: dict[str, Any]) -> None:
     # The canonical form is a fixed point and is serialized key-for-key.
     assert dm.validate_data_mapping(canonical) == canonical
     assert list(canonical) == list(expected)
+
+
+@pytest.mark.parametrize("case", _cases("mappingReport"), ids=lambda case: case["name"])
+def test_mapping_report(case: dict[str, Any]) -> None:
+    assert dm.mapping_report(case["value"]) == case["expected"]
+
+
+def test_a_mapping_report_is_of_a_valid_mapping_only() -> None:
+    with pytest.raises(dm.DataMappingError) as raised:
+        dm.mapping_report({"kind": "anndata"})
+    assert raised.value.code == "keys"
 
 
 @pytest.mark.parametrize("case", _cases("embeddingSlots"), ids=lambda case: case["name"])

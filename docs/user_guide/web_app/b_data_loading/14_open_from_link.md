@@ -263,9 +263,11 @@ formats side by side:
 | Pancreas endocrinogenesis, SingleCellExperiment `.rds` | R | 3,696 | 5.4 MB | 5.4 MB, once | [Open](https://www.cellucid.com/?data=gdrive:1Nw1PYY4WE4dUnfdhxpV9nEy2nboQMT3X) |
 | Mast cells across mouse organs, Seurat with three assays (Zenodo 8071138) | R | 371 | 20 MB | 20 MB, once | [Open](https://www.cellucid.com/?data=gdrive:1A3UVhxjBjUJfD5hWRp5K1yAQo4Vk0RVc) |
 
-A 10x Cell Ranger `.h5` on Drive ([this one](https://www.cellucid.com/?data=gdrive:1SLdms6shM74UV1leT2dsD--Qqf6X_rW5)) is refused, as it is from any host:
-it holds counts and no embedding, and the message names the `outs/` folder
-to open instead.
+A 10x Cell Ranger `.h5` on Drive ([this one](https://www.cellucid.com/?data=gdrive:1SLdms6shM74UV1leT2dsD--Qqf6X_rW5)) opens, as it does from any host,
+to an empty view: it holds counts and no embedding. The view says that the
+`outs/` folder beside it holds Cell Ranger's projections, and **Compute one**
+computes an embedding in the browser
+({doc}`../h_analysis/16_tutorial_counts_to_clusters`).
 
 Files their authors share on Google Drive, from the tutorials and
 repositories that link them:
@@ -540,11 +542,11 @@ catalog.
   delivers bytes as fast as a disk (the browser measures the link while
   opening), it starts in the background as soon as the file opens. Later
   genes are immediate. A file stored by gene (CSC) reads one gene at a time.
-- **A file with nothing to plot** (`obsm` empty, as many GEO files are) is
-  refused, with what `obsm` holds. A file without a UMAP but with another
-  embedding opens on a best guess ({doc}`13_data_mapping`). Add an embedding
-  (for example `sc.tl.umap(adata)` in Scanpy), save the file, and open it
-  again.
+- **A file with no embedding** (`obsm` empty, as many GEO files are) opens
+  to an empty view, with what `obsm` holds; **Compute one** computes an
+  embedding in the browser ({doc}`../h_analysis/14_compute_methods`). A file
+  without a UMAP but with another embedding opens on a best guess
+  ({doc}`13_data_mapping`).
 - **A session** saved while linked data is open records the link in its public
   form, so loading the session opens the same data again. A key the link
   carries to grant access (a Dropbox `rlkey`, a signature, a token) is never in
@@ -610,7 +612,7 @@ with the kinds of link it opens.
 | Cellucid does not recognize … | The text is not a link or id it knows | Paste one of the forms in the table above |
 | … is a file on a computer, not a web address … | A path (`/Users/…`, `C:\…`, `~/…`) or a `file:` address | Open it with **Open… › File…**, or drop it on the page |
 | A web page cannot read ftp:// addresses … | An `ftp://` (or other non-web) address; GEO's FTP address is read at its HTTPS one | Paste the file's `https://` address, or download it and open it with **Open… › File…** |
-| `<host>` does not let other websites read its files, so this site cannot read … | The host answers, but without the headers (CORS) that let another website read what it sends | Download the file and open it with **Open… › File…**, or use a host that allows it. A 10x `.h5` says both at once: downloaded alone it would be refused too (it holds no embedding), so the message points to the `outs/` folder beside it (**Open… › Folder…**) or says how to make one |
+| `<host>` does not let other websites read its files, so this site cannot read … | The host answers, but without the headers (CORS) that let another website read what it sends | Download the file and open it with **Open… › File…**, or use a host that allows it. A 10x `.h5` is answered the same way: downloaded, it opens from this computer like any file |
 | `<host>` does not let other websites read `<file>`, though it lets them read other files of its … | The host sends CORS headers for some of its files (a folder, an API) and not for this one | As above: download it, or ask its owner to allow it for this file too |
 | `<host>` does not let other websites read its files, so this site cannot read `<name>.zarr` … (Open… › Folder…) / … `datasets.json` … | The same for a Zarr store folder (download the folder and open it with **Open… › Folder…**) or a dataset catalog (ask its owner to allow it, or download a dataset it lists) | As the message says |
 | `<host>` started sending `<file>` and stopped (no more bytes for …), also when asked again … / gave no answer for `<file>` … | The host (or the connection to it) stalls: it answered and stopped sending, or never answered, within the read's patience, each time it was asked again (about 100 s in all) | **Try again** later |
@@ -627,8 +629,6 @@ with the kinds of link it opens.
 | GEO … has `GSM…_matrix.mtx.gz`, but no `GSM…_barcodes.tsv.gz` for it … | The sample's feature or barcode list is missing from GEO, or under another name | Download the files from the GEO page, put the three side by side, and open the folder with **Open… › Folder…** |
 | GEO … has `GSM…_features.tsv.gz` and `GSM…_genes.tsv.gz` for … | Two feature lists share the matrix's prefix; which names its rows cannot be told from the names | Download the matrix, its barcodes and the list you mean into a folder of their own and open it with **Open… › Folder…** |
 | … is not a dataset Cellucid opens on its own | The link names a sample's feature or barcode list | Open the sample by its matrix (the message names the link) |
-| … is a 10x Cell Ranger count matrix that has no cell embedding … | A Cell Ranger `.h5` holds counts only; its projections are in the `outs/` folder beside it | Download the `outs/` folder and open it with **Open… › Folder…**, or compute an embedding ({doc}`18_open_loom_and_10x`) |
-| Cellucid found nothing to plot … | The file has no embedding | Add one, as above |
 | This is a private Figshare link (figshare.com/s/…) … | Figshare offers no way for a browser to read a private link | Publish the item, or download the file and open it with **Open… › File…** |
 | Figshare's file host refused this browser with a bot check … | Figshare's file host answered with an AWS WAF challenge instead of the file; a page cannot answer it for another site (seen with automated, headless browsers) | Try again in a minute or in another browser, or download the file from Figshare and open it with **Open… › File…** |
 | This is a Figshare file download link … | A bare `ndownloader` link does not name the file's size and name | Paste the item's page or DOI |
@@ -653,7 +653,6 @@ Each refusal can be seen on real published data; paste one of these into the
 **Link or server** bar:
 
 - several openable files: `zenodo:15713160`
-- nothing to plot: `geo:GSE307135`
 - newer than the Census release: `cellxgene:8f3cb9c4-38d5-4b9c-b309-bcccd76d0075`
 
 (open-from-link-checking)=

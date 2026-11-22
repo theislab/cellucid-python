@@ -320,8 +320,14 @@ def session_file(
     codec: str = "auto",
     computed: list[dict[str, Any]] | None = None,
     intermediates: str = "recompute",
+    stale: list[dict[str, Any]] | None = None,
 ) -> Path:
     """Write a session file of format 4 (every record the model's).
+
+    ``stale`` is the manifest's list of the steps stale at each head (the
+    model's ``StaleStep``), as the web app's history writes it; none by
+    default, which the file says by leaving the key out, as the web app
+    writes a history no comparison makes stale.
 
     ``computed`` lists the computed results the trackers' ``computed`` values
     name, as the file carries them (``manifest.computed``): each ``{"id",
@@ -546,6 +552,7 @@ def session_file(
         **({"computed": carried} if carried["results"] or carried["scopes"] else {}),
         "activeTracker": active_id,
         "trackers": [record[0] for record in records],
+        **({"stale": stale} if stale else {}),
         "chunks": metas,
     }
     path.write_bytes(frame(manifest, chunks))

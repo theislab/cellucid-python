@@ -245,7 +245,8 @@ Meaning:
 
 Required payload keys:
 - `n_cells`: non-negative native integer
-- `dimensions`: exactly `1`, `2`, or `3`
+- `dimensions`: exactly `1`, `2`, or `3`, or null when the viewer opened with
+  no embedding shown
 
 ### `selection`
 

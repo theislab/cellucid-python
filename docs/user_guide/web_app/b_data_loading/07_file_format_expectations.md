@@ -24,7 +24,7 @@ which ecosystem's tools write the format.
 | AnnData `.h5ad` | Python | anndata 0.6 and later | in place |
 | AnnData Zarr: a `.zarr` folder, or `.zarr.zip` / `.zip` holding one | Python, R | Zarr v2 and v3, anndata 0.7 and later | in place |
 | Loom `.loom` | any | Loom 2.0.1 and 3.0.0 (loompy, velocyto, SCENIC, LoomExperiment, loomR) | in place ({doc}`18_open_loom_and_10x`) |
-| 10x Cell Ranger `.h5` | any | Cell Ranger 1.2 and later | in place; alone it has no embedding, so open its `outs/` folder ({doc}`18_open_loom_and_10x`) |
+| 10x Cell Ranger `.h5` | any | Cell Ranger 1.2 and later | in place; alone it has no embedding, and opens to the empty view, where Compute makes one; its `outs/` folder adds Cell Ranger's projections ({doc}`18_open_loom_and_10x`) |
 | Cell Ranger `outs/` folder | any | Cell Ranger 1.2 and later | its `.h5` in place, with `analysis/` projections and clusterings ({doc}`18_open_loom_and_10x`) |
 | MuData `.h5mu` | Python | mudata 0.2 and later | in place, with its modalities ({doc}`19_multimodal_mudata`) |
 | MuData Zarr (a folder or `.zarr.zip`) | Python, R | mudata 0.2 and later, Zarr v2 and v3 | in place, with its modalities ({doc}`19_multimodal_mudata`) |
@@ -174,6 +174,15 @@ a folder ({doc}`14_open_from_link`).
   is opened from the catalog ({doc}`../l_sessions_sharing/04_official_sample_states`).
   The length and digest pin it to the catalog: a session file that differs is
   refused rather than applied.
+- `name` (optional): the dataset's name as a person reads it, shown in the
+  list before the file is read, and its name once opened when the file states
+  none (a raw `.h5` has no `uns['cellucid']`); a file's own name wins.
+- `citation` (optional, `{"text": …, "url": …}`, `url` an absolute `http(s)`
+  address and optional) and `license` (optional, the licence's name or SPDX
+  id, `"CC-BY-4.0"`): how to cite a file that states no citation of its own,
+  shown wherever the dataset is (the **Dataset** box, the cite dialog, a
+  figure's provenance), the licence after it, as a licence such as CC BY
+  asks. Cellucid's own catalog cites its 10x PBMC sample this way.
 
 The dataset list shows each dataset's name and cell count, read from its
 file's metadata and `uns` alone (no matrix, column or index is read); the
@@ -365,19 +374,22 @@ Naming and schema details:
 
 ## Common “format mismatch” problems (and what they mean)
 
-### “Cellucid found nothing to plot”
+### “No embedding yet”: the view is empty
 
 Meaning:
-- No `obsm` array can be drawn: every dense one has another row count, places
-  no cell, or holds a value that cannot be drawn. The message lists each entry
-  and why. An `obsm` with no dense numeric array at all (empty, or only tables
-  and sparse arrays) is refused as having no cell embedding
+- No `obsm` array can be drawn: `obsm` is empty, holds only tables and sparse
+  arrays, or every dense array has another row count, places no cell, or
+  holds a value that cannot be drawn. The file opens with every cell, field
+  and gene, and the view says what `obsm` holds and why none of it was used
   ({ref}`no-cell-embedding`).
 
 Fix:
-- Add an embedding (for example `sc.tl.umap(adata)`) or fix the array the
-  message names. A file without a UMAP but with any drawable array opens on a
-  best guess ({doc}`13_data_mapping`).
+- Compute one: **Compute one** in the view makes a UMAP
+  ({doc}`../h_analysis/14_compute_methods`). Or add an embedding to the file
+  (for example `sc.tl.umap(adata)`), or fix the array the line names. A file
+  without a UMAP but with any drawable array opens on a best guess
+  ({doc}`13_data_mapping`).
+
 
 ### “Fields list is empty”
 
