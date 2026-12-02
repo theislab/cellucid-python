@@ -425,7 +425,7 @@ Scope note:
 ## Analysis and export terms
 
 - **Analysis**: computations driven by the current dataset state (often highlights/groups).
-- **Compute**: the group of the Analysis panel whose methods calculate new data and add it to the dataset, as scanpy does: a neighbor graph, a UMAP, Leiden clusters ({doc}`../h_analysis/14_compute_methods`).
+- **Compute**: the group of the Analysis panel whose methods calculate new data and add it to the dataset, as scanpy does: QC metrics, a gene selection, PCA, a neighbor graph, a UMAP, Leiden clusters, a pseudotime and its fates ({doc}`../h_analysis/14_compute_methods`).
 - **Computed result**: what one run of a Compute method made, named by where it is found in the dataset (`obs/leiden`, `obsm/X_umap`, `obsp/connectivities`) and listed in the panel's **Computed** row. It is kept in this browser's storage and used like data the file stores; it is **ready**, **not made yet** (named by the state, its values not in this browser: computed when first needed) or **out of date** (something it was computed from changed).
 - **Recipe**: everything a computed result's values depend on (the method, its options, what it read, the cells, the seed). A session file can carry a result as its recipe alone; it is then computed again, with the same values, where the file is opened.
 - **Figure export**: export an image/vector figure of the current view(s) suitable for papers.

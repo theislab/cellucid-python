@@ -287,32 +287,71 @@ def frame_cells(frame: object, what: str) -> Cells | None:
 # =============================================================================
 
 
-def resolve_embeddings(embeddings: object) -> tuple[dict[str, np.ndarray], Cells | None]:
+def positional_column_names(names: Sequence[Any] | None) -> bool:
+    """Whether column names say only each column's place: one text followed
+    by 1..k or by 0..k-1 (``PC1, PC2``; ``UMAP_1, UMAP_2``; ``DC0, DC1``;
+    ``0, 1``), or none at all. Other names are a table's (a fate table:
+    ``Alpha, Beta``). The web app's reader of R objects
+    (``positionalColumnNames``) and cellucid-r (``.positional_column_names``)
+    hold the same rule; the shared ``reduced-dim-names.json`` holds its
+    cases."""
+    if names is None or len(names) == 0:
+        return True
+    texts = [str(name) for name in names]
+    prefix = re.sub(r"[0-9]+\Z", "", texts[0])
+    return any(all(text == f"{prefix}{at + first}" for at, text in enumerate(texts)) for first in (1, 0))
+
+
+def _table_columns(frame: pd.DataFrame, key: str) -> tuple[str, ...] | None:
+    """A table's column names when ``frame`` (an embedding given as a data
+    frame) is a table, None when its names say only each column's place (it
+    is then an embedding like an array). Each name becomes an element of the
+    store, checked as one."""
+    columns = [str(column) for column in frame.columns]
+    if positional_column_names(columns):
+        return None
+    for column in columns:
+        require_element_key(column, f"Embedding {key!r} column")
+        if column == "_index":
+            raise ValueError(f"Embedding {key!r} has a column named '_index', the name of a data frame's index.")
+    require_distinct_element_keys(columns, f"Embedding {key!r} column")
+    return tuple(columns)
+
+
+def resolve_embeddings(embeddings: object) -> tuple[dict[str, np.ndarray], Cells | None, dict[str, tuple[str, ...]]]:
     """Every embedding becomes ``obsm[key]``, whole: every column, as given.
 
     The viewer picks the columns it plots and normalizes them itself. None or
     ``{}`` is no embedding: the viewer opens the dataset with nothing drawn
-    and computes one on request. Returns the arrays by key and their cell
-    count (None with no embedding).
+    and computes one on request. A data frame of numbers whose column names
+    are a table's, not only each column's place (Palantir's fate table:
+    :func:`positional_column_names`), is a **table**: it is written as an
+    ``obsm`` data frame of those columns, each a field of the cells
+    (``<key>[<name>]``), and is never an embedding the file opens on, its
+    latent space or the embedding of a vector field. Returns the arrays by
+    key (a table's as the array of its columns), their cell count (None with
+    no embedding), and each table's column names by key.
     """
     if embeddings is None:
-        return {}, None
+        return {}, None, {}
     if isinstance(embeddings, str | bytes) or not isinstance(embeddings, Mapping):
         raise TypeError(
             "embeddings must map each obsm key to an array, for example "
             "embeddings={'X_umap': adata.obsm['X_umap']}."
         )
     if not embeddings:
-        return {}, None
+        return {}, None, {}
     keys = list(embeddings)
     for key in keys:
         require_element_key(key, "Embedding")
     require_distinct_element_keys(keys, "Embedding")
     matrices: dict[str, np.ndarray] = {}
+    tables: dict[str, tuple[str, ...]] = {}
     n_cells: int | None = None
     first = ""
     for key in keys:
-        matrix = cell_matrix(embeddings[key], f"Embedding {key!r}")
+        given = embeddings[key]
+        matrix = cell_matrix(given, f"Embedding {key!r}")
         if matrix.shape[1] < 1:
             raise ValueError(f"Embedding {key!r} has no columns.")
         if n_cells is None:
@@ -323,8 +362,11 @@ def resolve_embeddings(embeddings: object) -> tuple[dict[str, np.ndarray], Cells
                 f"and {key!r} has {matrix.shape[0]:,}."
             )
         matrices[key] = matrix
+        columns = _table_columns(given, key) if isinstance(given, pd.DataFrame) else None
+        if columns is not None:
+            tables[key] = columns
     assert n_cells is not None
-    return matrices, Cells(n_cells, f"embedding {first!r}")
+    return matrices, Cells(n_cells, f"embedding {first!r}"), tables
 
 
 def resolve_vector_fields(

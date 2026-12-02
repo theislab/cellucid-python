@@ -50,8 +50,9 @@ instead of answering a question ({doc}`14_compute_methods`):
   - **Correlation** (choose X and Y variables; scatter plot + stats)
 - **Compute**
   - **Prepare** (QC metrics and outlier flags, gene selection, PCA: from a count matrix to a latent space)
-  - **Neighbors and embeddings** (a neighbor graph of a latent space; a UMAP in 2 or 3 dimensions)
+  - **Neighbors and embeddings** (a neighbor graph of a latent space; a UMAP in 2 or 3 dimensions; a diffusion map; Palantir's diffusion maps)
   - **Clustering** (Leiden clusters)
+  - **Trajectory** (DPT and Palantir's pseudotime from a root you choose, Palantir's fates, PAGA's graph of the clusters, and the genes' trends along a pseudotime: {doc}`17_tutorial_trajectory_pancreas`)
   - **Computed** (what was computed, with its count: show it, run it again, remove it)
 
 ```{figure} ../../../_static/screenshots/analysis/analysis-panel-modes.png
@@ -64,6 +65,19 @@ opens it in place. (The picture shows the three groups of analyses; the
 Compute group stands below them, and its rows have no copy button: a
 computation has no floating window.)
 ```
+
+```{figure} ../../../_static/screenshots/analysis/compute-rows-trajectory.svg
+:alt: Placeholder for a screenshot of the Compute group of the Analysis panel, collapsed: Prepare, Neighbors and embeddings, Clustering, Trajectory and Computed, each with its (i).
+:width: 532px
+
+The **Compute** rows: Prepare, Neighbors and embeddings, Clustering,
+Trajectory, and the Computed list.
+```
+
+A Trajectory method that starts from a root (DPT, Palantir) has a **Root**
+control: a category whose earliest cell starts the order, a cell picked on
+the plot with **Pick on the plot**, or one found **By name**; its line says
+`Needs a root` until one is chosen ({ref}`compute-root`).
 
 Accordion behavior:
 - Only one mode can be open at a time.

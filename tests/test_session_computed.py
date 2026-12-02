@@ -18,7 +18,8 @@ Marker genes results the viewer showed. These tests hold the apply to:
   (``computed_folded_row.json``); the Marker genes results as scanpy's
   ``uns['rank_genes_groups']`` (``apply.analyses``);
 - the MuData golden: each modality's results written into the modality, on
-  its own rows;
+  its own rows; a graph of groups by a modality's own column held to that
+  column (``apply.follows``);
 - anndata and mudata: the object writes to ``.h5ad``, Zarr and ``.h5mu`` and
   reads back the same, and the apply of the read-back object writes nothing;
 - the analysis result codec: the decoder gives back each value the web's
@@ -59,6 +60,8 @@ from cellucid.anndata_session._analysis_codec import UNDEFINED, decode_analysis_
 from cellucid.anndata_session._computed import (
     _WRITERS,
     RECIPE_ONLY_NOTES,
+    _cell,
+    _cells,
     absent_modality_note,
     absent_raw_note,
     computed_applied,
@@ -70,6 +73,7 @@ from cellucid.anndata_session._rank_genes_groups import (
     rank_genes_groups_of,
     same_record,
 )
+from cellucid.session import CarriedElement
 
 FIXTURES = Path(__file__).parent / "fixtures"
 GOLDEN = FIXTURES / "history_golden" / "history_golden.cellucid-session"
@@ -79,8 +83,10 @@ MUDATA_GOLDEN = FIXTURES / "history_golden" / "history_golden_mudata.cellucid-se
 MUDATA_EXPECTED = json.loads((FIXTURES / "history_golden" / "history_golden_mudata.expected.json").read_text(encoding="utf-8"))
 CODEC = json.loads((FIXTURES / "analysis_codec.json").read_text(encoding="utf-8"))
 FOLDED = json.loads((FIXTURES / "computed_folded_row.json").read_text(encoding="utf-8"))
-#: The golden's two branches of computations, in the order the shared record holds their results.
-BRANCHES = ("Computed", "Prepare")
+CELL_REFS = json.loads((FIXTURES / "computed_cell_refs.json").read_text(encoding="utf-8"))
+#: The golden's three branches of computations, in the order the shared record holds their results ("Trajectory"
+#: from the tip of "Computed", whose results its tip holds too).
+BRANCHES = ("Computed", "Prepare", "Trajectory")
 
 
 @pytest.fixture(scope="module")
@@ -107,11 +113,19 @@ def golden_adata() -> ad.AnnData:
     return adata
 
 
+def _categorical_frame(names: list[str], columns: dict[str, Any]) -> pd.DataFrame:
+    """A frame of categorical columns, each ``{categories, codes}``, indexed by ``names``."""
+    return pd.DataFrame(
+        {key: pd.Categorical.from_codes(column["codes"], categories=column["categories"]) for key, column in columns.items()},
+        index=pd.Index(names),
+    )
+
+
 def golden_mudata(*, modalities: tuple[str, ...] = ("rna", "adt")) -> md.MuData:
-    """The dataset the MuData golden was saved on: each modality's counts, the global obs and embedding."""
+    """The dataset the MuData golden was saved on: each modality's counts and own columns, the global obs and embedding."""
     dataset = MUDATA_EXPECTED["dataset"]
     mdata = md.MuData({
-        name: ad.AnnData(X=_counts(modality["X"]), obs=pd.DataFrame(index=pd.Index(modality["obs_names"])),
+        name: ad.AnnData(X=_counts(modality["X"]), obs=_categorical_frame(modality["obs_names"], modality.get("obs", {})),
                          var=pd.DataFrame(index=pd.Index(modality["var_names"])))
         for name, modality in dataset["mod"].items() if name in modalities
     })
@@ -156,7 +170,13 @@ def _same_number(have: Any, want: Any) -> bool:
 
 
 def _assert_record(have: Any, want: Any, where: str) -> None:
-    """A record as scanpy keeps it: its arrays (``{shape, values}``, NaN as null) as numpy arrays of the type the session carries."""
+    """A record as scanpy keeps it: its arrays (``{shape, values}``, NaN as null) as numpy arrays of the type the session
+    carries, a sparse matrix (``{$sparse, shape, indptr, indices, data}``) as scipy's."""
+    if isinstance(want, dict) and "$sparse" in want:
+        assert sp.issparse(have) and have.format == want["$sparse"] and list(have.shape) == want["shape"], where
+        assert have.indptr.tolist() == want["indptr"] and have.indices.tolist() == want["indices"], where
+        assert all(_same_number(float(value), expected) for value, expected in zip(have.data, want["data"], strict=True)), where
+        return
     if isinstance(want, dict) and set(want) == {"shape", "values"}:
         assert isinstance(have, np.ndarray) and list(have.shape) == want["shape"], where
         flat = have.reshape(-1).tolist()
@@ -179,6 +199,8 @@ def _assert_record_types(have: Any, value: Any, parts: dict[str, np.ndarray], wh
     """Each array of a written record (``{"$part", "shape"}`` in its value) has its part's dtype."""
     if isinstance(value, dict) and isinstance(value.get("$part"), str):
         assert isinstance(have, np.ndarray) and have.dtype == parts[value["$part"]].dtype, where
+    elif isinstance(value, dict) and isinstance(value.get("$sparse"), str):
+        assert sp.issparse(have) and have.data.dtype == parts[f"{value['$sparse']}/data"].dtype, where
     elif isinstance(value, dict):
         for key, item in value.items():
             _assert_record_types(have[key], item, parts, f"{where}.{key}")
@@ -203,6 +225,10 @@ def _assert_element(obj: Any, name: str, want: dict[str, Any], *, relabel: dict[
         assert str(have.dtype) == want["dtype"], name
         assert all(_same_number(value, expected) for value, expected in zip(have.tolist(), want["values"], strict=True)), name
     elif "rows" in want and isinstance(want["rows"], list):
+        if "columns" in want:
+            # A table: a data frame indexed by the object's names on its axis, its columns named.
+            assert isinstance(have, pd.DataFrame) and have.columns.tolist() == want["columns"], name
+            have = have.to_numpy()
         assert isinstance(have, np.ndarray) and list(have.shape) == want["shape"], name
         for row, expected in zip(have, want["rows"], strict=True):
             if expected is None:
@@ -227,15 +253,21 @@ def _assert_elements(obj: Any, elements: dict[str, dict[str, Any]], *, relabel: 
         _assert_element(obj, name, want, relabel=(relabel or {}).get(name))
 
 
-#: The golden's Computed branch renames the first cluster of its clustering.
-RELABELED = {"obs/leiden_2": {"0": "T-like"}}
+#: The golden's Computed branch renames the first cluster of its clustering; the Trajectory branch another.
+RELABELED = {"obs/leiden_2": {"0": "T-like", "7": "Late"}}
 
 
-def _branch_results(name: str) -> list[dict[str, Any]]:
-    """The shared expected results of one of the golden's branches of computations, by its tip's ``computed`` value."""
+def _tip_results(name: str) -> list[dict[str, Any]]:
+    """The shared expected results one of the golden's branches of computations holds, by its tip's ``computed`` value."""
     tracker = read_session(GOLDEN).tracker()
     ids = [result["id"] for result in tracker.step(tracker.branch(name).tip).state()["computed"]["results"]]
     return [result for result in COMPUTED["results"] if result["id"] in ids]
+
+
+def _branch_results(name: str) -> list[dict[str, Any]]:
+    """The shared expected results a branch of computations adds: its tip's, but those a branch before it holds."""
+    earlier = {result["id"] for before in BRANCHES[: BRANCHES.index(name)] for result in _tip_results(before)}
+    return [result for result in _tip_results(name) if result["id"] not in earlier]
 
 
 def _carried_elements(results: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -266,7 +298,12 @@ def test_the_golden_session_carries_its_computed_results(golden: CellucidSession
     # Each branch's tip names its results with their methods, the two in the shared order; the head names none.
     tracker = golden.tracker()
     tips = [tracker.step(tracker.branch(name).tip).state()["computed"]["results"] for name in BRANCHES]
-    assert [(result["id"], result["method"]) for tip in tips for result in tip] == [(result["id"], result["method"]) for result in COMPUTED["results"]]
+    seen: set[str] = set()
+    named = []
+    for tip in tips:
+        named += [(result["id"], result["method"]) for result in tip if result["id"] not in seen]
+        seen |= {result["id"] for result in tip}
+    assert named == [(result["id"], result["method"]) for result in COMPUTED["results"]]
     assert tracker.step(tracker.head_id).state()["computed"] == {"results": [], "inputs": {}}
 
 
@@ -274,13 +311,14 @@ def test_the_golden_session_carries_its_computed_results(golden: CellucidSession
 def test_the_computed_branches_are_written_by_structure_on_the_objects_rows(golden: CellucidSession) -> None:
     adata = golden_adata()
     for name in BRANCHES:
-        results = _branch_results(name)
+        results, held = _branch_results(name), _tip_results(name)
         plan = golden.apply(adata, branch=name)
         assert isinstance(plan, ApplyPlan)
         rows = _computed_rows(plan)
-        recipe_only = {key for result in results if not result["carried"] for key in result["keys"]}
-        assert {key for key, (status, _) in rows.items() if status == "write"} == set(_carried_elements(results))
-        assert {key for key, (status, _) in rows.items() if status == "not-applied"} == recipe_only
+        recipe_only = {key for result in held if not result["carried"] for key in result["keys"]}
+        assert {key for key, (status, _) in rows.items() if status == "write"} == set(_carried_elements(results)), name
+        assert {key for key, (status, _) in rows.items() if status == "unchanged"} == set(_carried_elements(held)) - set(_carried_elements(results)), name
+        assert {key for key, (status, _) in rows.items() if status == "not-applied"} == recipe_only, name
         assert all(rows[key][1] == RECIPE_ONLY_NOTES["final"] == COMPUTED["recipe_only_notes"]["final"] for key in recipe_only if key.startswith("obs/"))
         # A dry run writes nothing.
         assert not any(key.partition("/")[2] in getattr(adata, key.partition("/")[0]) for key in _carried_elements(results))
@@ -291,7 +329,7 @@ def test_the_computed_branches_are_written_by_structure_on_the_objects_rows(gold
     # A record's arrays are of the type the session carries them in (the dtype they were made in).
     for held in golden.computed.values():
         for element in (held.elements or {}).values():
-            if element.slot == "uns":
+            if element.slot == "uns" and element.literals["form"] == "value":
                 _assert_record_types(adata.uns[element.key], element.literals["value"], element.parts, element.key)
     # The record: each result written, with its recipe and the elements of it the object holds.
     assert computed_applied(adata) == COMPUTED["record"] == cellucid.computed_applied(adata)
@@ -302,7 +340,7 @@ def test_the_computed_branches_are_written_by_structure_on_the_objects_rows(gold
     assert adata.var.columns.tolist() == ["gene_ids", "cellucid_gene_set__T_cell_markers", *computed_var]
     # Again: every element is there from its result already; nothing is written.
     for name in BRANCHES:
-        results = _branch_results(name)
+        results = _tip_results(name)
         again = golden.apply(adata, branch=name, dry_run=False)
         assert isinstance(again, ApplyReport) and not again.applied
         assert {key: status for key, (status, _) in _computed_rows(again.plan).items()} == {
@@ -453,15 +491,126 @@ def test_a_key_held_in_another_letter_case_is_never_written_over(golden: Celluci
     assert [rows[row["name"]] for row in FOLDED["rows"]] == FOLDED["rows"]
 
 
-def test_the_applied_object_writes_and_reads_back_with_anndata(golden: CellucidSession, tmp_path: Path) -> None:
+@pytest.mark.core
+def test_the_follows_rule_and_the_eigenvalues_with_rule_give_the_shared_rows(golden: CellucidSession) -> None:
+    """``apply.follows``: the trajectory's tip (or the merge after it) on a fresh object, one that holds a column or a
+    diffusion map of its own under the key where the case says. A graph of groups and its sizes are written only where
+    their column, as the apply leaves it, holds the categories they were computed by; the eigenvalues only with their
+    eigenvectors. The computed rows are the web app's and cellucid-r's."""
+    cases = EXPECTED["apply"]["follows"]
+    assert cases
+    for entry in cases:
+        adata = golden_adata()
+        for slot, keys in entry.get("holds", {}).items():
+            for key in keys:
+                if slot == "obs":
+                    adata.obs[key] = adata.obs["leiden"].copy()
+                else:
+                    getattr(adata, slot)[key] = np.zeros((adata.n_obs, 2), dtype=np.float32)
+        plan = golden.apply(adata, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"])
+        assert (plan.tracker, plan.branch, plan.step) == (entry["expect"]["tracker"], entry["expect"]["branch"], entry["expect"]["step"]), entry["name"]
+        assert [row for row in _rows(plan) if row["kind"] == "computed"] == entry["rows"], entry["name"]
+        # What is not applied is left out of the object.
+        report = plan.apply()
+        for row in entry["rows"]:
+            slot, _, key = row["name"].partition("/")
+            if row["status"] == "not-applied" and not entry.get("holds", {}).get(slot):
+                assert key not in getattr(report.adata, slot), (entry["name"], row["name"])
+
+
+@pytest.mark.core
+def test_a_cell_and_cells_are_written_as_the_shared_cell_references_say() -> None:
+    """``computed_cell_refs.json``: a result's cell is its row on the object, from 0 (scanpy's ``iroot``), its cells the
+    object's names of them in their order (Palantir's waypoints). An object an apply writes is in original order (one in
+    a stored order is refused first), so the row is the position; the browser's copy of a priority-ordered file holds
+    the fixture's other rows."""
+    adata = ad.AnnData(obs=pd.DataFrame(index=pd.Index(CELL_REFS["obs_names"])))
+    for element in CELL_REFS["elements"]:
+        if element["structure"] == "uns.cell":
+            carried = CarriedElement(element["slot"], element["key"], None, "final", {"form": "cell", "cell": element["position"]}, {})
+            value: Any = _cell(carried, adata, None, element["key"])
+            assert isinstance(value, np.integer)
+            assert int(value) == CELL_REFS["original"][element["key"]]
+        else:
+            carried = CarriedElement(element["slot"], element["key"], None, "final", {"form": "cells"}, {"values": np.asarray(element["positions"], dtype=np.uint32)})
+            value = _cells(carried, adata, adata, None, element["key"])
+            assert value.tolist() == CELL_REFS["original"][element["key"]]
+
+
+def _cell_refs_stored(*, mudata: bool) -> Any:
+    """``computed_cell_refs.json``'s cells in the file's priority order, holding each element as that file does
+    (``priority``): the root's cell under scanpy's ``iroot`` and again under a key the record of computed results
+    names, its cells by name; a MuData's modality (every cell measured) holds them too, of its own rows."""
+    from cellucid.prepare_data._priority import ORIGINAL_POSITION_COLUMN, prefix_levels
+
+    names = np.asarray(CELL_REFS["obs_names"], dtype=object)
+    rows = np.asarray(CELL_REFS["priority"]["rows"], dtype=np.int64)
+    stored = CELL_REFS["priority"]
+
+    def holding(what: Any) -> Any:
+        what.uns["iroot"] = np.int64(stored["iroot"])
+        what.uns["iroot_2"] = np.int64(stored["iroot"])
+        what.uns["palantir_waypoints"] = np.asarray(stored["palantir_waypoints"], dtype=object)
+        return what
+
+    root = ad.AnnData(obs=pd.DataFrame({ORIGINAL_POSITION_COLUMN: rows.astype(np.uint32)}, index=pd.Index(names[rows])))
+    record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2", *(["rna:uns/iroot_2"] if mudata else [])]}]
+    priority = {"seed": np.int64(CELL_REFS["seed"]), "specVersion": np.int64(1), "nObs": np.int64(CELL_REFS["n"]), "levels": prefix_levels(CELL_REFS["n"])}
+    if not mudata:
+        holding(root).uns["cellucid"] = {"priority": priority, "computed": json.dumps(record)}
+        return root
+    modality = holding(ad.AnnData(obs=pd.DataFrame({ORIGINAL_POSITION_COLUMN: rows.astype(np.uint32)}, index=pd.Index(names[rows]))))
+    mdata = md.MuData({"rna": modality})
+    mdata.obs[ORIGINAL_POSITION_COLUMN] = rows.astype(np.uint32)
+    holding(mdata).uns["cellucid"] = {"priority": priority, "computed": json.dumps(record)}
+    return mdata
+
+
+@pytest.mark.core
+@pytest.mark.parametrize("mudata", [False, True], ids=["AnnData", "MuData"])
+def test_a_cell_named_by_its_row_is_the_same_cell_once_the_order_is_restored(mudata: bool) -> None:
+    """A row names a cell only in the order it was written in: the file's own ``iroot`` and a cell its record of
+    computed results names, at the file's priority rows (``computed_cell_refs.json``), name the same cells once
+    ``restore_original_order`` puts the rows back, in the root and in each modality; cells named by name stay."""
+    restored = cellucid.restore_original_order(_cell_refs_stored(mudata=mudata))
+    held = [restored, *(restored.mod.values() if mudata else [])]
+    for adata in held:
+        assert list(adata.obs_names) == CELL_REFS["obs_names"]
+        for key in ("iroot", "iroot_2"):
+            assert isinstance(adata.uns[key], np.int64), key
+            assert int(adata.uns[key]) == CELL_REFS["original"]["iroot"], key
+        assert list(adata.uns["palantir_waypoints"]) == CELL_REFS["original"]["palantir_waypoints"]
+
+
+@pytest.mark.core
+def test_a_cell_is_the_one_structure_uns_holds_as_one_number() -> None:
+    """What moves a cell named by its row with the cells (``cell_row_keys``) tells it by its value: of every structure
+    a computed result writes in ``uns``, only a cell is held as one number."""
+    structures = computed_structures()
+    scalars = {name for name, entry in structures["structures"].items() if entry["slot"] == "uns" and entry["encoding"] == "numeric-scalar"}
+    assert scalars == {name for name, entry in structures["structures"].items() if entry["slot"] == "uns" and entry["form"] == "cell"} == {"uns.cell"}
+
+
+@pytest.mark.parametrize("text", [None, "string"], ids=["plain text", "pandas' own strings"])
+def test_the_applied_object_writes_and_reads_back_with_anndata(golden: CellucidSession, tmp_path: Path, text: str | None) -> None:
     adata = golden_adata()
+    if text is not None:
+        # As anndata reads a nullable-string-array, which it writes of every index with pandas 3.
+        adata.obs_names = pd.Index(adata.obs_names, dtype=text)
+        adata.var_names = pd.Index(adata.var_names, dtype=text)
     for name in BRANCHES:
         golden.apply(adata, branch=name, dry_run=False)
-    adata.write_h5ad(tmp_path / "applied.h5ad")
-    adata.write_zarr(tmp_path / "applied.zarr")
+    with ad.settings.override(allow_write_nullable_strings=text is not None):
+        adata.write_h5ad(tmp_path / "applied.h5ad")
+        adata.write_zarr(tmp_path / "applied.zarr")
     for read in (ad.read_h5ad(tmp_path / "applied.h5ad"), ad.read_zarr(tmp_path / "applied.zarr")):
         _assert_elements(read, COMPUTED["elements"], relabel=RELABELED)
         assert computed_applied(read) == COMPUTED["record"]
+        # A table is indexed by the object's own names, in their own type.
+        for key, table in [*read.obsm.items(), *read.varm.items()]:
+            if isinstance(table, pd.DataFrame):
+                names = read.obs_names if key in read.obsm else read.var_names
+                assert table.index.equals(names) and table.index.dtype == names.dtype, key
         for key, want in EXPECTED["apply"]["analyses"].items():
             _assert_rank_genes_groups(read.uns[key], want, key)
             assert same_record(read.uns[key], adata.uns[key])
@@ -514,6 +663,23 @@ def test_a_modalitys_results_are_written_into_the_modality_on_its_own_rows() -> 
     assert computed_applied(mdata) == MUDATA_EXPECTED["computed"]["record"]
     second = session.apply(mdata, tracker=again["tracker"], branch=again["branch"], step=again["step"], dry_run=False)
     assert _rows(second.plan) == again["rows"] and second.applied is again["applied"]
+
+
+@pytest.mark.core
+def test_a_modalitys_graph_of_groups_is_held_to_the_modalitys_own_column() -> None:
+    """The MuData golden's follows cases: PAGA by ``rna``'s own cell types, applied where the object's ``rna``
+    column has other categories, or none, is not written, nor its sizes; the browser's copy plans the same rows."""
+    session = read_session(MUDATA_GOLDEN)
+    assert MUDATA_EXPECTED["apply"]["follows"]
+    for case in MUDATA_EXPECTED["apply"]["follows"]:
+        mdata = golden_mudata()
+        if case["column"] is None:
+            del mdata.mod["rna"].obs["cell_type"]
+        else:
+            column = case["column"]
+            mdata.mod["rna"].obs["cell_type"] = pd.Categorical.from_codes(column["codes"], categories=column["categories"])
+        plan = session.apply(mdata)
+        assert [row for row in _rows(plan) if row["kind"] == "computed"] == case["rows"], case["name"]
 
 
 def test_the_applied_mudata_writes_and_reads_back_with_mudata(tmp_path: Path) -> None:
@@ -643,7 +809,7 @@ def _result(result_id: str, elements: list[dict[str, Any]], *, method: str = "le
         "recipe": {"method": method, "params": {}, "inputs": [], "scope": {"cells": scope, "n": n}, "seed": 0, "keys": {}},
         "elements": [
             {"slot": element["slot"], "key": element["key"], "modality": element.get("modality"), "role": element.get("role", "final"),
-             "structure": element["structure"], "digest": "d" * 64, "about": {}}
+             "structure": element["structure"], "digest": "d" * 64, "about": element.get("about", {})}
             for element in elements
         ],
         "summary": {"cells": n},
@@ -660,9 +826,15 @@ RECORD = {"slot": "uns", "key": "neighbors", "structure": "uns.record", "role": 
 #: Means of the raw matrix's three genes: a gene-axis element of a computation that read raw.X.
 RAW_MEANS = {"slot": "raw.var", "key": "means", "structure": "var.numbers", "literals": {"form": "column", "kind": "numbers"}}
 RAW_LOADINGS = {"slot": "raw.varm", "key": "PCs", "structure": "varm.loadings", "role": "intermediate", "literals": {"form": "array", "shape": [3, 2]}}
+#: A table of the raw matrix's three genes (a gene trend of a computation that read raw.X).
+RAW_TRENDS = {"slot": "raw.varm", "key": "gene_trends_all", "structure": "varm.table",
+              "literals": {"form": "frame", "shape": [3, 2], "columns": ["0.0", "1.0"]},
+              "parts": {"values": files.typed("Float32Array", np.arange(6) / 4)}}
 
 
 def _parts(element: dict[str, Any], n: int = N) -> dict[str, Any]:
+    if "parts" in element:
+        return dict(element["parts"])
     if element["slot"] == "obs" and element["structure"] == "obs.numbers":
         return {"values": files.typed("Float32Array", np.arange(n))}
     if element["slot"] == "obs":
@@ -790,16 +962,24 @@ def test_the_raw_matrixs_genes_are_written_to_raw_and_have_no_place_without_it(t
     assert [(row.name, row.status, row.cells) for row in report.plan.rows if row.kind == "computed"] == [
         ("raw.var/means", "write", 3), ("raw.varm/PCs", "write", 3),
     ]
+    # A table of raw's genes: a data frame indexed by raw's gene names.
+    trends = _session(tmp_path, [(_result(OTHER, [RAW_TRENDS], method="gene-trends"), [RAW_TRENDS], None, True)], name="trends.cellucid-session")
+    trends.apply(adata, dry_run=False)
+    table = adata.raw.varm["gene_trends_all"]
+    assert isinstance(table, pd.DataFrame) and table.index.equals(adata.raw.var_names) and table.columns.tolist() == ["0.0", "1.0"]
+    assert table.to_numpy().tolist() == (np.arange(6, dtype=np.float32).reshape(3, 2) / 4).tolist()
+    assert "gene_trends_all" not in adata.varm
     assert adata.raw.var["means"].tolist() == [0.5, 1.5, 2.5] and adata.raw.var["means"].dtype == np.float32
     assert adata.raw.varm["PCs"].tolist() == (np.arange(6, dtype=np.float32).reshape(3, 2) / 2).tolist()
     assert "means" not in adata.var and "PCs" not in adata.varm
-    assert [entry["keys"] for entry in computed_applied(adata)] == [["raw.var/means", "raw.varm/PCs"]]
+    assert [entry["keys"] for entry in computed_applied(adata)] == [["raw.var/means", "raw.varm/PCs"], ["raw.varm/gene_trends_all"]]
     assert not session.apply(adata, dry_run=False).applied
     # anndata keeps the raw matrix's new column and array through .h5ad and Zarr.
     adata.write_h5ad(tmp_path / "raw.h5ad")
     adata.write_zarr(tmp_path / "raw.zarr")
     for read in (ad.read_h5ad(tmp_path / "raw.h5ad"), ad.read_zarr(tmp_path / "raw.zarr")):
         assert read.raw.var["means"].tolist() == [0.5, 1.5, 2.5] and read.raw.varm["PCs"].shape == (3, 2)
+        assert read.raw.varm["gene_trends_all"].columns.tolist() == ["0.0", "1.0"]
         assert not session.apply(read, dry_run=False).applied
     # An object with no raw matrix has no place for them.
     rows = _computed_rows(session.apply(_small()))
@@ -924,6 +1104,20 @@ def test_a_key_the_sessions_own_results_present_is_not_asked_of_the_dataset(tmp_
     ))
     with pytest.raises(ValueError, match=re.escape("obsm['X_made'], which this dataset does not have")):
         plain.apply(_small())
+    # A column of an obsm element the session computed is its own too (X_diffmap[1], by the obsm column name rule),
+    # as is a column of a table it computed; a column past the element's width is the dataset's to have.
+    diffmap = {**DIFFMAP, "about": {"encoding": "array", "dtype": "float32", "shape": [N, 2]}}
+    fates = {**_fates(N), "about": {"encoding": "dataframe", "dtype": "float32", "shape": [N, 2], "columns": ["Alpha", "Beta"]}}
+
+    def colored_by(key: str) -> CellucidSession:
+        return _session(tmp_path, [(_result(RESULT, [diffmap, fates], method="palantir"), [diffmap, fates], None, True)],
+                        opening={"active_field": {"views": [None]}}, view={"active-field": {"views": [{"source": "obs", "key": key}]}},
+                        name="colored.cellucid-session")
+
+    for key in ("X_diffmap[1]", "palantir_fate_probabilities[Beta]"):
+        assert list(colored_by(key).apply(_small()).requires.obs) == [], key
+    with pytest.raises(ValueError, match=re.escape("uses the obs column 'X_diffmap[2]', which this dataset does not have")):
+        colored_by("X_diffmap[2]").apply(_small())
 
 
 def test_a_computed_column_is_renamed_and_relabeled_as_the_objects_own(tmp_path: Path) -> None:
@@ -973,6 +1167,240 @@ def test_a_file_that_lies_about_what_it_carries_is_refused(tmp_path: Path) -> No
 
 
 # =============================================================================
+# Tables, cells and what follows a labeling
+# =============================================================================
+
+#: Palantir's fate probabilities: a table of the cells, its columns the terminal states.
+FATES = {"slot": "obsm", "key": "palantir_fate_probabilities", "structure": "obsm.table",
+         "literals": {"form": "frame", "shape": [N, 2], "columns": ["Alpha", "Beta"]}}
+#: A gene trend: a table of the genes, its columns the pseudotime grid as Python writes a float.
+TRENDS = {"slot": "varm", "key": "gene_trends_Alpha", "structure": "varm.table",
+          "literals": {"form": "frame", "shape": [2, 3], "columns": ["0.0", "0.5", "1.0"]},
+          "parts": {"values": files.typed("Float32Array", np.arange(6) / 2)}}
+#: scanpy's root cell, by original position.
+ROOT = {"slot": "uns", "key": "iroot", "structure": "uns.cell", "literals": {"form": "cell", "cell": 4}, "parts": {}}
+#: Palantir's waypoints, by original position, in Palantir's order.
+WAYPOINTS = {"slot": "uns", "key": "palantir_waypoints", "structure": "uns.cells", "literals": {"form": "cells"},
+             "parts": {"values": files.typed("Uint32Array", [5, 0, 3])}}
+DIFFMAP = {"slot": "obsm", "key": "X_diffmap", "structure": "obsm.components", "role": "intermediate",
+           "literals": {"form": "array", "shape": [N, 2]}}
+EIGENVALUES = {"slot": "uns", "key": "diffmap_evals", "structure": "uns.eigenvalues", "role": "intermediate",
+               "literals": {"form": "value", "value": {"$part": "values", "shape": [2]}},
+               "parts": {"values": files.typed("Float32Array", [1.0, 0.5])}}
+
+
+def _fates(rows: int) -> dict[str, Any]:
+    return {**FATES, "parts": {"values": files.typed("Float32Array", np.arange(2 * rows) / 8)}}
+
+
+def _paga(groups: str, categories: list[str], *, modality: str | None = None) -> list[dict[str, Any]]:
+    """PAGA's two elements by the categories of ``groups``: its graph of groups and each group's size."""
+    about = {"encoding": "dict", "groups": groups, "categories": categories}
+    k = len(categories)
+    graph = {"slot": "uns", "key": "paga", "modality": modality, "structure": "uns.abstraction", "about": about,
+             "literals": {"form": "value", "value": {"groups": groups, "pos": {"$part": "pos", "shape": [k, 2]}}},
+             "parts": {"pos": files.typed("Float32Array", np.arange(2 * k))}}
+    sizes = {"slot": "uns", "key": f"{groups}_sizes", "modality": modality, "structure": "uns.sizes",
+             "about": {"encoding": "array", "groups": groups, "categories": categories},
+             "literals": {"form": "value", "value": {"$part": "values", "shape": [k]}},
+             "parts": {"values": files.typed("Float64Array", [3.0] * k)}}
+    return [graph, sizes]
+
+
+@pytest.mark.core
+def test_a_table_a_cell_and_cells_are_written_on_the_objects_rows(tmp_path: Path) -> None:
+    some = [1, 2, 4]
+    fates = _fates(len(some))
+    session = _session(tmp_path, [
+        (_result(RESULT, [fates, ROOT, WAYPOINTS], method="palantir", n=3, scope="0" * 16), [fates, ROOT, WAYPOINTS], some, True),
+        (_result(OTHER, [TRENDS], method="gene-trends"), [TRENDS], None, True),
+    ])
+    adata = _small()
+    report = session.apply(adata, dry_run=False)
+    # A table's row counts the cells it was computed on; a cell and cells are on no axis.
+    assert [(row.name, row.status, row.cells) for row in report.plan.rows if row.kind == "computed"] == [
+        ("obsm/palantir_fate_probabilities", "write", 3), ("uns/iroot", "write", None), ("uns/palantir_waypoints", "write", None),
+        ("varm/gene_trends_Alpha", "write", N),
+    ]
+    # The fates: a data frame on every cell, its columns named, NaN outside the cells it was computed on.
+    table = adata.obsm["palantir_fate_probabilities"]
+    assert isinstance(table, pd.DataFrame) and table.index.equals(adata.obs_names)
+    assert table.columns.tolist() == ["Alpha", "Beta"] and table.dtypes.tolist() == [np.float32, np.float32]
+    assert table.iloc[[1, 2, 4]].to_numpy().tolist() == (np.arange(6, dtype=np.float32).reshape(3, 2) / 8).tolist()
+    assert table.iloc[[0, 3, 5]].isna().all(axis=None)
+    # The trend: a data frame on every gene, its columns the grid.
+    trends = adata.varm["gene_trends_Alpha"]
+    assert isinstance(trends, pd.DataFrame) and trends.index.equals(adata.var_names)
+    assert trends.columns.tolist() == ["0.0", "0.5", "1.0"] and trends.to_numpy().tolist() == (np.arange(6, dtype=np.float32).reshape(2, 3) / 2).tolist()
+    # The root as its row (scanpy's iroot), the waypoints as the object's names of them, in Palantir's order.
+    assert type(adata.uns["iroot"]) is np.int64 and adata.uns["iroot"] == 4
+    waypoints = adata.uns["palantir_waypoints"]
+    assert waypoints.dtype == object and waypoints.tolist() == ["c5", "c0", "c3"]
+    # anndata keeps each through .h5ad and Zarr, and the apply of the read-back object writes nothing.
+    adata.write_h5ad(tmp_path / "trajectory.h5ad")
+    adata.write_zarr(tmp_path / "trajectory.zarr")
+    for read in (ad.read_h5ad(tmp_path / "trajectory.h5ad"), ad.read_zarr(tmp_path / "trajectory.zarr")):
+        assert read.obsm["palantir_fate_probabilities"].columns.tolist() == ["Alpha", "Beta"]
+        assert read.varm["gene_trends_Alpha"].columns.tolist() == ["0.0", "0.5", "1.0"]
+        assert int(read.uns["iroot"]) == 4 and list(read.uns["palantir_waypoints"]) == ["c5", "c0", "c3"]
+        assert not session.apply(read, dry_run=False).applied
+
+
+@pytest.mark.core
+def test_a_modalitys_cell_and_cells_are_its_own_rows_and_names(tmp_path: Path) -> None:
+    # A computation of `prot`, which measured cells 1, 2, 4 and 5 (its rows 0 to 3).
+    root = {**ROOT, "modality": "prot"}
+    waypoints = {**WAYPOINTS, "modality": "prot", "parts": {"values": files.typed("Uint32Array", [5, 1])}}
+    mapping = files.mapping(
+        embeddings={"enabled": [{"key": "X_draw", "columns": [0, 1]}], "defaults": {"1d": None, "2d": {"key": "X_draw", "columns": [0, 1]}, "3d": None}},
+        modality="rna",
+    )
+    measured = [1, 2, 4, 5]
+    session = _session(tmp_path, [(_result(RESULT, [root, waypoints], method="palantir", n=4, scope="0" * 16), [root, waypoints], measured, True)],
+                       mapping=mapping)
+    mdata = _two_modalities()
+    session.apply(mdata, dry_run=False)
+    assert mdata.mod["prot"].uns["iroot"] == 2
+    assert mdata.mod["prot"].uns["palantir_waypoints"].tolist() == ["c5", "c1"]
+    assert "iroot" not in mdata.uns and "iroot" not in mdata.mod["rna"].uns
+    # A cell the modality did not measure is a defect of the session, refused before anything is written.
+    unmeasured = {**root, "literals": {"form": "cell", "cell": 0}}
+    refused = _session(tmp_path, [(_result(RESULT, [unmeasured], method="palantir", n=4, scope="0" * 16), [unmeasured], measured, True)],
+                       mapping=mapping, name="unmeasured.cellucid-session")
+    with pytest.raises(ValueError, match=r"holds values of 1 cell the modality 'prot' did not measure"):
+        refused.apply(_two_modalities())
+
+
+@pytest.mark.core
+@pytest.mark.parametrize(
+    ("element", "message"),
+    [
+        ({**FATES, "literals": {**FATES["literals"], "columns": ["Alpha", "_index"]}}, r"a column is named '_index', the name of its index"),
+        ({**FATES, "literals": {**FATES["literals"], "columns": ["Beta", "beta"]}}, r"differ only in letter case"),
+        ({**FATES, "literals": {**FATES["literals"], "columns": ["Alpha"]}}, r"names 1 of its 2 columns"),
+        ({**FATES, "literals": {**FATES["literals"], "columns": ["Alpha", "a/b"]}}, r"contains a character that cannot appear in a file name"),
+        ({**ROOT, "literals": {"form": "cell", "cell": N}}, r"uns\['iroot'\] names 1 cell the object does not have"),
+        ({**ROOT, "literals": {"form": "cell", "cell": -1}}, r"uns\['iroot'\] names no cell"),
+        ({**WAYPOINTS, "parts": {"values": files.typed("Uint32Array", [0, N, N + 1])}}, r"names 2 cells the object does not have"),
+    ],
+)
+def test_a_table_or_a_cell_the_object_cannot_hold_is_the_sessions_defect(tmp_path: Path, element: dict[str, Any], message: str) -> None:
+    element = element if element["structure"] != "obsm.table" else {**element, "parts": {"values": files.typed("Float32Array", np.zeros(2 * N))}}
+    session = _session(tmp_path, [(_result(RESULT, [element], method="palantir"), [element], None, True)])
+    adata = _small()
+    with pytest.raises(ValueError, match=message):
+        session.apply(adata)
+    assert "cellucid" not in adata.uns and not adata.uns
+
+
+@pytest.mark.core
+def test_eigenvalues_are_written_only_with_their_eigenvectors(tmp_path: Path) -> None:
+    session = _session(tmp_path, [(_result(RESULT, [DIFFMAP, EIGENVALUES], method="diffmap"), [DIFFMAP, EIGENVALUES], None, True)])
+    adata = _small()
+    session.apply(adata, dry_run=False)
+    assert adata.uns["diffmap_evals"].tolist() == [1.0, 0.5] and adata.obsm["X_diffmap"].shape == (N, 2)
+    # An object holding a diffusion map of its own gets neither: scanpy would pair its eigenvectors with these eigenvalues.
+    own = _small()
+    own.obsm["X_diffmap"] = np.zeros((N, 2))
+    assert _computed_rows(session.apply(own)) == {
+        "obsm/X_diffmap": ("not-applied", "The object already has obsm['X_diffmap'] that Cellucid did not write; it is never replaced."),
+        "uns/diffmap_evals": ("not-applied", "Written with obsm['X_diffmap'], which is not applied."),
+    }
+
+
+def _paga_session(tmp_path: Path, groups: str, categories: list[str], *, name: str, view: dict[str, Any] | None = None,
+                  clustering: bool = False, modality: str | None = None, mapping: dict[str, Any] | None = None) -> CellucidSession:
+    """A session whose step lands PAGA by ``groups`` (``categories``), after the clustering that made it when ``clustering``."""
+    results = []
+    if clustering:
+        labels = {**LABELS, "key": groups}
+        results.append((_result(OTHER, [labels]), [labels], None, True))
+    paga = _paga(groups, categories, modality=modality)
+    results.append((_result(RESULT, paga, method="paga"), paga, None, True))
+    return _session(tmp_path, results, view=view, name=name, mapping=mapping)
+
+
+@pytest.mark.core
+def test_a_graph_of_groups_is_written_only_where_its_grouping_holds_its_categories(tmp_path: Path) -> None:
+    # By a clustering of the same apply: written with it, on its categories.
+    with_clusters = _paga_session(tmp_path, "clusters", ["0", "1"], name="clustered.cellucid-session", clustering=True)
+    adata = _small()
+    with_clusters.apply(adata, dry_run=False)
+    assert adata.uns["paga"]["groups"] == "clusters" and adata.uns["clusters_sizes"].tolist() == [3.0, 3.0]
+    # A grouping the object holds of its own: the clustering is not applied, and neither is the graph by it.
+    own = _small()
+    own.obs["clusters"] = pd.Categorical(["a", "b", "c"] * 2)
+    assert _computed_rows(with_clusters.apply(own)) == {
+        "obs/clusters": ("not-applied", "The object already has obs['clusters'] that Cellucid did not write; it is never replaced."),
+        "uns/paga": ("not-applied", "Computed by the groups of obs['clusters'], which is not applied."),
+        "uns/clusters_sizes": ("not-applied", "Computed by the groups of obs['clusters'], which is not applied."),
+    }
+
+    def rows(categories: list[str], overlays: dict[str, Any] | None = None, adata: ad.AnnData | None = None,
+             name: str = "paga.cellucid-session") -> dict[str, tuple[str, str | None]]:
+        view = None if overlays is None else {"field-overlays": overlays}
+        plan = _paga_session(tmp_path, "batch", categories, name=name, view=view).apply(_small() if adata is None else adata)
+        return {key: value for key, value in _computed_rows(plan).items()}
+
+    applied = {"uns/paga": ("write", None), "uns/batch_sizes": ("write", None)}
+    # By a stored column holding its categories, in order: written. A category renamed counts as itself.
+    assert rows(["x", "y"]) == applied
+    assert rows(["x", "y"], files.overlays(renamed_categories=[{"source": "obs", "field": "batch", "category": "x", "name": "ex"}])) == applied
+
+    def unapplied(note: str) -> dict[str, tuple[str, str | None]]:
+        return {"uns/paga": ("not-applied", note), "uns/batch_sizes": ("not-applied", note)}
+
+    # Two categories merged by the apply: fewer than it was computed by.
+    merged = files.overlays(renamed_categories=[{"source": "obs", "field": "batch", "category": "x", "name": "y"}])
+    assert rows(["x", "y"], merged) == unapplied("Computed by the 2 groups obs['batch'] had; it now has 1. Compute PAGA again on it.")
+    # Other categories, or the same in another order.
+    assert rows(["y", "x"]) == unapplied("Computed by the groups obs['batch'] had; its categories changed since. Compute PAGA again on it.")
+    assert rows(["x", "y", "z"]) == unapplied("Computed by the 3 groups obs['batch'] had; it now has 2. Compute PAGA again on it.")
+    # The column renamed away by the apply, or not there at all.
+    away = files.overlays(renamed_fields=[{"source": "obs", "key": "batch", "name": "donor"}])
+    assert rows(["x", "y"], away) == unapplied("Computed by the groups of obs['batch'], which this object does not have.")
+    none = _small()
+    none.obs = none.obs.drop(columns=["batch"])
+    assert rows(["x", "y"], adata=none) == unapplied("Computed by the groups of obs['batch'], which this object does not have.")
+    # Another column renamed to the key is the column under it.
+    other = _small()
+    other.obs = other.obs.rename(columns={"batch": "donor"})
+    back = files.overlays(renamed_fields=[{"source": "obs", "key": "donor", "name": "batch"}])
+    assert rows(["x", "y"], back, adata=other) == applied
+    numbers = _small()
+    numbers.obs["batch"] = np.arange(N, dtype=np.float32)
+    # A column of numbers holds no categories: each element says so of itself.
+    assert rows(["x", "y"], adata=numbers) == {
+        "uns/paga": ("not-applied", "uns['paga'] is by the groups of obs['batch'], which this dataset does not hold as categories."),
+        "uns/batch_sizes": ("not-applied", "uns['batch_sizes'] is by the groups of obs['batch'], which this dataset does not hold as categories."),
+    }
+
+
+@pytest.mark.core
+def test_a_modalitys_graph_of_groups_needs_its_modalitys_column(tmp_path: Path) -> None:
+    mapping = files.mapping(
+        embeddings={"enabled": [{"key": "X_draw", "columns": [0, 1]}], "defaults": {"1d": None, "2d": {"key": "X_draw", "columns": [0, 1]}, "3d": None}},
+        modality="rna",
+    )
+    session = _paga_session(tmp_path, "clusters", ["0", "1"], name="modality.cellucid-session", modality="prot", mapping=mapping)
+    note = "Computed by the groups of mod['prot'].obs['clusters'], which this object does not have."
+    assert _computed_rows(session.apply(_two_modalities())) == {
+        "prot:uns/paga": ("not-applied", note), "prot:uns/clusters_sizes": ("not-applied", note),
+    }
+    held = _two_modalities()
+    held.mod["prot"].obs["clusters"] = pd.Categorical(["0", "1", "0", "1"])
+    assert set(_computed_rows(session.apply(held)).values()) == {("write", None)}
+
+
+@pytest.mark.core
+def test_a_graph_of_groups_that_does_not_say_its_grouping_is_the_sessions_defect(tmp_path: Path) -> None:
+    paga = [{**element, "about": {}} for element in _paga("batch", ["x", "y"])]
+    session = _session(tmp_path, [(_result(RESULT, paga, method="paga"), paga, None, True)])
+    with pytest.raises(ValueError, match=r"uns\['paga'\] is by the categories of a labeling, and does not say which"):
+        session.apply(_small())
+
+
+# =============================================================================
 # The structure table and the shared files
 # =============================================================================
 
@@ -995,7 +1423,7 @@ def test_the_shared_files_are_the_web_apps_byte_for_byte(ours: str, theirs: str)
 @pytest.mark.core
 def test_every_structure_a_method_writes_has_a_writer() -> None:
     document = computed_structures()
-    assert document["schema"] == 2
+    assert document["schema"] == 3
     for name, structure in document["structures"].items():
         assert (structure["form"], structure["axis"]) in _WRITERS, (
             f"{name}: cellucid.anndata_session._computed writes no {structure['form']} on {structure['axis']}"

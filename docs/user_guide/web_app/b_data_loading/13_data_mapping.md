@@ -82,9 +82,14 @@ What is listed:
   latent space thousands of columns wide, a 4-column `coordinates`) is a matrix
   of components, not an embedding: it is listed after the embeddings and
   offered at its first two columns, in 2D, the way such a matrix is plotted
-  (PC1 against PC2). Either can be changed (see below). Entries that cannot be
-  drawn are listed with the reason, and cannot be turned on: `obsm table, not
-  an array`, `sparse obsm arrays cannot be plotted`.
+  (PC1 against PC2). Either can be changed (see below). A data frame whose
+  columns are all numbers (Palantir's fate probabilities) is listed as the
+  array of its columns and can be turned on, but is never what a file opens
+  on. Entries that cannot be drawn are listed with the reason, and cannot be
+  turned on: `obsm table, not an array` (a data frame with a column that is
+  not a number), `sparse obsm arrays cannot be plotted`. Every column of every
+  `obsm` element, these included, is a field of the cells
+  ({ref}`obsm-columns-as-fields`).
 - Arrays that are off and wider than three columns, and entries that cannot be
   drawn, are listed last, under a collapsed **Other arrays (N)** disclosure; a
   wide one there shows its width (`3,136 columns`). An array stays where it

@@ -75,7 +75,7 @@ Selecting points, highlighting, synchronization rules, and how to reason about â
 :link: h_analysis/index
 :link-type: doc
 
-Analysis panel workflows (e.g. marker genes / differential expression), Compute (neighbors, UMAP and Leiden clusters calculated in the browser), interpretation guidance, and troubleshooting.
+Analysis panel workflows (e.g. marker genes / differential expression), Compute (QC, gene selection, PCA, neighbors, UMAP, Leiden clusters and trajectories calculated in the browser), interpretation guidance, and troubleshooting.
 :::
 
 :::{grid-item-card} {octicon}`comment-discussion;1.5em;sd-mr-1` Agents

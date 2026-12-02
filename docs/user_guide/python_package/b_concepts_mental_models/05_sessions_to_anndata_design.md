@@ -52,13 +52,16 @@ cellucid-r reads the same records function for function
 (default: the active tracker's head) as rows, and writes them only when asked
 (`dry_run=True` is the default; `plan.apply()` or `dry_run=False` writes):
 - **Computed results** → the elements Compute made (QC columns, a gene
-  selection, PCA, neighbors, a UMAP, clusters), by structure, under scanpy's
-  keys: each written by the form and axis of its slot (a column or an array
-  of the cells or of the genes, a sparse matrix of the cells, a value), a
-  modality's into `mdata.mod[<modality>]` on its own rows, raw's genes into
-  `adata.raw`; an element written only with another (PCA's loadings with
-  `X_pca`) is left out when that one is, and a key the object holds in another
-  letter case is never written over
+  selection, PCA, neighbors, a UMAP, clusters, a diffusion map, a pseudotime,
+  PAGA, fate probabilities, gene trends), by structure, under scanpy's and
+  Palantir's keys: each written by the form and axis of its slot (a column,
+  an array or a data frame of the cells or of the genes, a sparse matrix of
+  the cells, a value, a cell, cells), a modality's into
+  `mdata.mod[<modality>]` on its own rows, raw's genes into `adata.raw`; an
+  element written only with another (PCA's loadings with `X_pca`, a diffusion
+  map's eigenvalues with its eigenvectors) is left out when that one is, and a
+  key the object holds in another letter case is never written over
+  ({ref}`apply-trajectory-results`)
 - **Marker genes results** → `adata.uns["rank_genes_groups"]` (the next
   `rank_genes_groups_2`, …) as scanpy keeps them, one `analysis-result` row
   each, recorded in `adata.uns["cellucid"]["analyses"]`
@@ -79,6 +82,41 @@ cellucid-r reads the same records function for function
   never applied; the expression values (normalized, log1p, and the target
   total) are recorded in the apply's provenance (`expression`), and `X` keeps
   its values
+
+(apply-trajectory-results)=
+#### Trajectory results in an AnnData
+
+| Result | Where | As |
+|---|---|---|
+| Diffusion map `X_diffmap`, Palantir's `DM_EigenVectors`, `DM_EigenVectors_multiscaled` | `obsm` | arrays, NaN rows for cells outside the run |
+| Fate probabilities `palantir_fate_probabilities` | `obsm` | a data frame indexed by `obs_names`, one float32 column a terminal state |
+| Gene trends `gene_trends_<lineage>` | `varm` (`raw.varm` for the raw matrix's genes) | a data frame indexed by `var_names`, one column a bin, named by its centre on the pseudotime as Python prints the number |
+| Eigenvalues `diffmap_evals`, `DM_EigenValues` | `uns` | arrays, written only with their eigenvectors |
+| Root `iroot` | `uns` | the root's row among the cells, counted from 0 (scanpy's value) |
+| Waypoints `palantir_waypoints` | `uns` | the cells' `obs_names` |
+| PAGA `paga`, `<groups>_sizes` | `uns` | as `sc.tl.paga` keeps them |
+
+A PAGA graph is by the categories of its grouping column. It is written only
+where that column, as the apply leaves the object, still has those categories
+in order; a category renamed in the session counts as itself, whether this
+apply renamed it or an earlier apply of the same session did. When the
+grouping was not applied, the object has no such column, or two categories
+were merged, the rows for `paga` and its sizes are `not-applied` and say why;
+compute PAGA again on the new groups.
+
+Each column of an `obsm` element is a field of the cells, named as the viewer
+names it: `X_pca[3]` is column 3 counted from 0 (scanpy's PC4),
+`palantir_fate_probabilities[Beta]` a data frame's column by its name. A
+session that colors or filters by one applies to an object that has that
+column; one of an element the session computed is its own. A copy of such a
+field (Duplicate) is written as an `obs` column under its own name; no `obs`
+column is ever written for the `obsm` column itself.
+
+`prepare()` keeps the tables: a data frame of numbers whose column names are
+a table's (`Alpha`, `Beta`; not `PC1`, `UMAP_1`, `DC0`, which name places)
+given as an embedding, or held in `adata.obsm` with `data=`, is written as an
+`obsm` data frame, so the viewer shows `palantir_fate_probabilities[Beta]` by
+name. It is never the layout a file opens on nor its latent space.
 
 Each row's status is `write`, `unchanged`, `replace` (with `overwrite=True`,
 only a column or gene set an earlier apply wrote) or `not-applied` (with the

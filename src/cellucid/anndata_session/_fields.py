@@ -19,9 +19,15 @@ lists every field a person or a notebook made (``userFields``), each one of:
   ``float32``, NaN where a cell has no value;
 - a continuous copy of another field (``sourceField``, no values of its own):
   the viewer reads its values from the field it copies, and so does this: an
-  obs column, or a gene named the way the session's data mapping names it
-  (its gene-name set on its gene axis, made unique with the shared rule),
-  copied from the expression matrix the mapping reads.
+  obs column, a column of an ``obsm`` element named by the obsm column name
+  rule (``X_pca[3]``, ``palantir_fate_probabilities[Beta]``:
+  :mod:`._obsm_fields`), or a gene named the way the session's data mapping
+  names it (its gene-name set on its gene axis, made unique with the shared
+  rule), copied from the expression matrix the mapping reads -- of the object
+  as the step's computed elements leave it, so a copy of a computed column
+  copies it. The copy is written as an ``obs`` column under its own name,
+  in the type the viewer holds the field it copies (:func:`continuous_type`);
+  the ``obsm`` element it copies is never written as one.
 
 Each column is named by the field's key (as shown). A field deleted in the
 session, and a purged one (which holds no values), is not applied, and says
@@ -42,6 +48,12 @@ from .._plural import plural
 from ..data_mapping import mapped_expression_matrix, resolve_gene_names
 from ._colors import Recolors, shown_category_colors
 from ._columns import categorical_column, continuous_column, without_unknown
+from ._obsm_fields import (
+    obsm_column_type,
+    obsm_column_values,
+    obsm_entries_of,
+    parse_obsm_column_key,
+)
 from ._primitives import (
     _require_array,
     _require_bool,
@@ -113,7 +125,20 @@ def _column_part(value: Any, types: tuple[str, ...], n_obs: int, *, label: str) 
     return cells, values.data, values.type
 
 
-def _numeric_series(values: Any, *, n_obs: int, index: pd.Index, label: str) -> pd.Series:
+def continuous_type(stored: Any) -> np.dtype:
+    """The type the viewer holds a continuous field's values in, by the type
+    its source is stored in (``data/continuous-values.js``): float64 for an
+    integer type wider than 16 bits, which float32 cannot hold exactly (a
+    pandas nullable integer by its own); float32 for every other number."""
+    dtype = np.dtype(getattr(stored, "numpy_dtype", stored))
+    return np.dtype(np.float64) if dtype.kind in "iu" and dtype.itemsize > 2 else np.dtype(np.float32)
+
+
+def _numeric_series(values: Any, stored: Any, *, n_obs: int, index: pd.Index, label: str) -> pd.Series:
+    """A copy's column: ``values`` (one a cell), the field it copies stored as ``stored``."""
+    if isinstance(values, pd.api.extensions.ExtensionArray) and pd.api.types.is_numeric_dtype(values.dtype) and not pd.api.types.is_bool_dtype(values.dtype):
+        # A pandas nullable number: a missing value is no value, NaN.
+        values = values.to_numpy(dtype=np.float64, na_value=np.nan)
     array = np.asarray(values.toarray()) if sparse.issparse(values) else np.asarray(values)
     if array.ndim == 2 and array.shape[1] == 1:
         array = array[:, 0]
@@ -125,22 +150,35 @@ def _numeric_series(values: Any, *, n_obs: int, index: pd.Index, label: str) -> 
         or np.issubdtype(array.dtype, np.complexfloating)
     ):
         raise ValueError(f"{label} must contain real numeric values")
-    # Copied as the viewer copies them (``overlay-public.js``): NaN, the
+    # Copied as the viewer holds them (``overlay-public.js``): NaN, the
     # stored missing value -- and every cell a MuData modality did not
     # measure -- stays NaN.
-    return pd.Series(array.astype(np.float64 if array.dtype == np.float64 else np.float32), index=index)
+    return pd.Series(array.astype(continuous_type(stored)), index=index)
 
 
 def _copied_values(shown: Any, *, mapping: dict[str, Any], source: str, source_field: dict[str, Any], label: str) -> pd.Series:
-    """The values of a continuous copy, read from the field it copies."""
+    """The values of a continuous copy, read from the field it copies. A
+    field of the cells (a column of ``obs`` or of an ``obsm`` element, the
+    object's or a computed one) is named by its key alone, as the viewer
+    finds it: its ``sourceIndex`` is its place in the viewer's list of the
+    cells' fields (``getObsFields``: the continuous columns first, then the
+    categorical ones, the obsm columns, the computed ones), which no object
+    holds, and is not compared. A gene's is its place among the genes the
+    mapping names, and is."""
     source_key = source_field["sourceKey"]
     n_obs = int(shown.n_obs)
     if source == "obs":
         matching = [position for position, key in enumerate(shown.obs.columns) if key == source_key]
+        named = None if matching else parse_obsm_column_key(source_key, obsm_entries_of(shown.obsm))
+        if named is not None:
+            values, stored = obsm_column_values(shown.obsm, named), obsm_column_type(shown.obsm, named)
+            return _numeric_series(values, stored, n_obs=n_obs, index=shown.obs_names, label=label)
         if len(matching) != 1:
             raise ValueError(f"{label} copies the obs column {source_key!r}, which must exist exactly once")
-        source_index = matching[0]
-        values = shown.obs.iloc[:, source_index].to_numpy(copy=True)
+        column = shown.obs.iloc[:, matching[0]]
+        # A MuData's modality column is placed among the cells as float64: stored as its own type.
+        stored = getattr(shown, "obs_types", {}).get(source_key, column.dtype)
+        values = column.array if isinstance(column.dtype, pd.api.extensions.ExtensionDtype) else column.to_numpy(copy=True)
     else:
         # A gene is named the way the viewer named it: by the data mapping's
         # gene-name set on its gene axis, made unique with the shared rule, so
@@ -151,17 +189,19 @@ def _copied_values(shown: Any, *, mapping: dict[str, Any], source: str, source_f
         if len(matching) != 1:
             raise ValueError(f"{label} copies the gene {source_key!r}, which must exist exactly once")
         source_index = matching[0]
+        declared = source_field.get("sourceIndex")
+        if declared is not None and declared != source_index:
+            raise ValueError(
+                f"{label} sourceIndex {declared} does not match exact source {source_key!r} at index {source_index}"
+            )
         try:
             matrix = mapped_expression_matrix(shown, mapping)
         except ValueError as error:
             raise ValueError(f"{label} cannot copy gene values: {error}") from error
         values = matrix[:, source_index]
-    declared = source_field.get("sourceIndex")
-    if declared is not None and declared != source_index:
-        raise ValueError(
-            f"{label} sourceIndex {declared} does not match exact source {source_key!r} at index {source_index}"
-        )
-    return _numeric_series(values, n_obs=n_obs, index=shown.obs_names, label=label)
+        # The viewer reads a gene's values as float32 whatever the matrix stores.
+        stored = np.float32
+    return _numeric_series(values, stored, n_obs=n_obs, index=shown.obs_names, label=label)
 
 
 #: A palette color as a session writes it.

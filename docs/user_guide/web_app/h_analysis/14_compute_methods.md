@@ -11,6 +11,8 @@
 - A dataset loaded. It needs no embedding and no latent space: a count matrix
   with its cells and genes is enough (a 10x `.h5`, a MatrixMarket folder, an
   AnnData with nothing in `obsm`), and Prepare computes the rest
+- For a trajectory, a starting point you can name: a category of a field (a
+  progenitor type) or a cell you can click
 
 ---
 
@@ -19,18 +21,23 @@
 The analyses of this panel answer a question with a table or a plot. **Compute
 is different: it calculates new data and adds it to the dataset**, as scanpy
 does: quality numbers of each cell, a gene selection, principal components, a
-neighbor graph, an embedding, a column of clusters. What it adds is data like
+neighbor graph, an embedding, a column of clusters, a pseudotime with the fates
+of each cell, a graph of the clusters, the genes that change along a process.
+What it adds is data like
 any the file stores. You color and filter by a computed column, show a
 computed embedding in a view, draw a computed graph’s edges, run Marker genes
 on computed clusters, save it in a session and write it into a saved AnnData.
 
-Each method stands for one scanpy function (or, where scanpy has none, one
-published rule) and takes that function’s parameters under their scanpy
-names, so a result can be said in one line of code. The exact list of options,
+Each method stands for one scanpy function (or, where scanpy has none,
+Palantir's or one published rule) and takes that function’s parameters under
+their scanpy or Palantir names, so a result can be said in a line or two of
+code. The exact list of options,
 defaults, keys and numbers of every method is
 {doc}`15_compute_method_reference`, which is generated from the app’s own
 method list. {doc}`16_tutorial_counts_to_clusters` walks the methods in order
-on a raw 10x file, from counts to named clusters.
+on a raw 10x file, from counts to named clusters, and
+{doc}`17_tutorial_trajectory_pancreas` walks the trajectory methods on the
+Pancreas sample, from a root to the genes that switch on along each lineage.
 
 | Family | Method | Stands for | Adds |
 |---|---|---|---|
@@ -40,17 +47,28 @@ on a raw 10x file, from counts to named clusters.
 | Prepare | {ref}`PCA <compute-pca>` | `sc.pp.pca` | A latent space: `obsm['X_pca']`, `varm['PCs']`, `uns['pca']` |
 | Neighbors and embeddings | {ref}`Neighbors <compute-neighbors>` | `sc.pp.neighbors` | The neighbor graph: `obsp['distances']`, `obsp['connectivities']`, `uns['neighbors']` |
 | Neighbors and embeddings | {ref}`UMAP <compute-umap>` | `sc.tl.umap` | An embedding: `obsm['X_umap']` (`X_umap_3d` in three dimensions) |
-| Clustering | {ref}`Leiden clusters <compute-leiden>` | `sc.tl.leiden` | A column of clusters: `obs['leiden']` |
+| Neighbors and embeddings | {ref}`Diffusion map <compute-diffmap>` | `sc.tl.diffmap` | Diffusion components: `obsm['X_diffmap']`, `uns['diffmap_evals']` |
+| Neighbors and embeddings | {ref}`Palantir map <compute-palantir-diffmap>` | Palantir’s `utils.run_diffusion_maps` and `utils.determine_multiscale_space` | Palantir’s diffusion maps: `obsm['DM_EigenVectors']`, `obsm['DM_EigenVectors_multiscaled']`, `uns['DM_EigenValues']` |
+| Clustering | {ref}`Leiden <compute-leiden>` | `sc.tl.leiden` | A column of clusters: `obs['leiden']` |
+| Trajectory | {ref}`DPT <compute-dpt>` | `sc.tl.dpt` | A diffusion pseudotime from a root: `obs['dpt_pseudotime']`, `uns['iroot']` |
+| Trajectory | {ref}`PAGA <compute-paga>` | `sc.tl.paga` | A graph of the groups of a labeling: `uns['paga']`, `uns['<groups>_sizes']` |
+| Trajectory | {ref}`Palantir <compute-palantir>` | Palantir’s `core.run_palantir` | A pseudotime with each cell’s fates: `obs['palantir_pseudotime']`, `obs['palantir_entropy']`, `obsm['palantir_fate_probabilities']`, `uns['palantir_waypoints']` |
+| Trajectory | {ref}`Gene trends <compute-gene-trends>` | Palantir’s `presults.compute_gene_trends` | Each gene’s trend along a pseudotime: `varm['gene_trends_<lineage>']`, `var['gene_trend_strength_<lineage>']`, `var['gene_trend_peak_<lineage>']` |
 
-**A method computes what it needs first.** UMAP and Leiden clusters are
-computed from a neighbor graph; neighbors from a latent space; PCA from a
-gene selection. When the dataset has none of what a method reads, it is
-computed first with its defaults, on the same cells, each as a step of its
-own in the history: on a raw count matrix, UMAP alone computes a gene
-selection, PCA and neighbors before it. QC flags compute QC metrics first in
-the same way. Run a step yourself only to choose its options (the flavor of
-the gene selection, the number of components, the latent space neighbors
-compare cells in).
+**A method computes what it needs first.** UMAP, Leiden clusters and a
+diffusion map are computed from a neighbor graph; neighbors from a latent
+space; PCA from a gene selection. When the dataset has none of what a method
+reads, it is computed first with its defaults, on the same cells, each as a
+step of its own in the history: on a raw count matrix, UMAP alone computes a
+gene selection, PCA and neighbors before it. QC flags compute QC metrics
+first in the same way; DPT a diffusion map, Palantir its diffusion maps, PAGA
+Leiden clusters when the dataset has no categorical field, gene trends a gene
+selection. Run a step yourself only to choose its options (the flavor of the
+gene selection, the number of components, the latent space neighbors compare
+cells in). Two things are never computed first, because only you can say
+them: a pseudotime's **root** ({ref}`compute-root`) and, for gene trends, a
+pseudotime where the dataset has none (the row says `Needs a root` or
+`Needs a pseudotime`).
 
 **The same result everywhere.** A result depends on the data, the options and
 the seed, and on nothing else: not on the browser, not on the number of cores,
@@ -69,8 +87,8 @@ something about it should be known before building on it.
 ## Running a method
 
 Compute is the last section of the Analysis panel. It has **one row a family
-of methods** (Prepare, Neighbors and embeddings, Clustering) and a last row,
-**Computed**, that lists what was computed. One row of the panel is open at a
+of methods** (Prepare, Neighbors and embeddings, Clustering, Trajectory) and a
+last row, **Computed**, that lists what was computed. One row of the panel is open at a
 time, as for the analyses.
 
 ```{figure} ../../../_static/screenshots/analysis/compute-prepare-row-pca.svg
@@ -86,7 +104,8 @@ An open family row shows, top to bottom:
 
 1. **Method**, when its family has more than one (Prepare offers QC metrics,
    QC flags, Gene selection and PCA; Neighbors and embeddings offers
-   Neighbors and UMAP).
+   Neighbors, UMAP, Diffusion map and Palantir map; Trajectory offers DPT,
+   PAGA, Palantir and Gene trends).
 2. **Normalized to** (*10,000* or *Median*), when the method at its options
    scales each cell’s counts to a common total: gene selection by seurat or
    cell_ranger, PCA on log-normalised values. It is the session’s
@@ -101,7 +120,9 @@ An open family row shows, top to bottom:
    rules out stays in the list, off, with the reason beside it: on a matrix
    that holds no counts, the gene-selection flavors that model counts say
    `needs counts`. The gene-family chips of QC metrics say how many genes of
-   the matrix each family names (`Mitochondrial (13)`).
+   the matrix each family names (`Mitochondrial (13)`). A pseudotime's
+   **Root** is a control of its own ({ref}`compute-root`), and so are
+   Palantir's **Terminal states** ({ref}`compute-terminal-states`).
 4. **The status line**: one short line that says what a run would need and
    what it would cost on this computer, before you start it. The time is
    rounded to its largest unit (`about 12 min`); the (i) has it exactly.
@@ -125,6 +146,13 @@ An open family row shows, top to bottom:
      keeps of it already is not counted).
    - `11,769 cells · computed already`: the result is kept in this browser;
      Run shows it.
+   - `Needs a root`: the method starts from a root and none is chosen yet
+     (DPT, Palantir). No price is asked until one is, and Run is off with
+     the same words ({ref}`compute-root`).
+   - `Needs a pseudotime`: gene trends follow a pseudotime and the dataset
+     has none, computed or stored. One is never computed first, since it
+     needs a root: compute DPT or Palantir first, or name a numeric field in
+     **Pseudotime**.
    - `Cannot run as set`: Run would be refused (no latent space to read and
      none can be computed, a name the file stores). Run is off until the form
      changes.
@@ -146,8 +174,8 @@ An open family row shows, top to bottom:
 5. **Run**. Run records one step in the history when the result arrives (and
    one for each thing computed first). Undo takes it back.
 
-**While it runs** the status line says so instead: `Leiden clusters · 42% ·
-~5 s`, and **Cancel** stands beside Run. The line's (i) lists the run's
+**While it runs** the status line says so instead: `Leiden · 42% · ~5 s`,
+and **Cancel** stands beside Run. The line's (i) lists the run's
 steps and which one is running. A second run waits its turn and says where
 it stands: `Queued, 2nd · UMAP`. One computation runs at a time, on every
 core. A run that fails says so on the line (`Neighbors failed`), with the
@@ -265,9 +293,10 @@ kept already)`; **Kept by this browser**: what the run adds).
 (compute-diagnostics)=
 ## Diagnostics
 
-A Prepare result draws the plot its options are chosen by, in its details in
-the Computed list: drawn from the result alone, so nothing is computed to
-draw it. **Plot** chooses among a result’s plots when it has several, and a
+A Prepare or Trajectory result, and a diffusion map, draws the plot its
+options are chosen by or its result is read on, in its details in the
+Computed list: drawn from the result alone, so nothing is computed to draw
+it. **Plot** chooses among a result’s plots when it has several, and a
 pick above the plot (**Metric**, **Group**) chooses what is drawn; nothing is
 recorded. A new pick stops the reading of the one before it, and closing the
 details stops what they still read. The plot is as wide as the panel at
@@ -282,6 +311,12 @@ out of date beside open details leaves their plot as it is.
 | QC flags | Thresholds per sample | A histogram of one metric (**Metric**) in one sample (**Group**, with how many cells it flags), its lower and upper bounds dashed. |
 | Gene selection | The flavor’s statistic against the mean | Each gene, selected apart from the rest: seurat’s and cell_ranger’s normalised dispersion (their cut-offs dashed when they select by them), seurat_v3’s variance, Pearson residuals’ residual variance, or the deviance against its rank (the last gene selected dashed). |
 | PCA | Variance by component | Each component’s share of the variance, with the cumulative share on its own axis, the **elbow** where it flattens and, for each result computed from the components (a neighbor graph, a UMAP that starts from them), the components it read, named by its method (**neighbors**). |
+| Diffusion map | Eigenvalues by component | One bar a component (`DC0`, `DC1`, …), the **largest gap** marked on the last component before it: the components worth keeping for DPT. Where the graph falls into several connected parts, a note names their stationary components. |
+| DPT | Pseudotime by group | The pseudotime of each category of the root’s field as a box, the root’s category first and outlined, the others by their median: a process read in order. Cells the root does not reach have no value. |
+| PAGA | Connectivity of the groups | The connectivities as a groups × groups heat map, the spanning tree’s edges marked with a dot, the groups in the order a walk of the tree from the largest group meets them; its table lists every pair joined, strongest first. |
+| Palantir | Pseudotime by group | As DPT’s; **Values** draws the pseudotime or the entropy, and the table gives the mean of the other. |
+| Palantir | Fates by group | For each category of the root’s field, the mean probability of each fate over its cells, the categories in the order of their mean pseudotime: each terminal type should be led by its own fate. |
+| Gene trends | Gene trends | For the lineage chosen in **Lineage**, every gene’s trend over the pseudotime, each scaled to its own range, the strongest first (**Order**: by where each peaks, the order genes switch on in). The heat map opens on the first genes, each named; scroll it (the wheel, the arrow and page keys) and zoom it (Ctrl with the wheel, plus and minus, a drag over genes): zoomed out, a row of it is the mean of a run of genes. The line above it says which genes it shows. Its table is every gene followed, by strength. |
 
 **Expand** opens the plot large, with its numbers beside it, and saves it as
 PNG or SVG, or its numbers as CSV (each cell as every CSV of the app writes
@@ -297,6 +332,14 @@ same numbers through `compute_result` (each plot’s table).
 QC metrics’ **Total counts against genes**, each cell colored by its
 mitochondrial share: the cells low on both axes and bright in color are the
 dying ones QC flags will mark.
+```
+
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-diagnostics.svg
+:alt: Placeholder for five screenshots of trajectory diagnostics on the Pancreas sample, each expanded: a diffusion map's Eigenvalues by component, DPT's Pseudotime by group, Palantir's Fates by group, PAGA's Connectivity of the groups, and Gene trends' Gene trends on the Beta lineage.
+:width: 480px
+
+The trajectory's diagnostics: eigenvalues, pseudotime by group, fates by
+group, PAGA's connectivity, and gene trends.
 ```
 
 (compute-computed-list)=
@@ -327,7 +370,14 @@ Click a result (or press Enter on it) for its buttons, on one line, and its
 details:
 
 - **Show** or **Color by**, by what the result is: an embedding is shown in
-  the view in focus, a column colors it. A result with more than one use, or
+  the view in focus, a column colors it. A diffusion map's **Show** turns its
+  components on as an embedding (from `X_diffmap[1]` on, since column 0 is
+  the stationary one: two of them, three in a 3D view) and shows it in the
+  view in focus; a PAGA's **Show** draws the graph on the plot
+  ({doc}`../c_core_interactions/09_paga_graph_overlay`). A Show that takes
+  more than one step (the components enabled, then shown; the graph set to
+  this result, then turned on) is one group in the History panel, named by
+  the show (*Show X_diffmap*); Undo takes its steps back one at a time. A result with more than one use, or
   one the data mapping takes, has a **Use** menu instead: *Color by* each of
   its columns, *Use as graph* (a neighbor graph becomes the data mapping’s
   graph), *Use as latent space* (a PCA), *Use as highly variable genes* (a
@@ -347,17 +397,25 @@ details:
   method itself reports (a neighbor search under its recall, cells left out,
   a metric whose deviation is 0, fewer candidate genes than asked).
 - **Numbers**: what the method answers about the whole result (cells,
-  outliers, genes selected, variance explained, clusters, recall). A list of
-  numbers (PCA’s variance ratio by component) opens as a table of its own
-  with a click.
+  outliers, genes selected, variance explained, clusters, recall, the root
+  cell and the cells it reached). A list of numbers (PCA’s variance ratio by
+  component) opens as a table of its own with a click.
 - **Written as**: every element the result wrote, as the dataset holds it
   (`obs['total_counts']`, `var['mean_counts']`, …; a modality’s with its
   modality first, `rna:obs['total_counts']`).
 - **Computed from**: every value the result depends on, as a table: its
   options as they were resolved, the matrix and arrays it read, the total it
   normalized to, its cells, its seed.
-- **In scanpy**: the line that asks scanpy for the same, and **where it
-  differs from scanpy**.
+- **In scanpy**: the lines that ask scanpy for the same of what the run read.
+  They run as they stand on the dataset's AnnData (`adata`) with its earlier
+  results in it, after `import numpy as np, pandas as pd, scanpy as sc` (and
+  `palantir`); a comment says what is run first. And **where it differs from
+  scanpy**.
+
+**The root on the plot.** While the details of a result that records its
+root as one cell (DPT's `uns['iroot']`) are open, that cell is ringed on the
+plot, in every view that places it, as the form rings the root it holds
+({ref}`compute-root`).
 
 An embedding or a graph a notebook pushed is listed here too, with **Show**
 or **Use as graph** and **Remove**; it was computed by no method, so it has
@@ -370,15 +428,24 @@ graph), its dimensions, who pushed it and where it is written.
 **The keys are scanpy’s**, so scanpy, scVelo and CellRank read a saved result
 where they expect it. A method writes its keys in one of two forms:
 
-- **One name** (neighbors, UMAP, Leiden clusters, PCA): the result is written
+- **One name** (neighbors, UMAP, Leiden, PCA): the result is written
   under its name, scanpy’s `key_added`. Left blank it is the usual one
   (`leiden`, `X_umap`; PCA’s `X_pca` with `varm['PCs']` and `uns['pca']`); a
   name `K` you give is the key, as scanpy writes it (`K_connectivities`,
   `obsm['K']`).
-- **A set of fixed keys** (QC metrics, QC flags, gene selection): scanpy writes
-  these columns under fixed names (`total_counts`, `n_genes_by_counts`, …,
-  `highly_variable`, `means`, …). A name you give is a suffix every key of the
+- **A set of fixed keys** (QC metrics, QC flags, gene selection, and every
+  trajectory method): scanpy and Palantir write these under fixed names
+  (`total_counts`, `n_genes_by_counts`, …, `highly_variable`, `means`, …;
+  `X_diffmap` and `diffmap_evals`, `dpt_pseudotime` and `iroot`, `paga`,
+  `palantir_pseudotime`, …). A name you give is a suffix every key of the
   set takes: `raw` writes `total_counts_raw`, `n_genes_by_counts_raw`, ….
+  Two keys are made of the data: PAGA writes its groups' sizes under
+  `<groups>_sizes` (`clusters_sizes`), as scanpy does, and gene trends write
+  one set of keys a lineage (`gene_trends_Beta`, `gene_trend_strength_Beta`,
+  `gene_trend_peak_Beta`), as Palantir names a lineage's trends.
+  A name the data gives that a store cannot hold (a column `louvain:0.5`, a
+  category `NK/T`) is written under its portable form (`louvain_0.5_sizes`,
+  `gene_trends_NK_T`), and the step's notes say which.
 
 **A key the dataset holds is never replaced.** When any key of a result is
 taken, the whole result takes the next number, every key together: on a file
@@ -408,10 +475,17 @@ modality is, missing on the cells the modality did not measure, and a saved
 MuData holds them in `mod['rna']`. A modality’s keys are numbered against
 what that modality holds. A gene-axis result of a run on `raw.X` (a gene
 selection of every gene of `raw`) is written on raw’s genes, `raw.var`.
+PAGA by a modality’s own grouping (`rna:cell_type`) is that modality’s too:
+its record and sizes are in `mod['rna'].uns`, by the modality’s column
+`cell_type`, as `sc.tl.paga(mdata['rna'], groups='cell_type')` writes them. A
+graph a modality stores is read with the record and distances scanpy keeps
+beside it in the modality, and a diffusion map or a PAGA a modality stores is
+read as the file’s own result; what reads it is the modality’s.
 
 **In a shared session**, a result is either a **result** (QC metrics, QC
-flags, a gene selection, an embedding, clusters: what you asked for) or an
-**intermediate** (a neighbor graph, a PCA: computed on the way to one). The
+flags, a gene selection, an embedding, clusters, a pseudotime, a PAGA, gene
+trends: what you asked for) or an **intermediate** (a neighbor graph, a PCA,
+a diffusion map, Palantir's diffusion maps: computed on the way to one). The
 Share dialog decides for each kind whether it travels with its values or as
 its recipe ({ref}`compute-kept`).
 
@@ -459,33 +533,54 @@ result under the keys above, so scanpy reads the file as its own
 `obsp['connectivities']`, `uns['neighbors']`; `sc.pp.pca`’s `obsm['X_pca']`,
 `varm['PCs']`, `uns['pca']`; `var['highly_variable']`), and records what
 Cellucid computed in `uns['cellucid']['computed']`
-({ref}`history-save-anndata`). PCA’s loadings and record are written only with
-its `X_pca`. A gene-axis element (a gene selection, PCA’s loadings) holds a
+({ref}`history-save-anndata`). A trajectory is written as scanpy and Palantir
+keep it: `uns['iroot']` is the root's row in the saved file, counted from 0,
+so `sc.tl.dpt(adata)` reads it (scanpy also asks for `uns['neighbors']`, the
+record of the graph, which a neighbors run writes; the *In scanpy* lines add it
+where a file has none); `uns['palantir_waypoints']` holds the
+waypoints' cell names; Palantir's fates are a data frame in `obsm` and each
+lineage's gene trends a data frame in `varm`, their columns named. PCA’s
+loadings and record are written only with its `X_pca`, and a diffusion map's
+eigenvalues only with its components. A PAGA and its groups' sizes are
+written only where its groups' column, as the copy leaves it, still holds the
+categories PAGA was computed on, in order (a category you renamed counts as
+itself): after a merge of two clusters, or another column under that key, the
+copy leaves the PAGA out and says why. A gene-axis element (a gene selection, PCA’s loadings) holds a
 value for every gene of its axis; a column of the cells holds no value for a
 cell it was not computed on. A result that is **not made yet** is left out of
 the copy, which says so: **Make** it first.
 
-**In Python and R.** `viewer.compute_qc_metrics()`,
-`viewer.compute_qc_flags()`, `viewer.compute_highly_variable_genes()`,
-`viewer.compute_pca()`, `viewer.compute_neighbors()`, `viewer.compute_umap()`
-and `viewer.compute_leiden()` (R: `cellucid_compute_qc_metrics()`, …) run a
-method in the open viewer; `apply_cellucid_session_to_anndata()` and
+**In Python and R.** `viewer.compute_<method>()` (R:
+`cellucid_compute_<method>()`), with the method's id written with underscores
+(`viewer.compute_qc_metrics()`, `cellucid_compute_dpt()`), runs a method in
+the open viewer, each named in {doc}`15_compute_method_reference`; a root
+is `{"field": "clusters", "category": "Ductal"}`, with `"cell"` beside them
+for one cell (in Python its row counted from 0 or its obs name, in R its
+position counted from 1 or its name); `apply_cellucid_session_to_anndata()` and
 `cellucid_apply_session()` write a session's computed results onto your
 object (in R, a gene selection also becomes the assay’s `VariableFeatures()`
 and PCA the reduction `pca` of a Seurat object or the `reducedDim` `PCA` of a
 SingleCellExperiment). Nothing is computed in Python or R.
 
-**For agents.** An agent has a tool for each method (`compute_qc_metrics`,
-`compute_qc_flags`, `compute_highly_variable_genes`, `compute_pca`,
-`compute_neighbors`, `compute_umap`, `compute_leiden`) and for what surrounds
+**For agents.** An agent has a tool for each method (`compute_<method>`:
+`compute_qc_metrics`, `compute_umap`, …, each named in
+{doc}`15_compute_method_reference`) and for what surrounds
 them (`compute_price` before a run, `compute_list`, `compute_result`,
-`compute_remove`, `compute_cancel`). It sees the same price you do and reads
-a result's numbers and its plots’ tables; a long run asks you first, like any
-heavy work. On a dataset set to "Agents see names and summaries only", a
+`compute_options`, `compute_remove`, `compute_cancel`). A method's tool lists
+its main options (the form's essentials, the four every method has, and those
+an agent must know: what a result is computed from, UMAP's start); the rest
+(a seed, a solver's tuning) keep their defaults unless the call names one,
+and `compute_options` lists every option of a method with its default and the
+values it takes. An agent gives a pseudotime's root as a category of a field
+(its earliest cell), or one cell beside it. It sees the same price you do and
+reads a result's numbers and its plots’ tables (gene trends: one table a
+lineage); a long run asks you first, like any heavy work. On a dataset set to "Agents see names and summaries only", a
 number that is one cell's own value is left out of what agents are sent,
 each named in a note: QC metrics' medians, the 1st percentile of neighbors'
-recall, QC flags' medians, deviations and thresholds, and a median target of
-Expression values. The step an agent's call makes is sent with its label
+recall, QC flags' medians, deviations and thresholds, a pseudotime's root
+cell and start cell, and a median target of Expression values. A root's
+field or terminal states' field an agent made by naming cells is refused
+there, as a clustering it made would be. The step an agent's call makes is sent with its label
 said without them (*Computed QC metrics: 400 cells*, *normalized to the
 median (of 40,000 cells)*).
 
@@ -543,12 +638,22 @@ The 10k PBMC sample just opened: a raw Cell Ranger file, with no embedding.
   the name. *Replace it* (the default): the earlier one leaves with this
   step, and Undo brings it back. *Keep both*: the new one gets the next free
   number.
-- **Show when done**: color by the new clusters, show the new embedding or
-  draw the new graph in the view in focus once it is computed. Without it the
+- **Show when done**: color by the new clusters or pseudotime, show the new
+  embedding (a diffusion map's components), draw the new graph or the PAGA
+  graph in the view in focus once it is computed. A result that writes
+  several columns colors by its first (Palantir: the pseudotime); its other
+  columns are one click away in the Computed list. A column with no value in
+  any cell (Palantir's entropy when no terminal state stands out) leaves the
+  view as it was, and the run's notes say why. Without it the
   result is added and nothing shown changes. If you do something else in the
   view meanwhile, or are drawing a lasso or dragging a selection when it
   arrives, the result is added without being shown; its notification offers
-  **Show**, and so does its row in the Computed list.
+  **Show**, and so does its row in the Computed list. A run asked while a
+  large dataset is still opening is shown when it lands: what the opening
+  shows is no one's doing. Where part of a result is not shown (its values
+  are not in this browser, an embedding the views cannot show, another view
+  came into focus meanwhile), the run's notes say why, and its notification
+  offers **Show** where Show can still show it.
 
 (compute-qc-metrics)=
 ## QC metrics
@@ -921,7 +1026,35 @@ mean little.
   shape.
 - Under More options: the **Neighbor graph** it is computed from, **Spread**,
   **Epochs** (`maxiter`, 300), **Learning rate** (`alpha`, 1),
-  **Repulsion** (`gamma`), **Negative samples** and the **Seed**.
+  **Repulsion** (`gamma`), **Negative samples**, the **Start** (below) and the
+  **Seed**.
+
+**Where it starts** (**Start**, `init_pos`, under More options):
+
+- **PCA** (the default): the principal components of the latent space the
+  graph was made from.
+- **Spectral**: the graph's own leading eigenvectors, as umap-learn's spectral
+  layout and scanpy's default. Each connected part of the graph is laid out
+  on its own and placed where its cells' principal components put it, at
+  their size; a part too small for a spectral layout, and a cell with no
+  edge, keep their principal components. On the largest sample dataset (Suo,
+  561,947 cells) it added about 5 s to a UMAP of about 28 s, and its layout
+  kept each cell's neighbors as well, but the cell types ended up arranged
+  less faithfully to the latent space. That is why PCA stays the default.
+- **PAGA**: each cell near its group's place in a PAGA result (**PAGA**,
+  `init_paga`, shown with this choice; Automatic: the newest PAGA computed,
+  else the one the file stores). The groups keep the arrangement PAGA gives
+  them, which helps a trajectory read as one. A PAGA is never computed for
+  it: compute PAGA by the groups you mean first ({ref}`compute-paga`). A PAGA
+  that was never laid out (scanpy's `tl.paga` alone writes no places), and
+  any PAGA start in 3 dimensions, has its groups laid out first, by the same
+  layout PAGA uses for its own places.
+
+The result's numbers say how the start went: for Spectral, the parts laid
+out spectrally, the cells left at their principal components and the
+largest residual of its eigenvectors; for PAGA, the groups, the cells of no
+group (which start at the middle of the groups) and whether the groups were
+laid out by the start.
 
 **What it writes.** `obsm['X_umap']` (or `obsm['X_umap_3d']`) and
 `uns['umap']` with the curve parameters scanpy records. The embedding is
@@ -931,11 +1064,24 @@ shows this one ({ref}`compute-no-embedding`).
 
 **How it differs from scanpy, and why.**
 
-- *It starts from PCA, not from a spectral layout.* The start is the
-  principal components of the latent space the graph was made from. A
-  spectral start needs an eigendecomposition of the whole graph, which is the
-  slowest part of a UMAP at millions of cells and differs between libraries;
-  the principal components are read once and give the same start everywhere.
+- *It starts from PCA, not from a spectral layout, unless asked.* The
+  default start is the principal components of the latent space the graph
+  was made from. A spectral start needs an eigendecomposition of the whole
+  graph, which is the slowest part of a UMAP at millions of cells and differs
+  between libraries; the principal components are read once and give the
+  same start everywhere. On Suo the spectral start arranged the cell types
+  less faithfully than the PCA start (the measurements are in the developer
+  docs’ Compute decision record), so it is an option.
+- *A spectral start places each connected part of the graph where its
+  principal components put it.* umap-learn places the parts by a spectral
+  layout of their centres. Its eigenvectors come from Cellucid's own block
+  solver with a fixed amount of work, not from ARPACK, and no noise is added
+  to them; they span umap-learn's to within 10⁻³ on the reference datasets.
+- *A PAGA start in 3 dimensions lays the groups out in 3 dimensions.*
+  scanpy's PAGA start is 2-dimensional and needs `sc.pl.paga` to have laid
+  the groups out; here a PAGA never laid out is laid out first. The draws
+  that spread a group's cells are Cellucid's, and a cell in no group starts
+  at the middle of the groups.
 - *Every epoch moves all cells from the positions the epoch before left.*
   umap-learn moves cells in place in whatever order its threads reach them,
   so its result changes with the thread count. Here an epoch is a function of
@@ -951,11 +1097,152 @@ shows this one ({ref}`compute-no-embedding`).
 - A cell whose latent row holds a value that is not a number gets no
   position.
 
-**Cite.** McInnes, Healy & Melville (2018); the full reference is in the
-{ref}`method reference <compute-reference-umap>`.
+**Cite.** McInnes, Healy & Melville (2018); with a spectral start Belkin &
+Niyogi (2003), with a PAGA start Wolf et al. (2019); the full references are
+in the {ref}`method reference <compute-reference-umap>`.
+
+(compute-diffmap)=
+## Diffusion map
+
+**What it computes.** The leading eigenvectors of the neighbor graph's
+diffusion operator (scanpy's density-normalised transition matrix, made
+symmetric): coordinates in which cells a few random steps apart along the
+graph lie near each other. The first component of each connected part of the
+graph is its stationary one; the next ones are the diffusion components, the
+second varying most slowly along the graph. Diffusion pseudotime is computed
+from them ({ref}`compute-dpt`).
+
+**Options that matter.**
+
+- **Components** (`n_comps`, 15, at least 3 as in scanpy): how many
+  eigenvectors are computed.
+- Under More options: the **Neighbor graph** it is computed from, and the
+  **Seed** of the iteration's start.
+
+**What it writes.** `obsm['X_diffmap']` (cells × components) and
+`uns['diffmap_evals']` (the eigenvalues, falling), under scanpy's keys, so
+`sc.tl.dpt` reads them as scanpy's own. Both are intermediates: kept while
+something reads them, and made again from their recipe when needed. Each
+component is a numeric field to color and filter by (`X_diffmap[1]`,
+{ref}`obsm columns as fields <obsm-columns-as-fields>`). With **Show when
+done** (or **Show** in the Computed list) the components from `X_diffmap[1]`
+on are turned on as an embedding, two of them (three in a 3D view), and shown
+in the view in focus; column 0, the stationary one, is left out as scanpy's
+`basis='diffmap'` leaves it out. Without it no embedding picker fills with
+diffusion maps.
+
+**Reading its numbers.** *Cells* with coordinates, the *components* made and
+those *the graph does not hold* (a graph too small for them), the *connected
+parts* of the graph and the *cells with no edge*, the *first diffusion
+eigenvalue* (the first below 1), the *components before the largest gap*
+between eigenvalues (how many are worth keeping), and the *largest residual*
+and the *products* of the iteration. Its plot, **Eigenvalues by component**,
+marks the largest gap ({ref}`compute-diagnostics`).
+
+**How it differs from scanpy, and why.**
+
+- *Cellucid's own eigen solver, a fixed amount of work.* scanpy calls
+  ARPACK, which iterates until a tolerance is met and runs on one core.
+  Cellucid runs a Chebyshev-filtered subspace iteration with a fixed number
+  of products (at most 161), on every core, and reports the largest residual
+  of the pairs it answers. On the reference datasets every eigenvalue is
+  within 10⁻⁶ of scanpy's and every leading subspace within 10⁻⁴ (the sine of
+  the largest angle); the measurements are in the developer docs' Compute
+  decision record. A residual above 10⁻⁴ is said in the result's notes.
+- *The largest eigenvalues, not the largest in magnitude.* A graph that is
+  nearly bipartite has eigenvalues near −1; scanpy's ARPACK can return those,
+  which mean nothing as diffusion components.
+- *Each connected part its own stationary component.* A graph of several
+  parts has the eigenvalue 1 once a part. Here each such component is its
+  part's vector, 0 off it, the largest part first; ARPACK returns some
+  mixture of them. A note says when the parts outnumber half the components.
+- *A cell with no edge has no coordinates* (a row of NaN), and the result
+  counts it; scanpy divides by zero there.
+- *More components than the graph holds* (a tiny graph) are NaN, with a
+  note; scanpy asks for fewer.
+- The eigenvalues are float64, where scanpy writes float32. The result is the
+  same in every browser and on any number of cores.
+
+**Cite.** Coifman & Lafon (2006); Haghverdi, Buettner & Theis (2015); the full
+references are in the {ref}`method reference <compute-reference-diffmap>`.
+
+(compute-palantir-diffmap)=
+## Palantir map
+
+**What it computes.** Palantir's diffusion maps of a latent space, as
+Palantir's `utils.run_diffusion_maps` and `utils.determine_multiscale_space`:
+each cell's nearest neighbors in the latent space, weighed by Palantir's
+adaptive kernel (a cell's scale is its distance to its neighbor a third of the
+way down its list, so dense and sparse regions are weighed alike), and the
+leading eigenvectors of the random walk on that kernel. From them, the
+multiscale space: the diffusion components before the largest gap between
+their eigenvalues, each weighed by how slowly it diffuses (`λ / (1 − λ)`), so
+that a distance in it is the diffusion distance summed over every number of
+steps. Palantir's pseudotime and fate probabilities are computed in this
+space ({ref}`compute-palantir`), which computes these maps first when the
+dataset has none.
+
+**Options that matter.**
+
+- **Latent space** (`pca_key`): the `obsm` array the neighbors are found in,
+  every column of it. Left to Automatic, the mapped latent space, else the
+  best by name (a batch-integrated latent before PCA); PCA is computed first
+  when there is none.
+- **Components** (`n_components`, 10): the eigenvectors computed, the
+  stationary one included.
+- **Neighbors** (`knn`, 30, the cell itself counted as Palantir and scanpy
+  count it).
+- Under More options: **Multiscale components** (`n_eigs`, left blank: by the
+  largest eigengap, as Palantir takes it; Palantir's count, the stationary
+  component included, so the space has one column fewer, of each connected
+  part), and the **Seed**.
+
+**What it writes.** `obsm['DM_EigenVectors']` (cells × components),
+`obsm['DM_EigenVectors_multiscaled']` (cells × the multiscale components) and
+`uns['DM_EigenValues']` (falling), under Palantir's keys, so
+`palantir.core.run_palantir` reads them as Palantir's own. All three are
+intermediates: kept while something reads them, and made again from their
+recipe when needed. Each component is a numeric field to color and filter by
+(`DM_EigenVectors[1]`).
+
+**Reading its numbers.** *Cells* with coordinates, the *components* made, the
+*multiscale components*, the *first diffusion eigenvalue*, the *connected
+parts* of the kernel graph and the *cells with no edge*, the *largest
+residual* and the *products* of the eigen iteration, the neighbor search's
+*recall* (as {ref}`neighbors <compute-neighbors>` reports it), and the *cells
+left out* for a latent value that is not finite.
+
+**How it differs from Palantir, and why.**
+
+- *Cellucid's own implementation.* Palantir is not run. The kernel, the
+  normalisation of the eigenvectors and the eigengap rule follow Palantir
+  1.4.6 (read as a reference, cited in the decision record). On Pancreas, the
+  eigenvalues and the multiscale space are within Palantir's own spread over
+  its seeds, with the same number of multiscale components.
+- *Cellucid's own neighbor search and eigen solver.* The neighbors are found
+  as {ref}`neighbors <compute-neighbors>` finds them (exact under 5,600
+  cells, approximate from there, with its recall reported). The eigenvectors
+  come from a Chebyshev-filtered subspace iteration with a fixed amount of
+  work, not ARPACK: the largest eigenvalues, not the largest in magnitude,
+  and each component's sign set by a rule.
+- *A kernel graph of several connected parts.* Each part has its own
+  stationary component (eigenvalue 1), which the multiscale space leaves out:
+  its scale `λ / (1 − λ)` would be infinite. Palantir's ARPACK returns a
+  mixture of them with eigenvalues next to 1 and scales them by numbers that
+  are nearly infinite. Each part keeps the multiscale components its own
+  eigenvalues choose by the eigengap, as Palantir would on that part alone;
+  Palantir's rule runs over every part's eigenvalues at once and can keep only
+  other parts' components. A note says when the graph falls apart; a
+  pseudotime then reaches only the cells of its root's part.
+- *A cell with a latent value that is not finite* has no neighbors and no
+  coordinates (a row of NaN), and is counted.
+- The result is the same in every browser and on any number of cores.
+
+**Cite.** Setty et al. (2019); Coifman & Lafon (2006); the full references are
+in the {ref}`method reference <compute-reference-palantir-diffmap>`.
 
 (compute-leiden)=
-## Leiden clusters
+## Leiden
 
 **What it computes.** Clusters of cells that are densely joined in the
 neighbor graph: the usual step before naming cell types. It writes one
@@ -1003,11 +1290,448 @@ counts cells that have no edge to another of the cells clustered.
 **Cite.** Traag, Waltman & van Eck (2019); the full reference is in the
 {ref}`method reference <compute-reference-leiden>`.
 
+(compute-root)=
+## Choosing a root
+
+DPT and Palantir order the cells from a **root**: the cell where the process
+starts. Their status line says `Needs a root` until one is chosen, and no
+price is asked until then. The **Root** control has three lines: its label
+with a word that says how the root is held, a field and a category, and two
+buttons.
+
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-root-ductal.svg
+:alt: Placeholder for a screenshot of the Trajectory row open on DPT on the Pancreas sample at the narrowest sidebar: Root with the word Earliest cell, its field clusters and its category Ductal, Pick on the plot and By name under them, and the status line above Run.
+:width: 280px
+
+The **Trajectory** row on DPT, its **Root** set to the Ductal cells of
+`clusters`: the earliest of them starts the order.
+```
+
+- **A category** (the usual way): choose a categorical field and one of its
+  categories, the start of the process (a progenitor type: Ductal in a
+  pancreas). The word says **Earliest cell**: the run finds the category's
+  earliest cell on the first diffusion component, the end of the category
+  facing away from the other cells of its connected part of the graph. It is
+  the cell a scanpy tutorial picks by hand with `np.argmin` or `np.argmax`,
+  found by a rule that reads no sign, since an eigenvector's sign is its
+  solver's convention. Where every cell of the part is in the category, it is
+  the end farther from the category's median. The cell a run found is the
+  result's: **Root cell** in its numbers, and `uns['iroot']`.
+- **Pick on the plot**: the next click on a cell, in any view, takes it, with
+  its category in the field. While the pick is armed the word says
+  **Click a cell · Esc** and the pointer is a crosshair over the plot. A drag
+  still turns the view and picks nothing, select mode and the selection tools
+  keep their state, `Escape` cancels, and **Pick on the plot** pressed again
+  cancels too. On a touch screen a tap picks. The word then says **Picked
+  cell**.
+- **By name**: type a cell's obs name and press **Find** (or `Enter`;
+  `Escape` closes the line). A name several cells share takes the first of
+  them, and the (i) says so. The word says **Named cell**.
+- **The file's root**: where the file stores one (scanpy's `uns['iroot']`),
+  the category list offers it last, under *This file*, as **The file's
+  root**. The word says **File's root**.
+
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-pick-armed.svg
+:alt: Placeholder for a screenshot of the pick armed: the pointer a crosshair over the Pancreas UMAP and the Root control's word Click a cell · Esc.
+:width: 480px
+
+A pick armed: a click on a cell takes it as the root, `Escape` cancels.
+```
+
+**The marker.** While the row is open, the root its form holds is ringed on
+the plot in every view that places it: the cell picked or named, or the
+earliest cell once a price has found it. The ring is drawn in black or white
+by the background, over a cell a filter hides too; figure export never draws
+it. A DPT result's root is ringed the same way while its details are open in
+the Computed list.
+
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-root-marker.svg
+:alt: Placeholder for a screenshot of the root marker: a ring around one Ductal cell of the Pancreas UMAP.
+:width: 480px
+
+The root marker, around the picked cell.
+```
+
+**Changing it.** The **×** beside the word goes back to the earliest cell of
+the category. Another category drops a picked cell; another field keeps the
+cell and takes its category there (a cell with no category there refuses the
+change). A root's cell is checked when the run is planned: a cell that is not
+open, is of another category, or is outside the run's **Cells** is refused
+with the reason, as is a category none of whose cells the run is computed on.
+
+**Replayed elsewhere.** The step records the field, the category and, for a
+picked or named cell, the cell. Replayed on the dataset it was recorded on,
+it starts from the same cell. Replayed on another dataset, a cell's position
+there is another cell, so the step starts from the **earliest cell of the
+same category** instead, and the replay report says so beside **Applied**
+(the category is mapped like any category, with **Use instead** where its
+name differs). A session shared with **Steps only** leaves a root's cell out
+and keeps its category for the same reason.
+
+**From Python and R** a root is `{"field": "clusters", "category":
+"Ductal"}`, with `"cell"` beside them for one cell: in Python its row counted
+from 0 or its obs name (`viewer.compute_dpt(root={"field": "clusters",
+"category": "Ductal", "cell": "AGCTTGAAGGTGATAT"})`), in R its position
+counted from 1 or its name (`cellucid_compute_dpt(viewer, root =
+list(field = "clusters", category = "Ductal", cell = "AGCTTGAAGGTGATAT"))`);
+each is sent as the cell's original position.
+
+(compute-terminal-states)=
+## Terminal states
+
+Palantir's fates are the probabilities of reaching each **terminal state**,
+where the process ends. **Terminal states** has two ways:
+
+- **Automatic** (the default): the terminal states are the waypoints a walk
+  along the pseudotime ends in most (their stationary probability stands out
+  of the others by Palantir's rule), each taken to the nearest edge of the
+  multiscale space. Each fate is named by its cell's category in the root's
+  field (two of one category are `Beta` and `Beta_2`).
+- **Named by categories**: choose a field, then the categories the process
+  ends in (on Pancreas: Alpha, Beta, Delta and Epsilon of `clusters`). Each
+  category is one terminal state, and its fate takes its name. Its cell is
+  the one Palantir's `find_terminal_states` takes: the category's cell at an
+  end of a diffusion component, the components in order, each one's largest
+  before its smallest. A category no component ends in takes its cell latest
+  in the pseudotime, and the notes say so. The root's own category cannot be
+  one.
+
+When Automatic finds fewer than two, the run still lands and says so in its
+notes: with none, the fates have no column and the entropy is not a number;
+with one, every cell's fate is that one and its entropy is 0. Name the
+terminal categories then. On Pancreas the rule found none from four of five
+seeds' maps and one from the fifth (Palantir itself finds none to two), which
+is why the tutorial names them.
+
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-palantir-terminal-states.svg
+:alt: Placeholder for a screenshot of Palantir's form on the Pancreas sample, Terminal states set by categories of clusters with Alpha, Beta, Delta and Epsilon chosen.
+:width: 280px
+
+Palantir's form with **Terminal states** named: four endocrine types of
+`clusters`.
+```
+
+(compute-dpt)=
+## DPT
+
+**What it computes.** Each cell's diffusion distance from a root: how many
+random steps along the neighbor graph lie between the cell and the start of
+the process, over the first components of a diffusion map, each scaled by
+how slowly it decays. The pseudotime is that distance over the largest one,
+from 0 at the root to 1 at the farthest cell reached. It is scanpy's
+`tl.dpt` with no branchings.
+
+**Options that matter.**
+
+- **Root** (required): a category of a field, or one cell of it
+  ({ref}`compute-root`).
+- **Diffusion components** (`n_dcs`, 10, as scanpy): the first components
+  of the diffusion map the distances are taken over.
+- Under More options: the **Diffusion map** read (the newest computed, else
+  the file's own `X_diffmap` with `diffmap_evals`, else one computed first
+  with its defaults on the same cells and graph), and the **Neighbor graph**
+  whose connected parts decide what the root reaches.
+
+**What it writes.** `obs['dpt_pseudotime']` (a numeric field to color and
+filter by) and `uns['iroot']`, the root, under scanpy's keys: on a saved
+AnnData `iroot` is the root's row there, so `sc.tl.dpt` reads it as its own.
+
+**Reading its numbers.** *Cells*, the *root cell* (its original position),
+the *cells reached* and those *not reached*. Its plot, **Pseudotime by
+group**, draws the pseudotime of each category of the root's field, the
+root's category first: a process reads as categories in order.
+
+**How it differs from scanpy, and why.**
+
+- *A cell the root cannot reach has no pseudotime* (a missing value), and
+  the result counts it; scanpy writes infinity. A graph of several connected
+  parts reaches only the root's part. A root whose part none of the
+  diffusion components read varies on is refused, where scanpy writes NaN:
+  read more components, or make a diffusion map of more.
+- *A root given as a category is its earliest cell by a rule that reads no
+  sign* ({ref}`compute-root`). On Pancreas it finds the cell the reference
+  finds on scanpy's map and on Cellucid's own.
+- *Branchings are not offered* (`n_branchings` above 0): a branching process
+  is ordered by a pseudotime with fates ({ref}`compute-palantir`).
+- *The distances are summed in float64*; scanpy sums float32. Against scanpy
+  on the same eigenpairs each cell's pseudotime is the same formula to the
+  last bit; on Cellucid's own diffusion map it correlates with scanpy's at
+  Pearson 1.000 on Pancreas and the PBMC.
+- *The same result in every browser and on any number of cores.*
+
+**Checked against.** On Pancreas from the earliest Ductal cell, the share of
+cells whose RNA velocity points up the pseudotime's gradient is 0.637, as
+scanpy's from the same root, and the clusters' medians follow Ductal, Ngn3
+low EP, Ngn3 high EP, Pre-endocrine, then the endocrine types.
+
+**Cite.** Haghverdi et al. (2016); the full reference is in the
+{ref}`method reference <compute-reference-dpt>`.
+
+(compute-paga)=
+## PAGA
+
+**What it computes.** A graph of the groups of a labeling (clusters, cell
+types): two groups are joined as strongly as their cells are neighbors more
+often than chance would make them, given how many cells each group has and
+how many neighbors its cells list. A connectivity of 1 means at least as
+joined as chance; near 0, hardly at all. Its strongest edges, and the
+spanning tree through the strongest of them, show which groups lead into
+which: the map a trajectory is read on (Wolf et al. 2019, scanpy's
+`tl.paga`, model v1.2).
+
+**Options that matter.**
+
+- **Groups**: the categorical field whose categories are the groups. Left to
+  Automatic it takes a clustering by its name (`leiden`, `clusters`, …),
+  else the first categorical field; when the dataset has no categorical
+  field at all, **Leiden clusters are computed first** (Automatic says
+  `Automatic: computes one`). Every category is a group, one with no cell
+  too, so the rows of the result are the field's categories in order.
+- **Cells**: computing on some cells counts their edges among themselves; a
+  category with none of those cells is a group of none.
+- Under More options: the **Neighbor graph** and the **Seed** of the layout.
+
+**What it reads.** The **distances** of the neighbor graph, an edge from each
+cell to each of its nearest cells, as scanpy does: those a neighbors run made
+the graph with, or those the file's neighbors record names beside it
+(`uns['neighbors']['distances_key']`). A graph stored with no distances
+beside it (many published files, the Pancreas sample among them) has each of
+its entries counted as an edge both ways; the result says so in its numbers
+and its notes.
+
+**What it writes.** `uns['paga']`, scanpy's record: `connectivities` (a
+symmetric sparse matrix of the groups), `connectivities_tree` (the spanning
+tree, each edge once), `groups` (the field's key) and `pos` (a place for each
+group, which `sc.pl.paga` draws), and `uns['<groups>_sizes']`, the cells of
+each group. **Show when done** (or **Show** in the Computed list) draws the
+graph over the cells: {doc}`../c_core_interactions/09_paga_graph_overlay`.
+
+**Reading its numbers.** *Groups*, *pairs of groups joined* (any
+connectivity above 0), *edges at 0.01 or more* (what the overlay and
+`sc.pl.paga` draw by default), *tree edges* (one fewer than the groups when
+every group is joined), *cells in no group* (cells with no category, left
+out with their edges) and *counted the distances*. Its plot, **Connectivity
+of the groups**, is the groups × groups matrix with the tree's edges marked.
+
+**How it differs from scanpy, and why.**
+
+- *The groups' places* (`pos`) are made with the result by Cellucid's own
+  Fruchterman–Reingold layout, where scanpy makes them in `sc.pl.paga` with
+  igraph's: the groups are placed elsewhere and joined alike.
+- *Ties in the tree.* Connectivities are capped at 1, so equal ones are
+  common; of two pairs of the same connectivity the tree takes the pair of
+  the smaller groups first, where scipy takes the one its sort puts first.
+  The connectivities themselves are scanpy's to the last bit (checked on
+  Pancreas on two graphs).
+- *Without distances* each entry of the graph is counted both ways; scanpy
+  needs the distances.
+- *Cells in no category* are left out with their edges, and a *category with
+  no cell* is a group of none; scanpy counts a group for each category up to
+  the last that has cells.
+- The result is the same in every browser and on any number of cores.
+
+**A PAGA follows its groups.** It is drawn, saved into an AnnData and written
+by Python and R only while its groups' column still holds the categories it
+was computed on, in order (a category renamed in the session counts as
+itself). After the clusters are computed again or two categories merged, it
+says why it is not drawn or written: compute PAGA again on the groups as
+they are.
+
+**Cite.** Wolf et al. (2019), and Fruchterman & Reingold (1991) for the
+groups' places; the full references are in the
+{ref}`method reference <compute-reference-paga>`.
+
+(compute-palantir)=
+## Palantir
+
+**What it computes.** A pseudotime from a root that follows branching
+processes, with the probability that each cell reaches each terminal state
+(its fates) and the entropy of those probabilities, as Palantir's
+`core.run_palantir` (Setty et al. 2019). Cells are ordered by their
+shortest-path distance from a start along a neighbor graph of Palantir's
+multiscale diffusion space, refined by the view of waypoints sampled across
+the data; the waypoints form a Markov chain directed along the pseudotime,
+whose absorbing states are the terminal states. It reads Palantir's
+diffusion maps (`DM_EigenVectors`, `DM_EigenVectors_multiscaled`,
+`DM_EigenValues`): the newest computed, else the file's own, else they are
+computed first ({ref}`compute-palantir-diffmap`).
+
+**The root** is chosen as for DPT ({ref}`compute-root`), its earliest cell
+found on the first diffusion component of Palantir's map. The start of the
+pseudotime is the cell at an edge of the multiscale space nearest the root,
+as Palantir takes it, unless **Start at the root** is on. **Terminal
+states** are found automatically or named by their categories
+({ref}`compute-terminal-states`).
+
+**Options that matter.**
+
+- **Root** (required) and **Terminal states** (Automatic, or categories of a
+  field).
+- Under More options: **Waypoints** (1,200), **Neighbors** (30, the cell
+  itself counted; also the neighbors of diffusion maps made first),
+  **Refinements at most** (25), **Start at the root**, the **Diffusion maps**
+  read, and for maps made first the **Latent space** and **Components** (10),
+  and the **Seed**.
+
+**What it writes.** `obs['palantir_pseudotime']` and
+`obs['palantir_entropy']` (numeric fields), `obsm['palantir_fate_probabilities']`
+(a data frame, one column a fate: each is a field of its own,
+`palantir_fate_probabilities[Beta]`, to color and filter by) and
+`uns['palantir_waypoints']` (the waypoints' cell names on a saved AnnData),
+under Palantir's keys.
+
+**Reading its numbers.** *Cells*, the *root cell* and the *start cell*, the
+*waypoints*, the *cells reached* and those *not reached* (and of them, those
+*in another connected part* of the diffusion map), the *refinements* and
+whether they *settled*, the *terminal states* and the *terminal categories
+not reached*, the *cells with no fate*, the *bandwidth* and the neighbor
+search's *recall*. Its plots: **Pseudotime by group** (the pseudotime or the
+entropy of each category of the root's field) and **Fates by group** (each
+category's mean probability of each fate).
+
+**What a run costs.** The shortest paths from every waypoint are the longest
+part. Their distances (waypoints × cells) are held in memory where this
+browser has room, and otherwise kept aside in this browser's storage while
+the run goes on and read back as needed, with the same result; the price,
+planned at the most waypoints a run can make, says when they may be kept
+aside, and how much at most, and the storage is given back when the run ends,
+is cancelled or fails. On the largest sample dataset (561,947 cells) a run with its diffusion
+maps already made took about 18 s in Chromium (about 40 s with them made
+first), holding at most 2.9 GiB.
+
+**How it differs from Palantir, and why.**
+
+- *Palantir is not run*: this is Cellucid's own implementation from the
+  paper, with Palantir 1.4.6's weights, refinement, chain and terminal-state
+  rule read as a reference.
+- *The parts of the graph are never joined.* A cell in another connected
+  part of the neighbor graph than the start, or of the diffusion map than
+  the root, has no pseudotime, fate or entropy, and the result counts it;
+  Palantir joins the parts with made-up edges. A root whose part the
+  diffusion maps hold no component of is refused: make them with more
+  components. A cell whose diffusion map row is not finite is no cell of the
+  run, and is counted as not reached (Palantir stops on such a row).
+- *No terminal state is chosen when none stands out*; Palantir's own rule
+  then also finds fewer than two, and its fates are of what it found.
+- *A named category no diffusion component ends in* has its cell latest in
+  the pseudotime as its terminal state; Palantir's `find_terminal_states`
+  skips it. A terminal state found is named by its category, not by its
+  cell's name. Fates are named by their categories as a store can name a
+  column: `/ \ : * ? " < > |` become `_` (`NK/T` is `NK_T`), and a name met
+  again ends `_2`; the notes say how many were renamed.
+- *Diffusion maps with no diffusion component* (as many connected parts as
+  components) are refused: make them with more components.
+- *The stationary distribution of the chain is a fixed number of steps*
+  (10,000 lazy steps from the uniform distribution), not an iterative
+  eigensolver's vector; on Palantir's own chains it finds the same terminal
+  states.
+- *The same result in every browser and on any number of cores.*
+
+**Checked against.** On Pancreas, from the earliest Ductal cell (Palantir's
+early cell in its tutorials), with Palantir's own diffusion maps or
+Cellucid's: the pseudotime's rank order is Palantir's to a Spearman
+correlation of 0.9999, within Palantir's own spread between seeds; the share
+of cells whose RNA velocity points up its gradient is 0.749 (Palantir's own
+0.750–0.755 from the same root); the clusters follow Ductal, Ngn3 low EP,
+Ngn3 high EP, Pre-endocrine, then the endocrine types. With Alpha, Beta,
+Delta and Epsilon named, the terminal cells are Palantir's own four, and at
+each of Palantir's five seeds the leading fate agrees with Palantir's on
+0.83–0.98 of the cells and the entropy's Spearman correlation is 0.82–0.94,
+within Palantir's own spread between seeds (0.81 and 0.68 at the least); each
+type's cells are led by their own fate.
+
+**Cite.** Setty et al. (2019), and Dijkstra (1959) for the shortest paths;
+the full references are in the {ref}`method reference <compute-reference-palantir>`.
+
+(compute-gene-trends)=
+## Gene trends
+
+**What it computes.** Each gene's trend along a pseudotime: its expression
+averaged in bins of equal width along the pseudotime, and those means
+smoothed by a local linear regression over the bins, each bin weighed by its
+cells. With it come two numbers a gene: its **trend strength**, the share of
+the gene's variation among the cells that the trend explains (1 for a gene
+the pseudotime orders completely, near 0 or below for one it does not order), and its
+**peak**, where along the pseudotime its trend is highest. Ranked by
+strength, the genes are those that switch on or off along a process; ordered
+by peak, the order they do it in.
+
+**Lineages.** A pseudotime with fates (a Palantir pseudotime) has a trend for
+each lineage: every cell is weighed by its fate probability in that lineage,
+and the lineage's trend ends where its own cells end (those with a fate above
+0.7), so the Beta lineage of a pancreas ends on Beta cells and the Alpha
+lineage on Alpha cells. Any other pseudotime is one lineage, `all`, of every
+cell.
+
+**Options that matter.**
+
+- **Pseudotime**: the order the trends follow. Left to Automatic, the
+  pseudotime computed last (DPT, Palantir), else the one the file stores
+  named best like one (`palantir_pseudotime`, `dpt_pseudotime`, scVelo's
+  `latent_time`, …). Any numeric field may be named, a column of `obsm`
+  (`X_diffmap[1]`) among them; the recipe records the element and its column.
+  Computed columns are listed under a *Computed* heading, by name. A
+  pseudotime is never computed first: it needs a root, so with none the
+  row says `Needs a pseudotime`.
+- **Only the selected genes** (on) and **Gene selection**: the genes followed.
+  Left to Automatic, the newest gene selection, else the highly variable genes
+  the data mapping names; with neither, one is computed first. Off, every gene
+  is followed.
+- Under More options: **Bins** (100) and **Smoothing** (0.1, the share of the
+  bins each point of a trend is smoothed over). Larger smoothing blurs a short
+  peak; on planted trends 0.1 follows a peak a tenth of the pseudotime wide
+  within 2 % to 4 % of its height from 800 to 20,000 cells, where 0.3 misses
+  it by 10 % to 14 %. And the **Matrix** read.
+
+**What it writes**, for each lineage: `varm['gene_trends_<lineage>']`, a data
+frame of a row a gene and a column a bin, named by the bin's centre on the
+pseudotime as Python writes the number (Palantir's key and form);
+`var['gene_trend_strength_<lineage>']` and `var['gene_trend_peak_<lineage>']`.
+A gene that was not followed holds a missing value. The values followed are
+the ones the analyses show: counts normalised to the Expression values target
+and log1p taken, or, on a matrix of no counts, the values as stored.
+
+**Reading its numbers.** *Cells*, *genes* followed, *lineages*, *bins*, the
+*cells with a pseudotime* and those *weighed* in some lineage, and the
+*values left out* (not finite). Its plot, **Gene trends**, draws one lineage
+at a time (**Lineage**): every gene followed, each scaled to its own range,
+the strongest first or (**Order**) by its peak, in a heat map that scrolls.
+
+**How it differs from Palantir, and why.**
+
+- *Binned means smoothed by local regression, not a Gaussian process (mellon)
+  or a GAM fitted to every cell*: one pass over the matrix and a fit of a
+  hundred points a gene, so every gene of a large dataset can be followed.
+- *On the values the analyses show, not MAGIC-imputed values*: no imputed
+  matrix is made.
+- *A lineage weighs every cell by its fate*, as Palantir's earlier gene trends
+  do (`compute_gene_trends_legacy`), where its current ones keep the cells of
+  a lineage's mask.
+- *Any numeric field may be the pseudotime*; one with no fates is one lineage
+  of every cell.
+- *Each gene's trend strength and peak* are written beside the trends; Palantir
+  writes the trends alone.
+- *The same result in every browser and on any number of cores.*
+
+**Checked against.** On Pancreas along Palantir's own pseudotime and fates, each
+endocrine hormone peaks where Palantir's trends put it (Gcg in Alpha 0.938
+against 0.942, Ins2 in Beta 0.995 against 1.0, Sst in Delta 0.897 against
+0.901, Ghrl in Epsilon 0.704 against 0.726), Neurog3 peaks before each of
+them, and each lineage ends on its own hormone; 11 to 13 of Palantir's 20
+widest trends of each lineage are among its 20 strongest. Along scanpy's DPT,
+Neurog3 peaks at 0.455 and Ins2 at 0.945.
+
+**Cite.** Setty et al. (2019), and Cleveland (1979) for the local regression;
+the full references are in the {ref}`method reference <compute-reference-gene-trends>`.
+
 ---
 
 ## Related pages
 
 - From a raw 10x file to named clusters, step by step: {doc}`16_tutorial_counts_to_clusters`
+- A trajectory on the Pancreas sample, from a root to the genes along each lineage: {doc}`17_tutorial_trajectory_pancreas`
+- The PAGA graph drawn over the cells: {doc}`../c_core_interactions/09_paga_graph_overlay`
+- Columns of `obsm` (diffusion components, fates) as fields: {ref}`obsm-columns-as-fields`
 - Every option, default, key and number: {doc}`15_compute_method_reference`
 - Marker genes of computed clusters: {doc}`08_analysis_mode_genes_panel`
 - The Expression values target and which stored arrays are the embeddings,

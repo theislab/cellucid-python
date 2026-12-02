@@ -153,9 +153,14 @@ from ._computed import (
     _Place,
     _place,
     computed_keys,
+    computed_obs_columns,
+    computed_obsm_entries,
+    computed_presented,
+    computed_rows,
+    decide_computed,
+    follow_labelings,
     mapped_gene_slot,
     mapping_without_computed,
-    plan_computed,
     write_column,
     write_computed,
 )
@@ -163,6 +168,7 @@ from ._fields import _plan_user_fields
 from ._highlights import _plan_highlights, column_part, unique_column
 from ._labels import _plan_labels
 from ._mudata import MuDataSessionView
+from ._obsm_fields import obsm_entries_of, parse_obsm_column_key
 from ._primitives import (
     _require_bool,
     _require_exact_keys,
@@ -497,7 +503,8 @@ def required_fields(state: Mapping[str, Any]) -> dict[str, list[str]]:
     obs column and gene a view colors by or filters on, or a highlight group
     is bound to, by the key the dataset gives it; fields the session made
     itself are not listed (a field a person made, a column a computation
-    made). Sorted as JavaScript sorts text."""
+    made, a column of an ``obsm`` element a computation made: ``X_diffmap[1]``
+    by the obsm column name rule). Sorted as JavaScript sorts text."""
     required: dict[str, set[str]] = {"obs": set(), "var": set()}
 
     def add(ref: Any) -> None:
@@ -521,14 +528,22 @@ def required_fields(state: Mapping[str, Any]) -> dict[str, list[str]]:
     def utf16(text: str) -> bytes:
         return text.encode("utf-16-be", "surrogatepass")
 
-    required["obs"] -= computed_keys(state.get(COMPUTED_DOMAIN), "obs")
+    computed = state.get(COMPUTED_DOMAIN)
+    required["obs"] -= computed_keys(computed, "obs")
+    computed_obsm = computed_obsm_entries(computed)
+    required["obs"] = {key for key in required["obs"] if parse_obsm_column_key(key, computed_obsm) is None}
     return {source: sorted(keys, key=utf16) for source, keys in required.items()}
 
 
 def _require_session_fields(shown: Any, requires: Mapping[str, list[str]], mapping: dict[str, Any], step: str) -> None:
-    """Refuse an object that lacks a field the step uses, naming all of them."""
+    """Refuse an object that lacks a field the step uses, naming all of them.
+    An obs field is held when the object's ``obs`` has it, or when it names a
+    column of the object's ``obsm`` by the obsm column name rule
+    (``X_pca[3]``, ``palantir_fate_probabilities[Beta]``:
+    :mod:`._obsm_fields`), as the viewer lists one."""
     obs_keys = set(shown.obs.columns)
-    missing_obs = [key for key in requires["obs"] if key not in obs_keys]
+    entries = obsm_entries_of(shown.obsm)
+    missing_obs = [key for key in requires["obs"] if key not in obs_keys and parse_obsm_column_key(key, entries) is None]
     missing_var: list[str] = []
     if requires["var"]:
         gene_names = set(resolve_gene_names(shown, mapping).names)
@@ -832,20 +847,25 @@ def _plan(
     earlier_renames = [entry for record in applied for entry in record["renamed"]]
 
     known = known_cells(saved_on=saved_on, cells_value=raw[CELLS_DOMAIN], shown=shown, n_obs=n_obs, step=chosen.id)
-    # The computed elements first: everything after is planned against the object with them written.
-    computed = plan_computed(raw.get(COMPUTED_DOMAIN), adata, session.computed, overwrite=overwrite)
+    # The computed elements first: everything after is planned against the object with their obs columns written.
+    decided = decide_computed(raw.get(COMPUTED_DOMAIN), adata, session.computed, overwrite=overwrite)
+    computed_obs = computed_obs_columns(decided)
+    planned = adata if not computed_obs else _WithObs(adata, computed_obs)
+    overlays = _require_exact_keys(raw[FIELD_OVERLAYS_DOMAIN], OVERLAY_KEYS, label="field-overlays value")
+    modality_columns = set(map(str, shown.obs.columns)) - set(map(str, adata.obs.columns))
+    labels = _plan_labels(overlays, planned.obs, modality_columns=modality_columns, earlier=earlier_renames)
+    # An element by a labeling's categories is held to the column as the labels plan leaves it.
+    follow_labelings(decided, adata, planned.obs, labels)
+    computed = computed_rows(decided, adata)
     # The data mapping at the step: the matrix a Marker genes result of the mapped matrix read, and its genes' names.
     at_step = plain.get("mapping")
     step_mapping: Mapping[str, Any] = at_step if isinstance(at_step, Mapping) else fingerprint["dataMapping"]
+    # The Marker genes results, as scanpy keeps them, under keys past the uns elements the computed results write.
     analyses = plan_analyses(
         plain.get(ANALYSIS_DOMAIN), adata, overwrite=overwrite, matrix=step_mapping.get("expression") or "X",
         taken=[write.key for write in computed.writes if write.slot == "uns" and write.modality is None],
         id_of=partial(_gene_ids, adata, step_mapping),
     )
-    planned = adata if not computed.obs else _WithObs(adata, computed.obs)
-    overlays = _require_exact_keys(raw[FIELD_OVERLAYS_DOMAIN], OVERLAY_KEYS, label="field-overlays value")
-    modality_columns = set(map(str, shown.obs.columns)) - set(map(str, adata.obs.columns))
-    labels = _plan_labels(overlays, planned.obs, modality_columns=modality_columns, earlier=earlier_renames)
     present_after = (set(map(str, planned.obs.columns)) - set(labels.rename)) | set(labels.rename.values())
 
     columns: list[_ColumnPlan] = []
@@ -871,7 +891,7 @@ def _plan(
         return _row(candidate.kind, candidate.domain, name, "not-applied", cells=candidate.cells, note=owned_note(name, owners[name]))
 
     recolors = focused_recolors(raw.get(COLORS_DOMAIN), raw.get(VIEWS_DOMAIN))
-    fields = _plan_user_fields(overlays["userFields"], shown, mapping=mapping, known=known, recolors=recolors)
+    fields = _plan_user_fields(overlays["userFields"], _with_computed(shown, decided, adata), mapping=mapping, known=known, recolors=recolors)
     field_rows = [settle(candidate) for candidate in fields]
     # Whether a field written or replaced took colors the step's colors value gave it.
     recolored_written = any(
@@ -947,18 +967,31 @@ def _gene_ids(adata: Any, mapping: Mapping[str, Any], matrix: str) -> Callable[[
     return lambda name: ids.get(name, name)
 
 
+def _with_computed(shown: Any, decided: list[Any], adata: Any) -> Any:
+    """The object as the viewer showed it (``shown``) once the step's computed
+    ``obs`` columns and ``obsm`` elements are written, by the names the viewer
+    gives them (:func:`._computed.computed_presented`): what a person's copy
+    of a field reads, a computed one too, as the viewer's copy reads the
+    field it shows."""
+    obs, obsm = computed_presented(decided, adata)
+    return shown if not obs and not obsm else _WithObs(shown, obs, obsm=obsm)
+
+
 class _WithObs:
     """An object as it is once the computed ``obs`` columns of a plan are
     written (a column of the same key replaced in its place, a new one after
-    the rest): what the labels and colors of the step are planned against.
+    the rest), and its computed ``obsm`` elements beside its own when given:
+    what the labels, fields and colors of the step are planned against.
     Everything else is the object's own."""
 
-    def __init__(self, target: Any, columns: Mapping[str, pd.Series]) -> None:
+    def __init__(self, target: Any, columns: Mapping[str, pd.Series], *, obsm: Mapping[str, Any] | None = None) -> None:
         obs = target.obs.copy(deep=False)
         for key, column in columns.items():
             obs[key] = column.array if isinstance(column.dtype, pd.api.extensions.ExtensionDtype) else column.to_numpy()
         self._target = target
         self.obs = obs
+        if obsm:
+            self.obsm = {**dict(target.obsm.items()), **obsm}
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._target, name)
@@ -1220,15 +1253,27 @@ def apply_cellucid_session_to_anndata(
       sum over the cells, so a mismatch says the cells differ, not which;
     - the fields the chosen step's state uses (the obs columns and genes its
       views color by or filter on, and its highlight groups are bound to);
-      the session's own ``requires`` is the shown state's.
+      the session's own ``requires`` is the shown state's. An obs field is
+      held when ``obs`` has it or when it names a column of an ``obsm``
+      element, ``X_pca[3]`` (counted from 0) or
+      ``palantir_fate_probabilities[Beta]`` (by name), as the viewer lists
+      one; a column of an element the session computed is its own.
 
     What a plan's rows are, in domain order: ``computed`` (an element of a
     computation the step shows -- a column, an embedding or latent space, a
-    neighbor graph, gene statistics, an ``uns`` record -- written by its
-    structure: a value a cell on the cells it was computed on, a modality's
-    into ``mdata.mod[modality]``, the raw matrix's genes' into ``adata.raw``;
-    an element written only with another, PCA's loadings and record with its
-    ``X_pca``, is not applied when that one is not), ``column-renamed`` (an obs
+    table of named columns such as fate probabilities or gene trends (a data
+    frame in ``obsm`` or ``varm``), a neighbor graph, gene statistics, an
+    ``uns`` record, a cell such as scanpy's ``uns['iroot']`` (its row among
+    the object's cells, from 0) or cells such as Palantir's waypoints (their
+    ``obs_names``) -- written by its structure: a value a cell on the cells
+    it was computed on, a modality's into ``mdata.mod[modality]``, the raw
+    matrix's genes' into ``adata.raw``; an element written only with another,
+    PCA's loadings and record with its ``X_pca``, a diffusion map's
+    eigenvalues with its eigenvectors, is not applied when that one is not; a
+    graph of groups and its groups' sizes (PAGA's ``uns['paga']`` and
+    ``uns['<groups>_sizes']``) only where the grouping column, as the apply
+    leaves it, holds the categories they were computed by, in order, a
+    category the session renames counting as itself), ``column-renamed`` (an obs
     column renamed in place), ``categories-renamed`` and
     ``categories-merged`` (a category renamed, or renamed into one the column
     has: the two become one), ``field-deleted`` (recorded, never applied:
@@ -1389,9 +1434,10 @@ def session_columns(session: Any, adata: Any, *, shown_as: str | None) -> tuple[
     known = known_cells(saved_on=saved_on, cells_value=raw[CELLS_DOMAIN], shown=shown, n_obs=int(adata.n_obs), step=chosen.id)
     mapping = {key: value for key, value in found.dataset_fingerprint["dataMapping"].items() if key != MODALITY_KEY}
     overlays = _require_exact_keys(raw[FIELD_OVERLAYS_DOMAIN], OVERLAY_KEYS, label="field-overlays value")
+    decided = decide_computed(raw.get(COMPUTED_DOMAIN), adata, found.computed, overwrite=False)
     candidates = [
         *_plan_highlights(raw[HIGHLIGHTS_DOMAIN], n_obs=int(adata.n_obs), index=adata.obs_names, known=known),
-        *_plan_user_fields(overlays["userFields"], shown, mapping=mapping, known=known,
+        *_plan_user_fields(overlays["userFields"], _with_computed(shown, decided, adata), mapping=mapping, known=known,
                            recolors=focused_recolors(raw.get(COLORS_DOMAIN), raw.get(VIEWS_DOMAIN))),
     ]
     return [candidate for candidate in candidates if candidate.values is not None], _read_gene_sets(raw[GENE_SETS_DOMAIN])

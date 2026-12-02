@@ -18,9 +18,11 @@ release with the web app of this release. The main changes are:
 #### Compute
 
 - **Cellucid computes new data in the browser: QC metrics and outlier flags,
-  a gene selection, PCA, neighbors, a UMAP and Leiden clusters.** The Analysis
+  a gene selection, PCA, neighbors, a UMAP and Leiden clusters, and a
+  trajectory: diffusion maps, diffusion pseudotime, PAGA, Palantir's
+  pseudotime with each cell's fates, and gene trends.** The Analysis
   panel has a **Compute** section, one row a family of methods (**Prepare**,
-  **Neighbors and embeddings**, **Clustering**) and a row
+  **Neighbors and embeddings**, **Clustering**, **Trajectory**) and a row
   **Computed** that counts and lists what was computed. Each method stands
   for one scanpy function (`pp.calculate_qc_metrics`,
   `pp.highly_variable_genes`, `pp.pca`, `pp.neighbors`, `tl.umap`,
@@ -141,10 +143,12 @@ release with the web app of this release. The main changes are:
 - **Kept data is made again once after the update**: converted stores and
   gene indexes (a gene's column is now read by the same rule as Compute's
   matrix pass, and a cell's row read for an analysis or an export no longer
-  lists a stored zero as an entry), UMAP results (their start uses a new
-  eigensolver, below), and computed results, now laid out by one table of
-  slots (a modality's own elements under the modality, the genes of `raw.X`
-  under `raw`).
+  lists a stored zero as an entry), R objects converted in this browser,
+  UMAP results (their start uses a new eigensolver, below, and takes a start
+  of its own), neighbor, Leiden and PCA results (their code moved, their
+  values the same bytes), and computed results, now laid out by one table of slots (a
+  modality's own elements under the modality, the genes of `raw.X` under
+  `raw`).
 - **The small symmetric eigenproblem** (UMAP's start, PCA's Rayleigh–Ritz
   step) is solved by Householder tridiagonalisation and implicit QL instead
   of cyclic Jacobi rotations: 8 to 12 times faster at PCA's sizes (300 to 540
@@ -237,6 +241,265 @@ release with the web app of this release. The main changes are:
   largest sample dataset was above igraph's and leidenalg's at 2 iterations at
   resolutions 0.5 and 1, and at resolution 2 within the spread between its
   own seeds of igraph's.
+- **Compute › Neighbors and embeddings: Diffusion map** (`compute.diffmap`):
+  scanpy's `tl.diffmap`, `obsm['X_diffmap']` and `uns['diffmap_evals']` under
+  scanpy's keys, by Cellucid's own block eigen solver (a Chebyshev-filtered
+  subspace iteration, a fixed number of products, on every core): every
+  eigenvalue within 10⁻⁶ and every leading subspace within 10⁻⁴ of scanpy's
+  ARPACK on the reference datasets, the largest residual reported, about 13 s
+  from Run to landed on 562,000 cells. The largest eigenvalues are taken, not the largest in
+  magnitude; each connected part of the graph has its own stationary
+  component, and a cell with no edge has no coordinates. **Show** turns its
+  components on as an embedding from the second on (the first is the
+  stationary one) and shows them in the view in focus.
+- **Compute › Neighbors and embeddings: Palantir map**
+  (`compute.palantir-diffmap`): Palantir's `utils.run_diffusion_maps` and
+  `determine_multiscale_space`, Cellucid's own implementation with Palantir
+  1.4.6 read as a reference: `obsm['DM_EigenVectors']`,
+  `obsm['DM_EigenVectors_multiscaled']` and `uns['DM_EigenValues']` under
+  Palantir's keys, from Palantir's adaptive kernel over the neighbors of a
+  latent space. On Pancreas its eigenvalues, its multiscale components and its
+  multiscale space are within Palantir's own spread over its seeds. A kernel
+  graph of several connected parts leaves each part's stationary component
+  out of the multiscale space, and says so; each part keeps the multiscale
+  components its own eigenvalues choose by the eigengap, as Palantir would on
+  that part alone, so a pseudotime from a root in any part orders that part.
+- **Compute › Trajectory: DPT** (`compute.dpt`): scanpy's `tl.dpt` from a root,
+  `obs['dpt_pseudotime']` and `uns['iroot']` under scanpy's keys; it reads the
+  newest diffusion map, the file's own `X_diffmap` with `diffmap_evals`, or
+  computes one first. Cells the root cannot reach have no pseudotime and are
+  counted, where scanpy writes infinity. On Pancreas it matches scanpy's
+  pseudotime (Pearson 1.000), the clusters follow the known order of
+  endocrinogenesis, and 0.637 of the cells' RNA velocity points up its
+  gradient, as scanpy's from the same root.
+- **A root, three ways.** A pseudotime's **Root** is a category of a field (its
+  earliest cell: the end of the category facing away from the other cells on
+  the first diffusion component, found by a rule that reads no sign), a cell
+  picked on the plot (**Pick on the plot**: a click on a cell in any view, a
+  tap on a touch screen; a drag still turns the view, `Escape` cancels, and
+  select mode and the selection tools keep their state), a cell found by its
+  obs name (**By name**), or the root the file stores (`uns['iroot']`, "The
+  file's root"). The root is ringed on the plot while its row, or a DPT
+  result's details, are open; the status line says `Needs a root` until one is chosen,
+  before any price. A step records the category beside the cell, so replayed
+  on another dataset it starts from the earliest cell of the same category,
+  and the replay report says so; a **Steps only** share leaves the cell out
+  and keeps its category. Python takes the cell as a 0-based row or an obs
+  name, R as a 1-based position or a cell name.
+- **Compute › Trajectory: PAGA** (`compute.paga`): scanpy's `tl.paga` (model
+  v1.2), its connectivities equal to scanpy's to the last bit, with its
+  spanning tree, the groups' sizes (`uns['<groups>_sizes']`) and a layout of
+  the groups (`pos`, by Cellucid's own Fruchterman–Reingold). It counts the
+  neighbors' distances where the graph has them (a neighbors result's, or
+  those the file's neighbors record names), else each entry of the graph both
+  ways, and says which; with no categorical field it computes Leiden clusters
+  first. A PAGA follows its groups: it is drawn, saved into an AnnData and
+  written by Python and R only while its groups' column holds the categories
+  it was computed on, in order (a renamed category counts as itself);
+  otherwise it says why.
+- **Visualization › PAGA graph draws a PAGA result over the cells of each
+  view**, offered whenever the dataset has one (computed in Trajectory, or
+  stored in the file as `uns['paga']`) and turned on by Show when done: a node
+  at each group's centroid, its area by the group's cells and its colour the
+  legend's; edges above a threshold (`sc.pl.paga`'s 0.01 by default), the
+  tree, or a stored scVelo PAGA's transitions as arrows, in the background's
+  ink, as wide and as strong as their weight; a group the view hides as a
+  ring; in 3D the nearer node covers the farther. The result, the edges, the
+  threshold, the node size, the edge width and the opacity are settings saved
+  in the session, and the sample datasets' starting views record them. A PAGA
+  whose groups changed since it ran is not drawn, and says why. Figure export
+  draws the graph as the screen does, as vector shapes in SVG and PNG, with a
+  key in the legend and the graph named in the figure's metadata;
+  `view.picture` says what it drew.
+- **Compute › Trajectory: Palantir** (`compute.palantir`): Palantir's
+  pseudotime from a root, with each cell's fate probabilities and their
+  entropy, from Palantir's diffusion maps (computed first when missing);
+  Cellucid's own implementation from Setty et al. 2019, with Palantir 1.4.6's
+  weights, refinement, chain and terminal-state rule read as a reference.
+  Terminal states are found automatically or named by their categories;
+  fewer than two found still land and say so. It writes
+  `palantir_pseudotime`, `palantir_entropy`, `palantir_fate_probabilities` (a
+  data frame, each fate a field) and `palantir_waypoints` under Palantir's
+  keys. Cells the root's part of the graph does not reach get no value and
+  are counted; the parts are never joined. On Pancreas its pseudotime ranks
+  the cells as Palantir does (Spearman 0.9999), 0.749 of the cells' velocity
+  points up its gradient (Palantir's own 0.750–0.755), and with the four
+  endocrine types named each type is led by its own fate. The waypoints'
+  shortest paths run as Dial's buckets in WebAssembly, one source a worker
+  unit, on the graph in a locality order; their distances are held in memory
+  where the page has room, and otherwise kept aside in this browser's storage
+  while the run goes on and read back as needed, with the same result (the
+  price, planned at the most waypoints a run can make, says the run "may keep
+  up to … aside"), the storage given back when the run ends, is cancelled or fails. On 561,947
+  cells a run took about 18 s in Chromium from Run to landed, its diffusion
+  maps already made (about 40 s with them made first), and held at most 2.86
+  GiB. A root whose part the diffusion maps hold no component of is refused,
+  saying to make them with more components; a cell whose row of the maps is
+  not finite is no cell of the run and is counted as not reached.
+- **Compute › Trajectory: Gene trends** (`compute.gene-trends`): each gene's
+  trend along a pseudotime in each lineage, as Palantir's
+  `presults.compute_gene_trends` names them: binned means of the values the
+  analyses show, smoothed by a weighted local regression, one trend for each
+  fate of a Palantir pseudotime (each cell weighed by its fate, each lineage
+  ending where its own cells end) or one for every cell of any numeric field,
+  a column of `obsm` included. It writes `varm['gene_trends_<lineage>']`
+  (Palantir's key, its columns the pseudotime's bins) and each gene's trend
+  strength and peak in `var`. It follows the highly variable genes by
+  default, every gene one switch away; a pseudotime is never computed first
+  (`Needs a pseudotime`). On Pancreas each endocrine hormone peaks where
+  Palantir's trends put it.
+- **UMAP's start** (**Start**, `init_pos`, under More options): **PCA** (the
+  default, as before), **Spectral** (the graph's own eigenvectors, each
+  connected part placed where its principal components put it) or **PAGA**
+  (each cell near its group in a PAGA result, `init_paga`; in 3 dimensions,
+  or from a PAGA never laid out, the groups are laid out first). The spectral
+  start added about 5 s to a UMAP of about 28 s on 562,000 cells and arranged
+  the cell types less faithfully than the PCA start, so PCA stays the
+  default. `compute.umap` is at version 2; a step recorded at version 1
+  replays as a PCA start.
+- **A trajectory's results draw their diagnostics**: a diffusion map's
+  eigenvalues (the largest gap marked), DPT's and Palantir's pseudotime by
+  the groups of the root's field (the root's group first), Palantir's fates by
+  group, PAGA's connectivity of the groups with its tree, and gene trends'
+  every gene by lineage; each expands with its table and downloads as PNG,
+  SVG and CSV.
+- **A Compute run reads a trajectory the file stores**: a stored `X_diffmap`
+  with its `diffmap_evals`, Palantir's diffusion maps, a PAGA (scanpy's
+  `uns['paga']`, scVelo's with transitions, a modality's own, found by its
+  shape and listed without reading its matrices) and `uns['iroot']`, on a
+  priority-ordered file too; a stored element of another shape is never
+  taken for one.
+- **Save AnnData with this state writes a trajectory as scanpy and Palantir
+  keep it**: the root as `uns['iroot']` (its row in the saved file), the
+  waypoints as cell names, the fates and each lineage's gene trends as data
+  frames, a diffusion map's eigenvalues only with its components, and a PAGA
+  only where its groups' column holds the categories it was computed on (a
+  category the session renamed counts as itself, also on an object an earlier
+  apply of the same session relabeled).
+  Computed results keep data frames, one cell and cells, and the reader
+  presents them as anndata does on any object; the shared structure table
+  (`computed_structures.json`) is schema 3, with the form of each structure in
+  its slot and whether it follows a grouping.
+- **The Leiden and Palantir diffusion map methods are titled Leiden and
+  Palantir map**, so their status and queue lines fit the narrowest sidebar
+  ("Cancel Leiden").
+- **Compute's "In scanpy" lines run as they stand**, on the dataset's AnnData
+  with its earlier results in it: they name the graph, latent space, matrix
+  and result the run read, add the neighbors record scanpy asks for where a
+  file has none (`sc.tl.diffmap`, `sc.tl.dpt` and `sc.tl.paga` raised
+  `KeyError: 'n_neighbors'` on the lines before), and take a subset of the
+  cells as an object of its own. Each was run in scanpy 1.11.5 and 1.12 and
+  Palantir 1.4.6 on Pancreas and the PBMC; a block copied from the details is
+  Python with its breaks.
+- **A root cell that is not open, or not among the cells computed on, is
+  refused with its category's earliest cell offered.**
+- **A Show that takes several steps is one group of the history**, named by
+  the show (*Show X_diffmap*: a diffusion map's components enabled, then
+  shown; a PAGA graph set to this result, then turned on). Undo takes its
+  steps back one at a time.
+- **A file anndata 0.13 writes with pandas 3** (its text in pandas' own
+  strings, `nullable-string-array`) is computed on and copied like any other:
+  Palantir, gene trends and PAGA no longer end "has no index to name its rows
+  by"; its stored colors, waypoints and frames are read.
+- **A computation's output read after the computation no longer holds it
+  fails at once**, saying which output and which step took its place, instead
+  of waiting for ever; an output a later step reads stays readable through
+  the steps between, and a read of an output whose workers ended fails with
+  them. An output stream's default block is a multiple of the workers that
+  write it (about 6 % of Palantir's shortest paths was idle workers).
+- **Fixed: gene trends along a Palantir pseudotime with two or more fates
+  stopped before they finished.**
+- **Fixed: a load of a column of an `obsm` element was cancelled when a
+  computed column of `obs` landed meanwhile** (a field's place in the list
+  now follows when it was mounted, so a landing moves no field).
+- **PAGA by a grouping whose name no store can hold (an `.h5ad`'s
+  `louvain:0.5`), and gene trends along a fates frame whose columns no store
+  can name, are no longer refused**: a key made of the data takes the name a
+  store holds (`louvain_0.5_sizes`), and the step says which. A name you give
+  that no store can hold is still refused.
+- **PAGA by a MuData modality's own grouping (`rna:cell_type`) is the
+  modality's**: its record and sizes are in `mod['rna'].uns` (`paga`,
+  `cell_type_sizes`), by the modality's own column, as
+  `sc.tl.paga(mdata['rna'], groups='cell_type')` writes them, and Save
+  AnnData, the Python and R apply and the overlay all find it.
+- **A modality's stored graph counts its distances in PAGA** and starts a
+  UMAP from the modality's own latent space; a diffusion map or PAGA a
+  modality stores is read by DPT and UMAP's PAGA start, which are then the
+  modality's; gene trends along a modality's Palantir pseudotime follow its
+  fates.
+- **Fixed: Palantir whose terminal categories hold `/` or `:` computed to its
+  end and then failed to store.** The fates' columns are named as a store
+  holds them (`NK/T` is `NK_T`), and a note says so.
+- **Fixed: DPT from a root whose connected part none of the diffusion
+  components read varies on wrote 0 for every cell of that part**; it is
+  refused in words, offering more components.
+- **Palantir on diffusion maps with no diffusion component, and gene trends
+  along a pseudotime of one value only the run could read, are refused in
+  the method's words** instead of a program's error.
+- **Fixed: on a file with no embedding, the PAGA switch and the root's Pick
+  on the plot stayed off** after a view showed its first embedding.
+- Palantir's "In Palantir" lines leave out cells with no coordinates, on
+  which Palantir's own neighbour search stops.
+- **Fixed: on a Cellucid-ready file (its rows stored in priority order, as
+  every sample is), the diagnostics that group cells by a field put cells in
+  other groups' places**: DPT's and Palantir's *Pseudotime by group*,
+  Palantir's *Fates by group* and QC flags' *Thresholds per sample* (each
+  group's flag count) now draw each group from its own cells.
+- **Show when done colors the view by a result's first column** (Palantir's
+  pseudotime, QC metrics' total counts), not by each in turn. A column with
+  no value to draw (Palantir's entropy when no terminal state stands out)
+  leaves the view as it was and the run says why; Palantir left to find its
+  terminal states no longer fails when it finds fewer than two.
+- **Show when done shows a result asked for as soon as a large dataset is
+  shown**: a run asked before the dataset's history started recording was
+  held back as if the person had done something else (PAGA at the largest
+  sample dataset did not draw its graph).
+- **A run asked with Show when done that does not show part of its result
+  says why in its notes** (its values not in this browser, an embedding the
+  views cannot show, another view in focus meanwhile), and offers Show where
+  Show can still show it.
+- **A select of fields lists the computed ones under a *Computed* heading**,
+  by name alone, so a long name (`palantir_pseudotime`) is shown whole in the
+  narrowest sidebar.
+- **Palantir's price holds on small samples too**: its waypoint sampling is
+  priced with the call each of its rounds makes (it was priced three to four
+  times under its time on Pancreas). Kept Palantir results are made again
+  once.
+- **Palantir's named terminal states take Palantir's own rule**
+  (`find_terminal_states`): each category's cell at an end of a diffusion
+  component (the components in order, each one's largest before its
+  smallest). Its fates now agree with Palantir's on Pancreas within
+  Palantir's own spread from seed to seed (the leading fate on 0.83–0.98 of
+  the cells, where it was 0.24–0.39). A category no component ends in takes
+  its latest cell in the pseudotime, and the result's notes say so
+  (`latest_terminals` in the summary).
+- **Gene trends' diagnostic draws every gene's trend, not the 50
+  strongest**: a heat map that scrolls its genes, the strongest first (or,
+  with **Order**, by where each peaks). The wheel, the arrow, page, Home and
+  End keys scroll it; Ctrl with the wheel (a pinch), the plus and minus keys
+  and a drag over genes zoom it. Zoomed out, a row of the plot is the mean of
+  a run of genes, drawn at the resolution the plot has room for. A line above
+  the plot says which genes it shows, the row axis their order; its images
+  say the same, and its CSV is every gene.
+- **The PAGA graph keeps no copy of an embedding**: its centroids are kept by
+  the embedding's positions, weakly, so an embedding the memory model lets go
+  (or a computed one removed) is freed, and the centroids go with it.
+- **Moving a PAGA graph slider** (threshold, node size, edge width, opacity)
+  **no longer counts each view's visible cells**: the counts are kept and
+  made again, in slices, only when the cells a view shows change.
+- **The agents' instructions name the compute methods from the method
+  registry**, so a method added later is named with no edit; the method
+  reference names each method's Python method and R function, and the Python
+  and R guides point to it instead of listing the methods.
+- **On the largest sample dataset the trajectory's steps are budgeted from
+  Run to landed** (Chromium, shared memory, 1.6 times the median of three
+  runs alone): the diffusion map 21 s (13.0), DPT 2 s (1.1), PAGA 1 s (0.6),
+  neighbors to PAGA in one run 123 s (76.4), what the spectral start adds 11 s
+  (6.6), Palantir 29 s (18.1) and 64 s with its maps made first (39.7), gene
+  trends along five fates over every gene 6 s (3.3). Palantir's count fell
+  from 3.33 GiB to 2.86 GiB, under the 3 GiB bar: its first part no longer
+  opens with the second's steps, and the graph is laid out by a step of its
+  own before the distances are held, with the same bytes.
 - **How long it takes.** On the largest sample dataset (561,947 cells), on a
   16 GB laptop with 10 cores, neighbors, a UMAP and Leiden clusters together
   took 43 to 62 s where the page shares memory with its workers (a page
@@ -497,6 +760,13 @@ release with the web app of this release. The main changes are:
   page that shares memory every frame of Prepare on the largest sample dataset
   stays under 30 ms in Safari's engine with no test driver attached. In
   Firefox a frame can wait for cores other programs hold.
+- **A page being left starts no more analysis workers.** The pool's own
+  starts (one a frame, after a computation ends) wait until the page shows it
+  stays. A host that changed its isolation headers meanwhile made Safari's
+  engine report each refused start as an error of the page.
+- **An analysis worker whose script cannot be loaded fails the computation's
+  start saying why** (what the server answered), with nothing left
+  unhandled, and the next computation starts a new pool.
 
 #### Opening and reading data
 
@@ -963,8 +1233,13 @@ release with the web app of this release. The main changes are:
   to compute an embedding; with a dataset that shows no embedding they say
   where to compute one, as before.
 - **A SingleCellExperiment `.rds` opens with scater's reducedDims `PCA`,
-  `UMAP` and `TSNE` as `X_pca`, `X_umap` and `X_tsne`**, as cellucid-r reads
-  them and writes them back.
+  `UMAP`, `TSNE` and `DiffusionMap` as `X_pca`, `X_umap`, `X_tsne` and
+  `X_diffmap`**, as cellucid-r reads them and writes them back. A reduction an
+  R apply wrote under its own key (`DM_EigenVectors`) is read under that key,
+  and a reducedDim or Seurat reduction whose column names are a table's (a
+  fate table) as an `obsm` data frame. An object a session was applied to in
+  R, saved with `saveRDS()`, opens: its records of applies and computed
+  results are read as the JSON text an AnnData keeps.
 - Fixed: a gene, a field or a data-mapping read cancelled while another read
   waited for the same work (a priority-ordered file's prefix counts, a
   subsample's row pointers or rows in store order, a 64-bit identifier
@@ -990,6 +1265,12 @@ release with the web app of this release. The main changes are:
   without a word.
 - A dataset's starting view no longer fails when the dataset it replaced was
   still restoring its own: the earlier restore is stopped and waited for.
+- **What this browser keeps of a file is counted at what it takes**: every
+  file of a kept directory (its data, their page checksums, a journal's
+  records and data, and its manifest), and a computed result's page
+  checksums. The Stored dialog, the room made for new work and the room
+  estimate counted only the data, so a MatrixMarket folder's converted map
+  was listed as taking nothing.
 
 #### Sessions and sharing
 
@@ -1157,6 +1438,24 @@ release with the web app of this release. The main changes are:
 
 #### Data mapping
 
+- **Every column of an `obsm` element is a field of the cells**, named
+  `X_pca[3]` (counted from 0) or `palantir_fate_probabilities[Beta]` (a data
+  frame's column by name), stored or computed: a dense array's, a data frame's
+  of any kind, or a sparse matrix's read dense. They are listed in the field
+  menus under their element (`obsm['X_pca']`): color, filter, legend and
+  highlight by one, from the menu or through an agent. An `obs` column or a
+  field of your own of the same name wins. They are read, never renamed or
+  deleted (**Duplicate** makes a field of your own); a session asks the
+  dataset for a stored element's column by name and carries a computed one's;
+  Python and R share the name rule (`obsm_column_fields.json`). An agent's
+  field list names each element's columns once.
+- **Color by's (i) names the columns of `obsm` not offered as fields**, and
+  the elements that offer none, each with why (an `obs` column or another
+  element's column has its name; the element holds no numbers, or another
+  number of rows).
+- **A data frame of numbers in `obsm`** (a fate table) is offered as a layout
+  and a latent space, read as the array of its columns; it is never what a
+  file opens on.
 - **Expression values: normalized to 10,000 or to the median.** "To 10,000 |
   To the median": the median of the cells' totals (Single-cell Best
   Practices' choice, scanpy's `target_sum=None`) is taken once over the cells
@@ -1562,6 +1861,17 @@ release with the web app of this release. The main changes are:
   and budget.
 - The Atelier look's contact shadow is never cut at its map's edge, a tall
   narrow cloud's included.
+- **The viewer's frames no longer make a typed array per pane**: the GL state
+  shadow keeps the viewport, scissor, blending, color mask and clear color in
+  place.
+- **Removing a kept view lets a spatial tree the GPU refused for memory be
+  built again**, so culling, levels of detail and picking come back.
+- **Leaving a backdrop look lets go of everything it held**: the Abyss motes'
+  vertex buffer, and Atelier's contact shadow maps and figure export's copy of
+  one, which is now counted.
+- **The page behind the viewer on Grid (dark) is exactly the color the canvas
+  is cleared to** (`#14171a`), so no seam shows at the canvas edge while it
+  loads.
 
 #### The history
 
@@ -1848,6 +2158,20 @@ release with the web app of this release. The main changes are:
   history has no steps yet."); the same holds for **Open…** and **My
   datasets**. A menu opened right after a step with its button out of view no
   longer closes by itself in Safari.
+- **An action on what a person's change still settling touches is recorded
+  after that change** (an agent's, a notebook's or the page's own action on
+  a window copied while it lays out, or on an analysis option while its plot
+  redraws or its run finishes). The person's step keeps all of it, and
+  neither is shown as "Changed outside the history". An action that reads
+  what the person changed reads it as the person left it, so it is not marked
+  out of date. A person's Stop of an agent waiting for such a change ends that
+  action at once.
+- **The History panel's ⋯ menu and its Undo and Redo buttons say what the
+  history holds when they are used**, also right after a step while the page
+  is busy: the menu's items are asked what they can do as it opens and as one
+  is chosen, and My datasets marks the dataset that just opened at once.
+- **The History list draws a step with two layouts of the page instead of up
+  to seven**, reading every measure before it writes.
 
 #### Analyses
 
@@ -2124,6 +2448,10 @@ release with the web app of this release. The main changes are:
   three engines: from 512 values that are exactly float32 numbers and from
   12,288 others: at 8,192 to 131,072 float32 values about five to six times
   faster in Chromium and two to three times in Firefox.
+- **Ordering numbers (ranks, quantiles, sorted copies) and cells' keys takes
+  as long or less, up to 29 % less**: one radix sort of 32-bit keys serves
+  both, its passes counting into one table whose bounds the engine need not
+  check.
 
 #### Vector field
 
@@ -2326,6 +2654,8 @@ release with the web app of this release. The main changes are:
   the rest of the session is restored. Versions 1 and 2 are no longer
   upgraded, and the five sample starting views are saved with the current
   record.
+- **The preview redraws when Reference grid is turned on or off**, so it
+  always shows the figure the file will hold.
 
 #### Reduced motion
 
@@ -2458,12 +2788,30 @@ release with the web app of this release. The main changes are:
   are left out of what agents are sent, each named in a note, and a
   computation whose grouping was left to Automatic is refused when that
   grouping is a field an agent made by naming cells, as a named one is.
+- **Agents compute a trajectory, with lean tools.** Each Compute tool takes a
+  method's essentials, the four options every method has, and the options an
+  agent is told of (what a result is computed from, UMAP's start, `n_pcs`,
+  `n_eigs`); a seed and a solver's tuning keep their defaults unless a call
+  names one, and the new read `compute_options` lists every option of a
+  method (its default, the values it takes, its help, whether its tool lists
+  it). The action, the Python and R methods and the docs keep every option.
+  The instructions name the trajectory methods and say how a pseudotime's
+  root is given (`{field, category}`, or a cell beside it) and where PAGA's
+  graph is drawn. `compute_result` answers a table a lineage for gene trends
+  (`tables[].page`), and a PAGA's elements no longer list its groups as
+  categories of 0 cells. Under "names and summaries only", a root's field and
+  terminal states' field that an agent shaped by naming cells are refused as
+  for a computation's cells, and the root a run found (`root_cell`) is
+  withheld. The tool list holds 210 tools and 242,586 characters (Compute's
+  21 tools, 29,095), against 203 and 230,267 (Compute's 14, 18,633) before
+  the trajectory: every option in every tool would be 1,953 characters more.
 - `embedding.push` / `graph.push`: a key that differs from a stored one only
   in letter case, or a name Cellucid keeps for itself, is refused, as for a
   computed key.
 
 - **Agents compute.** A tool for each method (`compute_neighbors`,
-  `compute_umap`, `compute_leiden`, each with every option a person has) and
+  `compute_umap`, `compute_leiden`, each with its main options; every option
+  a person has is reachable through `compute_options`, above) and
   for what surrounds them: `compute_price` (what a run would take here,
   before it runs; a long one asks you first like any heavy work),
   `compute_list`, `compute_result` (a result's numbers, what it was computed
@@ -3566,6 +3914,14 @@ release with the web app of this release. The main changes are:
 - **In Firefox the sidebar no longer moves by a fraction of a pixel** when a
   panel changes with nothing above the control moved, so a click on a two-line
   control is never split between its lines.
+- **A copy saved with Save AnnData with this state that finishes within two
+  seconds says "Saved …" again**, and the progress card of every long task
+  (an analysis, a computation, a save) appears after one second, as the
+  notice rule says, not after two.
+- **The sidebar's resize handle takes a drag as soon as the window is wide
+  enough to show it**, in every browser (Safari refused it until its next
+  rendering update): every decision that depends on the window's width or
+  the pointer asks the media query at that moment.
 
 #### Performance tools
 
@@ -3662,6 +4018,26 @@ release with the web app of this release. The main changes are:
   cellucid-r apply with the same values. Its references come from offline
   generators in a pinned environment (`scripts/compute-references.lock`:
   scanpy 1.11.5, scikit-misc, …), never run at test time.
+- **Workflow 2, a trajectory on the Pancreas sample, is walked as a person
+  walks it** in Chromium, Firefox and WebKit
+  (`tests/browser/compute-workflow-trajectory.spec.mjs`): the root named and
+  clicked (equal bytes), DPT, Palantir with its fates named and left
+  automatic, PAGA with its overlay, threshold and SVG figure, gene trends,
+  the velocity check, the session and the AnnData copy read by scanpy and
+  applied by cellucid-python and cellucid-r (SingleCellExperiment and
+  Seurat); on the file stored in priority order each diagnostic draws a group
+  of its own cells; an agent walks the same through its tools. The two
+  workflow specs share `tests/browser/helpers/compute-workflow.mjs`. The
+  tutorials' contract also holds the Pancreas trajectory tutorial: its bold
+  results to the trajectory references, its Python to the lines Compute
+  answers that ran, its notebook calls to the actions.
+- Input kinds say whether their field groups the cells (`INPUT_KINDS`
+  `groups`), read by the agents' data guard; the resolver's lists of input
+  kinds are checked against `INPUT_KINDS` as it loads.
+- Every receiver of a handed-over array places a piece by one rule
+  (`numerics/engine/handoff.js` `placePiece`), a run's first member and
+  `readHandoff` alike; a program refuses the data it read by a code
+  (`numerics/refusal.js`), which crosses a worker whole.
 - The session round-trip specs wait for the kept view's own row and read their
   captures once every action asked is done; the History panel spec covers a
   menu open while the panel above it fills in.
@@ -3882,10 +4258,40 @@ release with the web app of this release. The main changes are:
   (`kernel.examples`), run in Node on the page's engine path on two and three
   workers, on both transports, with each step's units reversed and the matrix
   in other blocks and by genes (`tests/compute-kernel-examples.test.mjs`), and
-  in each browser engine in `tests/browser/compute-determinism.spec.mjs`
-  (three sections: the programs' examples, the methods' examples and the
-  analyses' statistics), which `scripts/compare-determinism.mjs` holds to one
-  result.
+  in each browser engine in `tests/browser/compute-determinism-*.spec.mjs` (a
+  test a program or a method's kernel in each configuration, a file a section
+  and configuration, and one for the analyses' statistics), which
+  `scripts/compare-determinism.mjs` holds to one result in every configuration
+  and every engine. An input of several values a cell must declare its row
+  (`numerics-programs` grows each example by one cell), and the methods'
+  examples hand an `obsm` element's rows over as the reader does, in pieces
+  that name their rows.
+- `tests/browser-specs-hold-tests-contract.test.mjs` compares the spec files
+  on disk with the files Playwright lists tests of
+  (`tests/helpers/browser-listing.mjs`, shared with the test-set contract), so
+  a test a helper declares for a spec file counts; no regex over a spec's
+  text is left.
+- `tests/browser/compute-scale.spec.mjs` gains the trajectory on the largest
+  sample dataset's graph (a diffusion map, DPT, PAGA, the spectral start,
+  Palantir with its maps, gene trends), each run held to its price, the 3 GiB
+  count and its Chromium budget; `compute-long-day.spec.mjs` stops a Palantir
+  run whose distances are kept aside in storage, runs one whole, and holds that
+  no scratch is left, in three engines.
+- The golden history holds the trajectory: a branch running every trajectory
+  method (diffusion map, DPT, PAGA, UMAP from PAGA and from a spectral start,
+  Palantir's diffusion maps, Palantir, gene trends) and the cases of the PAGA
+  follows rule, which the browser's copy, cellucid-python and cellucid-r are
+  held to, with the shared cell references (`computed-cell-refs.json`). The
+  first-class matrix runs as a test a computation in three spec files
+  (`compute-first-class.spec`, `compute-first-class-prepare.spec`,
+  `compute-first-class-trajectory.spec`), with rows for every trajectory
+  structure and for the columns of `obsm` elements as fields; the
+  trajectory's session is applied by cellucid-python and cellucid-r and every
+  object they write opens again.
+- Every method's "In scanpy" lines are run offline
+  (`scripts/generate-method-lines.py`: 23 chains on Pancreas and the PBMC in
+  scanpy and Palantir), and `compute-method-lines-contract` holds the methods
+  to the lines that ran, with no Python at test time.
 - `tests/browser/compute-scale.spec.mjs` gains "Prepare from its matrix" (QC
   metrics, QC flags per sample, gene selection by the deviance and by
   seurat_v3, PCA of 50 components, neighbors on `X_pca`), each step held to a
@@ -3944,7 +4350,8 @@ release with the web app of this release. The main changes are:
   calls too, and a counted action that throws fails its step.
   `presented-layout.spec.mjs` records the grid's frames from before the grid
   is shown and waits for the layout to follow the canvas. CI's browser job runs
-  nine shards of every engine; the control walk walks the Analysis section in
+  eleven shards of every engine, and the sharding contract reads the
+  workflow's own shard list; the control walk walks the Analysis section in
   three pieces by its rows and runs in six shares. A WebKit test on a Mac that
   is handed pointer input at coordinates that are not finite names every such
   event when it fails, whatever the page did afterwards.
@@ -3989,6 +4396,8 @@ release with the web app of this release. The main changes are:
   `copyFrame`. The golden history has a branch "Raw genes".
 - The counts-to-clusters tutorial quotes as results only numbers the PBMC
   reference holds, and `tests/compute-tutorial-contract.test.mjs` holds it.
+  The Pancreas trajectory tutorial's steps are those its acceptance walk
+  holds, and its Python is the app's own lines.
 - The kernel engine's owned state is read where it lives, by a call or a fold
   that owns it, or on the first worker after a `gather`; the `share` plan step
   is gone. The gang scheduling contract reaches a fold call's lending
@@ -4022,6 +4431,27 @@ release with the web app of this release. The main changes are:
   file `data/kept/`'s, numbers in order `numerics/numeric-order.js`'s, and a
   positions array's layout, the unplaced cells' mark, cell sets, category
   codes and the field-key rule `data/`'s.
+- **The notice channel** (`utils/notices.js`) is made from one list of the
+  cards' publishing methods, held to the cards by the type check and a
+  contract; no publisher calls one with `?.`. The test harness pages load the
+  notice cards. The layer contract judges JSDoc `import('…')` types, and the
+  type check can fully check a single module.
+- **Tests assert behaviour instead of reading the web app's source text**:
+  the camera link groups, the orbit anchor, the studio and grid backdrops, the
+  linear textures, the sprite caps, the highlight ring, the selection overlay,
+  the layout switch, a kept view's attribute updates and the velocity overlay
+  are asked of the real viewer in Node, on a WebGL2 context that records its
+  calls (`tests/helpers/viewer-in-node.mjs`); the camera path's autoplay, the
+  legend's counts, the background menu and page colors, the figure export's
+  preview, gates and PNG composition and the connectivity panel are walked in
+  the browser; the head scripts run in a realm of their own, a dataset change
+  and the publication are driven, and startup's waits are stalled in the
+  browser one kind at a time. Analytics' counted controls are a module of
+  their own (`analytics/controls.js`).
+- **The browser specs' wait for the page at rest is one question the page
+  answers by itself** (`page.waitForFunction`), so a measured run's frames
+  hold none of the test driver's polls, and a scale record says what its own
+  memory sampling cost.
 
 ### Python
 
@@ -4068,7 +4498,7 @@ release with the web app of this release. The main changes are:
   Prepare methods make**: QC metrics and QC flags as `obs` columns (nullable
   where a cell has no value), gene statistics and the gene selection as `var`
   columns, PCA's `obsm['X_pca']`, `varm['PCs']` and `uns['pca']`, each on the
-  object's rows, reading the shared structure table's schema 2 (each element
+  object's rows, reading the shared structure table's schema 3 (each element
   written by the form and axis of its slot). A result computed on a modality
   of a MuData goes into `mdata.mod[<modality>]`, on that modality's rows; one
   on the raw matrix's genes into `adata.raw.var` / `adata.raw.varm`. An
@@ -4079,6 +4509,80 @@ release with the web app of this release. The main changes are:
   not, and a key the object holds in another letter case is never written
   over. A plan row of a gene-axis element counts the cells its result was
   computed on, as a per-cell row does.
+- **The viewer computes a trajectory**: `viewer.compute_diffmap()`,
+  `viewer.compute_palantir_diffmap()`, `viewer.compute_dpt()`,
+  `viewer.compute_paga()`, `viewer.compute_palantir()` and
+  `viewer.compute_gene_trends()` (generated from the action catalog), and
+  `viewer.compute_umap()` takes `init_pos` (`"pca"`, `"spectral"`,
+  `"paga"`) and `init_paga`. A root is `{"field": ..., "category": ...}`,
+  with `"cell"` beside them for one cell: its row counted from 0 or its obs
+  name, sent as the cell's original position (`compute_dpt(root={"field":
+  "clusters", "category": "Ductal", "cell": "AGCTTGAAGGTGATAT"})`); terminal
+  states are `{"field": ..., "categories": [...]}`.
+- **`apply_cellucid_session_to_anndata()` writes every Trajectory result**:
+  a diffusion map and Palantir's eigenvectors and multiscale space as `obsm`
+  arrays, Palantir's fate probabilities and gene trends as data frames in
+  `obsm` and `varm` (columns named as the session names them: the terminal
+  states, the pseudotime's bins), the root cell as scanpy's `uns['iroot']`
+  (its row from 0), Palantir's waypoints as `obs_names`, a diffusion map's
+  eigenvalues only with its eigenvectors, and a PAGA graph and its groups'
+  sizes only where their grouping column, as the apply leaves the object, has
+  the categories they were computed by (a renamed category counts as itself;
+  otherwise the row says why). A modality's cell and cells are its own rows
+  and names. A PAGA graph is also written onto an object an earlier apply of
+  the same session relabeled: a category the session renamed counts as itself
+  whichever apply renamed it. The shared structure table (`computed_structures.json`) is
+  schema 3: a structure says the form it takes in its slot (a data frame in
+  `obsm`/`varm`, one cell or cells in `uns`) and whether its values follow
+  the categories of a grouping (`follows`); this version reads schema 3 only.
+  The history model's computed element `literals` name a data frame (its
+  shape and column names), one cell and cells.
+- **A column of an `obsm` element is a field** (`X_pca[3]`, counted from 0,
+  or `palantir_fate_probabilities[Beta]`), by the name rule the web app and
+  cellucid-r share (`obsm_column_fields.json`): a session's field that is
+  one is held by an object that has that column; one of an element the
+  session computed is the session's own; a copy of one (Duplicate) is read
+  from that column and written as an `obs` column. No `obs` column is written
+  for an `obsm` column.
+- **`prepare()` writes a table of the cells as an `obsm` data frame**: an
+  embedding given as a data frame of numbers whose column names are a
+  table's (not `PC1`…, `UMAP_1`…, `DC0`…) is written as an `obsm` data frame
+  of float32 columns, each a field of the cells; it is never shown by
+  default, the latent space or a vector field's embedding.
+  `prepare(data=...)` writes an `obsm` data frame of numbers by the same rule
+  (before, every `obsm` data frame was left out); a data frame of other values
+  is still left out, and named. A session whose data mapping drew such a
+  frame applies (`data_mapping.describe_obsm`, `obsm_entries`).
+- **`viewer.compute_options(method=...)`** lists every option of a Compute
+  method (its default, the values it takes, its help, whether the agents'
+  tool lists it); `compute_palantir_diffmap()`'s `n_eigs` is said as Palantir's
+  count, `n_eigs - 1` columns a connected part.
+- `prepare()` and an apply read `uns['<column>_colors']` kept in pandas' own
+  strings (as anndata 0.13 stores them); they were passed over.
+- **Fixed: `restore_original_order()` left a cell `uns` names by its row
+  pointing at another cell.** It now moves `iroot`, and each `uns.cell`
+  element of a computed result `uns['cellucid']['computed']` names, with the
+  cells, in the root and in each MuData modality; the served store does the
+  same when it serves an object or a file in priority order.
+- **Fixed: applying a session in which a person copied a computed column or
+  obsm column** (`dpt_pseudotime_2 (copy)`, `X_diffmap_2[1] (copy)`) refused
+  ("must exist exactly once"); it writes the copy from the computed values,
+  and the pull reads such a copy too.
+- **Fixed: a copy of any continuous column of the cells but the first
+  refused the apply.** A copy is found by its name alone: its `sourceIndex`,
+  a place in the viewer's list of fields, is no longer compared with the
+  column's position in `obs`.
+- A copy of a field is written in the type the viewer holds that field:
+  float64 for an integer type wider than 16 bits, float32 for every other
+  number and for a gene (a float64 column was copied float64, a wide integer
+  float32). A pandas nullable numeric column can be copied (a missing value is
+  NaN).
+- **Applying a session to a MuData writes a PAGA computed by a modality's own
+  grouping into that modality** (`mdata.mod['rna'].uns['paga']`,
+  `uns['cell_type_sizes']`), as `sc.tl.paga(mdata['rna'], groups='cell_type')`
+  writes it, and only where the modality's column has the categories it was
+  computed by, in order; a modality's graph of groups was held to the
+  column's presence alone.
 - **Marker genes results go to `uns['rank_genes_groups']`.** The apply writes
   each Marker genes result the session shows as scanpy keeps it (the next as
   `rank_genes_groups_2`, …), with `pts` and `pts_rest`, read by

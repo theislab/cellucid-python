@@ -50,6 +50,7 @@ from ._priority import ORIGINAL_POSITION_COLUMN, _require_positions, without_pos
 from ._store import (
     WHOLE_CHUNK_ELEMENTS,
     Elements,
+    ObsmTable,
     _cell_chunks,
     _row_chunks,
     _vector_chunks,
@@ -291,7 +292,8 @@ class MuDataLayout:
 
     obs_index: np.ndarray
     obs: dict[str, Any]
-    obsm: dict[str, np.ndarray]
+    #: The shared embeddings, vector fields and tables (:class:`._store.ObsmTable`).
+    obsm: Mapping[str, np.ndarray | ObsmTable]
     #: mudata's per-modality boolean ``obsm`` masks, which cells each
     #: measured, as mudata keeps them (one column, ``(n_cells, 1)``).
     masks: dict[str, np.ndarray]
@@ -308,7 +310,7 @@ class MuDataLayout:
         writer.dataframe(root, "var", self.var_index, {})
         obsm = writer.dict_group(root, "obsm")
         for key, values in self.obsm.items():
-            writer.array(obsm, key, values, _row_chunks(values.shape))
+            writer.obsm_element(obsm, key, values, self.obs_index)
         for key, mask in self.masks.items():
             chunks = _row_chunks(mask.shape) if mask.ndim == 2 else _cell_chunks(len(mask))
             writer.array(obsm, key, mask, chunks)

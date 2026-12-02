@@ -482,6 +482,41 @@ actually costs". What the code does beyond the rule:
   which the figure export sets to its paper. In 1D and 2D views they blend like the other
   qualities. `sculpted` draws `full`'s torus ring with `animated: false`.
 
+### Overlays: the cell marker and the PAGA graph
+
+The overlays (`rendering/overlays/`, `README.md`) are drawn after the points
+and before the selection highlights, the connectivity edges and the centroid
+points, in their priority's order. Beside the velocity overlay (priority 30):
+
+- **The PAGA graph** (`overlays/paga/`, priority 500) draws each view's plan
+  (`paga-plan.js`): edges first, in one instanced draw of nine vertices an
+  edge (a screen-space quad from `LINE_QUAD_GLSL`, trimmed at the nodes'
+  rims, and an arrow's head), then the nodes as discs of the shared disc
+  program, with no depth test and no fog, never animated. A view draws its
+  plan only while it shows the plan's layout. Records are uploaded when the
+  plan or the ink changes, and in 3-D the nodes again, back to front, when the
+  camera moves; a frame makes no array. A draw that fails is reported to the
+  page's controls (`setPagaOverlayFailureHandler`), which turn the switch off
+  and say why.
+- **The cell marker** (`overlays/cell-marker/`, priority 1000) rings the
+  cells a form or a result names, in every view that places them: two discs
+  of the shared disc program (`overlays/shared/disc-program.js`) a cell, drawn
+  last among the overlays with no depth test and no fog, never animated,
+  inked black or white by the background. Its discs are uploaded only when
+  their bytes change. Figure export does not draw it.
+- **One batch helper.** The disc program and the PAGA edge program are their
+  shaders and records over `overlays/shared/instanced-batches.js`: a batch
+  made, uploaded in place or into storage of exactly its size, drawn with the
+  pane's matrices, deleted, forgotten on a lost context.
+- **A frame only for a change.** The viewer's public setters ask for a frame
+  before they run unless they are listed as invalidating themselves
+  (`viewer.js` `SELF_INVALIDATING_VIEWER_METHODS`). `setPagaOverlay` and
+  `setCellMarker` are listed, and each asks for a frame only when it changes
+  what is drawn (the plans compared by view and plan; a cell marked again):
+  unlisted, the PAGA controls' `null` after every Compute landing cost a
+  redraw of every cell (about 250 ms at Suo) with no graph shown
+  ({doc}`40_decisions_compute`, the trajectory on the page).
+
 ## Decisions and why
 
 | Date | Decision | Why | Rules out |
@@ -544,12 +579,15 @@ where the day of the decision itself was not recorded.
 | by 2026-11-12 | Smoke volume memory does not depend on the grid | The transient float atlases peak below 50 MiB at 128³ | A grid cap as a memory lever |
 | by 2026-11-12 | Fixed-function GL state (`isEnabled`, `getParameter` of `ACTIVE_TEXTURE`, `VIEWPORT`, `SCISSOR_BOX`, `COLOR_WRITEMASK`, the blend functions and equations, `COLOR_CLEAR_VALUE`, the enable capabilities, a generic attribute's value) is read from a shadow of the context (`rendering/gl-state-shadow.js`), never asked of it per frame | In Firefox and WebKit these reads are round trips to the GPU process that first run every queued command: behind one 64 MB texture upload 6-8 ms in Firefox and 16-24 ms in WebKit, 0 ms for a binding or a pixel-store parameter in every engine. Chromium answers `getVertexAttrib(CURRENT_VERTEX_ATTRIB)` the same way. The backdrop look asked three of the waiting kind per pane per frame, the GPU gather one per draw-order change | Reading state from the context in a frame |
 | by 2026-11-12 | The shadow is primed again after `WEBGL_lose_context` and a restore (`primeGlState`), and the viewer sets its clear color again in `restoreLostGraphics` | In Firefox 159 the shadow kept answering with the values from before the loss (clear color the background, the context's own transparent black), and the highlight pulse's sample reset drew the former where whole frames cleared to the latter; a restored page cleared every frame to transparent black under a black, white or grid background | Keeping the shadow across a context restore |
+| 2026-11-22 | Each setter the shadow wraps (`viewport`, `scissor`, `colorMask`, `clearColor`, `blendFunc`, `blendFuncSeparate`, `blendEquation`, `blendEquationSeparate`, the generic vertex attributes) writes the value it keeps in place; the getters answer copies, so a value read before a later setter keeps what it read (`gl-state-shadow-contract`) | Every pane calls `viewport` each frame (a grid `scissor` too) and every pass sets blending, so the setters made a new array or object a call: a steady frame made an `Int32Array` a pane, 24 arrays over 24 single-pane frames and 96 over 24 frames of a two-pane grid; none now ({doc}`38_decisions_testing_and_hosted_runners`, a steady frame makes no array) | A new value a call |
+| 2026-11-22 | Every retirement drain notes GPU memory released (`high-perf-renderer.js` `_noteGpuMemoryReleased()` after each deletion: the live cells' drain and a kept view's, `_drainSnapshotRetirements`, its vertex array, color store and alpha texture) | A tree build refused for memory is tried again once GPU memory has been released since it failed (`_requestSpatialIndex`, by `_releaseEpoch`). Only the live cells' drain advanced the epoch, so removing a kept view to free memory never let the refused tree (culling, levels of detail, picking) be tried again | — |
 | by 2026-11-12 | The viewer draws only after something can have changed: pointer and focus input, cell lookups and viewer calls that change nothing drawn (preview borrowing, listener registration, input preferences) are not mutations | The viewer redrew every animation frame, a full GPU pass sixty times a second for an untouched dataset; each such call invalidated the frame and so kept drawing for a settle window | Drawing every animation frame; a mutation count that includes calls that change nothing |
 | 2026-11-15 | The viewer calls that release the neighbor graph (`setShowConnectivity`, `clearEdgesV2`, `clearKnnEdges`) invalidate the frame themselves, and only when edges were drawn or a k-NN gesture was on screen | Every replacement of the graph makes all three calls (`connectivity-controls.js` `prepareDatasetReplacement`), and each, a public call that is no reader, counted as a change and drew the whole scene again though no pixel changed: the one long frame of a graph mapped, unmapped or landed by a computation (measured: {doc}`24_decisions_graph_edges_at_scale`). `idle-frame-scheduling.spec.mjs` holds that they draw nothing on a scene without edges | Counting the graph's release as a change whatever was on screen |
 | 2026-11-18 | `setViewLayout` marks a frame only when the layout or the active view changes, beside the other setters the app pushes unchanged (`SELF_INVALIDATING_VIEWER_METHODS`) | The view controls push the layout and the active view on every refresh of the interface, and a computed gene column landing republished the gene list, whose refresh pushed the layout: a frame of every cell for nothing, 0.7 to 1.9 s on Suo where WebGL is drawn in software. `idle-frame-scheduling.spec.mjs`'s step "viewer calls that change nothing drawn" fails on the viewer as it was (20 draws, each from `setViewLayout`) | `setViewLayout` under the blanket rule that every public setter marks a frame |
 | 2026-11-18 | A clock's "nothing yet" is `-Infinity`, not 0: the projectiles' shot cooldown (`rendering/projectiles.js` `lastShotTime`) and the viewer host's hover throttle (`app/viewer-host/host-view.js` `lastHoverAt`) | A 0 counted the time origin as a shot and as a hover sample, so a first shot within 50 ms of a page's time origin was refused and a first hover sample in a page's first 50 ms delayed; `projectile-orbit-lifecycle-contract` failed whenever its process reached its spawn that early. Its case now holds the page's clock at 0 and asserts that a first shot at the time origin is taken | 0 as "never" |
 | by 2026-11-12 | A backdrop fade moves toward its target in either direction | A grid whose target dropped (Grid light 0.85 to Grid dark 0.75) stayed above it, and the scheduler redrew every frame for good | A fade that only rises |
 | 2026-11-22 | The Atelier contact shadow's map is a square window centred on the stage whose half size holds, on each axis, the farthest point of each channel (the half-extent, plus the light's whole reach from the highest cell for the cast shadows), plus the texels its splat and blur spread it by, short of the band the draw fades (`rendering/backdrops/backdrop-look-renderer.js` `shadowWindowHalf`, the channels' blur radii in `SHADOW_CHANNELS`; `SHADOW_FADE_BAND` in `backdrop-looks.js`, read by the shader). The blur radii and the fade band each have one home | The window held 60 % of the highest cell's reach plus a fixed 0.35 units, so a tall narrow cloud's soft shadow reached the map's edge and was cut by the fade; even a cube's blur tails reached into the faded band (740 texels) | A window that grows by a fixed margin; the fade band written in the shader and the renderer apart |
+| 2026-11-22 | Leaving a look lets go of everything it held (`rendering/backdrops/backdrop-look-renderer.js`): its bakes; the Abyss motes' vertex buffer, which is the family's (`state.motes`, `createMotes`, `releaseMotes`), counted in its diagnostics (`motesBytes`) and released with its bakes; and a pane's contact shadow maps, their packed copy and figure export's upload of one (counted in `textureBytes`), released when the look on screen draws no shadow (`releaseShadows`, `releaseShadow`; `FAMILY_PROGRAMS.atelier.shadow`, which replaces the two checks of the family's name) and baked again from the pane's cells when Atelier comes back | The motes' 51,200-byte buffer stayed counted and resident after the looks were left; the shadow maps (1 MiB a pane, two while one is baked) stayed resident under every other look until the pane went, and figure export's upload of one was neither counted nor released | Keeping a look's state across looks (the bakes, larger, were already released) |
 | by 2026-11-12 | Adaptive level of detail names its convergence as a frame cause (`'lod'`), and the floor after a change covers only the frame that shows it | The viewer covered a multi-level jump of level of detail with a blanket floor of twelve frames after every change | A blanket floor of frames after a change |
 | by 2026-11-12 | The highlight pulse draws only the layer over the points; the pane's base layer is kept and reused (`rendering/pulse-layer-cache.js`) | Every pulse frame drew the whole pane, every point included | Drawing the whole pane for each pulse frame |
 | by 2026-11-12 | A scene is not settled while the opening's frame-cost measurement awaits a sampled frame's fence, or is armed and the loop can draw (`getFrameScheduleState().settled`, `frameCostOwesFrames`); a disposed viewer cancels its deferred WebGL error checks; a context loss inside a frame is told from a defect | On a GPU that takes seconds a frame the measurement's next frame comes seconds after the loop stopped, and `idle-frame-scheduling.spec.mjs` counted those frames as idle draws (hosted macOS Firefox, a nightly run). The polls of the deferred error checks otherwise went on after the last frame's fence (`viewer-terminal-disposal.spec.mjs`, same runner). Rethrowing a loss reached `window.onerror` and reported a handled loss as a crash, which a page-error assertion in the terminal-disposal spec caught | Counting a measurement's frames as idle draws; rethrowing a context loss |
@@ -787,8 +825,21 @@ where the day of the decision itself was not recorded.
 
 ## Known limits and open items
 
-- **The Abyss look's motes keep their vertex buffer counted** (51,200 bytes in
-  `textureBytes`) after the looks are left; the bakes are released.
+- **The velocity overlay's drop chance between its two speeds** follows the
+  frame rate slightly. A particle's chance of being dropped each frame is
+  mixed in the particle-update shader between two per-frame chances, one for
+  the slowest and one for the fastest speed (`PARTICLE_UPDATE_VS`
+  `dropChance = mix(u_dropChanceSlow, u_dropChanceFast, speedNorm)`), each of
+  which the CPU normalizes to the frame's length
+  (`normalizeVelocityDropChance`). At the two speeds a particle's survival
+  over a second is the same at every frame rate (the contract test drives the
+  real viewer at 30, 60 and 144 Hz and compares); between them a mix of two
+  normalized chances is not the normalized mix: at a speed of 0.4 of the
+  range a particle survives a second with probability 0.4854 at 30 Hz against
+  0.4846 at 60 Hz (0.17 %). Exact invariance would need a power a particle a
+  frame in the shader, which it avoids by design (the per-frame powers are
+  uniforms made on the CPU). How much of its velocity a particle keeps and how
+  much of a trail is left are uniforms with no mix, and match at every rate.
 - **Highlight rings** are drawn at the level's point size, not the read
   size, so a ring around an enlarged read cell is too small
   (`rendering/highlight-renderer.js` sizes rings by
@@ -868,6 +919,7 @@ where the day of the decision itself was not recorded.
 | Point stores, segments, large arrays | `cellucid/assets/js/rendering/high-perf/point-store-segments.js`, `cellucid/assets/js/rendering/gl-utils.js` (`drawPointsInSegments`), `cellucid/assets/js/utils/large-arrays.js`, `cellucid/assets/js/rendering/linear-texture.js` | `cellucid/tests/browser/segmented-point-stores.spec.mjs`, `cellucid/tests/large-arrays-contract.test.mjs` |
 | Adopting a tree's order | `cellucid/assets/js/rendering/high-perf/gpu-permute.js`, `cellucid/assets/js/rendering/high-perf/store-order.js`, `cellucid/assets/js/rendering/gl-errors.js` (`deferWebGLErrorCheck`) | `cellucid/tests/vertex-attribute-release-contract.test.mjs`, `cellucid/tests/webgl-deferred-error-check-contract.test.mjs`, `cellucid/tests/browser/lod-rank-order-resize.spec.mjs` |
 | The frame loop and its pacing | `cellucid/assets/js/rendering/viewer.js`, `cellucid/assets/js/rendering/frame-phases.js`, `cellucid/assets/js/rendering/ambient-frame-pacing.js`, `cellucid/assets/js/rendering/pulse-layer-cache.js` | `cellucid/tests/frame-phases-contract.test.mjs`, `cellucid/tests/browser/frustum-culling-parity.spec.mjs` |
+| Overlays: the PAGA graph, the cell marker, their shared programs | `cellucid/assets/js/rendering/overlays/paga/`, `cellucid/assets/js/rendering/overlays/cell-marker/`, `cellucid/assets/js/rendering/overlays/shared/` (`disc-program.js`, `instanced-batches.js`), `cellucid/assets/js/rendering/cell-pick-gesture.js` | `cellucid/tests/paga-plan-contract.test.mjs`, `cellucid/tests/paga-overlay-contract.test.mjs`, `cellucid/tests/cell-pick-contract.test.mjs`, `cellucid/tests/browser/paga-overlay.spec.mjs`, `cellucid/tests/browser/compute-cell-pick.spec.mjs` |
 | Shader quality, fog, point-size curve | `cellucid/assets/js/rendering/shader-quality.js`, `cellucid/assets/js/rendering/shaders/fog-shaders.js`, `cellucid/assets/js/rendering/point-size-scale.js`, `cellucid/assets/js/rendering/shaders/high-perf-shaders.js` | `cellucid/tests/vertex-attribute-location-contract.test.mjs`, `cellucid/tests/high-perf-hidden-point-rejection-contract.test.mjs`, `cellucid/tests/browser/point-shader-no-depth-parity.spec.mjs`, `cellucid/tests/browser/sculpted-point-pass-state.spec.mjs` |
 
 ## Related pages

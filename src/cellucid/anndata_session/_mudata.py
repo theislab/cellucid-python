@@ -93,6 +93,8 @@ class _PlacedRows:
         self._rows = rows
         self.shape = (len(rows),) if values.ndim == 1 else (len(rows), int(values.shape[1]))
         self.dtype = np.dtype(np.float64)
+        #: The type the modality stores it in (what the viewer reads a column of it as).
+        self.stored_dtype = np.dtype(values.dtype)
 
     def __array__(self, dtype: Any = None, copy: Any = None) -> np.ndarray:
         placed = _placed_rows(self._values, self._rows)
@@ -142,12 +144,15 @@ class MuDataSessionView:
         rows = {name: _placement(mdata, name) for name in names}
 
         obs = mdata.obs.copy()
+        #: The type each modality column is stored in, placed among the cells as another.
+        self.obs_types: dict[str, Any] = {}
         for name in names:
             frame = mdata.mod[name].obs
             for column in frame.columns:
                 key = f"{name}:{column}"
                 if key not in obs.columns:
                     obs[key] = pd.Series(_placed_column(frame[column], rows[name]), index=obs.index)
+                    self.obs_types[key] = frame[column].dtype
         self.obs = obs
 
         obsm: dict[str, Any] = dict(mdata.obsm.items())

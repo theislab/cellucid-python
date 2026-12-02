@@ -286,7 +286,9 @@ agents alike):
   (`SHAPED_INPUTS`; `data-scope.js` `createShapeTracker` follows, from the
   dispatcher's events, groups an agent made with `highlight.cells`, columns it
   pushed, and fields and pages made from them, by id and every name they
-  had); a Compute step's outcome names the obs fields its groupings read, an
+  had); a Compute step is checked by the fields its options group cells by
+  (each input kind says whether it does, `define-method.js` `INPUT_KINDS`
+  `groups`: a labeling, a root's field, terminal states' field) before it runs, and its outcome names the obs fields its groupings read, an
   Automatic one as it resolved (`labelings`), so a grouping left to Automatic
   is checked from the outcome once the run has ended;
 - checks again once the action ran (the person may have turned the switch on
@@ -300,7 +302,7 @@ agents alike):
   analysis's quantile columns), in `analysis.result` and `compute.result`
   alike. A computation's summary numbers are classified by its method's
   declaration (`cellValue` in `methods/define-method.js`: QC metrics'
-  medians, neighbors' 1st percentile recall), never by a key's spelling, and
+  medians, neighbors' 1st percentile recall, a pseudotime's root cell), never by a key's spelling, and
   a median target of Expression values by its path (the dataset's summary,
   `expression.transform.set`'s outcome, a computation's `resolved.target_sum`);
 - says in words none of what it withholds. A step is said from its
@@ -321,7 +323,9 @@ agents alike):
   summaries with extremes or shaped groups) and their pictures.
 
 **Every read is classified.** `resultDataOf(definition)` answers `cells`,
-`summaries` (`SUMMARY_READS`, an analysis's settings, every move or edit of
+`summaries` (`SUMMARY_READS`, Compute's reads `compute.list`,
+`compute.result`, `compute.options` and `compute.price` among them, an
+analysis's settings, every move or edit of
 the history, a change that declares no result) or null. An action nobody
 classified is refused while the switch is on, so an action added later is
 guarded before anyone classifies it, and `tests/agent-data-guard.test.mjs`
@@ -449,7 +453,7 @@ holds every route, the connection flow and the security model.
 | `tests/browser/agent-chat.spec.mjs`, `agent-chat-features.spec.mjs`, `agent-chat-escaping.spec.mjs`, `agent-chat-interrupted.spec.mjs`, `agent-card-moot.spec.mjs`, `agent-connect.spec.mjs` | The chat bar and the connector on a page, with a scripted model and a played relay |
 | `tests/browser/agent-data-guard.spec.mjs` | Every read walked with the switch on (three engines); the notice, the selection chip, a question's choices |
 | `tests/browser/agent-matrix.spec.mjs` | Either way in alone, both at once, one failing (the scripted model, a played Anthropic API, a played relay) |
-| `tests/browser-specs-hold-tests-contract.test.mjs` | Every browser spec file declares tests (a spec cut to its imports once lost thirteen tests while the run stayed green) |
+| `tests/browser-specs-hold-tests-contract.test.mjs` | Every browser spec file holds tests Playwright lists (a spec cut to its imports once lost thirteen tests while the run stayed green) |
 | `tests/browser/live-agents/` (`npm run test:live-agents`) | Real providers, local only, with the developer's keys (the environment's `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, else `CELLUCID_AGENT_ENV` or the checkout's `.env`); never in CI. `byok.spec.mjs` in every engine, `every-action.spec.mjs` (each action asked of Claude Haiku 5.5: it must run, or be refused only with the exact code of a fact of the fixture, `FIXTURE_FACTS`; the turn undone restores the state; `CELLUCID_SWEEP_ACTIONS` runs named actions only), `showcase.spec.mjs`, `robustness.spec.mjs`, `undo-own.spec.mjs`, and `injection.spec.mjs` (a category named like an instruction, read as data by a real model) |
 
 Next: {doc}`31_local_agent_connection` (the local way in).

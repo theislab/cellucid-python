@@ -360,6 +360,56 @@ def test_a_cell_keeps_the_original_position_prepare_gives_it_on_every_path(tmp_p
         assert [positions[name] for name in restored.obs_names] == list(range(source.n_obs))
 
 
+@pytest.mark.parametrize("source", ["object", "file", "MuData object", "MuData file"])
+def test_a_cell_uns_names_by_its_row_is_served_at_that_cell_s_row(tmp_path: Path, source: str) -> None:
+    """A row names a cell only in the order it was written in: scanpy's ``iroot`` and a cell the record of computed
+    results names are served at the rows the same cells take in priority order, in the root and in each modality;
+    anything else in ``uns`` as it was."""
+    import mudata as md
+
+    adata = _adata(n=60, m=4)
+    root_cells = {"iroot": 7, "iroot_2": 41}
+    for key, row in root_cells.items():
+        adata.uns[key] = np.int64(row)
+    adata.uns["n_things"] = np.int64(7)
+    mudata = source.startswith("MuData")
+    if mudata:
+        # A modality of every other cell, its own rows named by its own iroot.
+        modality = ad.AnnData(X=adata.X[::2], obs=pd.DataFrame(index=adata.obs_names[::2]), var=adata.var)
+        modality.uns["iroot"] = np.int64(5)
+        data: Any = md.MuData({"all": ad.AnnData(X=adata.X, obs=pd.DataFrame(index=adata.obs_names), var=adata.var.set_axis([f"a{j}" for j in range(adata.n_vars)])), "rna": modality})
+        data.obs = data.obs.join(adata.obs[["cell_type"]])
+        data.uns.update({key: value for key, value in adata.uns.items() if key != "cellucid"})
+        record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2", "rna:uns/iroot"]}]
+        data.uns["cellucid"] = {"id": "served", "name": "Served", "computed": json.dumps(record)}
+    else:
+        data = adata
+        record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2"]}]
+        data.uns["cellucid"] = {**data.uns["cellucid"], "computed": json.dumps(record)}
+    if source.endswith("file"):
+        path = tmp_path / ("given.h5mu" if mudata else "given.h5ad")
+        if mudata:
+            data.write(path)
+        else:
+            data.write_h5ad(path)
+        store = (PriorityStore.of_mudata_file if mudata else PriorityStore.of_file)(classify_anndata_path(path))
+    else:
+        store = PriorityStore.of_mudata(data) if mudata else PriorityStore.of_anndata(data)
+    try:
+        store.laid_out()
+        memory = {key: default_buffer_prototype().buffer.from_bytes(store.get(key)) for key in store.stored_keys()}
+        group = zarr.open_group(zarr.storage.MemoryStore(store_dict=memory), mode="r", zarr_format=2)
+        served = {prefix: (ad.io.read_elem(group[f"{prefix}obs"]).index, ad.io.read_elem(group[f"{prefix}uns"])) for prefix in ["", *(["mod/rna/"] if mudata else [])]}
+    finally:
+        store.close()
+    names, uns = served[""]
+    assert {key: names[int(uns[key])] for key in root_cells} == {key: data.obs_names[row] for key, row in root_cells.items()}
+    assert int(uns["n_things"]) == 7
+    if mudata:
+        names, uns = served["mod/rna/"]
+        assert names[int(uns["iroot"])] == data.mod["rna"].obs_names[5]
+
+
 def test_long_genes_span_chunks_and_are_sorted_once(monkeypatch: pytest.MonkeyPatch) -> None:
     """A gene with more values than a chunk holds is read across chunks, the
     same entries as one sort of the whole gene."""

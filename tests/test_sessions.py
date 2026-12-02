@@ -802,7 +802,9 @@ def test_user_fields_apply_by_kind(tmp_path: Path) -> None:
     fields = files.overlays(user_fields=[
         files.user_category("user_cat_1", "annotation", ["a", "b"], [0, 1, 255, 0, 1, 0]),
         files.user_values("user_obs_value_1", "pushed", [0.5, math.nan, 2.0], cells_of=[0, 2, 4]),
-        files.user_copy("user_obs_value_2", "copy of count", "obs", "count"),
+        # Its sourceIndex is its place in the viewer's list of the cells' fields, the continuous columns first:
+        # count, the one, is 0 there and the fourth column of obs; the copy names its source by key.
+        files.user_copy("user_obs_value_2", "copy of count", "obs", "count", source_index=0),
         files.user_category("user_cat_2", "deleted one", ["c"], [0] * 6, deleted=True),
     ])
     adata = _small()
@@ -819,6 +821,64 @@ def test_user_fields_apply_by_kind(tmp_path: Path) -> None:
     assert np.isnan(adata.obs["pushed"].to_numpy()[[1, 2, 3, 5]]).all()
     assert adata.obs["copy of count"].tolist() == [0, 1, 2, 3, 4, 5]
     assert "deleted one" not in adata.obs
+
+
+def test_an_obsm_column_is_a_field_of_the_object_and_a_copy_of_one_reads_it(tmp_path: Path) -> None:
+    # The viewer offers each column of an obsm element as a field: X_pca[2] (from 0) and fates[Beta] (by name).
+    def with_obsm(adata: ad.AnnData, width: int = 3) -> ad.AnnData:
+        adata.obsm["X_pca"] = np.arange(6 * width, dtype=np.float32).reshape(6, width)
+        adata.obsm["fates"] = pd.DataFrame({"Alpha": np.linspace(0, 1, 6), "Beta": np.linspace(1, 0, 6)}, index=adata.obs_names)
+        return adata
+
+    # A copy names its source by key; its sourceIndex is its place in the viewer's field list, which no object holds.
+    copied = files.overlays(user_fields=[files.user_copy("user_obs_value_1", "beta", "obs", "fates[Beta]", source_index=99)])
+    step = {"set": {"active-field": {"views": [{"source": "obs", "key": "X_pca[2]"}]}, "field-overlays": copied}}
+    session = read_session(_write(tmp_path, step, root=files.state(active_field={"views": [None]})))
+    adata = with_obsm(_small())
+    plan = session.apply(adata)
+    assert list(plan.requires.obs) == ["X_pca[2]"]
+    assert [(row.kind, row.name, row.status) for row in plan.rows if row.kind == "user-field"] == [("user-field", "beta", "write")]
+    plan.apply()
+    # As the viewer holds the column it copies: float64 numbers as float32 (``data/continuous-values.js``).
+    assert adata.obs["beta"].dtype == np.float32
+    assert adata.obs["beta"].tolist() == np.linspace(1, 0, 6).astype(np.float32).tolist()
+    # Nothing is written for the obsm columns themselves: no obs column duplicates one.
+    assert "X_pca[2]" not in adata.obs and "fates[Beta]" not in adata.obs
+    # An object without the column is refused, naming it.
+    with pytest.raises(ValueError, match=r"uses the obs column 'X_pca\[2\]', which this dataset does not have"):
+        session.apply(with_obsm(_small(), width=2))
+
+
+@pytest.mark.core
+def test_a_copy_is_written_in_the_type_the_viewer_holds_the_field_it_copies(tmp_path: Path) -> None:
+    """A continuous field holds float32, or float64 for an integer type wider than 16 bits, which float32 cannot hold
+    exactly (``data/continuous-values.js``); a person's copy is the field it copies, so it is written in that type
+    whatever it copies: a column of obs (a pandas nullable integer by its own type, a missing value NaN), a column of
+    an obsm array or data frame, a gene (read as float32 whatever the matrix stores)."""
+    adata = _small()
+    big = 2**24 + 1
+    adata.obs["wide"] = np.array([big, 1, 2, 3, 4, 5], dtype=np.int64)
+    adata.obs["narrow"] = np.arange(6, dtype=np.int16)
+    adata.obs["floats"] = np.full(6, 0.1, dtype=np.float64)
+    adata.obs["nullable"] = pd.array([big, None, 2, 3, 4, 5], dtype="Int32")
+    adata.obsm["X_pca"] = np.full((6, 2), 0.1, dtype=np.float64)
+    adata.obsm["fates"] = pd.DataFrame({"Beta": np.full(6, 0.1), "Count": np.full(6, big, dtype=np.uint32)}, index=adata.obs_names)
+    adata.X = np.full((6, 2), 0.1, dtype=np.float64)
+    want = {
+        "wide": (np.float64, [big, 1, 2, 3, 4, 5]), "narrow": (np.float32, list(range(6))),
+        "floats": (np.float32, [np.float32(0.1)] * 6), "nullable": (np.float64, [big, math.nan, 2, 3, 4, 5]),
+        "X_pca[1]": (np.float32, [np.float32(0.1)] * 6), "fates[Beta]": (np.float32, [np.float32(0.1)] * 6),
+        "fates[Count]": (np.float64, [big] * 6), "G2": (np.float32, [np.float32(0.1)] * 6),
+    }
+    copies = [
+        files.user_copy(f"user_obs_value_{at}", f"{key} (copy)", "var" if key == "G2" else "obs", key) for at, key in enumerate(want)
+    ]
+    session = read_session(_write(tmp_path, {"set": {"field-overlays": files.overlays(user_fields=copies)}}))
+    session.apply(adata, dry_run=False)
+    for key, (dtype, values) in want.items():
+        column = adata.obs[f"{key} (copy)"]
+        assert column.dtype == dtype, key
+        np.testing.assert_array_equal(column.to_numpy(), np.asarray(values, dtype=dtype), err_msg=key)
 
 
 def test_a_user_category_fields_palette_is_read_and_checked(tmp_path: Path) -> None:

@@ -41,7 +41,7 @@ Cellucid is an interactive viewer for an **AnnData file** (`.h5ad` or Zarr), ope
 - categorical + continuous metadata fields (`obs`) and gene expression (`var`),
 - per‑view filters and per‑view highlights (to compare hypotheses),
 - analysis modules that operate on the current highlights/selection,
-- Compute: a neighbor graph, a UMAP and Leiden clusters calculated in the browser from a stored latent space and added to the dataset under scanpy's keys ({doc}`../h_analysis/14_compute_methods`),
+- Compute: QC metrics and flags, a gene selection, PCA, a neighbor graph, a UMAP, Leiden clusters and a trajectory (diffusion and Palantir pseudotime, PAGA, gene trends) calculated in the browser, from a raw count matrix or a stored latent space, and added to the dataset under scanpy's and Palantir's keys ({doc}`../h_analysis/14_compute_methods`),
 - deterministic exports (figures, sessions) intended for reproducibility.
 
 The core principle is that *the UI is a thin layer over a state machine*: if you know what state is “global” vs “per view”, you can predict the behavior.
@@ -91,7 +91,7 @@ loading vocabulary, is defined against the app's own labels in
 
 Cellucid intentionally does **not** try to be everything:
 
-- It is not a full analysis notebook replacement (it’s an interactive viewer with targeted analysis modules, and it computes three steps of the usual pipeline itself: neighbors, a UMAP and Leiden clusters, from a latent space the file stores; normalization, gene selection and PCA are still done before the file is opened).
+- It is not a full analysis notebook replacement (it’s an interactive viewer with targeted analysis modules; it computes the usual pipeline's steps itself, from QC and gene selection through PCA, neighbors, a UMAP and clusters to a trajectory, but integration, doublet detection and other steps are still done before the file is opened).
 - It is not a data-cleaning tool; if your inputs are malformed (NaNs, wrong shapes, mismatched cell order), the correct fix is usually upstream in data preparation.
 - It is not a genome browser; gene expression support is for coloring/analysis, not raw read inspection.
 - It is not a secure multi-user database by default. For multi-user label workflows, use **Community annotation** (GitHub-backed) rather than “sending a screenshot around”.

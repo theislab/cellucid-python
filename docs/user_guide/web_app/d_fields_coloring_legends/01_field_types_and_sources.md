@@ -152,11 +152,91 @@ From a user perspective, a field can come from:
    - deleting/merging categories (“(edited)” / “(merged)”),
    - building a categorical field from highlight pages (`Create categorical`).
 3) **A renamed or restored field**, where the UI name differs from the original key used for loading.
+4) **A column of an `obsm` element** (`X_pca[3]`, `palantir_fate_probabilities[Beta]`), stored or computed: {ref}`obsm-columns-as-fields`.
 
 This matters because derived fields are still “real fields”:
 - they appear in selectors,
 - can be filtered and saved in session bundles,
 - and can be deleted/restored like anything else.
+
+---
+
+(obsm-columns-as-fields)=
+## Columns of obsm as fields
+
+Every column of an `obsm` element is a field of the cells too: the principal
+components, the components of a diffusion map, a latent space, the columns of
+a velocity embedding, Palantir's fate probabilities. You color by one, filter
+by its range, read its legend and highlight a range of it exactly as you do a
+column of `obs`. It is the same whether the file stores the element or
+Compute made it.
+
+**How they are named.** A column of an array is `<key>[<i>]`, counted from 0,
+as NumPy indexes it and as the app names the columns of a layout:
+`X_pca[3]` is `adata.obsm['X_pca'][:, 3]` (scanpy's PC4). A column of a data
+frame is `<key>[<name>]`, by its name, as pandas indexes it:
+`palantir_fate_probabilities[Beta]`. A one-dimensional array is one column,
+`<key>[0]`. A modality's element of a MuData file is `rna:X_pca[3]`.
+
+**Where they are.** In the Continuous obs menu (and, for a data frame's
+categorical column, the Categorical obs menu), after the columns of `obs` and
+your own fields, under one heading an element: `obsm['X_pca']` holds its 50
+columns. A diffusion map you compute adds its components under
+`obsm['X_diffmap']`; computed again with fewer components under the same key,
+the columns past the new width leave the menu (a view colored by one is
+colored by nothing), and Undo brings them back.
+
+```{figure} ../../../_static/screenshots/analysis/fields-obsm-columns.svg
+:alt: Placeholder for a screenshot of the Continuous obs menu on the Pancreas sample after Palantir: the obs columns, then the headings obsm['X_pca'] and obsm['palantir_fate_probabilities'] with their columns.
+:width: 480px
+
+Columns of `obsm` in the field menu, one heading an element.
+```
+
+**What is offered.** Every column of every `obsm` element of one row a cell:
+a dense array of numbers, every column of a data frame, and the columns of a
+sparse matrix, each read into a dense column when you use it. Nothing is read
+when the file opens: a column's values are read when you first color or
+filter by it. There is no limit on how many: an `obsm` of 2,000 columns
+offers 2,000 fields. A column of `obsm` is never chosen for you: the coloring a
+dataset opens with, the fields Quick shows before you choose, an analysis's
+default field and a computation's Automatic pseudotime take columns of `obs`,
+as a dataset's launch defaults name them.
+
+**When a name is taken.** A column of `obs` of the same name wins: if `obs`
+holds a column named `X_pca[0]`, that column is the field `X_pca[0]`, and
+column 0 of `obsm['X_pca']` is not listed. So does a field of your own: a
+field you made or renamed to `X_diffmap[2]` keeps the name, and the diffusion
+map's column 2 is not listed while it does. A name two elements would both
+make (an `obsm` key that ends in `[…]`) is listed for neither. The (i)
+beside **Color by** names first each column of `obsm` the list does not
+offer, and each element that offers none (one that holds no numbers, or
+another number of rows than the dataset has cells), with why.
+
+**What you cannot do to one.** A column of `obsm` is read, never edited:
+Rename, Delete and the category edits (rename, merge or delete a category of a
+data frame's categorical column) are off for it, and an agent asked to do one
+is told why. Python and R apply those edits to `obs`, and an array's column
+has no name to change. **Duplicate** it to make a field of your own, which
+you rename and edit as any.
+
+**Sessions, Python and R.** A session that colors or filters by a column of a
+stored element asks the dataset for it by name, as for any column; a column of
+an element the session computed travels with the session's results. When
+Python or R apply such a session, they find the column in the object's `obsm`
+(or reduced dimensions) by the same rule, and write nothing to `obs` for it:
+the element itself is the data. A copy of one (**Duplicate**) is written as an
+`obs` column under its own name.
+
+**Computations.** A pseudotime input ({ref}`gene trends <compute-gene-trends>`)
+may be given a column of `obsm`, `X_diffmap[1]`: the recipe records the
+element and the column, so the result goes out of date when the element is
+replaced. A computation groups the cells by a column of `obs`: a data frame's
+categorical column is not offered as a grouping.
+
+**Agents.** `fields_list` names each element's columns once (`X_pca`, 50
+columns, `0-49`), never a key a column; `dataset_summary` counts them apart
+from the columns of `obs`.
 
 ---
 

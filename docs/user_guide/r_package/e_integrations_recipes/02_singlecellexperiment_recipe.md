@@ -40,7 +40,7 @@ store <- cellucid_prepare(
 | SingleCellExperiment | In the store |
 | --- | --- |
 | `colnames(sce)`, `colData(sce)` | the `obs` index and columns (`Rle` columns expanded); size factors as `sizeFactor` (or `size_factor`) |
-| `reducedDims(sce)` | `obsm['X_<name>']`, the name's case kept (`X_Diffmap`), but scater's `PCA`, `UMAP` and `TSNE` are `X_pca`, `X_umap` and `X_tsne`, the keys scanpy writes; `cellucid_apply_session()` writes those back under scater's names |
+| `reducedDims(sce)` | `obsm['X_<name>']`, the name's case kept (`X_Diffmap`), but scater's `PCA`, `UMAP`, `TSNE` and `DiffusionMap` are `X_pca`, `X_umap`, `X_tsne` and `X_diffmap`, the keys scanpy writes; `cellucid_apply_session()` writes those back under scater's names. A reducedDim an apply wrote under its own key (`DM_EigenVectors`) comes back under that key, and one whose `colnames` are a table's names (not `PC1`, `UMAP_1`: Palantir's fates) is an `obsm` data frame, each column a field of the cells |
 | `logcounts` (else `counts`, else the first assay) | `X`, gene-major float32 CSC (one matrix per experiment: the other assays are not written) |
 | `rownames(sce)`, `rowData(sce)` | the `var` index and columns |
 | `altExps(sce)` | one modality each, the main experiment (`mainExpName()`, else `"main"`) first: a Cellucid-ready MuData |

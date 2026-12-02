@@ -166,6 +166,12 @@ element, `kind` `computed`, named `slot/key`, before every other row:
 | Leiden clusters | `adata.obs['leiden']`, a categorical |
 | A UMAP | `adata.obsm['X_umap']`, `float32` |
 | The neighbor graph | `adata.obsp['connectivities']` and `adata.obsp['distances']`, CSR, and `adata.uns['neighbors']` as scanpy writes it |
+| A diffusion map | `adata.obsm['X_diffmap']` and `adata.uns['diffmap_evals']` |
+| DPT | `adata.obs['dpt_pseudotime']` and `adata.uns['iroot']`, the root's row counted from 0 |
+| PAGA | `adata.uns['paga']` and `adata.uns['<groups>_sizes']`, only while the grouping column has the categories PAGA was computed on (a category the session renamed counts as itself, whichever apply renamed it) |
+| Palantir's diffusion maps | `adata.obsm['DM_EigenVectors']`, `adata.obsm['DM_EigenVectors_multiscaled']` and `adata.uns['DM_EigenValues']` |
+| Palantir | `adata.obs['palantir_pseudotime']`, `adata.obs['palantir_entropy']`, `adata.obsm['palantir_fate_probabilities']` (a data frame, one column a fate) and `adata.uns['palantir_waypoints']` (`obs_names`) |
+| Gene trends | `adata.varm['gene_trends_<lineage>']` (a data frame, one column a bin, named by its centre on the pseudotime), `adata.var['gene_trend_strength_<lineage>']` and `adata.var['gene_trend_peak_<lineage>']` |
 | Each method's record | `adata.uns['leiden']`, `adata.uns['umap']` |
 
 ```python
@@ -189,12 +195,19 @@ cellucid.computed_applied(adata)   # each result written: its id, method, recipe
   | a column of the genes | a frame's column | every gene of the axis |
   | an array of the cells | a dense array, NaN rows outside | the cells |
   | an array of the genes | a dense array (PCA's loadings: 0 for a gene outside the selection) | every gene of the axis |
+  | a data frame of the cells | a data frame of float32 columns named as the session names them, NaN rows outside, indexed by `obs_names` | the cells |
+  | a data frame of the genes | the same, indexed by the axis's `var_names` | every gene of the axis |
   | a sparse matrix of the cells | a CSR matrix, no edge outside | the cells, both ways |
   | a value | a dict as scanpy keeps one, its arrays numpy arrays | none |
+  | a cell | its row among the object's cells, from 0 (`int64`, scanpy's `iroot`) | none |
+  | cells | the object's names of them (Palantir's waypoints) | none |
 
 - **Where a modality's or raw's elements go.** A result computed on a modality
   of a MuData goes into `mdata.mod[<modality>]`, on that modality's own rows
-  (through the MuData's `obsmap`); one computed on the raw matrix's genes
+  (through the MuData's `obsmap`). A graph of groups of a modality (PAGA by
+  a modality's own grouping) is written only where that modality's column
+  has the categories it was computed by, in order; an apply never relabels a
+  modality's column. One computed on the raw matrix's genes
   (`raw.X`) into `adata.raw.var` / `adata.raw.varm`. An element of a modality
   the object does not have, or of raw's genes on an object without `raw`, is
   `not-applied`: "mod['adt'].var['highly_variable'] is an element of the
@@ -284,10 +297,15 @@ One column per field the session made, named by the field's key:
 - a categorical field: a `category` column with the field's categories in
   order; a cell with no category is missing;
 - a continuous field a notebook pushed: `float32`, `NaN` for no value;
-- a continuous copy of another field copies that field: an obs column, or a
-  gene found by name among the gene names the session's `dataMapping` shows
-  (made unique with the shared rule), read from the mapping's expression
-  matrix — `X`, `raw.X`, or a layer.
+- a continuous copy of another field copies that field: an obs column, a
+  column of an `obsm` element (`X_pca[3]`), or a gene found by name among the
+  gene names the session's `dataMapping` shows (made unique with the shared
+  rule), read from the mapping's expression matrix — `X`, `raw.X`, or a
+  layer. A field the step computed is copied as the apply writes it (a copy of
+  `dpt_pseudotime_2` or `X_diffmap_2[1]` reads the computed values). The copy
+  is written in the type the viewer holds the field it copies: `float64` for
+  an integer type wider than 16 bits (exact), `float32` for every other number
+  and for a gene.
 
 A field deleted in the session, and a purged one (which holds no values), is
 `not-applied`.

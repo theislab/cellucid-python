@@ -132,6 +132,22 @@ class OutputTarget:
 
 
 @dataclass(frozen=True)
+class ObsmTable:
+    """A table of the cells in ``obsm`` (a fate table): its columns' values
+    as float32 rows, one a cell in the store's order, and their names.
+    Written as anndata keeps a data frame in ``obsm``: indexed by the cells'
+    names, each column a float32 array, so each is a field of the cells by
+    its name (``<key>[<name>]``)."""
+
+    values: np.ndarray
+    columns: tuple[str, ...]
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        return tuple(self.values.shape)
+
+
+@dataclass(frozen=True)
 class Elements:
     """Everything one Cellucid-ready AnnData holds, checked and converted.
 
@@ -147,7 +163,8 @@ class Elements:
     obs: dict[str, Any]
     var_index: np.ndarray
     var: dict[str, Any]
-    obsm: dict[str, np.ndarray]
+    #: Embeddings, vector fields and tables (:class:`ObsmTable`).
+    obsm: Mapping[str, np.ndarray | ObsmTable]
     obsp: dict[str, sparse.csr_matrix]
     uns: dict[str, Any]
 
@@ -515,6 +532,16 @@ class _Writer:
         else:
             self.element(parent, key, value, chunks)
 
+    def obsm_element(self, parent: Any, key: str, value: np.ndarray | ObsmTable, obs_index: np.ndarray) -> None:
+        """One ``obsm`` element: an array of whole rows, or a table as a data
+        frame of its columns indexed by the cells (``obs_index``, in the
+        store's order), each column chunked as an obs column is."""
+        if isinstance(value, ObsmTable):
+            columns = {name: np.ascontiguousarray(value.values[:, at], dtype=np.float32) for at, name in enumerate(value.columns)}
+            self.dataframe(parent, key, obs_index, columns, per_cell=True)
+        else:
+            self.array(parent, key, value, _row_chunks(value.shape))
+
     def dataframe(
         self,
         parent: Any,
@@ -607,7 +634,7 @@ class _Writer:
         self.dataframe(root, "obs", elements.obs_index, elements.obs, opening_categories=True, per_cell=True)
         obsm = self.dict_group(root, "obsm")
         for key, values in elements.obsm.items():
-            self.array(obsm, key, values, _row_chunks(values.shape))
+            self.obsm_element(obsm, key, values, elements.obs_index)
         obsp = self.dict_group(root, "obsp")
         for key, matrix in elements.obsp.items():
             self.sparse_entries(self.sparse_pointers(obsp, key, matrix), matrix, sliced=False)

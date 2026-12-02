@@ -34,7 +34,9 @@ are first read (:mod:`cellucid._source_arrays`):
 
 - ``obs``, ``var``, ``uns``, ``varm``, ``varp`` (and ``raw``'s ``var`` and
   ``varm``) are written once, uncompressed, by anndata into a store in memory
-  (``obs`` in priority order, the stored outlier quantiles with it);
+  (``obs`` in priority order, the stored outlier quantiles with it, and a
+  cell ``uns`` names by its row -- scanpy's ``iroot`` -- at its served row:
+  :func:`~cellucid.prepare_data._priority.cell_row_keys`);
 - every array with one row per cell -- ``obsm``, ``obsp``, a dense matrix of
   a file -- is a plan, and each of its chunks is made when it is asked for,
   from the source:
@@ -113,7 +115,7 @@ import traceback
 import warnings
 import weakref
 from collections import OrderedDict
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -145,9 +147,11 @@ from .prepare_data._priority import (
     ORIGINAL_POSITION_COLUMN,
     PREFIX_COUNTS_KEY,
     CellPriority,
+    cell_row_keys,
     prefix_levels,
     stored_order,
     stored_order_of,
+    with_cell_rows,
     without_positions,
 )
 from .prepare_data._store import (
@@ -1483,6 +1487,7 @@ class PriorityStore:
             priority=priority,
             levels=levels,
             record=levels,
+            cell_keys=cell_row_keys(adata.uns),
             snapshot=True,
         )
         raw = adata.raw
@@ -1508,6 +1513,7 @@ class PriorityStore:
         priority: CellPriority | None,
         levels: np.ndarray | None,
         record: np.ndarray | None,
+        cell_keys: Iterable[str] = (),
         snapshot: bool = False,
     ) -> None:
         """One AnnData at ``prefix`` (``""``, or ``"mod/<name>/"``), its cells in ``priority``'s order.
@@ -1516,15 +1522,18 @@ class PriorityStore:
         are the prefix levels of its rows (a modality's: its rows below each
         global level); ``record``, when given, the levels ``uns['cellucid']['priority']``
         records (the dataset's own, at the root). ``priority`` None keeps the
-        rows as stored (a file in priority order already). ``snapshot``: the
-        source is an object in memory (its matrices copied, every one laid out
-        from the start).
+        rows as stored (a file in priority order already). ``cell_keys``: the
+        ``uns`` keys that can name a cell by its row (:func:`cell_row_keys`),
+        moved with the cells. ``snapshot``: the source is an object in memory
+        (its matrices copied, every one laid out from the start).
         """
         n_obs = len(obs)
         self._groups[prefix] = n_obs
         if priority is not None:
             if prefix == "":
                 self._name_cells(obs.index, priority)
+            if not priority.identity:
+                uns = with_cell_rows(uns, cell_keys, priority.new_row)
             uns = _permute_quantiles(uns, priority.order, n_obs)
             if record is not None:
                 uns = self._with_priority(uns, priority, record)
@@ -1570,20 +1579,30 @@ class PriorityStore:
         self._plan_file_group(root, "", priority, levels, record=levels)
 
     def _plan_file_group(
-        self, root: Any, prefix: str, priority: CellPriority | None, levels: np.ndarray | None, *, record: np.ndarray | None
+        self,
+        root: Any,
+        prefix: str,
+        priority: CellPriority | None,
+        levels: np.ndarray | None,
+        *,
+        record: np.ndarray | None,
+        cell_keys: Iterable[str] | None = None,
     ) -> None:
-        """One AnnData group of a file (the root, or a MuData modality) at ``prefix``."""
+        """One AnnData group of a file (the root, or a MuData modality) at
+        ``prefix``; ``cell_keys`` as :meth:`_plan_anndata` takes them (None:
+        the root's own, :func:`cell_row_keys` of its ``uns``)."""
         from anndata.io import read_elem
 
         def elements(key: str) -> dict[str, Any]:
             group = root.get(key, {})
             return {name: group[name] for name in group}
 
+        uns = read_elem(root["uns"]) if "uns" in root else {}
         self._plan_anndata(
             prefix,
             obs=read_elem(root["obs"]),
             var=read_elem(root["var"]),
-            uns=read_elem(root["uns"]) if "uns" in root else {},
+            uns=uns,
             x=root.get("X"),
             layers=elements("layers"),
             obsm=elements("obsm"),
@@ -1593,6 +1612,7 @@ class PriorityStore:
             priority=priority,
             levels=levels,
             record=record,
+            cell_keys=cell_row_keys(uns) if cell_keys is None else cell_keys,
         )
         if "raw" in root and is_group(root["raw"]):
             raw = root["raw"]
@@ -1706,9 +1726,10 @@ class PriorityStore:
                 )
         stored_maps = root.get("obsmap")
         elements = {key: root.get(key, {}) for key in ("obsm", "obsp")}
+        uns = read_elem(root["uns"]) if "uns" in root else {}
         self._plan_mudata(
             obs=obs,
-            uns=read_elem(root["uns"]) if "uns" in root else {},
+            uns=uns,
             var=read_elem(root["var"]),
             obsm={key: elements["obsm"][key] for key in elements["obsm"]},
             obsp={key: elements["obsp"][key] for key in elements["obsp"]},
@@ -1723,7 +1744,7 @@ class PriorityStore:
             own=own,
             given=None,
             plan_modality=lambda name, prefix, priority, levels: self._plan_file_group(
-                root["mod"][name], prefix, priority, levels, record=None
+                root["mod"][name], prefix, priority, levels, record=None, cell_keys=cell_row_keys(uns, name)
             ),
             modality_attrs=lambda name: {key: _attribute_value(root["mod"][name].attrs[key]) for key in root["mod"][name].attrs},
         )
@@ -1776,6 +1797,7 @@ class PriorityStore:
                 priority=priority,
                 levels=levels,
                 record=None,
+                cell_keys=cell_row_keys(mdata.uns, name),
                 snapshot=True,
             )
             raw = modality.raw
@@ -1866,6 +1888,8 @@ class PriorityStore:
             maps[name] = np.arange(1, n_obs + 1, dtype=np.uint32)
         if priority is not None:
             self._name_cells(obs.index, priority)
+            if not priority.identity:
+                uns = with_cell_rows(uns, cell_row_keys(uns), priority.new_row)
             uns = self._with_priority(_permute_quantiles(uns, priority.order, n_obs), priority, levels)  # type: ignore[arg-type]
         self._groups[""] = n_obs
         self._write_obs("obs", obs, priority)

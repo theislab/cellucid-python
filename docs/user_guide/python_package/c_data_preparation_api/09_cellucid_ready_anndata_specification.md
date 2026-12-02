@@ -37,6 +37,7 @@ names itself.
 | `var` | One row per column of `X`. The index holds unique gene names (usually gene ids); a gene-symbol column, when present, is named by `uns['cellucid']['defaults']['geneIdColumn']`. |
 | `obsm/<key>` | Embeddings: dense `float32`, two-dimensional, one row per cell, every column of the input at its own coordinates (the viewer selects columns and normalizes). The latent space for outlier measurement is one of them. A row holding `NaN` (or an infinity) is a cell the embedding does not place (one computed on some of the cells, a MuData modality that did not measure the cell): it is written as given; the viewer draws it in no view of that embedding and says how many such cells there are, naming the first; other embeddings, filters and analyses keep it. Every other value is finite and within the `float32` range, and in each embedding the store has at least one cell is placed. A dataset may hold no embedding: `obsm` is then empty, or holds only arrays the viewer cannot plot (sparse arrays, tables; a dense latent of many columns is plottable by its first columns, so it is an embedding here). The viewer opens such a dataset with nothing drawn and computes an embedding on request; `prepare()` and `cellucid_prepare()` write one from a count matrix, its cells and genes, taking the cells from the first of the embeddings, `obs`, the expression matrix and the object given. |
 | `obsm/<field>_<basis>` | A vector field, dense `float32`, one row per cell and exactly as many columns as the embedding `obsm['X_<basis>']` it is named for (scVelo's naming: `velocity_umap` over `X_umap`, `velocity_branches` over `X_branches`). The viewer reads it as the field `<field>` drawn over that embedding: the vector-field key rule below. A row holding `NaN` or an infinity is a cell without a vector: drawn without an arrow. |
+| `obsm/<key>`, a table | A data frame of numbers whose column names are a table's (Palantir's `palantir_fate_probabilities`, its columns the terminal states; not `PC1`…, `UMAP_1`…, `DC0`…, which name places), indexed by the cells, each column `float32`. `prepare()` and `cellucid_prepare()` write an embedding given as such a data frame, or one held in `obsm` with `data=`, this way. Its columns are fields of the cells by name (`palantir_fate_probabilities[Beta]`); the data mapping offers it as the array of its columns, and it is never a launch default, the latent space nor a vector field's embedding. A data frame with a column that is not a number is left out, and named. |
 | `obsp/connectivities` | The neighbor graph, when present: `csr_matrix`, `float32`, cells × cells, exactly symmetric, finite non-negative weights, zero diagonal, no stored zeros. The writers leave a given graph's diagonal out (a self-loop is no edge: Seurat's `RNA_snn` has 1 there) and refuse a directed one (`RNA_nn`, `distances`); from an object without `connectivities` they write the graph the viewer's default rule opens with: Seurat's `<assay>_snn` of the default assay, else the first other `*_snn`. A reader ignores a diagonal the same way. |
 | `varm` | Present; empty, except `varm['cellucid_prefix_counts']` beside a sparse `X` of a file in priority order ({ref}`priority order <priority-order>`). |
 | `varp`, `layers` | Present and empty. |
@@ -140,6 +141,7 @@ computing them needs the whole latent space.
 | number or boolean column | `array` / `0.2.0` | its own dtype (`<f8`, `<i8`, `\|b1`, ...) |
 | integer or boolean column with missing values | `nullable-integer` / `nullable-boolean`, `0.1.0` | `values` and `mask` |
 | `obsm/<key>` | `array` / `0.2.0` | `<f4`, shape `[n_obs, n_columns]` |
+| `obsm/<key>`, a table (fate probabilities) | `dataframe` / `0.2.0`, `_index: "_index"`, `column-order` | `_index` (`string-array`, the cells in the store's order) and one `<f4` `array` a column |
 | `obsp/connectivities` | `csr_matrix` / `0.1.0`, `shape: [n_obs, n_obs]` | `data` `<f4`, `indices` `<i4`, `indptr` `<i4` |
 | `obsm`, `obsp`, `varm`, `varp`, `layers`, `uns` and every mapping in it | `dict` / `0.1.0` | |
 | a text value in `uns` | `string` / `0.2.0` | 0-dimensional |
@@ -483,7 +485,12 @@ mudata) give the cells in the stored order, which is as valid an AnnData as
 any. {func}`~cellucid.restore_original_order` (R:
 `cellucid_restore_original_order()`) returns them in the order given, without
 the position column, `priority` and the prefix counts; a backed AnnData
-(`read_h5ad(path, backed="r")`) is read into memory in that order:
+(`read_h5ad(path, backed="r")`) is read into memory in that order. A cell
+`uns` names by its row (scanpy's `iroot`, and each `uns` element of a computed
+result `uns['cellucid']['computed']` names held as one whole number:
+`uns.cell`) is a row of the stored order, so it moves with the cells and names
+the same cell afterwards, in the root and in each modality; a server that puts
+an object or a file in priority order to serve it moves it the same way:
 
 ```python
 adata = cellucid.restore_original_order(anndata.read_zarr("pbmc.zarr"))
@@ -898,10 +905,11 @@ test suites), applied to the step shown:
 (computed-results-in-a-file)=
 **Computed results** are written by structure, never by method: the three
 writers read one table (`computed_structures.json`, the web app's
-`app/compute/structures.js`, schema 2) that says where each kind of computed
-element is (its slot, with the form and axis it is written by), how it is
-encoded, what a cell outside the cells it was computed on holds, and what a
-gene the method did not use holds.
+`app/compute/structures.js`, schema 3) that says where each kind of computed
+element is (its slot, the form it takes there, and its axis), how it is
+encoded, what a cell outside the cells it was computed on holds, what a gene
+the method did not use holds, and whether its values follow the categories of
+a grouping (`follows`).
 
 | Structure | Where | Stored as | A cell outside the cells computed on, or a gene not used |
 |---|---|---|---|
@@ -918,6 +926,15 @@ gene the method did not use holds.
 | `obsp.connectivities`, `obsp.distances` | `obsp[key]` | a `csr_matrix`, cells by cells, `float32` values | an empty row and an empty column |
 | `uns.record` | `uns[key]` | a mapping of text, numbers, booleans, arrays and mappings, as scanpy writes its own (`uns['neighbors']`, `uns['umap']`, `uns['leiden']`, `uns['hvg']`, `uns['outlier_thresholds']`) | none: it holds no value a cell |
 | `uns.decomposition` | `uns[key]` | a mapping as scanpy writes `uns['pca']` (`variance`, `variance_ratio`, `params`); written only with its `obsm.latent` | none: it holds no value a cell |
+| `obsm.components` | `obsm[key]` | a dense `float32` array of eigenvectors, one row a cell (`X_diffmap`, `DM_EigenVectors`) | a row of NaN |
+| `obsm.space` | `obsm[key]` | a dense `float32` array, one row a cell (`DM_EigenVectors_multiscaled`) | a row of NaN |
+| `obsm.table` | `obsm[key]` | a data frame of named `float32` columns, indexed by `obs_names` (`palantir_fate_probabilities`, a column a fate) | a row of NaN |
+| `varm.table` | `varm[key]` | a data frame of named `float32` columns, indexed by `var_names` (`gene_trends_<lineage>`, a column a bin named by its centre on the pseudotime) | NaN for a gene the method did not follow |
+| `uns.eigenvalues` | `uns[key]` | an array of numbers (`diffmap_evals`, `DM_EigenValues`); written only with its `obsm.components` | none: it holds no value a cell |
+| `uns.cell` | `uns[key]` | one cell as its row on the object, counted from 0, a whole number (`iroot`, scanpy's value) | none |
+| `uns.cells` | `uns[key]` | cells as the object's names of them, an array of text (`palantir_waypoints`) | none |
+| `uns.abstraction` | `uns[key]` | a mapping as `sc.tl.paga` writes `uns['paga']` (`connectivities`, `connectivities_tree`, `groups`, `pos`); follows its grouping | none |
+| `uns.sizes` | `uns[key]` | an array of each group's cells (`<groups>_sizes`); follows its grouping | none |
 
 An element of the cells holds a value for each cell of the file, the cells
 it was computed on from the result and the others as the last column says;
@@ -926,13 +943,25 @@ computed on a modality of a MuData is that modality's own: written into
 `mod/<name>` (its `obs`, `var`, `obsm`, `varm`, `uns`), on the modality's own
 rows. One computed on the genes of `raw.X` is written in `raw/var` and
 `raw/varm`. An element written only with another (`with`: PCA's loadings and
-record with its `X_pca`) is left out when that one is, and a key the file
-holds that differs from a computed key only in letter case or Unicode form is
-never written over.
+record with its `X_pca`, a diffusion map's eigenvalues with its eigenvectors)
+is left out when that one is, and a key the file holds that differs from a
+computed key only in letter case or Unicode form is never written over. An
+element by the categories of a labeling (`follows`: `uns['paga']`,
+`uns['<groups>_sizes']`) is written only where that column, as the apply
+leaves the object, holds those categories in order (a category the session
+renamed counting as itself, whichever apply of the session renamed it); otherwise it is not applied, with why. A session's
+computed element of that kind carries `labeling: {key, categories}` in its
+`literals`. A session names a cell by its original position; the writers
+place it as the object's row (`uns.cell`) or name (`uns.cells`).
 
 The keys are scanpy's (`leiden`, `X_umap`, `connectivities`, `distances`,
-`neighbors`, `total_counts`, `highly_variable`, `X_pca`, `PCs`, `pca`), so
-scanpy, scVelo and CellRank read the result where they expect it. A key the
+`neighbors`, `total_counts`, `highly_variable`, `X_pca`, `PCs`, `pca`,
+`X_diffmap`, `diffmap_evals`, `dpt_pseudotime`, `iroot`, `paga`) and
+Palantir's (`DM_EigenVectors`, `DM_EigenVectors_multiscaled`,
+`DM_EigenValues`, `palantir_pseudotime`, `palantir_entropy`,
+`palantir_fate_probabilities`, `palantir_waypoints`, `gene_trends_<lineage>`),
+so scanpy, scVelo, CellRank and Palantir read the result where they expect
+it. A key the
 file already holds is never taken: a result computed on a file that stores
 `leiden` is `leiden_2`, and every key of a result of scanpy's fixed columns
 takes the number together (`total_counts_2`, `n_genes_by_counts_2`, …). A key that Cellucid did not write

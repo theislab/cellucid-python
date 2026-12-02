@@ -1183,8 +1183,9 @@ class CarriedElement:
     where it is in an AnnData (``slot``, ``key``; ``modality`` for a ``var``
     or ``varm`` element of a MuData's modality), whether a person asked for
     it (``role``: ``final`` or ``intermediate``), what it is beside its
-    arrays (``literals``: its ``form`` -- ``column``, ``array``, ``sparse``
-    or ``value`` -- and what that form names) and its arrays by part
+    arrays (``literals``: its ``form`` -- ``column``, ``array``, ``frame``,
+    ``sparse``, ``value``, ``cell`` or ``cells`` -- and what that form names)
+    and its arrays by part
     (``parts``, read-only numpy arrays on the rows of the result's scope)."""
 
     slot: str

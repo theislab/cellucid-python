@@ -1206,25 +1206,45 @@ def _shape_of(value: Any) -> list[int] | None:
     return [int(extent) for extent in shape]
 
 
+def is_numeric_frame(value: Any) -> bool:
+    """A pandas data frame whose every column is an array of numbers (one at
+    least; a nullable column, which anndata stores as a group, is not): read
+    as the array of its columns, as the web app's probe reads one. An
+    ``obsm`` table of fate probabilities is one; ``prepare()`` writes one
+    as a table or an embedding by its column names."""
+    if _storage_of(value) != "dataframe":
+        return False
+    dtypes = list(value.dtypes)
+    return len(dtypes) > 0 and all(type(dtype).__module__.startswith("numpy") and dtype.kind in ("i", "u", "f") for dtype in dtypes)
+
+
 def describe_obsm(obsm: Any, *, n_obs: int) -> list[dict[str, Any]]:
-    """Describe every ``obsm`` entry with its listing-time verdict (``usable``, else ``reason``)."""
+    """Describe every ``obsm`` entry with its listing-time verdict (``usable``, else ``reason``).
+
+    A data frame whose every column holds numbers is usable, as the array of
+    its columns (a fate table drawn as a layout when a person chooses it); a
+    frame with any other column is a table, and a sparse matrix is not drawn
+    (the web app's ``describeObsmProbes``). The columns of each are fields of
+    the cells all the same (:mod:`cellucid.anndata_session._obsm_fields`).
+    """
     described: list[dict[str, Any]] = []
     for key in obsm:
         value = obsm[key]
         storage = _storage_of(value)
         shape = _shape_of(value)
+        numeric = is_numeric_frame(value) if storage == "dataframe" else _numeric_kind(value)
         reason: str | None = None
-        if storage == "dataframe":
+        if storage == "dataframe" and not numeric:
             reason = "obsm table, not an array"
         elif storage in ("csr", "csc"):
             reason = "sparse obsm arrays cannot be plotted"
-        elif storage != "dense":
+        elif storage not in ("dense", "dataframe"):
             reason = "not an array"
         elif shape is None or len(shape) not in (1, 2):
             reason = "not a one- or two-dimensional array"
         elif shape[0] != n_obs:
             reason = f"has {shape[0]:,} {plural(shape[0], 'row')}, the dataset has {n_obs:,} {plural(n_obs, 'cell')}"
-        elif not _numeric_kind(value):
+        elif not numeric:
             reason = "not a numeric array"
         elif len(shape) == 2 and shape[1] < 1:
             reason = "has no columns"
@@ -1241,18 +1261,36 @@ def describe_obsm(obsm: Any, *, n_obs: int) -> list[dict[str, Any]]:
     return described
 
 
+def obsm_width(item: Mapping[str, Any]) -> int | None:
+    """The column count of one described ``obsm`` entry (the web app's
+    ``obsmWidth``): 1 for a plain vector, the second extent of a matrix or of
+    a usable data frame of numbers, and None for anything that is not read
+    as a dense array."""
+    shape = item["shape"]
+    if item["storage"] == "dataframe":
+        return int(shape[1]) if item["usable"] and shape is not None else None
+    if item["storage"] != "dense" or shape is None:
+        return None
+    return 1 if len(shape) == 1 else int(shape[1]) if len(shape) == 2 else None
+
+
+#: Why a usable data frame of numbers is no entry of the embedding rules.
+FRAME_DRAWN_WHEN_CHOSEN = "a data frame, drawn when chosen"
+
+
 def obsm_entries(described: Sequence[Mapping[str, Any]]) -> list[ObsmEntry]:
-    """Turn an ``obsm`` description into the entries the embedding rules read."""
-    entries: list[ObsmEntry] = []
-    for item in described:
-        shape = item["shape"]
-        width: int | None = None
-        if item["storage"] == "dense" and shape is not None:
-            width = 1 if len(shape) == 1 else shape[1] if len(shape) == 2 else None
-        entries.append(
-            ObsmEntry(key=item["key"], width=width, usable=item["usable"], reason=item["reason"])
-        )
-    return entries
+    """Turn an ``obsm`` description into the entries the embedding rules
+    read: what a file opens on and what is turned on by default (the web
+    app's ``obsmEntries``). A data frame of numbers is drawn when a person
+    chooses it, never by these rules: its columns are named quantities
+    (fates, scores), not an embedding's axes, so a file opens on the same
+    layout whatever tables it holds beside it."""
+    return [
+        ObsmEntry(key=item["key"], width=obsm_width(item), usable=False, reason=FRAME_DRAWN_WHEN_CHOSEN)
+        if item["storage"] == "dataframe" and item["usable"]
+        else ObsmEntry(key=item["key"], width=obsm_width(item), usable=item["usable"], reason=item["reason"])
+        for item in described
+    ]
 
 
 def _describe_var_columns(var: Any) -> list[dict[str, Any]]:
@@ -1364,15 +1402,16 @@ def require_mapping_matches_anndata(adata: Any, mapping: Mapping[str, Any]) -> N
         if item is None:
             problems.append(f"{label} uses obsm[{ref['key']!r}], which this dataset does not have")
             continue
-        entry = obsm_entries([item])[0]
-        if not entry.usable or entry.width is None:
+        # What a person may draw (a data frame of numbers among it), not what a file opens on.
+        width = obsm_width(item) if item["usable"] else None
+        if width is None:
             problems.append(f"{label} uses obsm[{ref['key']!r}], which {item['reason']}")
             continue
         try:
             validate_embedding_columns(
                 list(ref["columns"]),
                 dimension=len(ref["columns"]),
-                width=entry.width,
+                width=width,
             )
         except DataMappingError as error:
             problems.append(f"{label} uses obsm[{ref['key']!r}]: {error}")

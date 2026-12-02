@@ -64,8 +64,14 @@ def _literal(values: list[Any]) -> str:
     return " | ".join(parts)
 
 
+#: One cell (``x-cell``) as a method takes it, in words: what it converts (``_actions._one_cell``).
+_ONE_CELL_WORDS = "one cell: its 0-based row or its obs name"
+
+
 def annotation(schema: dict[str, Any]) -> str:
     """The Python type a parameter of this schema takes."""
+    if schema.get("x-cell") is True:
+        return "int | str | None" if "null" in _types_of(schema) else "int | str"
     if _annotated(schema, "x-cells"):
         nullable = "null" in _types_of(schema) or any("null" in _types_of(sub) for sub in schema.get("oneOf", []))
         return "CellsLike | None" if nullable else "CellsLike"
@@ -115,6 +121,8 @@ def rst(text: str) -> str:
 
 def _type_words(schema: dict[str, Any]) -> str:
     """A parameter's type, as the docstring says it."""
+    if schema.get("x-cell") is True:
+        return _ONE_CELL_WORDS + (" or None" if "null" in _types_of(schema) else "")
     if _annotated(schema, "x-cells"):
         return "cells (rows, a boolean mask or obs names)"
     if _annotated(schema, "x-values"):
@@ -141,7 +149,14 @@ def _keys_sentence(schema: dict[str, Any]) -> str:
         return ""
     properties = objects[0]["properties"]
     required = set(objects[0].get("required", []))
-    keys = ", ".join(f"``{key}``{'' if key in required else ' (optional)'}" for key in properties)
+
+    def key_words(key: str) -> str:
+        # A key that is one cell says how a method takes it: the viewer's 0-based positions, or a name.
+        words = [*([] if key in required else ["optional"]), *([_ONE_CELL_WORDS] if properties[key].get("x-cell") is True else [])]
+        said = f" ({'; '.join(words)})" if words else ""
+        return f"``{key}``{said}"
+
+    keys = ", ".join(key_words(key) for key in properties)
     return f" Keys: {keys}."
 
 

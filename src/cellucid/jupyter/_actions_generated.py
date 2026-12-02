@@ -487,7 +487,7 @@ class ViewerActions:
     def analysis_open(
         self,
         *,
-        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation', 'prepare', 'neighbors', 'clustering', 'computed'],
+        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation', 'prepare', 'neighbors', 'clustering', 'trajectory', 'computed'],
         window: bool = False,
     ) -> ActionRequest:
         r"""Open an analysis.
@@ -501,11 +501,11 @@ class ViewerActions:
 
         Parameters
         ----------
-        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation", "prepare", "neighbors", "clustering", "computed"}
+        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation", "prepare", "neighbors", "clustering", "trajectory", "computed"}
             The analysis: markers (marker genes), differential (differential expression), dotplot,
             signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute:
-            prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), computed
-            (what was computed).
+            prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), trajectory
+            (trajectory), computed (what was computed).
         window : bool
             Open it in a new floating window. Default ``False``.
 
@@ -561,8 +561,8 @@ class ViewerActions:
         r"""Choose the fields of the quick analysis.
 
         The categorical columns whose composition and the continuous columns whose statistics the quick
-        analysis shows (only the kinds given; before a choice it shows the first two of each); it
-        updates by itself.
+        analysis shows (only the kinds given; before a choice it shows the first two obs columns of
+        each); it updates by itself.
 
         Action ``analysis.quick.set``. It changes the data's meaning (fields, labels, filters,
         highlights, results), as one step of the viewer's history, which the person can undo;
@@ -1996,6 +1996,209 @@ class ViewerActions:
         """
         return self.act('compute.cancel', run=run)
 
+    def compute_diffmap(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        n_comps: int = 15,
+        random_state: int = 0,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Compute diffusion map.
+
+        A diffusion map of a neighbor graph (sc.tl.diffmap): obsm X_diffmap, uns diffmap_evals. Computes
+        neighbors first when there is no neighbor graph.
+
+        Action ``compute.diffmap``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        graph : str or None
+            The obsp graph (null: the mapped one). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        n_comps : int
+            How many eigenvectors are computed. The first is the stationary one of each connected part
+            of the graph; the next ones are the diffusion components, the second the one that varies
+            most slowly along the graph. Default ``15``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.diffmap', cells=cells, graph=graph, if_exists=if_exists, key_added=key_added, n_comps=n_comps, random_state=random_state, show=show)
+
+    def compute_dpt(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        diffmap: str | None = None,
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        n_dcs: int = 10,
+        root: Mapping[str, Any] | None = None,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Compute DPT.
+
+        A diffusion pseudotime from a root cell (sc.tl.dpt): obs dpt_pseudotime, uns iroot. Computes
+        diffusion map first when there is no result. Computes neighbors first when there is no neighbor
+        graph.
+
+        Action ``compute.dpt``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        diffmap : str or None
+            A diffusion map as obsm/<key> (null: the newest computed, else the file's X_diffmap, else
+            one computed first). Default ``None``.
+        graph : str or None
+            The obsp graph (null: the mapped one). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        n_dcs : int
+            How many components of the diffusion map the distances are taken over, the first of them.
+            More components follow finer structure and weigh the slow ones the same; the diffusion map
+            must hold at least this many. Default ``10``.
+        root : dict or None
+            {field, category}: the earliest cell of that category starts the order; add cell (an
+            original position) to start at one cell. Keys: ``category``, ``cell`` (optional; one cell:
+            its 0-based row or its obs name), ``field``. Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.dpt', cells=cells, diffmap=diffmap, graph=graph, if_exists=if_exists, key_added=key_added, n_dcs=n_dcs, root=root, show=show)
+
+    def compute_gene_trends(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        genes: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        matrix: str | None = None,
+        n_bins: int = 100,
+        pseudotime: str | None = None,
+        show: bool = False,
+        span: float = 0.1,
+        use_mask: bool = True,
+    ) -> ActionRequest:
+        r"""Compute gene trends.
+
+        Each gene's trend along a pseudotime, in each lineage (palantir.presults.compute_gene_trends):
+        varm gene_trends\_<lineage>, var gene_trend_strength\_<lineage>, var gene_trend_peak\_<lineage>.
+        Computes gene selection first when there is no gene selection.
+
+        Action ``compute.gene-trends``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        genes : str or None
+            A boolean var column of the matrix's gene axis (null: the newest computed gene selection,
+            else the data mapping's highly variable genes). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        matrix : str or None
+            X, raw or layer:<name> (null: the counts, else the mapped matrix). Default ``None``.
+        n_bins : int
+            How many bins of equal width the pseudotime is cut into: each trend holds one value a bin,
+            at its centre. More bins follow the pseudotime more finely; the smoothing keeps each trend
+            from following the noise of a bin with few cells. Default ``100``.
+        pseudotime : str or None
+            A numeric obs key (null: the newest computed pseudotime, else one the file stores by its
+            name). Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        span : float
+            The share of the bins each point of a trend is smoothed over (the local regression's span).
+            Larger is smoother and blurs a short peak; smaller follows a short peak and the noise with
+            it. Default ``0.1``.
+        use_mask : bool
+            Follow the genes a gene selection marks (highly variable genes). Off, every gene of the
+            matrix is followed, which takes longer and writes a trend for each. Default ``True``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.gene-trends', cells=cells, genes=genes, if_exists=if_exists, key_added=key_added, matrix=matrix, n_bins=n_bins, pseudotime=pseudotime, show=show, span=span, use_mask=use_mask)
+
     def compute_highly_variable_genes(
         self,
         *,
@@ -2079,11 +2282,11 @@ class ViewerActions:
         n_top_genes : int or None
             How many genes; null: seurat and cell_ranger by cut-offs, the others 4000. Default ``4000``.
         show : bool
-            Show the result in the view in focus once it is computed: color by the new field, show the
-            new embedding, draw the new graph. If you do something else in the view meanwhile, the
-            result is added without being shown, and its notification and its row in Computed offer
-            Show. Without it the result is added to the dataset and nothing shown changes. Default
-            ``False``.
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
         span : float
             The share of the genes each local fit of the log variance on the log mean takes in, for
             seurat_v3's trend. Default ``0.3``.
@@ -2111,7 +2314,7 @@ class ViewerActions:
         resolution: float = 1,
         show: bool = False,
     ) -> ActionRequest:
-        r"""Compute Leiden clusters.
+        r"""Compute Leiden.
 
         Leiden clusters of a neighbor graph (sc.tl.leiden): obs leiden, or leiden_r<resolution> when it
         is not 1. Computes neighbors first when there is no neighbor graph.
@@ -2151,11 +2354,11 @@ class ViewerActions:
             larger ones. A resolution other than 1 is written under its own name (leiden_r0.5). Default
             ``1``.
         show : bool
-            Show the result in the view in focus once it is computed: color by the new field, show the
-            new embedding, draw the new graph. If you do something else in the view meanwhile, the
-            result is added without being shown, and its notification and its row in Computed offer
-            Show. Without it the result is added to the dataset and nothing shown changes. Default
-            ``False``.
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
 
         Returns
         -------
@@ -2231,11 +2434,11 @@ class ViewerActions:
             The seed of its random draws. The same seed gives the same result in every browser and on
             any number of cores; another seed gives another result of the same kind. Default ``0``.
         show : bool
-            Show the result in the view in focus once it is computed: color by the new field, show the
-            new embedding, draw the new graph. If you do something else in the view meanwhile, the
-            result is added without being shown, and its notification and its row in Computed offer
-            Show. Without it the result is added to the dataset and nothing shown changes. Default
-            ``False``.
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
         use_rep : str or None
             The obsm latent space (null: the mapped one, else the best ranked). Default ``None``.
 
@@ -2246,6 +2449,255 @@ class ViewerActions:
             answer arrives once the cell has finished: collect it in a later cell.
         """
         return self.act('compute.neighbors', cells=cells, if_exists=if_exists, key_added=key_added, n_neighbors=n_neighbors, n_pcs=n_pcs, random_state=random_state, show=show, use_rep=use_rep)
+
+    def compute_options(
+        self,
+        *,
+        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'diffmap', 'palantir-diffmap', 'leiden', 'dpt', 'paga', 'palantir', 'gene-trends'],
+    ) -> ActionRequest:
+        r"""List a method's options.
+
+        Every option of a method: its default, the values it takes and its help. An option its tool does
+        not list is passed by the same name in the method's call.
+
+        Action ``compute.options``. It reads only and changes nothing; ``request.result()`` is what it
+        reads.
+
+        Parameters
+        ----------
+        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "diffmap", "palantir-diffmap", "leiden", "dpt", "paga", "palantir", "gene-trends"}
+            A method, by its id.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.options', method=method)
+
+    def compute_paga(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        graph: str | None = None,
+        groups: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        random_state: int = 0,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Compute PAGA.
+
+        A graph of how strongly the groups of a labeling are joined in a neighbor graph (PAGA)
+        (sc.tl.paga): uns paga, uns <groups>_sizes. Computes Leiden first when there is no labeling.
+        Computes neighbors first when there is no neighbor graph.
+
+        Action ``compute.paga``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        graph : str or None
+            The obsp graph (null: the mapped one). Default ``None``.
+        groups : str or None
+            A categorical obs key (null: a clustering by its name, else the first categorical field,
+            else Leiden computed first). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.paga', cells=cells, graph=graph, groups=groups, if_exists=if_exists, key_added=key_added, random_state=random_state, show=show)
+
+    def compute_palantir(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        diffusion: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        knn: int = 30,
+        max_iterations: int = 25,
+        n_components: int = 10,
+        num_waypoints: int = 1200,
+        pca_key: str | None = None,
+        random_state: int = 0,
+        root: Mapping[str, Any] | None = None,
+        show: bool = False,
+        terminal_states: Mapping[str, Any] | None = None,
+        use_early_cell_as_start: bool = False,
+    ) -> ActionRequest:
+        r"""Compute Palantir.
+
+        A pseudotime from a root, with the probability of each fate and the entropy of them
+        (palantir.core.run_palantir): obs palantir_pseudotime and palantir_entropy, obsm
+        palantir_fate_probabilities, uns palantir_waypoints. Computes Palantir map first when there is
+        no result.
+
+        Action ``compute.palantir``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        diffusion : str or None
+            Palantir's diffusion maps as obsm/<key> (null: the newest computed, else the file's
+            DM_EigenVectors, else made first). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        knn : int
+            The cell itself counted; also of diffusion maps made first. Default ``30``.
+        max_iterations : int
+            How many times the pseudotime is refined at most: it stops sooner once two in a row agree (a
+            correlation above 0.9999). Default ``25``.
+        n_components : int
+            How many eigenvectors Palantir's diffusion maps made first hold, the stationary one first.
+            Default ``10``.
+        num_waypoints : int
+            How many cells are sampled to stand for every part of the data: the pseudotime is refined by
+            each waypoint's view of it, and the fates are walks among them. More follow finer structure
+            and take longer; the shortest paths from each are the longest part of the run. Default
+            ``1200``.
+        pca_key : str or None
+            The obsm latent space of diffusion maps made first (null: the mapped one, else the best
+            ranked). Default ``None``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        root : dict or None
+            {field, category}: the earliest cell of that category starts the order; add cell (an
+            original position) to start at one cell. Keys: ``category``, ``cell`` (optional; one cell:
+            its 0-based row or its obs name), ``field``. Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        terminal_states : dict or None
+            {field, categories}: one terminal state a category, its cell at a diffusion component's end
+            (null: found from the waypoints' chain). Keys: ``categories``, ``field``. Default ``None``.
+        use_early_cell_as_start : bool
+            Whether the root itself starts the pseudotime. Off, the start is the cell at an edge of the
+            diffusion components nearest the root, as Palantir takes it. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.palantir', cells=cells, diffusion=diffusion, if_exists=if_exists, key_added=key_added, knn=knn, max_iterations=max_iterations, n_components=n_components, num_waypoints=num_waypoints, pca_key=pca_key, random_state=random_state, root=root, show=show, terminal_states=terminal_states, use_early_cell_as_start=use_early_cell_as_start)
+
+    def compute_palantir_diffmap(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        knn: int = 30,
+        n_components: int = 10,
+        n_eigs: int | None = None,
+        pca_key: str | None = None,
+        random_state: int = 0,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Compute Palantir map.
+
+        Palantir's diffusion maps of a latent space, with their multiscale space
+        (palantir.utils.run_diffusion_maps): obsm DM_EigenVectors and DM_EigenVectors_multiscaled, uns
+        DM_EigenValues. Computes PCA first when there is no latent space.
+
+        Action ``compute.palantir-diffmap``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        knn : int
+            The cell itself counted. Default ``30``.
+        n_components : int
+            How many eigenvectors of the diffusion operator are computed, the stationary one first. The
+            multiscale space keeps the leading ones before the largest gap between their eigenvalues.
+            Default ``10``.
+        n_eigs : int or None
+            Palantir's count, the stationary component included: n_eigs - 1 columns a connected part
+            (null: by its largest eigenvalue gap). Default ``None``.
+        pca_key : str or None
+            The obsm latent space (null: the mapped one, else the best ranked). Default ``None``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.palantir-diffmap', cells=cells, if_exists=if_exists, key_added=key_added, knn=knn, n_components=n_components, n_eigs=n_eigs, pca_key=pca_key, random_state=random_state, show=show)
 
     def compute_pca(
         self,
@@ -2311,11 +2763,11 @@ class ViewerActions:
             spread. Off by default, as Single-cell Best Practices advises: scaling lifts genes that only
             vary by noise. A gene that never varies is left as it is. Default ``False``.
         show : bool
-            Show the result in the view in focus once it is computed: color by the new field, show the
-            new embedding, draw the new graph. If you do something else in the view meanwhile, the
-            result is added without being shown, and its notification and its row in Computed offer
-            Show. Without it the result is added to the dataset and nothing shown changes. Default
-            ``False``.
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
         theta : float
             The overdispersion of the negative binomial the Pearson residuals are of: larger is closer
             to a Poisson. 100 is scanpy's and Lause et al.'s choice. Default ``100``.
@@ -2344,7 +2796,7 @@ class ViewerActions:
     def compute_price(
         self,
         *,
-        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'leiden'],
+        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'diffmap', 'palantir-diffmap', 'leiden', 'dpt', 'paga', 'palantir', 'gene-trends'],
         cells: str | Mapping[str, Any] = 'all',
         options: Sequence[Mapping[str, Any]] | Omit = OMIT,
     ) -> ActionRequest:
@@ -2358,7 +2810,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "leiden"}
+        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "diffmap", "palantir-diffmap", "leiden", "dpt", "paga", "palantir", "gene-trends"}
             A method, by its id.
         cells : str or dict
             Keys: ``categories``, ``field``. Default ``'all'``.
@@ -2437,11 +2889,11 @@ class ViewerActions:
             Take the medians and deviations within each sample, so a sample sequenced deeper is not
             flagged as a whole. Off, every cell is held to one set of thresholds. Default ``True``.
         show : bool
-            Show the result in the view in focus once it is computed: color by the new field, show the
-            new embedding, draw the new graph. If you do something else in the view meanwhile, the
-            result is added without being shown, and its notification and its row in Computed offer
-            Show. Without it the result is added to the dataset and nothing shown changes. Default
-            ``False``.
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
 
         Returns
         -------
@@ -2501,11 +2953,11 @@ class ViewerActions:
             data mapping shows: mitochondrial (MT-), ribosomal (RPS, RPL) and hemoglobin (HB) genes,
             human or mouse. Optional: left out, the viewer decides.
         show : bool
-            Show the result in the view in focus once it is computed: color by the new field, show the
-            new embedding, draw the new graph. If you do something else in the view meanwhile, the
-            result is added without being shown, and its notification and its row in Computed offer
-            Show. Without it the result is added to the dataset and nothing shown changes. Default
-            ``False``.
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
 
         Returns
         -------
@@ -2587,6 +3039,8 @@ class ViewerActions:
         gamma: float = 1,
         graph: str | None = None,
         if_exists: Literal['replace', 'keep'] = 'replace',
+        init_paga: str | None = None,
+        init_pos: Literal['pca', 'spectral', 'paga'] = 'pca',
         key_added: str | None = None,
         maxiter: int = 300,
         min_dist: float = 0.5,
@@ -2623,6 +3077,13 @@ class ViewerActions:
             What happens when an earlier computed result has the name. Replace it: the earlier one
             leaves with this step, and Undo brings it back. Keep both: this one gets the next free
             number (leiden_2). Default ``'replace'``.
+        init_paga : str or None
+            A PAGA as uns/<key> (null: the newest computed, else the file's uns paga), never computed
+            first: compute PAGA by the groups you mean, then start from it. Default ``None``.
+        init_pos : {"pca", "spectral", "paga"}
+            Where the layout starts: "pca", the latent space's principal components; "spectral", the
+            graph's spectral layout; "paga", each cell near its group in a PAGA result (init_paga).
+            Default ``'pca'``.
         key_added : str or None
             The name the result is written under. For a method scanpy names with key_added (neighbors,
             Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
@@ -2646,11 +3107,11 @@ class ViewerActions:
             The seed of its random draws. The same seed gives the same result in every browser and on
             any number of cores; another seed gives another result of the same kind. Default ``0``.
         show : bool
-            Show the result in the view in focus once it is computed: color by the new field, show the
-            new embedding, draw the new graph. If you do something else in the view meanwhile, the
-            result is added without being shown, and its notification and its row in Computed offer
-            Show. Without it the result is added to the dataset and nothing shown changes. Default
-            ``False``.
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
         spread : float
             The scale of the layout. With the minimum distance it sets how clumped the cells are drawn.
             Default ``1``.
@@ -2661,7 +3122,7 @@ class ViewerActions:
             The request, sent at once (or as soon as the viewer connects). In a notebook widget its
             answer arrives once the cell has finished: collect it in a later cell.
         """
-        return self.act('compute.umap', alpha=alpha, cells=cells, gamma=gamma, graph=graph, if_exists=if_exists, key_added=key_added, maxiter=maxiter, min_dist=min_dist, n_components=n_components, negative_sample_rate=negative_sample_rate, random_state=random_state, show=show, spread=spread)
+        return self.act('compute.umap', alpha=alpha, cells=cells, gamma=gamma, graph=graph, if_exists=if_exists, init_paga=init_paga, init_pos=init_pos, key_added=key_added, maxiter=maxiter, min_dist=min_dist, n_components=n_components, negative_sample_rate=negative_sample_rate, random_state=random_state, show=show, spread=spread)
 
     def dataset_open(
         self,
@@ -3364,7 +3825,7 @@ class ViewerActions:
         r"""List the fields.
 
         The cell annotations (obs fields) with their kind and, for a categorical one, how many
-        categories it has.
+        categories it has; and the columns of obsm elements that are fields too, each element once.
 
         Action ``fields.list``. It reads only and changes nothing; ``request.result()`` is what it
         reads.
@@ -6758,12 +7219,13 @@ class ViewerActions:
     ) -> ActionRequest:
         r"""Take a picture of a view.
 
-        A PNG of a view as the figure export draws it (points, legend), or as the screen shows it now
-        (source "screen": the vector field overlay, the connectivity edges and a playing camera path's
-        caption included, which a figure cannot draw), or the whole figure exactly as Export would
-        download it now with the Figure export settings (source "export": size, frame, background,
-        fonts, title, panel titles, legends, every view while Export all views is on: check a figure
-        with it before the person downloads it); returned as base64; nothing is downloaded.
+        A PNG of a view as the figure export draws it (points, legend, the vector field as arrows, the
+        PAGA graph), or as the screen shows it now (source "screen": the vector field's moving flow, the
+        connectivity edges and a playing camera path's caption included, which a figure cannot draw), or
+        the whole figure exactly as Export would download it now with the Figure export settings (source
+        "export": size, frame, background, fonts, title, panel titles, legends, every view while Export
+        all views is on: check a figure with it before the person downloads it); returned as base64;
+        nothing is downloaded.
 
         Action ``view.picture``. It reads only and changes nothing; ``request.result()`` is what it
         reads.
@@ -6777,12 +7239,13 @@ class ViewerActions:
             Draw the color legend beside the plot (a figure picture; the screen has none). Default
             ``True``.
         source : {"figure", "screen", "export"}
-            figure: one view drawn as the figure export draws it (points, legend; no overlay), with
-            plain settings (no title, 12 px text, the screen's background). screen: the view's pane as
-            the screen shows it now, overlays included (the moving flow caught at this instant), no
-            legend; the view must be on screen. export: the figure Export would download now, with every
-            Figure export setting (figure_export_set), scaled down into width × height (ask 1200 × 1200
-            or more to read a multi-panel figure's titles). Default ``'figure'``.
+            figure: one view drawn as the figure export draws it (points, legend, the vector field as
+            arrows and the PAGA graph; not the connectivity edges), with plain settings (no title, 12 px
+            text, the screen's background). screen: the view's pane as the screen shows it now, overlays
+            included (the moving flow caught at this instant), no legend; the view must be on screen.
+            export: the figure Export would download now, with every Figure export setting
+            (figure_export_set), scaled down into width × height (ask 1200 × 1200 or more to read a
+            multi-panel figure's titles). Default ``'figure'``.
         view : str
             The view: "View N" as the Compare views list numbers it; the selected view when left out.
             Not with source "export" (it draws what Export would). Optional: left out, the viewer

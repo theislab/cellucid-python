@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 
 def colors_key(column: str) -> str:
@@ -24,10 +25,13 @@ def colors_key(column: str) -> str:
 
 def text_colors(value: Any) -> list[str] | None:
     """Colors in Scanpy's form, a one-dimensional list of text (a list, a
-    tuple or an array), as a list; None for anything else."""
+    tuple, an array, or an array of pandas' own strings, as anndata reads a
+    ``nullable-string-array``), as a list; None for anything else."""
     if isinstance(value, np.ndarray):
         if value.ndim != 1:
             return None
+        items = value.tolist()
+    elif isinstance(value, pd.api.extensions.ExtensionArray) and isinstance(value.dtype, pd.StringDtype):
         items = value.tolist()
     elif isinstance(value, list | tuple):
         items = list(value)

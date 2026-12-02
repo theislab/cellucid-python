@@ -36,6 +36,7 @@ from cellucid._anndata_files import (
 from cellucid.anndata_server import AnnDataServer
 from cellucid.data_mapping import parse_vector_field_key
 from cellucid.prepare_data import _store
+from cellucid.prepare_data._inputs import positional_column_names
 from cellucid.prepare_data._outliers import latent_outlier_quantiles
 
 N_CELLS = 40
@@ -1214,7 +1215,7 @@ def test_what_an_object_holds_and_prepare_does_not_write_is_named(tmp_path: Path
             index=[f"c{i}" for i in range(N_CELLS)],
         ),
         var=pd.DataFrame(index=[f"g{i}" for i in range(N_GENES)]),
-        obsm={"X_umap": inputs["embeddings"]["X_umap"], "table": pd.DataFrame({"a": np.arange(N_CELLS)}, index=[f"c{i}" for i in range(N_CELLS)])},
+        obsm={"X_umap": inputs["embeddings"]["X_umap"], "table": pd.DataFrame({"a": ["x"] * N_CELLS}, index=[f"c{i}" for i in range(N_CELLS)])},
         layers={"counts": inputs["gene_expression"]},
         obsp={"distances": sparse.csr_matrix((N_CELLS, N_CELLS))},
     )
@@ -1231,6 +1232,66 @@ def test_what_an_object_holds_and_prepare_does_not_write_is_named(tmp_path: Path
     with pytest.raises(TypeError, match="no AnnData encoding"):
         prepare(tmp_path / "e.zarr", format="zarr", data=adata, obs=adata.obs, dataset_id="o", dataset_name="O")
     assert "obs: not stored" not in capsys.readouterr().out
+
+
+def test_the_positional_rule_holds_the_shared_cases() -> None:
+    """A frame's column names say only each column's place, or are a table's:
+    the cases the web app's R-object reader and cellucid-r run."""
+    cases = json.loads((Path(__file__).parent / "fixtures" / "reduced_dim_names.json").read_text(encoding="utf-8"))["positional"]
+    assert cases
+    for case in cases:
+        assert positional_column_names(case["columns"]) is case["positional"], case["columns"]
+
+
+@pytest.mark.core
+@pytest.mark.parametrize(("name", "output_format", "zarr_format"), OUTPUTS)
+def test_an_embedding_with_a_tables_column_names_is_written_as_a_table(
+    tmp_path: Path, name: str, output_format: str, zarr_format: int | None
+) -> None:
+    """Palantir's fate table, given as a data frame of numbers whose columns
+    are named (not only by their place), is written as anndata keeps a data
+    frame in obsm: its columns float32 by name, indexed by the cells, each a
+    field of the cells. A frame whose names say only each column's place
+    (``DC0, DC1``) is an embedding like an array."""
+    index = _inputs()["obs"].index
+    fates = pd.DataFrame({"Alpha": np.linspace(0, 1, N_CELLS), "Beta cells": np.linspace(1, 0, N_CELLS)}, index=index)
+    components = pd.DataFrame({"DC0": np.ones(N_CELLS), "DC1": np.arange(N_CELLS, dtype=np.float64)}, index=index)
+    embeddings = {**_inputs()["embeddings"], "palantir_fate_probabilities": fates, "X_diffmap": components}
+    path = _write(tmp_path, name, output_format, zarr_format, embeddings=embeddings)
+    read = _read(path)
+    table = read.obsm["palantir_fate_probabilities"]
+    assert isinstance(table, pd.DataFrame) and table.index.equals(read.obs_names)
+    assert table.columns.tolist() == ["Alpha", "Beta cells"] and table.dtypes.tolist() == [np.float32, np.float32]
+    assert table.to_numpy().tolist() == fates.to_numpy(dtype=np.float32).tolist()
+    assert isinstance(read.obsm["X_diffmap"], np.ndarray) and read.obsm["X_diffmap"].shape == (N_CELLS, 2)
+    # As stored, the table's rows are the store's: indexed by its cells in priority order.
+    stored = _stored(path)
+    assert stored.obsm["palantir_fate_probabilities"].index.equals(stored.obs_names)
+    # It is never what the file opens on nor its latent space.
+    with pytest.raises(ValueError, match=re.escape("latent_key must name one of the embeddings: ['X_umap', 'X_umap_3d', 'X_pca', 'X_diffmap']")):
+        _write(tmp_path, f"latent-{name}", output_format, zarr_format, embeddings=embeddings, latent_key="palantir_fate_probabilities")
+    with pytest.raises(ValueError, match=re.escape("embedding_defaults['2d'] names obsm['palantir_fate_probabilities']")):
+        _write(tmp_path, f"default-{name}", output_format, zarr_format, embeddings=embeddings,
+               embedding_defaults={"2d": "palantir_fate_probabilities"})
+    # A table's column names are elements of the store: one it cannot hold is refused.
+    with pytest.raises(ValueError, match="differ only in letter case"):
+        _write(tmp_path, f"case-{name}", output_format, zarr_format,
+               embeddings={"fates": pd.DataFrame({"Beta": np.zeros(N_CELLS), "beta": np.zeros(N_CELLS)}, index=index)})
+
+
+def test_an_objects_table_of_numbers_is_written_and_its_vector_fields_are_arrays(tmp_path: Path) -> None:
+    """``data=``: an obsm data frame of numbers (a fate table an apply wrote)
+    is written as a table, so the viewer names its columns; a table of text
+    is not, and says so."""
+    inputs = _inputs()
+    index = inputs["obs"].index
+    adata = ad.AnnData(X=inputs["gene_expression"], obs=pd.DataFrame(index=index), var=pd.DataFrame(index=[f"g{i}" for i in range(N_GENES)]))
+    adata.obsm["X_umap"] = inputs["embeddings"]["X_umap"]
+    adata.obsm["palantir_fate_probabilities"] = pd.DataFrame({"Alpha": np.linspace(0, 1, N_CELLS), "Beta": np.linspace(1, 0, N_CELLS)}, index=index)
+    path = prepare(tmp_path / "o.zarr", format="zarr", data=adata, dataset_id="o", dataset_name="O")
+    written = _read(path)
+    assert written.obsm["palantir_fate_probabilities"].columns.tolist() == ["Alpha", "Beta"]
+    assert written.obsm["palantir_fate_probabilities"]["Beta"].tolist() == np.linspace(1, 0, N_CELLS).astype(np.float32).tolist()
 
 
 def test_what_a_killed_writer_left_is_removed_by_the_next_one(tmp_path: Path) -> None:

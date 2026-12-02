@@ -58,8 +58,9 @@ The goal here is to make validation repeatable.
   CI's included: `CELLUCID_BROWSER_SET=alone npm run test:browser --
   --project=chromium` runs only those tests, one engine a run, on a machine
   running nothing else, and each says the machine's load beside its numbers
-  (`compute-scale.spec.mjs`; the price test of
-  `compute-workflow-counts.spec.mjs`, whose walk every run holds).
+  (`compute-scale.spec.mjs`; the price tests of
+  `compute-workflow-counts.spec.mjs` and `compute-workflow-trajectory.spec.mjs`,
+  whose walks other runs hold).
   `tests/test-suites-contract.test.mjs` holds each set to Playwright's own
   listing.
 - `npm run test:browser:repeat` runs the browser specs a change touches many
@@ -107,7 +108,7 @@ In CI (the workflow "Web app tests", `cellucid/.github/workflows/test.yml`),
 `npm test` runs on Ubuntu, macOS, and Windows across Node 22, 24, and 26
 (Node.js 22.15 or newer is required). Every push and pull request runs the
 browser suite in Chromium, Firefox, and WebKit on Ubuntu, plus WebKit on
-macOS, in nine shards each; every engine on every operating system runs
+macOS, in the shards the browser job's matrix lists; every engine on every operating system runs
 nightly and on manual dispatch, except WebKit on Windows (Playwright's
 Windows WebKit is the WinCairo port, not Safari). A failed browser job
 uploads its Playwright screenshots and error context as a workflow artifact.
@@ -369,8 +370,12 @@ IRkernel and pkgload, names the interpreters (`CELLUCID_PYTHON`,
 spec, whose kernel the spec registers for its own JupyterLab), points
 `CELLUCID_PYTHON_ROOT` and `CELLUCID_R_ROOT` at the checkouts inside its
 workspace, and sets `CELLUCID_REQUIRE_VIEWERS=1`: a missing interpreter is a
-failure there, not a skip. It then runs the seven specs, the R half of
-`notebook-widget-jupyterlab` included, and
+failure there, not a skip. It then runs those seven specs, the R half of
+`notebook-widget-jupyterlab` included, the two Compute workflow walks
+(`compute-workflow-counts`, whose last part reads its copy with scanpy and
+applies its session with both packages, and `compute-workflow-trajectory`,
+which walks the Pancreas sample this job checks out of cellucid-datasets; the
+browser shards have no sample and skip it), and
 `tests/anndata-copy-cross-language.test.mjs`.
 
 (shared-files)=
@@ -848,11 +853,13 @@ safe with it.
 (long-suites)=
 ### Long, sharded and opt-in suites
 
-- **Every browser spec file declares tests.** Playwright says nothing about a
+- **Every browser spec file holds tests.** Playwright says nothing about a
   spec file that holds none; `tests/browser-specs-hold-tests-contract.test.mjs`
-  (`npm test`) fails on a spec file under `tests/browser/` that calls no
-  `test(…)` / `test.describe(…)` (or hands `test` to a helper that declares
-  them, `declareWalkTests`) or does not end with a newline.
+  (`npm test`) compares the spec files under `tests/browser/` with the files
+  Playwright lists tests of (a plain run with the live agent specs, and the
+  alone set; `tests/helpers/browser-listing.mjs`), so a test a helper declares
+  for a spec file counts as Playwright holds it, and fails on a spec file that
+  holds none or does not end with a newline.
 - **The control walk** (`tests/browser/helpers/control-walk.mjs`) walks every
   control the page shows (discovered from its interactive roles, never from a
   list; what a control opens, makes or enables is walked too; every setting
@@ -883,7 +890,7 @@ safe with it.
   `tests/browser-workflow-sharding-contract.test.mjs`), and runs on Chromium only (headless Chromium has no volume
   renderer, so its smoke settings are never shown). In CI it runs in a job
   of its own, a file a job (`control-walk` in `.github/workflows/test.yml`:
-  `CELLUCID_CONTROL_WALK=only`, `--shard=k/6`), and the nine shards of the
+  `CELLUCID_CONTROL_WALK=only`, `--shard=k/6`), and the shards of the
   browser job leave it out (`CELLUCID_CONTROL_WALK=apart`): Playwright splits
   shards by test count, so six walk files of minutes a test would all fall
   into one shard. Run one part with

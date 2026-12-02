@@ -153,14 +153,24 @@ sample parameters of the round-trip tests (`exampleOf`). Supported keywords:
 `items` (required on every array), `minItems`, `maxItems`, `uniqueItems`,
 `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `minLength`,
 `maxLength`, `pattern`, `oneOf`, `description`, `title`, `default`,
-`examples`, and two Cellucid annotations:
+`examples`, and three Cellucid annotations:
 
 - `x-cells: true` on an array of original cell positions: a `Uint32Array` is
   accepted for it, so a binary viewer-protocol frame and a JSON tool call
   land on the same check (the agent tools drop the keyword and say it in
   words);
 - `x-values: true` on an array of per-cell numbers (a column a notebook
-  pushes): any numeric typed array is accepted.
+  pushes): any numeric typed array is accepted;
+- `x-cell: true` on one integer from 0, or null: one cell by its original
+  position, beside the category it is in (an option of kind `cell`, a root).
+  Unlike `x-cells` it does not keep its step to the dataset it was recorded
+  on: a replay on another dataset sets it to null (`replay.js`
+  `withoutCellsElsewhere`; the step then starts from the earliest cell of the
+  category, which the replay maps as any category) and the report's entry
+  says so in its `note`. On its own dataset the cell is kept. The agent tools
+  say it in words; Python takes a 0-based row or an obs name, R a 1-based
+  position or a cell name. It is refused on anything else and beside
+  `x-cells` or `x-values`.
 
 `schemaProblem(schema, value)` returns one sentence naming the parameter
 (`color.by.field.key is required`, `color.by has no parameter "feld" (known:
@@ -444,6 +454,21 @@ action. Page chrome is no action and no state: the phone sheet, scroll,
 focus, which panel is in front, and input modes (the selection tool, Select
 mode); the selection tool's pressed button is carried in a session file's
 `chrome` ({doc}`10_sessions_persistence_and_serialization`), never a step.
+
+While such a change waits for its work, an action whose step takes from its
+domains waits for it, so the change is its own step and the action's step
+holds only what the action did: an action touching those domains, one
+reading them now (its declared inputs, and the domains whose value may hold
+an array its parameters name), an action's plan reading them, and every move
+of the history (`history.js` `observedRecorded`). An action on other domains
+is not held back. A change observed while an action captures its domains
+makes it capture again once that change is recorded, so a gesture that ends
+as an action starts is never kept as "Changed outside the history". The wait
+ends at once when the action is stopped (the recorder's `before` and
+`reading` take the dispatch's `signal`); it has changed nothing. Two observed
+changes on one domain, the first still settling, cannot be separated by
+order (both have changed the state when they are heard); each stays its own
+step ({doc}`33_decisions_actions_domains_and_history`).
 
 The history records observed changes one after the other, each against what
 it shows when recorded, and never while it is putting values back
@@ -1039,6 +1064,14 @@ finds). An analysis's option
 says what its value names in its entry (`names: 'obs' | 'obsm' | 'obsp'`,
 `analysis/options/option-schema.js`); `analysis-options-schema-contract`
 fails an option that lists the dataset's fields and does not say so.
+The option kinds include `cell` (`{field, category, cell}`, a root: a
+category's earliest cell, or one cell of it by original position, `x-cell`)
+and `categories` (`{field, categories}`, terminal states; null for what the
+method finds), whose field is an `obs` array a replay maps and whose
+categories are labels beside it (`CATEGORY_LABEL`); and an entry may be
+`required` on a kind whose null means "nothing chosen yet": `validate`,
+`normalize` and `refuse` take `{draft}`, a draft may hold the null, a record
+that runs may not.
 
 What a step names is resolved in the state the step found, by one rule for the
 recording and for every comparison after it (`app/history/parts.js`
@@ -1132,7 +1165,9 @@ the source step's `arrays` with the outcome here, output by output
 (`mappingWithArrays`), and the mapping it applies gains `arrays: [{slot,
 from, to}]`. `mapParams` puts a pair's key wherever a parameter names an
 array of that slot: a field of the cells (`{source: 'obs', key}`, slot
-`obs`, before the person's `fields`), an embedding (`{key, columns}`, slot
+`obs`, before the person's `fields`; a column of an `obsm` element offered as
+a field is recorded so too, `{source: 'obs', key: 'X_pca[3]'}`, in every
+domain), an embedding (`{key, columns}`, slot
 `obsm`), or a string its schema annotates with its slot (`'x-array':
 'obsp'`, read where it stands as `x-cells` is; a result named by slot and
 key in one string, as `compute.remove` takes it, carries `'x-array':
@@ -1148,10 +1183,12 @@ hold none. Outputs that do not line up (another count, another slot) pair
 nothing.
 
 Each step's report entry (`ReplayEntry`) is `{source, label, outcome,
-step, reason, missing}`: `outcome` `applied`, `unchanged`, `unmatched`,
+step, reason, missing, note}`: `outcome` `applied`, `unchanged`, `unmatched`,
 `skipped` or `stopped`; `missing` the name that resolved to nothing here
 (`{kind: 'field' | 'category' | 'gene', name, field}`, from the refusal's
-`missing`) or null. A step that does not apply here changes nothing and is
+`missing`) or null; `note` what the step was applied with that it was not
+recorded with (a cell of the recorded dataset, left out on another; the
+replay report shows it beside "Applied") or null. A step that does not apply here changes nothing and is
 kept, flagged with the reason; a step flagged where it was recorded is kept
 flagged; a step of an unknown action, or recorded with a newer version, is
 kept flagged ("Recorded with a newer Cellucid"); a step the file recorded with

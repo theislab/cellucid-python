@@ -39,10 +39,14 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
 - **Compute, from a notebook**: `viewer.compute_qc_metrics()`,
   `viewer.compute_qc_flags()`, `viewer.compute_highly_variable_genes()`,
   `viewer.compute_pca()`, `viewer.compute_neighbors()`,
-  `viewer.compute_umap()` and `viewer.compute_leiden()` have the viewer
-  compute QC metrics and outlier flags, a gene selection, PCA, a neighbor
-  graph, a UMAP and Leiden clusters in the browser, with scanpy's parameter
-  names and keys (nothing is computed in Python);
+  `viewer.compute_umap()`, `viewer.compute_leiden()`,
+  `viewer.compute_diffmap()`, `viewer.compute_dpt()`,
+  `viewer.compute_paga()`, `viewer.compute_palantir()`,
+  `viewer.compute_gene_trends()`, ... have the viewer compute QC metrics and
+  outlier flags, a gene selection, PCA, a neighbor graph, a UMAP, Leiden
+  clusters and a trajectory (a diffusion map, a pseudotime from a root,
+  PAGA, Palantir's fates, gene trends) in the browser, with scanpy's and
+  Palantir's parameter names and keys (nothing is computed in Python);
   `viewer.push_embedding(...)` and `viewer.push_graph(...)` send an embedding
   or a neighbor graph of yours to the viewer, where it is shown, mapped and
   saved like one it computed
@@ -53,7 +57,7 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
   `cellucid.apply_cellucid_session_to_anndata(adata, session, step=...)` plans
   the labels, highlights, fields and gene sets of any step, what Compute made
   there (QC metrics and flags, a gene selection, PCA, clusters, a UMAP, the
-  neighbor graph, under scanpy's keys) and its Marker genes results (as
+  neighbor graph, a trajectory, under scanpy's and Palantir's keys) and its Marker genes results (as
   scanpy's `rank_genes_groups`), and writes them onto an AnnData or MuData on
   `plan.apply()`, recorded in
   `uns['cellucid']['history_applied']`

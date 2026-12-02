@@ -146,6 +146,10 @@ The module includes shared builders:
 - legend builder (categorical + continuous)
 - orientation indicator (3D widget)
 - centroid overlay builder
+- the PAGA graph (`components/paga-figure.js`): the plan the screen draws
+  (the PAGA controls' `planFor`), projected with the figure's camera and
+  drawn as vector shapes over the vector field and under the centroids; its
+  key a legend row, or the plot's bottom-left box without a legend
 
 Key design constraints:
 - Legends should be sourced from the same model as interactive legends so colors match exactly.

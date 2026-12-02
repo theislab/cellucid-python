@@ -83,7 +83,7 @@ Subdirectories (high-level):
 - `analysis/plots/`: plot infrastructure and types
 - `analysis/ui/`: UI manager, analysis-type UIs, floating windows, shared UI components
 - `analysis/shared/`: plot theme, debug utils, cleanup utilities, the run tuner, the plot panel (`plot-panel.js`), a Marker genes result as scanpy keeps it (`rank-genes-groups.js`), the gene families (`gene-sets.js`)
-- `analysis/options/`: the analyses' list (`analysis-modes.js`), the accordion's rows (`analysis-rows.js`), each analysis's options schema, the option kinds (`option-schema.js`) and the form that draws every kind (`render-options-form.js`: a kind that names what the data holds, `latent`, `graph`, `expression`, `labeling`, `genes`, `result`, is one select listed by the context call `DATA_CHOICES` names; a choice the data rules out is disabled with its reason, `unusable`)
+- `analysis/options/`: the analyses' list (`analysis-modes.js`), the accordion's rows (`analysis-rows.js`), each analysis's options schema, the option kinds (`option-schema.js`) and the form that draws every kind (`render-options-form.js`: a kind that names what the data holds, `latent`, `graph`, `expression`, `labeling`, `genes`, `result`, `pseudotime`, is one select listed by the context call `DATA_CHOICES` names; a choice the data rules out is disabled with its reason, `unusable`; a root, `cell`, is `ui/components/cell-control.js`, and some categories of a field, `categories`, `ui/components/categories-picker.js`)
 
 ---
 
@@ -277,8 +277,10 @@ Plots are managed via:
   histogram and the scatter plot (`analysis/plots/reference-lines.js`), the
   scatter plot's `pointLayer` (every point drawn as one image), `pointNames`,
   `colorValues` and `curves`, and the bar plot's given bars (`categories`,
-  `heights`, `heightsLabel`), `line` and `markers`, each documented in its
-  type's header
+  `heights`, `heightsLabel`), `line` and `markers`, and the gene heatmap's
+  `scrollRows` (a window of a matrix's rows, scrolled and zoomed, drawn at
+  the plot's resolution: `analysis/plots/row-window.js`), each documented in
+  its type's header
 - one plot panel (`app/analysis/ui/components/plot-panel.js`, `createPlotPanel`) for every
   plot shown as a preview and, on Expand, in the expanded view: it owns the two
   render slots, the expanded view and its teardown, the Expand button and the

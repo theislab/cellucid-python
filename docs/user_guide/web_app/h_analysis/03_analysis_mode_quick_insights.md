@@ -219,7 +219,8 @@ per selected categorical field, segment width proportional to the share of cells
 in that category, with the top three named underneath. **Statistics** gives mean,
 median and standard deviation for each selected continuous field. The `⋯` button
 on each section heading chooses which fields are shown; by default it is the
-first two of each kind.
+first two columns of `obs` of each kind (a column of an `obsm` element, such as
+`X_pca[0]`, is shown once you choose it).
 ```
 
 Quick is the only mode with **no expanded view** — there is no **Expand** button,

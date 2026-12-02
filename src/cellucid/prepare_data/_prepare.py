@@ -66,7 +66,7 @@ from ._mudata import (
 )
 from ._outliers import DEFAULT_MIN_POINTS, stored_outlier_quantiles
 from ._priority import CellPriority, prefix_levels, stored_order_of, without_positions
-from ._store import DEFAULT_ZARR_FORMAT, Elements, OutputTarget, write_store
+from ._store import DEFAULT_ZARR_FORMAT, Elements, ObsmTable, OutputTarget, write_store
 from ._totals import (
     OVER_ALL_GENES,
     require_counts,
@@ -340,11 +340,13 @@ def prepare(
           which, and why). A ``gene_expression=`` given in its place goes
           with ``var``; every numeric ``obsm`` array as an embedding
           under its own key, except a ``<field>_<basis>`` array as wide as
-          ``X_<basis>``, which is that vector field; ``obsp['connectivities']``;
+          ``X_<basis>``, which is that vector field, and every ``obsm`` data
+          frame of numbers (a table, by the ``embeddings`` rule below);
+          ``obsp['connectivities']``;
           and from ``uns['cellucid']`` the identity (``id``, ``name``,
           ``description``, ``citation``, ``source``) and the launch defaults.
           The other matrices (layers, ``raw`` or ``X``), other ``obsp`` matrices, ``obsm`` entries that are
-          not numeric arrays, and ``obs``/``var`` columns of no AnnData
+          neither numeric arrays nor data frames of numbers, and ``obs``/``var`` columns of no AnnData
           encoding Cellucid writes (a date, a time span) are not written, and
           a message names each one, as cellucid-r names them (the same column
           given as ``obs=`` is refused, saying how to convert it). To leave
@@ -377,7 +379,16 @@ def prepare(
         embedding's views, and in the latent space it gets no outlier
         quantile; at least one cell must have finite values. ``X_umap_1d``/``X_umap_2d``/``X_umap_3d``,
         else the first 1- to 3-column of ``X_umap``, ``X_UMAP``, ``X_wnn.umap``
-        and ``X_ref.umap``, are shown by default.
+        and ``X_ref.umap``, are shown by default. A data frame of numbers
+        whose column names are a table's, not only each column's place
+        (Palantir's fate probabilities ``Alpha, Beta``, where ``PC1, PC2``,
+        ``UMAP_1, UMAP_2`` or ``DC0, DC1`` name places), is a **table**:
+        written as anndata keeps a data frame in ``obsm`` (float32 columns by
+        their names, indexed by the cells), each column a field of the cells
+        (``palantir_fate_probabilities[Beta]``), never shown by default, the
+        latent space or a vector field's embedding; its column names are
+        checked as obs column names are. ``data=`` passes an ``obsm`` data
+        frame of numbers by the same rule.
     dataset_id
         The dataset's stable id: 1 to 180 ASCII letters, digits, ``.``, ``_``
         or ``-``, starting with a letter or digit and not ending with ``.``.
@@ -662,6 +673,12 @@ def prepare(
 _NO_EMBEDDING_NOTE = "Written with no embedding: Cellucid opens it with nothing drawn and computes one on request."
 
 
+def _with_tables(obsm: Mapping[str, np.ndarray], tables: Mapping[str, tuple[str, ...]]) -> dict[str, np.ndarray | ObsmTable]:
+    """The ``obsm`` elements as the store writes them, rows in its order: a
+    table as the data frame of its named columns, anything else an array."""
+    return {key: ObsmTable(values=values, columns=tables[key]) if key in tables else values for key, values in obsm.items()}
+
+
 def _require_no_embedding_named(arguments: Mapping[str, Any], keys: Sequence[str]) -> None:
     """``latent_key`` and ``embedding_defaults`` name embeddings: refused when there are none."""
     if keys:
@@ -795,7 +812,9 @@ def _anndata_elements(
     needs no embedding.
     """
     cellucid = _cellucid_identity(arguments)
-    obsm, embedded = resolve_embeddings(arguments.get("embeddings"))
+    obsm, embedded, tables = resolve_embeddings(arguments.get("embeddings"))
+    # A table (fates) is a field per column: never an embedding the file opens on, its latent space or a field's.
+    drawn = [key for key in obsm if key not in tables]
     obs = arguments.get("obs")
     gene_expression = arguments.get("gene_expression")
     expression = None if gene_expression is None else resolve_expression(gene_expression)
@@ -808,8 +827,8 @@ def _anndata_elements(
         ]
     )
     n_cells = cells.count
-    _require_no_embedding_named(arguments, list(obsm))
-    vectors, fields = resolve_vector_fields(arguments.get("vector_fields"), obsm, n_cells)
+    _require_no_embedding_named(arguments, drawn)
+    vectors, fields = resolve_vector_fields(arguments.get("vector_fields"), {key: obsm[key] for key in drawn}, n_cells)
     obs_index, obs_columns = resolve_obs(obs, cells)
     obs_columns = without_positions(obs_columns, "obs", verified=given is not None)
 
@@ -869,15 +888,16 @@ def _anndata_elements(
     _require_vector_field_default(arguments.get("vector_field_default"), fields)
     all_obsm = {**obsm, **vectors}
     latent_key = arguments.get("latent_key")
-    if latent_key is not None and latent_key not in obsm:
-        raise ValueError(f"latent_key must name one of the embeddings: {list(obsm)}; got {latent_key!r}.")
+    if latent_key is not None and latent_key not in drawn:
+        raise ValueError(f"latent_key must name one of the embeddings: {drawn}; got {latent_key!r}.")
     defaults = _checked_defaults(
         AnnDataContents(
             n_obs=n_cells,
             n_vars=len(var_index),
             obs_columns=frozenset(obs_columns),
             var_columns=frozenset(var_columns),
-            obsm={key: int(values.shape[1]) for key, values in all_obsm.items()},
+            # A table has no width the launch defaults read, as a file read back says of one.
+            obsm={key: None if key in tables else int(values.shape[1]) for key, values in all_obsm.items()},
             obsp=frozenset(obsp),
             layers=frozenset(),
             has_x=x is not None,
@@ -900,7 +920,7 @@ def _anndata_elements(
         obs=obs_columns,
         var_index=var_index,
         var=var_columns,
-        obsm=all_obsm,
+        obsm=_with_tables(all_obsm, tables),
         obsp=obsp,
         uns={"title": cellucid["name"], "cellucid": cellucid, **colors},
     )
@@ -1140,14 +1160,15 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
     """
     cellucid = _cellucid_identity(arguments)
     n_cells = int(mdata.n_obs)
-    obsm, embedded = resolve_embeddings(arguments.get("embeddings"))
+    obsm, embedded, tables = resolve_embeddings(arguments.get("embeddings"))
+    drawn = [key for key in obsm if key not in tables]
     if embedded is not None and embedded.count != n_cells:
         raise ValueError(
             f"{embedded.source[0].upper()}{embedded.source[1:]} has {embedded.count:,} {plural(embedded.count, 'row')}, "
             f"and the MuData has {n_cells:,} {plural(n_cells, 'cell')} (mdata.n_obs): a root embedding has one row "
             "per cell of the MuData."
         )
-    vectors, fields = resolve_vector_fields(arguments.get("vector_fields"), obsm, n_cells)
+    vectors, fields = resolve_vector_fields(arguments.get("vector_fields"), {key: obsm[key] for key in drawn}, n_cells)
     given_obs = arguments.get("obs")
     if given_obs is not None and len(given_obs) != n_cells:
         raise ValueError(
@@ -1199,11 +1220,11 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
     _require_vector_field_default(arguments.get("vector_field_default"), fields)
     all_obsm = {**obsm, **vectors}
     placed_widths = modality_obsm_widths(modalities)
-    _require_no_embedding_named(arguments, [*obsm, *placed_widths])
+    _require_no_embedding_named(arguments, [*drawn, *placed_widths])
     latent_key = arguments.get("latent_key")
     latent: np.ndarray | None = None
     if latent_key is not None:
-        if latent_key in obsm:
+        if latent_key in drawn:
             latent = obsm[latent_key]
         elif latent_key in placed_widths:
             # A cell the modality did not measure has a NaN row: it gets no
@@ -1213,7 +1234,7 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
             latent = placed_rows(modality.obsm[key], modality.obsmap)
         else:
             raise ValueError(
-                f"latent_key must name one of the embeddings: {[*obsm, *placed_widths]}; got {latent_key!r}."
+                f"latent_key must name one of the embeddings: {[*drawn, *placed_widths]}; got {latent_key!r}."
             )
     chosen = arguments.get("modality")
     opened = modalities.get(chosen) if isinstance(chosen, str) else None
@@ -1241,7 +1262,7 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
                 ]
             ),
             var_columns=frozenset(opened.var),
-            obsm={**{key: int(values.shape[1]) for key, values in all_obsm.items()}, **placed_widths},
+            obsm={**{key: None if key in tables else int(values.shape[1]) for key, values in all_obsm.items()}, **placed_widths},
             obsp=frozenset(
                 [*obsp, *(f"{name}:{key}" for name, item in modalities.items() for key in item.obsp)]
             ),
@@ -1269,7 +1290,7 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
     return MuDataLayout(
         obs_index=obs_index,
         obs=obs_columns,
-        obsm=all_obsm,
+        obsm=_with_tables(all_obsm, tables),
         masks=masks,
         obsp=obsp,
         uns={"title": cellucid["name"], "cellucid": cellucid, **colors},

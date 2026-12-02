@@ -222,9 +222,10 @@ Stat tests typically live under:
 (adding-a-compute-method)=
 ## Option D: Add a Compute method
 
-A Compute method calculates new data and adds it to the dataset (QC metrics,
-a gene selection, principal components, neighbors, an embedding, clusters):
-{doc}`../h_analysis/14_compute_methods`. It is not an
+A Compute method calculates new data and adds it to the dataset, from QC
+metrics to a trajectory: {doc}`../h_analysis/14_compute_methods`, and every
+method with its options in {doc}`../h_analysis/15_compute_method_reference`
+(generated from the method registry). It is not an
 analysis mode: it has no UI factory and no result panel. A method is declared
 once, and its form, its action (so its agent tool, its Python method and its
 R function), its kept results, its page of the docs and its place in the data
@@ -276,31 +277,51 @@ A method is these places, in this order:
    `INPUT_KINDS`, with `makes` for an input another method computes when it is
    missing), what it writes (`outputs`, each by its `structure`; an output
    written only for some options says `when` and `writtenWhen`, one written
-   once a value of a flags option says `each`; the column of each cell's
+   once a value of a flags option says `each` (or of a list its recipe
+   resolves, `each: {list}`: one element a value of the data, its key the
+   set's function of the value); the column of each cell's
    total of the matrix read, which a median target may be taken over, says
    `cellTotals`), the form of its name (`named`,
    scanpy's `key_added`, or `set`, scanpy's fixed keys that a given name
-   suffixes), its summary's labels (a list of numbers says its `length`), its
+   suffixes; a set's key may be derived from an option,
+   `{from: params => key}`), its summary's labels (a list of numbers says its `length`), its
    diagnostics (plots that read the result alone, each with a builder in
    `app/compute/diagnostics.js`; each declares what it reads, `reads` with
    `ranked` for the genes its recipe ranks, and a plot of points its `axes`,
    and its builder reaches nothing else) and `notes`, its step's label, the scanpy line
-   (`code(params)` reads the asked params with the recipe's over them), what it
+   (`code(params, read)` reads the asked params with the recipe's over them
+   and what the run read: write it with the pieces of `methods/lines.js`, add a
+   chain to `scripts/lib/method-line-cases.mjs` and run
+   `scripts/generate-method-lines.py`), what it
    stands for where that is not one scanpy function (`reference`), the citation
    and the differences from scanpy. A select, segmented or flags option keeps
    fixed choices; what the data rules out is `unusable(context, record)`, and
    `auto` is a choice the kernel resolves. A title reads as it does inside a
-   sentence ("gene selection").
+   sentence ("gene selection"), and short enough that its status and queue
+   lines fit the narrowest sidebar (`compute-status-line.spec`). A change to
+   the shape of its options moves its action's `version`, with an `upgrade`
+   from each earlier one, so a recorded step replays. A gesture or a value
+   no option kind names (a root cell, terminal states, a pseudotime) is an
+   option kind of its own (`analysis/options/option-schema.js`, its parameter
+   in `app/actions/definitions/analysis.js`, its control in
+   `render-options-form.js`); an option a run cannot go without is
+   `required` (a draft may hold its null).
 4. **One line** in `METHODS` of `app/compute/methods/index.js`.
 5. **A structure**, only if it writes a kind of element no method writes yet.
    It is a five-place change: the slot table `data/anndata/element-slots.js`
    if its slot is new; an entry of `app/compute/structures.js` (its slot,
-   whose form and axis it takes, anndata's encoding of it, what a cell outside
+   whose axis it takes, its form there when it is not the slot's first (a
+   data frame in `obsm` or `varm`, one cell or cells in `uns`), anndata's
+   encoding of it (one its form may be written in), what a cell outside
    the result's cells holds, what a gene the method did not use holds
-   (`unused`), what landing does with it, and the structure it is written with
-   (`with`); `checkStructure` holds the rules; then
-   `node scripts/sync-shared-files.mjs`: the packages read the table as
-   `computed-structures.json`, schema 2, with each structure's form and axis);
+   (`unused`), what landing does with it, the structure it is written with
+   (`with`) and the labeling its values follow (`follows`); `checkStructure`
+   holds the rules; then `node scripts/sync-shared-files.mjs`: the packages
+   read the table as `computed-structures.json`, schema 3, with each
+   structure's form and axis); a form no slot takes yet is a row of
+   `element-slots.js` `forms`, of `structures.js` `FORM_ENCODINGS`, its kept
+   form in `data/kept/computed-format.js` and its node in
+   `data/anndata/views/mounted.js`;
    a result of it in the golden history (`scripts/generate-history-golden.mjs`,
    the branch "Computed" or "Prepare"); a row of the first-class matrix
    (`tests/browser/helpers/compute-first-class.mjs` `FIRST_CLASS_MATRIX`: what
@@ -317,17 +338,48 @@ A method is these places, in this order:
 7. **Its section of the guide**: the target `(compute-<id>)=` in
    {doc}`../h_analysis/14_compute_methods` with, on the next line, the
    heading its (i) tips link to (`## ` and the method's title with a capital
-   first letter: `methods/index.js` `guideHeading`).
+   first letter: `methods/index.js` `guideHeading`), and a row of the guide's
+   table of methods that links it.
 
-Nothing else is written by hand: a family gains its row in the Analysis
+Nothing else is written by hand for a method whose options and inputs are of
+kinds that exist, except the ceiling of the tool budget (below): a family gains its row in the Analysis
 panel with its first method (which moves `analysis.open` to a new version,
 since its row names follow the families that have a method), the form is drawn
 from the options (every option kind has a control; a kind naming what the data
 holds is one row of `DATA_CHOICES` and a list in `app/compute/candidates.js`),
 the price,
 the queue, the run, the landing and the Computed list are the same code for
-every method (`app/compute/run.js`, `price.js`, `landing.js`), and a method
-that needs another's output first says so in its input (`makes`).
+every method (`app/compute/run.js`, `price.js`, `landing.js`), a method
+that needs another's output first says so in its input (`makes`), the agents'
+instructions name the methods from the registry (`app/agent/instructions.js`),
+the data guard checks the fields a method's inputs group the cells by from
+their kinds (`INPUT_KINDS` `groups`), and the generated reference names each
+method's agent tool, Python method (`viewer.compute_<id>()`) and R function
+(`cellucid_compute_<id>()`), which the Python and R pages point to.
+
+**A new option kind** (a value no kind names yet: a root, terminal states and
+a pseudotime were each one) is a kind of `OPTION_KINDS` with its validation
+(`analysis/options/option-schema.js`, with its words, `optionValuesWords`),
+its action parameter (`actions/definitions/analysis.js` `optionParamShape`)
+and its control (`render-options-form.js`); the first two throw, naming the
+kind, until they have it, and `tests/browser/compute-option-kinds.spec.mjs`
+draws every kind. The test below asks an option of the kind to tell an agent
+what it names (`means`) unless the kind is one a person types (a number, a
+switch, a name) or the option lists its values, and asks for a value other
+than its default (`otherValue`).
+
+**A new input kind** (something read that no kind names) is an entry of
+`INPUT_KINDS` (`methods/define-method.js`) that says whether the field it
+names groups the cells (`groups`, read by the data guard), and an entry in
+each list the resolver keeps of every kind: the order a plan resolves inputs
+in (`resolve.js` `KIND_ORDER`) and what a file must hold for a recipe's input
+of it to be made again (`FILE_HOLDS`). Each is checked as its module loads
+(`requireEveryInputKind`): a kind left out fails every import, naming the
+list and the kind. The resolver's plan of a run and of a recipe and the run's
+fills (`run.js`) take the kind where it reads otherwise than the others, and
+each throws, naming the kind, when a run reaches one it does not read; the
+price (`price.js` `readsOf`, `readWords`) reads any kind's key unless told
+otherwise.
 
 Then regenerate what is derived, in this order: `node scripts/sync-shared-files.mjs` (the action catalog and the
 agents' tools, here and in both packages),
@@ -342,11 +394,14 @@ agents' tools, here and in both packages),
 **The test that says what is missing** is
 `tests/compute-methods-contract.test.mjs`: it walks `METHODS` and fails with
 one sentence a gap, each naming the method (a program not listed, no kept
-kind, an option with no tip or default, a tip the tip registry lacks, an
-action that is not what the options derive, a structure no saved history
-holds, a scanpy line that leaves an option out, no validation test, a price
-that falls as the cells grow, no section of the guide or the reference, no
-data-guard class, a structure with no row of the first-class matrix). It walks
+kind, an option with no tip or default, an option naming what the data holds
+that does not tell an agent what (`means`), a tip the tip registry lacks, an
+action that is not what the options derive, agents' instructions that do not
+name it, a structure no saved history holds, a scanpy line that leaves an
+option out, no validation test, a price that falls as the cells grow, no
+section of the guide, no row of its table or no section of the reference, no
+data-guard class or a field its input groups by that the guard does not
+check, a structure with no row of the first-class matrix). It walks
 each method's parameter grid (`parameterGrid`: every option moved alone to each
 value its declaration names, resolved as a run resolves it), so an output never
 written, an `auto` left in a recipe or a scanpy line that does not call what the

@@ -10,7 +10,7 @@ first when one is missing, the keys it writes, the numbers its result answers, t
 that asks for the same, where its results differ from scanpy's, and what to cite. What each
 method is for, and how to read its result, is {doc}`14_compute_methods`.
 
-Compute offers 7 methods. Each is one action (`compute.<method>`): the same thing whether a
+Compute offers 13 methods. Each is one action (`compute.<method>`): the same thing whether a
 person runs it from the Analysis panel, an agent calls its tool, or a Python or R viewer calls its
 method, and one step of the history either way ({doc}`../p_developer_docs/30_action_reference`).
 
@@ -22,7 +22,13 @@ method, and one step of the history either way ({doc}`../p_developer_docs/30_act
 | Prepare | {ref}`PCA <compute-reference-pca>` | `sc.pp.pca` | `compute.pca` |
 | Neighbors and embeddings | {ref}`Neighbors <compute-reference-neighbors>` | `sc.pp.neighbors` | `compute.neighbors` |
 | Neighbors and embeddings | {ref}`UMAP <compute-reference-umap>` | `sc.tl.umap` | `compute.umap` |
-| Clustering | {ref}`Leiden clusters <compute-reference-leiden>` | `sc.tl.leiden` | `compute.leiden` |
+| Neighbors and embeddings | {ref}`Diffusion map <compute-reference-diffmap>` | `sc.tl.diffmap` | `compute.diffmap` |
+| Neighbors and embeddings | {ref}`Palantir map <compute-reference-palantir-diffmap>` | `palantir.utils.run_diffusion_maps` | `compute.palantir-diffmap` |
+| Clustering | {ref}`Leiden <compute-reference-leiden>` | `sc.tl.leiden` | `compute.leiden` |
+| Trajectory | {ref}`DPT <compute-reference-dpt>` | `sc.tl.dpt` | `compute.dpt` |
+| Trajectory | {ref}`PAGA <compute-reference-paga>` | `sc.tl.paga` | `compute.paga` |
+| Trajectory | {ref}`Palantir <compute-reference-palantir>` | `palantir.core.run_palantir` | `compute.palantir` |
+| Trajectory | {ref}`Gene trends <compute-reference-gene-trends>` | `palantir.presults.compute_gene_trends` | `compute.gene-trends` |
 
 (compute-reference-shared)=
 ## Options every method has
@@ -32,7 +38,7 @@ method, and one step of the history either way ({doc}`../p_developer_docs/30_act
 | `cells` | Cells | All open cells | `"all"`, `"visible"`, `"page:<page name>"`, or `{field, categories}` | Shown | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. |
 | `key_added` | Name | The method's usual name | Text, or nothing | More options | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. |
 | `if_exists` | When the key exists | Replace it | `replace` (Replace it), `keep` (Keep both) | More options | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). |
-| `show` | Show when done | Off | On or off | Shown | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. |
+| `show` | Show when done | Off | On or off | Shown | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. |
 
 (compute-reference-structures)=
 ## What a method writes
@@ -44,26 +50,35 @@ is written onto it (a saved AnnData, an object in Python or R).
 | Structure | In | Stored as | Once computed | A cell it was not computed on |
 |---|---|---|---|---|
 | `obs.labels` | `obs` | A categorical column: one code a cell, and the categories in order. | A field of the cells; when asked to show it, the view in focus is colored by it. | No value: the column's missing value (a categorical's code -1). |
-| `obs.numbers` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | A field of the cells; when asked to show it, the view in focus is colored by it. | Not a number: a column's value, or a row of NaN. |
-| `obs.counts` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | A field of the cells; when asked to show it, the view in focus is colored by it. | A value under the column's mask (its nullable kind). |
-| `obs.flags` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | A field of the cells; when asked to show it, the view in focus is colored by it. | A value under the column's mask (its nullable kind). |
-| `var.numbers` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | Nothing shown changes. | It holds no value a cell. |
-| `var.selection` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | The data mapping's highly variable genes when it names none on this gene axis, or when asked to show. | It holds no value a cell. |
-| `var.flags` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | Nothing shown changes. | It holds no value a cell. |
-| `obsm.embedding` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | Enabled in the data mapping as an embedding; when asked to show it (or when the dataset shows none), the view in focus shows it. | Not a number: a column's value, or a row of NaN. |
-| `obsm.latent` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | The data mapping's latent space when it names none. | Not a number: a column's value, or a row of NaN. |
-| `varm.loadings` | `varm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene. | Nothing shown changes. | It holds no value a cell. |
+| `obs.numbers` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A field of the cells; when asked to show it, the view in focus is colored by it. | Not a number: a column's value, or a row of NaN. |
+| `obs.counts` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A field of the cells; when asked to show it, the view in focus is colored by it. | A value under the column's mask (its nullable kind). |
+| `obs.flags` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A field of the cells; when asked to show it, the view in focus is colored by it. | A value under the column's mask (its nullable kind). |
+| `var.numbers` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
+| `var.selection` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | The data mapping's highly variable genes when it names none on this gene axis, or when asked to show. | It holds no value a cell. |
+| `var.flags` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
+| `obsm.embedding` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Enabled in the data mapping as an embedding; when asked to show it (or when the dataset shows none), the view in focus shows it. | Not a number: a column's value, or a row of NaN. |
+| `obsm.latent` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | The data mapping's latent space when it names none. | Not a number: a column's value, or a row of NaN. |
+| `obsm.components` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | When asked to show it, enabled in the data mapping as an embedding of its components from the second on (the first is the stationary one), and the view in focus shows it. | Not a number: a column's value, or a row of NaN. |
+| `obsm.space` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | Not a number: a column's value, or a row of NaN. |
+| `obsm.table` | `obsm` | A data frame: named columns of float32, one row a cell or a gene, its index the object's names of them. | Nothing shown changes. | Not a number: a column's value, or a row of NaN. |
+| `varm.loadings` | `varm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
+| `varm.table` | `varm` | A data frame: named columns of float32, one row a cell or a gene, its index the object's names of them. | Nothing shown changes. | It holds no value a cell. |
 | `obsp.connectivities` | `obsp` | A sparse matrix in rows, cells by cells, with float32 values. | The data mapping's neighbor graph when it names none, or when asked to show it. | An empty row and an empty column. |
 | `obsp.distances` | `obsp` | A sparse matrix in rows, cells by cells, with float32 values. | Nothing shown changes. | An empty row and an empty column. |
 | `uns.record` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Nothing shown changes. | It holds no value a cell. |
 | `uns.decomposition` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Nothing shown changes. | It holds no value a cell. |
+| `uns.eigenvalues` | `uns` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
+| `uns.cell` | `uns` | A whole number: one cell's row on the object, counted from 0. | Nothing shown changes. | It holds no value a cell. |
+| `uns.cells` | `uns` | An array of text: the object's names of cells. | Nothing shown changes. | It holds no value a cell. |
+| `uns.abstraction` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Offered as the PAGA overlay; when asked to show it, the view in focus draws it. | It holds no value a cell. |
+| `uns.sizes` | `uns` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
 
 ## Prepare
 
 (compute-reference-qc-metrics)=
 ### QC metrics
 
-Each cell's and each gene's counts, genes and shares of gene families, as scanpy's calculate_qc_metrics. It stands for `sc.pp.calculate_qc_metrics`. As an action it is `compute.qc-metrics`: the agent tool `compute_qc_metrics`, and the method of that name of a Python or R viewer.
+Each cell's and each gene's counts, genes and shares of gene families, as scanpy's calculate_qc_metrics. It stands for `sc.pp.calculate_qc_metrics`. As an action it is `compute.qc-metrics`: the agent tool `compute_qc_metrics`, `viewer.compute_qc_metrics()` in Python and `cellucid_compute_qc_metrics()` in R.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -130,7 +145,7 @@ With no name given: obs total_counts, n_genes_by_counts, their log1p, pct_counts
 - Total counts against genes (`scatterplot`)
 - Total counts against genes (`scatterplot`)
 
-**What a result records beside its options:** .
+**What a result records beside its options:** nothing.
 
 **The scanpy line** that asks for the same, with every option at its default:
 
@@ -159,7 +174,7 @@ sc.pp.calculate_qc_metrics(adata, qc_vars=["mt","ribo","hb"], percent_top=[20], 
 (compute-reference-qc-flags)=
 ### QC flags
 
-Outlier flags from the QC metrics, by median absolute deviations (Best Practices). It stands for `Single-cell best practices, quality control`. As an action it is `compute.qc-flags`: the agent tool `compute_qc_flags`, and the method of that name of a Python or R viewer. Computes QC metrics first when there is no result.
+Outlier flags from the QC metrics, by median absolute deviations (Best Practices). It stands for `Single-cell best practices, quality control`. As an action it is `compute.qc-flags`: the agent tool `compute_qc_flags`, `viewer.compute_qc_flags()` in Python and `cellucid_compute_qc_flags()` in R. Computes QC metrics first when there is no result.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -204,13 +219,20 @@ With no name given: obs outlier and mt_outlier, uns outlier_thresholds.
 
 - Thresholds per sample (`histogram`)
 
-**What a result records beside its options:** .
+**What a result records beside its options:** nothing.
 
 **The lines** that ask for the same, with every option at its default:
 
 ```python
-adata.obs["outlier"] = (is_outlier(adata, "log1p_total_counts", 5) | is_outlier(adata, "log1p_n_genes_by_counts", 5) | is_outlier(adata, "pct_counts_in_top_20_genes", 5))  # per sample, each group on its own
-adata.obs["mt_outlier"] = is_outlier(adata, "logit_mt_fraction", 3, side="upper") & (adata.obs["pct_counts_mt"] > 8)
+# sc.pp.calculate_qc_metrics first: it reads obs["log1p_total_counts"]
+# per "sample", each group on its own
+def is_outlier(x, nmads, below=True):
+    middle = x.groupby(adata.obs["sample"], observed=True).transform("median")
+    spread = (x - middle).abs().groupby(adata.obs["sample"], observed=True).transform("median")
+    return (spread > 0) & ((x > middle + nmads * spread) | (below & (x < middle - nmads * spread)))
+adata.obs["outlier"] = is_outlier(adata.obs["log1p_total_counts"], 5) | is_outlier(adata.obs["log1p_n_genes_by_counts"], 5) | is_outlier(adata.obs["pct_counts_in_top_20_genes"], 5)
+fraction = (adata.obs["total_counts_mt"] + 1) / (adata.obs["total_counts"] + 2)
+adata.obs["mt_outlier"] = is_outlier(np.log(fraction) - np.log1p(-fraction), 3, below=False) & (adata.obs["pct_counts_mt"] > 8)
 ```
 
 **Where it differs from scanpy**
@@ -230,7 +252,7 @@ adata.obs["mt_outlier"] = is_outlier(adata, "logit_mt_fraction", 3, side="upper"
 (compute-reference-highly-variable-genes)=
 ### Gene selection
 
-The genes that vary most across the cells, by binomial deviance, Pearson residuals or scanpy's dispersion flavors. It stands for `scry::devianceFeatureSelection` on counts, `sc.pp.highly_variable_genes` on a matrix that is not counts; with `flavor` `"pearson_residuals"`, `sc.experimental.pp.highly_variable_genes`. As an action it is `compute.highly-variable-genes`: the agent tool `compute_highly_variable_genes`, and the method of that name of a Python or R viewer.
+The genes that vary most across the cells, by binomial deviance, Pearson residuals or scanpy's dispersion flavors. It stands for `scry::devianceFeatureSelection` on counts, `sc.pp.highly_variable_genes` on a matrix that is not counts; with `flavor` `"pearson_residuals"`, `sc.experimental.pp.highly_variable_genes`. As an action it is `compute.highly-variable-genes`: the agent tool `compute_highly_variable_genes`, `viewer.compute_highly_variable_genes()` in Python and `cellucid_compute_highly_variable_genes()` in R.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -307,7 +329,7 @@ With no name given: var highly_variable and the flavor's statistics, uns hvg.
 On counts:
 
 ```r
-# R (Bioconductor scry), on the cells of adata: scanpy has no deviance selection
+# R (Bioconductor scry): scanpy has no deviance selection. sce: adata, its counts in the assay counts
 scry::devianceFeatureSelection(sce, assay = "counts", fam = "binomial", nkeep = 4000)
 ```
 
@@ -344,7 +366,7 @@ sc.pp.highly_variable_genes(adata, flavor="seurat", n_top_genes=4000, n_bins=20)
 (compute-reference-pca)=
 ### PCA
 
-Principal components of the selected genes' log-normalised values. It stands for `sc.pp.pca`; with `values` `"pearson_residuals"`, `sc.experimental.pp.normalize_pearson_residuals_pca`. As an action it is `compute.pca`: the agent tool `compute_pca`, and the method of that name of a Python or R viewer. Computes gene selection first when there is no gene selection.
+Principal components of the selected genes' log-normalised values. It stands for `sc.pp.pca`; with `values` `"pearson_residuals"`, `sc.experimental.pp.normalize_pearson_residuals_pca`. As an action it is `compute.pca`: the agent tool `compute_pca`, `viewer.compute_pca()` in Python and `cellucid_compute_pca()` in R. Computes gene selection first when there is no gene selection.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -401,6 +423,7 @@ With no name given: obsm X_pca, varm PCs, uns pca.
 On counts:
 
 ```python
+# sc.pp.highly_variable_genes first: it reads var["highly_variable"]
 sc.pp.normalize_total(adata, target_sum=10000)
 sc.pp.log1p(adata)
 sc.pp.pca(adata, n_comps=50, mask_var="highly_variable", random_state=0)
@@ -409,6 +432,7 @@ sc.pp.pca(adata, n_comps=50, mask_var="highly_variable", random_state=0)
 On a matrix that is not counts:
 
 ```python
+# sc.pp.highly_variable_genes first: it reads var["highly_variable"]
 sc.pp.pca(adata, n_comps=50, mask_var="highly_variable", random_state=0)
 ```
 
@@ -433,7 +457,7 @@ sc.pp.pca(adata, n_comps=50, mask_var="highly_variable", random_state=0)
 (compute-reference-neighbors)=
 ### Neighbors
 
-The k-nearest-neighbor graph of a latent space, with the recall of its search. It stands for `sc.pp.neighbors`. As an action it is `compute.neighbors`: the agent tool `compute_neighbors`, and the method of that name of a Python or R viewer. Computes PCA first when there is no latent space.
+The k-nearest-neighbor graph of a latent space, with the recall of its search. It stands for `sc.pp.neighbors`. As an action it is `compute.neighbors`: the agent tool `compute_neighbors`, `viewer.compute_neighbors()` in Python and `cellucid_compute_neighbors()` in R. Computes PCA first when there is no latent space.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -494,7 +518,7 @@ sc.pp.neighbors(adata, n_neighbors=15, random_state=0)
 (compute-reference-umap)=
 ### UMAP
 
-A UMAP of a neighbor graph in 2 or 3 dimensions. It stands for `sc.tl.umap`. As an action it is `compute.umap`: the agent tool `compute_umap`, and the method of that name of a Python or R viewer. Computes neighbors first when there is no neighbor graph.
+A UMAP of a neighbor graph in 2 or 3 dimensions. It stands for `sc.tl.umap`. As an action it is `compute.umap`: the agent tool `compute_umap`, `viewer.compute_umap()` in Python and `cellucid_compute_umap()` in R. Computes neighbors first when there is no neighbor graph.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -506,6 +530,8 @@ A UMAP of a neighbor graph in 2 or 3 dimensions. It stands for `sc.tl.umap`. As 
 | `alpha` | Learning rate | 1 | A number, more than 0 | More options | How far a pull or a push moves a cell in the first pass; it falls to zero over the epochs. Smaller values move the cells less, so the layout stays nearer its start. |
 | `gamma` | Repulsion | 1 | A number, at least 0 | More options | How strongly cells that are not neighbors are pushed apart. Larger values separate groups more. |
 | `negative_sample_rate` | Negative samples | 5 | A whole number, at least 1 | More options | How many cells drawn at random push a cell away each time one of its neighbors pulls it. More takes longer in proportion. |
+| `init_pos` | Start | PCA | `pca` (PCA), `spectral` (Spectral), `paga` (PAGA) | More options | Where the cells are placed before the layout runs. PCA: the principal components of the latent space the graph was made from. Spectral: the graph's own leading eigenvectors, each connected part at the place and size its principal components give it. PAGA: each cell near its group's place in a PAGA result, so the groups keep the arrangement PAGA gives them. |
+| `init_paga` | PAGA | The newest PAGA, else the file's own | A computed result as `slot/key`, or nothing | More options | The PAGA result whose groups the cells start near. Left to Automatic, the newest PAGA computed, else the one the file stores. A PAGA is never computed for it: which groups it is by is a choice of yours. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
 It also takes the options every method has ({ref}`compute-reference-shared`).
@@ -514,6 +540,7 @@ It also takes the options every method has ({ref}`compute-reference-shared`).
 
 - Neighbor graph (`obsp`): named by `graph`; when the dataset has none, neighbors are computed first (its `connectivities`), with the same `cells`.
 - Latent space (`obsm`): the one the neighbor graph was made from.
+- Result of PAGA: named by `init_paga`.
 
 **Writes**
 
@@ -532,8 +559,15 @@ With no name given: obsm X_umap, or X_umap_3d in 3 dimensions.
 | `epochs` | Epochs | integer |
 | `dimensions` | Dimensions | integer |
 | `non_finite` | Cells not placed | integer |
+| `start_parts` | Parts laid out spectrally | integer, for some options |
+| `start_kept` | Cells started at their principal components | integer, for some options |
+| `start_residual` | Largest residual of the start | number, for some options |
+| `start_products` | Products of the start | integer, for some options |
+| `start_groups` | Groups of the start | integer, for some options |
+| `start_ungrouped` | Cells of no group | integer, for some options |
+| `start_laid_out` | Groups laid out by the start | boolean, for some options |
 
-**What a result records beside its options:** curve a, curve b, start, columns of the start.
+**What a result records beside its options:** curve a, curve b, columns of the start, columns of the start's eigen block, filter degree of the start, rounds of the start, rows of a connected part solved whole, iterations of the groups' layout, connectivity of the groups' layout.
 
 **The scanpy line** that asks for the same, with every option at its default:
 
@@ -543,7 +577,9 @@ sc.tl.umap(adata, min_dist=0.5, spread=1, n_components=2, maxiter=300, alpha=1, 
 
 **Where it differs from scanpy**
 
-- The layout starts from the principal components of the latent space the graph was made from, not from a spectral layout of the graph (scanpy's init_pos="spectral").
+- The layout starts from the principal components of the latent space the graph was made from unless another start is asked, not from a spectral layout of the graph (scanpy's default, init_pos="spectral").
+- A spectral start lays each connected part of the graph out on its own and places it where the latent's principal components put its cells, at their size; umap-learn places the parts by a spectral layout of their centres. Its eigenvectors are computed by Cellucid's own block solver with a fixed number of products, not by ARPACK, and no noise is added to them.
+- A PAGA start in 3 dimensions lays the groups out in 3 dimensions from PAGA's connectivities (scanpy's PAGA start is 2-dimensional), and one from a PAGA that was never laid out lays its groups out first, where scanpy needs sc.pl.paga to have laid them out; the draws that spread a group's cells are Cellucid's, and a cell of no group starts at the middle of the groups.
 - It runs 300 epochs at every size unless told otherwise; umap-learn runs 500 for small datasets and 200 for large ones.
 - Each epoch moves every cell from the positions the epoch before left, and a cell is pushed by exactly the number of negative samples: the result is the same in every browser and on any number of cores, where umap-learn's depends on the order its threads run in.
 - A layout in 3 dimensions is written as X_umap_3d, so it never replaces the one in 2; scanpy writes both as X_umap.
@@ -552,13 +588,152 @@ sc.tl.umap(adata, min_dist=0.5, spread=1, n_components=2, maxiter=300, alpha=1, 
 **Cite**
 
 - McInnes, L., Healy, J. & Melville, J. UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction. Preprint at arXiv (2018). [doi:10.48550/arXiv.1802.03426](https://doi.org/10.48550/arXiv.1802.03426)
+- Belkin, M. & Niyogi, P. Laplacian eigenmaps for dimensionality reduction and data representation. Neural Comput. 15, 1373-1396 (2003). [doi:10.1162/089976603321780317](https://doi.org/10.1162/089976603321780317)
+- Wolf, F. A. et al. PAGA: graph abstraction reconciles clustering with trajectory inference through a topology preserving map of single cells. Genome Biol. 20, 59 (2019). [doi:10.1186/s13059-019-1663-x](https://doi.org/10.1186/s13059-019-1663-x)
+
+(compute-reference-diffmap)=
+### Diffusion map
+
+A diffusion map of a neighbor graph. It stands for `sc.tl.diffmap`. As an action it is `compute.diffmap`: the agent tool `compute_diffmap`, `viewer.compute_diffmap()` in Python and `cellucid_compute_diffmap()` in R. Computes neighbors first when there is no neighbor graph.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `n_comps` | Components | 15 | A whole number, at least 3 | Shown | How many eigenvectors are computed. The first is the stationary one of each connected part of the graph; the next ones are the diffusion components, the second the one that varies most slowly along the graph. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Neighbor graph (`obsp`): named by `graph`; when the dataset has none, neighbors are computed first (its `connectivities`), with the same `cells`.
+
+**Writes**
+
+With no name given: obsm X_diffmap, uns diffmap_evals.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `components` | `obsm['X_diffmap']` | `obsm.components` | No: later steps are computed from it | Always |
+| `evals` | `uns['diffmap_evals']` | `uns.eigenvalues` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `components` | Components | integer |
+| `unmade` | Components the graph does not hold | integer |
+| `segments` | Connected parts | integer |
+| `isolated` | Cells with no edge | integer |
+| `eigenvalue_2` | First diffusion eigenvalue | number |
+| `gap` | Components before the largest gap | integer |
+| `residual` | Largest residual | number |
+| `products` | Products | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Eigenvalues by component (`barplot`)
+
+**What a result records beside its options:** operator, columns of the block, filter degree, rounds, rows of a connected part solved whole.
+
+**The scanpy line** that asks for the same, with every option at its default:
+
+```python
+sc.tl.diffmap(adata, n_comps=15, random_state=0)
+```
+
+**Where it differs from scanpy**
+
+- The eigenvectors are computed by Cellucid's own block solver (Chebyshev-filtered subspace iteration, a fixed number of products), not by ARPACK; each component's largest entry is positive.
+- The components are those of the largest eigenvalues, not the largest in magnitude: a graph that is nearly bipartite has eigenvalues near -1, which scanpy can return and this does not.
+- Each connected part of the graph has its own stationary component, which is 0 off that part; scanpy's ARPACK returns some mixture of them.
+- A cell with no edge has no coordinates (a row of NaN), where scanpy divides by zero.
+- The eigenvalues are float64, where scanpy writes float32.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Coifman, R. R. & Lafon, S. Diffusion maps. Appl. Comput. Harmon. Anal. 21, 5-30 (2006). [doi:10.1016/j.acha.2006.04.006](https://doi.org/10.1016/j.acha.2006.04.006)
+- Haghverdi, L., Buettner, F. & Theis, F. J. Diffusion maps for high-dimensional single-cell analysis of differentiation data. Bioinformatics 31, 2989-2998 (2015). [doi:10.1093/bioinformatics/btv325](https://doi.org/10.1093/bioinformatics/btv325)
+
+(compute-reference-palantir-diffmap)=
+### Palantir map
+
+Palantir's diffusion maps of a latent space, with their multiscale space. It stands for `palantir.utils.run_diffusion_maps`. As an action it is `compute.palantir-diffmap`: the agent tool `compute_palantir_diffmap`, `viewer.compute_palantir_diffmap()` in Python and `cellucid_compute_palantir_diffmap()` in R. Computes PCA first when there is no latent space.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `pca_key` | Latent space | The mapped latent space, else the best ranked | An `obsm` key, or nothing | Shown | The obsm array the neighbors are found in, every column of it (Palantir's pca_key). Left to Automatic, it is the latent space the data mapping names, else the best one by name: a batch-integrated latent before PCA; with none, PCA is computed first. |
+| `n_components` | Components | 10 | A whole number, at least 3 | Shown | How many eigenvectors of the diffusion operator are computed, the stationary one first. The multiscale space keeps the leading ones before the largest gap between their eigenvalues. |
+| `knn` | Neighbors | 30 | A whole number, at least 3 | Shown | How many neighbors a cell has in the kernel, the cell itself counted (Palantir's knn, as scanpy counts them). A cell's scale is its distance to its neighbor a third of the way down the list, so the kernel adapts to dense and sparse regions. |
+| `n_eigs` | Multiscale components | By the largest eigengap | A whole number, at least 2, or nothing | More options | How many eigenvectors the multiscale space is made of, the stationary one counted and left out of it: the space has one column fewer, of each connected part of the kernel graph. Left blank, the count is taken where a part's eigenvalues fall most between two neighbors, as Palantir takes it. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Latent space (`obsm`): named by `pca_key`; when the dataset has none, PCA are computed first (its `latent`), with the same `cells`.
+
+**Writes**
+
+With no name given: obsm DM_EigenVectors and DM_EigenVectors_multiscaled, uns DM_EigenValues.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `components` | `obsm['DM_EigenVectors']` | `obsm.components` | No: later steps are computed from it | Always |
+| `multiscaled` | `obsm['DM_EigenVectors_multiscaled']` | `obsm.space` | No: later steps are computed from it | Always |
+| `evals` | `uns['DM_EigenValues']` | `uns.eigenvalues` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `components` | Components | integer |
+| `unmade` | Components the graph does not hold | integer |
+| `multiscale_components` | Multiscale components | integer |
+| `eigenvalue_1` | First diffusion eigenvalue | number |
+| `segments` | Connected parts | integer |
+| `isolated` | Cells with no edge | integer |
+| `residual` | Largest residual | number |
+| `products` | Products | integer |
+| `recall_mean` | Recall, mean | number |
+| `recall_p01` | Recall, 1st percentile | number |
+| `non_finite` | Cells left out | integer |
+
+**What a result records beside its options:** columns compared, distance, exact search, trees, neighbors searched, leaf size, rounds at most, stops under this share of entries changed, weights, neighbor a cell's scale is its distance to, operator, eigenvectors, columns of the block, filter degree, rounds of the eigen iteration, rows of a connected part solved whole.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+palantir.utils.run_diffusion_maps(adata, n_components=10, knn=30, seed=0)
+palantir.utils.determine_multiscale_space(adata)
+```
+
+**Where it differs from scanpy**
+
+- Palantir is not run: this is Cellucid's own implementation from the paper, with Palantir 1.4.6's kernel, normalisation and eigengap rule read as a reference.
+- The neighbors are found by Cellucid's own search (exact under 5,600 cells, approximate from there), not scanpy's; the result reports the search's recall.
+- The eigenvectors are computed by Cellucid's own block solver (Chebyshev-filtered subspace iteration, a fixed number of products), not by ARPACK: the largest eigenvalues, not the largest in magnitude, and each component's sign set by a rule rather than by the solver.
+- A kernel graph of several connected parts has each part's own stationary component, which the multiscale space leaves out; Palantir's ARPACK returns a mixture of them with eigenvalues next to 1, and scales them by numbers that are nearly infinite.
+- On a kernel graph of several connected parts each part keeps the components its own eigenvalues choose by Palantir's eigengap rule, as Palantir would on that part alone; Palantir's rule runs over every part's eigenvalues at once and can keep only other parts' components.
+- A cell with a latent value that is not finite, or with no neighbor, has no coordinates (a row of NaN).
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Setty, M. et al. Characterization of cell fate probabilities in single-cell data with Palantir. Nat. Biotechnol. 37, 451-460 (2019). [doi:10.1038/s41587-019-0068-4](https://doi.org/10.1038/s41587-019-0068-4)
+- Coifman, R. R. & Lafon, S. Diffusion maps. Appl. Comput. Harmon. Anal. 21, 5-30 (2006). [doi:10.1016/j.acha.2006.04.006](https://doi.org/10.1016/j.acha.2006.04.006)
+- Dong, W., Charikar, M. & Li, K. Efficient k-nearest neighbor graph construction for generic similarity measures. In Proc. 20th International Conference on World Wide Web 577-586 (2011). [doi:10.1145/1963405.1963487](https://doi.org/10.1145/1963405.1963487)
 
 ## Clustering
 
 (compute-reference-leiden)=
-### Leiden clusters
+### Leiden
 
-Leiden clusters of a neighbor graph. It stands for `sc.tl.leiden`. As an action it is `compute.leiden`: the agent tool `compute_leiden`, and the method of that name of a Python or R viewer. Computes neighbors first when there is no neighbor graph.
+Leiden clusters of a neighbor graph. It stands for `sc.tl.leiden`. As an action it is `compute.leiden`: the agent tool `compute_leiden`, `viewer.compute_leiden()` in Python and `cellucid_compute_leiden()` in R. Computes neighbors first when there is no neighbor graph.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -612,3 +787,317 @@ sc.tl.leiden(adata, resolution=1, n_iterations=2, flavor="igraph", directed=Fals
 **Cite**
 
 - Traag, V. A., Waltman, L. & van Eck, N. J. From Louvain to Leiden: guaranteeing well-connected communities. Sci. Rep. 9, 5233 (2019). [doi:10.1038/s41598-019-41695-z](https://doi.org/10.1038/s41598-019-41695-z)
+
+## Trajectory
+
+(compute-reference-dpt)=
+### DPT
+
+A diffusion pseudotime from a root cell. It stands for `sc.tl.dpt`. As an action it is `compute.dpt`: the agent tool `compute_dpt`, `viewer.compute_dpt()` in Python and `cellucid_compute_dpt()` in R. Computes diffusion map first when there is no result. Computes neighbors first when there is no neighbor graph.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `root` | Root | Chosen before a run | `{field, category}` (the category's earliest cell), with `cell` (an original position) for one cell | Shown | The cell the pseudotime starts from. Choose a category (the start of the process, such as a progenitor type) and its earliest cell is found: the end of the first diffusion component inside it facing away from the other cells. Or pick a cell on the plot or name it; the category travels with it, so the step replays on another dataset from that category's earliest cell. |
+| `n_dcs` | Diffusion components | 10 | A whole number, at least 2 | Shown | How many components of the diffusion map the distances are taken over, the first of them. More components follow finer structure and weigh the slow ones the same; the diffusion map must hold at least this many. |
+| `diffmap` | Diffusion map | The newest diffusion map, else the file's own, else computed first | A computed result as `slot/key`, or nothing | More options | The diffusion map the root is found on and the distances are taken over. Left to Automatic, the newest diffusion map computed; else the X_diffmap and diffmap_evals the file stores; else a diffusion map is computed first with its defaults, of the same cells and graph. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Cell of a category (`obs`): named by `root`.
+- Result of diffusion map: named by `diffmap`; when the dataset has none, diffusion map is computed first (its `components`), with the same `cells`, `graph`.
+- Neighbor graph (`obsp`): named by `graph`; when the dataset has none, neighbors are computed first (its `connectivities`), with the same `cells`.
+
+**Writes**
+
+With no name given: obs dpt_pseudotime, uns iroot.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `pseudotime` | `obs['dpt_pseudotime']` | `obs.numbers` | Yes | Always |
+| `iroot` | `uns['iroot']` | `uns.cell` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `root_cell` | Root cell | integer |
+| `reached` | Cells reached | integer |
+| `unreached` | Cells not reached | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Pseudotime by group (`boxplot`)
+
+**What a result records beside its options:** nothing.
+
+**The scanpy line** that asks for the same, with every option at its default:
+
+```python
+# sc.tl.diffmap first: it reads obsm["X_diffmap"]
+# root: the row of the cell the order starts from
+adata.uns["iroot"] = root
+sc.tl.dpt(adata, n_dcs=10)
+```
+
+**Where it differs from scanpy**
+
+- Branchings (n_branchings above 0) are not offered: a branching process is ordered by a pseudotime with fates (Palantir).
+- A cell in another connected part of the graph than the root has no pseudotime (a missing value), where scanpy writes infinity.
+- A root whose connected part none of the components read varies on is refused, where scanpy divides by 0 and gives every cell of that part no pseudotime.
+- A root given as a category is its earliest cell, found by a rule that reads no sign of the diffusion component: the end of the category facing away from the other cells of its connected part.
+- The distances are summed in float64, where scanpy sums float32.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Haghverdi, L., Büttner, M., Wolf, F. A., Buettner, F. & Theis, F. J. Diffusion pseudotime robustly reconstructs lineage branching. Nat. Methods 13, 845-848 (2016). [doi:10.1038/nmeth.3971](https://doi.org/10.1038/nmeth.3971)
+
+(compute-reference-paga)=
+### PAGA
+
+A graph of how strongly the groups of a labeling are joined in a neighbor graph (PAGA). It stands for `sc.tl.paga`. As an action it is `compute.paga`: the agent tool `compute_paga`, `viewer.compute_paga()` in Python and `cellucid_compute_paga()` in R. Computes Leiden first when there is no labeling. Computes neighbors first when there is no neighbor graph.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `groups` | Groups | A clustering, else the first categorical field | A categorical `obs` key, or nothing | Shown | The categorical field whose categories are the groups: clusters, cell types. Left to Automatic, a clustering by its name (leiden, clusters, …), else the first categorical field; Leiden clusters are computed first when the dataset has no categorical field. Every category is a group, one with no cell too. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Labeling (`obs`): named by `groups`; when the dataset has none, Leiden are computed first (its `labels`), with the same `cells`, `graph`.
+- Neighbor graph (`obsp`): named by `graph`; when the dataset has none, neighbors are computed first (its `connectivities`), with the same `cells`.
+
+**Writes**
+
+With no name given: uns paga, uns <groups>_sizes.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `paga` | `uns['paga']` | `uns.abstraction` | Yes | Always |
+| `sizes` | `uns['<groups>_sizes']` | `uns.sizes` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `groups` | Groups | integer |
+| `pairs` | Pairs of groups joined | integer |
+| `edges` | Edges at 0.01 or more | integer |
+| `tree_edges` | Tree edges | integer |
+| `ungrouped` | Cells in no group | integer |
+| `distances` | Counted the distances | boolean |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Connectivity of the groups (`gene-heatmap`)
+
+**What a result records beside its options:** model, graph counted, edge threshold, layout, layout dimensions, layout iterations.
+
+**The scanpy line** that asks for the same, with every option at its default:
+
+```python
+sc.tl.paga(adata, groups="clusters")
+sc.pl.paga(adata, threshold=0.01, layout="fr", random_state=0, show=False)
+```
+
+**Where it differs from scanpy**
+
+- The layout of the groups (pos) is made with the result by Cellucid's own Fruchterman–Reingold layout, not by igraph's in sc.pl.paga: the groups are placed elsewhere, joined alike.
+- Of two pairs of groups with the same connectivity the tree takes the one of the smaller groups first; scipy's spanning tree takes the one its sort puts first, so where a tie decides it, the two trees can differ by an edge of the same connectivity.
+- Where the neighbor graph has no distances beside it, each of its entries is counted as an edge both ways; scanpy needs the distances.
+- A cell in no category is left out with its edges, and a category with no cell is a group of none, so the rows are the field's categories in order; scanpy counts a group for each category up to the last that has cells.
+- Where the groups' name holds a character no store names an element with (an .h5ad's column louvain:0.5), the sizes are under that name as a store holds it (louvain_0.5_sizes), where scanpy writes uns['louvain:0.5_sizes'].
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Wolf, F. A. et al. PAGA: graph abstraction reconciles clustering with trajectory inference through a topology preserving map of single cells. Genome Biol. 20, 59 (2019). [doi:10.1186/s13059-019-1663-x](https://doi.org/10.1186/s13059-019-1663-x)
+- Fruchterman, T. M. J. & Reingold, E. M. Graph drawing by force-directed placement. Softw. Pract. Exp. 21, 1129–1164 (1991). [doi:10.1002/spe.4380211102](https://doi.org/10.1002/spe.4380211102)
+
+(compute-reference-palantir)=
+### Palantir
+
+A pseudotime from a root, with the probability of each fate and the entropy of them. It stands for `palantir.core.run_palantir`. As an action it is `compute.palantir`: the agent tool `compute_palantir`, `viewer.compute_palantir()` in Python and `cellucid_compute_palantir()` in R. Computes Palantir map first when there is no result.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `root` | Root | Chosen before a run | `{field, category}` (the category's earliest cell), with `cell` (an original position) for one cell | Shown | The cell the pseudotime starts from (Palantir's early cell). Choose a category (the start of the process, such as a progenitor type) and its earliest cell is found: the end of the first diffusion component inside it facing away from the other cells. Or pick a cell on the plot or name it; the category travels with it, so the step replays on another dataset from that category's earliest cell. |
+| `terminal_states` | Terminal states | Found automatically | `{field, categories}`, or nothing | Shown | Where the process ends. Left to Automatic, the terminal states are the waypoints a walk along the pseudotime ends in most, and each fate is named by its cell's category in the root's field; when fewer than two stand out, name them. Named, each category is one terminal state, its cell at an end of a diffusion component as Palantir's find_terminal_states takes it (else its cell latest in the pseudotime), and its fate is named by it. |
+| `num_waypoints` | Waypoints | 1200 | A whole number, at least 3 | More options | How many cells are sampled to stand for every part of the data: the pseudotime is refined by each waypoint's view of it, and the fates are walks among them. More follow finer structure and take longer; the shortest paths from each are the longest part of the run. |
+| `knn` | Neighbors | 30 | A whole number, at least 3 | More options | How many neighbors a cell has in the graph its distances are measured along, the cell itself counted (Palantir's knn); the waypoints' chain takes as many. A diffusion map made first for it takes the same. |
+| `max_iterations` | Refinements at most | 25 | A whole number, at least 1 | More options | How many times the pseudotime is refined at most: it stops sooner once two in a row agree (a correlation above 0.9999). |
+| `use_early_cell_as_start` | Start at the root | Off | On or off | More options | Whether the root itself starts the pseudotime. Off, the start is the cell at an edge of the diffusion components nearest the root, as Palantir takes it. |
+| `diffusion` | Diffusion maps | The newest Palantir diffusion map, else the file's own, else computed first | A computed result as `slot/key`, or nothing | More options | Palantir's diffusion maps the root is found on and the pseudotime is computed in. Left to Automatic, the newest one computed; else the DM_EigenVectors, DM_EigenVectors_multiscaled and DM_EigenValues the file stores; else they are computed first with the latent space, components, neighbors and seed here, of the same cells. |
+| `pca_key` | Latent space | The mapped latent space, else the best ranked | An `obsm` key, or nothing | More options | The obsm array Palantir's diffusion maps are made of, where they are made first. Left to Automatic, the latent space the data mapping names, else the best one by name. |
+| `n_components` | Components | 10 | A whole number, at least 3 | More options | How many eigenvectors Palantir's diffusion maps made first hold, the stationary one first. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Cell of a category (`obs`): named by `root`.
+- Categories of a field (`obs`): named by `terminal_states`.
+- Result of Palantir map: named by `diffusion`; when the dataset has none, Palantir map is computed first (its `components`), with the same `cells`, `pca_key`, `n_components`, `knn`, `random_state`.
+
+**Writes**
+
+With no name given: obs palantir_pseudotime and palantir_entropy, obsm palantir_fate_probabilities, uns palantir_waypoints.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `pseudotime` | `obs['palantir_pseudotime']` | `obs.numbers` | Yes | Always |
+| `entropy` | `obs['palantir_entropy']` | `obs.numbers` | Yes | Always |
+| `fates` | `obsm['palantir_fate_probabilities']` | `obsm.table` | Yes | Always |
+| `waypoints` | `uns['palantir_waypoints']` | `uns.cells` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `root_cell` | Root cell | integer |
+| `start_cell` | Start cell | integer |
+| `waypoints` | Waypoints | integer |
+| `reached` | Cells reached | integer |
+| `unreached` | Cells not reached | integer |
+| `outside` | Cells in another connected part | integer |
+| `iterations` | Refinements | integer |
+| `converged` | Refinements settled | boolean |
+| `terminal_states` | Terminal states | integer |
+| `unreached_terminals` | Terminal categories not reached | integer |
+| `latest_terminals` | Terminal categories at their latest cell | integer |
+| `no_fate` | Cells with no fate | integer |
+| `renamed_fates` | Fates named otherwise than their category | integer |
+| `bandwidth` | Bandwidth | number |
+| `recall_mean` | Recall, mean | number |
+| `recall_p01` | Recall, 1st percentile | number |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Pseudotime by group (`boxplot`)
+- Fates by group (`gene-heatmap`)
+
+**What a result records beside its options:** distance, exact search, trees, neighbors searched, leaf size, rounds at most, stops under this share of entries changed, weights.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+# palantir.utils.run_diffusion_maps and determine_multiscale_space first: it reads obsm["DM_EigenVectors_multiscaled"]
+# root: the row of the cell the order starts from
+early_cell = adata.obs_names[root]
+palantir_of = adata[np.isfinite(adata.obsm["DM_EigenVectors_multiscaled"]).all(axis=1)].copy()
+palantir.core.run_palantir(palantir_of, early_cell, num_waypoints=1200, knn=30, max_iterations=25, use_early_cell_as_start=False, seed=0)
+for key in ("palantir_pseudotime", "palantir_entropy"): adata.obs[key] = palantir_of.obs[key]
+adata.obsm["palantir_fate_probabilities"] = palantir_of.obsm["palantir_fate_probabilities"].reindex(adata.obs_names); adata.uns["palantir_waypoints"] = palantir_of.uns["palantir_waypoints"]
+```
+
+**Where it differs from scanpy**
+
+- Palantir is not run: this is Cellucid's own implementation from the paper, with Palantir 1.4.6's weights, refinement, chain and terminal-state rule read as a reference.
+- The neighbor graph is never joined: a cell in another connected part of the graph than the start, or of the diffusion map than the root, has no pseudotime, fate or entropy, where Palantir joins the parts.
+- The stationary distribution of the waypoints' chain is a fixed number of steps of the lazy chain, not an iterative eigensolver's vector; no terminal state is chosen when none stands out.
+- A named terminal category no diffusion component ends in (in the root's connected part) has its cell latest in the pseudotime as its terminal state, where Palantir's find_terminal_states skips it; a terminal state found is named by its cell's category in the root's field, not by the cell's name.
+- A fate is named as a store can name a column (NK/T as NK_T, a name met again with _2), where Palantir keeps its name as it is.
+- The neighbors are found by Cellucid's own search (exact under 5,600 cells, approximate from there), and the shortest paths by its own search on that graph.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Setty, M. et al. Characterization of cell fate probabilities in single-cell data with Palantir. Nat. Biotechnol. 37, 451-460 (2019). [doi:10.1038/s41587-019-0068-4](https://doi.org/10.1038/s41587-019-0068-4)
+- Dijkstra, E. W. A note on two problems in connexion with graphs. Numer. Math. 1, 269-271 (1959). [doi:10.1007/BF01386390](https://doi.org/10.1007/BF01386390)
+- Dong, W., Charikar, M. & Li, K. Efficient k-nearest neighbor graph construction for generic similarity measures. In Proc. 20th International Conference on World Wide Web 577-586 (2011). [doi:10.1145/1963405.1963487](https://doi.org/10.1145/1963405.1963487)
+
+(compute-reference-gene-trends)=
+### Gene trends
+
+Each gene's trend along a pseudotime, in each lineage. It stands for `palantir.presults.compute_gene_trends`. As an action it is `compute.gene-trends`: the agent tool `compute_gene_trends`, `viewer.compute_gene_trends()` in Python and `cellucid_compute_gene_trends()` in R. Computes gene selection first when there is no gene selection.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `pseudotime` | Pseudotime | The newest computed pseudotime, else one the file stores | A numeric `obs` key, or nothing | Shown | The order of the cells the trends follow: a pseudotime computed here (diffusion or Palantir pseudotime) or one the file stores, or any numeric field. Left to Automatic, the pseudotime computed last, else the file's best named one. A cell with no value in it is left out. |
+| `use_mask` | Only the selected genes | On | On or off | Shown | Follow the genes a gene selection marks (highly variable genes). Off, every gene of the matrix is followed, which takes longer and writes a trend for each. |
+| `genes` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | Shown | The true/false column of the genes followed. Left to Automatic, the gene selection computed last on this matrix's genes, else the highly variable genes the data mapping names; with neither, one is computed first. |
+| `n_bins` | Bins | 100 | A whole number, at least 2 | More options | How many bins of equal width the pseudotime is cut into: each trend holds one value a bin, at its centre. More bins follow the pseudotime more finely; the smoothing keeps each trend from following the noise of a bin with few cells. |
+| `span` | Smoothing | 0.1 | A number, more than 0, at most 1 | More options | The share of the bins each point of a trend is smoothed over (the local regression's span). Larger is smoother and blurs a short peak; smaller follows a short peak and the noise with it. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Gene selection (`var`): named by `genes`; when the dataset has none, gene selection are computed first (its `highly_variable`), with the same `cells`, `matrix`.
+- Pseudotime (`obs`): named by `pseudotime`.
+
+**Writes**
+
+With no name given: varm gene_trends_<lineage>, var gene_trend_strength_<lineage>, var gene_trend_peak_<lineage>.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `trends.<i>` | `varm['gene_trends_<lineages>']` | `varm.table` | Yes | For each value of `lineages` its recipe resolves |
+| `strength.<i>` | `var['gene_trend_strength_<lineages>']` | `var.numbers` | Yes | For each value of `lineages` its recipe resolves |
+| `peak.<i>` | `var['gene_trend_peak_<lineages>']` | `var.numbers` | Yes | For each value of `lineages` its recipe resolves |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `genes` | Genes | integer |
+| `lineages` | Lineages | integer |
+| `bins` | Bins | integer |
+| `binned` | Cells with a pseudotime | integer |
+| `weighted` | Cells weighed | integer |
+| `non_finite` | Values left out | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Gene trends (`gene-heatmap`)
+
+**What a result records beside its options:** lineages, values, normalized to, cell totals.
+
+**The lines** that ask for the same, with every option at its default:
+
+On counts:
+
+```python
+# sc.pp.highly_variable_genes first: it reads var["highly_variable"]
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+trends_of = adata[:, adata.var["highly_variable"]][np.isfinite(adata.obs["palantir_pseudotime"])].copy()
+trends_of.obsm["branch_masks"] = pd.DataFrame({"all": True}, index=trends_of.obs_names)
+palantir.presults.compute_gene_trends(trends_of, pseudo_time_key="palantir_pseudotime")
+```
+
+On a matrix that is not counts:
+
+```python
+# sc.pp.highly_variable_genes first: it reads var["highly_variable"]
+trends_of = adata[:, adata.var["highly_variable"]][np.isfinite(adata.obs["palantir_pseudotime"])].copy()
+trends_of.obsm["branch_masks"] = pd.DataFrame({"all": True}, index=trends_of.obs_names)
+palantir.presults.compute_gene_trends(trends_of, pseudo_time_key="palantir_pseudotime")
+```
+
+**Where it differs from scanpy**
+
+- A trend is each bin's mean expression smoothed by a local linear regression over the bins (weighed by their cells), not a Gaussian process fitted to every cell (Palantir's mellon) or a GAM.
+- It follows the values the analyses show (counts normalised and log1p taken), not MAGIC-imputed values.
+- A lineage of a Palantir pseudotime weighs every cell by its fate probability, as Palantir's GAM trends do, where its Gaussian-process trends keep the cells of a lineage's mask; each lineage's trend ends where its own cells (a fate above 0.7) end.
+- Any numeric field may be the pseudotime; one with no fates is one lineage, all, of every cell.
+- It writes each gene's trend strength (the share of its variation the trend explains) and peak, which Palantir does not.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Setty, M. et al. Characterization of cell fate probabilities in single-cell data with Palantir. Nat. Biotechnol. 37, 451-460 (2019). [doi:10.1038/s41587-019-0068-4](https://doi.org/10.1038/s41587-019-0068-4)
+- Cleveland, W. S. Robust locally weighted regression and smoothing scatterplots. J. Am. Stat. Assoc. 74, 829-836 (1979). [doi:10.1080/01621459.1979.10481038](https://doi.org/10.1080/01621459.1979.10481038)

@@ -15,6 +15,9 @@ every action:
   at once, naming the parameters it has;
 - an ``x-cells`` parameter (cells by original position) takes rows, a boolean
   mask or obs names, and travels as ``uint32``;
+- an ``x-cell`` value (one cell by original position, at any depth: a root's
+  ``cell`` beside its category) takes a row or an obs name, and travels as
+  its original position;
 - an ``x-values`` parameter (one number per cell) travels as its value type;
 - anything else becomes JSON (NumPy scalars and arrays, tuples and pandas
   indexes as lists), and the viewer checks it against the action's schema.
@@ -171,6 +174,49 @@ def _values_param(value: Any, label: str) -> np.ndarray:
         raise TypeError(f"{label} must be numbers, not {array.dtype}") from error
 
 
+def _one_cell(value: Any, label: str, cells: Callable[[Any, str], np.ndarray]) -> int:
+    """One cell (an ``x-cell`` value: a row or an obs name) as its original
+    position, by the same rule as a list of cells."""
+    if isinstance(value, bool | np.bool_) or not isinstance(value, str | int | np.integer):
+        raise TypeError(f"{label} must be one cell: its 0-based row or its obs name, not {value!r}")
+    return int(cells([value], label)[0])
+
+
+def _holds_cell(schema: Mapping[str, Any]) -> bool:
+    """Whether a schema names one cell (``x-cell``) at any depth."""
+    if schema.get("x-cell") is True:
+        return True
+    nested = [*schema.get("oneOf", []), *(schema.get("properties") or {}).values()]
+    items = schema.get("items")
+    if isinstance(items, Mapping):
+        nested.append(items)
+    return any(_holds_cell(sub) for sub in nested)
+
+
+def _cells_in(schema: Mapping[str, Any], value: Any, label: str, cells: Callable[[Any, str], np.ndarray]) -> Any:
+    """``value`` (as JSON) with each ``x-cell`` its schema names, at any depth,
+    as an original position; everything else as it is."""
+    if value is None or not _holds_cell(schema):
+        return value
+    if schema.get("x-cell") is True:
+        return _one_cell(value, label, cells)
+    properties = schema.get("properties")
+    if isinstance(value, dict) and isinstance(properties, Mapping):
+        return {
+            key: _cells_in(properties[key], item, f"{label}[{key!r}]", cells) if key in properties else item
+            for key, item in value.items()
+        }
+    items = schema.get("items")
+    if isinstance(value, list) and isinstance(items, Mapping):
+        return [_cells_in(items, item, f"{label}[{index}]", cells) for index, item in enumerate(value)]
+    # A value of one of several forms: the form of its shape that names a cell.
+    for form in schema.get("oneOf", []):
+        shaped = (isinstance(value, dict) and "properties" in form) or (isinstance(value, list) and "items" in form)
+        if shaped and _holds_cell(form):
+            return _cells_in(form, value, label, cells)
+    return value
+
+
 def action_params(
     action: str,
     params: Mapping[str, Any],
@@ -179,7 +225,8 @@ def action_params(
 ) -> dict[str, Any]:
     """Check ``params`` against ``action``'s parameters and convert them for
     the wire. ``OMIT`` values are left out; ``cells(value, label)`` turns an
-    ``x-cells`` value into original positions (``uint32``)."""
+    ``x-cells`` value into original positions (``uint32``), and one cell of
+    an ``x-cell`` (a row or an obs name) is turned the same way."""
     entry = require_action(action)
     schema = entry["params"]
     properties: dict[str, Any] = schema.get("properties", {})
@@ -203,7 +250,7 @@ def action_params(
                 raise ValueError(f"{label} needs at least {fewest} {plural(fewest, what)}")
             out[name] = array
         else:
-            out[name] = _json_param(value, label)
+            out[name] = _cells_in(sub, _json_param(value, label), label, cells)
     missing = [name for name in schema.get("required", []) if name not in out]
     if missing:
         raise TypeError(

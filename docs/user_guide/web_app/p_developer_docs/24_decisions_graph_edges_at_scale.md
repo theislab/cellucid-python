@@ -104,7 +104,15 @@ Paths are under `cellucid/assets/js/`.
    four-round Feistel bijection of `[0, E)`; the source of an edge is found by
    binary search inside a 128-edge block. The first 4K ranks are kept as a
    shown-order prefix. Drawing is in `rendering/connectivity-edge-layer.js`;
-   details are on page 07.
+   details are on page 07. The screen-space quad of a line is one GLSL
+   chunk, `LINE_QUAD_GLSL` (`rendering/shaders/edge-grid-shaders.js`), which
+   the connectivity program and the PAGA graph's edge program include
+   ({doc}`40_decisions_compute`, the trajectory on the page). Making it a
+   chunk changed no pixel of the connectivity edges: the same 3-D graph of
+   20,000 edges, drawn from the same records with the vertex shader before
+   and after, gave identical pixels at line widths 1 and 2.5 in Chromium,
+   Firefox and WebKit. The PAGA graph's controls are page-wide, like the
+   vector field's: every view draws its own plan with one set of settings.
 8. **The k-NN tool reads rows, not the whole graph.** `KnnExpansion`
    (`rendering/selection-gesture-queries.js`) asks a `KnnRowSource` for
    65,536 frontier cells at a time (`KNN_ROW_BATCH_CELLS`), with the next
@@ -264,7 +272,7 @@ page holds nothing more afterwards.
 | The same check for a computation's rows | `cellucid/assets/js/data/connectivity-edges.js` (`symmetricCsrFromLines`, `symmetricCsrInto`), `cellucid/assets/js/data/anndata/graph-lines.js` (`storedGraph`, `graphLinesOn`), `cellucid/assets/js/data/anndata/reader/compute-reads.js` (`graphShape`, `fillGraph`) | `cellucid/tests/graph-csr-contract.test.mjs` |
 | Graph summary published by the adapter | `cellucid/assets/js/data/connectivity-summary-contract.js` | `cellucid/tests/connectivity-summary-contract.test.mjs` |
 | Radix order of open rows | `cellucid/assets/js/utils/radix-order.js` | `cellucid/tests/scale-boundaries-contract.test.mjs` |
-| Shown-edge selection and drawing | `cellucid/assets/js/rendering/connectivity-edge-selection.js`, `cellucid/assets/js/rendering/connectivity-edge-layer.js` | `cellucid/tests/connectivity-edge-selection-contract.test.mjs`, `cellucid/tests/connectivity-edge-layer-contract.test.mjs`, `cellucid/tests/connectivity-lod-membership-contract.test.mjs`, `cellucid/tests/browser/connectivity-edges.spec.mjs`, `cellucid/tests/browser/connectivity-edge-gather-parity.spec.mjs` |
+| Shown-edge selection and drawing | `cellucid/assets/js/rendering/connectivity-edge-selection.js`, `cellucid/assets/js/rendering/connectivity-edge-layer.js`, `cellucid/assets/js/rendering/shaders/edge-grid-shaders.js` (`LINE_QUAD_GLSL`, shared with the PAGA edges) | `cellucid/tests/connectivity-edge-selection-contract.test.mjs`, `cellucid/tests/connectivity-edge-layer-contract.test.mjs`, `cellucid/tests/connectivity-lod-membership-contract.test.mjs`, `cellucid/tests/browser/connectivity-edges.spec.mjs`, `cellucid/tests/browser/connectivity-edge-gather-parity.spec.mjs`, `cellucid/tests/browser/connectivity-open-cells.spec.mjs` (each pane's edges, the selected pane counted, one Max edges, a refused refresh turning edges off) |
 | k-NN expansion and row source | `cellucid/assets/js/rendering/selection-gesture-queries.js` (`KnnExpansion`, `KnnRowSource`), `cellucid/assets/js/app/ui/modules/connectivity-controls.js` (`knnRowReader`, `KNN_SCAN_EDGES_PER_MS`; the edges' owner, the controls, the k-NN callbacks) | `cellucid/tests/highlight-knn-lifecycle.test.mjs`, `cellucid/tests/data-mapping-knn-contract.test.mjs`, `cellucid/tests/browser/knn-missing-connectivity-warning.spec.mjs` |
 | Memory parts (`'graph build'`, `'graph'`) | `cellucid/assets/js/data/memory-budget.js` | `cellucid/tests/connectivity-extraction-contract.test.mjs` |
 

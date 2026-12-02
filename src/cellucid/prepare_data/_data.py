@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from ..data_mapping import default_graph, vector_field_keys
+from ..data_mapping import default_graph, is_numeric_frame, vector_field_keys
 from ._totals import NAMED_OVER, OVER_SOURCE_PANEL
 
 #: The launch defaults ``uns['cellucid']['defaults']`` may hold, by the
@@ -165,15 +165,18 @@ def split_obsm(obsm: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, dict[
     Every numeric array is kept, under its own key. One named
     ``<field>_<basis>`` (scVelo's name) as wide as the embedding ``X_<basis>``
     is the vector field ``<field>`` on that embedding; ``prepare()`` writes it
-    back under the same key. Tables and non-numeric arrays are not embeddings
-    and are left out.
+    back under the same key. A data frame of numbers
+    (:func:`cellucid.data_mapping.is_numeric_frame`)
+    is kept too, under its key, and is never a vector field. Other tables and
+    non-numeric arrays are not embeddings and are left out.
     """
-    arrays = {key: value for key, value in obsm.items() if is_cell_array(value)}
+    arrays = {key: value for key, value in obsm.items() if is_cell_array(value) or is_numeric_frame(value)}
     fields: dict[str, dict[str, Any]] = {}
     vector_keys: set[str] = set()
-    for key, parsed in vector_field_keys(arrays).items():
-        embedding = arrays.get(parsed.embedding_key)
-        if embedding is not None and _width(embedding) == _width(arrays[key]):
+    plain = {key: value for key, value in arrays.items() if is_cell_array(value)}
+    for key, parsed in vector_field_keys(plain).items():
+        embedding = plain.get(parsed.embedding_key)
+        if embedding is not None and _width(embedding) == _width(plain[key]):
             fields.setdefault(parsed.field, {})[parsed.embedding_key] = arrays[key]
             vector_keys.add(key)
     embeddings = {key: value for key, value in arrays.items() if key not in vector_keys}
@@ -249,13 +252,14 @@ def anndata_components(adata: Any, notes: list[tuple[str, str]] | None = None) -
     The expression matrix and its genes are the ones the viewer opens the
     AnnData with (:func:`default_expression_of`): ``raw`` when it holds more
     genes than ``X`` or ``X`` is scaled, else ``X``; without ``X``, ``raw``
-    or a layer; ``obsm`` gives the embeddings and vector fields
+    or a layer; ``obsm`` gives the embeddings, tables and vector fields
     (:func:`split_obsm`); ``obsp['connectivities']`` the neighbor graph;
     ``uns['cellucid']`` the identity and launch defaults. What is not written
     goes in ``notes``, by the component it would have been part of (shown
     when that component comes from ``adata``), as cellucid-r names what it
     does not write: obs and var columns of no AnnData encoding Cellucid
-    writes, obsm entries that are not numeric arrays, layers, ``raw`` and
+    writes, obsm entries that are neither numeric arrays nor data frames of
+    numbers, layers, ``raw`` and
     other obsp graphs.
     """
     from ._inputs import ObsColors, held_obs_colors, storable_columns
@@ -266,7 +270,7 @@ def anndata_components(adata: Any, notes: list[tuple[str, str]] | None = None) -
     if note is not None:
         notes.append(("obs", note))
     for key, value in adata.obsm.items():
-        if not is_cell_array(value):
+        if not is_cell_array(value) and not is_numeric_frame(value):
             notes.append(("embeddings", f"obsm[{key!r}] holds no numeric coordinates and was not read."))
     components: dict[str, Any] = {
         "embeddings": embeddings,

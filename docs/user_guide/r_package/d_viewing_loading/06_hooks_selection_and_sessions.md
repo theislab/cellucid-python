@@ -61,17 +61,18 @@ mapping's `expression` stays `"X"`; change the modality, the graph (`knn`) or
 the embeddings instead. A file given by path may hold layers
 (`expression = "layer:counts"`).
 
-**Compute in the viewer.** `cellucid_compute_qc_metrics()`,
-`cellucid_compute_qc_flags()`, `cellucid_compute_highly_variable_genes()`,
-`cellucid_compute_pca()`, `cellucid_compute_neighbors()`,
-`cellucid_compute_umap()` and `cellucid_compute_leiden()` have the viewer
-compute QC metrics and outlier flags, a gene selection, PCA, a neighbor
-graph, a UMAP and Leiden clusters in the browser, as scanpy would, and add
-them to the dataset it shows
+**Compute in the viewer.** There is one function a Compute method,
+`cellucid_compute_<method>()` with the method's id written with underscores
+(`cellucid_compute_qc_metrics()`, `cellucid_compute_umap()`,
+`cellucid_compute_dpt()`): each has the viewer compute it in the browser, as
+scanpy (or Palantir) would, and add it to the dataset it shows
 ({doc}`../../web_app/h_analysis/14_compute_methods`); nothing is computed in
-R. Each is one step of the history (a method that needs what the dataset
-lacks computes it first, as a step of its own: a UMAP of a raw count matrix
-computes a gene selection, PCA and neighbors first):
+R. The method reference
+({doc}`../../web_app/h_analysis/15_compute_method_reference`), generated from
+the viewer's own list of methods, names every one with its options. Each is
+one step of the history (a method that needs what the dataset lacks computes
+it first, as a step of its own: a UMAP of a raw count matrix computes a gene
+selection, PCA and neighbors first):
 
 ```r
 cellucid_compute_qc_metrics(viewer)
@@ -81,9 +82,25 @@ cellucid_action_result(request, timeout = 600)   # its name ("leiden_r0.5"), clu
 cellucid_action_result(cellucid_compute_list(viewer))   # every computed result, by its name and state
 ```
 
+A pseudotime starts from a **root**: a category of a field, whose earliest
+cell the viewer finds on the diffusion map, or one cell of it beside the
+category, as its position counted from 1 or its cell name. The cell is sent
+as its original position; the category travels with it, so the step replays
+on another dataset from that category's earliest cell
+({ref}`compute-root`):
+
+```r
+cellucid_compute_dpt(viewer, root = list(field = "clusters", category = "Ductal"), show = TRUE)
+cellucid_compute_dpt(viewer, root = list(field = "clusters", category = "Ductal", cell = "AGCTTGAAGGTGATAT"),
+                     if_exists = "keep")
+cellucid_compute_palantir(viewer, root = list(field = "clusters", category = "Ductal"),
+                          terminal_states = list(field = "clusters", categories = c("Alpha", "Beta", "Delta", "Epsilon")))
+```
+
 `cellucid_compute_price(viewer, method = "leiden")` says what a run would
-take before it starts, and `cellucid_compute_cancel(viewer)` stops the one
-under way. `cellucid_expression_transform_set(viewer, normalize = TRUE,
+take before it starts, `cellucid_compute_options(viewer, method = "leiden")`
+lists every option of a method (its default, the values it takes, its help),
+and `cellucid_compute_cancel(viewer)` stops the one under way. `cellucid_expression_transform_set(viewer, normalize = TRUE,
 log1p = TRUE, target = "median")` sets the values the genes are shown in and
 the total a gene selection or a PCA normalizes to (`"fixed"`: 10,000;
 `"median"`: the median of the cells' totals, kept as a number). Applying the
@@ -367,6 +384,42 @@ object changed since it was made is refused: make it again.
   object holds, each with its recipe; `session$computed` what the file
   carries. The rules are cellucid-python's
   ({doc}`../../python_package/e_jupyter_hooks/11_session_bundles_apply_session_to_anndata`).
+- **A trajectory is written where R keeps that kind of data**, so
+  `cellucid_view()` shows the object again as the session showed it:
+
+  | Result | Seurat | SingleCellExperiment |
+  |---|---|---|
+  | Diffusion map `X_diffmap` | reduction `diffmap` | reducedDim `DiffusionMap` (scater's name) |
+  | Palantir's `DM_EigenVectors`, `DM_EigenVectors_multiscaled` | reductions of those names | reducedDims of those names |
+  | Fate probabilities `palantir_fate_probabilities` | a reduction; the terminal states' names in its `misc$columns` (Seurat names the columns by the key) | a reducedDim whose `colnames` are the terminal states |
+  | Gene trends `gene_trends_<lineage>` | `misc$gene_trends_<lineage>`, genes by the pseudotime's bins | a matrix column of `rowData` |
+  | Eigenvalues `diffmap_evals`, `DM_EigenValues` | `misc` | `metadata(x)` |
+  | Root `iroot` | `misc$iroot`: the root's row among the cells, **counted from 0** (scanpy's value) | `metadata(x)$iroot` |
+  | Waypoints `palantir_waypoints` | `misc`: cell names | `metadata(x)` |
+  | PAGA `paga`, `<groups>_sizes` | `misc`; `connectivities` and `connectivities_tree` as `dgCMatrix` | `metadata(x)` |
+
+  `iroot` is 0-based because it is scanpy's: an AnnData written from the
+  object with `cellucid_prepare()` keeps it as it is (its rows are the
+  object's). In R, the root cell is `colnames(x)[metadata(x)$iroot + 1]`.
+  A PAGA graph is by the categories of its grouping column: it is written
+  only where that column, as the apply leaves the object, still has those
+  categories in order (a category renamed in the session counts as itself,
+  whether this apply renamed it or an earlier apply of the same session did).
+  When the grouping was not applied, the object has no such column, or two
+  categories were merged, the rows for `paga` and its sizes are
+  `"not-applied"` and say why; compute PAGA again on the new groups. A
+  modality's graph of groups is held to the object's `<groups>_<modality>`
+  column's categories, in order.
+  Read back (`cellucid_view()`, `cellucid_prepare(data = )`, or the `.rds`
+  opened in the browser), every reduction comes back under the key it was
+  written from: `DiffusionMap` is `X_diffmap`, and `DM_EigenVectors` stays
+  `DM_EigenVectors` (the object's own record says which reductions an apply
+  wrote). A reduction whose columns carry a table's names (the fate table) is
+  an obsm data frame, and each of its columns is a field of the cells,
+  `palantir_fate_probabilities[Beta]`; any obsm column is such a field
+  (`X_pca[3]` is column 3 counted from 0, scanpy's PC4), and a session that
+  colors by one applies to an object that has that column of that reduction
+  ({ref}`obsm-columns-as-fields`).
 - **Marker genes results are written as scanpy keeps them.** Each Marker
   genes result the step shows is written under `rank_genes_groups` (the next
   `rank_genes_groups_2`, …, past a key the object holds of its own) in `misc`

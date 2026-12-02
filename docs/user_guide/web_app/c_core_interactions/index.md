@@ -1,6 +1,6 @@
 # Core Interactions (Viewer Basics)
 
-These pages explain how to *drive the viewer* confidently: navigation, camera, render modes, multiview, switching embeddings, and camera paths.
+These pages explain how to *drive the viewer* confidently: navigation, camera, render modes, multiview, switching embeddings, camera paths, and the PAGA graph drawn over the cells.
 
 **Audience:** everyone (novices get click-by-click; power users get exact controls + edge cases)  
 **Time:** 15–30 minutes for full coverage
@@ -15,6 +15,7 @@ These pages explain how to *drive the viewer* confidently: navigation, camera, r
 6) {doc}`06_troubleshooting_core_interactions` (when something feels “stuck”)
 7) {doc}`08_camera_path` (keyframes played as a film)
 8) {doc}`07_screenshots` (every control on this page, photographed)
+9) {doc}`09_paga_graph_overlay` (a graph of the clusters drawn over the cells, when the dataset has a PAGA)
 
 ## Where these controls live
 
@@ -73,6 +74,13 @@ Which embedding each view shows, keys 1/2/3, what changes, and what doesn’t.
 :link-type: doc
 
 Save positions as keyframes and play them as one smooth film: holds, timing, easing, loop, and paths an agent directs.
+:::
+
+:::{grid-item-card} {octicon}`git-merge;1.5em;sd-mr-1` PAGA graph
+:link: 09_paga_graph_overlay
+:link-type: doc
+
+A PAGA result drawn over the cells of every view: the threshold, the tree, transitions, hollow nodes, and figures.
 :::
 
 :::{grid-item-card} {octicon}`bug;1.5em;sd-mr-1` Troubleshooting

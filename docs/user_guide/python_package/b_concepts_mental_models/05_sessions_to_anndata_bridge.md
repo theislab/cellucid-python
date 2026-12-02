@@ -198,9 +198,11 @@ This is the “most useful” mapping because it makes interactive groups explic
   column that came with the dataset, recolored in the view in focus, takes
   the colors it is shown in ({ref}`apply-column-colors`).
 - A continuous field a notebook pushed is `float32`, `NaN` for no value.
-- A continuous copy of another field copies that field: an obs column, or a
-  gene's values across cells (it does not create a gene-aligned `adata.var`
-  column).
+- A continuous copy of another field copies that field: an obs column, a
+  column of an `obsm` element, or a gene's values across cells (it does not
+  create a gene-aligned `adata.var` column), a field the step computed as the
+  apply writes it, in the type the viewer holds the field (`float64` for an
+  integer type wider than 16 bits, `float32` otherwise).
 
 ### 4) Gene sets and the apply's record under `adata.uns`
 

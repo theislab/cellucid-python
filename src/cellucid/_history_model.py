@@ -332,6 +332,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('step', 'step', {'type': 'id', 'kind': 'step', 'nullable': True}, False),
         ('reason', 'reason', {'type': 'text', 'nullable': True}, False),
         ('missing', 'missing', {'type': 'record', 'name': 'ReplayMissing', 'nullable': True}, False),
+        ('note', 'note', {'type': 'text', 'nullable': True}, False),
     ),
     'ReplayMissing': (
         ('kind', 'kind', {'type': 'enum', 'values': ['field', 'category', 'gene'], 'nullable': False}, False),
@@ -811,7 +812,7 @@ class ComputedElement:
     role: str
     """final: a person asked for it; intermediate: computed on the way."""
     literals: dict[str, Any] | None
-    """What it is beside its arrays: its form (column, array, sparse or value) and what that form names (a column's kind, categories and order; an array's shape; a sparse matrix's format and shape; an uns record's JSON, an array inside it named {$part, shape} and a sparse matrix {$sparse, format, shape}). Null when the file does not carry its values."""
+    """What it is beside its arrays: its form (column, array, frame, sparse, value, cell or cells) and what that form names (a column's kind, categories and order; an array's shape; a frame's shape and its column names; a sparse matrix's format and shape; an uns record's JSON, an array inside it named {$part, shape} and a sparse matrix {$sparse, format, shape}, and the labeling its entries are by ({key, categories}) when they are by the categories of one; a cell's original position; cells' original positions are its array). Null when the file does not carry its values."""
     arrays: dict[str, Any] | None
     """Its arrays by part (codes, values, mask, indptr, indices, data, or the path of one inside an uns record), each the digest of an array chunk of the file. Null when the file does not carry its values."""
 
@@ -1106,6 +1107,8 @@ class ReplayEntry:
     """Why it was not applied."""
     missing: ReplayMissing | None
     """The name it gave that resolves to nothing here (a field, a category or a gene), so another can be used instead; null otherwise."""
+    note: str | None
+    """What it was applied with here that it was not recorded with: a cell of the recorded dataset named by its position, left out on another dataset; null otherwise."""
 
 
 @dataclass(frozen=True)

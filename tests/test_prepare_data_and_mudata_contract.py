@@ -102,7 +102,8 @@ def test_data_writes_what_the_same_components_write_byte_for_byte(tmp_path: Path
         tmp_path / "hand.zarr",
         format="zarr",
         zarr_format=zarr_format,
-        embeddings={"X_umap": adata.obsm["X_umap"], "X_pca": adata.obsm["X_pca"]},
+        # A data frame of numbers whose column is named (not by its place) is a table, written as one.
+        embeddings={"X_umap": adata.obsm["X_umap"], "X_pca": adata.obsm["X_pca"], "protein_table": adata.obsm["protein_table"]},
         vector_fields={"velocity": {"X_umap": adata.obsm["velocity_umap"]}},
         dataset_id="toy-anndata",
         dataset_name="Toy AnnData",
@@ -147,7 +148,9 @@ def test_data_takes_every_component_it_holds_and_leaves_out_what_a_cellucid_read
 ) -> None:
     adata = _adata()
     written = restore_original_order(ad.read_h5ad(prepare(tmp_path / "data.h5ad", format="h5ad", data=adata)))
-    assert sorted(written.obsm) == ["X_pca", "X_umap", "velocity_umap"]
+    assert sorted(written.obsm) == ["X_pca", "X_umap", "protein_table", "velocity_umap"]
+    # The table of numbers is written as one: its column a field of the cells by its name.
+    assert written.obsm["protein_table"].columns.tolist() == ["CD3"]
     assert list(written.obsp) == ["connectivities"]
     assert list(written.layers) == []
     assert written.obs_names.tolist() == adata.obs_names.tolist()
@@ -194,6 +197,10 @@ def test_a_written_column_keeps_its_scanpy_colors(tmp_path: Path, output: str, c
     adata = _adata()
     adata.obs["donor"] = pd.Categorical(["d1", "d2", "d3"] * 10)
     adata.obs["when"] = pd.Timestamp("2026-01-01")
+    # Colors in pandas' own strings, as anndata reads a nullable-string-array; one with a missing value colors nothing.
+    adata.uns["cell_type_colors"] = pd.array(adata.uns["cell_type_colors"], dtype="string")
+    adata.obs["batch"] = pd.Categorical(["b1", "b2"] * 15)
+    adata.uns["batch_colors"] = pd.array(["#000006", None], dtype="string")
     adata.uns["donor_colors"] = ["#000001"]  # fewer than its three categories
     adata.uns["score_colors"] = ["#000002"]  # a continuous column
     adata.uns["when_colors"] = ["#000003"]  # a column not written
@@ -207,6 +214,7 @@ def test_a_written_column_keeps_its_scanpy_colors(tmp_path: Path, output: str, c
     said = capsys.readouterr().out
     assert "uns['donor_colors'] not written: 1 color for the 3 categories of 'donor'" in said
     assert "uns['score_colors'] not written: 'score' is not written as a categorical" in said
+    assert "uns['batch_colors'] not written: the colors are not a list of text" in said
     assert "when_colors" not in said and "gone_colors" not in said
     assert "uns['sample_colors'] not written: 'blue' is not a hex color (#rrggbb, #rgb or #rrggbbaa)" in said
 
@@ -603,6 +611,23 @@ def test_a_modality_embedding_and_latent_space_can_be_launch_defaults(tmp_path: 
     for quantiles in partial.uns["cellucid"]["outlierQuantiles"]["fields"].values():
         assert np.isnan(np.asarray(quantiles)[~measured]).all()
         assert not np.isnan(np.asarray(quantiles)[measured]).all()
+
+
+def test_a_mudatas_table_of_the_cells_is_written_as_a_data_frame(tmp_path: Path) -> None:
+    # A fate table of the shared cells (named columns of numbers) is written as anndata keeps a data frame in obsm.
+    mdata = _mudata()
+    mdata.obsm["palantir_fate_probabilities"] = pd.DataFrame(
+        {"Alpha": np.linspace(0, 1, mdata.n_obs), "Beta": np.linspace(1, 0, mdata.n_obs)}, index=mdata.obs_names,
+    )
+    path = prepare(tmp_path / "m.zarr", format="zarr", data=mdata)
+    stored = _stored_mudata(path)
+    table = stored.obsm["palantir_fate_probabilities"]
+    assert isinstance(table, pd.DataFrame) and table.index.equals(stored.obs_names)
+    assert table.columns.tolist() == ["Alpha", "Beta"] and table.dtypes.tolist() == [np.float32, np.float32]
+    back = _read_mudata(path)
+    assert back.obsm["palantir_fate_probabilities"]["Beta"].tolist() == np.linspace(1, 0, mdata.n_obs).astype(np.float32).tolist()
+    with pytest.raises(ValueError, match="latent_key must name one of the embeddings"):
+        prepare(tmp_path / "l.zarr", format="zarr", data=mdata, latent_key="palantir_fate_probabilities")
 
 
 def _axis_one(mdata: Any) -> Any:

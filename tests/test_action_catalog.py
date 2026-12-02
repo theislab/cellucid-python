@@ -194,6 +194,67 @@ def test_cells_are_rows_a_mask_or_obs_names_in_the_order_given(viewer: tuple[Ann
     assert len(sent.messages) == 6
 
 
+#: A root as an option of kind ``cell`` is a parameter (the web app's ``definitions/analysis.js``): a field,
+#: a category of it, and one cell (``x-cell``) by its original position or null for the category's earliest.
+_ROOT = {
+    "type": ["object", "null"], "additionalProperties": False, "required": ["field", "category"],
+    "properties": {
+        "field": {"type": "string", "minLength": 1, "x-array": "obs"},
+        "category": {"type": "string", "minLength": 1},
+        "cell": {"type": ["integer", "null"], "minimum": 0, "x-cell": True},
+    },
+}
+_ROOTED = {
+    "type": "order.from", "tool": "order_from", "title": "Order from a root", "summary": "Order the cells from a root.",
+    "effect": "state", "confirm": None,
+    "params": {
+        "type": "object", "additionalProperties": False, "required": ["root"],
+        "properties": {"root": _ROOT, "also": {"type": "array", "items": _ROOT}},
+    },
+}
+
+
+def test_one_cell_beside_its_category_is_a_row_or_an_obs_name_sent_as_its_position(
+    viewer: tuple[AnnDataViewer, _Sent], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cellucid.jupyter import _actions
+
+    catalog = {**_actions.action_catalog(), "order.from": _ROOTED}
+    monkeypatch.setattr(_actions, "action_catalog", lambda: catalog)
+    shown, sent = viewer
+    shown.act("order.from", root={"field": "clusters", "category": "Ductal", "cell": "cell-4"})
+    assert sent.messages[-1]["params"] == {"root": {"field": "clusters", "category": "Ductal", "cell": 4}}
+    shown.act(
+        "order.from",
+        root={"field": "clusters", "category": "Ductal", "cell": np.int64(2)},
+        also=[{"field": "clusters", "category": "Alpha", "cell": "cell-5"}, {"field": "clusters", "category": "Beta"}],
+    )
+    assert sent.messages[-1]["params"] == {
+        "root": {"field": "clusters", "category": "Ductal", "cell": 2},
+        "also": [{"field": "clusters", "category": "Alpha", "cell": 5}, {"field": "clusters", "category": "Beta"}],
+    }
+    # Left to the category (null, or left out): sent as given, and as JSON (no array frame).
+    shown.act("order.from", root={"field": "clusters", "category": "Ductal", "cell": None})
+    assert sent.messages[-1]["params"] == {"root": {"field": "clusters", "category": "Ductal", "cell": None}}
+    assert isinstance(sent.frames[-1], str)
+    count = len(sent.messages)
+    for cell, match in [
+        ("cell-9", "not in the viewer's dataset"),
+        (6, "beyond the dataset's 6 cells"),
+        (-1, "non-negative"),
+        (True, "one cell"),
+        ([1], "one cell"),
+        (1.0, "one cell"),
+    ]:
+        with pytest.raises((TypeError, ValueError), match=match):
+            shown.act("order.from", root={"field": "clusters", "category": "Ductal", "cell": cell})
+    assert len(sent.messages) == count
+    # The generated method says how it takes the cell.
+    doc = _generator().method_source(_ROOTED)
+    assert "root : dict or None" in doc
+    assert "``cell`` (optional; one cell: its 0-based row or its obs name)" in " ".join(doc.split())
+
+
 def test_values_travel_as_their_value_type(viewer: tuple[AnnDataViewer, _Sent]) -> None:
     shown, sent = viewer
     for values, dtype in [

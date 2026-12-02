@@ -76,18 +76,20 @@ viewer.cells_visibility_set(cells=None, visible=True)
 viewer.push(adata.obs["leiden"], key="leiden")
 ```
 
-### Compute in the viewer: QC, gene selection, PCA, neighbors, a UMAP, clusters
+### Compute in the viewer: from QC to a trajectory
 
 The viewer computes these in the browser, as scanpy would, and adds them to
 the dataset it shows ({doc}`../../web_app/h_analysis/14_compute_methods`);
-nothing is computed in Python. There is one method a Compute method:
-`viewer.compute_qc_metrics()`, `viewer.compute_qc_flags()`,
-`viewer.compute_highly_variable_genes()`, `viewer.compute_pca()`,
-`viewer.compute_neighbors()`, `viewer.compute_umap()` and
-`viewer.compute_leiden()`, each with the method's options under scanpy's
-names. Each is one step of the viewer's history; a method that needs what the
-dataset lacks computes it first, as a step of its own (a UMAP of a raw count
-matrix computes a gene selection, PCA and neighbors first):
+nothing is computed in Python. There is one method a Compute method,
+`viewer.compute_<method>()` with the method's id written with underscores
+(`viewer.compute_qc_metrics()`, `viewer.compute_umap()`,
+`viewer.compute_dpt()`), each with the method's options under scanpy's (or
+Palantir's) names. The method reference
+({doc}`../../web_app/h_analysis/15_compute_method_reference`), generated from
+the viewer's own list of methods, names every one with its options. Each is
+one step of the viewer's history; a method that needs what the dataset lacks
+computes it first, as a step of its own (a UMAP of a raw count matrix
+computes a gene selection, PCA and neighbors first):
 
 ```python
 qc = viewer.compute_qc_metrics()
@@ -102,13 +104,34 @@ viewer.compute_list().result()    # every computed result, each by its name and 
 viewer.compute_result(result="obsm/X_pca", component=1).result()   # PC1's top genes
 ```
 
+A pseudotime starts from a **root**: a category of a field, whose earliest
+cell the viewer finds on the diffusion map, or one cell of it beside the
+category, as its row counted from 0 or its obs name. The cell is sent as its
+original position; the category travels with it, so the step replays on
+another dataset from that category's earliest cell
+({ref}`compute-root`):
+
+```python
+dpt = viewer.compute_dpt(root={"field": "clusters", "category": "Ductal"}, show=True)
+picked = viewer.compute_dpt(root={"field": "clusters", "category": "Ductal", "cell": "AGCTTGAAGGTGATAT"},
+                            if_exists="keep")
+fates = viewer.compute_palantir(root={"field": "clusters", "category": "Ductal"},
+                                terminal_states={"field": "clusters", "categories": ["Alpha", "Beta", "Delta", "Epsilon"]})
+# next cell
+dpt.result()                      # its name, the root cell, the cells reached and not
+```
+
 `viewer.compute_price(method="pca")` says what a run would take before it
-starts (the passes over the matrix, what is read and held), and
+starts (the passes over the matrix, what is read and held),
+`viewer.compute_options(method="leiden").result()` lists every option of a
+method (its default, the values it takes, its help), and
 `viewer.compute_cancel()` stops the one under way. To bring the results into
 Python, apply the viewer's session to your AnnData
 ({doc}`11_session_bundles_apply_session_to_anndata`): QC columns, the gene
 selection, PCA, the clusters, the embedding and the graph are written under
-scanpy's own keys.
+scanpy's own keys, and a trajectory under scanpy's and Palantir's (the root as
+`uns['iroot']`, the fates as a data frame in `obsm`, each lineage's gene
+trends as a data frame in `varm`).
 
 ### Normalized values: to 10,000 or to the median
 

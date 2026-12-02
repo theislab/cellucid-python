@@ -36,7 +36,11 @@ reported as not applied, with how to get its values.
   genes on an object without one, has no place; a result whose values the
   file does not carry says how to get them; and an element written only
   with another of its result (its structure's ``with``: PCA's loadings and
-  record with its ``X_pca``) is not applied when that one is not.
+  record with its ``X_pca``, a diffusion map's eigenvalues with its
+  eigenvectors) is not applied when that one is not, and an element that
+  follows its labeling is not applied where the grouping column is not the
+  one it was computed by. A data frame whose column names a store cannot
+  hold is the session's defect, refused before anything is written.
 - **Where.** An element goes to its slot: ``obs``, ``var``, ``obsm``,
   ``varm``, ``obsp``, ``uns``, or the raw matrix's ``raw.var`` and
   ``raw.varm`` (a gene-axis element of a computation that read ``raw.X``).
@@ -53,11 +57,39 @@ reported as not applied, with how to get its values.
   ``(column, genes)``       a frame's column                        every gene of the axis
   ``(array, cells)``        a dense array, NaN rows outside         the cells
   ``(array, genes)``        a dense array                           every gene of the axis
+  ``(frame, cells)``        a data frame of float32 columns named   the cells
+                            as the session names them, NaN rows
+                            outside, indexed by ``obs_names``
+  ``(frame, genes)``        the same, indexed by the axis's         every gene of the axis
+                            ``var_names``
   ``(sparse, cells)``       a CSR matrix, no edge outside           the cells, both ways
   ``(value, None)``         a dict as scanpy keeps one, its         none
                             arrays numpy arrays of the type the
                             session carries
+  ``(cell, None)``          one cell as its row among the           none
+                            object's cells, from 0 (``int64``,
+                            scanpy's ``iroot``)
+  ``(cells, None)``         cells as the object's names of them     none
+                            (an object array, Palantir's
+                            waypoints)
   ========================  ======================================  ===========================
+- **Cells by original position.** A session names a cell by its original
+  position. A cell (``uns['iroot']``) is written as its row on the object,
+  and cells (``uns['palantir_waypoints']``) as the object's names of them:
+  the row a scanpy reader indexes by and the names Palantir reads. A
+  modality's are its own rows and names, through the MuData's ``obsmap``.
+- **Follows its labeling.** An element whose structure follows the labeling
+  its result read (``follows``: PAGA's ``uns['paga']`` and its
+  ``uns['<groups>_sizes']``) holds its entries by that column's categories
+  in order. It is written only where the grouping column, as this apply
+  leaves the object, holds exactly those categories in order (a category the
+  apply renames counts as itself); otherwise it is not applied, with why:
+  the grouping is a computed column this apply does not write, the object
+  has no such column, or its categories are others (merged, added, dropped,
+  reordered, another column under the key). A modality's own (PAGA by a
+  modality's grouping, as ``sc.tl.paga(mdata['rna'], groups='cell_type')``
+  writes it into the modality) is by the modality's column, which an apply
+  never relabels.
 - **On the object's rows.** A result holds one value a cell of its scope
   (the cells it was computed on, by original position); the object's other
   cells hold what the structure's ``outside`` says: no category (a
@@ -116,21 +148,34 @@ RECIPE_ONLY_NOTES = {
     "pushed": "Only its record is here, not its values: a notebook pushed it, and nothing computes it. Push it again, then save the session or the AnnData again.",
 }
 REPLACED_ELEMENT_NOTE = "Written by an earlier apply from another computation; replaced."
+#: The name of a data frame's index in a store (anndata's ``_index``): no column of a frame takes it.
+FRAME_INDEX = "_index"
+
+
+#: The version of ``computed_structures.json`` this package reads: each
+#: structure with its own ``form`` (a slot takes several) and ``follows``.
+STRUCTURES_SCHEMA = 3
 
 
 @cache
 def computed_structures() -> dict[str, Any]:
     """What each kind of computed element is (``computed_structures.json``,
     the web app's ``STRUCTURES``): for each structure its ``slot``, the
-    ``form`` and ``axis`` of that slot, its ``encoding`` (anndata's own
+    ``form`` it takes there (a slot takes several: ``obsm`` an ``array`` or
+    a ``frame``, ``uns`` a ``value``, a ``cell`` or ``cells``) and the
+    ``axis`` of that slot, its ``encoding`` (anndata's own
     ``encoding-type``), what a cell outside the result's scope holds
     (``outside``), what a gene the method did not use holds (``unused``),
-    what landing does with it in the viewer (``lands``) and the structure it
-    is written with (``with``)."""
+    what landing does with it in the viewer (``lands``), the structure it
+    is written with (``with``) and what its values are by besides its rows
+    (``follows``: ``labeling``, the categories of the grouping its result
+    read)."""
     text = resources.files("cellucid").joinpath("computed_structures.json").read_text(encoding="utf-8")
     document = json.loads(text)
-    if not isinstance(document, dict) or document.get("schema") != 2 or not isinstance(document.get("structures"), dict):
-        raise ValueError("computed_structures.json is not the structure table this version reads (schema 2); update the package.")
+    if not isinstance(document, dict) or document.get("schema") != STRUCTURES_SCHEMA or not isinstance(document.get("structures"), dict):
+        raise ValueError(
+            f"computed_structures.json is not the structure table this version reads (schema {STRUCTURES_SCHEMA}); update the package."
+        )
     return document
 
 
@@ -182,7 +227,11 @@ def computed_applied(adata: Any) -> list[dict[str, Any]]:
     ValueError
         The record is not as an apply writes it.
     """
-    uns = getattr(adata, "uns", None)
+    return computed_record_of(getattr(adata, "uns", None))
+
+
+def computed_record_of(uns: Any) -> list[dict[str, Any]]:
+    """:func:`computed_applied` of an object's ``uns`` (a file's, read as a mapping)."""
     if not isinstance(uns, Mapping):
         raise TypeError("adata.uns must be a dictionary")
     record = uns.get("cellucid")
@@ -237,6 +286,33 @@ def computed_keys(value: Any, slot: str) -> set[str]:
     the viewer: a modality's ``obs`` column as ``<modality>:<key>``
     (:func:`page_ref`)."""
     return {key for at, key, modality in _carried_page_refs(value) if at == slot and modality is None}
+
+
+def computed_obsm_entries(value: Any) -> list[dict[str, Any]]:
+    """The ``obsm`` elements the results of a ``computed`` value present,
+    as entries of the obsm column name rule (:mod:`._obsm_fields`), by the
+    name the viewer gives them (:func:`page_ref`): a data frame's columns
+    and an array's width, as each element's ``about`` says. A field naming
+    one of their columns (``X_diffmap[1]``) is the session's own, as a
+    computed ``obs`` column is."""
+    results = value.get("results", []) if isinstance(value, Mapping) else []
+    entries: list[dict[str, Any]] = []
+    for result in results:
+        for element in result["elements"]:
+            if element["slot"] != "obsm":
+                continue
+            key = page_ref(element["slot"], element["key"], element.get("modality"))[1]
+            about = element.get("about") if isinstance(element.get("about"), Mapping) else {}
+            columns = about.get("columns")
+            if isinstance(columns, list):
+                entries.append({"key": key, "kind": "frame", "columns": [str(column) for column in columns]})
+                continue
+            shape = about.get("shape")
+            width = 0
+            if isinstance(shape, list) and len(shape) in (1, 2) and all(isinstance(extent, int) for extent in shape):
+                width = 1 if len(shape) == 1 else shape[1]
+            entries.append({"key": key, "kind": "array", "width": width})
+    return entries
 
 
 def mapped_gene_slot(mapping: Mapping[str, Any]) -> str | None:
@@ -476,17 +552,85 @@ def _record(value: Any, parts: Mapping[str, np.ndarray]) -> Any:
     return {key: _record(item, parts) for key, item in value.items()}
 
 
+def require_frame_columns(columns: Any, width: int, what: str) -> list[str]:
+    """A data frame's column names as a session names them, checked as the
+    store checks them where it keeps a frame (the web app's
+    ``requireFrameColumns``): one a column, each a name a store can hold,
+    none the index's, none twice in another letter case. A session file made
+    elsewhere is refused here, as its defect: nothing is renamed."""
+    from ..prepare_data._inputs import require_distinct_element_keys, require_element_key
+
+    label = f"This session's {what}: a column"
+    if not isinstance(columns, list) or len(columns) != width:
+        held = len(columns) if isinstance(columns, list) else 0
+        raise ValueError(f"This session's {what} names {held} of its {width} {plural(width, 'column')}.")
+    for column in columns:
+        require_element_key(column, label)
+        if column == FRAME_INDEX:
+            raise ValueError(f"{label} is named '{FRAME_INDEX}', the name of its index.")
+    require_distinct_element_keys(columns, label)
+    return list(columns)
+
+
+def _frame(element: CarriedElement, rows: np.ndarray | None, index: pd.Index, what: str) -> pd.DataFrame:
+    """A data frame of numbers over every row (the cells, NaN at a row
+    outside the scope; or every gene of the axis), its columns named as the
+    session names them, indexed by the object's names on that axis (anndata
+    takes an ``obsm`` or ``varm`` frame only so)."""
+    shape = [int(extent) for extent in element.literals["shape"]]
+    columns = require_frame_columns(element.literals.get("columns"), shape[1], what)
+    values = _rows(element, rows, len(index), what)
+    return pd.DataFrame(values, index=index, columns=pd.Index(columns, dtype=object))
+
+
+def _cell_rows(positions: np.ndarray, adata: Any, modality: str | None, what: str) -> np.ndarray:
+    """The row of each cell (by original position) on the object, or on its
+    modality's own rows through the MuData's ``obsmap``: an object's cells
+    are in their original order (an apply refuses one in a stored order), so
+    a cell's row is its position. A cell the object does not have is the
+    session's defect, refused with how many there are."""
+    from ._mudata import modality_rows
+
+    n_obs = int(adata.n_obs)
+    outside = int(np.count_nonzero(positions >= n_obs))
+    if outside:
+        raise ValueError(f"This session's {what} names {outside} {plural(outside, 'cell')} the object does not have.")
+    return positions if modality is None else modality_rows(adata, modality, positions, what)
+
+
+def _cell(element: CarriedElement, adata: Any, modality: str | None, what: str) -> np.int64:
+    """One cell as its row among the object's (or its modality's) cells,
+    from 0: scanpy's ``iroot``."""
+    position = element.literals.get("cell")
+    if isinstance(position, bool) or not isinstance(position, int) or position < 0:
+        raise ValueError(f"This session's {what} names no cell.")
+    return np.int64(_cell_rows(np.asarray([position], dtype=np.int64), adata, modality, what)[0])
+
+
+def _cells(element: CarriedElement, owner: Any, adata: Any, modality: str | None, what: str) -> np.ndarray:
+    """Cells, in the order the session keeps them, as the object's (or its
+    modality's) names of them: Palantir's waypoints."""
+    positions = np.asarray(element.parts["values"]).astype(np.int64)
+    rows = _cell_rows(positions, adata, modality, what)
+    return np.asarray(owner.obs_names[rows], dtype=object)
+
+
 #: What writes each ``(form, axis)`` of the structure table: a column of a
 #: frame on the cells or on the genes, a dense array of rows on either, a
-#: graph of the cells, an ``uns`` record. A structure of another pair is one
-#: this version does not write (``_writer_of`` says so).
+#: data frame of named columns on either, a graph of the cells, an ``uns``
+#: record, a cell, cells. A structure of another pair is one this version
+#: does not write (``_writer_of`` says so).
 _WRITERS = {
     ("column", "cells"): "column",
     ("column", "genes"): "column",
     ("array", "cells"): "rows",
     ("array", "genes"): "rows",
+    ("frame", "cells"): "frame",
+    ("frame", "genes"): "frame",
     ("sparse", "cells"): "graph",
     ("value", None): "record",
+    ("cell", None): "cell",
+    ("cells", None): "cells",
 }
 
 
@@ -530,15 +674,12 @@ class _ComputedPlan:
     """The computed rows of a plan and what applying them writes.
 
     ``rows``: one a mounted element; ``writes``: the elements written or
-    replaced; ``obs``: the global ``obs`` columns among them, by key (what
-    the labels of the step are planned against); ``record``: what
-    ``uns['cellucid']['computed']`` becomes (JSON text), or None when it
-    stays as it is.
+    replaced; ``record``: what ``uns['cellucid']['computed']`` becomes (JSON
+    text), or None when it stays as it is.
     """
 
     rows: list[dict[str, Any]]
     writes: list[_ComputedWrite]
-    obs: dict[str, pd.Series]
     record: str | None
 
 
@@ -550,12 +691,22 @@ def _row(name: str, cells: int | None, status: str, note: str | None = None) -> 
 
 @dataclass
 class _Decided:
-    """One element of a result, its place in the object and its status (before the ``with`` rule)."""
+    """One element of a result: its place in the object, its status and
+    note, and the value it is written as when it is written or replaced."""
 
     element: Mapping[str, Any]
     place: _Place | None
     status: str
     note: str | None
+    value: Any = None
+
+
+@dataclass(frozen=True)
+class DecidedResult:
+    """One result a step mounts and its elements as :func:`decide_computed` decides them."""
+
+    result: Mapping[str, Any]
+    entries: list[_Decided]
 
 
 def _decide(
@@ -595,9 +746,10 @@ def _decide(
 
 def _apply_with_rule(decided: list[_Decided]) -> None:
     """An element written only with another of its result (its structure's
-    ``with``: PCA's loadings and record with its latent space) is not
-    applied when that one is not: an object never holds loadings beside
-    another computation's scores."""
+    ``with``: PCA's loadings and record with its latent space, a diffusion
+    map's eigenvalues with its eigenvectors) is not applied when that one is
+    not: an object never holds loadings beside another computation's
+    scores, nor eigenvalues beside another computation's eigenvectors."""
     for entry in decided:
         joined = _structure(entry.element["structure"])["with"]
         if joined is None or entry.status == "not-applied":
@@ -613,7 +765,8 @@ def _values_of(
 ) -> Any:
     """An element's values on the rows of the object (or modality) it is
     written into: a value a cell on the cells its result was computed on, a
-    gene's on every gene of its axis, a record as scanpy keeps one."""
+    gene's on every gene of its axis, a record as scanpy keeps one, a cell
+    as its row and cells as their names."""
     from ._mudata import modality_rows
 
     slot, key, modality = element["slot"], element["key"], element.get("modality")
@@ -625,6 +778,10 @@ def _values_of(
     writer = _writer_of(element["structure"])
     if writer == "record":
         return _record(values.literals["value"], values.parts)
+    if writer == "cell":
+        return _cell(values, adata, modality, what)
+    if writer == "cells":
+        return _cells(values, place.owner, adata, modality, what)
     if writer == "graph":
         return _graph(values, held_result.cells, int(adata.n_obs), what)
     on_cells = _structure(element["structure"])["axis"] == "cells"
@@ -634,66 +791,232 @@ def _values_of(
         rows = held_result.cells if modality is None else modality_rows(adata, modality, held_result.cells, what)
     if writer == "column":
         return _column(values, rows, place.holder.index, what)
+    if writer == "frame":
+        return _frame(values, rows, place.owner.obs_names if on_cells else place.owner.var_names, what)
     return _rows(values, rows, int(place.owner.n_obs if on_cells else place.owner.n_vars), what)
 
 
-def plan_computed(
+def decide_computed(
     value: Any,
     adata: Any,
     carried: Mapping[str, CarriedResult],
     *,
     overwrite: bool,
-) -> _ComputedPlan:
-    """One row an element of every computed result a step mounts, and what
-    applying them writes into ``adata`` (nothing is written here)."""
+) -> list[DecidedResult]:
+    """Each element of every computed result a step mounts, in the value's
+    order, with its status and note decided on its own, then by the ``with``
+    rule over its result's, and the value it is written as when it is
+    written or replaced (made once; a session's defect is refused here,
+    before anything is written). The ``follows`` rule needs the labels plan,
+    and is decided after it (:func:`follow_labelings`), the rows last
+    (:func:`computed_rows`)."""
     results = value.get("results", []) if isinstance(value, Mapping) else []
-    earlier = computed_applied(adata)
-    owner = {name: entry["id"] for entry in earlier for name in entry["keys"]}
-    rows: list[dict[str, Any]] = []
-    writes: list[_ComputedWrite] = []
-    obs: dict[str, pd.Series] = {}
-    wrote: dict[str, dict[str, Any]] = {}
+    owner = {name: entry["id"] for entry in computed_applied(adata) for name in entry["keys"]}
+    out: list[DecidedResult] = []
     for result in results:
         held_result = carried.get(result["id"])
         has_values = held_result is not None and held_result.elements is not None
-        scope = result["recipe"].get("scope") if isinstance(result.get("recipe"), Mapping) else None
-        scoped = scope.get("n") if isinstance(scope, Mapping) else None
         decided = [
             _decide(element, result, adata, owner=owner, has_values=has_values, overwrite=overwrite) for element in result["elements"]
         ]
         _apply_with_rule(decided)
-        for decision in decided:
-            element = decision.element
+        for entry in decided:
+            if entry.status in ("write", "replace"):
+                assert entry.place is not None and held_result is not None
+                entry.value = _values_of(entry.element, entry.place, adata, held_result, result["id"])
+        out.append(DecidedResult(result=result, entries=decided))
+    return out
+
+
+def computed_obs_columns(decided: list[DecidedResult]) -> dict[str, pd.Series]:
+    """The global ``obs`` columns a decided plan writes, by key: what the
+    labels, fields and colors of the step are planned against."""
+    return {
+        entry.element["key"]: entry.value
+        for each in decided for entry in each.entries
+        if entry.status in ("write", "replace") and entry.element["slot"] == "obs" and entry.element.get("modality") is None
+    }
+
+
+def computed_presented(decided: list[DecidedResult], adata: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The ``obs`` columns and ``obsm`` elements a decided plan writes, each
+    by the name the viewer gives it (:func:`page_ref`), a modality's placed
+    among the cells as a MuData's own are
+    (:class:`._mudata.MuDataSessionView`): what a person's copy of a field
+    reads, planned against the object as the apply leaves it, as the
+    viewer's copy reads the field it shows."""
+    from ._mudata import _placed_column, _PlacedRows, _placement
+
+    obs: dict[str, Any] = {}
+    obsm: dict[str, Any] = {}
+    for each in decided:
+        for entry in each.entries:
+            slot, key, modality = entry.element["slot"], entry.element["key"], entry.element.get("modality")
+            if entry.status not in ("write", "replace") or slot not in ("obs", "obsm"):
+                continue
+            value = entry.value
+            if modality is not None:
+                rows = _placement(adata, modality)
+                if slot == "obs":
+                    value = pd.Series(_placed_column(value, rows), index=adata.obs_names)
+                elif isinstance(value, pd.DataFrame):
+                    # A MuData presents no modality's data frame among the cells.
+                    continue
+                else:
+                    value = _PlacedRows(value, rows)
+            (obs if slot == "obs" else obsm)[page_ref(slot, key, modality)[1]] = value
+    return obs, obsm
+
+
+def grouping_not_applied_note(column: str) -> str:
+    return f"Computed by the groups of {column}, which is not applied."
+
+
+def grouping_absent_note(column: str) -> str:
+    return f"Computed by the groups of {column}, which this object does not have."
+
+
+def unaligned_note(key: str, groups: str, recorded: list[str], categories: list[str] | None) -> str | None:
+    """Why an element by a labeling's categories (``recorded``, in order) is
+    not by the categories the grouping column holds now (``categories``,
+    None when it holds none), or None when it is: the rule the viewer's
+    PAGA overlay draws by (the web app's ``pagaAligned``)."""
+    column = f"obs['{groups}']"
+    if categories is None:
+        return f"uns['{key}'] is by the groups of {column}, which this dataset does not hold as categories."
+    if len(recorded) != len(categories):
+        return (f"Computed by the {len(recorded):,} {plural(len(recorded), 'group')} {column} had; it now has "
+                f"{len(categories)}. Compute PAGA again on it.")
+    if recorded == categories:
+        return None
+    return f"Computed by the groups {column} had; its categories changed since. Compute PAGA again on it."
+
+
+def follow_labelings(decided: list[DecidedResult], adata: Any, obs: pd.DataFrame, labels: Any) -> None:
+    """The ``follows`` rule: an element by the categories of the labeling
+    its result read (a structure whose ``follows`` is ``labeling``: a graph
+    of groups, each group's size) is written only where that column, as
+    this apply leaves the object, holds exactly the categories the element
+    records (its ``about``'s ``groups`` and ``categories``), in order, a
+    category the session renames counting as itself: in this apply, or in an
+    earlier one, whose label the column holds now. Otherwise it is not
+    applied, with why: the grouping is a computed column this apply does not
+    write, the object has no such column, or its categories are others
+    (merged, added, dropped, reordered, another column under the key). An
+    element the object holds already (``unchanged``) stays as it is. A
+    modality's own element is by its modality's column, which an apply never
+    relabels: held to its categories as computed or stored.
+
+    ``obs``: the global ``obs`` with the computed columns of the plan
+    written; ``labels``: the labels plan over it (``._labels._plan_labels``).
+    """
+    from ._labels import _labels_of, label_text
+
+    entries = [entry for each in decided for entry in each.entries]
+    before = {new: old for old, new in labels.rename.items()}
+    relabeled = {plan.name: plan.values for plan in labels.replaced}
+    for entry in entries:
+        element = entry.element
+        if _structure(element["structure"])["follows"] != "labeling" or entry.status not in ("write", "replace"):
+            continue
+        about = element.get("about")
+        groups = about.get("groups") if isinstance(about, Mapping) else None
+        categories = about.get("categories") if isinstance(about, Mapping) else None
+        modality = element.get("modality")
+        if not isinstance(groups, str) or not isinstance(categories, list):
+            raise ValueError(
+                f"This session's {element_words(element['slot'], element['key'], modality)} is by the categories of a labeling, "
+                "and does not say which (its about's groups and categories)."
+            )
+        column = element_words("obs", groups, modality)
+        grouping = next(
+            (other for other in entries
+             if other.element["slot"] == "obs" and other.element["key"] == groups and other.element.get("modality") == modality),
+            None,
+        )
+        note: str | None = None
+        if grouping is not None and grouping.status == "not-applied":
+            note = grouping_not_applied_note(column)
+        elif modality is not None:
+            # A modality's obs is never relabeled by an apply: its column, as this apply writes it or as stored, holds
+            # the categories recorded, in order.
+            if grouping is not None and grouping.status in ("write", "replace"):
+                held_column = grouping.value
+            elif groups in adata.mod[modality].obs.columns:
+                held_column = adata.mod[modality].obs[groups]
+            else:
+                held_column = None
+            if held_column is None:
+                note = grouping_absent_note(column)
+            else:
+                held = _labels_of(held_column)
+                recorded = [str(category) for category in categories]
+                note = unaligned_note(element["key"], groups, recorded, None if held is None else [label_text(category) for category in held])
+        else:
+            # The column under the key once the apply's renames are made: renamed to it, or kept under it.
+            source = before.get(groups)
+            if source is None and groups not in labels.rename and groups in obs.columns:
+                source = groups
+            if source is None:
+                note = grouping_absent_note(column)
+            else:
+                held = _labels_of(obs[source])
+                recorded = [str(category) for category in categories]
+                if held is None:
+                    note = unaligned_note(element["key"], groups, recorded, None)
+                else:
+                    # A category an earlier apply of the session renamed is the one it was renamed from.
+                    earlier = labels.restored.get(source, {})
+                    shown = [earlier.get(label_text(category), label_text(category)) for category in held]
+                    # A category renamed counts as itself; categories merged by the apply are fewer, and say so.
+                    after = _labels_of(relabeled[source]) if source in relabeled else None
+                    if after is not None and len(after) != len(shown):
+                        shown = [label_text(category) for category in after]
+                    note = unaligned_note(element["key"], groups, recorded, shown)
+        if note is not None:
+            entry.status = "not-applied"
+            entry.note = note
+
+
+def computed_rows(decided: list[DecidedResult], adata: Any) -> _ComputedPlan:
+    """The rows of a decided plan, the elements it writes and what the
+    object's record of computed results becomes."""
+    earlier = computed_applied(adata)
+    rows: list[dict[str, Any]] = []
+    writes: list[_ComputedWrite] = []
+    wrote: dict[str, dict[str, Any]] = {}
+    for each in decided:
+        result = each.result
+        scope = result["recipe"].get("scope") if isinstance(result.get("recipe"), Mapping) else None
+        scoped = scope.get("n") if isinstance(scope, Mapping) else None
+        for entry in each.entries:
+            element = entry.element
             slot, key, modality = element["slot"], element["key"], element.get("modality")
             name = element_name(slot, key, modality)
             # The cells its result was computed on, for an element on an axis (a value a cell or a gene).
             on_axis = _structure(element["structure"])["axis"] is not None
-            rows.append(_row(name, scoped if on_axis and isinstance(scoped, int) and not isinstance(scoped, bool) else None, decision.status, decision.note))
-            if decision.status not in ("write", "replace"):
+            rows.append(_row(name, scoped if on_axis and isinstance(scoped, int) and not isinstance(scoped, bool) else None, entry.status, entry.note))
+            if entry.status not in ("write", "replace"):
                 continue
-            assert decision.place is not None and held_result is not None
-            made = _values_of(element, decision.place, adata, held_result, result["id"])
-            if slot == "obs" and modality is None:
-                obs[key] = made
-            writes.append(_ComputedWrite(slot=slot, key=key, modality=modality, value=made))
+            writes.append(_ComputedWrite(slot=slot, key=key, modality=modality, value=entry.value))
             wrote.setdefault(result["id"], {"method": result["method"], "recipe": result["recipe"], "keys": []})["keys"].append(name)
     if not wrote:
-        return _ComputedPlan(rows=rows, writes=writes, obs=obs, record=None)
+        return _ComputedPlan(rows=rows, writes=writes, record=None)
     # The record: each earlier result with the keys it still holds, then what this apply wrote.
-    taken = {name for entry in wrote.values() for name in entry["keys"]}
+    taken = {name for applied in wrote.values() for name in applied["keys"]}
     entries: list[dict[str, Any]] = []
-    for entry in earlier:
-        kept = [name for name in entry["keys"] if name not in taken]
-        again = wrote.pop(entry["id"], None)
+    for applied in earlier:
+        kept = [name for name in applied["keys"] if name not in taken]
+        again = wrote.pop(applied["id"], None)
         if again is not None:
-            entries.append({"id": entry["id"], "method": again["method"], "recipe": again["recipe"], "keys": [*kept, *again["keys"]]})
+            entries.append({"id": applied["id"], "method": again["method"], "recipe": again["recipe"], "keys": [*kept, *again["keys"]]})
         elif kept:
-            entries.append({**entry, "keys": kept})
-    entries.extend({"id": result_id, **entry} for result_id, entry in wrote.items())
-    for index, entry in enumerate(entries):
-        _rules.check_record("AppliedComputed", entry, f"computed[{index}]")
+            entries.append({**applied, "keys": kept})
+    entries.extend({"id": result_id, **applied} for result_id, applied in wrote.items())
+    for index, applied in enumerate(entries):
+        _rules.check_record("AppliedComputed", applied, f"computed[{index}]")
     record = json.dumps(entries, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    return _ComputedPlan(rows=rows, writes=writes, obs=obs, record=record)
+    return _ComputedPlan(rows=rows, writes=writes, record=record)
 
 
 def write_column(place: _Place, key: str, values: pd.Series | np.ndarray) -> None:
@@ -716,8 +1039,9 @@ def write_column(place: _Place, key: str, values: pd.Series | np.ndarray) -> Non
 def write_computed(adata: Any, writes: list[_ComputedWrite]) -> None:
     """Write the computed elements of a plan into the object: a column of a
     frame (``obs``, ``var``, the raw matrix's ``var``) by :func:`write_column`,
-    an array (``obsm``, ``varm``, ``obsp``, the raw matrix's ``varm``) and an
-    ``uns`` record under its key; a modality's into the modality."""
+    an array or a data frame (``obsm``, ``varm``, ``obsp``, the raw matrix's
+    ``varm``) and an ``uns`` value (a record, a cell's row, cells' names)
+    under its key; a modality's into the modality."""
     for write in writes:
         place = _place(adata, write.slot, write.key, write.modality)
         assert isinstance(place, _Place)

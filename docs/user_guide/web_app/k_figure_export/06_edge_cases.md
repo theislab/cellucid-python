@@ -190,7 +190,7 @@ The blockers, and what each one wants you to do:
 |---|---|
 | **Connectivity overlay not exported** | Same reasoning for the neighbor-graph edges. Turn `Show connectivity edges` off. |
 | **_<Mode>_ render mode not exported** | The active render mode has no figure renderer. Switch back to `Points`. |
-| **Velocity overlay state unavailable** (whether the vector field is shown cannot be read, so whether to draw its arrows) / **Active render mode unavailable** / **Active viewer background unavailable** | The exporter could not read the state it needs in order to reproduce the view faithfully, so it refuses rather than guessing. Reload before exporting. |
+| **Velocity overlay state unavailable** (whether the vector field is shown cannot be read, so whether to draw its arrows) / **PAGA overlay state unavailable** (the same for the PAGA graph) / **Active render mode unavailable** / **Active viewer background unavailable** | The exporter could not read the state it needs in order to reproduce the view faithfully, so it refuses rather than guessing. Reload before exporting. |
 
 This is a different mechanism from the **Never exported** line in the Labels &
 Annotations group. That line names four interaction aids — orbit compass, lasso
@@ -361,11 +361,51 @@ grid over the plot, as scVelo's `velocity_embedding_grid` draws them.
 The overlay's look (particle size, trails, bloom, color grading) is the
 animation's and does not change the figure.
 
+### The PAGA graph: drawn as on screen
+
+With **Show PAGA graph** on ({doc}`../c_core_interactions/09_paga_graph_overlay`),
+a figure (PNG, SVG, the preview and an agent's `view.picture` alike) draws the
+graph each panel draws on screen, from the same plan: the same nodes at the
+groups' centroids, in the legend's colors, a hidden group as a ring, the same
+edges above the threshold (or the tree, or a stored PAGA's transitions as
+arrows) at the same widths and opacities.
+
+- **Placement and size.** Each node and edge end is carried through the
+  panel's own camera onto the plot, as the cells are; sizes follow the pane,
+  so a node is as large beside the cells as on screen. A node or an edge end
+  behind a 3D camera is not drawn; one past the plot's edge is cut there.
+- **Ink.** Edges and node outlines take the ink of the figure's paper, as the
+  screen takes its background's: a figure on white paper exported from a dark
+  screen draws dark edges.
+- **In the SVG** the graph is one group (`cellucid-paga`), each edge and each
+  node a group of its own named by its categories, so an editor can select a
+  node or an edge.
+- **Key.** The legend gains a row naming the graph (`PAGA graph: paga of
+  clusters, edges ≥ 0.01`); with **Legend** off the key stands in the plot's
+  bottom-left corner (the vector field's key takes the bottom-right one).
+- **Provenance.** The figure's description and its JSON record name the graph
+  each panel draws (`The PAGA graph paga of clusters is drawn as on screen:
+  8 groups, …`). A figure with no PAGA graph is written exactly as before:
+  no graph member is added to its record.
+
+The graph blocks an export only when its switch cannot be read (**PAGA
+overlay state unavailable**), as for the vector field: then whether the view
+draws it is unknown, and the export is refused rather than guessed.
+
+```{figure} ../../../_static/screenshots/figure_export/figure-paga-graph.svg
+:alt: Placeholder for an exported figure of the Pancreas UMAP colored by clusters with the PAGA graph at threshold 0.1 and its row in the legend.
+:width: 480px
+
+A figure with the PAGA graph, and its key in the legend.
+```
+
 ### Viewer chrome is never exported
 
 Navigation aids are not measurements and no figure carries them. The orbit
-compass, lasso and selection-radius indicators, multiview panel title chips, and
-the projectile sandbox are always absent from an export. The Annotations block
+compass, lasso and selection-radius indicators, multiview panel title chips,
+the ring that marks a root cell being chosen or a result's root
+({ref}`compute-root`), and the projectile sandbox are always absent from an
+export. The Annotations block
 states this so it is not discovered only after the file is opened. These do
 **not** block an export — the compass in particular is on by default in orbit
 mode, and blocking on it would make ordinary 3D exports impossible.

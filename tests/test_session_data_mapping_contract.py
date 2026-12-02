@@ -22,6 +22,7 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
+from cellucid import data_mapping as dm
 from cellucid.anndata_session import apply_cellucid_session_to_anndata
 from cellucid.anndata_session._apply import cell_order_digest
 
@@ -219,6 +220,32 @@ def test_a_mapping_naming_what_the_anndata_lacks_is_refused_before_any_write(
         _apply(_Bundle(_fingerprint(_anndata_mapping(**changes))), adata)
     pd.testing.assert_frame_equal(adata.obs, before)
     assert "cellucid" not in adata.uns
+
+
+def test_a_data_frame_of_numbers_is_drawn_when_chosen_and_never_opened_on() -> None:
+    # A fate table: every column numbers. A frame with a column of text is a table, not an array.
+    adata = _adata()
+    adata.obsm["fates"] = pd.DataFrame({"Alpha": [0.1, 0.9], "Beta": [0.9, 0.1]}, index=adata.obs_names)
+    adata.obsm["notes"] = pd.DataFrame({"text": ["a", "b"]}, index=adata.obs_names)
+    described = {item["key"]: item for item in dm.describe_obsm(adata.obsm, n_obs=2)}
+    assert (described["fates"]["usable"], described["fates"]["reason"], dm.obsm_width(described["fates"])) == (True, None, 2)
+    assert (described["notes"]["usable"], described["notes"]["reason"]) == (False, "obsm table, not an array")
+    # The rules of what a file opens on never take it.
+    entries = {entry.key: entry for entry in dm.obsm_entries(list(described.values()))}
+    assert entries["fates"] == dm.ObsmEntry(key="fates", width=2, usable=False, reason="a data frame, drawn when chosen")
+    assert entries["X_pca"] == dm.ObsmEntry(key="X_pca", width=4, usable=True, reason=None)
+    # A session that showed it as a layout applies; one that showed the text table is refused.
+    def enabling(key: str, columns: list[int]) -> dict[str, Any]:
+        return _anndata_mapping(embeddings=_embeddings(
+            [{"key": "X_pca", "columns": [3, 1]}, {"key": "X_umap", "columns": [0, 1]}, {"key": key, "columns": columns}],
+            {"key": "X_pca", "columns": [3, 1]},
+        ))
+
+    _apply(_Bundle(_fingerprint(enabling("fates", [0, 1]))), adata)
+    with pytest.raises(ValueError, match=r"embeddings\.enabled\[2\] uses obsm\['fates'\]: Embedding column 2 does not exist"):
+        _apply(_Bundle(_fingerprint(enabling("fates", [2, 1]))), adata)
+    with pytest.raises(ValueError, match=r"embeddings\.enabled\[2\] uses obsm\['notes'\], which obsm table, not an array"):
+        _apply(_Bundle(_fingerprint(enabling("notes", [0]))), adata)
 
 
 def test_a_raw_mapping_needs_raw() -> None:

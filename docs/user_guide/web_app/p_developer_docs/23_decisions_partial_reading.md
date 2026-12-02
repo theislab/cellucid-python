@@ -777,6 +777,23 @@ small arrays are kept beside it (`catalog.entries`); a result small enough
 has no file at all, its bytes being kept there too, and its place names it to
 the daily comparison from its record (`data/kept/computed-results.js`).
 
+**What a record says a kept thing takes** is every file its directory holds,
+counted by one function (`data/anndata/transcode/space.js` `keptBytesOf`):
+each blob its manifest lists, at its size; the page-check table of each blob
+the manifest records one of (one CRC-32 a 16 KiB page, the only length a
+table that reads can have, `formats/io/page-checks.js` `checksumsFit`); a
+journal's records and data (`j.bin`, `d.bin`); and the manifest itself, at its
+file's bytes. Every record and every update of one is made with it: a
+converted store or a gene index run at its finish, a file downloaded whole, a
+journal at its start and at every update, a journal whose record its writer's
+tab left behind (corrected by whoever finds it), and an adopted directory
+(its manifest's size read from its file). A computed result counts the same
+way: its blob (a file, or kept with its entries), every document and small
+array of its entries, and its blob's page-check table
+(`data/kept/computed-store.js` `finish`). What a record counts is what
+`makeRoom` frees, what the Stored dialog lists and what the room estimate
+holds; the catalog's own rows are the catalog's, and no record counts them.
+
 Two more stores hold what computed results stand on
 ({doc}`40_decisions_compute`):
 
@@ -999,6 +1016,7 @@ It is shared byte for byte with Python and R:
 | 2026-11-15 | the browser's estimate alone removes only copies that spare later work; the refused write is the limit | WebKit's `usage` does not fall when files are removed and counts about 4 MB for a small file (2,000 journals of 80 KB read as 8.4 GB used), so room computed from it was wrong after removals and removed kept stores for nothing; before this a pass was also refused from the estimate alone | refusing or evicting a converted store or a download on an estimate |
 | 2026-11-15 | a file's journals are merged after the opening's reads went quiet, never before its first byte, and only those this tab alone uses; one that outweighs the rest stays out | one journal was added per quiet burst of every visit and never merged: 3.9 to 6.5 ms each before the file's first byte, with a round trip to the page each | appending to a journal others read (a `File` of a file that changes fails to read); merging on the opening path |
 | 2026-11-15 | a realm without IndexedDB keeps nothing in the storage | nothing would record it for a later visit or another thread, and a sweep could not tell its files from a dead tab's | kept files no catalog names |
+| 2026-11-22 | a record counts every file its directory holds (`keptBytesOf`): the blobs, their page-check tables, a journal's two files and the manifest; a computed result its blob's page-check table too | each record was made from its blobs alone (and a journal from its two files), so the manifest and the page checks were nowhere: a store whose documents and small arrays are all its manifest's entries was counted as taking nothing (a MatrixMarket folder's map: 0 of 157,255 bytes), and room made, the Stored dialog and the room estimate under-counted (Measurements) | measuring each directory on disk at every record: exact, but a journal is recorded after every piece written, so each piece would list its directory; the manifest names every file but its own size and a journal's two files, which the writer knows |
 
 ### Opening other formats
 
@@ -1283,6 +1301,26 @@ took before the catalog: a record here is about 600 bytes with its `about`,
 and the page was not idle. Not measured: a mount of results beside these
 records (with the computed store), and these walks in a worker.
 
+**What a record counts, against the files on disk** (2026-11-22;
+`compute-long-day.spec`'s two kept-data cases compare each record with every
+file of its directory in the origin-private file system, identical in
+Chromium, Firefox and WebKit):
+
+| Kept | Counted before | On disk | Counted now |
+|---|---|---|---|
+| a remote file's parts journals | 534,208 and 32,813 | 534,709 and 33,314 (each `manifest.json`, 501 bytes) | as on disk |
+| a MatrixMarket folder's matrix share | 144,000 | 153,874 (a manifest of 9,834 bytes, two page-check tables of 20) | as on disk |
+| the folder's map | 0 | 157,255 (all of it its manifest) | as on disk |
+
+`transcode-space-contract` ("a kept directory takes every file it holds…")
+writes every kind (a converted R object, a store that is all manifest, a gene
+index run, a download, a journal opened, appended, closed and found with a
+stale record, and each adopted after the catalog is lost) and compares each
+record with its directory's files; before the change it failed for the first
+four kinds it reaches (41,234 of 41,792; 70,000 of 70,290; 43,212 of 138,076;
+0 of 14,569). `computed-store-contract` compares a result's record with its
+file, its entries and its page checks (1,531,141 counted of 1,531,513 before).
+
 ## Tried and reverted
 
 | What | When | Why it went | What would change it |
@@ -1305,20 +1343,6 @@ records (with the computed store), and these walks in a worker.
 
 ## Known limits and open items
 
-- **The kept-data catalog counts a kept directory's blobs, not its manifest
-  nor its page checks** (`data/anndata/transcode/space.js`: a record's `bytes`
-  is made from its blobs at a finish, a download, a journal's start and its
-  updates, and an adoption), so a store held in its manifest is counted as 0
-  bytes: measured in all three engines, a remote file's parts journals 534,208
-  and 32,813 bytes counted against 534,709 and 33,314 on disk (each
-  `manifest.json`, 501 bytes, left out), a MatrixMarket folder's matrix share
-  144,000 against 153,874 (its manifest of 9,834 bytes and two page-check
-  tables of 20), and the folder's map 0 against 157,255 (the whole store is its
-  manifest). Room made, the Stored dialog and the room estimate under-count what
-  they free or hold by that much; `compute-long-day.spec`'s two kept-data cases
-  compare the count with the files on disk and are red on it until one function
-  says what a directory takes (every file it writes) and every record's maker
-  reads it.
 - **CPU on fast links:** a 50% share's first gene reads through every
   stored row's index: at 4M and 5M cells, on a near-zero-latency
   link and at 20 ms / 50 MB/s, 1.00–1.04× every cell's in a loaded machine's

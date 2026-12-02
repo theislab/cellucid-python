@@ -42,7 +42,7 @@ column without a record names nothing.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
@@ -61,6 +61,9 @@ ORIGINAL_POSITION_COLUMN = "cellucid_original_position"
 
 #: The varm key of a sparse gene-major ``X``'s prefix counts.
 PREFIX_COUNTS_KEY = "cellucid_prefix_counts"
+
+#: scanpy's key of a pseudotime's root (``sc.tl.dpt``): one cell, as its row.
+ROOT_CELL_KEY = "iroot"
 
 #: The prefix sizes counted step down from ``n_obs`` by this factor (as an
 #: exact fraction: each level is ``floor(previous * 3 / 4)``). A gene's
@@ -136,6 +139,53 @@ def _graph(graph: sparse.csr_matrix, order: np.ndarray, new_row: np.ndarray) -> 
     result.has_sorted_indices = False
     result.sort_indices()
     return result
+
+
+def cell_row_keys(root_uns: Any, modality: str | None = None) -> list[str]:
+    """The keys of ``uns`` (the root's, or a MuData modality's) that can hold
+    one cell as its row: scanpy's ``iroot``, and each ``uns`` element of
+    ``modality`` (None: the root's) the root's record of computed results
+    names (``uns['cellucid']['computed']``, :func:`~cellucid.computed_applied`).
+
+    A row names a cell only in the order it was written in, so every change
+    of the rows' order moves these with the cells (:func:`with_cell_rows`).
+    Which of them holds a row is decided by its value there: of the structures
+    a computed result writes in ``uns``, a cell (``uns.cell``) is the one held
+    as a single whole number (``computed_structures.json``)."""
+    from ..anndata_session._computed import computed_record_of
+
+    prefix = "uns/" if modality is None else f"{modality}:uns/"
+    keys = {ROOT_CELL_KEY}
+    for entry in computed_record_of(root_uns if isinstance(root_uns, Mapping) else {}):
+        keys.update(name[len(prefix):] for name in entry["keys"] if name.startswith(prefix))
+    return sorted(keys)
+
+
+def with_cell_rows(uns: Mapping[str, Any], keys: Iterable[str], new_row: np.ndarray) -> dict[str, Any]:
+    """``uns`` with each of ``keys`` that holds one cell as its row -- a single
+    whole number below ``len(new_row)``, the form of ``uns.cell`` -- holding
+    that cell's row in the new order, ``new_row[row]``, in its own type and
+    shape; every other value (a mapping, an array, text, a number that is no
+    row) as it is. A new mapping: ``uns`` is not changed."""
+    out = dict(uns)
+    for key in keys:
+        if key not in out:
+            continue
+        value = out[key]
+        array = np.asarray(value)
+        if isinstance(value, bool | np.bool_) or array.size != 1 or array.ndim > 1 or array.dtype.kind not in "iuf":
+            continue
+        row = array.reshape(-1)[0].item()
+        if not (float(row).is_integer() and 0 <= row < len(new_row)):
+            continue
+        moved = new_row[int(row)]
+        if isinstance(value, np.ndarray):
+            out[key] = np.asarray(moved, dtype=value.dtype).reshape(value.shape)
+        elif isinstance(value, np.generic):
+            out[key] = value.dtype.type(moved)
+        else:
+            out[key] = type(value)(moved)
+    return out
 
 
 def _inverse(order: np.ndarray) -> np.ndarray:
@@ -403,8 +453,11 @@ def restore_original_order(data: Any) -> Any:
     ``uns['cellucid']['priority']`` and ``varm['cellucid_prefix_counts']``,
     which describe the stored order only; the stored outlier quantiles
     (``uns['cellucid']['outlierQuantiles']``, one value per cell) follow the
-    cells. A backed AnnData (``anndata.read_h5ad(path, backed="r")``) is read
-    into memory in that order.
+    cells, and so does a cell ``uns`` names by its row (scanpy's ``iroot``,
+    and each such element of a computed result the record
+    ``uns['cellucid']['computed']`` names; a modality's of its own rows). A
+    backed AnnData (``anndata.read_h5ad(path, backed="r")``) is read into
+    memory in that order.
 
     ``data`` is returned as it is when its rows are each its own original
     position: it has no priority record, or one that no longer describes its
@@ -448,6 +501,8 @@ def _restored(data: Any, positions: np.ndarray) -> Any:
     order = np.argsort(positions, kind="stable")
     restored = _rows_of(data, order)
     restored.obs = restored.obs.drop(columns=[ORIGINAL_POSITION_COLUMN], errors="ignore")
+    # A cell named by its row: stored row r is row positions[r] of the original order.
+    restored.uns = with_cell_rows(restored.uns, cell_row_keys(data.uns), positions)
     cellucid_uns = restored.uns.get("cellucid")
     if isinstance(cellucid_uns, dict):
         cellucid_uns.pop("priority", None)
@@ -467,6 +522,9 @@ def _restored(data: Any, positions: np.ndarray) -> Any:
             rows = _require_positions(modality.obs[ORIGINAL_POSITION_COLUMN].to_numpy(), modality.n_obs)
             modality = _rows_of(modality, np.argsort(rows, kind="stable"))
             modality.obs = modality.obs.drop(columns=ORIGINAL_POSITION_COLUMN)
+            # A cell its uns names by its stored row of the modality: that row's original row.
+            stored_rows = _require_positions(data.mod[name].obs[ORIGINAL_POSITION_COLUMN].to_numpy(), data.mod[name].n_obs)
+            modality.uns = with_cell_rows(modality.uns, cell_row_keys(data.uns, name), stored_rows)
             restored.mod[name] = modality
         restored.update()
         copied = f"{ORIGINAL_POSITION_COLUMN}"

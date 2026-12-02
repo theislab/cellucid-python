@@ -12,7 +12,7 @@ catalog is `assets/js/app/actions/definitions/` in the `cellucid` repository
 (`app/actions/README.md` there); this page is generated from it. How the action layer, the
 state domains and the history work is {doc}`29_action_layer_domains_and_history`.
 
-The catalog holds 203 actions: 113 that change the state or open a dataset, 3 that stop work under way, 37 that move or edit the history, 13 that act outside the state (a file written, a publication, what this browser keeps), and 37 reads.
+The catalog holds 210 actions: 119 that change the state or open a dataset, 3 that stop work under way, 37 that move or edit the history, 13 that act outside the state (a file written, a publication, what this browser keeps), and 38 reads.
 Parameters name things, never positions: a field as `{source, key}` (`obs` for a column of
 the cells, `var` for a gene), a category by its label, a gene by its name, a highlight page
 by its name, a view as `"live"` or `"View N"`, and cells by their original position (the
@@ -142,7 +142,7 @@ It returns:
 |---|---|---|
 | `branch` | object (`id`, `name`) or null |  |
 | `head` | string | The step shown now. |
-| `report` | list of object (`source`, `label`, `outcome`, `step`, `reason`, `missing`) | Every step replayed and what became of it. |
+| `report` | list of object (`source`, `label`, `outcome`, `step`, `reason`, `missing`, `note`) | Every step replayed and what became of it. |
 
 Timeline label: Applied the steps of branch "Main" here
 
@@ -414,7 +414,7 @@ It returns:
 |---|---|---|
 | `branch` | object (`id`, `name`) or null |  |
 | `head` | string | The step shown now. |
-| `report` | list of object (`source`, `label`, `outcome`, `step`, `reason`, `missing`) | Every step replayed and what became of it. |
+| `report` | list of object (`source`, `label`, `outcome`, `step`, `reason`, `missing`, `note`) | Every step replayed and what became of it. |
 
 Timeline label: Branched without step 3
 
@@ -689,7 +689,7 @@ It returns:
 | `restored` | one of `"exact"`, `"as-new"` |  |
 | `journal` | string | The entry the restore itself made (undoable). |
 | `branch` | object (`id`, `name`) or null | The first branch a restore as new made of the steps it applied again. |
-| `report` | list of object (`source`, `label`, `outcome`, `step`, `reason`, `missing`) | The steps a restore as new applied again and what became of each (empty for an exact restore). |
+| `report` | list of object (`source`, `label`, `outcome`, `step`, `reason`, `missing`, `note`) | The steps a restore as new applied again and what became of each (empty for an exact restore). |
 
 Timeline label: Restored an entry of Recently deleted
 
@@ -974,7 +974,7 @@ It returns:
 | Field | Type | Notes |
 |---|---|---|
 | `tracker` | object (`id`, `name`) |  |
-| `report` | list of object (`source`, `label`, `outcome`, `step`, `reason`, `missing`) | Every step replayed and what became of it. |
+| `report` | list of object (`source`, `label`, `outcome`, `step`, `reason`, `missing`, `note`) | Every step replayed and what became of it. |
 
 Timeline label: Replayed the saved state "state-1"
 
@@ -3002,7 +3002,7 @@ Pseudocode: `set_view_layout("grid")`
 
 ### `view.picture`
 
-**Take a picture of a view.** A PNG of a view as the figure export draws it (points, legend), or as the screen shows it now (source "screen": the vector field overlay, the connectivity edges and a playing camera path's caption included, which a figure cannot draw), or the whole figure exactly as Export would download it now with the Figure export settings (source "export": size, frame, background, fonts, title, panel titles, legends, every view while Export all views is on: check a figure with it before the person downloads it); returned as base64; nothing is downloaded.
+**Take a picture of a view.** A PNG of a view as the figure export draws it (points, legend, the vector field as arrows, the PAGA graph), or as the screen shows it now (source "screen": the vector field's moving flow, the connectivity edges and a playing camera path's caption included, which a figure cannot draw), or the whole figure exactly as Export would download it now with the Figure export settings (source "export": size, frame, background, fonts, title, panel titles, legends, every view while Export all views is on: check a figure with it before the person downloads it); returned as base64; nothing is downloaded.
 
 - Agent tool: `view_picture`
 - Effect: `read`: it reads, changes nothing and records no step
@@ -3010,7 +3010,7 @@ Pseudocode: `set_view_layout("grid")`
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `view` | string | no | The view: "View N" as the Compare views list numbers it; the selected view when left out. Not with source "export" (it draws what Export would). |
-| `source` | one of `"figure"`, `"screen"`, `"export"` | no | figure: one view drawn as the figure export draws it (points, legend; no overlay), with plain settings (no title, 12 px text, the screen's background). screen: the view's pane as the screen shows it now, overlays included (the moving flow caught at this instant), no legend; the view must be on screen. export: the figure Export would download now, with every Figure export setting (figure_export_set), scaled down into width × height (ask 1200 × 1200 or more to read a multi-panel figure's titles). Default `"figure"`. |
+| `source` | one of `"figure"`, `"screen"`, `"export"` | no | figure: one view drawn as the figure export draws it (points, legend, the vector field as arrows and the PAGA graph; not the connectivity edges), with plain settings (no title, 12 px text, the screen's background). screen: the view's pane as the screen shows it now, overlays included (the moving flow caught at this instant), no legend; the view must be on screen. export: the figure Export would download now, with every Figure export setting (figure_export_set), scaled down into width × height (ask 1200 × 1200 or more to read a multi-panel figure's titles). Default `"figure"`. |
 | `width` | integer | no | The width of the box the plot fits in, in pixels: the plot keeps the view's shape inside width × height, as the figure export frames it (the picture adds its margins and the legend). With source "export": the box the whole figure is scaled down into (never up). At least 100, at most 20000. Default `640`. |
 | `height` | integer | no | The height of the box the plot fits in, in pixels (source "export": of the box the figure is scaled into). At least 100, at most 20000. Default `480`. |
 | `legend` | boolean | no | Draw the color legend beside the plot (a figure picture; the screen has none). Default `true`. |
@@ -3956,7 +3956,7 @@ It returns:
 | `embeddings` | list of object (`name`, `dimension`, `key`, `columns`, `width`, `enabled`, `usable`, `reason`) | Every embedding the data mapping offers (Data mapping), on or off: view_embedding_set shows one that is on by its key and columns; mapping_set turns one on (any columns of an array wider than 3, one column for a 1D embedding). |
 | `mapping_notes` | list of one of `"no_embedding"` | Facts of the data mapping: "no_embedding" when no embedding is on, so no view draws the cells (they are all there to color, filter and analyze); compute_umap computes one, and the first one computed is shown. |
 | `vector_fields` | list of string | Per-cell vectors (RNA velocity, drift) the vector field overlay draws on the embeddings they belong to, by name; settings.list has its settings. |
-| `fields` | object (`categorical`, `continuous`, `user_defined`) |  |
+| `fields` | object (`categorical`, `continuous`, `user_defined`, `obsm_columns`) |  |
 
 ### `field.categories`
 
@@ -4020,7 +4020,7 @@ It returns:
 
 ### `fields.list`
 
-**List the fields.** The cell annotations (obs fields) with their kind and, for a categorical one, how many categories it has.
+**List the fields.** The cell annotations (obs fields) with their kind and, for a categorical one, how many categories it has; and the columns of obsm elements that are fields too, each element once.
 
 - Agent tool: `fields_list`
 - Effect: `read`: it reads, changes nothing and records no step
@@ -4041,6 +4041,7 @@ It returns:
 | Field | Type | Notes |
 |---|---|---|
 | `fields` | list of object (`key`, `kind`, `categories`, `user_defined`) |  |
+| `obsm_columns` | list of object (`obsm`, `kind`, `count`, `columns`) | Columns of obsm elements that are fields: key "&lt;obsm>[&lt;column>]", an array's column from 0 (X_pca[3]), a data frame's by name (palantir_fate_probabilities[Beta]). Read only: never renamed or deleted. |
 
 ### `genes.search`
 
@@ -4501,7 +4502,7 @@ Pseudocode: `analysis_set("markers", {})`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"`, `"prepare"`, `"neighbors"`, `"clustering"`, `"computed"` | yes | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), computed (what was computed). |
+| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"`, `"prepare"`, `"neighbors"`, `"clustering"`, `"trajectory"`, `"computed"` | yes | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), trajectory (trajectory), computed (what was computed). |
 | `window` | boolean | no | Open it in a new floating window. Default `false`. |
 
 Example:
@@ -4541,7 +4542,7 @@ Pseudocode: `analysis_pages("markers", [])`
 
 ### `analysis.quick.set`
 
-**Choose the fields of the quick analysis.** The categorical columns whose composition and the continuous columns whose statistics the quick analysis shows (only the kinds given; before a choice it shows the first two of each); it updates by itself.
+**Choose the fields of the quick analysis.** The categorical columns whose composition and the continuous columns whose statistics the quick analysis shows (only the kinds given; before a choice it shows the first two obs columns of each); it updates by itself.
 
 - Agent tool: `analysis_quick_set`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
@@ -4978,6 +4979,103 @@ Timeline label: Stopped a computation
 
 Pseudocode: `compute_cancel()`
 
+### `compute.diffmap`
+
+**Compute diffusion map.** A diffusion map of a neighbor graph (sc.tl.diffmap): obsm X_diffmap, uns diffmap_evals. Computes neighbors first when there is no neighbor graph.
+
+- Agent tool: `compute_diffmap`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `n_comps` | integer | no | How many eigenvectors are computed. The first is the stationary one of each connected part of the graph; the next ones are the diffusion components, the second the one that varies most slowly along the graph. At least 3. Default `15`. |
+| `graph` | string (a key of `obsp`) or null | no | The obsp graph (null: the mapped one). Not empty. Default `null`. |
+| `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed a diffusion map of 15 components
+
+Pseudocode: `compute_diffmap()`
+
+### `compute.dpt`
+
+**Compute DPT.** A diffusion pseudotime from a root cell (sc.tl.dpt): obs dpt_pseudotime, uns iroot. Computes diffusion map first when there is no result. Computes neighbors first when there is no neighbor graph.
+
+- Agent tool: `compute_dpt`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `root` | object (`field`, `category`, `cell`) or null | no | {field, category}: the earliest cell of that category starts the order; add cell (an original position) to start at one cell. Default `null`. |
+| `n_dcs` | integer | no | How many components of the diffusion map the distances are taken over, the first of them. More components follow finer structure and weigh the slow ones the same; the diffusion map must hold at least this many. At least 2. Default `10`. |
+| `diffmap` | string (a key of `slot/key`) or null | no | A diffusion map as obsm/&lt;key> (null: the newest computed, else the file's X_diffmap, else one computed first). Default `null`. |
+| `graph` | string (a key of `obsp`) or null | no | The obsp graph (null: the mapped one). Not empty. Default `null`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed DPT
+
+Pseudocode: `compute_dpt()`
+
+### `compute.gene-trends`
+
+**Compute gene trends.** Each gene's trend along a pseudotime, in each lineage (palantir.presults.compute_gene_trends): varm gene_trends_<lineage>, var gene_trend_strength_<lineage>, var gene_trend_peak_<lineage>. Computes gene selection first when there is no gene selection.
+
+- Agent tool: `compute_gene_trends`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `pseudotime` | string (a key of `obs`) or null | no | A numeric obs key (null: the newest computed pseudotime, else one the file stores by its name). Not empty. Default `null`. |
+| `use_mask` | boolean | no | Follow the genes a gene selection marks (highly variable genes). Off, every gene of the matrix is followed, which takes longer and writes a trend for each. Default `true`. |
+| `genes` | string (a key of `var`) or null | no | A boolean var column of the matrix's gene axis (null: the newest computed gene selection, else the data mapping's highly variable genes). Not empty. Default `null`. |
+| `n_bins` | integer | no | How many bins of equal width the pseudotime is cut into: each trend holds one value a bin, at its centre. More bins follow the pseudotime more finely; the smoothing keeps each trend from following the noise of a bin with few cells. At least 2. Default `100`. |
+| `span` | number | no | The share of the bins each point of a trend is smoothed over (the local regression's span). Larger is smoother and blurs a short peak; smaller follows a short peak and the noise with it. More than 0, at most 1. Default `0.1`. |
+| `matrix` | string or null | no | X, raw or layer:&lt;name> (null: the counts, else the mapped matrix). Default `null`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed gene trends
+
+Pseudocode: `compute_gene_trends()`
+
 ### `compute.highly-variable-genes`
 
 **Compute gene selection.** The genes that vary most across the cells, by binomial deviance, Pearson residuals or scanpy's dispersion flavors (sc.pp.highly_variable_genes): var highly_variable and the flavor's statistics, uns hvg.
@@ -5007,7 +5105,7 @@ Pseudocode: `compute_cancel()`
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
 | `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
-| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 
 Example:
 
@@ -5021,7 +5119,7 @@ Pseudocode: `compute_highly_variable_genes()`
 
 ### `compute.leiden`
 
-**Compute Leiden clusters.** Leiden clusters of a neighbor graph (sc.tl.leiden): obs leiden, or leiden_r<resolution> when it is not 1. Computes neighbors first when there is no neighbor graph.
+**Compute Leiden.** Leiden clusters of a neighbor graph (sc.tl.leiden): obs leiden, or leiden_r<resolution> when it is not 1. Computes neighbors first when there is no neighbor graph.
 
 - Agent tool: `compute_leiden`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
@@ -5039,7 +5137,7 @@ Pseudocode: `compute_highly_variable_genes()`
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
 | `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
-| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 
 Example:
 
@@ -5093,7 +5191,7 @@ It returns:
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
 | `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
-| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 
 Example:
 
@@ -5104,6 +5202,132 @@ Example:
 Timeline label: Computed neighbors (15 neighbors)
 
 Pseudocode: `compute_neighbors()`
+
+### `compute.options`
+
+**List a method's options.** Every option of a method: its default, the values it takes and its help. An option its tool does not list is passed by the same name in the method's call.
+
+- Agent tool: `compute_options`
+- Effect: `read`: it reads, changes nothing and records no step
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"` | yes | A method, by its id. |
+
+Example:
+
+```json
+{"method":"qc-metrics"}
+```
+
+It returns:
+
+| Field | Type | Notes |
+|---|---|---|
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"` | A method, by its id. |
+| `options` | list of object (`key`, `label`, `kind`, `takes`, `values`, `min`, `above`, `max`, `default`, `default_text`, `help`, `in_tool`, `shared`) | In the form's order, the options every method has last. |
+
+### `compute.paga`
+
+**Compute PAGA.** A graph of how strongly the groups of a labeling are joined in a neighbor graph (PAGA) (sc.tl.paga): uns paga, uns <groups>_sizes. Computes Leiden first when there is no labeling. Computes neighbors first when there is no neighbor graph.
+
+- Agent tool: `compute_paga`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`), Settings (`settings`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `groups` | string (a key of `obs`) or null | no | A categorical obs key (null: a clustering by its name, else the first categorical field, else Leiden computed first). Not empty. Default `null`. |
+| `graph` | string (a key of `obsp`) or null | no | The obsp graph (null: the mapped one). Not empty. Default `null`. |
+| `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed PAGA
+
+Pseudocode: `compute_paga()`
+
+### `compute.palantir`
+
+**Compute Palantir.** A pseudotime from a root, with the probability of each fate and the entropy of them (palantir.core.run_palantir): obs palantir_pseudotime and palantir_entropy, obsm palantir_fate_probabilities, uns palantir_waypoints. Computes Palantir map first when there is no result.
+
+- Agent tool: `compute_palantir`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `root` | object (`field`, `category`, `cell`) or null | no | {field, category}: the earliest cell of that category starts the order; add cell (an original position) to start at one cell. Default `null`. |
+| `terminal_states` | object (`field`, `categories`) or null | no | {field, categories}: one terminal state a category, its cell at a diffusion component's end (null: found from the waypoints' chain). Default `null`. |
+| `num_waypoints` | integer | no | How many cells are sampled to stand for every part of the data: the pseudotime is refined by each waypoint's view of it, and the fates are walks among them. More follow finer structure and take longer; the shortest paths from each are the longest part of the run. At least 3. Default `1200`. |
+| `knn` | integer | no | The cell itself counted; also of diffusion maps made first. At least 3. Default `30`. |
+| `max_iterations` | integer | no | How many times the pseudotime is refined at most: it stops sooner once two in a row agree (a correlation above 0.9999). At least 1. Default `25`. |
+| `use_early_cell_as_start` | boolean | no | Whether the root itself starts the pseudotime. Off, the start is the cell at an edge of the diffusion components nearest the root, as Palantir takes it. Default `false`. |
+| `diffusion` | string (a key of `slot/key`) or null | no | Palantir's diffusion maps as obsm/&lt;key> (null: the newest computed, else the file's DM_EigenVectors, else made first). Default `null`. |
+| `pca_key` | string (a key of `obsm`) or null | no | The obsm latent space of diffusion maps made first (null: the mapped one, else the best ranked). Not empty. Default `null`. |
+| `n_components` | integer | no | How many eigenvectors Palantir's diffusion maps made first hold, the stationary one first. At least 3. Default `10`. |
+| `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed Palantir
+
+Pseudocode: `compute_palantir()`
+
+### `compute.palantir-diffmap`
+
+**Compute Palantir map.** Palantir's diffusion maps of a latent space, with their multiscale space (palantir.utils.run_diffusion_maps): obsm DM_EigenVectors and DM_EigenVectors_multiscaled, uns DM_EigenValues. Computes PCA first when there is no latent space.
+
+- Agent tool: `compute_palantir_diffmap`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `pca_key` | string (a key of `obsm`) or null | no | The obsm latent space (null: the mapped one, else the best ranked). Not empty. Default `null`. |
+| `n_components` | integer | no | How many eigenvectors of the diffusion operator are computed, the stationary one first. The multiscale space keeps the leading ones before the largest gap between their eigenvalues. At least 3. Default `10`. |
+| `knn` | integer | no | The cell itself counted. At least 3. Default `30`. |
+| `n_eigs` | integer or null | no | Palantir's count, the stationary component included: n_eigs - 1 columns a connected part (null: by its largest eigenvalue gap). At least 2. Default `null`. |
+| `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed Palantir diffusion maps (10 components, 30 neighbors)
+
+Pseudocode: `compute_palantir_diffmap()`
 
 ### `compute.pca`
 
@@ -5131,7 +5355,7 @@ Pseudocode: `compute_neighbors()`
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
 | `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
-| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 
 Example:
 
@@ -5152,7 +5376,7 @@ Pseudocode: `compute_pca()`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"leiden"` | yes | A method, by its id. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"` | yes | A method, by its id. |
 | `cells` | string or object (`field`, `categories`) | no | Default `"all"`. |
 | `options` | list of object (`option`, `value`) | no | The method's options that are not at their default, each by its name and value. |
 
@@ -5206,7 +5430,7 @@ It returns:
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
 | `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
-| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 
 Example:
 
@@ -5237,7 +5461,7 @@ Pseudocode: `compute_qc_flags()`
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
 | `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
-| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 
 Example:
 
@@ -5296,13 +5520,13 @@ It returns:
 | Field | Type | Notes |
 |---|---|---|
 | `result` | string |  |
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"leiden"`, `"pushed"` | Its method, by its id; pushed for an embedding or a graph a notebook pushed. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"pushed"` | Its method, by its id; pushed for an embedding or a graph a notebook pushed. |
 | `state` | one of `"ready"`, `"not-made"`, `"out-of-date"`, `"values-changed"`, `"input-changed"` | ready; not-made (its values are computed when first needed); out-of-date (an input it recorded changed since); values-changed (other code made it again with other values); input-changed (a result it was computed from is one of the last two). |
 | `recipe` | list of object (`name`, `value`) | What it was computed from, a row each: the method's parameters as they were resolved, its inputs, its cells, its seed. |
 | `elements` | list of object (`slot`, `key`, `modality`, `axis`, `final`, `encoding`, `shape`, `categories`, `cells_without_value`, `entries`) |  |
-| `summary` | object (`cells`, `genes`, `median_total`, `median_genes`, `zero_cells`, `mt_genes`, `ribo_genes`, `hb_genes`, `counts`, `non_finite`, `outliers`, `mt_outliers`, `flagged_total`, `flagged_genes`, `flagged_top`, `groups`, `no_deviation`, `candidates`, `selected`, `asked`, `tied`, `batches`, `batches_left_out`, `cells_no_batch`, `clipped`, `merged_bins`, `distinct_totals`, `components`, `rank`, `explained`, `first`, `elbow`, `left_out`, `variance_ratio`, `edges`, `recall_mean`, `recall_p01`, `under_bar`, `exact`, `epochs`, `dimensions`, `clusters`, `modularity`, `largest`, `smallest`, `edgeless`) | The numbers its method answers. |
+| `summary` | object (`cells`, `genes`, `median_total`, `median_genes`, `zero_cells`, `mt_genes`, `ribo_genes`, `hb_genes`, `counts`, `non_finite`, `outliers`, `mt_outliers`, `flagged_total`, `flagged_genes`, `flagged_top`, `groups`, `no_deviation`, `candidates`, `selected`, `asked`, `tied`, `batches`, `batches_left_out`, `cells_no_batch`, `clipped`, `merged_bins`, `distinct_totals`, `components`, `rank`, `explained`, `first`, `elbow`, `left_out`, `variance_ratio`, `edges`, `recall_mean`, `recall_p01`, `under_bar`, `exact`, `epochs`, `dimensions`, `start_parts`, `start_kept`, `start_residual`, `start_products`, `start_groups`, `start_ungrouped`, `start_laid_out`, `unmade`, `segments`, `isolated`, `eigenvalue_2`, `gap`, `residual`, `products`, `multiscale_components`, `eigenvalue_1`, `clusters`, `modularity`, `largest`, `smallest`, `edgeless`, `root_cell`, `reached`, `unreached`, `pairs`, `tree_edges`, `ungrouped`, `distances`, `start_cell`, `waypoints`, `outside`, `iterations`, `converged`, `terminal_states`, `unreached_terminals`, `latest_terminals`, `no_fate`, `renamed_fates`, `bandwidth`, `lineages`, `bins`, `binned`, `weighted`) | The numbers its method answers. |
 | `genes` | null or object (`names`, `of`) | The genes it ranks first (a gene selection; with component, a component's), at most top, or null for a result that ranks none or is not made. |
-| `tables` | list of object (`id`, `columns`, `rows`, `of`) | The numbers of each of its diagnostics that has a table, at most top rows each in the table's order; none for a result that is not made. |
+| `tables` | list of object (`id`, `page`, `columns`, `rows`, `of`) | The numbers of each of its diagnostics that has a table, at most top rows each in the table's order; none for a result that is not made. |
 | `notes` | list of string | What to know before relying on it. |
 | `scanpy` | string | The lines that ask for the same in the package it stands for. |
 | `differs_from_scanpy` | list of string |  |
@@ -5331,11 +5555,13 @@ It returns:
 | `alpha` | number | no | How far a pull or a push moves a cell in the first pass; it falls to zero over the epochs. Smaller values move the cells less, so the layout stays nearer its start. More than 0. Default `1`. |
 | `gamma` | number | no | How strongly cells that are not neighbors are pushed apart. Larger values separate groups more. At least 0. Default `1`. |
 | `negative_sample_rate` | integer | no | How many cells drawn at random push a cell away each time one of its neighbors pulls it. More takes longer in proportion. At least 1. Default `5`. |
+| `init_pos` | one of `"pca"`, `"spectral"`, `"paga"` | no | Where the layout starts: "pca", the latent space's principal components; "spectral", the graph's spectral layout; "paga", each cell near its group in a PAGA result (init_paga). Default `"pca"`. |
+| `init_paga` | string (a key of `slot/key`) or null | no | A PAGA as uns/&lt;key> (null: the newest computed, else the file's uns paga), never computed first: compute PAGA by the groups you mean, then start from it. Default `null`. |
 | `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
 | `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
 | `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
 | `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
-| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field, show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
 
 Example:
 

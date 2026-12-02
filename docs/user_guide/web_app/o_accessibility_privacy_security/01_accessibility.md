@@ -298,13 +298,27 @@ are safe to rely on:
   shows. The line's (i) holds the steps of the run and the whole sentence of
   a refusal or a failure. Progress is text ("42%"), never a bar alone; a
   result's state is a word ("out of date"), never a color alone. Cancel is
-  named for what it cancels ("Cancel Leiden clusters"), Run for what it
+  named for what it cancels ("Cancel Leiden"), Run for what it
   runs, a result's buttons for the result ("Remove obs/leiden"). The
   computations under way are an ordered list, the results a list whose rows
   are buttons that open and close their details. Everything is reached and
   operated from the keyboard, which keeps its place: when Cancel leaves it
   is on Run, when a result is removed it is on the next result or the row's
   header.
+- A pseudotime's **Root** is chosen without a pointer: its field and its
+  category are native selects (named "Root: field" and "Root: category"), and
+  the earliest cell of the category is taken; **By name** opens a text box
+  where `Enter` finds the cell and `Escape` closes it. **Pick on the plot**
+  (a pointer or a touch) is one more way, never the only one: while it is
+  armed, `Escape` cancels it, unless another control claims the key first,
+  and it does not also leave select mode. What the control holds is a word
+  ("Earliest cell", "Picked cell"), never a mark alone; the cell found or
+  picked is announced, and the ring the plot draws around it is drawn in
+  black or white by the background.
+- The **PAGA graph** block's controls are native labelled controls; its line
+  says in words what is drawn (`12 groups · 14 of 41 edges`) and why a graph
+  is not drawn, and a hidden group is drawn as a ring, not told apart by color
+  alone.
 - A control that holds a value its choices no longer offer (an analysis set
   to a field that left the dataset) is marked invalid and described ("The
   value held is no longer among the choices. Choose another."), and the line
