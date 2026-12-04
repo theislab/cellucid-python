@@ -21,7 +21,8 @@
 The analyses of this panel answer a question with a table or a plot. **Compute
 is different: it calculates new data and adds it to the dataset**, as scanpy
 does: quality numbers of each cell, a gene selection, principal components, a
-neighbor graph, an embedding, a column of clusters, a pseudotime with the fates
+neighbor graph, an embedding (UMAP, t-SNE, ForceAtlas2), the density of cells
+in an embedding, a column of clusters, a pseudotime with the fates
 of each cell, a graph of the clusters, the genes that change along a process.
 What it adds is data like
 any the file stores. You color and filter by a computed column, show a
@@ -47,6 +48,9 @@ Pancreas sample, from a root to the genes that switch on along each lineage.
 | Prepare | {ref}`PCA <compute-pca>` | `sc.pp.pca` | A latent space: `obsm['X_pca']`, `varm['PCs']`, `uns['pca']` |
 | Neighbors and embeddings | {ref}`Neighbors <compute-neighbors>` | `sc.pp.neighbors` | The neighbor graph: `obsp['distances']`, `obsp['connectivities']`, `uns['neighbors']` |
 | Neighbors and embeddings | {ref}`UMAP <compute-umap>` | `sc.tl.umap` | An embedding: `obsm['X_umap']` (`X_umap_3d` in three dimensions) |
+| Neighbors and embeddings | {ref}`t-SNE <compute-tsne>` | `sc.tl.tsne` | An embedding in two dimensions: `obsm['X_tsne']`, `uns['tsne']`, from neighbors of its own (`tsne_neighbors`) |
+| Neighbors and embeddings | {ref}`ForceAtlas2 <compute-draw-graph>` | `sc.tl.draw_graph` (`layout='fa'`) | An embedding: `obsm['X_draw_graph_fa']` (`X_draw_graph_fa_3d` in three dimensions), `uns['draw_graph']` |
+| Neighbors and embeddings | {ref}`Density <compute-embedding-density>` | `sc.tl.embedding_density` | Each cell's density in an embedding: `obs['<basis>_density']` (by groups `<basis>_density_<groups>`), `uns['<basis>_density_params']` |
 | Neighbors and embeddings | {ref}`Diffusion map <compute-diffmap>` | `sc.tl.diffmap` | Diffusion components: `obsm['X_diffmap']`, `uns['diffmap_evals']` |
 | Neighbors and embeddings | {ref}`Palantir map <compute-palantir-diffmap>` | Palantir’s `utils.run_diffusion_maps` and `utils.determine_multiscale_space` | Palantir’s diffusion maps: `obsm['DM_EigenVectors']`, `obsm['DM_EigenVectors_multiscaled']`, `uns['DM_EigenValues']` |
 | Clustering | {ref}`Leiden <compute-leiden>` | `sc.tl.leiden` | A column of clusters: `obs['leiden']` |
@@ -55,13 +59,16 @@ Pancreas sample, from a root to the genes that switch on along each lineage.
 | Trajectory | {ref}`Palantir <compute-palantir>` | Palantir’s `core.run_palantir` | A pseudotime with each cell’s fates: `obs['palantir_pseudotime']`, `obs['palantir_entropy']`, `obsm['palantir_fate_probabilities']`, `uns['palantir_waypoints']` |
 | Trajectory | {ref}`Gene trends <compute-gene-trends>` | Palantir’s `presults.compute_gene_trends` | Each gene’s trend along a pseudotime: `varm['gene_trends_<lineage>']`, `var['gene_trend_strength_<lineage>']`, `var['gene_trend_peak_<lineage>']` |
 
-**A method computes what it needs first.** UMAP, Leiden clusters and a
-diffusion map are computed from a neighbor graph; neighbors from a latent
+**A method computes what it needs first.** UMAP, ForceAtlas2, Leiden
+clusters and a diffusion map are computed from a neighbor graph, and t-SNE
+from neighbors of its own; neighbors from a latent
 space; PCA from a gene selection. When the dataset has none of what a method
 reads, it is computed first with its defaults, on the same cells, each as a
 step of its own in the history: on a raw count matrix, UMAP alone computes a
 gene selection, PCA and neighbors before it. QC flags compute QC metrics
-first in the same way; DPT a diffusion map, Palantir its diffusion maps, PAGA
+first in the same way; t-SNE its own neighbors (`tsne_neighbors`, three
+times its perplexity), kept and read again while only its layout's options
+change; DPT a diffusion map, Palantir its diffusion maps, PAGA
 Leiden clusters when the dataset has no categorical field, gene trends a gene
 selection. Run a step yourself only to choose its options (the flavor of the
 gene selection, the number of components, the latent space neighbors compare
@@ -104,7 +111,8 @@ An open family row shows, top to bottom:
 
 1. **Method**, when its family has more than one (Prepare offers QC metrics,
    QC flags, Gene selection and PCA; Neighbors and embeddings offers
-   Neighbors, UMAP, Diffusion map and Palantir map; Trajectory offers DPT,
+   Neighbors, UMAP, t-SNE, ForceAtlas2, Density, Diffusion map and Palantir
+   map; Trajectory offers DPT,
    PAGA, Palantir and Gene trends).
 2. **Normalized to** (*10,000* or *Median*), when the method at its options
    scales each cell’s counts to a common total: gene selection by seurat or
@@ -311,6 +319,9 @@ out of date beside open details leaves their plot as it is.
 | QC flags | Thresholds per sample | A histogram of one metric (**Metric**) in one sample (**Group**, with how many cells it flags), its lower and upper bounds dashed. |
 | Gene selection | The flavor’s statistic against the mean | Each gene, selected apart from the rest: seurat’s and cell_ranger’s normalised dispersion (their cut-offs dashed when they select by them), seurat_v3’s variance, Pearson residuals’ residual variance, or the deviance against its rank (the last gene selected dashed). |
 | PCA | Variance by component | Each component’s share of the variance, with the cumulative share on its own axis, the **elbow** where it flattens and, for each result computed from the components (a neighbor graph, a UMAP that starts from them), the components it read, named by its method (**neighbors**). |
+| t-SNE | KL divergence by iteration | The divergence every 50 iterations, the exaggerated ones first: whether the last iterations still lowered it. |
+| ForceAtlas2 | Movement by iteration | The mean step of every tenth iteration and the last, relative to the layout's size, on a log scale where the values span more than a power of ten (as a layout's movement does): a layout still moving in its last iterations takes more. |
+| Density | Density by group | Grouped only: each group's density, on its own 0-to-1 scale, as a box, the groups by their median: which groups gather tightly and which spread. Cells with no density are counted in the table. |
 | Diffusion map | Eigenvalues by component | One bar a component (`DC0`, `DC1`, …), the **largest gap** marked on the last component before it: the components worth keeping for DPT. Where the graph falls into several connected parts, a note names their stationary components. |
 | DPT | Pseudotime by group | The pseudotime of each category of the root’s field as a box, the root’s category first and outlined, the others by their median: a process read in order. Cells the root does not reach have no value. |
 | PAGA | Connectivity of the groups | The connectivities as a groups × groups heat map, the spanning tree’s edges marked with a dot, the groups in the order a walk of the tree from the largest group meets them; its table lists every pair joined, strongest first. |
@@ -428,9 +439,11 @@ graph), its dimensions, who pushed it and where it is written.
 **The keys are scanpy’s**, so scanpy, scVelo and CellRank read a saved result
 where they expect it. A method writes its keys in one of two forms:
 
-- **One name** (neighbors, UMAP, Leiden, PCA): the result is written
+- **One name** (neighbors, UMAP, t-SNE, ForceAtlas2, the density, Leiden,
+  PCA): the result is written
   under its name, scanpy’s `key_added`. Left blank it is the usual one
-  (`leiden`, `X_umap`; PCA’s `X_pca` with `varm['PCs']` and `uns['pca']`); a
+  (`leiden`, `X_umap`; PCA’s `X_pca` with `varm['PCs']` and `uns['pca']`;
+  the density's is made of its embedding and groups, `umap_density_clusters`); a
   name `K` you give is the key, as scanpy writes it (`K_connectivities`,
   `obsm['K']`).
 - **A set of fixed keys** (QC metrics, QC flags, gene selection, and every
@@ -1032,12 +1045,24 @@ mean little.
 **Where it starts** (**Start**, `init_pos`, under More options):
 
 - **PCA** (the default): the principal components of the latent space the
-  graph was made from.
+  graph was made from, one a dimension. A layout of more dimensions than that
+  latent has columns (3D from a graph made from 2 columns) is refused before
+  anything runs, as umap-learn and scanpy refuse it: start from Spectral or
+  PAGA, or make the graph from more columns. The latent space a graph was made
+  from is the one its neighbors computation read: of a graph computed here,
+  its recipe's; of a graph the file stores, the one its neighbors record names
+  (`uns['neighbors']['params']`: `use_rep` and `n_pcs`; `X_pca` where it names
+  none, as scanpy writes it). A graph stored with no record is taken as made
+  from the latent space the data mapping names, else the best one by its name,
+  of the graph's own modality.
 - **Spectral**: the graph's own leading eigenvectors, as umap-learn's spectral
   layout and scanpy's default. Each connected part of the graph is laid out
   on its own and placed where its cells' principal components put it, at
   their size; a part too small for a spectral layout, and a cell with no
-  edge, keep their principal components. On the largest sample dataset (Suo,
+  edge, keep their principal components. A layout of more dimensions than the
+  latent has columns takes the graph's eigenvectors along every axis: along an
+  axis the latent has none for, each part lies about the latent's centre, as
+  deep as it is wide along its widest axis. On the largest sample dataset (Suo,
   561,947 cells) it added about 5 s to a UMAP of about 28 s, and its layout
   kept each cell's neighbors as well, but the cell types ended up arranged
   less faithfully to the latent space. That is why PCA stays the default.
@@ -1045,10 +1070,15 @@ mean little.
   `init_paga`, shown with this choice; Automatic: the newest PAGA computed,
   else the one the file stores). The groups keep the arrangement PAGA gives
   them, which helps a trajectory read as one. A PAGA is never computed for
-  it: compute PAGA by the groups you mean first ({ref}`compute-paga`). A PAGA
+  it: compute PAGA by the groups you mean first ({ref}`compute-paga`). A UMAP
+  started from a computed PAGA is made again from its recipe even after that
+  PAGA was replaced; it is refused, with why, only when the groups the PAGA
+  was computed by were replaced too. A PAGA
   that was never laid out (scanpy's `tl.paga` alone writes no places), and
   any PAGA start in 3 dimensions, has its groups laid out first, by the same
   layout PAGA uses for its own places.
+
+The same three starts are ForceAtlas2's ({ref}`compute-draw-graph`).
 
 The result's numbers say how the start went: for Spectral, the parts laid
 out spectrally, the cells left at their principal components and the
@@ -1100,6 +1130,232 @@ shows this one ({ref}`compute-no-embedding`).
 **Cite.** McInnes, Healy & Melville (2018); with a spectral start Belkin &
 Niyogi (2003), with a PAGA start Wolf et al. (2019); the full references are
 in the {ref}`method reference <compute-reference-umap>`.
+
+(compute-tsne)=
+## t-SNE
+
+**What it computes.** A layout of the cells in two dimensions in which each
+cell's nearest cells in the latent space stay near it: local groups come out
+sharp and apart. Read which cells are together; the sizes of groups and the
+distances between them mean little.
+
+**Options that matter.**
+
+- **Perplexity** (`perplexity`, 30): about how many neighbors each cell is
+  held near. Larger values keep more of the broad structure and draw groups
+  less apart. t-SNE reads neighbors of its own, `⌊3 × perplexity⌋ + 1` of them
+  (91 at 30), computed first as a neighbors step named `tsne_neighbors` and
+  kept: run it again with other layout options and they are read again;
+  change the perplexity, the latent space, the seed or the cells and they are
+  made again in their place. They are never the dataset's neighbor graph:
+  other methods go on reading the mapped one, or compute neighbors at their
+  defaults where none is mapped (the neighbors' row in the Computed list
+  offers **Use as graph**). A file saved with them (`tsne_neighbors` and its
+  record) has them read again where the record says they were made as asked
+  (the neighbors, the latent space and its columns, every cell, the seed);
+  otherwise the run is refused, since a name the file holds is never
+  replaced: name them under **Neighbors** to read them as they are, or
+  compute neighbors under a name of your own and name those. Where the
+  perplexity is more than the other cells, it is lowered to a third of them
+  (as openTSNE lowers it: 25 cells take 8, 40 cells keep 30), and the result
+  says so and the value used. Cells whose perplexity is out of reach are
+  counted and noted by why: fewer neighbors than it asks, or more neighbors
+  tied at their nearest distance than it (copies of one cell, or a perplexity
+  under 1).
+- Under More options: **Early exaggeration** (12) and **Early iterations**
+  (250), **Iterations** after them (500), **Exaggeration** after them (1;
+  values over 1 draw broader structure, nearer a UMAP), **Learning rate**
+  (Automatic: the cells over the exaggeration in force, openTSNE's `auto`),
+  **Neighbors** (Automatic: its own; a graph named is read as it is and must
+  have distances beside it), the **Latent space** and **Columns used** of the
+  neighbors computed first, and the **Seed** of the neighbor searches (the
+  layout itself draws nothing).
+
+**Where it starts.** From the latent's first two principal components,
+scaled to a spread of 0.0001 (openTSNE's start, and Kobak and Berens'). A
+latent space of one column has no two principal components and is refused, as
+openTSNE and scanpy refuse it.
+
+**Its numbers and details.** The result says the cells placed, the
+iterations, the perplexity used, the final KL divergence (estimated as
+openTSNE estimates it), and the share of each cell's 15 nearest cells in the
+latent space that stay among its 15 nearest in the layout. Its details plot
+the **KL divergence by iteration**: whether the last iterations still moved
+it. On Pancreas (3,696 cells) the exact KL divergence is 1.332 and the layout
+keeps 42.1% of the 15 nearest; openTSNE at the same settings over five seeds:
+1.335 ± 0.008 and 42.1% ± 0.1%. On the largest sample dataset (Suo, 561,947
+cells) a t-SNE took about 69 s with its neighbors computed first and about
+56 s reading them again, on the reference machine (8 workers), the page
+responsive throughout.
+
+**What it writes.** `obsm['X_tsne']` and scanpy's record `uns['tsne']`
+(`params`); with a name, both under it. Its neighbors are
+`obsp['tsne_neighbors_distances']`, `obsp['tsne_neighbors_connectivities']` and
+`uns['tsne_neighbors']`. The embedding is enabled in the data mapping at once,
+so every view can show it.
+
+**How it differs from scanpy, and why.**
+
+- *FIt-SNE with openTSNE's optimiser*, not scikit-learn's Barnes–Hut t-SNE: the
+  repulsion is interpolated on a grid and convolved by FFT, so a large dataset
+  costs about what its layout's span asks, not the square of its cells.
+- *openTSNE's and Kobak and Berens' defaults*: a start from the principal
+  components, 250 iterations exaggerated by 12 then 500, momentum 0.8, a
+  learning rate of the cells over the exaggeration in each phase. scanpy runs
+  1,000 iterations at a learning rate of 1,000, which leaves a large dataset
+  unconverged.
+- *Its neighbors are a step of their own, kept.* scanpy's t-SNE searches its
+  neighbors inside the call and keeps none.
+- *Two dimensions only.*
+- *The same result in every browser and on any number of cores.*
+- A cell whose latent row holds a value that is not finite gets no position.
+
+**Cite.** Linderman et al. (2019), Kobak & Berens (2019), Poličar et al.
+(2024); with the learning rate left to Automatic, Belkina et al. (2019). The
+full references are in the {ref}`method reference <compute-reference-tsne>`.
+
+(compute-draw-graph)=
+## ForceAtlas2
+
+**What it computes.** A force-directed drawing of the neighbor graph in two
+or three dimensions: cells joined in the graph pull together and every cell
+pushes the others away (ForceAtlas2, Jacomy et al. 2014). It keeps continuous
+paths between groups readable, which is why trajectories are often drawn with
+it; started from PAGA, the groups keep the arrangement PAGA gives them. As
+with UMAP, read which cells are together, not how far apart groups are.
+
+**Options that matter.**
+
+- **Dimensions** (`n_components`, 2 or 3). Each is a result of its own:
+  `X_draw_graph_fa` and `X_draw_graph_fa_3d`.
+- **Start** (`init_pos`): **PCA** (the default: the principal components of
+  the latent space the graph was made from), **Spectral** (the graph's own
+  leading eigenvectors, each connected part at its principal components' place
+  and size) or **PAGA** (each cell near its group's place in a PAGA result;
+  **PAGA**, `init_paga`, shown with this choice). They are UMAP's starts
+  ({ref}`compute-umap`); a PAGA is never computed for it.
+- Under More options: the **Neighbor graph**, **Iterations** (`maxiter`, 500),
+  **Scaling** (2: how strongly cells push apart against the graph's pull),
+  **Gravity** (1: the pull towards the centre that keeps parts of the graph
+  near each other), **Barnes–Hut θ** (0.7) and the **Seed** (for the spectral
+  and PAGA starts).
+
+**Its numbers and details.** The result says the cells placed, the
+iterations, the dimensions and the movement of the last iteration, with the
+start's numbers (as UMAP's). Its details plot the **movement by iteration**:
+the mean step of every tenth iteration and the last, relative to the layout's size, on a log scale
+where the values span more than a power of ten, as a layout's movement does. A
+layout that still moves in its last iterations takes more; a note says so
+when the last moved more than 1% of the layout's size. Settled layouts of
+Pancreas end near 0.001.
+
+**What it writes.** `obsm['X_draw_graph_fa']` (or
+`obsm['X_draw_graph_fa_3d']`) and scanpy's record `uns['draw_graph']`
+(`uns['draw_graph_3d']` in 3D), which `sc.pl.draw_graph` reads; with a name,
+both under it. The embedding is enabled in the data mapping at once, so every
+view can show it.
+
+**How it differs from scanpy, and why.**
+
+- *It starts from PCA, not from a random start.* A random start gives another
+  picture for every seed and settles slowest; the principal components give
+  the same start everywhere. Spectral, which scanpy does not offer, and PAGA,
+  which it does, are options.
+- *Barnes–Hut θ is 0.7, not 1.2.* The repulsion between far cells is summed
+  region by region. The bar is fa2-modified with the exact repulsion: over five
+  starts it keeps 0.2595 of each cell's 15 nearest latent neighbours on
+  Pancreas, and the bar is that less two standard deviations, 0.2590.
+  fa2-modified's own θ of 1.2 keeps 0.2612, more than its exact sum, by its own
+  approximation. 0.7 is the largest θ that meets the bar (0.2593); 1.2 is one
+  option away and faster (at Suo about 37 s against 60 s in 2D). The scaling
+  and the gravity, which scanpy fixes, are options.
+- *Three dimensions are offered.* scanpy lays ForceAtlas2 out in two only;
+  `X_draw_graph_fa_3d` and its record `draw_graph_3d` stand beside the 2D
+  layout.
+- *A PAGA start in 3 dimensions lays the groups out in 3 dimensions*, and one
+  from a PAGA never laid out lays its groups out first, as UMAP's does.
+- *Every iteration moves all cells from the positions the iteration before
+  left*, its sums in one order: the result is the same in every browser and on
+  any number of cores. The speed rule is the paper's; the constants the paper
+  leaves open are chosen so the first steps match fa2-modified's.
+- A few cells the graph barely joins can end far out (on Pancreas, two about
+  five times the layout's usual radius from its centre), so a view that fits
+  every cell shows the layout small. fa2-modified places them as far, and
+  scanpy's `sc.pl.draw_graph` shows the same: it is ForceAtlas2's balance for
+  such cells. Zoom in on the layout, or hide those cells.
+- About one start in ten of Pancreas ends in another arrangement of the
+  endocrine tips (alpha and beta swapped); fa2-modified's exact sum reaches it
+  from the same starts. It is a second layout of the method, not an error.
+- A cell whose start holds a value that is not a number gets no position, and
+  pushes and pulls no other.
+
+On the largest sample dataset (Suo, 561,947 cells) a layout takes about 67 s
+in 2D and 76 s in 3D on the reference machine (8 workers), the page responsive
+throughout.
+
+**Cite.** Jacomy et al. (2014), Barnes & Hut (1986); with a spectral start Belkin & Niyogi (2003),
+with a PAGA start Wolf et al. (2019). The full references are in the
+{ref}`method reference <compute-reference-draw-graph>`.
+
+(compute-embedding-density)=
+## Density
+
+**What it computes.** How crowded each cell's neighbourhood is in an
+embedding: a Gaussian kernel density over the cells' positions, scaled to 0
+(the sparsest cell) to 1 (the densest). With **Groups**, each category gets a
+density of its own, scaled within it, so two conditions are compared by where
+their cells gather, not by how many there are. It is a numeric field to color
+and filter by.
+
+**Options that matter.**
+
+- **Embedding** (`basis`): any obsm array of 2 or 3 columns, stored or
+  computed (a UMAP, a t-SNE, a ForceAtlas2 layout, spatial coordinates).
+  Automatic: the embedding the view in focus shows, else the first the data
+  mapping enables. It is never computed first.
+- **Groups** (`groupby`): a categorical field; None (the default) takes every
+  cell together.
+
+**Its numbers and details.** The result says the cells with a density and without one,
+the groups with a density, those too few or too flat for one, and the grid's
+nodes. With **Groups**, its details plot **Density by group**: each group's
+density, on its own 0-to-1 scale, as a box, the groups by their median, so
+which groups gather tightly and which spread; its table gives each group's
+cells, mean, median, quartiles and cells with no density. Over every cell it
+has no plot: color by it.
+
+**What it writes.** `obs['<basis>_density']` (or `…_<groups>`), the `X_`
+prefix left off as scanpy does (`umap_density`, `umap_3d_density_clusters`),
+and scanpy's record `uns['<name>_params'] = {covariate, components}`, which
+`sc.pl.embedding_density` reads for a density of a 2D embedding (`covariate` is
+`None` over every cell, as scanpy writes it). scanpy cannot draw a density of a
+3D embedding (its density plot takes 2 components);
+`sc.pl.embedding(adata, basis=..., projection='3d', color=...)` draws the
+column.
+
+**How it differs from scanpy, and why.**
+
+- *It is a binned kernel estimate*: the cells are spread onto a grid of 5
+  points to a kernel width, the grid is convolved with the Gaussian out to 4
+  widths, and each cell reads its density back. On the [0, 1] scale it is
+  within 0.01 of scipy's exact `gaussian_kde` over every cell and within 0.015
+  within a group, its cells in the same order within 0.9995 of rank
+  correlation, in a time that grows with the cells, where the exact sum grows
+  with their square. On the largest sample dataset (Suo, 561,947 cells) it
+  takes about half a second over every cell, and about 3.5 s by 69 cell types
+  in 3D.
+- *3D as well as 2D*: scanpy takes exactly 2 components.
+- *Any obsm key*: scanpy reads `obsm['X_<basis>']` only.
+- *A cell of no group has no density* (NaN), where scanpy gives it 0. A group
+  of fewer cells than the dimensions plus one, or whose cells lie on a line or
+  a plane, has none, where scanpy's `gaussian_kde` fails; a cell with a
+  position that is not finite has none and is left out of its group's kernel,
+  where scanpy's gives every cell NaN.
+- *float32*, where scanpy writes float64.
+- *The same result in every browser and on any number of cores.*
+
+**Cite.** Scott (1992), Wand (1994). The full references are in the
+{ref}`method reference <compute-reference-embedding-density>`.
 
 (compute-diffmap)=
 ## Diffusion map
@@ -1173,7 +1429,8 @@ references are in the {ref}`method reference <compute-reference-diffmap>`.
 Palantir's `utils.run_diffusion_maps` and `utils.determine_multiscale_space`:
 each cell's nearest neighbors in the latent space, weighed by Palantir's
 adaptive kernel (a cell's scale is its distance to its neighbor a third of the
-way down its list, so dense and sparse regions are weighed alike), and the
+way down its list, so dense and sparse regions are weighed alike; copies of a
+cell, at distance 0, are no neighbors of each other, as in Palantir), and the
 leading eigenvectors of the random walk on that kernel. From them, the
 multiscale space: the diffusion components before the largest gap between
 their eigenvalues, each weighed by how slowly it diffuses (`λ / (1 − λ)`), so
@@ -1620,7 +1877,9 @@ first), holding at most 2.9 GiB.
   column: `/ \ : * ? " < > |` become `_` (`NK/T` is `NK_T`), and a name met
   again ends `_2`; the notes say how many were renamed.
 - *Diffusion maps with no diffusion component* (as many connected parts as
-  components) are refused: make them with more components.
+  components) are refused: make them with more components. A scope of fewer
+  cells than the components runs; a scope of one cell, or of copies of one
+  cell, has no diffusion component and is refused.
 - *The stationary distribution of the chain is a fixed number of steps*
   (10,000 lazy steps from the uniform distribution), not an iterative
   eigensolver's vector; on Palantir's own chains it finds the same terminal

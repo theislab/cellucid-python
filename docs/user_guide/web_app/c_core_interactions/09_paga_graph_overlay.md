@@ -103,8 +103,10 @@ the nodes. Other things it says:
   behind the (i);
 - `No view shows an embedding` when no view has positions to place the nodes.
 
-If the graph could not be drawn (the graphics stopped), the switch turns off
-and a notice says why.
+If the graph could not be read or drawn, nothing is drawn, the line says
+`Not drawn: see (i)` with the reason behind the (i), and a notice says it
+once. The switch stays on, as you set it; change any control of the graph to
+try again.
 
 ```{figure} ../../../_static/screenshots/web_app/paga-overlay-3d-grid.svg
 :alt: Placeholder for two screenshots: the PAGA graph in a 3D view of the Pancreas UMAP, and a two-view grid drawing it over a UMAP and over the diffusion components.

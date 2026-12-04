@@ -69,10 +69,11 @@ Read the message beneath the controls:
   means several fields are bound to the embedding the view shows and none is
   selected.
 
-Only fields bound to the embedding the view shows appear in `Vector field`.
-When exactly one is, it is selected: there is nothing to choose. Among several,
-Cellucid does not guess: the dataset's declared default is selected when it is
-bound to that embedding, and otherwise you pick one.
+`Vector field` lists every field of the dataset. When there is one, or the
+dataset names a default, it is selected; among several with none named,
+Cellucid does not guess, and you pick one. A field bound to another embedding
+than the one the view shows can be chosen; it is drawn when the view shows its
+embedding.
 
 ### Overlay enabled
 
@@ -84,24 +85,29 @@ newer choice arriving then (a session, an undo, an agent) is the one shown.
 
 If loading fails, one error notification reads `The vector field could not be
 shown: …` with the reason (a problem inside Cellucid says so, its own words
-under **Details**), the checkbox is turned off, and the status reads `The vector field could not be shown.`.
-Follow {doc}`07_troubleshooting_velocity_overlay` rather than repeatedly
-toggling it.
+under **Details**), the checkbox stays on, as you set it, nothing is drawn,
+and the status reads `Not drawn: the vector field could not be shown.`
+Showing another embedding, choosing another field, or turning the overlay off
+and on tries again. If the graphics stop drawing it, the status reads `Not
+drawn: velocity rendering stopped.` Follow
+{doc}`07_troubleshooting_velocity_overlay` rather than repeatedly toggling
+it.
 
 ## Dimension and embedding changes
 
 A vector field is bound to the embedding it was computed on, so what matters is
 the embedding the view shows, not only its dimension:
 
-- If the selected field is also bound to the newly shown embedding, Cellucid
-  loads that array and keeps the overlay enabled.
-- If that field is unavailable but an applicable declared default exists, the
-  selector can use that default.
-- If there is no valid selected/default field for the new embedding, the
-  overlay turns off and asks for an explicit selection.
-- If no field at all is bound to the new embedding (for example a view switched
-  to a t-SNE, or a dataset whose 2D slot was changed under **Session › Data
-  mapping**), the overlay turns off and names the embeddings that have one.
+- If the selected field is bound to the newly shown embedding, Cellucid
+  loads that array and draws it.
+- If it is not (for example a view switched to a t-SNE), nothing is drawn in
+  that view and the status reads `Not drawn here: <field> is bound to
+  <embeddings>; show it in this view.` The checkbox and the field stay as you
+  set them, and showing an embedding the field is bound to draws it again.
+- A data mapping change under **Session › Data mapping** that unbinds the
+  selected field selects the dataset's default or the only field left (else
+  none) in the same step, and one that leaves no field turns the overlay off;
+  Undo puts it back.
 
 For a large remote or AnnData-served dataset, the first switch to an embedding
 can require a separate vector request. Wait for the current request to finish

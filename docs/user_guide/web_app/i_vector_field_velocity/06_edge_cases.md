@@ -130,10 +130,10 @@ Each entry below follows: **what you see → why → how to confirm → what to 
 
 ### 2) Switching dimension or embedding while the overlay is enabled
 
-- **What you see:** the overlay may briefly show “Loading vector field…” or auto-disable.
-- **Why:** the overlay must load the vector field bound to the newly shown embedding (if there is one).
-- **Confirm:** the dropdown list changes with the embedding (fields are filtered by the embedding they are bound to).
-- **What to do:** wait for the reload; if it disables, show an embedding that has a field again.
+- **What you see:** the overlay may briefly show “Loading vector field…”, or draw nothing and say `Not drawn here: …`.
+- **Why:** the overlay must load the vector field bound to the newly shown embedding; a field bound to another embedding is not drawn there.
+- **Confirm:** the checkbox and the field stay as you set them; the line names the embeddings the field is bound to.
+- **What to do:** wait for the reload; if nothing is drawn, show an embedding the field is bound to, or choose a field bound to this one.
 
 ### 3) Render mode = `Volumetric smoke cloud (beta)`
 

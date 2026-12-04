@@ -2124,6 +2124,152 @@ class ViewerActions:
         """
         return self.act('compute.dpt', cells=cells, diffmap=diffmap, graph=graph, if_exists=if_exists, key_added=key_added, n_dcs=n_dcs, root=root, show=show)
 
+    def compute_draw_graph(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        graph: str | None = None,
+        gravity: float = 1,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        init_paga: str | None = None,
+        init_pos: Literal['pca', 'spectral', 'paga'] = 'pca',
+        key_added: str | None = None,
+        maxiter: int = 500,
+        n_components: Literal[2, 3] = 2,
+        random_state: int = 0,
+        scaling_ratio: float = 2,
+        show: bool = False,
+        theta: float = 0.7,
+    ) -> ActionRequest:
+        r"""Compute ForceAtlas2.
+
+        A ForceAtlas2 layout of a neighbor graph in 2 or 3 dimensions (sc.tl.draw_graph): obsm
+        X_draw_graph_fa, or X_draw_graph_fa_3d in 3 dimensions, and uns draw_graph. Computes neighbors
+        first when there is no neighbor graph.
+
+        Action ``compute.draw-graph``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        graph : str or None
+            The obsp graph (null: the mapped one). Default ``None``.
+        gravity : float
+            How strongly every cell is pulled towards the centre, which keeps the parts of a graph that
+            are not joined near each other. scanpy fixes it at 1. Default ``1``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        init_paga : str or None
+            A PAGA as uns/<key> (null: the newest computed, else the file's uns paga), never computed
+            first: compute PAGA by the groups you mean, then start from it. Default ``None``.
+        init_pos : {"pca", "spectral", "paga"}
+            Where the layout starts: "pca", the latent space's principal components; "spectral", the
+            graph's spectral layout; "paga", each cell near its group in a PAGA result (init_paga).
+            Default ``'pca'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        maxiter : int
+            How many steps the layout takes. Its movement by iteration (in the result's details) shows
+            whether they were enough: a layout still moving in its last steps takes more. Default
+            ``500``.
+        n_components : {2, 3}
+            A layout in two or in three dimensions. Each is a result of its own (X_draw_graph_fa,
+            X_draw_graph_fa_3d), so a view can show either. Default ``2``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        scaling_ratio : float
+            How strongly every cell pushes the others away against the pull of the graph's edges. Larger
+            values spread the layout out. scanpy fixes it at 2. Default ``2``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        theta : float
+            How far a region of cells must be before its push is counted as one: 0 counts every pair
+            exactly, which is slowest; larger values are faster and coarser. 0.7 keeps as many of each
+            cell's neighbours as the exact sum does; scanpy uses 1.2. Default ``0.7``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.draw-graph', cells=cells, graph=graph, gravity=gravity, if_exists=if_exists, init_paga=init_paga, init_pos=init_pos, key_added=key_added, maxiter=maxiter, n_components=n_components, random_state=random_state, scaling_ratio=scaling_ratio, show=show, theta=theta)
+
+    def compute_embedding_density(
+        self,
+        *,
+        basis: str | None = None,
+        cells: str | Mapping[str, Any] = 'all',
+        groupby: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Compute density.
+
+        The density of cells in an embedding of 2 or 3 dimensions, over every cell or within each group
+        (sc.tl.embedding_density): obs <basis>_density[_<groupby>], uns
+        <basis>_density[_<groupby>]_params.
+
+        Action ``compute.embedding-density``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        basis : str or None
+            An obsm key of 2 or 3 columns (null: the embedding the view in focus shows). Default
+            ``None``.
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        groupby : str or None
+            A categorical obs key whose categories each get a density of their own (null: every cell
+            together). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.embedding-density', basis=basis, cells=cells, groupby=groupby, if_exists=if_exists, key_added=key_added, show=show)
+
     def compute_gene_trends(
         self,
         *,
@@ -2453,7 +2599,7 @@ class ViewerActions:
     def compute_options(
         self,
         *,
-        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'diffmap', 'palantir-diffmap', 'leiden', 'dpt', 'paga', 'palantir', 'gene-trends'],
+        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dpt', 'paga', 'palantir', 'gene-trends'],
     ) -> ActionRequest:
         r"""List a method's options.
 
@@ -2465,7 +2611,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "diffmap", "palantir-diffmap", "leiden", "dpt", "paga", "palantir", "gene-trends"}
+        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dpt", "paga", "palantir", "gene-trends"}
             A method, by its id.
 
         Returns
@@ -2796,7 +2942,7 @@ class ViewerActions:
     def compute_price(
         self,
         *,
-        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'diffmap', 'palantir-diffmap', 'leiden', 'dpt', 'paga', 'palantir', 'gene-trends'],
+        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dpt', 'paga', 'palantir', 'gene-trends'],
         cells: str | Mapping[str, Any] = 'all',
         options: Sequence[Mapping[str, Any]] | Omit = OMIT,
     ) -> ActionRequest:
@@ -2810,7 +2956,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "diffmap", "palantir-diffmap", "leiden", "dpt", "paga", "palantir", "gene-trends"}
+        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dpt", "paga", "palantir", "gene-trends"}
             A method, by its id.
         cells : str or dict
             Keys: ``categories``, ``field``. Default ``'all'``.
@@ -3030,6 +3176,95 @@ class ViewerActions:
             answer arrives once the cell has finished: collect it in a later cell.
         """
         return self.act('compute.result', result=result, component=component, top=top)
+
+    def compute_tsne(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        early_exaggeration: float = 12,
+        early_exaggeration_iter: int = 250,
+        exaggeration: float = 1,
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        learning_rate: float | None = None,
+        n_iter: int = 500,
+        n_pcs: int | None = None,
+        perplexity: float = 30,
+        random_state: int = 0,
+        show: bool = False,
+        use_rep: str | None = None,
+    ) -> ActionRequest:
+        r"""Compute t-SNE.
+
+        A t-SNE of a latent space in 2 dimensions (sc.tl.tsne): obsm X_tsne, uns tsne. Computes
+        neighbors of its own first, and reuses them while they fit.
+
+        Action ``compute.tsne``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        early_exaggeration : float
+            How much more strongly neighbors pull during the first iterations, so groups form before
+            they settle. Larger values pull groups tighter and further apart. Default ``12``.
+        early_exaggeration_iter : int
+            How many first iterations run with the early exaggeration (openTSNE's
+            early_exaggeration_iter). Default ``250``.
+        exaggeration : float
+            How much more strongly neighbors pull after the early iterations. 1 is t-SNE; values over 1
+            draw broader, more connected structure, nearer a UMAP. Default ``1``.
+        graph : str or None
+            The obsp graph with distances (null: its own, tsne_neighbors, computed first). Default
+            ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        learning_rate : float or None
+            How far each iteration moves the cells. Left to Automatic, the number of cells over the
+            exaggeration in force: the cells over 12 in the early iterations, then the cells, so a large
+            dataset converges in the same iterations as a small one. Default ``None``.
+        n_iter : int
+            How many iterations run after the early ones (openTSNE's n_iter). More take longer in
+            proportion; the divergence by iteration shows whether the layout still moved. Default
+            ``500``.
+        n_pcs : int or None
+            The latent's first columns (null: all). Default ``None``.
+        perplexity : float
+            About how many neighbors each cell is held near (its neighbors computed first: three times
+            as many). Default ``30``.
+        random_state : int
+            The seed of the neighbor searches: of its own neighbors computed first, and of the layout's
+            nearest cells its kept share counts. The layout itself draws nothing. Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        use_rep : str or None
+            The obsm latent space (null: the mapped one, else the best ranked). Default ``None``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.tsne', cells=cells, early_exaggeration=early_exaggeration, early_exaggeration_iter=early_exaggeration_iter, exaggeration=exaggeration, graph=graph, if_exists=if_exists, key_added=key_added, learning_rate=learning_rate, n_iter=n_iter, n_pcs=n_pcs, perplexity=perplexity, random_state=random_state, show=show, use_rep=use_rep)
 
     def compute_umap(
         self,

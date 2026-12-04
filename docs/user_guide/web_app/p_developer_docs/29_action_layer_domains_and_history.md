@@ -832,7 +832,11 @@ steps show the same state exactly when their hashes agree.
   may not use the key `$array`, `$number` or `$part` (it would read as one of
   them; `$part` names a sub-value a session file stores once).
 - The pool keeps only what something refers to: a capture nothing took is
-  released once nothing shows it, a gesture merged into one step keeps one
+  released once nothing shows it and no work under way holds it (work holds
+  each value it captures from the moment it is taken until what is shown or its
+  step names it: `workCaptures`, read by `heldByWork`, and a capture shown at
+  once is written into what is shown as it is taken, `captureShown`; a value a
+  record names is never a capture's), a gesture merged into one step keeps one
   value (`release`, `hold`), and its byte count is a counter kept as values
   come and go. The inputs work under way read and has not recorded yet (an
   open reading of an action that prepares, an action being recorded) are
@@ -1332,7 +1336,9 @@ by original cell position (`session/view-carry.js`, `app/cell-subset-carry.js`).
   dialog lists, opens, replays here, renames and deletes them.
 - **Room.** A write the browser refuses for room pauses the autosave and says
   so once; any removal of saved states, in any tab, resumes it. A saved state
-  removed while it is written is written whole again.
+  removed while it is written is written whole again. So is the state after
+  any write that fails once it has taken its changes (reading the records,
+  counting, the transaction): no change it took is lost.
 - A record of another layout (`SAVED_STATE_SCHEMA`) is listed, never
   opened. A browser with no IndexedDB keeps no saved state.
 

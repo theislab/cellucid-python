@@ -677,8 +677,9 @@ The overlay lists a field bound to the embedding it is named for under its
 opens on, by that field id (`velocity`).
 
 An embedding a field is bound to stays on in the checklist until the field is
-unbound. Apply replaces the bindings and turns the overlay off; nothing is read until
-the overlay shows a field. A view draws a field only while it shows an
+unbound. Apply replaces the bindings; the overlay keeps its switch while a
+field is left, draws the field only where its embedding is shown, and turns
+off when no field is left; nothing is read until the overlay shows a field. A view draws a field only while it shows an
 embedding the field is bound to (see
 {doc}`../i_vector_field_velocity/02_enabling_overlay_and_selecting_field`).
 An array whose values cannot be drawn is reported when it is first shown, and

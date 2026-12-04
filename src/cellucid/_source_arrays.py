@@ -38,6 +38,7 @@ __all__ = [
     "is_sparse_group",
     "range_index",
     "sparse_source",
+    "stored_element",
 ]
 
 _ENCODING = "encoding-type"
@@ -47,6 +48,13 @@ def encoding_of(node: Any) -> str | None:
     """A stored element's ``encoding-type``, or None."""
     value = node.attrs.get(_ENCODING) if hasattr(node, "attrs") else None
     return value.decode() if isinstance(value, bytes) else value
+
+
+def stored_element(node: Any) -> Any | None:
+    """A stored element as anndata reads it: None for no element and for
+    anndata's null element (``encoding-type: null``, which anndata writes for
+    an ``X`` of None, as a MuData modality with no matrix has), else ``node``."""
+    return None if node is None or encoding_of(node) == "null" else node
 
 
 def is_group(node: Any) -> bool:

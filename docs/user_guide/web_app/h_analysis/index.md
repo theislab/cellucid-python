@@ -51,10 +51,10 @@ they appear in the panel. The panel groups its rows by what they ask about:
 ## Compute: calculating new data
 
 The analyses above answer a question with a table or a plot. **Compute**
-calculates new data and adds it to the dataset, as scanpy does: QC metrics
-and outlier flags, a gene selection, PCA, a neighbor graph, a UMAP, Leiden
-clusters, and a trajectory (a diffusion map, diffusion and Palantir
-pseudotime with each cell's fates, PAGA, gene trends). What it adds is colored by, filtered, shown in views and analyzed
+calculates new data and adds it to the dataset, as scanpy does, in four
+families: Prepare (from a count matrix to a latent space), Neighbors and
+embeddings, Clustering and Trajectory; {doc}`14_compute_methods` lists each
+method, what it stands for in scanpy or Palantir and what it adds. What it adds is colored by, filtered, shown in views and analyzed
 like the data the file stores, and a raw count matrix with no embedding is
 where it starts.
 

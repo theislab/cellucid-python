@@ -133,7 +133,9 @@ def write_outs(folder: Path, n_cells: int = N_CELLS, *, types: tuple[tuple[str, 
     return cells, umap, clusters
 
 
-def mudata_object(n_cells: int = N_CELLS, *, seed: int = 4):
+def mudata_object(n_cells: int = N_CELLS, *, seed: int = 4, bare: bool = False):
+    """RNA on every cell and a protein panel on three cells in four; ``bare``: also a modality with no matrix (``adt``,
+    an embedding alone), whose ``X`` anndata writes as its null element."""
     mudata = pytest.importorskip("mudata")
     rng = np.random.default_rng(seed)
     names = [f"cell-{i}" for i in range(n_cells)]
@@ -152,7 +154,10 @@ def mudata_object(n_cells: int = N_CELLS, *, seed: int = 4):
         var=pd.DataFrame(index=[f"p{j}" for j in range(4)]),
     )
     prot.obsm["X_pca"] = rng.random((len(measured), 3))
-    mdata = mudata.MuData({"rna": rna, "prot": prot})
+    modalities = {"rna": rna, "prot": prot}
+    if bare:
+        modalities["adt"] = ad.AnnData(obs=pd.DataFrame(index=names), var=pd.DataFrame(index=["CD3", "CD4"]), obsm={"X_adt_umap": rng.random((n_cells, 2))})
+    mdata = mudata.MuData(modalities)
     mdata.obsm["X_wnn_umap"] = rng.random((n_cells, 2))
     mdata.obs["sample"] = pd.Categorical(rng.choice(["s1", "s2"], n_cells))
     return mdata
@@ -166,7 +171,7 @@ def mudata_object(n_cells: int = N_CELLS, *, seed: int = 4):
 @pytest.mark.parametrize("container", ["h5mu", "zarr"])
 def test_a_mudata_file_is_served_in_priority_order(tmp_path: Path, container: str) -> None:
     mudata = pytest.importorskip("mudata")
-    mdata = mudata_object()
+    mdata = mudata_object(bare=True)
     path = tmp_path / ("data.h5mu" if container == "h5mu" else "data.zarr")
     if container == "h5mu":
         mdata.write_h5mu(path)
@@ -177,6 +182,10 @@ def test_a_mudata_file_is_served_in_priority_order(tmp_path: Path, container: st
     try:
         assert store.layout == "mudata"
         served = mudata.read_zarr(_dump(store, tmp_path / "served.zarr"))
+        # A modality with no matrix is served with none.
+        modalities = store.contents().modalities
+        assert modalities is not None
+        assert [modalities[name].has_x for name in ("rna", "prot", "adt")] == [True, True, False]
     finally:
         store.close()
     order = _order()
@@ -204,6 +213,8 @@ def test_a_mudata_file_is_served_in_priority_order(tmp_path: Path, container: st
         assert np.array_equal(placed[measured], np.arange(1, len(rows) + 1))
         assert list(served.obs_names[measured]) == list(modality.obs_names)
     np.testing.assert_array_equal(served.mod["rna"].layers["counts"].toarray(), mdata.mod["rna"].layers["counts"].toarray()[[mdata.mod["rna"].obs_names.get_loc(c) for c in served.obs_names]])
+    assert served.mod["adt"].X is None
+    np.testing.assert_array_equal(served.mod["adt"].obsm["X_adt_umap"], mdata.mod["adt"].obsm["X_adt_umap"][order])
     # A gene-major layer of a modality is a prefix per gene: its X is cell-major (rows in order).
     assert PREFIX_COUNTS_KEY not in served.mod["prot"].varm
 

@@ -49,10 +49,12 @@ instead of answering a question ({doc}`14_compute_methods`):
   - **Detailed** (choose a variable + plot type + options)
   - **Correlation** (choose X and Y variables; scatter plot + stats)
 - **Compute**
-  - **Prepare** (QC metrics and outlier flags, gene selection, PCA: from a count matrix to a latent space)
-  - **Neighbors and embeddings** (a neighbor graph of a latent space; a UMAP in 2 or 3 dimensions; a diffusion map; Palantir's diffusion maps)
-  - **Clustering** (Leiden clusters)
-  - **Trajectory** (DPT and Palantir's pseudotime from a root you choose, Palantir's fates, PAGA's graph of the clusters, and the genes' trends along a pseudotime: {doc}`17_tutorial_trajectory_pancreas`)
+  - **Prepare** (from a count matrix to a latent space)
+  - **Neighbors and embeddings** (a neighbor graph, and the embeddings and maps made from it)
+  - **Clustering**
+  - **Trajectory** (an order of the cells from a root you choose: {doc}`17_tutorial_trajectory_pancreas`)
+
+  {doc}`14_compute_methods` lists each family's methods.
   - **Computed** (what was computed, with its count: show it, run it again, remove it)
 
 ```{figure} ../../../_static/screenshots/analysis/analysis-panel-modes.png

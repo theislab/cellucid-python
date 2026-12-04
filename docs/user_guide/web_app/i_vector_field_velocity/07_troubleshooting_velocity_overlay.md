@@ -81,19 +81,23 @@ If you’re stuck, do this first:
 
 ---
 
-## Symptom: “Overlay toggle instantly turns off” (checkbox unchecks itself)
+## Symptom: “Overlay is on but draws nothing”
 
 ### Likely causes (ordered)
 
 1) The vector field failed to load (file missing, wrong shape, CORS/permission issue).  
-2) You enabled the overlay in a view showing an embedding no field is bound to (it auto-disables to avoid nonsense).  
-3) You switched datasets (the UI resets the overlay state on dataset changes).  
+2) The selected field is bound to another embedding than the one the view shows.  
+3) The graphics stopped drawing it.  
+
+The checkbox stays on in each case, as you set it; the line says why nothing is drawn.
 
 ### How to confirm
 
 - Watch the info line under the overlay settings:
-  - it may briefly show `Loading vector field…`, then `The vector field could not be shown.`
-- You may also see a toast/notification containing an error message.
+  - it may briefly show `Loading vector field…`, then `Not drawn: the vector field could not be shown.`
+  - `Not drawn here: <field> is bound to <embeddings>; show it in this view.` names the embeddings the field is bound to;
+  - `Not drawn: velocity rendering stopped.` means the graphics stopped.
+- A failure also shows one notification containing the error message.
 
 ### Fix
 
@@ -113,19 +117,19 @@ If you’re stuck, do this first:
 
 ### Likely causes (ordered)
 
-1) There are no vector fields for the embedding the view shows (the dropdown lists only the fields bound to it).  
+1) The dataset has no vector field at all: the dropdown lists every field of the dataset, whatever the view shows, and with none the block hides it and the dimmed `Show overlay` says "this dataset has no vector field".  
 2) Your dataset metadata says vector fields exist, but the actual arrays/files are missing.  
 3) For an AnnData file: the arrays are present, but their keys do not follow the `<field>_<basis>` rule (no `obsm['X_<basis>']` matches the key), or the array does not have as many columns as its embedding, so nothing is bound until you bind them under **Session › Data mapping › Vector fields**. A `velocity_umap_2d` beside a bare `X_umap` (no `X_umap_2d`) is such a key: rename it `velocity_umap`, scVelo's own name, or bind it by hand.
 
 ### How to confirm
 
-- Switch the view's embedding and see if entries appear; the info line names the embeddings that have a field.
+- Point at the dimmed `Show overlay`: it says why it cannot be turned on.
 - If you’re loading an AnnData, inspect `adata.obsm.keys()` in Python and look for:
   - `velocity_umap`, `velocity_umap_3d`, `T_fwd_umap`, `velocity_branches`, etc.: a `<field>_<basis>` key beside its `X_<basis>` embedding, with the same number of columns.
 
 ### Fix
 
-1) Show an embedding that has vector fields.
+1) Bind the arrays under **Session › Data mapping › Vector fields** if they are present under other keys.
 2) If the dataset should have vector fields but doesn’t:
    - regenerate/export them and reload the dataset.
 

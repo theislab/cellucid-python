@@ -135,6 +135,7 @@ from ._source_arrays import (
     is_lazy_sparse,
     is_sparse_group,
     sparse_source,
+    stored_element,
 )
 from .prepare_data._gene_major import (
     PASS_ENTRIES,
@@ -1603,7 +1604,7 @@ class PriorityStore:
             obs=read_elem(root["obs"]),
             var=read_elem(root["var"]),
             uns=uns,
-            x=root.get("X"),
+            x=stored_element(root.get("X")),
             layers=elements("layers"),
             obsm=elements("obsm"),
             obsp=elements("obsp"),

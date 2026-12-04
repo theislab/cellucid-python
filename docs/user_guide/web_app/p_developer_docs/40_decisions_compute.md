@@ -19,7 +19,9 @@ page in the same change as the code it describes.
   the Analysis panel, or how a computed result travels in a session file, a
   saved AnnData and the Python and R packages; or the trajectory's graph
   programs, element forms, columns of `obsm` as fields, the root's pick and
-  the PAGA overlay.
+  the PAGA overlay; or the trigonometry, the FFT and the convolution on a
+  grid, the space tree, the embeddings' references, and t-SNE, ForceAtlas2
+  and the embedding density.
 
 **Time**
 - About three hours whole; each part can be read alone, and each has the
@@ -54,7 +56,8 @@ needed and made again when they are read.
 Prepare's four methods take a count matrix to a latent space:
 `qc-metrics`, `qc-flags`, `highly-variable-genes` (gene selection) and `pca`;
 they read the expression matrix as a **pass**, in blocks while their programs
-run. Then `neighbors`, `umap` and `leiden`. The trajectory's methods order the
+run. Then `neighbors`, `umap` and `leiden`, and the other embeddings: `tsne`,
+`draw-graph` (ForceAtlas2) and `embedding-density`. The trajectory's methods order the
 cells along the neighbor graph: `diffmap`, `dpt`, `paga`, `palantir-diffmap`
 and `gene-trends` (which reads the matrix as a pass too), with UMAP's spectral
 and PAGA starts. A file with no embedding opens to
@@ -85,14 +88,18 @@ page is what they stand on.
 | {ref}`compute-record-trajectory-numerics` | the trajectory's numerics: the shared block pieces, the graph's weights, locality order and eigenpairs, the diffusion map, DPT and its root, PAGA, UMAP's starts, the shortest paths, an output stream held or spilled, Palantir's diffusion maps and programs, gene trends, their references and validation |
 | {ref}`compute-record-trajectory-structures` | the new element forms (a data frame, one cell, cells) and structures, schema 3, the registry's vocabulary, what a file stores of a trajectory, the apply's `follows` rule, columns of `obsm` as fields |
 | {ref}`compute-record-trajectory-page` | the `cell` and `categories` option kinds and `x-cell`, the pick and the root marker, the root's controls, the Trajectory row's diagnostics, the PAGA overlay on screen and in figures |
+| {ref}`compute-record-after-trajectory` | the fixes after the trajectory: Palantir on few cells and at copies, its waypoints' calls, an element read as parts and a feed read stored, the price of a method in two parts and of a run's own parts, the overlays' settings, one home for each shared rule, the tests and the type check, a MuData modality with no matrix |
+| {ref}`compute-record-embeddings-groundwork` | what the embeddings' prototypes measured, `sin` and `cos`, the FFT and the convolution on a grid, the space tree and its Barnes–Hut sums, the embedding references |
+| {ref}`compute-record-embeddings` | t-SNE (its own neighbors, the perplexity kernel, the search at many neighbours, the FIt-SNE layout, the grid's room, the kept share), ForceAtlas2 (the layout from the paper, the exact-run bar and θ, the shared start, PAGA's float32 layout), the embedding density (the binned estimate, its blocks, sized by what it reads) |
 
 ### What the measurements were taken on
 
 Unless a table says otherwise: an Apple M1 Pro laptop (8 performance and 2
 efficiency cores, 16 GB), macOS, on 2026-11-15 (the methods of the first
 wave), 2026-11-16 to 20 (Prepare, the matrix pass, no embedding, and the
-price, memory and frames of a Prepare run) and 2026-11-24 to 25 and 2026-12-01 (the
-trajectory); the
+price, memory and frames of a Prepare run), 2026-11-24 to 25 and 2026-12-01 (the
+trajectory) and 2026-12-02 to 03 (the fixes after it and the embeddings'
+groundwork); the
 browsers are Playwright's
 builds (Chromium 158.0.8127.18, Firefox 159.0, WebKit 27.2), "three engines"
 means those three, and Node is 26.11.1. The machine was shared with other
@@ -220,6 +227,50 @@ under the 3 GiB bar since its first part opens alone and the graph is laid out
 by a step of its own; the price was within 0.82 to 1.69 times the time of every
 run, and no frame passed 16.7 ms
 ({ref}`compute-record-trajectory-numerics`, Measurements).
+
+The embeddings' rows are set by the same rule, from Run to the result landed:
+1.6 times the median of three runs alone in Chromium on shared memory, rounded
+up (`compute-scale.spec` "Suo, shared: the embeddings", 2026-12-03, load at
+start 4.9 to 7.4 and 4.9 to 25.7 through the runs; the three runs of each step
+within 10 %). t-SNE runs from Suo's mapped 24-column latent space (`scanvi`)
+with its own neighbors made first (91 a cell, for a perplexity of 30), then a
+second t-SNE under a name of its own reads them again. The data mapping's graph
+is set to none first, since the file's graph records no latent space: neighbors
+(15 a cell) are made from the mapped latent space, and ForceAtlas2 lays them out
+from that latent's principal components, 500 iterations at θ 0.7, in 2 and then
+3 dimensions. The density runs on the stored 2D and 3D UMAPs, over every cell and
+by its 69 cell types, on a grid of 5 points to a kernel width. Firefox's and
+WebKit's rows are set by the same rule from three runs alone each at the wave's
+gate (2026-12-04, load 5.5 to 18.3 through the runs; the three runs of each step
+within 6 %, the density's rows under a second within 0.06 s). Seconds, the median
+in brackets:
+
+| Step | Chromium shared | Firefox shared | WebKit shared |
+| --- | --- | --- | --- |
+| t-SNE with its neighbors made first | **113** (70.04) | **114** (70.98) | **87** (53.95) |
+| t-SNE reading its neighbors again | **87** (54.01) | **93** (57.59) | **78** (48.37) |
+| ForceAtlas2 in 2D | **109** (67.72) | **113** (70.14) | **82** (51.13) |
+| ForceAtlas2 in 3D | **228** (142.23) | **250** (155.81) | **163** (101.33) |
+| Density in 2D, every cell | **1** (0.22) | **1** (0.32) | **1** (0.36) |
+| Density in 2D, by cell type | **1** (0.36) | **1** (0.43) | **1** (0.48) |
+| Density in 3D, every cell | **1** (0.43) | **1** (0.57) | **2** (0.71) |
+| Density in 3D, by cell type | **6** (3.26) | **9** (5.08) | **12** (7.47) |
+
+t-SNE's count is the largest, 2.45 GiB with its neighbors made first and 2.31
+GiB reading them, under the 3 GiB bar; ForceAtlas2's is 0.46 GiB in 2D and 0.50
+GiB in 3D, the density's at most 0.12 GiB. No frame passed 17 ms but the
+density's by cell type, 33 ms. The price over the time, every run: t-SNE with
+its neighbors made first 0.86 to 0.87 (priced from the programs' stated rates),
+reading them 1.03 to 1.04; ForceAtlas2 0.93 to 1.02 in 2D and 0.52 to 0.54 in 3D;
+the density 0.92 to 1.48; the price of memory 1.00 to 1.31 of what the model
+counted (read at each change of the model, so a part held briefly is counted).
+ForceAtlas2 in 3D takes twice its 2D time on these neighbors. On the file's own
+graph (12,558,296 entries), laid out from its mapped `scanvi` (24 columns) since
+a stored graph with no record takes the mapped latent, ForceAtlas2 in 3D took
+498 s (priced 282 s, 1.77 times) and UMAP in 3D 252 s (priced 145 s, 1.74
+times), at a load of 4.1 to 15.9: no budget is set from them. Before, both read
+the file's 2-column `X_pca` and a 3D PCA start was refused
+({ref}`compute-record-run`).
 
 **Memory** is the memory model's count for a step's computations: its gang's
 arenas, the streams its members hold, the pieces under way between them, and
@@ -1196,7 +1247,7 @@ values differ.
 | The graph's weights | `numerics/programs/neighbor-weights.js`, `graph-input.js` | `numerics-graph` (fixture `tests/fixtures/numerics/graph-reference.json`, from `scripts/generate-numerics-fixtures.py`) |
 | The layout | `numerics/programs/umap-layout.js` | `numerics-umap` (`tests/helpers/layout-quality.mjs`) |
 | Leiden | `numerics/programs/leiden.js` | `numerics-leiden` (`tests/helpers/cluster-quality.mjs`) |
-| Every program, every executor | `numerics/programs/index.js` (`loadProgram`, `loadPrograms`) | `numerics-programs` (each example under the cut that leads each way it is read, and the program's first cut held resident), `numerics-programs-sweep` (every other cut); browser `compute-determinism-programs-*.spec` with `node scripts/compare-determinism.mjs` |
+| Every program, every executor | `numerics/programs/index.js` (`loadProgram`, `loadPrograms`) | `numerics-programs` (each program's first example under the cut that leads each way it is read, and the program's first cut held resident), `numerics-programs-sweep` (every other example and cut); browser `compute-determinism-programs-*.spec` with `node scripts/compare-determinism.mjs` |
 
 (compute-record-neighbors)=
 ## The neighbor search
@@ -1228,6 +1279,7 @@ The search keeps `kappa` nearest a cell while it runs and returns the first
 | --- | --- | --- |
 | `kappa`, the columns searched (never under k) | 20 at 24 dimensions or fewer, rising in a straight line to 30 at 50 or more | at 50 dimensions 2 more each time the cells double; none more at 24 |
 | trees | 16 at 24 dimensions or fewer, rising to 24 at 50 or more | the count doubles once for every three doublings of the cells at 24 dimensions, once for every one at 50 |
+| `join`, the columns of a list a round joins, and the reverse neighbours a cell keeps | `round(√(floor · kappa))`, the floor being `kappa`'s own value at k under it: every column while k is within the floor, fewer past it | the same |
 
 Leaves hold 30 cells. Neither number falls as the cells grow, so a part of
 a dataset never costs more than the whole.
@@ -1259,6 +1311,7 @@ buffers on six at most.
 | 2026-11-12 | The search's kernels are WebAssembly with SIMD, one source for both transports | A prototype in JavaScript was 2.2 to 2.9 times slower end to end at 561,947 cells (the distance kernel alone about 5 times). A shared `WebAssembly.Memory` can be made on a page that is not isolated in all three engines, so the kernels are built once, against a shared memory | A JavaScript search; a second build for pages without shared memory |
 | 2026-11-12 | The cells are reordered by one tree before anything else | Without the reorder a prototype took 6.2 s instead of 2.8 s at the same recall | Searching in the file's order |
 | 2026-11-15 | The search keeps `kappa` columns and returns k | Recall follows `kappa`, not k. At 50 dimensions and k = 15, `kappa` 15 / 20 / 24 / 30 gives a mean recall of 0.876 / 0.936 / 0.959 / 0.980 and a 1st percentile of 0.533 / 0.667 / 0.733 / 0.867; at 24 dimensions `kappa` = k misses the 1st percentile at k = 14 (0.786) | Searching at k (what pynndescent does: 0.92 / 0.57 on the same 50-dimension latent) |
+| 2026-12-03 | A round joins `round(√(floor · kappa))` of each list | At k = 91 (t-SNE's neighbours) a round compared `(2κ)²` candidates a cell, 81 times κ = 20's for 4.5 times the output; the geometric mean grows them as the output does, keeps k = 15 byte for byte and holds the bar ({ref}`compute-record-embeddings`) | Joining every column searched |
 | 2026-11-15 | The trees grow with the cells | At fixed settings recall falls with size: 16 trees miss the bar from 2 million cells (0.955 / 0.733 at `kappa` 15). Trees buy mean recall cheaper than `kappa`: at 2 million cells and 50 dimensions, 96 trees at `kappa` 30 give 0.9725 in 60 s, `kappa` 40 at 48 trees 0.9711 in 72 s and 250 bytes a cell more | One tree count for every size |
 | 2026-11-15 | The forest is built in batches of 16 trees | Memory then does not follow the tree count (192 trees at 5 million cells and 50 dimensions) | A forest held whole |
 | 2026-11-15 | A tree node draws under its own key | The order tree's 64 subtrees are then parallel units and give the tree one call would have built | The order tree on one worker while the others wait (0.36 to 0.55 s in a prototype) |
@@ -1602,18 +1655,40 @@ one raise it by one; a raise the next chain takes back doubles the chains
 the next raise waits for. The count is kept across visits under the browser
 and its cores. A result is the same at any count.
 
-**Time is priced from rates by worker count.** A run measures each phase of
-each program and keeps the time one count of the phase's work takes *on the
-number of workers it ran on* (`'<program>.<phase>@<workers>'`,
-`noteKernelNs`; an earlier measurement on the same number counts half as
-much as the one after it; kept across visits). A price takes, for each
-phase, the rate of the workers the step would run on now: measured on that
-number, that measurement, and the price is not an estimate; measured on two
-or more other numbers, a part every run has and a part divided among the
-workers, fitted by least squares (neither below zero), `estimated`; measured
-on one other number, that measurement divided among the workers,
-`estimated`; never measured, the rate the program states, divided among the
-workers, `estimated`. A program's stated rate of a phase is the nanoseconds
+**Time is priced from the runs nearest a shape, by worker count.** A
+program's `work` states, for every phase, its count and how many times its
+plan calls it at most (`calls`); work done inside another phase's calls makes
+none of its own. A run keeps, for each phase on the number of workers it ran
+on, its latest runs (`kernelRuns`, `'<program>.<phase>@<workers>'`, each
+`[calls, count, ms]`, sixteen at most, kept across visits under
+`cellucid:kernel-runs:v1`; `noteKernelRuns`). A phase's stated time is the
+engine's part a run (`STATED_PHASE_NS.run`: once in a run that calls the
+phase, its code made ready on workers each chain starts anew and its first
+call's way through it), a part a call (`.call`) and a part more for each
+member of the gang past the first (`.member`: the gang's barrier, and on
+handed-over buffers what each member is handed for the call and posts back), a
+part a partial value (`.partial`: every unit's partial values, merged on one
+thread after the call), a warm-up a program may state for a phase (`warmup`,
+nanoseconds once a run: what its code takes to come up to speed on every
+worker of the run's fresh gang, all at once), and the program's rate a count of
+one worker (the gang's time a count times the workers the phase ran on, the
+parts taken out) divided among the workers. Shared memory: 0.45 ms a run, 8 µs a
+call, 10.5 µs a member, 4 ns a partial value; handed over 1.05 ms, 5 µs, 65 µs
+and 6 ns. A price of a phase on the workers it
+would run on now (`kernel-run.js` `priceOfRuns`, `shapedMs`) places it among
+that number's runs by its stated time: each measured shape is taken at the
+median of its times, the shapes in the order of their stated times, each no
+less than one stated cheaper (a running maximum); a shape between two is
+priced at its stated time times their ratios of time to stated time,
+interpolated geometrically by its stated time, one below or above them all at
+the nearest one's ratio. So a shape the page ran is priced at what it took,
+and the price never falls as the stated time grows: a share never costs more
+than a larger share. On a number of workers never run, each number that ran
+prices the shape and a part every run has and a part divided among the
+workers, fitted over them (neither below zero), estimates it, `estimated`;
+before any run, the stated parts alone, `estimated`
+({ref}`compute-record-after-trajectory` has the price's own parts beside the
+programs). A program's stated rate of a phase is the nanoseconds
 one worker takes for one count as one of a gang of every worker the pool runs
 (the gang's measured time a count times its workers), the geometric mean of
 what Suo and the PBMC measured in Chromium on this machine's gang (8 workers;
@@ -2154,6 +2229,13 @@ on an entry, measured by `Chain.run` from each fill's reader time.
 | 2026-11-21 | A long unit runs in steps (`AGAIN`, `c.step`), and a generator unit is refused when its program is defined | A generator is the language's suspension and makes an object each time it is resumed (about 33,000 a neighbor search on Suo, each held by a member that collects nothing); a step keeps the checkpoint where it was, and a unit that must remember more than `c.step` says (leiden) keeps it in its scratch, which no other unit uses before it is through | Generator units |
 | 2026-11-21 | The solvers' works are flat, and the sorts the programs take are one allocation-free introsort in `order-stats.js` | One scratch buffer a solver, with offsets computed from the problem's size, keeps a program's declaration as it was (`qr`, `eigen`, `loessWork`) and makes no view. The introsort's order is a total one, so its answer is the engine's sort's and the comparator's (checked on random data with NaN, −0, +0 and ties) and the same in every engine | A view a part of the work; a comparator sort over a view |
 | 2026-11-21 | The CI check of "a unit makes nothing" is the sweep's watch (`madeWhile`), in Node; no JavaScriptCore check | No engine's CI runner both keeps and counts such allocations: V8 removes them when it optimizes and boxes doubles when it does not; JavaScriptCore's interpreter counts them, but only in a debug log with no stable format, with one-time counts of 100 to 300 KB, and on macOS alone. The watch fails on the programs as they were and passes now; an object literal or a closure no script sees made, and the rule, the review and the survey hold those | A JavaScriptCore check in CI |
+| 2026-12-03 | A phase states its calls beside its count (`calls`), and the contract and a guarded run refuse one called more often than it says | A price needs a run's calls before it runs, and the plan is steered by what the kernels answer: the density's calls follow its groups (69 at Suo by cell type), not its count | The calls of the latest run a count |
+| 2026-12-03 | A phase is priced from its measured runs, placed by their stated times with a running maximum, the ratio of time to stated time interpolated geometrically | A phase's time a count moved by 20 times between the density's shapes at Suo on one page: part is a cost of each run (each chain starts its workers anew) and of each call, part follows nothing the program counts. Ordered by stated time, a geometric interpolation between two times in order is monotone, so a share never costs more than a larger share (the owner's rule for Compute) | A part a call and a part a count fitted for each phase from the page's runs (replayed: up to 6.5–9.5 times off); with a part a run too (5.6 times); the nearest run in calls and count, each scaled from its own run (2.1–3.1 times at worst, but two shares nearest two runs can price the larger one lower) |
+| 2026-12-03 | The engine states a part a run and a part a call for each transport | Fitted over every program's examples run on the page's pool in Chromium, each a fresh chain as a page's are | A fixed constant a phase folded into its rate a count |
+| 2026-12-03 | The engine states a part a member and a part a partial value beside a run and a call | A call's time on Pancreas grows with the gang (shared 18 → 82 µs, handed 70 → 460 µs from 2 to 8 members) and with the partials it merges; one constant priced a 2-worker handed page 3 to 4.5 times on every one of ForceAtlas2's 5,500 tree calls | Restating the programs' rates alone: no rate prices 2 and 8 workers within 2× |
+| 2026-12-03 | A rate is one worker's time a count, taken from the page at the large shape (Suo), the parts taken out | The count part is most of the time there; a phase of one unit (the tree's front, the convolution's tables) measured as the gang's time times the gang was priced 18 to 370 times its time; Node benches under load and a mean of a small and a large shape fold call costs into the count | Node benches; the gang's time times the gang |
+| 2026-12-03 | A program may state a phase's warm-up, added to the engine's part a run | The code of a heavy phase comes up to speed on every worker of every run's fresh gang (the density's convolution 25 to 50 ms of a run in the page); no count holds it, and the engine's part is the same for every phase | A larger engine part a run for every phase; a warm-up measured by the page (it is the first run's, which then prices by its own runs) |
+| 2026-12-03 | `graph-eigen` states the calls of one large segment where the graph's segment starts are not known yet | Linked in a chain, the price sees only graph-order's declared n + 1 starts, whose bound would price hundreds of segments a connected graph never has; where the starts are known (a guarded run), the bound | The bound everywhere |
 
 ### Measurements that justify it
 
@@ -2699,6 +2781,49 @@ Chromium, Firefox and WebKit.
 before, 1.23–1.26 s after; `kernel-run-contract` 4.82–6.87 s before, 4.11–4.40
 s after.
 
+**The price by runs** (Chromium, alone, shared memory; from dispatch to the
+result landed). The engine's parts, from every program's examples run three
+times each through the page's pool: on shared memory a run of one call took
+0.21 ms beside its stated count part (the median of 3,340 phase runs, load
+8.7 → 18) and a call 0.039 ms; handed over 0.69 and 0.29 ms (load 7.2); on the
+page's own runs of Pancreas and Suo, a run of one call 0.49 ms and a call
+0.04–0.09 ms. Stated: shared 0.45 ms a run and 0.045 ms a call, handed over
+1.05 and 0.29 ms. One browser ran eight computations on Pancreas, then opened
+Suo and ran eight, and another the other way round (load 7.3–12.5); the price
+over the time, before (the price by rates) and after:
+
+| Run | Pancreas, before → after | Suo, before → after |
+| --- | --- | --- |
+| Density 2D | 0.42–0.48 → 0.45–0.51 | 0.41–1.33 → 0.42–0.56 |
+| Density 2D by group | 1.17–1.27 → 1.18–1.20 | 1.50–1.68 → 0.77–1.14 |
+| Density 3D | 1.63–2.05 → 0.83–0.93 | 1.51–1.87 → 1.06–1.08 |
+| Density 3D by group | 3.54–4.24 → 1.44–1.87 | 3.76–4.43 → 2.07–2.19 |
+| DPT, its map made first | 0.79–0.80 → 0.90–1.05 | 1.27–1.83 → 1.28–1.43 |
+| DPT on the kept map | 1.22–1.32 → 1.27–1.28 | 1.14–1.16 → 1.12–1.14 |
+| UMAP | 0.73 and 20.38 (after Suo) → 0.78–0.93 | 0.82–1.18 → 0.78–1.06 |
+| UMAP again | → 1.00–1.02 | → 0.95–1.03 |
+
+Outside twice its time after: the first computation on each page (0.42–0.56;
+the same before, and older: Known limits) and the density by cell type at Suo
+(2.07–2.19, Known limits). Replayed over the density's runs at Suo in three
+orders (Node, gangs of 8, load 15–32), the price by rates was 7.0–26 times off
+at worst, a part a call and a count fitted a phase 6.5–9.5, the runs ordered by
+stated time with the ratio interpolated geometrically 3.1–5.5 (the phases
+alone, before the run's own parts beside them).
+
+**A fresh page's price** (Chromium, alone; the device holds `kernelRuns` at
+null, so every price is the stated one; load 3.8–11.7). Before the parts a
+member and a partial value and the rates taken from the page, ForceAtlas2 at
+Pancreas on 2 handed-over workers was priced 6.7 times its time (10.75 s for
+1.61 s; the tree's front alone 6.1 s of it, a one-unit phase priced as the
+gang's time times the gang) and t-SNE at Suo on 2 handed-over workers 4.17
+times; after, every case of the wave's methods at Pancreas and Suo, on 2, 4 and
+8 workers and both transports, was within 0.61 to 1.71 of its time but the
+density over every cell in 2D at Suo handed over (0.46: the first computation
+on the page, above). At Suo after: t-SNE with its neighbors made first 0.96
+(shared) and 1.03 (2 handed), ForceAtlas2 2D 1.03 and 3D 0.97 to 0.98, the
+density 3D by cell type 0.95 (shared) and 0.99 (handed).
+
 ### Tried and reverted
 
 | What | Why it went |
@@ -2736,6 +2861,28 @@ s after.
 
 ### Known limits and open items
 
+- **A phase's time moves between shapes by what no stated part says** (how a
+  run's work falls among the gang's workers: the busiest of 8 did 1.6 to 4.7
+  times the mean on the density's convolution); a shape beyond every run is
+  priced at the nearest run's ratio of time to stated time.
+- **On handed-over buffers a call that writes many ranges** (the space tree's
+  scatter, t-SNE's scatter: 512 ranges, each posted to every member) costs more
+  than the parts say on 8 members (2.4 ms a call at Pancreas): ForceAtlas2 on 8
+  handed workers at Pancreas is priced 0.7 to 0.9 of its time. The ranges a call
+  writes are known only from its arguments.
+- **The stated parts are fitted at Pancreas on this machine, the rates at
+  Suo**; a first run's own times take their place. `SPACE_TREE`'s own walk and
+  `GRID_CONVOLUTION`'s 3D passes run in no method: their rates are the tree's
+  bench and the 2D twins'.
+- **Older programs' stated rates miss on a fresh page**: `graph-eigen` handed
+  over (the diffusion map on 2 handed-over workers priced 3.06 times its time),
+  `graph-order`'s `components` (about 4 times) and `neighbor-search`'s `recall`
+  (0.05 times). They are written down for the known regressions.
+- **The first computation on a page** takes 150 to 200 ms more than the same
+  one later, outside every phase, and no term of the price counts it (priced
+  0.42 to 0.56 of its time). It is older than the price by runs: on the tree
+  before the embeddings, a UMAP first took 516 ms against 349 next, priced
+  0.59.
 - **A count cut far comes back slowly**: one raise for two clean chains,
   fewer after a raise was taken back; a count cut from 8 to 2 by one wait of
   200 ms takes twelve chains to come back. The count is kept across visits;
@@ -2841,7 +2988,7 @@ s after.
 | What a program is, and its checks | `numerics/program.js`, `numerics/rng.js` | `numerics-engine-contract` (toy programs: a malformed program refused by name, the write guard, the reversed order, a stop, a unit that throws, both transports, progress, the random numbers) |
 | The executors, the layout, the chain, the handoff | `numerics/engine/inline.js`, `member.js`, `gang.js`, `control.js`, `layout.js`, `chain.js`, `handoff.js` | `numerics-engine-contract` (a chain's layout and each output's `heldUntil`, an array over a port within the receiver's credit, a sender stopped mid-array, messages passed while a run lasts and to nobody once it is over or while its workers end), `kernel-run-contract` (an output read after a step between, after the step that consumes it, and after its workers ended), `numerics-programs` |
 | The pool and its gangs | `app/worker-pool/worker-pool.js`, `pool-worker.js`, `task-types.js`; `app/analysis/operations/worker-tasks.js` | `kernel-run-contract` (runs, chains, prices, stops and tasks during a gang, on real threads, on both transports), `worker-pool-dispatch-pacing`, `worker-idle-retirement-contract` |
-| Prices, chains, rates by worker count | `app/worker-pool/kernel-run.js`; `utils/machine.js` (`kernelNs`) | `kernel-run-contract`; browser `compute-scale.spec` |
+| Prices, chains, runs by worker count | `app/worker-pool/kernel-run.js` (`priceOfRuns`, `shapedMs`, `STATED_PHASE_NS`, `noteKernelRuns`); `utils/machine.js` (`kernelRuns`) | `kernel-run-contract`; browser `compute-scale.spec` |
 | The frame rule | `app/worker-pool/frame-watch.js`; `utils/machine.js` (`gangWorkers`) | `kernel-run-contract` |
 | Memory: the `'compute'` part, the hold on the browser's measurement, 64-bit memories | `data/memory-budget.js` (`holdMeasuredSamples`), `utils/large-arrays.js` (`makeMemory`, `wideMemoryAvailable`) | `memory-budget-contract`, `large-arrays-contract` |
 | One result in every engine | `scripts/compare-determinism.mjs`, `tests/browser/helpers/compute-determinism.mjs` | browser `compute-determinism-*.spec` |
@@ -4602,7 +4749,8 @@ stated rate); no part is a factor fitted to a total:
 
 - **Fills.** A step asks the reader for all its inputs at once. The fills of
   one kind are priced together: a time for the reads and a time an element
-  (`fillMs`, fitted to the fills of that kind the page measured, `noteFill`;
+  (`fillMs`, from the fills of that kind the page measured nearest its size,
+  `noteFill`, `sizedMs`: {ref}`compute-record-after-trajectory`;
   `run.js` times them the same way, from the first asked to the last
   answered). A fill's kind (`fillKindOf`) is its input's kind, its part for the
   matrix (the pass order, the totals), and whether it reads the file or a kept
@@ -4619,7 +4767,8 @@ stated rate); no part is a factor fitted to a total:
   part (a result measured 0 beside its elements), and from stores of one shape
   the stated parts scaled to the latest.
 - **Landing** is a time a landing and a time an element it mounts
-  (`STATED_LANDING`, `noteLanded`), and for a result asked to be shown a time an
+  (`STATED_LANDING`, `noteLanded`, from the landings nearest its size), and
+  for a result asked to be shown a time an
   element it shows (an embedding the view in focus takes, a column it is colored
   by; each is loaded and drawn): what this page's shown landings took beyond
   their mount, an element shown. Which elements a shown landing shows is one
@@ -4635,7 +4784,12 @@ stated rate); no part is a factor fitted to a total:
   stage to its result landed (what a person waits for from Run; the step is
   recorded after, as the budgets' times end at the landing), less its wait for
   its turn, the actions it needs first (each measures its own), a result made
-  inside it, the wait for the pool's workers to start, its steps on the chain
+  inside it, the wait for the pool's workers to start, a chain it opens after
+  an earlier one closed (a method's second part, a split run's next chain:
+  timed apart and priced at this page's latest openings, `noteReopen`,
+  `reopenMs`), its kernel's sizing where the kernel is sized by what it reads
+  (measured and priced apart, growing with the cells: `noteSized`, `sizingMs`;
+  {ref}`compute-record-embeddings`), its steps on the chain
   (their fills among them), storing and landing; and what of it came before the
   chain opened. Its size does not depend on the method or the data (7 to 40 ms on
   this machine, Measurements), so the price adds the median of the latest
@@ -4704,7 +4858,8 @@ fills too), it holds.
 
 **A chain cut where a selection is made.** A pass cannot be cut before its
 genes are known, so a run's chain stops before a plan whose pass reads a gene
-selection an earlier plan of the run makes (`run.js` `chainSplit`); that plan
+selection an earlier plan of the run makes (`price.js` `chainSplit`, by which
+the run opens its chains and the price counts them); that plan
 opens its chain, with every plan after it, once the selection is stored.
 
 **What ends a run** is one sentence. A worker that ended, a read superseded
@@ -4742,7 +4897,7 @@ name `slot/key` with its state: `ready`, `not-made`, `out-of-date`,
 | 2026-11-15 | A step applied again in its place never computes | A delete must not turn into minutes of work. Its result is found kept, or mounted as the step recorded it, to be made on first need. One whose recipe differs now (the delete changed what it reads) has no elements to mount before it is computed (its categories, its width, its digests) and is refused there, so the step is kept, flagged | A delete that runs kernels; a result mounted with invented elements |
 | 2026-11-15 | A delete's estimate takes a computed step at what landing it costs, measured on this page (`createHistory({reapplyMs})`) | Its recorded time is the minutes of its programs, which a re-apply never runs | A delete dialog that says minutes for work it will not do |
 | 2026-11-15 | A graph is made again only when it was left to automatic and is out of date, as it was asked | The action's own plan then reads what is there, so a re-run that changes nothing cannot loop | Remaking a graph a person chose |
-| 2026-11-15 | The latent space a graph was made from is read from the graph's own recipe, else from the neighbors record the file stores beside it (`use_rep`, `n_pcs`), else `X_pca`, else as a latent left to automatic | UMAP starts from the principal components of the space its graph was made in | Starting a layout from another space than its graph's |
+| 2026-12-03 | The latent space a graph was made from is its recipe's; of a graph the file stores, the one its neighbors record names (`use_rep`, `n_pcs`; scanpy's `X_pca` where the record names none, as scanpy leaves `use_rep` out when it read `X_pca`); of a graph stored with no record, the latent the data mapping names where it is of the graph's modality, else that modality's best by its name (`field-roles.js`); else the one Automatic reads. A record is read once (`resolve.js` `storedGraphParams`, `recordedLatentKey`), for a layout's start (`latentOfStoredGraph`, `unrecordedLatentOf`) and for the check that a file's own graph of a method was made as asked (`ownGraphDiffers`) | A layout starts from the principal components of the space its graph was made in. A file that stores a graph and no record (every sample dataset: Suo's `obsp/connectivities`, no `uns/neighbors`) maps the latent its graph was made from, and its `X_pca` may be a picture of two columns: Suo maps `scanvi` (24 columns) and stores an `X_pca` of 2. Taking `X_pca` first, every PCA or spectral start of a UMAP or ForceAtlas2 on Suo's own graph read 2 columns, and a PCA start in 3D was refused. The plan follows the mapping's latent then (`followed: latent`), so a step made so is out of date when the mapped latent changes. A recipe records the latent its plan read, so no kept result or recorded step is read differently | `X_pca` by its name before the mapped latent |
 | 2026-11-15 | A result's inputs that are mounted no more are computed again in the same chain when it is made again, and linked there | They are never read back into the page | Reading an intermediate from the store to hand it to the next step |
 | 2026-11-15 | A price names no scope to the reader | The computed store keeps a told scope until a result of it is written or the work that told it ends, and a price is asked on every change of a form: the digest of a price's cells is worked out on the page (the same one), and a graph's size among them is the whole graph's by their share of the cells | A scope left behind by every keystroke |
 | 2026-11-15 | The price refuses only what Run would refuse | Everything else is said: what is needed first, what is reused, a limit with the number of cells it would fit at | A price that hides a run behind an error |
@@ -5230,7 +5385,7 @@ the runs' spread.
 | The catalog's completion a plan waits for | `app/state/managers/mapping-manager.js` (`beginMappingCompletion`, `whenMappingCompleted`), `app/state/managers/mapping-groups.js` (`expressionHoldsCounts`), `app/dataset/publication.js` (`completePublishedMapping`), `data/base-anndata-adapter.js` (`completeMappingCandidates`) | `compute-run-paths-contract` (Automatic asked before the completion reads the counts it names; a run asked while the catalog completes reads the mapping it leaves), `data-mapping-groups-contract` (a completion waited for until it settles, either way), `computed-domain-contract` (a completion read before a mount and answered after it), browser `compute-rows.spec` |
 | The stages, a result made again | `app/compute/run.js` | `compute-run-contract` (in core: one chain end to end on both transports, the price, the plans, the passes, PCA held where the room holds it, the chain's split and the latent copy; real kernels on real threads, the store on disk, a real history; `tests/helpers/compute-page.mjs`), `compute-run-paths-contract` (the other paths: UMAP over PCA in one chain, a worker that ends and the other failures, the stopped passes, a modality's scope, refusals), `compute-history-contract` (the history of a computed step: replayed on another dataset, made again from its recipe and refused for what the file no longer holds, undo, redo, a branch, out of date, a delete applied again, Show when done) |
 | The queue | `app/compute/queue.js`, `app/jobs/cancellable-job.js` | `compute-run-contract`, `cancellable-job-contract` (a card that ends with a button), browser `compute-rows.spec` |
-| The price | `app/compute/price.js` (`besideMs`, `fillKindOf`, `STATED_FILLS`, `STATED_STORE`, `STATED_LANDING`, `actionMs`, `STATED_ACTION`, `noteAction`), `app/compute/landing.js` (`shownElements`), `app/compute/run.js` (`ActionTime`), `app/worker-pool/worker-pool.js` (`startWaitMs`), `numerics/program.js` (`workOf`, `exchangesOf`, `workWithinOf`) | `compute-run-contract` (measured rates, the run's own plan, a share never above a larger one, a matrix whose first values fail once, a held stream never priced above reading it again), `compute-methods-contract` (every phase and exchange a plan makes stated with a rate on each transport), browser `compute-scale.spec` and `compute-workflow-counts.spec` (each step within twice its price; alone) |
+| The price | `app/compute/price.js` (`besideMs`, `fillKindOf`, `STATED_FILLS`, `STATED_STORE`, `STATED_LANDING`, `actionMs`, `STATED_ACTION`, `noteAction`, `sizedMs`, `noteReopen`, `reopenMs`, `withSecondParts`), `app/compute/landing.js` (`shownElements`), `app/compute/run.js` (`ActionTime`), `app/worker-pool/worker-pool.js` (`startWaitMs`), `numerics/program.js` (`workOf`, `exchangesOf`, `workWithinOf`) | `compute-run-contract` (measured rates, the run's own plan, a share never above a larger one, a matrix whose first values fail once, a held stream never priced above reading it again), `compute-methods-contract` (every phase and exchange a plan makes stated with a rate on each transport), browser `compute-scale.spec` and `compute-workflow-counts.spec` (each step within twice its price; alone) |
 | The landing, the rows | `app/compute/landing.js`, `app/compute/results.js` | `compute-history-contract` (Show when done on a real history: nothing between, a person's step, an agent's step, another view in focus, a gesture ended by a settler, a theme change, undo then redo, a second run queued, an agent's call, a run's own chain, a replay elsewhere and in the same history, a delete's re-apply), browser `compute-first-class.spec`, `compute-rows.spec` (a result held back, its card and its row's Show) |
 | The budgets, one result, memory | | browser `compute-scale.spec` (records in `test-results/compute-scale/`), `compute-long-day.spec` |
 
@@ -6852,7 +7007,11 @@ runs were.
   r1); on shared memory the trajectory's diffusion map, spectral start, Palantir and
   gene trends on Suo (52 to 111 ms at wave 2's gate, each in a run with a
   memory-pressure event for that page's process past 2,048 MB, matched by clock;
-  the same steps' runs with no event stayed under 50 ms). A large dataset passes the limit whatever the app does. These rows are red
+  the same steps' runs with no event stayed under 50 ms), and the embeddings'
+  t-SNE (with its neighbors made first and reading them again), ForceAtlas2 in 3D
+  and the neighbors after them on Suo (56 to 170 ms at wave 2b's gate, each in a
+  run with such an event; in 3 of 3 runs the content process passed 2,048 MB as
+  t-SNE with its neighbors made first ran, 11 to 18 s in). A large dataset passes the limit whatever the app does. These rows are red
   until WebKit gives the memory back; the upstream report, with a reproduction of
   one page thread and no workers and the log lines of the pauses, is "WebKit:
   memory an ArrayBuffer's first allocation commits stays in the process's
@@ -7391,9 +7550,11 @@ before its index has counted or any traversal of every row, a dense matrix
 before one, a MatrixMarket folder's matrix), the facts say null, the cut takes
 every selected gene, and the price is said to be estimated wherever that count
 changes it (`price.js` `priceOfPlans` prices the run once more with none: a
-method whose work does not follow the count, QC metrics, is not). The kept rates
-moved to a new key (`cellucid:kernel-ns:v3`) with this count: a rate kept for
-the old count is not read. A later traversal fetches again
+method whose work does not follow the count, QC metrics, is not). The kept
+runs of a phase (`cellucid:kernel-runs:v1`, {ref}`compute-record-engine`) are
+each the calls and the count its work states with the time it took, so a run
+kept for one count is placed by its stated time, never read as a rate of
+another. A later traversal fetches again
 only where the source keeps nothing of what it read. The price says the
 traversals, the bytes downloaded, kept already and kept by the run, the bytes
 held, and the matrix read (`passes`, `downloadBytes`, `keptBytes`, `keepsBytes`,
@@ -7840,7 +8001,7 @@ the host's pace by its pass.
 | The reader's intake and its genes with entries | `formats/io/activity.js` (`spent`), `formats/io/decode-pool.js`, `data/anndata/values.js`, `data/sparse-column-index.js` (`entryCount`), `numerics/pass/cuts.js` (`genesWithEntries`), `app/worker-pool/kernel-run.js` (`passIntakeNs`) | `compute-reads-contract`, `compute-run-contract`, `numerics-pass` |
 | Work nobody waits for, and a decoder's own time | `data/anndata/reader.js` (`_backgroundTurn`, `_forComputation`, `_holdComputation`), `data/anndata/kept-column-index.js` (`keepRun`), `formats/io/decode-worker.js` (`DecodeTimes`), `formats/io/decode-pool.js` (`noteDecoded`, `decodingRate`) | `compute-reads-contract` (every compute read and `computed…` request is in the worker's `computation` group) |
 | The price of a traversal | `data/anndata/subsample-plan.js` (`matrixPassCost`, `passReadMs`), `data/kept/kept-parts.js` (`keptWriteBytesPerMs`) | `subsample-share-cost-contract`, `kept-parts-contract` |
-| The pass in a run | `app/compute/chain.js` (`runChain`, `passKey`), `app/compute/run.js` (`openEngine`, `chainSplit`), `app/compute/price.js` (`passesOf`, `remakeMsOf`) | `compute-run-contract` |
+| The pass in a run | `app/compute/chain.js` (`runChain`, `passKey`), `app/compute/run.js` (`openEngine`), `app/compute/price.js` (`passesOf`, `remakeMsOf`, `chainSplit`) | `compute-run-contract` |
 
 (compute-record-prepare)=
 ## The Prepare methods: QC metrics, QC flags, gene selection, PCA
@@ -9099,11 +9260,15 @@ its Householder QR (`pca-krylov.js`); the graph's Chebyshev iteration is
   - `adaptive`: Palantir's adaptive kernel: each cell's scale `σ_i` is its
     distance to its `scaleNeighbor`-th neighbour (its farthest, on a list
     that holds fewer), an entry's strength `exp(−d/σ_i)`, the pair `w + w′`
-    (the kernel plus its transpose); at `σ_i = 0` an entry at distance 0 has
-    strength 1 and any other 0 (the kernel's limit as `σ` falls to 0);
+    (the kernel plus its transpose); an entry at distance 0 has strength 0
+    (a pair of copies is no edge, as in Palantir), and at `σ_i = 0` every
+    other entry 0 ({ref}`compute-record-after-trajectory`);
   - `distance`: the pair is its distance (the smaller of the two
     directions', the same number where both lists hold it), and a distance
-    of 0 is an edge of length 0 (for shortest paths).
+    of 0 is an edge of length 0 (for shortest paths);
+  - `perplexity`: t-SNE's joint affinities, read from a graph of distances by
+    a second program of the module (`neighbor-graph-weights`;
+    {ref}`compute-record-embeddings`).
 
   The common steps (the incoming lists, the union row by row with ascending
   columns, the same bits in both rows of a pair) are unchanged. The
@@ -9200,8 +9365,15 @@ worker, four phases:
    paper (k = √(1/V), repulsion k²/d, attraction w·d²/k, temperature 0.1
    falling linearly over 500 iterations, start draws keyed by seed, node and
    axis, coincident nodes pushed apart by k·2⁻²⁰ on the first axis), over the
-   pairs at or above 0.01, in spans of about 2²⁰ pair-steps a step so a stop
-   reaches the worker. The same module lays out UMAP's PAGA start.
+   pairs at or above 0.01 (`reachesThreshold`), each pulled by its
+   connectivity in the record's order (`layoutEdges`), in spans of about 2²⁰
+   pair-steps a step so a stop reaches the worker (`forceLayoutStep`); a
+   pair's connectivity is read as the float32 a record holds
+   (`layoutConnectivity`), so PAGA and a start that lays a record out place
+   the groups alike. The
+   module holds the whole rule, parameters included (`requireGroupsLayout`),
+   and UMAP's PAGA start calls the same functions
+   ({ref}`compute-record-after-trajectory`).
 
 Every category is a group (a category with no cell: size 0, no edge, a
 place), so row `i` of every output is category `i` of the field. A cell with
@@ -9278,7 +9450,8 @@ turn with the exact categories.
   moved out of `umap-layout.js` with its arithmetic unchanged (moments over
   fixed ranges of rows, a solve on one unit with `sym-eigen.js`, a
   projection to float32). Its output is in the latent's own units; a row
-  that is not finite is NaN.
+  that is not finite is NaN. More components than the latent has columns are
+  refused (`latent-too-narrow`; {ref}`compute-record-embeddings`).
 - **`numerics/programs/umap-layout.js`** takes a start (`start`, n rows of 2
   or 3) instead of a latent. Its `extent` phase counts the finite rows and
   finds each dimension's extremes, `stretch` writes
@@ -9291,7 +9464,9 @@ turn with the exact categories.
   `2·dim + 1` vertices (umap-learn's least, a prefix of graph-order's parts by
   size); each such part's box of its finite principal-component starts and
   of its eigenvectors 1 … dim; each of its cells mapped linearly from the
-  eigenvectors' box onto the starts' box, axis by axis; every other cell
+  eigenvectors' box onto the starts' box, axis by axis (along an axis the
+  latent has no component for, a box about its centre as deep as the part's
+  widest); every other cell
   keeps its principal-component start. A box is a minimum and a maximum, so
   the bytes are those of any order.
 - **`numerics/programs/paga-start.js`**: each group's nearest group (the
@@ -9316,11 +9491,13 @@ turn with the exact categories.
   `init_pos: 'pca', init_paga: null`.
 - A `result` input may be hidden by its option (`resolve.js`
   `HIDEABLE_KINDS`): it is looked for by no one and recorded with no key. A
-  result read whose maker writes a graph of groups is read whole when the run
-  is planned (`readPaga`): its size is the kernel's, its groups' field the
-  run's, and the run hands it as the parts `price.js` `ABSTRACTION_PARTS`
-  names. A recipe whose PAGA would have to be made again first in the same
-  run is refused in words.
+  result read whose maker writes a graph of groups is read as the parts its
+  structure names (`structures.js` `STRUCTURES['uns.abstraction'].parts`): a
+  shown one whole when the run is planned (`readPaga`), its size the kernel's
+  and its groups' field the run's; one made again first in the same run (a
+  UMAP whose PAGA was replaced) read stored, from what the run stored, once
+  made ({ref}`compute-record-after-trajectory`). Such a remake is refused, with
+  why, only where the PAGA's groups were replaced too.
 
 #### The shortest paths
 
@@ -9523,7 +9700,10 @@ single-cell data with Palantir", Nature Biotechnology,
   counts the columns that vary, so the waypoints are those of the part's own
   columns, as Palantir's on that part alone; distances in the space are
   unchanged by a column of zeros. A distance along one column is the exact difference of two float32
-  values, so the sampling is the same however it is cut.
+  values, so the sampling is the same however it is cut. A round is a call
+  of the gang over several units (`pick`); on a sample of one unit a
+  column's rounds are one call (`sample`), the same round (`pickRound`) and
+  the same bytes ({ref}`compute-record-after-trajectory`).
 - **`numerics/programs/palantir-order.js`**: reads `sources` (the waypoints)
   and the stream `D`. Its first traversal gives each cell its nearest
   waypoint's distance `m_i`, the moments of the finite entries of `D`, and
@@ -9602,7 +9782,10 @@ where the terminal states are found).
 
 - **`numerics/programs/palantir-cells.js`** reads the root's field's codes,
   `DM_EigenVectors` with `DM_EigenValues`, the multiscale space and, where
-  categories are named, the named field's codes. A cell's connected part is
+  categories are named, the named field's codes. It reads a column of the
+  maps only where its eigenvalue is a number (a column past the pairs a
+  scope of few cells holds is NaN), so a scope of fewer cells than the
+  components runs ({ref}`compute-record-after-trajectory`). A cell's connected part is
   the first stationary column it is not 0 in (`graph-eigen` solves each part
   apart, so its stationary right vector is constant on the part and 0 off
   it); a map with no stationary column (another writer's) is one part. On
@@ -9637,14 +9820,17 @@ where the terminal states are found).
   every length when a chain opens. A second chain opens once the first two
   steps ran, its inputs from them handed over at the length they were made
   (the scaled space, the waypoints, the named codes, which cross through the
-  page once). A price plans both parts as one chain at the bound; the run
+  page once). A price plans both parts as one chain at the bound, and each
+  second part again on its own chain, as the run opens it (`price.js`
+  `withSecondParts`); the run
   opens the first part with its own steps alone (`chain.js` `openingSteps`),
   so sampling the waypoints does not hold the arena of `D`. What the second
   part reads of the first is a fact of the method (`MethodSteps.carries`,
   `carriesOf`).
 - **The multiscale space's width of maps made in the same run** is known only
   once made: a plan of the run that makes them holds its width as null
-  (`resolve.js` `resultWidths`); `run.js` `chainSplit` cuts the chain before
+  (`resolve.js` `resultWidths`); `price.js` `chainSplit`, by which the run
+  opens its chains, cuts the chain before
   such a plan and after a method in two parts, and when its chain opens the
   width is read from the stored result's record (`sizedResults`).
 - **`D` held or kept aside**: the step declares `streams: {D: {output:
@@ -9827,7 +10013,7 @@ joins pieces at any element.
 | 2026-11-24 | `fuzzy-graph` is renamed `neighbor-weights`, a program with a table of kernels | It weighs a neighbour graph by any kernel of its table; a new kernel is a row | A program a kernel |
 | 2026-11-24 | One graph-only locality order, breadth-first from each component's smallest vertex | The neighbour search's leaf order made the product 1.11× faster, under the 1.2× the order of the leaves had to earn; a stored graph has no leaf order, and one order source is one path. Reverse Cuthill–McKee was 1–4 % faster a product and cost 0.6 s more to make: at 150 products, 0.6 s to save at most 0.05–0.3 s | The leaf order where a run searches; reverse Cuthill–McKee |
 | 2026-11-24 | Each component a contiguous segment, the largest first | A component's eigenvectors and shortest paths live on it alone; segment by segment every sum stays inside a segment, and small segments are solved dense. The order is the graph's alone, so a recipe gives the same rows on every engine | One order over the whole graph |
-| 2026-11-24 | Palantir's adaptive kernel: `exp(−d/σ_i)` with `σ_i` the `⌊knn/3⌋`-th neighbour's distance and `K = W + Wᵀ`, identified on Palantir's own eigenvalues and then confirmed in its `compute_kernel` | On Pancreas (`X_pca`, exact 30-NN lists) every reading of the paper's eq. (2) was compared by the top 10 eigenvalues of `D⁻¹K`: this form matches to 2.5·10⁻⁷, under Palantir's own spread between seeds (9.5·10⁻⁷); `exp(−d²/σ_i²)` to 1.3·10⁻³, the symmetric `(σ_i + σ_j)` forms 7·10⁻³ to 3·10⁻², other neighbours 2·10⁻⁴ to 1·10⁻³. Eq. (2)'s factor is not in Palantir's code and does not change `D⁻¹K`. Where Palantir divides by a scale of 0 or fails on a short row, Cellucid takes the kernel's limit and the row's farthest neighbour | The paper's text as extracted |
+| 2026-11-24 | Palantir's adaptive kernel: `exp(−d/σ_i)` with `σ_i` the `⌊knn/3⌋`-th neighbour's distance and `K = W + Wᵀ`, identified on Palantir's own eigenvalues and then confirmed in its `compute_kernel` | On Pancreas (`X_pca`, exact 30-NN lists) every reading of the paper's eq. (2) was compared by the top 10 eigenvalues of `D⁻¹K`: this form matches to 2.5·10⁻⁷, under Palantir's own spread between seeds (9.5·10⁻⁷); `exp(−d²/σ_i²)` to 1.3·10⁻³, the symmetric `(σ_i + σ_j)` forms 7·10⁻³ to 3·10⁻², other neighbours 2·10⁻⁴ to 1·10⁻³. Eq. (2)'s factor is not in Palantir's code and does not change `D⁻¹K`. A pair at distance 0 is no entry, as Palantir's `find` drops a stored zero; a scale of 0 weighs every other entry 0; on a short row the scale is the row's farthest neighbour | The paper's text as extracted |
 | 2026-11-24 | The distance kernel keeps a distance of 0 as an edge | It is the graph of Palantir's shortest paths; a duplicate cell is at length 0 from its copy, and dropping the edge would make the copies unreachable from each other | Dropping zero distances |
 | 2026-11-24 | The diffusion map's eigenpairs by Chebyshev-filtered subspace iteration at block `k + 9`, degree 20 and a fixed 8 rounds, the residual reported | At most `9 + 8·19 = 161` products; the degree rule makes 150 on Pancreas, the PBMC and Suo. No tolerance stop: the work is a function of the recipe, so a share never costs more than a larger share | A tolerance stop |
 | 2026-11-24 | The residual note's bar is 10⁻⁴ | The defaults end at 3·10⁻⁸ (Pancreas, the PBMC) and 7.4·10⁻⁷ (Suo): none carries a note. The residual's own floor is about 10⁻⁸ | |
@@ -10259,7 +10445,7 @@ a bar). 2,000 genes take 1.2–1.3 s for four lineages and 0.24 s along DPT
 | Root and pseudotime as two steps of one chain | The map filled into both |
 | The earliest cell resolved in the price on the page | Another cell than the run finds on a graph of several parts |
 | `graph-eigen`'s top-k answer for the spectral start | On a graph of several parts the k largest pairs are the parts' trivial ones |
-| S0's lazy pool for the shortest paths | No bound on its memory below the entries; the linked buckets hold 16 bytes a vertex |
+| The measurement spike's lazy pool for the shortest paths | No bound on its memory below the entries; the linked buckets hold 16 bytes a vertex |
 | The rows copied with their columns ascending | No faster once the queue was linked (240 against 243 ms a source) |
 | A circle of `⌈longest/Δ⌉ + 3` buckets | The bound is `+ 2` |
 | Running the writer once per block of `D` | Floats merged across runs would differ from one run's, and it fits one program, not the engine |
@@ -10317,12 +10503,11 @@ a bar). 2,000 genes take 1.2–1.3 s for four lineages and 0.24 s along DPT
   hold the distances, so the run keeps them aside, and Playwright's
   off-the-record Chromium keeps files in memory and refuses 2 GB of one file
   (a persistent window wrote 2.8 GB in 3 s).
-- The price's memory limit ("This needs … of memory on one worker") and its
-  peak are said at the most waypoints a run can make, as every price with a
-  declared bound is; its status line says "May not fit". A room tight enough
-  that the bound's chain plans fewer workers than the run's second part alone
-  could, in principle, see the run keep aside what the price held: the run's
-  second part is planned on its own chain.
+- The price's memory limit and its peak are said at the most waypoints a run
+  can make, as every price with a declared bound is, and so as a bound ("This
+  may need up to … of memory on one worker"); its status line says "May not
+  fit". The second part is priced on its own chain, as the run plans it
+  ({ref}`compute-record-after-trajectory`).
 - Palantir's first part's outputs cross through the page (n × L float32 at
   most once a run).
 - Gene trends' strength loses digits where a gene's variance is tiny against
@@ -10353,12 +10538,12 @@ a bar). 2,000 genes take 1.2–1.3 s for four lineages and 0.24 s along DPT
 | Eigenpairs, the diffusion map | `numerics/programs/graph-eigen.js`; `app/compute/methods/diffmap.js`, `kernels/diffmap.js` | `numerics-trajectory`, `compute-validation-diffmap` |
 | PAGA | `numerics/programs/paga.js`, `numerics/union-find.js`, `numerics/force-layout.js`; `app/compute/methods/paga.js`, `kernels/paga.js`; `data/connectivity-edges.js` (`directedCsrFromLines`) | `numerics-trajectory`, `compute-validation-paga`, `graph-csr-contract` |
 | The root and DPT | `numerics/trajectory-rules.js`, `numerics/programs/root-of-category.js`, `diffusion-pseudotime.js`; `app/compute/methods/dpt.js`, `kernels/dpt.js`, `resolve.js` (`placedCell`) | `compute-validation-dpt`, `compute-resolve-contract` |
-| UMAP's starts | `numerics/programs/latent-start.js`, `spectral-start.js`, `paga-start.js`, `umap-layout.js`; `app/compute/methods/umap.js`, `kernels/umap.js` | `numerics-umap`, `compute-validation-umap` |
+| UMAP's starts | `numerics/programs/latent-start.js`, `spectral-start.js`, `paga-start.js`, `umap-layout.js`; `app/compute/methods/umap.js`, `kernels/umap.js`, `kernels/layout-start.js` and `methods/layout-start.js` (the start, shared with ForceAtlas2) | `numerics-umap`, `compute-validation-umap` |
 | Shortest paths | `numerics/programs/shortest-paths.js`, `scripts/wasm-numerics/shortest-paths.c` | `numerics-trajectory` (Floyd and Warshall, `tests/helpers/heap-dijkstra.mjs`), `numerics-neighbors` and `numerics-programs` (the twin, `tests/helpers/shortest-paths-twin.mjs`) |
 | Output streams, held or spilled | `numerics/program.js`, `numerics/engine/` (`README.md`, "An output stream"), `app/worker-pool/kernel-run.js` (`outputsHeldPlan`, `STATED_SPILL_NS`), `data/kept/computed-store.js` (`spill`, `streamSpill`, `dropSpill`) | `numerics-engine-contract`, `numerics-programs` (`toy-rows-out`, `toy-rows-in`), `computed-store-contract`, browser `computed-store.spec` |
 | Palantir's diffusion maps | `numerics/programs/multiscale-space.js`; `app/compute/methods/palantir-diffmap.js`, `kernels/palantir-diffmap.js`, `kernels/neighbors.js` (`searchRecipe`, `searchOf`) | `compute-validation-palantir-diffmap` |
 | Palantir's programs | `numerics/programs/waypoints.js`, `palantir-order.js`, `palantir-fates.js` | `numerics-trajectory` |
-| Palantir as a method | `numerics/programs/palantir-cells.js`, `codes-at.js`; `app/compute/methods/palantir.js`, `kernels/palantir.js`, `chain.js` (`part`, `partSteps`, `openingSteps`, `outputsWanted`, `outputsLeaving`), `run.js` (`openSecondPart`, `sizedResults`, `chainSplit`) | `compute-validation-palantir` (`tests/helpers/velocity-check.mjs`), `compute-run-contract`, `compute-resolve-contract` |
+| Palantir as a method | `numerics/programs/palantir-cells.js`, `codes-at.js`; `app/compute/methods/palantir.js`, `kernels/palantir.js`, `chain.js` (`part`, `partSteps`, `openingSteps`, `outputsWanted`, `outputsLeaving`), `run.js` (`openSecondPart`, `sizedResults`), `price.js` (`chainSplit`, `withSecondParts`) | `compute-validation-palantir` (`tests/helpers/velocity-check.mjs`), `compute-run-contract`, `compute-resolve-contract` |
 | Gene trends | `numerics/loess.js`, `numerics/programs/gene-trends-pass.js`; `app/compute/methods/gene-trends.js`, `kernels/gene-trends.js` | `numerics-loess`, `compute-validation-gene-trends` |
 | Scale at Suo, and a spilled run stopped and run whole | the methods above, `numerics/program.js` (`rowsCut`, `outputCutOf`) | browser `compute-scale.spec` (alone; the trajectory's Chromium rows), `compute-long-day.spec` (He) |
 | A matrix input's row | `numerics/programs/*` (`row` on an input), `data/anndata/reader/compute-reads.js` (`fillObsmRows`), `app/compute/price.js` (`readsObsmRows`) | `numerics-programs` (one cell more), `tests/helpers/kernel-examples.mjs` (`runOnChain`) |
@@ -11139,13 +11324,11 @@ check's obsm column test takes a fast path for the usual record.
   column renamed in the file to the same count is caught by the read, which
   compares names. A record's sizes are read only when they are one whole
   number a group; otherwise the overlay counts them.
-- A plan cut to a modality's cells whose input is made first as its own
-  action is still of the cells asked, not the modality's: neighbors made
-  first for a UMAP started from a modality's PAGA, or neighbors reading a
-  modality's PCA made first (on a MuData whose mapped modality measured some
-  cells, `compute.neighbors` fails storing: "obsp['distances'] has 481 row
-  pointers for its 480 lines, not 401"). The defect is older than the
-  modality's PAGA.
+- An element of the cells made first on other cells than the plan it feeds
+  (a modality's PCA read by neighbors of every cell) is read stored through
+  the reader's scope ({ref}`compute-record-after-trajectory`); a result made
+  again that read one is refused, since only a result the page shows can be
+  read through another scope.
 - A global column literally named `<modality>:<key>` (mudata before 0.4
   copied a modality's columns so) is taken as the modality's, as the copy
   target takes it; its values are the modality's in such files.
@@ -11412,11 +11595,12 @@ option's label.
     last component before it; where the graph has several connected parts, a
     note says which components are their stationary ones. Table `component,
     eigenvalue, gap_after`.
-  - `by-group` (DPT; a box plot): the values of each category of the root's
-    field, the root's category first and outlined, the others by their
-    median, the cells in no category last. Several value columns (a
+  - `by-group` (DPT, Palantir, and the density grouped; a box plot): the
+    values of each category of the field of the one labeling or root input
+    the diagnostic reads, a root's category first and outlined where there is
+    a root, the others by their median, the cells in no category last. Several value columns (a
     pseudotime and its entropy) are one pick above the plot; the table is
-    always the first one's: `group, cells, mean, median, q25, q75, unreached`,
+    always the first one's: `group, cells, mean, median, q25, q75, without_value`,
     then `<key>_mean` of each other. Quartiles are numpy's linear rule over
     two order statistics each, selected on an analysis worker.
   - `connectivity` (PAGA, a heatmap of a given matrix): groups × groups, the
@@ -11687,7 +11871,10 @@ publication and told each publication's stored graphs of groups.
   of 41 edges", "Reading paga…", "Computing centroids…", "Not drawn: see
   (i)", "No view shows an embedding".
 - **Failures**: a source that cannot be read, and a draw the viewer could not
-  make, turn the switch off and say why on the line, its (i) and a notice.
+  make, draw nothing and say why on the line ("Not drawn: see (i)"), its (i)
+  and one notice; the switch stays as it is set, and only a change of a
+  control of the graph or of the computed results tries again
+  ({ref}`compute-record-after-trajectory`).
 - **Show when done**: the controller is the landing's overlay port
   (`createLanding({overlay})`): `show({key, modality}, {signal})` sets the
   result select and the switch as a restore sets them (no step of its own),
@@ -12077,6 +12264,2112 @@ hard, in the three engines.
 | The PAGA overlay | `rendering/overlays/paga/`, `rendering/overlays/shared/instanced-batches.js`, `rendering/shaders/edge-grid-shaders.js`; `app/ui/modules/paga-overlay-controls.js` (`createPagaPlacements`), `app/state/managers/field/summary.js` (`tallyByCodeInSlices`), `app/dataset/publication.js` | `paga-plan-contract`, `paga-overlay-contract`, `paga-overlay-controls-contract`; browser `paga-overlay.spec` |
 | Figures | `app/ui/modules/figure-export/components/paga-figure.js`, `app/exports/figure/overlay-fidelity.js` | `figure-export-paga`, `figure-export-viewer-layer-fidelity` |
 | Workflow 2 | `tests/browser/helpers/compute-workflow.mjs`, `tests/helpers/velocity-check.mjs` (`VELOCITY_BARS`), `tests/helpers/pancreas-trajectory.mjs`; the trajectory references `tests/fixtures/compute/trajectory-reference/` | browser `compute-workflow-trajectory.spec`; `compute-tutorial-contract` |
+
+
+(compute-record-after-trajectory)=
+## After the trajectory: Palantir's numerics, the price's parts, the overlays' settings and one home for each rule
+
+The trajectory's wave left defects that its gate found and wrote down rather
+than fix in a fix round. Each was traced again on the tree as it stood, fixed
+as a class and held by a test that failed before the fix. This part records
+what each fix does now and why; the records it touches
+({ref}`compute-record-trajectory-numerics`, {ref}`compute-record-run`,
+{ref}`compute-record-trajectory-page`) say the current rule and point here.
+
+### What it does now
+
+#### Palantir on fewer cells than its diffusion components
+
+`palantir-cells` reads a column of Palantir's diffusion maps only where it
+holds a pair: where its eigenvalue is a number. `graph-eigen` writes a column
+past the pairs a graph holds (a scope of fewer cells than the components
+asked) as NaN, eigenvalue and values, and such a column is read as none. A
+cell has coordinates where every column that holds a pair is a number in its
+row, and a map that holds no pair places no cell. The stationary columns (the
+parts) are counted among the columns that hold a pair.
+
+Before, a row with any NaN had no coordinates: with 2, 3 or 5 cells and the
+default 10 components every cell, the root first, was unplaced, and the run
+was refused (`root-unplaced`) with the advice to make the maps with more
+components, which was false (the root had coordinates) and wrong (more
+components add more NaN columns). Now 2, 3 and 5 cells run, every cell reached
+and ordered over [0, 1] (2 cells: 1 refinement; 5 cells: 2).
+
+The refusals say their causes. `root-unplaced`: the root has no edge in the
+maps' graph, or the maps hold no component of its part; the advice of more
+components is given for the second only. `no-space` (the multiscale space has
+no column): the graph has no edge (a scope of one cell, or of copies of one
+cell, below), or each part holds only its stationary component; more
+components help only the second. One cell and four copies of one cell are
+refused `no-space`. A scope of two or more distinct cells always holds a pair
+per cell (2 cells hold 2), so a refusal "the scope holds fewer cells than the
+components asked" would be untrue: the only scope whose maps hold no pair is
+one with no edge, which is what the words say.
+
+#### The adaptive kernel at distance 0
+
+`neighbor-weights`' `adaptive` kernel gives an entry at distance 0 (a copy of
+the cell) strength 0, so a pair of copies is no edge. A cell's scale still
+counts its copies, and at a scale of 0 every other entry is `exp(−d/0) = 0`,
+so such a cell is weighed only by the cells that list it. The `umap` and
+`distance` kernels keep their rules (umap-learn's strength 1 at `rho` or
+nearer; a distance of 0 an edge of the shortest paths' graph).
+
+Palantir 1.4.6's `compute_kernel` (its default scanpy backend) builds `W` from
+scipy's `find` of scanpy's distances, which drops a distance stored as 0: a
+pair of copies gets no kernel entry, whatever the scale. The kernel's limit
+(strength 1 at distance 0) that Cellucid took before is not what Palantir
+computes, and Palantir is the reference the method is validated against. A
+duplicate's twin adds no weight that their shared neighbours do not carry.
+
+**What it means for duplicate cells.** Palantir leaves a pair out only where
+scanpy's distance comes out exactly 0. scanpy computes a Euclidean distance as
+`‖x‖² + ‖y‖² − 2x·y`, which leaves two copies of a cell of large norm a
+distance of rounding size: on Pancreas's `X_pca` with cell 0 copied twelve
+times, scanpy stored 6.7·10⁻⁷ between the copies (0 between cell 100 and its
+two), the row's scale became that rounding distance, and Palantir weighed
+each copy `exp(−1)` each way. Palantir's kernel at copies therefore depends on
+the rounding of its distance. Cellucid's search computes the difference of the
+coordinates, exactly 0 for copies, and always leaves them out; where scanpy's
+distance is 0, the two agree.
+
+The reference (`scripts/generate-palantir-reference.py`, `duplicates`) is a
+planted latent with cell 0 copied twelve times and cell 100 twice, written
+beside Palantir's eigenvalues. The generator refuses a latent where scanpy's
+distances between the copies are not 0, so the reference holds the case it
+claims. `compute-validation-palantir-diffmap` holds Cellucid's eigenvalues to
+it within twice Palantir's spread over seeds, the Pancreas test's rule.
+
+#### Palantir's refinement count, checked
+
+Palantir 1.4.6's `_compute_pseudotime`, run as a black box on Cellucid's own
+inputs (the multiscale space Cellucid made, scaled as `run_palantir` scales
+it, Cellucid's start and waypoints), counts the same refinements as Cellucid
+on every input tried (Measurements). Both count a loop that compares two
+successive pseudotimes and stops past 0.9999, at most `max_iterations − 1`
+times; on Pancreas the first pass from the start's row of `D` already agrees
+with the second. Nothing changed. The reference records each run's
+refinements (`runs[].refinements`, from the lines Palantir prints), and the
+Pancreas validation holds Cellucid's count at each seed to it.
+
+#### Palantir's waypoints on a sample of one unit
+
+A column's max–min sampling is a run of rounds, each round's farthest cell the
+next round's input. Over several units each round stays a call of the gang
+(`pick`), the units' farthest cells merged in unit order. On a sample of one
+unit (fewer than 4,096 cells, `S.units === 1`, a rule of the data) a column's
+rounds are one call (`sample`) that runs the same round (`pickRound`, the one
+function both phases call) over every row in turn: the same arithmetic, the
+same tie rule, the same bytes, and one call a column instead of one a round.
+On Pancreas, handed over, the sampling went from 596–687 ms to 29–31 ms and the
+`palantir` step from about 1.6 s to 1.0 s (Measurements). `pick`'s rates and
+`ROUND_CELLS` stand for samples of several units, as fitted
+({ref}`compute-record-trajectory-numerics`); Suo's sampling is unchanged.
+
+#### The comparer's example inputs
+
+Two example inputs the comparison across engines digests were built with
+`Math.sin` and `**`, which IEEE 754 does not fix to the bit. `waypoints`'
+`exampleSpace` draws its curves from Chebyshev polynomials by their
+recurrence (`+ − ×` alone), and gene trends' example fates cube a draw by
+multiplication. No other example builder in `numerics/` or `app/compute/`
+calls a transcendental (`paga.js`'s `Math.log2` is in a work count, which
+reaches the price, not bytes). `exampleSpace`'s noise also lifted its curves
+above the 1 that `exampleNamed` plants as column 0's largest value, so the
+example's float32 tie "at column 0's largest value" was a tie between two rows
+in the middle of the column; the curves now stay within [−0.95, 1), the
+planted rows are column 0's two largest, and the test asserts that first.
+
+#### An element read as parts, and a feed read stored
+
+`STRUCTURES['uns.abstraction'].parts` (`app/compute/structures.js`) names how
+a step reads a graph of groups: each cell's group (`codes`, read from the
+`obs` column the record follows) and its record's arrays (`edgeA`, `edgeB`,
+`edgeW`, `pos`, from `uns`). `checkStructure` holds the rule: only a record of
+`uns` is read as parts, and every part is read from `uns` or (each cell's
+group) from the labeling it follows. The price (`price.js` `partOfResult`,
+`resultPartSlot`, the fills it counts), the plan and the run (which fill reads
+which part, `run.js` `fillAbstraction`) read the table (`outputPart`,
+`readAsParts`), never the structure's name. The document the packages read
+(`computed-structures.json`, schema 3) does not carry `parts`: no writer needs
+them, and the shared file is unchanged. Before, the parts were a table in
+`price.js` and the structure's name was tested in three modules.
+
+The run's chain links what a plan makes to the step that reads it row for row
+(`chain.js`). That holds only between plans on the same cells, and only for an
+array the maker gives in the form the reader takes it. Where either fails, the
+plan marks the feed `stored` (`feeds[role].stored`): the dependency stays (the
+maker is made first, and kept results are not made again for it), the chain
+does not link it, the chain stops before the reader (`price.js` `chainSplit`,
+which the run opens its chains by), and the reader reads the maker's result as
+any stored array once it has landed. Two cases have it:
+
+- a graph of groups read as parts: a PAGA made in the same run, as when a
+  UMAP whose PAGA start was replaced is made again. Before, a graph of groups
+  was read whole when the run was planned, so one made earlier in the same run
+  could not be read at all, and such a UMAP could not be made again;
+- an element of the cells made on other cells than the plan it feeds: a PCA of
+  a modality that measured some of the cells, read by neighbors of every cell
+  (and the reverse, a plan cut to a modality fed a graph of every cell).
+  Read stored, neighbors of every cell of a MuData whose mapped modality
+  measured 400 of 480 cells leave the 80 cells with no latent row out and say
+  so ("80 cells with a latent value that is not finite have no neighbors"),
+  what the same run gives on a latent the file stores in that modality.
+  Before, it failed at storing.
+
+Its size is known once made. The plan leaves it unknown
+(`shape.result.abstractions[role] = null`, no `entriesMost` for a graph). The
+price bounds it by what the maker's programs declare on the chain up to it
+(`price.js` `boundedPlans`, `declaredOutputs`, the engine's own `planChain`
+lengths): a graph by its rows' entries; a graph of groups by its
+connectivities' rows (groups), half their entries at most and no more than the
+pairs of its groups (edges), and its places (dimensions). The run sizes it when
+the reader's chain opens: in a run of actions the reader's own plan, made at
+its turn, reads it from the store; a result made again sizes it from the
+record the run stored (`run.js` `sizedResults`, `abstractionOf`).
+
+A result made again is mounted nowhere, so a reader of it cannot read it by
+its key. A graph of groups is read by its result from what the run stored
+(`computedRead`, then `data/anndata/paga-record.js` `pagaRecord`), and each
+cell's group from the field the PAGA was computed by, as the page shows it. A
+remake whose PAGA's groups were also replaced is refused with why ("the groups
+obs['leiden'] its PAGA was computed by are no longer here"). An element of the
+cells made on other cells than its reader is likewise refused in a remake:
+only a result the page shows can be read through another scope.
+
+#### A stored set that cannot be read says why
+
+`candidates.js` `storedResultKeys` answers, besides a set it found, the first
+set stored whole under the usual keys whose element is not its structure's
+shape, with why (`refused`, said by `storedRefusalWords`). A method that reads
+it and makes none (UMAP's PAGA start) is refused with that: "UMAP reads PAGA,
+and the file's uns['paga'] cannot be read: uns['paga'] has 3 groups; …".
+Before, it said "none was computed on this dataset" while the overlay drew the
+file's PAGA as "Not drawn: <groups> changed". A method that makes its own goes
+on making it; the form's Automatic (`fileResultKeys`) still names a set only
+when there is one.
+
+#### The price of a method in two parts
+
+The run plans a method's second part on a chain of its own, handed what its
+first part made (`openSecondPart`), on as many workers as the room allows it
+alone ({ref}`compute-record-trajectory-numerics`). The price planned both as
+one chain. Handed over, the second part holds what it is handed in every
+worker's arena, so it can need more than the whole chain did: on 40,000 cells,
+a room in which the whole chain fitted with nothing kept aside made the
+second part keep about 185 MB aside and not fit. The price now plans each
+second part as the run does (`price.js` `withSecondParts`, at the most its
+first part can make: `partSteps` with the declared lengths) and says the most
+of each: the peak, what may be kept aside, and the first limit met. Its limit
+is said as a bound where a chain runs in two parts: "This may need up to … of
+memory on one worker" (`kernel-run.js` `priceChain(steps, {bounded})`), as
+what it keeps aside is ("may keep up to").
+
+#### A run's own parts, priced from runs of their size
+
+On Pancreas, DPT whose diffusion map is kept was priced at 2 to 5 times its
+time, but only after a Palantir run on the same page. Two causes:
+
+- What a method's action spends of its own (`actionMs`, the median of the
+  latest actions) held Palantir's at about 130 ms where every other action
+  spends 9–19 ms. Its second part's opening was counted as its own: reading
+  what the second part is handed into the page (under 1 ms), closing the first
+  part's chain (about 1 ms), and opening the second, which waits for the
+  gang's workers, ended at that close, to start again (126–130 ms on this
+  machine, 8 workers). That wait is the engine's, and no price counted it.
+- The fills' fit (a line by least squares through every size the page
+  measured) priced a small fill above what fills of its own size took when
+  larger ones scattered: a result's elements at 55,455 priced 31 ms, measured
+  11.6–14 ms at that size.
+
+A chain opened after the run's earlier chain closed (a method's second part,
+and every later chain of a run the chain splits) is now timed apart from the
+action's own (`run.js`), noted (`price.js` `noteReopen`) and priced for each
+chain the run opens again (`reopenedBy`, `reopenMs`: the median of this page's
+latest openings; before any, a start of every worker as the engine states
+one). A run's own parts (fills, landings) are priced from the measurements
+nearest their size (`sizedMs`): a size measured by the median of its
+measurements, a size between two by the line between them, below the least or
+above the most by the nearest scaled as stated, and a larger size never less
+than a smaller one. Storing keeps its fit through no fixed part
+({ref}`compute-record-run`).
+
+#### The overlays' settings are the person's
+
+`Show overlay`, the vector field select, the PAGA switch, its result, edges
+and sliders are settings of the `settings` domain. Only the person, an agent,
+a restore, a computation's Show when done, a data mapping change that takes a
+field away, and the removal of a result the overlay names change them. Where
+they draw nothing (a read or a draw that failed, no field chosen, a field bound
+to another embedding than the one the view shows) the status line says why
+("Not drawn: see (i)", "Not drawn here: velocity is bound to UMAP · 2D; show it
+in this view.", "Not drawn: the vector field could not be shown.", "Not drawn:
+velocity rendering stopped."), a failure is said once in a notice, and the
+switch stays as it is set. A draw that did not happen is no step, so no
+"Changed outside the history" step follows.
+
+- **The PAGA graph** (`paga-overlay-controls.js`): a failure holds until a
+  control of the graph or the computed results change; what only moves the
+  graph (a view, the coloring, the visible cells) does not try again, so one
+  failure is one notice.
+- **The vector field** (`velocity-overlay-controls.js`): the select lists
+  every field of the dataset, whatever the view shows, so showing another
+  embedding changes no setting; what is drawn is decided again when the
+  embedding shown, the open cells or the fields change, each of which tries
+  again after a failure. Only other fields change the select (its choice stays
+  while it is still a field, else the dataset's default, else the only field);
+  a dataset with no field turns the switch off, so the next dataset opens with
+  it off. The other settings reach the viewer only while it draws.
+- **Steps that change them say so.** `compute.remove` touches what any
+  result's landing acts on (`settings` too): removing the PAGA the overlay
+  names moves its select to Automatic in the removal's own step, and Undo puts
+  the choice back. `mapping.set` names `settings` among what it touches: a
+  mapping change that unbinds the chosen field moves the select, and one that
+  leaves no field turns the switch off, both while the mapping commits, so the
+  change is in its step and Undo restores it. Bindings that keep the field
+  change no setting; binding arrays again after a mount keeps the same mapping
+  and changes none either.
+- **A picture says what the figure drew.** What `view.picture` and an export
+  picture say of an overlay comes from the figure's own record of its panels
+  (`metadata.views[].vectorField`), for the vector field as for the PAGA
+  graph, never from the controls: the switch can be on where nothing is drawn.
+
+#### Words of a result, a push and the annotation's start
+
+- **A recipe's rows name each thing once.** An input named by an option the
+  recipe records (DPT's and Palantir's root, Palantir's terminal states,
+  PAGA's groups, gene trends' pseudotime, QC metrics' gene families, gene
+  selection's batches) is said in that option's row, after its value:
+  "Groups: clusters; obs['clusters'] (stored in the file)". An input of no
+  option, or of one the recipe does not record, keeps a row of its own. The
+  details table and `compute.result` said the root (and the groups,
+  pseudotime, gene families and batches) twice, under one label.
+- **Whether a landed result is shown** has one home, `computed-data.js`
+  `land`: shown as asked, or the view in focus shows an embedding the result
+  wrote. A push and a computation read it alike: `embedding.push` and
+  `graph.push` answer `notes` (why the landing showed less than asked) and
+  `shown`, and a pushed embedding the view takes unasked (it showed none) says
+  `shown: true`, as a computation does. The catalog's result schema declares
+  both, and Python's and R's requests hand them back unchanged. The time of a
+  landing is counted as a shown one only when it was asked to be shown, which
+  is how the price predicts it.
+- **Manage annotation starts on a categorical obs column** (the one the view is
+  colored by, else the first), never on a column of an obsm frame, which no
+  other default does (`first-coloring.js`, the analyses); a frame's column is
+  listed and can be chosen.
+
+#### One home for each rule
+
+- **The layout of a graph of groups.** `numerics/force-layout.js` holds the
+  whole rule: the parameters' check (`requireGroupsLayout`), whether a pair is
+  laid out and counted as an edge (`reachesThreshold`: at the threshold it
+  is), the edges in the record's order, each pulled by its connectivity
+  (`layoutEdges`), and the steps the iterations run in (`forceLayoutStep`:
+  about 2²⁰ pairs of nodes a step, one iteration at least). `paga` reads its
+  pairs off the upper triangle of its connectivities and keeps the edges in
+  place; `paga-start` reads a record's list. A test lays one record out by
+  both, in 2 and 3 dimensions and at three thresholds, and holds the places to
+  the same bytes.
+- **What two kernels share is a small module of its own**, never an export of
+  one of them, because a kernel's code fingerprint covers every module it
+  imports, whole: `kernels/eigen-recipe.js` (`SMALL_SEGMENT`, 160, a property
+  of the solver where one thread's two costs cross, taken by the diffusion
+  map, Palantir's diffusion maps and UMAP's spectral start; `DIFFUSION_EIGEN`,
+  9 columns beyond the components, degree 20, 8 rounds, taken by the first
+  two; UMAP's start keeps its own block, degree and rounds, 8, 20 and 10,
+  measured apart and changed apart), `kernels/root.js` (`rootRecipe`,
+  `originalOf`: DPT, Palantir) and `kernels/palantir-knn.js`
+  (`PALANTIR_METRIC`, `listedOf`: Palantir's two methods). A step's label
+  says its root by `methods/lines.js` `rootWords`.
+- **The original position of each open cell.** `data/cell-priority.js`
+  `openOriginalsOf(subset)`: the opening's own order, else its kept cells,
+  else null. `anndata-file-source.js` `sharedOpenCells` (how many first open
+  cells two identities share) and the reader's mounted elements
+  (`reader/mounted.js`: the open cells' rows, and a modality's rows on them,
+  through `_openOriginals`) take it from there. The mounted elements read
+  `openOrder ?? fileRows`, the same value: every opening with file rows has an
+  open order, set as it is resolved or read beside the structure and settled
+  before the open finishes, so before anything is mounted. The identity's own
+  per-cell form (`cell-identity.js` `originalAt`) stays the definition the
+  helper names: that module is in the converted stores' fingerprint (a change
+  to it makes every store a browser converted again), and `cell-priority.js`
+  imports it.
+
+#### Tests and tooling
+
+- **The full type check covers what Compute added.** `scripts/check-types.mjs`
+  `FULLY_CHECKED` lists every module Compute added that is clean (54 folders
+  and modules, from 30), so a diagnostic in one fails `npm run check`. The four
+  diagnostics found were each a type that said something untrue, fixed where
+  it was untrue: `parseObsmColumnKey` takes a `Map` (its `instanceof Map` test
+  would have treated a `ReadonlyMap` as a list); a `uns` leaf is a list of
+  numbers when it is a typed array (`isNumberList`), not whenever
+  `ArrayBuffer.isView` holds, which a `DataView` passes; PAGA's
+  `[row, column, weight]` entries are typed as triples; and
+  `ConnectivityLines.slabs` may be a list as well as an async iterable (every
+  reader walks it with `for await`, and a PAGA record's single slab and a dense
+  matrix in `graph-lines.js` hand a list), the slab named once
+  (`ConnectivitySlab`).
+- **CI reads the dataset folders its validation tests read.** The folders a
+  test may read are one list, `tests/helpers/dataset-folder.mjs`
+  `DATASET_FOLDERS` (Pancreas, `cellucid-datasets/anndata/pancreas.zarr`). The
+  Node job's sparse checkout of `cellucid-datasets` holds each of them, and
+  `ci-sibling-checkouts-contract` compares the two, so a test that starts
+  reading another folder fails until the job checks it out. A test reads one
+  through `datasetReader(t, name)` (or `skipAbsentDataset(t, name)`), which
+  asks whether the folder itself is there and skips through
+  `skipAbsentSibling`, a failure where siblings are required. Before, the job
+  checked out only the catalog, the session presets and two scripts: with
+  `CELLUCID_REQUIRE_SIBLINGS=1` the 11 tests that read Pancreas died with
+  `ENOENT`, and five skipped with a raw `t.skip`.
+- **One home for the validation tests' readers, references and statistics.**
+  `tests/helpers/dataset-folder.mjs` (a folder on disk as a person picks it,
+  `pickedDisk`; a dataset folder open in a reader; what a computation is handed
+  of it, `readGraph`, `readRows`, `readCodes`, `readPass`,
+  `readVelocityInputs`), `tests/helpers/compute-reads.mjs` (`openReader`,
+  `sourceReader`), `tests/helpers/trajectory-reference.mjs` (`referenceArray`,
+  `referenceGraph`), `tests/helpers/statistics.mjs` (Pearson's and Spearman's
+  correlations over the places both hold a number, and the sine of the largest
+  principal angle between two subspaces) and `tests/helpers/palantir-inline.mjs`
+  (Palantir's two methods in the test's thread). Six copies of the folder walk,
+  two of the matrix pass and eight of the reference loader are gone. The
+  statistics helper imports no module of the app, so a measure shares no
+  defect with what it measures: its eigenvalue is a small Jacobi of its own.
+  The UMAP spectral start's subspace sine was the largest residual of
+  umap-learn's basis vectors off Cellucid's span, a lower bound of the largest
+  principal angle's sine; it is now the exact sine. The diffusion map's took
+  normalised cosines between columns, exact only for orthonormal columns; it
+  now orthonormalises first. Every bar holds as before (the diffusion map
+  10⁻⁴, UMAP's spectral start 10⁻³, Palantir's diffusion maps within the black
+  box's spread).
+- **Gene trends along Cellucid's own Palantir.**
+  `compute-validation-gene-trends` runs Cellucid's Palantir on Pancreas (its
+  diffusion maps of the stored principal components, from the earliest Ductal
+  cell, the four endocrine types named), then gene trends along its
+  pseudotime and fates, with the checks Palantir's own run is held to: each
+  lineage's hormone leads at its end (Gcg, Ins2, Sst, Ghrl), and Neurog3 peaks
+  before Ins2 in the Beta lineage and before Gcg in the Alpha lineage. One
+  function holds both runs, so the two cannot drift apart.
+- **Tests assert facts, not sentences.** The validation tests of DPT, the
+  diffusion map, PAGA, Palantir and Palantir's diffusion maps, and the replay
+  test of cells and versions, held whole sentences of a note, a refusal, a
+  step's line or a replay's reason. They hold the facts: a refusal's code and
+  its facts (and that its words name them), a note's count and the number it
+  opens with, a line's root, category, field and count, a replay's dataset
+  name, a label's category and field and that it names no cell. The words
+  belong to the method, and the method lines to
+  `compute-method-lines-contract`.
+
+#### What a method declares reaches its recipe, and drift says what is missing
+
+- **Every option reaches the recipe.** A result's id is its recipe's, so an
+  option a kernel's `resolve` drops would give two different results one id.
+  `compute-methods-contract` walks each method's parameter grid: at every point
+  that shows an option and is not refused, another value of it must change
+  what the kernel resolves or show or hide an input's option; an option that
+  names an input or is handed on to an input's maker is held there. One point
+  that passes is not enough: a kernel can drop an option with one flavour
+  alone. No method needs an option outside its recipe, so there is no
+  declaration for one.
+- **One example method.** A root, terminal states and a pseudotime are in the
+  example the plan and the form are walked with. A labeling made first stays
+  a variant in the registry contract, since a plan has one labeling
+  (`shape.labeling`) and the example's reads every cell together.
+- **A drift failure names the method and the command** that makes what is
+  missing.
+- **A withheld number is found in a text as a number of its own.** Matching
+  its digits anywhere found them inside a step's time in milliseconds, about
+  0.14% of the times in a month.
+
+#### A MuData modality with no matrix
+
+mudata 0.4 (anndata 0.13) writes the `X` of a modality with none as an element
+of `encoding-type: null`, with no shape (a 0-d array in Zarr); mudata 0.3 and
+0.2 write no `X` at all. Both mean the modality has no matrix. One rule says
+so on each side: `data/anndata/elements.js` `storedElement` in the web reader
+(every question whether a group holds `X` or `raw/X` is asked through it: the
+structure, the probes, the matrices, the gene names, the subsample plan, the
+MuData view's root) and `_source_arrays.stored_element` in cellucid-python
+(the served store and the store's described contents). Such a file opens:
+moving to that modality takes no expression, and a file that opens with it
+has none. Before, serving it failed with a `TypeError` (`.h5mu`) or an
+`IndexError` (Zarr), and the web reader took the null element for a matrix.
+The format corpus writes `atac-without-matrix` and `rna-without-matrix` with
+each MuData writer, and the earlier fixtures were written again byte for byte.
+`prepare()` refuses a MuData modality with no matrix, saying what to do; R
+reads no stored file's `X` (it serves the file's bytes, and every modality it
+writes has a matrix).
+
+#### Kept data made again once
+
+- `neighbors`, `palantir-diffmap`, `palantir` and `gene-trends`, with the
+  adaptive kernel at distance 0 and the example inputs (their code
+  fingerprints moved);
+- `diffmap`, `dpt`, `paga`, `palantir`, `palantir-diffmap` and `umap`, with
+  the single homes above (the same values);
+- converted stores and gene indexes, with the null element's rule (the
+  reader's code is in their closures). No computed result's fingerprint moved
+  with it, nor with `openOriginalsOf`'s last callers.
+
+### Decisions and why
+
+| Date | Decision | Why | Rules out |
+| --- | --- | --- | --- |
+| 2026-12-02 | Palantir's cells read a column of the maps only where its eigenvalue is a number | A scope of fewer cells than the components has NaN columns past its pairs; reading any NaN as "no coordinates" refused every such run with a false reason | A refusal "fewer cells than the components" (a scope of two distinct cells holds two pairs and runs) |
+| 2026-12-02 | The adaptive kernel leaves a pair at distance 0 out (strength 0), and weighs every entry 0 at a scale of 0 | Palantir 1.4.6's kernel drops a distance scanpy stores as 0 (scipy's `find`); on the planted copies Cellucid's eigenvalues then agree with Palantir's within its seed spread (1.7·10⁻⁶ for 1.8·10⁻⁶; 2.4·10⁻² with the limit). scanpy's distance between copies of large norm is a rounding value Palantir keeps; Cellucid's is 0 | The kernel's limit (1 at distance 0), with the difference said; reproducing scanpy's rounding, which would make the kernel depend on the latent's norm |
+| 2026-12-02 | Palantir's refinement count is left as it is | Palantir run as a black box on Cellucid's inputs counts the same on every input tried | |
+| 2026-12-02 | On a sample of one unit a column's sampling rounds are one call (`sample`), the round one function (`pickRound`) both phases call | 150 rounds a column cost a call of the gang each, 578–669 ms of a 3,696-cell run handed over; the same rounds in one call give the same bytes | One phase with a rounds argument (its `writes` and `sends` would differ by the argument); each unit's least distances kept on its member between rounds (a change of the engine's owner, for medium samples) |
+| 2026-12-02 | An example input uses only `+ − ×` | An example the comparison digests must give the same bits in every engine; `Math.sin` and `**` are not fixed to the bit | |
+| 2026-12-03 | An element read as parts is a property of its structure (`parts`), read by price, plan and run | Three modules tested the structure's name and the price kept the parts in a table of its own; a second structure read as parts would have meant an edit in each | A table of parts in `price.js` |
+| 2026-12-03 | A feed the chain cannot link row for row is read stored (`feeds[role].stored`), the chain split before its reader | A graph of groups made in the same run, and an element of the cells made on other cells, cannot be handed row for row; read whole at planning, the first could not be read at all | Reading it whole when the run is planned |
+| 2026-12-03 | A maker on other cells than the plan it feeds is read stored through the reader's own scope, not planned on the intersection of both cuts | The intersection needs the maker's needs action to plan the same cut again from its params: a new value of the `cells` option (the catalog, the agents' tools, Python and R) for one edge. Read stored, it gives what the same run gives on a latent the file stores in that modality | Planning the maker on the intersection |
+| 2026-12-03 | A stored set that is not its structure's shape is answered with why (`refused`), and a method that reads it and makes none says so | "None was computed on this dataset" was false while the overlay drew the file's PAGA as not drawn, with the reason | |
+| 2026-12-03 | The price plans a method's second part on its own chain, as the run opens it, and says the most of each limit as a bound ("may need up to") | Handed over, the second part holds what it is handed in every worker's arena and can need more than the whole chain (40,000 cells: about 185 MB kept aside where the whole chain kept none) | Pricing both parts as one chain alone |
+| 2026-12-03 | A chain opened after an earlier one closed is timed apart from the action's own and priced at this page's openings (`reopenMs`) | The gang's restart (126–130 ms, 8 workers) was counted as Palantir's own action time and raised every later method's price | |
+| 2026-12-03 | A run's own parts are priced from the measurements nearest their size (`sizedMs`) | A line by least squares through every size priced a small fill at what larger, scattered ones left at its start (31 ms for 11.6–14 ms) | One line through every measurement |
+| 2026-12-02 | A failed overlay draw leaves the switch on and says "Not drawn"; the vector field's switch and field are kept across embeddings | The overlays turned their switch off (PAGA on a failed read or draw; the vector field on a failed load, a stopped renderer, and an embedding with no field, where it also cleared the field) after the step that asked had been recorded, so the next action touching `settings` recorded a "Changed outside the history" step. The status line already said why nothing was drawn | A step of its own for a failed draw; turning the switch off |
+| 2026-12-02 | After a PAGA failure, only a change of its controls or of the results tries again | With the switch left on, every visibility, coloring or view change would read or draw again and say the same failure in a new notice | Retrying on every replan |
+| 2026-12-02 | The vector field select lists every field; among several with no default none is chosen for the person | The select listed only the fields of the embedding shown and chose the only one bound there, which changed the setting whenever the view showed another embedding | Choosing the only field bound to the embedding shown |
+| 2026-12-02 | `compute.remove` touches `settings` | Removing the PAGA the overlay names moves its select to Automatic inside the removal; without `settings` among what the step touches, that change was recorded as made outside the history | |
+| 2026-12-03 | `mapping.set` touches `settings` | A mapping change that takes the overlay's field away moves the select (or turns the switch off) while the mapping commits; it belongs to the mapping's step | |
+| 2026-12-03 | Whether a landed result is shown has one home (`computed-data.js` `land`), for pushes and computations | A push answered `shown` only when asked, while a computation said `shown` for an embedding the view took unasked | A rule of its own in `run.js` |
+| 2026-12-03 | A picture says an overlay from the figure's own record of its panels | The switch can be on where nothing is drawn | Reading the controls |
+| 2026-12-02 | An input named by a recorded option is said in that option's row | The details table and `compute.result` said "Root" (and Groups, Pseudotime, Gene families, Batches) twice, once by the option's value and once by the input's provenance | Dropping the provenance |
+| 2026-12-02 | Manage annotation never defaults to an obsm frame's column | Where a dataset had no categorical obs column it started on a frame's column, which no other default does | |
+| 2026-12-02 | A push answers `notes` and, with `show`, `shown` | An agent never heard why a pushed result asked to be shown was not; the catalog's result schema refused both keys | |
+| 2026-12-03 | The layout of a graph of groups is one rule in `force-layout.js`, which `paga` and `paga-start` call | Two copies of the threshold, the edges' order and the step size could drift: a record laid out by a start and by PAGA must be placed alike | |
+| 2026-12-03 | What two kernels share is a module of its own, never an export of one of them | A kernel's code fingerprint covers every module it imports: `listedOf` in `kernels/palantir.js`, imported by `palantir-diffmap`, would make every diffusion map again on a change to the fates | Exporting from a kernel |
+| 2026-12-03 | `openOriginalsOf` lives in `cell-priority.js`, not `cell-identity.js` | `cell-identity.js` is in the converted stores' fingerprint; a change to it makes every store a browser converted again | |
+| 2026-12-03 | The folders a test may read are one list held to CI's checkout | A test that read a folder CI did not check out died with `ENOENT` where siblings are required | A raw `t.skip` |
+| 2026-12-03 | The statistics a validation measures with import nothing from the app | A measure must share no defect with what it measures | Reusing the product's solver |
+| 2026-12-03 | Tests hold a refusal's code and facts, a note's numbers, a line's parts, never whole sentences | Words belong to the method; a test of a sentence fails on a rewording and passes a wrong number in the same words | |
+| 2026-12-03 | Every option of a method must reach what its kernel resolves, at every point of its grid | Two recipes that differ in an option the kernel drops would share one id | A declaration for an option outside the recipe |
+| 2026-12-03 | anndata's null element is no matrix, said once on each side (`storedElement`, `stored_element`) | Every reader that asked "is there an `X`" by the name's presence took the null element for a matrix | A check at each site |
+
+### Measurements that justify it
+
+**The adaptive kernel at distance 0** (the first diffusion eigenvalues;
+Palantir's spread over seeds 0–4 in brackets):
+
+| Input | Palantir | Cellucid before | Cellucid after |
+| --- | --- | --- | --- |
+| 400 cells × 5, no copy | 0.9966374 | 0.9966374 | 0.9966374 |
+| the same, one row copied | 0.9966351 | 0.9966379 | 0.9966351 |
+| the same, cell 0 with 12 copies | 0.9985451 | 0.9986748 | 0.9985451 |
+| the reference's planted copies (cell 0 × 12, cell 100 × 2), every eigenvalue | | largest difference 2.4·10⁻² | 1.7·10⁻⁶ (spread 1.8·10⁻⁶) |
+| Pancreas `X_pca`, cell 0 × 12 and cell 100 × 2 | | largest difference 1.8·10⁻³ | 1.3·10⁻⁴ (spread 8.8·10⁻⁷): scanpy's rounding distance, above |
+
+**Palantir's refinement count.** Palantir's `_compute_pseudotime` on
+Cellucid's inputs against Cellucid: Pancreas at seeds 0–4, 1 and 1 (correlation
+1.0000 after the first); uniform noise of 30, 100, 300, 1,000 and 3,000 cells,
+4/4, 4/4, 3/3, 3/3 and 3/3; planted Ys of 40 to 1,500 cells, 1 and 1.
+Palantir's own runs on its own maps (the reference's five seeds, and the five
+roots of `overRoots`) refine once each.
+
+**The waypoints on a sample of one unit** (Pancreas, 3,696 cells, 8 columns,
+150 rounds a column; Chromium, alone, 8 workers; three runs each; load 6.0 to
+8.7). Every output of every `waypoints` example (one over three units, which
+keeps `pick`), every example of the `palantir` and `palantir-diffmap` kernels,
+and Cellucid's Palantir on Pancreas at seeds 0–4 have the same digests before
+and after (15 of 15).
+
+| Transport | `waypoints` before | after | `palantir` step before | after |
+| --- | --- | --- | --- | --- |
+| handed over | 596–687 ms (`pick` 578–669) | 29–31 ms (`sample` 14.6–15.3) | 1,507–1,686 ms | 901–1,032 ms |
+| shared | 85–89 ms (`pick` 70–73) | 26–27 ms (`sample` 12.2–12.4) | 936–1,099 ms | 852–1,018 ms |
+
+The `sample` phase's rates are what these runs measured a count (a cell a
+round): 2.8 ns shared, 3.4 ns handed over. With the terminal states found,
+`palantir-fates`' `stationary` phase takes 422–436 ms of the Pancreas step on
+either transport (the lazy chain's fixed steps), now the largest part of a
+small sample's run.
+
+**The price of a run's own parts** (Pancreas, Chromium, alone, load 7.2–8.3).
+Before: after a Palantir run, DPT with its map made first priced 183 ms
+against 37 ms, and DPT on a kept map 99 ms against 39 ms; on a page that had
+run DPT alone it was priced within its time (63–89 ms against 63–107 ms, both
+transports). After: Palantir's action's own time 16 ms (was 138); after a
+Palantir run, DPT with its map made first priced 55 ms against 35 ms, and DPT
+on a kept map priced 64–102 ms against a run of 60–94 ms from Run to its
+result landed.
+
+**Gene trends along Cellucid's own Palantir** (Pancreas, one run): the peaks
+of Neurog3, Ins2 and Gcg along Cellucid's Palantir are Alpha 0.363 / 0.862 /
+0.938, Beta 0.365 / 0.995 / 0.885, Delta 0.365 / 0.861 / 0.825, Epsilon 0.366 /
+0.735 / 0.063; along Palantir's own run, Alpha 0.363 / 0.881 / 0.938, Beta
+0.365 / 0.995 / 0.905, Delta 0.365 / 0.798 / 0.816, Epsilon 0.365 / 0.733 /
+0.063.
+
+**The statistics helper against closed forms**: a planted angle θ from 10⁻⁶
+to π/2 gives sin θ (10⁻⁴ and above to 7 digits; 10⁻⁶ within 0.1%), and random
+8-column subspaces give the same sine as the copy it replaced to 7 digits.
+
+**`openOriginalsOf`'s last callers**: the digests of every program's and
+kernel's examples are identical before and after, and no code fingerprint
+moved.
+
+### Tried and reverted
+
+| What | Why it went |
+| --- | --- |
+| Keeping the adaptive kernel's limit and saying the difference | Palantir is the reference, and its kernel leaves the pair out |
+| One phase with a rounds argument for the waypoints | Its `writes` and `sends` would differ by the argument; the call over one unit would declare what the call over several does not |
+| Keeping the vector field's "only field bound to the shown embedding is chosen" by deriving it without writing the select | The figure export and the agents' reads name the field from the select, so a derived choice would disagree with what they read |
+| `listedOf` in `kernels/palantir.js`, imported by `palantir-diffmap` | Every diffusion map would be made again by a change to the fates |
+
+### Known limits and open items
+
+- A start read a PAGA record's connectivities as float32
+  (`data/anndata/paga-record.js`), PAGA's own layout as float64. The layout of
+  groups now reads them as float32 wherever the pair comes from, so a stored
+  record and a computed one lay out alike ({ref}`compute-record-embeddings`).
+- A figure reads the vector field again by the switch
+  (`figure-export-engine.js` `readFigureVectorFields`, through
+  `readShownVectorFieldOverlay`, which means "set to draw"). After a draw that
+  failed on screen, a figure whose own read succeeds draws arrows the screen
+  does not.
+- A map read from a file whose eigenvalues are all NaN places no cell and is
+  refused `root-unplaced`.
+- 12 older modules still have 22 diagnostics between them and stay outside
+  the full type check's list until they are clean.
+- `app/state/domains/cell-positions.js` tests the open-order rule's null case
+  by its two fields (`identity.kept === null && identity.openOrder === null`),
+  which is `openOriginalsOf(identity) === null`.
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| Palantir on few cells, its refusals | `numerics/programs/palantir-cells.js`; `app/compute/methods/palantir.js` (`refusals`), `kernels/palantir.js` | `compute-validation-palantir`, `numerics-trajectory` |
+| The adaptive kernel at distance 0 | `numerics/programs/neighbor-weights.js` (`adaptiveStrengths`); `scripts/generate-palantir-reference.py` (`duplicates`) | `compute-validation-palantir-diffmap`, `numerics-graph` |
+| The waypoints on one unit | `numerics/programs/waypoints.js` (`pickRound`, `sample`) | `numerics-trajectory`, `numerics-programs`; browser `compute-determinism-*.spec` |
+| Parts, a feed read stored, the stored refusal | `app/compute/structures.js` (`parts`, `outputPart`, `readAsParts`), `resolve.js`, `run.js` (`fillAbstraction`, `abstractionOf`, `sizedResults`), `price.js` (`chainSplit`, `boundedPlans`, `partOfResult`), `candidates.js` (`storedResultKeys`, `storedRefusalWords`), `data/anndata/paga-record.js` | `compute-run-contract`, `compute-resolve-contract`, `compute-registry-contract`, `paga-record-contract`; browser `compute-first-class-trajectory.spec` |
+| The price's parts | `app/compute/price.js` (`withSecondParts`, `sizedMs`, `noteReopen`, `reopenMs`), `app/worker-pool/kernel-run.js` (`priceChain`'s `bounded`) | `compute-run-contract`, `kernel-run-contract`; browser `compute-status-line.spec` |
+| The overlays' settings | `app/ui/modules/paga-overlay-controls.js`, `velocity-overlay-controls.js`; `app/actions/definitions/compute.js` (`LANDING_DOMAINS`), `definitions/mapping.js`; `app/compute/computed-data.js` (`land`); `app/exports/figure/overlay-fidelity.js` | `paga-overlay-controls-contract`; browser `paga-overlay.spec`, `compute-pushes.spec` |
+| A result's rows, a push's answer | `app/compute/methods/lines.js`, `app/compute/pushes.js`, `app/actions/definitions/compute.js` (`PUSHED_RESULT`) | `compute-method-lines-contract`, `compute-pushes-contract` |
+| The single homes | `numerics/force-layout.js`; `app/compute/kernels/eigen-recipe.js`, `root.js`, `palantir-knn.js`; `data/cell-priority.js` (`openOriginalsOf`) | `numerics-trajectory`, `cell-identity-mapping`, `mounted-elements` |
+| Tests and tooling | `scripts/check-types.mjs` (`FULLY_CHECKED`); `tests/helpers/dataset-folder.mjs`, `compute-reads.mjs`, `trajectory-reference.mjs`, `statistics.mjs`, `palantir-inline.mjs` | `ci-sibling-checkouts-contract`, the `compute-validation-*` files |
+| Drift | `app/compute/methods/` (the registry) | `compute-methods-contract`, `compute-registry-contract` |
+| A modality with no matrix | `data/anndata/elements.js` (`storedElement`); cellucid-python `_source_arrays.py` (`stored_element`); `scripts/formats-corpus/` | `formats-corpus-conformance`, `data-mapping-modality-contract`; browser `layout-view-formats.spec`; cellucid-python `test_serve_input_formats` |
+
+
+(compute-record-embeddings-groundwork)=
+## The embeddings' groundwork: measured first, the trigonometry and the FFT, the space tree and the references
+
+t-SNE, ForceAtlas2 and the embedding density stand on four pieces built
+before them: measurements of each method's prototype, which set the methods'
+constants and bars; `sin` and `cos` of the library's own and a fast Fourier
+transform with the convolution on a grid (t-SNE's repulsion, the density);
+the space tree and its Barnes–Hut sums (ForceAtlas2's repulsion); and the
+references the three are validated against. This part records those four.
+
+### What it does now
+
+#### What was measured before the code
+
+Each method was prototyped before it was built: in Node 26 (V8, as Chromium)
+on worker threads over shared memory, as a throwaway that is not kept, and the
+neighbour search at large k through the product in Chromium. Each prototype
+was checked before its numbers were used: its FFT against a direct transform
+(5.0·10⁻¹⁴), its ForceAtlas2 step at θ = 0 against every pair (8.0·10⁻¹⁰), its
+t-SNE repulsion against the exact gradient (the error falling as the cube of
+the box width), its KL by iteration against openTSNE's from the same start (4
+to 5 digits). The numbers are in Measurements; what they settled:
+
+- **t-SNE's neighbours cost more than its layout at Suo.** The neighbour step
+  at k = 91 (3 × perplexity 30, the cell counted) took 38.0 s against 5.1 s at
+  k = 15 and holds 1.6–1.7 GiB counted, with a recall of 0.99998 against a bar
+  of 0.95, where the layout's 750 iterations took 33 s. The step is a
+  neighbors step of its own, kept and reused when only the layout's options
+  change, and the search joins fewer of each list's columns as k grows,
+  keeping the recall bar, with k = 15's results unchanged
+  ({ref}`compute-record-embeddings`: 20 s at k = 91).
+- **t-SNE follows openTSNE.** openTSNE's learning rate is `n / exaggeration`
+  in each phase (n/12 for the 250 exaggerated iterations, then n), its
+  momentum 0.8 in both phases, each step clipped to norm 5. A prototype with
+  exactly that matched openTSNE's KL and kept share from the same affinities
+  and start; n/12 kept after the exaggeration would not. Its grid is
+  openTSNE's rule (at least 50 boxes, one box a unit of span, 3 interpolation
+  points a box, a length of factors 2, 3 and 5), whose gradient error (3.4·10⁻²,
+  Z within 4.9·10⁻³) is what openTSNE's results rest on. Its attraction runs in
+  a locality order of the cells: 25.0 ms an iteration at Suo against 48.8–55.3
+  ms in the stored order.
+- **ForceAtlas2's θ is measured on each node's cell side,** and at θ 1.2 it
+  costs local structure on Pancreas: the share of the 15 nearest latent
+  neighbours kept is 0.2560 at 1.2, 0.2587 at 0.8, 0.2595 at 0.5 and 0.2593 with
+  the exact sum. `fa2_modified` at its θ 1.2 keeps 0.2605 to 0.2611, but its
+  exact repulsion keeps 0.2592 (the references, below): its higher share at
+  θ 1.2 comes from its own approximation, not from a difference in the update
+  rule. The bar is therefore `fa2_modified`'s exact-repulsion run less a
+  margin from its spread over starts, and the default θ the largest that meets
+  it; the docs give both numbers. Its shape settles by 500 iterations (scanpy's)
+  while its scale keeps growing, so its diagnostic is the mean step relative to
+  the layout's size.
+- **The density's grid follows the data.** A grid of one size gives an error
+  that grows with the cells (the kernel narrows as n^(−1/(d+4))); a fixed count
+  of grid points per kernel width holds it at every size. At 4 points per
+  kernel width the largest error was 0.0056 (Pancreas) and 0.0061 (Suo) on the
+  [0, 1] scale, rank correlation at least 0.99997; the method takes 5, since 4
+  swaps the order of a small crowded group's cells
+  ({ref}`compute-record-embeddings`), sums the Gaussian out to 4 widths and
+  pads nothing, which changes no value.
+- **WebAssembly against JavaScript.** On t-SNE's attraction, one thread in
+  V8, WebAssembly was 1.5 to 1.75 times faster and SIMD added nothing (the loop
+  gathers a neighbour's position; the kernel's `1/(1 + d²)` is scalar). One
+  thread in one engine does not decide the kernel language: the layout is
+  built in JavaScript, and the attraction in WebAssembly is measured on 8
+  workers in the three engines, end to end, by the rule of the engine
+  ({ref}`compute-record-engine`). The neighbour search stays WebAssembly.
+
+#### `sin` and `cos`
+
+`numerics/det-math.js` has FreeBSD msun's `s_sin.c`, `s_cos.c`, `k_sin.c`,
+`k_cos.c`, `e_rem_pio2.c` and `k_rem_pio2.c` (release 14.1.0), ported
+statement for statement like the library's other functions. An argument up to
+about π/4 goes to the kernel polynomials; up to about 2²⁰ · π/2 it is reduced
+by π/2 in up to three parts of 33 bits (as many as the cancellation needs);
+beyond, by Payne and Hanek's method with the bits of 2/π a double's exponent
+reaches (`IPIO2`, the first 66 words of msun's table: a double's reduction
+never needs more). Both are right for every double, the same bits in every
+engine. msun's kernels are exported too, for an angle already in [−π/4, π/4]
+held as a head and a tail (`sinOfReduced`, `cosOfReduced`): the FFT's twiddles
+are such angles. No kernel calls `Math.sin` or `Math.cos`
+({ref}`compute-record-engine`).
+
+#### The FFT
+
+`numerics/fft.js` is Stockham's self-sorting form, radices 8, 4, 2, 3 and 5,
+for every length whose prime factors are 2, 3 and 5: complex (`fft`), a block
+of sequences side by side (`fftColumns`), and real (`realFft`,
+`realFftInverse`, in FFTW's in-place layout), unnormalised both ways. A
+transform reads a table its caller holds (the radices and the twiddles, made
+once a length: `fftTableInto`, `realFftTableInto`) and works in a scratch its
+caller hands, so a transform makes nothing.
+
+- **The twiddles** are computed one by one, never by a recurrence, from the
+  octant: each root `e^(−2πi m/n)` is brought to an angle in [0, π/4] by integer
+  arithmetic on `8m` against `n`, so its symmetries (conjugate, negative, a
+  quarter turn) hold bit for bit and 1, 0, ±1/2, √2/2 and √3/2 are exact or
+  correctly rounded. The angle `(a/n)·π/4` is formed to about 100 bits (the
+  quotient's remainder by Dekker's exact product, π/4 as a head and a tail)
+  and handed to msun's kernels with its tail: within 0.73 units in the last
+  place of the true roots.
+- **A block of columns** is transformed with the same expressions, in the same
+  order, as one sequence: the column passes of a grid run a block of
+  `CONVOLUTION_BLOCK` (16) columns side by side, the inner loop over contiguous
+  values, and each column's bits are those of its transform alone, so a gang
+  that cuts a grid's columns differently gets the same bytes.
+- **The radices**: the power of two of a length takes the fewest passes of 8s
+  and 4s (radix 2 only for a single factor 2), then a pass of 3 or 5 a factor.
+
+#### The convolution on a grid
+
+The linear convolution of real fields on a 2D or 3D grid with a kernel even
+in each axis and 0 beyond a radius: t-SNE's repulsion (every iteration, 4
+fields, the whole kernel) and the embedding density (once a group, 1 field, a
+narrow Gaussian). Its passes (`CONVOLUTION_PASSES`): the kernel's rows
+mirrored and transformed, its middle axis (3D) and its first axis, keeping the
+real part of half the frequencies an axis (an even kernel's spectrum is real
+and even); the signal's rows padded and transformed, the middle axis (3D), the
+first axis transformed, multiplied by the spectrum and transformed back in one
+item, the middle axis back (3D), the rows back over the fields.
+`numerics/programs/grid-convolution.js` makes them a program's calls, said
+once, which a program that convolves spreads into its own;
+`GRID_CONVOLUTION` is the convolution alone, a program whose examples the
+comparison runs across gangs, transports and engines.
+
+- **Each item writes one contiguous range after the previous item's.** A
+  transpose between the passes is unavoidable; it is done in the reads (each
+  item gathers what it reads), never in the writes, so a unit's writes are one
+  range on either transport and the handed-over transport sends whole ranges.
+  The kernel's spectrum is stored at half its frequencies on each axis but the
+  last, mirrored when read.
+- **The padded length** is the least even length of factors 2, 3 and 5 at or
+  above `m + r` (`convolutionLength`): the circular convolution there is the
+  linear one, and the last axis's real transform is of even length. A narrow
+  kernel pads by its radius only, not by the grid: the density in 3D at 128
+  points an axis and a radius of 12 is a 144³ grid, not 256³ (8.4 times less
+  memory).
+- **Only what the output needs.** A signal's rows beyond its `m` points are
+  zero, so the forward passes transform only the rows that hold points and pad
+  each line as it is read; the backward passes keep only the `m` points an
+  axis.
+- **One geometry a call.** A call's points and radius may change from one call
+  to the next (t-SNE's grid follows the embedding's span), up to the largest
+  the run's shape was made for; a call's arguments are its geometry, and the
+  tables are made again only where the padded lengths changed.
+- **No plain 2D or 3D spectrum** is kept beside the passes: a spectrum laid
+  out row-major has no caller.
+
+#### The space tree and its Barnes–Hut sums
+
+ForceAtlas2's repulsion pushes every pair of cells apart,
+`k_r (deg_i + 1)(deg_j + 1) / d`: n² terms an iteration summed directly. The
+space tree sums it in about n log n. It is a quadtree in 2D and an octree in
+3D, made again from each iteration's positions, and a cell far enough away
+stands in for all its points at their centre of mass (Barnes and Hut 1986).
+`numerics/space-tree.js` has the tree and the sum;
+`numerics/programs/space-tree.js` has the tree as a program's calls, which a
+layout spreads into its own (`SPACE_TREE` is the tree and its sums alone, a
+program whose examples the comparison runs).
+
+- **An order of (code, row).** A point's Morton code is its cell 16 halvings
+  (2D) or 10 halvings (3D) below the box of the placed points
+  (`TREE_LEVELS`), the box a cube at the least corner as wide as the widest
+  extent. The codes fill 32 bits, so every engine compares them exactly. Points
+  are ordered by code, and equal codes by the smaller row: a total order, so
+  the sort has one answer however a gang cuts it.
+- **Nodes are runs of the order, found from the codes alone.** A node is the
+  run of points that share their codes' first levels; a node with one child is
+  that child, so every inner node has at least two children, there are at most
+  one fewer inner nodes than leaves, and at most one leaf a point. A leaf holds
+  `TREE_LEAF_POINTS` (16) points or fewer, or points that share every level.
+- **Where a node lies, so that each unit says what it writes before it runs.**
+  The engine moves what a unit declares between workers that share no memory,
+  and a pool sized from the data cannot be declared (the prototype's, sized by a
+  count one top level short, dropped writes past its end silently and made a
+  cycle). The order is cut into 64 ranges: one call counts the nodes that start
+  in each range; the next writes them behind one another at the places the
+  counts give, which reach every unit as its call's arguments (`nodesOfRange`);
+  a node that ends past its range lies in that range's own `levels` slots at
+  the front, and those nodes nest, one a level, so one unit sums the front at
+  the end (`sumTopNodes`). `2 · rows + 64 · levels` slots hold any tree, a bound
+  proved and tested; no array is sized by a count that could be wrong.
+- **A walk with no stack** (`barnesHutSums`). Each node links to its first
+  child and to the node after its subtree; the walk goes down, or past.
+- **θ on the cell side, and never for a node that holds the point.** A node
+  stands for its points when the side of the least cell they share is under θ
+  times the distance to their centre of mass. With the side as the size, a
+  point inside a cell can be farther than `side / θ` from the cell's centre of
+  mass whenever θ is past `1/√2` (2D) or `1/√3` (3D), so the size rule alone
+  would let the point push itself through its own cell: a node that holds the
+  point is always opened. Gephi's ForceAtlas2 sizes a region from its centre
+  of mass, which at θ 1.2 never accepts a region that holds the point.
+- **At one place.** Two points at one place push nothing (no force at distance
+  0, as fa2). A leaf whose points are all at one place has side 0: any other
+  point may use it whole, exactly, and a point inside it skips it, since every
+  term would be 0. Duplicated cells cost one visit each, not a pair each.
+- **Sums in one order, relative to the box's corner.** A leaf sums its points
+  in order and an inner node its children in order; mass times offset from the
+  corner keeps the digits of a layout far from the origin.
+- **The sort is counted, moved and sorted in fixed pieces.** The codes are
+  counted by their first 10 bits; the rows go to 32 sorting units cut between
+  those cells, each unit's share of the rows, and each unit sorts its rows in
+  place with `order-stats.js` `orderByKey` (it makes nothing). Each row's place
+  in the order is found by 16 ranges of rows, each scanning the order.
+- **An integer a call is handed is made an integer at entry.** The plan's
+  numbers come from `Float64Array` answers, and an argument list that also
+  holds the box's coordinates keeps every element a double: a walk whose root
+  and bounds were arguments indexed with doubles. `barnesHutSums` and
+  `nodesOfRange` take each such argument as `x | 0` at entry (the engine's
+  rule, `numerics/engine/README.md`, "What a unit is handed").
+
+#### The embedding references
+
+`scripts/generate-embedding-reference.py` writes
+`tests/fixtures/compute/embedding-reference/`, the numbers t-SNE, ForceAtlas2
+and the embedding density are validated against: Pancreas (its stored
+`X_pca`, graph, embeddings and clusters read from the dataset, never copied)
+and a planted set of 300 cells with a pair at distance 0 and a group smaller
+than the perplexity's neighbours. It has two parts, each run in its own
+environment: openTSNE 1.0.4 (exact neighbours, affinities and layouts over five
+seeds), scikit-learn's t-SNE at scanpy's settings and scanpy's density rule
+(whole and by group, in 2D and 3D) in the references' environment
+(`scripts/compute-references.lock`); and `fa2_modified` 0.4's ForceAtlas2, run
+as a black box (`--forceatlas2`) in Palantir's (`scripts/palantir-reference.lock`).
+`tests/helpers/embedding-reference.mjs` reads them; the measures are in
+`tests/helpers/layout-quality.mjs`.
+
+- **Inputs are rounded before they are used.** openTSNE computes P from
+  float32 distances and runs from float32 P and a float32 start, so each
+  stored result is the result of exactly the stored inputs.
+- **Measures have a twin.** The kept share and the KL are computed in the
+  generator and in `layout-quality.mjs`; the test holds them to each other
+  (the share to the bit, the KL within 10⁻⁹).
+- **An affinity of 0 adds 0 to the KL** (the limit of p log p). On the planted
+  set 4,100 of 32,584 entries underflow in float32, none in float64.
+- **ForceAtlas2 has no seed.** Its spread is over starts jittered as openTSNE
+  jitters its own (1% of the first column's standard deviation).
+- **The GPL package is run, not read**, in an environment of its own; its
+  settings are checked against scanpy's own call. ForceAtlas2's constants come
+  from the paper (Jacomy et al. 2014); a constant the paper does not state is
+  chosen and measured against the reference's step fixtures.
+- **The bars are one-sided**, from the seeds' spread: t-SNE's exact KL no
+  higher than openTSNE's mean plus 2 sd, and its kept share no lower than the
+  mean less 2 sd, since a two-sided bar would fail a layout for being better.
+
+### Decisions and why
+
+| Date | Decision | Why | Rules out |
+| --- | --- | --- | --- |
+| 2026-12-03 | t-SNE takes openTSNE's learning rate, `n / exaggeration` in each phase, and its momentum, 0.8 in both phases | It is what openTSNE runs; a prototype with it matched openTSNE's KL and kept share from the same affinities and start | scanpy's learning rate of 1,000; n/12 throughout; momentum 0.5 then 0.8 |
+| 2026-12-03 | t-SNE's grid is openTSNE's rule, 750 iterations, the attraction in a locality order | openTSNE's results rest on that grid's accuracy (gradient error 3.4·10⁻², Z within 4.9·10⁻³); the locality order halves the attraction at Suo | A grid of fixed size; the stored order |
+| 2026-12-03 | t-SNE's neighbours are a neighbors step of their own, and the search's trees and rounds scale with k | At Suo the neighbour step at k = 91 took longer than the layout, at a recall far over the bar | A search inside the t-SNE program |
+| 2026-12-03 | ForceAtlas2's bar is `fa2_modified`'s exact-repulsion run less a margin from its spread; the default θ the largest that meets it | `fa2_modified`'s θ 1.2 is lifted by its own approximation; its exact repulsion keeps 0.2592, and Cellucid's exact sum 0.2593 | A bar from `fa2_modified` at θ 1.2 |
+| 2026-12-03 | ForceAtlas2 runs 500 iterations; its diagnostic is the mean step relative to the layout's size | The shape settles by 500 (0.2–0.35% a 100 iterations) while the scale never does | A raw step size |
+| 2026-12-03 | The density's grid is a count of points per kernel width (5; measured here at 4), recorded in the recipe | A grid of one size errs more as the cells grow; points per width hold the error at every size | A grid of one size; a cap |
+| 2026-12-03 | The kernels are written in JavaScript; the attraction in WebAssembly is measured on 8 workers in three engines before it is chosen | WebAssembly was faster for one kernel on one thread in one engine, which does not answer the engine's rule; SIMD added nothing | Choosing from one engine's single thread |
+| 2026-12-03 | `sin` and `cos` are msun's, with Payne and Hanek's reduction | The FFT's twiddles and any angle in a kernel must have the same bits in every engine; `Math.sin` is within one ulp, not fixed | `Math.sin`, `Math.cos` |
+| 2026-12-03 | Twiddles are computed one by one from the octant, at about 100 bits, never by a recurrence | Within 0.73 ulp of the true roots, symmetries exact; a plain double angle gave up to 1.89 | A recurrence; a double angle |
+| 2026-12-03 | Stockham, not an in-place digit-reversed Cooley–Tukey | No permutation pass; every pass reads at a stride and writes in order; one code for a sequence and a block of columns. The cost is a second buffer the caller hands | Cooley–Tukey with a digit reversal |
+| 2026-12-03 | The convolution's transpose is done in the reads, and each item writes one range after the previous item's | A unit's writes are one range on either transport, and the handed-over transport sends whole ranges | Transposing in the writes |
+| 2026-12-03 | A narrow kernel pads by its radius, not by the grid | 144³ instead of 256³ for the 3D density at 128 points and a radius of 12: 8.4 times less memory | Padding to twice the grid |
+| 2026-12-03 | The space tree's nodes lie at places counted per range of the order, in a bound proved for any tree | A unit must declare what it writes before it runs, and a pool sized from a count can be wrong (a prototype's was, and cycled) | A pool sized from the data |
+| 2026-12-03 | θ is on the cell side, and a node that holds the point never stands for it | Past `1/√2` (2D) or `1/√3` (3D) the size rule alone lets a point push itself through its own cell | θ on the size alone |
+| 2026-12-03 | Leaves of at most 16 points | The fastest at every dimension and θ measured (2–5% under 8, 6–11% under 4), half 8's nodes, the same error | Leaves of 4 or 8 |
+| 2026-12-03 | An integer handed as a call's argument is made an integer at entry (`\| 0`) | An argument list that holds a coordinate keeps every element a double; the walk indexed with doubles took 692 ms a snapshot on one member, 354 ms with integers | |
+| 2026-12-03 | The references' inputs are rounded before use, and their measures have a twin in the tests | Each stored result is then exactly the result of the stored inputs, and the test's measure is held to the generator's | |
+| 2026-12-03 | `fa2_modified` (GPL) is run as a black box in its own environment, never read or copied; ForceAtlas2's constants come from the paper | Its licence; the paper is the source | Porting `fa2`, `fa2_modified` or Gephi |
+
+### Measurements that justify it
+
+Unless a line says otherwise: the M1 Pro laptop, Node 26 (V8, as Chromium) or
+Playwright's Chromium, each run alone among heavy jobs, the one-minute load
+beside it (a run's own 8 threads add about 8 to it).
+
+**The neighbour search at k = 91** (Suo, every cell, shared memory, the
+stored 24-column latent, 8 workers; seeds 0, 1 and 2; load 7.5–13.9):
+
+| k | median | recall (mean) | edges | counted | browser resident peak |
+| --- | --- | --- | --- | --- | --- |
+| 15 | 5.06 s | 0.9899–0.9909 | 6.29 M | 0.45 GiB | 1.76–2.05 GiB |
+| 91 | 38.0 s | 0.99998–0.99999 | 39.37 M | 1.59–1.70 GiB | 3.07–3.33 GiB |
+
+The price was within 2× (0.78–0.87 of the time at k = 91), memory within 2×
+of the model; 0.80 µs an edge at k = 15, 0.97 µs at k = 91.
+
+**t-SNE's prototype against openTSNE at the same settings** (exact KL with all
+n² pairs; the share of each cell's 15 nearest latent neighbours among its 15
+nearest in 2D):
+
+| Dataset | Run | Exact KL | 15-NN kept |
+| --- | --- | --- | --- |
+| Pancreas (3,696; P 456 k) | prototype (openTSNE's P and start, seed 0) | 1.33378 | 0.42015 |
+| | openTSNE FFT, 5 seeds | 1.33110–1.35279 (mean 1.33923) | 0.41977–0.42224 (mean 0.42088) |
+| Suo, 50,000 cells (P 6.66 M) | prototype | 2.50004 | 0.30396 |
+| | openTSNE FFT, 5 seeds | 2.50409–2.50480 (mean 2.50441) | 0.30339–0.30398 (mean 0.30368) |
+
+At Suo, the KL with the interpolated Z: prototype 4.39738 (locality order),
+openTSNE from the same P and start 4.39769.
+
+**The interpolated repulsion against the exact one** (Pancreas's final
+embedding, all n² pairs): openTSNE's grid (125 boxes, an FFT of 750) Z within
+4.9·10⁻³, gradient error 3.4·10⁻² (per cell: median 2.4·10⁻², 99th percentile
+0.35); 2 boxes a unit 3.9·10⁻³; 3 boxes a unit 1.1·10⁻³. The error falls as the
+box width cubed (8.5 times for a halving), as 3-point interpolation should.
+The grid follows the layout's span, not n: at Suo it grew from 50 boxes in the
+exaggerated phase to 216 (an FFT of 1,296) at iteration 750.
+
+**t-SNE's prototype at Suo** (8 workers, 750 iterations, an iteration's mean):
+32.8 s in a locality order (attraction 25.0 ms, repulsion 17.1 ms, update 1.5
+ms; load 6.9 → 8.7); 53.7–58.9 s in the stored order (attraction 48.8–55.3 ms;
+load 7.4 → 16.2). openTSNE 1.0.4 took 648 s at Suo on one core (asked for 8
+threads, its macOS wheel's optimiser ran on one), and 53.5–57.3 s at 50,000
+cells against the prototype's 66.5 s on one thread.
+
+**ForceAtlas2's prototype** (Pancreas 2D, 500 iterations from the latent's
+first principal components; the kept share as above):
+
+| Run | 15-NN kept |
+| --- | --- |
+| prototype θ 1.2 / 0.8 / 0.5 | 0.2560 / 0.2587 / 0.2595 |
+| prototype, exact sum | 0.2593 |
+| `fa2_modified` θ 1.2, from the same start | 0.2605 |
+| `fa2_modified` θ 1.2, four starts jittered by 10⁻³ of the spread | 0.2609–0.2611 |
+| the stored UMAP, for scale | 0.2810 |
+
+At Suo (8 workers, 500 iterations): 2D θ 1.2 42.1–44.4 s (repulsion 55.5–59.0
+ms an iteration, the sort 14.6–15.1 ms), 3D θ 1.2 53.9–60.5 s, 2D θ 0.8 65.1 s
+(loads 16 to 52 through these runs). The shape change a 100 iterations fell to
+0.0035 (Pancreas) and 0.0023 (Suo) at 400 → 500; the mean step relative to the
+RMS radius was 9.7·10⁻⁴ at 500 at Suo. `fa2_modified` at Suo took about 21 s an
+iteration on one thread (about 2.9 hours for 500).
+
+**The density against exact `gaussian_kde`** (the binned method: whitened by
+the kernel's covariance, linear binning, the sampled Gaussian, multilinear
+read-back, the same min–max scaling; the worst group of Pancreas's 8):
+
+| Embedding | Points a width | Grid | Whole: ρ / largest error | By group: ρ / largest error |
+| --- | --- | --- | --- | --- |
+| Pancreas 2D | 2 / 3 / 4 / 6 | 48 / 71 / 94 / 140 | 0.99952 / 0.0218 … 0.99997 / 0.0056 at 4 | 0.99845 / 0.0296 … 0.99976 / 0.0091 at 4 |
+| Pancreas 3D | 4 | 107 | 0.99997 / 0.0062 | 0.99951 / 0.0117 |
+| Suo 2D (exact at 2,000 cells) | 4 | 186 | 0.99998 / 0.0061 | |
+
+At a fixed grid Pancreas 2D erred 0.045 at 32 points, 0.0099 at 64 and 0.0028
+at 128, and Suo needed twice Pancreas's grid for the same error.
+
+**WebAssembly on t-SNE's attraction** (one thread, V8, median of 7, the same
+bits as JavaScript; load 26–30): at 50,000 cells 1.99 ns an entry in
+JavaScript, 1.34 in WebAssembly, 1.35 with SIMD; at Suo (78.5 M entries,
+stored order) 4.45, 2.55 and 2.54.
+
+**`sin`, `cos`** (load 5.4 to 8.0): 0 of 2,000,000 inputs a function differ
+from msun's C (built without fused operations), drawn over every binade to
+2¹⁰²⁴, near multiples of π/2 and at every branch's edge. Against the truth in
+integers (6,000 draws each, the hardest reductions among them): worst `sin`
+0.685 ulp, `cos` 0.637. A call (2²⁰ arguments in [−10, 10]): `sin` 36.7 ns
+against `Math.sin`'s 28.0, `cos` 41.6 against 35.3. The twiddles: within 0.73
+ulp of the true roots (every m of lengths up to 30,000).
+
+**One transform**, median µs, complex / real: 128: 1.25 / 0.60; 256: 2.57 /
+1.37; 512: 5.25 / 2.75; 1,000: 10.6 / 6.54; 1,024: 9.84 / 5.57; 2,048: 20.5 /
+12.7. **The radices**, timed interleaved: a pass of radix 2 always loses;
+radix 8 and 4 cost about the same a stage; without the copy back the fewest
+passes are best or equal at every length measured (512: 8·8·8 3.50 µs a
+column, 8·4·4·4 3.66, 4·4·4·4·2 3.96; 1,024: 8·8·4·4 7.85, 4⁵ 7.94, 8·8·8·2 9.16;
+2,048: 8·8·8·4 18.5, 4⁵·2 20.6).
+
+**t-SNE's convolution** (4 fields, the whole kernel, padded 2m an axis; one
+kernel spectrum and one convolution, ms):
+
+| Grid | One thread | 8 workers, shared | 8 workers, handed over |
+| --- | --- | --- | --- |
+| 128² | 1.16 | 0.38 | 4.11 |
+| 256² | 4.32 | 2.52 | 5.96 |
+| 512² | 19.2 | 5.71 | 9.28 |
+| 768² | 46.9 | 11.4 | 18.3 |
+| 1,024² | 83.7 | 16.2 | 28.4 |
+
+At 1,024² it holds 44.6 MB. **The density's convolution in 3D** (1 field):
+64³ with the whole kernel (128³ padded) 46.8 ms on one thread, 8.93 on 8
+shared; 128³ with a radius of 12 (144³ padded, 60 MB) 108 ms, 37.2 on 8 shared,
+47.9 handed over. The rates (`CONVOLUTION_RATES`): one thread 5–11 ns a count,
+a gang of 8 about 2 times that a worker on shared memory and 3.3 times on
+handed-over buffers.
+
+**The space tree** (Suo, 561,947 cells, the prototype's ForceAtlas2 layouts at
+iteration 500; 8 Node threads through the engine, shared memory; median of 3
+runs of 12 snapshots, ms a snapshot, build + walk; load 7.3–10.6):
+
+| Dimensions | θ | Leaves of 4 | 8 | 16 | Work a point (4 / 8 / 16) |
+| --- | --- | --- | --- | --- | --- |
+| 2D | 0.8 | 28.8 + 77.2 | 24.6 + 74.2 | 22.2 + 72.3 | 185 / 190 / 205 |
+| 2D | 1.2 | 27.8 + 41.6 | 25.2 + 41.1 | 22.8 + 40.2 | 95 / 96 / 102 |
+| 3D | 0.8 | 34.7 + 177.8 | 31.8 + 172.9 | 28.8 + 167.5 | 357 / 365 / 392 |
+| 3D | 1.2 | 37.5 + 79.7 | 34.1 + 79.9 | 32.7 + 79.5 | 159 / 161 / 170 |
+
+The error against the exact sum (2,000 points, masses `deg + 1`) does not
+depend on the leaf size: relative RMS in 2D 0.00345 at θ 0.5, 0.0171 at 0.8,
+0.0561 at 1.2; in 3D 0.0063, 0.0238 and 0.0845. The build's parts (2D, θ 1.2,
+leaves of 16): extent 0.8, codes 4.2, scatter 0.8, sort 9.3, places 3.5, count
+0.7, nodes 3.5, front 0.1 ms; a radix sort over a range would make the sort
+about 1 ms. Against the prototype at the same load, the walk is faster (42.3–42.6
+against 55.9–60.4 ms: no stack, the size tested before the containment, slots
+read by literal offsets, integer indices) and the build slower (35.2–36.5
+against 21.1–22.8: the comparison sort and each row's place, which the prototype
+never needed). Handed over (load 15.8–16.7): 2D 86.9 + 87.3 ms, 3D 83.4 + 124.8
+ms. The rates (`TREE_RATES`) are the means of 2D and 3D above. With its
+arguments as doubles the walk on one member took 692 ms a snapshot; the same
+function on plain arrays with integer arguments about 330 ms and with doubles
+890–906 ms; one shared arena, separate shared buffers and plain arrays all
+walked in 306–323 ms, so the arena was not the cause. With `| 0` at entry the
+walk took 354 ms on one member and 40 ms on 8 workers (from 94).
+
+**The references** (Pancreas, 5 seeds; one thread, so no times):
+
+| | Mean | sd | Bar (2 sd) |
+| --- | --- | --- | --- |
+| openTSNE, exact KL under P | 1.33478 | 0.00834 | at most 1.35145 |
+| openTSNE, its KL estimate (interpolated Z) | 1.33917 | 0.00814 | at most 1.35546 |
+| openTSNE, 15 neighbours kept | 0.42076 | 0.00080 | at least 0.41917 |
+| `sc.tl.tsne` (the five seeds give the same numbers) | KL 1.30536, kept 0.41797 | 0 | (comparison only) |
+| `fa2_modified`, θ 1.2, jittered starts, kept | 0.26120 | 0.00019 | |
+| `fa2_modified`, exact repulsion, one run, kept | 0.25915 | | |
+
+scikit-learn's KL is lower than openTSNE's here (1,000 iterations against 750,
+a learning rate of 1,000) and its kept share lower: neither is better as a
+whole.
+
+### Tried and reverted
+
+| What | Why it went |
+| --- | --- |
+| A plain double angle for the twiddles | Up to 1.89 units in the last place |
+| Floating-point indices in the FFT's passes (the lengths as read from a `Float64Array`) | 2.2 times slower in V8 than the same passes with integers made once a transform |
+| A finer cut of the tree's walk (units of 512, 2,048 and 8,782 positions) | No difference beyond noise in 2D; 3D 15–25% faster with 2,048 or 512 than 8,782: kept at 2,048 |
+| A merge sort over units, and a Karras-style tree with a node at each split | Each round of merges sends the whole order on handed-over buffers, and finding a node's first split costs a search a position |
+| The walk with the node's places as named module constants | The same bits, 10% slower in V8 (a function reads a module's `const` through its scope); the hot loop writes the places as numbers, with a comment naming them |
+| Testing "does the node hold the point" before the size | The same bits, about 15% slower (402 against 351 ms on one thread, 2D θ 1.2) |
+| Two reference generators, as Palantir's pair | A third copy of the loader for no gain |
+
+### Known limits and open items
+
+- FFT lengths are products of 2, 3 and 5; a caller pads to one
+  (`fftLengthAtLeast`, `convolutionLength`). No length is refused for its size.
+- On handed-over buffers each pass of a convolution sends the grid it wrote to
+  every member (an all-to-all, as any distributed transform); on shared memory
+  nothing is sent.
+- A leaf at the space tree's deepest level holds every point of its cell.
+  Distinct points there (closer than the box over 2¹⁶ in 2D, 2¹⁰ in 3D) are
+  summed pair by pair: many cells piled into one deepest cell without being at
+  one place cost their count squared. Duplicates at one place cost one visit
+  each.
+- The tree's local sort was a comparison sort, 9–12 ms of a 22–37 ms build at
+  Suo; it is now the one radix sort over a range, 3.0–3.2 ms
+  ({ref}`compute-record-embeddings`).
+- The sorting units are cut between the cells of the codes' first 10 bits; if
+  most points fall in one such cell (a far outlier stretching the box), one
+  unit sorts most of them alone: the same result, slower.
+- The references are byte for byte on the platform their locks were resolved
+  on. `fa2_modified` is run in 2D, as scanpy calls it, so 3D ForceAtlas2 has no
+  outside reference; scanpy's density takes 2 components, and the 3D one
+  follows its rule. ForceAtlas2's exact run is repeated from five jittered
+  starts through the same generator, which set its bar
+  ({ref}`compute-record-embeddings`).
+- The prototypes ran in V8 only and on shared memory only; Firefox and
+  WebKit, handed-over buffers and the methods' memory are measured on the
+  methods themselves.
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| `sin`, `cos` | `numerics/det-math.js` (`sin`, `cos`, `sinOfReduced`, `cosOfReduced`); `scripts/generate-det-math-reference.mjs` | `numerics-det-math` |
+| The FFT, the convolution | `numerics/fft.js`, `numerics/programs/grid-convolution.js` | `numerics-fft`; the program `grid-convolution`'s examples in `numerics-programs` and browser `compute-determinism-*.spec` |
+| The space tree | `numerics/space-tree.js`, `numerics/programs/space-tree.js` | `numerics-space-tree`; the program `space-tree`'s examples in `numerics-programs` and browser `compute-determinism-*.spec` |
+| The embedding references | `scripts/generate-embedding-reference.py`, `scripts/compute-references.lock`, `scripts/palantir-reference.lock`; `tests/helpers/embedding-reference.mjs`, `tests/helpers/layout-quality.mjs` | the fixtures `tests/fixtures/compute/embedding-reference/` |
+
+
+(compute-record-embeddings)=
+## The embeddings: t-SNE, ForceAtlas2 and the embedding density
+
+Three methods of the Neighbors and embeddings row, scanpy's `tl.tsne`,
+`tl.draw_graph` (ForceAtlas2) and `tl.embedding_density`, and the numerics
+behind them: t-SNE's affinities and the neighbour search at many neighbours,
+the t-SNE layout, the ForceAtlas2 layout, and the density. They stand on the
+pieces of {ref}`compute-record-embeddings-groundwork` (the FFT and the
+convolution on a grid, the space tree, the references and what was measured
+before the code).
+
+### What it does now
+
+#### t-SNE, the method
+
+`tsne` (`app/compute/methods/tsne.js`, `kernels/tsne.js`) lays a latent
+space's cells out in two dimensions, scanpy's `tl.tsne`, by FIt-SNE (Linderman
+et al. 2019) with openTSNE 1.0.4's optimiser and defaults (Kobak and Berens
+2019): a start from the latent's first two principal components scaled to a
+spread of 10⁻⁴, 250 iterations exaggerated by 12 then 500, momentum 0.8 in
+both phases, a learning rate of the placed cells over the exaggeration in
+each phase (`learning_rate` null: openTSNE's `auto`). It writes
+`obsm['X_tsne']` and scanpy's record `uns['tsne'] = {params}` (`perplexity`,
+`early_exaggeration`, `learning_rate`, `metric`, `use_rep`; with a name, both
+under it). Two dimensions only.
+
+Its chain: the latent's columns and its start (`latent-start`), openTSNE's
+affinities P on its own neighbours' distances (`neighbor-graph-weights`, at
+the perplexity the cells hold), P laid out in the graph's locality order
+(`graph-order`, `ordered-graph`), the layout (`tsne-layout`), and the kept
+share: a copy of the layout (`latent-columns`, since the search permutes
+what it reads), its 15 nearest cells by the neighbour search (exact under
+5,600 cells, else the approximate search by its rule, its parameters
+recorded as `kept_*`), and `kept-share` against each cell's 15 nearest in its
+neighbours' distances.
+
+**Its own neighbours** (`makes.sets`). A made-first input handed its maker
+options only as they were (`pass`: the cells). t-SNE's neighbours need
+options derived from its own and from the scope: `n_neighbors =
+max(2, min(cells, ⌊3·perplexity⌋ + 1))` and `key_added = 'tsne_neighbors'`.
+The registry has `makes.sets(params, cells)`, the maker's options a method
+sets; `use_rep`, `n_pcs` and `random_state` are handed on as they are. A
+graph whose maker's options are set is never the mapped graph: Automatic reads
+the file's own element under the key the maker writes at those options (a
+saved AnnData's `tsne_neighbors`) only where its record
+(`uns['tsne_neighbors']['params']`) says it was made as the run would make it:
+of every cell (the run's scope), at the same `n_neighbors`, latent (the
+record's `use_rep`, else scanpy's `X_pca`, against the asked or Automatic
+latent), columns (`n_pcs`) and, for an approximate search, seed
+(`resolve.js` `ownGraphOf`, `ownGraphDiffers`). Otherwise the plan is refused
+(`unusable`) before anything is computed, in words that say what the file's
+were made with, what is asked, and what to do: name them under Neighbors to
+read them as they are, or compute neighbors under a name of one's own and name
+those. The file's key is not taken over, since a key the dataset holds is
+never replaced (`keys.js`), and a numbered name would be a second naming rule
+beside that one. A record that cannot be read is no match. With no such file
+graph, Automatic plans the maker with those options, and the plan finds what
+is there by its recipe. A neighbors result of the same recipe here is read again (the plan's
+`reuse`); one of other options (another perplexity, latent, seed or scope) is
+a new recipe under the same keys, made in its place. So "kept and reused when
+only the layout's options change" is the plan's own identity rule, with
+nothing of t-SNE in the resolver. Only a graph input may set options: it is
+the one kind whose Automatic is found by the key its maker writes. They write
+`obsp['tsne_neighbors_distances']`, `obsp['tsne_neighbors_connectivities']`
+and `uns['tsne_neighbors']`; the key is not `tsne`, which scanpy's t-SNE
+writes its record under. They are never the dataset's graph, as scanpy's
+`tl.tsne` keeps none: what a method makes for its own use is under a name of
+its own (the registry requires `makes.sets` to set `key_added`, and collects
+those names, `methods/index.js` `isOwnResult`), and `landing.js` `lands` never
+maps such a graph, whether the mapping names none or the result is shown, on
+every landing (a run, a replay, a restored session). Its row still offers
+**Use as graph**. Before, on a dataset with no graph mapped, t-SNE's 91
+neighbours landed first and became the dataset's graph, and every later
+Automatic graph read them (ForceAtlas2 in 3D at Suo took 164 s for 74).
+
+A graph named outright is read as it is; it must have distances beside it
+(`no-distances`). A graph of fewer neighbours than the perplexity reads is
+read as stored. The summary counts the cells whose search for `β` ran out by
+its cause, each with a note: fewer neighbours than the perplexity
+(`cells_few_neighbors`), or more neighbours tied at the nearest distance than
+the perplexity, copies of a cell (`cells_tied_nearest`).
+
+**Few cells.** openTSNE's rule (`openTSNE/affinity.py`): the neighbours read
+are `k = min(cells − 1, ⌊3·perplexity⌋)` (`perplexityNeighbors`, the cell
+counted once more), and the perplexity is lowered to `k / 3` only where it is
+more than `k` (`perplexityOn`): 25 cells take 8, 40 cells keep 30, and at 30
+every scope of 31 cells or more keeps it. The recipe records the perplexity
+used (`perplexity_used`); the summary (`perplexity_lowered`), a note and the
+step's label say it. A perplexity under a third reads no neighbour (`k = 0`)
+and is refused (`no-neighbors-read`); one cell is refused (`too-few-cells`).
+This is a rule of the method, not a limit.
+
+**The grid's room.** The layout's buffers hold `boxesMost` boxes an axis, and
+the grid follows the layout's span. The room (its powers by det-math's `pow`: it decides `grid_remade`, which the
+summary keeps) is `gridRoom(cells, n_iter) =
+max(50, ⌈1.5 × 125 × (cells/3,696)^0.11 × √(n_iter/500)⌉)`, rounded up to a
+length of 2, 3 and 5: the spans at 500 iterations after the exaggerated ones
+(Pancreas 125 boxes, Suo's first 50,000 cells 192, Suo 216) grow about as the
+cells to the 0.11 and as the root of the iterations, here with half as much
+again. The iterations are in the rule because `n_iter` is an option. It is in
+no recipe: no byte depends on it. A layout that outgrows it is refused by its
+program (`tsne-grid`, the boxes needed and the iteration) and made again by the
+run with room for twice the boxes needed (`kernel.roomFor`, `run.js` `roomOf`),
+the asked run and a result made again from its recipe alike. The remade layout
+has the same bytes up to the refused iteration, which then fits, so a further
+refusal is at a later iteration: the run repeats until it fits, and ends. The
+summary counts the remakes (`grid_remade`) and a note says so. The price counts
+the room's memory (the convolution's buffers, about 1,584 × boxesMost² bytes)
+and prices the convolution at the grid the layout is expected to reach
+(`boxesPriced`: the exaggerated iterations at the fewest boxes, then growing as
+the root of the iterations to the rule's span without its margin).
+
+**The kept share** ("the share of each cell's 15 nearest latent neighbours
+kept") is computed in the run, not on the page: a 2D search of the layout and
+`numerics/programs/kept-share.js`, whose sums are whole numbers, so the same
+bytes on any gang. The latent's 15 nearest are read from the neighbours'
+distances (90 a cell by default), so the share is of the neighbours the layout
+was made from.
+
+The summary: the cells placed, the iterations, the perplexity used, the final
+KL divergence (estimated as openTSNE estimates it, with the interpolated Z), the
+kept share, the cells not placed, the cells whose perplexity's search ran out
+by cause,
+the grid's boxes, the remakes, and the divergence every 50 iterations
+(`kl_by_iteration`), which the diagnostic **KL divergence by iteration** draws
+(`diagnostics.js` `by-iteration`).
+
+#### t-SNE's affinities: the perplexity kernel
+
+`numerics/programs/neighbor-weights.js` has a fourth row of its kernel table,
+`perplexity`: t-SNE's joint affinities P as openTSNE computes them
+(`joint_probabilities_nn`, BSD-3, read; written from van der Maaten and
+Hinton 2008 and van der Maaten 2014). A cell's conditional `p_j|i ∝ exp(−β
+d²)` over its neighbours, `β` so that the entropy (natural log) of `p_·|i` is
+`log(perplexity)` within 10⁻⁸, in at most 200 evaluations (openTSNE's
+`perplexity_tol` and `max_iter`, recorded as `PERPLEXITY_BISECTION`). From `β =
+1` each step takes Newton's step on the entropy (its slope in `β` is
+`−Var(x)/β`, `x = β(d² − d₀²)` under `p`, one more sum beside the two the
+entropy needs) where it lands inside the bracket the steps so far have made,
+and openTSNE's bisection step where it does not. The pair is `(p_j|i + p_i|j) /
+2m`, `m` the cells with a neighbour, so P sums to 1, exactly symmetric by the
+table's rule, with ascending columns and no stored zero.
+
+It reads a graph of distances, not the lists: t-SNE's neighbours are a step of
+their own, so the affinities read that step's `obsp['tsne_neighbors_distances']`,
+made in the same run (rows nearest first) or stored (rows as stored). The
+kernel table has a column `reads` (`lists` or `graph`): the lists' kernels run
+in `NEIGHBOR_WEIGHTS` as before, the graph's in a second program of the same
+module, `NEIGHBOR_GRAPH_WEIGHTS` (`neighbor-graph-weights`), which shares the
+union's phases with it. It is a second program because the engine hands a
+program every input it declares: graph inputs on the lists' program would have
+every caller of the lists state three empty inputs.
+
+- **A row is put in ascending column order before its strengths are
+  computed** (a heap sort in place, no scratch row), so the bisection's sums
+  run in one order whatever the row's order: a graph made in the run and the
+  same graph kept and read back give P bit for bit.
+- **The exponent is taken past the nearest neighbour's squared distance**,
+  `exp(−β (d² − d₀²))`: it divides out of every `p`, keeps the nearest at 1,
+  and the sum never underflows, so a cell far from every other holds its
+  perplexity's entropy like any.
+- **A cell whose neighbours are all at one distance** has `p = 1/count` at any
+  `β` and takes no step. **A perplexity a row cannot hold** (at or above its
+  count of neighbours) is computed: `β` runs to its limit and `p` is as near
+  uniform as that makes it. A cell whose steps run out is counted by the sign
+  of its last gap: below the target at every `β` (`cellsFewNeighbors`: fewer
+  neighbours than the perplexity, `β` → 0, `p` as near uniform as it gets), or
+  above it (`cellsTiedNearest`: more neighbours tied at the nearest distance
+  than the perplexity, or a perplexity under 1, `β` → ∞, `p` as concentrated
+  on the nearest as it gets). No byte of P depends on the count.
+- **The normaliser is `2m`, not `2n`**: a cell with no neighbour (a latent row
+  that is not finite) has no conditional, and P still sums to 1 over the cells
+  that have. A pair weight that rounds to 0 in float32 is no entry, the table's
+  rule; openTSNE's stored P keeps such pairs as zeros.
+- **The kernel takes the perplexity it is given**; the rule on few cells is the
+  method's, and it is openTSNE's: openTSNE 1.0.4 lowers a perplexity only when
+  it exceeds its neighbour count (at 40 cells it keeps 30 with 39 neighbours).
+  The kernel is held to openTSNE's at 25 and 40 cells.
+
+#### The neighbour search at many neighbours
+
+t-SNE reads 91 neighbours a cell at the default perplexity, where the search
+was built for 15. At Suo the search at k = 91 took 38.0 s against 5.1 s at
+k = 15, recall 0.99998, and almost all of the growth was the rounds' joins
+(3.3 s then 36.9 s on 8 Node workers): a round compared every cell with what
+each of its κ neighbours and κ reverse neighbours brought of their κ and κ,
+`(2κ)²` candidates, 81 times as many at κ = 90 as at κ = 20 for 4.5 times the
+output.
+
+A round now joins the nearest `join` of each list and keeps `join` reverse
+neighbours a cell, `join = round(√(floor · kappa))`, the geometric mean of the
+columns searched and the rule's own floor (20 at 24 dimensions, 30 at 50, more
+above 2²⁰ cells at 50; `neighborSearchParams`). While k is within the floor,
+`join = kappa`: every column is joined and the search is the one before, so
+k = 15's results are the same bytes. Past it the candidates `(2·join)²` grow in
+proportion to `kappa`, as the cell's list does, with no step. The nearest
+`join` stand for Dong et al.'s sample of a list, taken by distance rather than
+drawn. The kernels (`neighbors.c` and its twin) take `join` as one argument.
+The recipe records it (`columns_joined`, "Neighbors joined a round") beside
+`columns_searched`, for `neighbors`, `palantir` and `palantir-diffmap`, and the
+price's model of a round's work follows it (`8·n·d·join^1.5`, equal to the one
+before while `join = kappa`).
+
+#### The t-SNE layout
+
+`numerics/programs/tsne-layout.js` lays a t-SNE out in two dimensions from a
+symmetric P and a start: FIt-SNE for the repulsion, the sparse attraction of
+van der Maaten 2014, and openTSNE 1.0.4's optimiser (BSD-3, read; no code
+taken). The gradient is openTSNE's, without the factor 4: `g_i = α Σ p_ij w_ij
+(y_i − y_j) − (1/Z) Σ w_ij² (y_i − y_j)`. The repulsion and Z come from four
+potentials a point (charges 1, y₁, y₂, |y|²) spread by Lagrange's weights onto 3
+× 3 nodes of the point's box, convolved with the squared Cauchy kernel on the
+grid by the app's FFT (`grid-convolution.js` `convolutionOfGrid`), and read back
+with the same weights. Gains (+0.2 where the update and the gradient differ in
+sign, else ×0.8 + 0.01), momentum, the update clipped to norm 5, the layout
+moved to mean 0 each iteration; gains and update carry across the two phases.
+
+- **The grid** is openTSNE's rule: the layout's square box cut into at least
+  50 boxes an axis, none wider than one unit, the count rounded up to a length
+  of 2, 3 and 5 so the FFT's length (6 × boxes) is exact; 3 nodes a box.
+- **The start** is centred and scaled so its first axis has a standard
+  deviation of 10⁻⁴ (openTSNE's rescaling of its PCA start), so any start a
+  chain hands works; a start flat in its first axis is scaled by its second,
+  and one flat in both is left as it is.
+- **The locality order** is the graph's own (`graph-order.js`, breadth-first
+  by component, then `ordered-graph.js`): P comes laid out in it, the start
+  is read through `perm` and the positions written through `inv`. A test holds
+  that the order changes no layout.
+- **Determinism.** Two snapshots (the layout an iteration reads, and what its
+  step writes); every sum over points a unit's partial merged in unit order
+  (Z, the mean, the divergence); the charges spread in the order of a counting
+  sort of the points by their box's row (`bin` counts each range of points by
+  1,024 bins of the rows, the merge cuts the bins into 32 spread units by
+  count, `scatter` places each range's points after the earlier ranges'), so
+  each node sums its points in one order and each spread unit writes its own
+  rows of the grid. The update, gains and potentials are owned state of the
+  unit that moves the point, so on handed-over buffers they never travel.
+- **The divergence** `KL(P‖Q) = Σ p log p + Σ p log1p(d²) + (Σ p) log Z` over
+  entries between placed points, with the interpolated Z, every 50 iterations
+  and on the last layout. openTSNE's callback at "iteration t" evaluates the
+  layout before step t, one step earlier; on Pancreas the two series agree to
+  2·10⁻³ through iteration 300.
+- **Rows with no place** (a start value not finite) are NaN throughout, out of
+  the extent, the grid, Z and the placed count, and P's entries to them are left
+  out of the attraction and the divergence.
+- **The grid's buffers** are made for `boxesMost` boxes (a program's buffers
+  are fixed by its shape before its first call); an iteration needing more
+  refuses the run by a code (`tsne-grid`), which the method answers with more
+  room (above). Widening the boxes past a unit when the span outgrows the
+  buffers would degrade by size, so it is not done.
+
+#### The ForceAtlas2 layout
+
+`numerics/programs/forceatlas2.js` is the ForceAtlas2 layout of Jacomy,
+Venturini, Heymann and Bastian (2014, PLoS ONE 9(6): e98679), in two or three
+dimensions, from a start it is handed, on the neighbour graph's
+connectivities. Each iteration reads one snapshot of the positions and writes
+the other:
+
+1. the space tree of the snapshot (`programs/space-tree.js`'s calls);
+2. `repel`: the Barnes–Hut sum at each placed vertex, θ on the side of the
+   least cell a node's points share;
+3. `force`: each vertex's force, in the order repulsion (Eq. 2, times
+   `k_r (deg + 1)`), gravity to the origin (Eq. 4), attraction `w·d` along its
+   graph entries in column order (Eq. 1 and 6); and its swinging and traction
+   against the force before (Eq. 8, 12), weighed by `deg + 1`, as two partials
+   per unit summed in unit order;
+4. the plan sets the global speed;
+5. `step`: each vertex moves by `F · s / (1 + √(s (deg + 1) swg))` into the
+   other snapshot; the steps' lengths and squared radii are two partials, from
+   which the plan makes the movement (the mean step over the layout's root mean
+   square radius), one number an iteration.
+
+**From the paper:** linear attraction weighted by the edge (Eq. 1, 6 with δ =
+1); repulsion by degree `k_r (deg+1)(deg+1)/d` (Eq. 2); gravity `k_g (deg+1)`
+(Eq. 4); swinging, traction and their weighted sums (Eq. 8, 11, 12, 13); the
+global speed `τ tra(G)/swg(G)` (Eq. 14) and its rise of at most 50% of the step
+before's. The defaults are scanpy's (`scalingRatio` 2, `gravity` 1,
+`jitterTolerance` 1).
+
+**Not stated by the paper, chosen by measurement against `fa2_modified`'s
+first steps.** The paper prints its local speed with `k_s = 0.1` and a cap
+`s(n) < 10/|F(n)|` (Eq. 9, 10), and its section on preventing overlap says the
+division by 10 belongs to that mode. Gephi's implementation, which the paper
+names as its reference and `fa2_modified` ports, was read as a reference (GPL
+code is read, never copied or translated). The rule kept: the first global
+speed is 1; τ is scaled by `0.05 √N · tra(G)/N²` (`N` the placed vertices)
+within `[√(0.05 √N), 10]`; an efficiency, first 1, multiplies the target speed:
+halved (and τ at least itself) where the swinging is over twice the traction,
+× 0.7 where it is over the tolerated share of the traction, × 1.3 elsewhere
+while the speed is under 1,000, never lowered once at or under 0.05; the local
+speed is `s/(1 + √(s · (deg+1) · swg(n)))`. With it the program's exact steps
+match `fa2_modified`'s to float32 on the planted set and on Pancreas
+(Measurements).
+
+**The tree's order is sorted by a radix sort.** `utils/radix-order.js`
+`sortRangeCarried` is the one radix sort of 32-bit keys over a range of arrays
+the caller holds, the other half of each pass in arrays the caller names,
+making nothing. The tree's sort gathers its unit's codes, sorts them with their
+rows, then gathers points and masses; the spare halves lie in the bytes of the
+unit's own points (`treeSpareKeys`, `treeSpareOrder`), which the unit writes
+after, so no buffer, byte sent or byte held is added. The radix module's
+internals take ranges (`largestKey`, `digitBitsOf`, `digitStarts`,
+`scatterKeysWithOrder`), so the whole-array sorts and the ranged one are one
+implementation.
+
+#### ForceAtlas2, the method
+
+`draw-graph` (`app/compute/methods/draw-graph.js`, `kernels/draw-graph.js`) is
+scanpy's `tl.draw_graph(layout='fa')`: a ForceAtlas2 layout of a neighbor graph
+in 2 or 3 dimensions, written as `obsm['X_draw_graph_fa']` (`X_draw_graph_fa_3d`
+in 3D) with scanpy's record `uns['draw_graph'] = {params: {layout: 'fa',
+random_state}}` (`draw_graph_3d` in 3D, so a 3D result never takes the 2D
+result's key; a name given is the key of both). With no graph it makes
+neighbors first, as UMAP does.
+
+- **The start** (`init_pos`) is UMAP's, said once for both: the programs, the
+  recipe, the checks, the steps and the summary in `kernels/layout-start.js`
+  (`LAYOUT_STARTS`, `startRecipe`, `checkStart`, `startChain`,
+  `startSummary`), the options, inputs, recorded labels, summary rows, notes,
+  cites and PAGA lines in `methods/layout-start.js`. `pca` (the default: the
+  latent's first principal components), `spectral` (each connected part's
+  eigenvectors at its principal components) or `paga` (each cell near its
+  group in a PAGA result). A module of its own, so each kernel's code
+  fingerprint covers the start and nothing of the other's layout. ForceAtlas2
+  runs from the start in its own units (it is not stretched as UMAP's layout
+  stretches it), as scanpy's layout starts from the coordinates it is handed.
+  The start is an essential option of ForceAtlas2, behind More options in UMAP;
+  the seed is shown only where the start draws (spectral and PAGA).
+- **The layout**: scanpy's forces as options with scanpy's values
+  (`scaling_ratio` 2, `gravity` 1), θ an option at 0.7, 500 iterations
+  (`maxiter`); the jitter tolerance (1), the tree's levels (16 in 2D, 10 in
+  3D) and its leaf size (16) are recipe constants, recorded. The forces are
+  options without `means`, so they stay out of the agent's tool and in
+  `compute_options`.
+- **The summary**: the cells placed, the iterations, the dimensions, the cells
+  not placed, the movement of the last iteration (`movement`), and the movement
+  of every tenth iteration and the last (`movement_iterations`,
+  `movement_by_iteration`: 50 numbers at the default 500), with the start's
+  numbers. The program computes every iteration's movement; the kernel keeps the
+  tenth. Every iteration's would be 500 numbers in each step's answer and each
+  `compute.result`, about ten times the characters, for a question the final
+  movement and its note answer, and the movement falls smoothly, so the plot of
+  every tenth reads as the plot of each. The diagnostic **Movement by
+  iteration** draws that list with t-SNE's `by-iteration` builder, one bar a
+  kept iteration, on a log scale since the list is positive and spans more than a
+  power of ten. A note says a layout still moving more than 1% of its size in
+  its last iteration: settled layouts on Pancreas end at 0.6–1.2·10⁻³, so the
+  note is about ten times what a settled layout moves.
+- **The lines** (`code`): `sc.tl.draw_graph(adata, layout="fa", init_pos=…,
+  maxiter=…, random_state=…)`, with the start put where `init_pos` reads it:
+  the PCA start as numpy lines that take the same components, the spectral
+  start as umap-learn's `spectral_layout` (the closest scanpy's packages have,
+  said in a comment), the PAGA start as UMAP's lines say it. A comment says what
+  scanpy's call fixes where the recipe differs (θ 1.2) and that scanpy lays
+  ForceAtlas2 out in 2 dimensions where the result is 3. A name is given as
+  scanpy's `key_added_ext`: a named form may say its scanpy argument
+  (`define-method.js` `name.argument`), and the drift test's check that the
+  lines say every scanpy option asked reads it.
+
+**PAGA lays its groups out from the float32 a record holds.** `paga` computes
+its connectivities in float64; a start that lays a record out reads them as
+float32, the precision `data/anndata/paga-record.js` hands any reader. The rule
+of a layout of groups reads a pair's connectivity as float32 wherever the pair
+comes from (`force-layout.js` `layoutConnectivity`, read by `reachesThreshold`
+and `layoutEdges`), so PAGA's `pos`, a start that lays the record PAGA wrote
+out itself (a 3D UMAP or ForceAtlas2 from PAGA, a record with no `pos`) and a
+stored record lay the groups out alike, and a pair whose float64 connectivity
+is at the threshold and whose float32 is under it is no edge of either. Only
+`paga`'s `pos` moved (and its `edges` count for such a pair); UMAP's bytes are
+unchanged.
+
+#### The embedding density
+
+`embedding-density` (`app/compute/methods/embedding-density.js`,
+`kernels/embedding-density.js`, `numerics/programs/embedding-density.js`) is
+scanpy's `tl.embedding_density`: scipy's `gaussian_kde` of a group's cells
+evaluated at each of them, scaled to [0, 1] by the group's least and largest
+value; at 3 dimensions, which scanpy's function does not take (2 components
+only), it stands for `scipy.stats.gaussian_kde` scaled to [0, 1], scanpy's
+rule, which its lines call: the method's reference follows the recipe's
+dimensions (`reference`), so the Computed details read "Density
+(sc.tl.embedding_density)" at 2 and "Density (scipy.stats.gaussian_kde)" at 3,
+and the methods contract resolves every method's recipes at an embedding of 2
+and of 3 dimensions. It reads any dense obsm array of 2 or 3 columns (the input kind
+`embedding`, option kind `embedding`; Automatic, `candidates.js`
+`automaticEmbedding`: the embedding the view in focus shows, else the data
+mapping's first enabled one, else the first), over every cell or within each
+category of a labeling (`groupby`, Automatic: none). It writes
+`obs['<basis>_density[_<groupby>]']` (float32) and scanpy's record
+`uns['<basis>_density[_<groupby>]_params'] = {covariate, components}`
+(components counted from 1; `[1, 2, 3]` in 3D), the `X_` prefix left off the
+basis as scanpy does. Its title is "density". Grouped, it draws **Density by
+group** (`by-group`, DPT's builder made general: its groups are the field of the
+one labeling or root input the diagnostic reads, a root's category first only
+where there is a root): a box a group, by median, and a table of each group's
+cells, mean, median, quartiles and cells with no density (`without_value`, the
+count every by-group table now names so; it was `unreached`, a pseudotime's
+word). Within a group the density is scaled to [0, 1] (its least and largest
+cell are 0 and 1), so a group's range says nothing and its spread does. Over
+every cell there is one scale and no plot.
+
+- **The kernel** of a group is scipy's: the cells' covariance (n − 1) times
+  Scott's factor `n^(−1/(d+4))` squared. Whitened by the inverse of that
+  covariance's Cholesky factor the kernel is the standard normal, which factors
+  axis by axis.
+- **A binned estimate** (Wand 1994): each group's cells are spread linearly
+  onto a grid of 5 nodes to a kernel width (`per_width`) over their whitened
+  box; the grid is convolved with the sampled Gaussian one axis at a time out to
+  4 widths each side (`cut`), a direct separable convolution, which met the
+  error without the FFT; each cell reads its density back by multilinear
+  interpolation. The grid's size is a rule of the data; `per_width` and `cut` are
+  recorded in the recipe, and nothing refuses or degrades by size.
+- **The sampled Gaussian is narrowed** to variance `1 − 2·h²/6` (h = 1/per_width,
+  in widths, `sampledVariance`): linear spreading and linear reading each widen
+  what is summed by a tent of one node each side, of variance h²/6, so the three
+  together have the kernel's own variance and the grid's error falls with h⁴,
+  not h².
+- **No padding.** A pass along an axis is a linear convolution: a node outside
+  the box holds no mass and is never read, so padding changes no value and costs
+  ((span + 8)/span)^d.
+- **Blocks each pass computes.** The grid is cut into blocks of the kernel's
+  reach a side (20 nodes), and the passes run from the last axis to the first.
+  What the pass along an axis reads is 0 except within a block, along the axes
+  passed before and this one, of a block holding cells; what it writes is read
+  later only within a block, along the axes passed after, of one. So each pass
+  computes the blocks both hold (`passBlocks`), and the last pass only the blocks
+  holding cells. The frames count the blocks with the run's own marking
+  (`markBlocks`), so the price counts the convolution's work exactly.
+- **Only blocks are held.** Each numbering of a group's blocks (those holding
+  cells; then those the k-th pass computes) gives each block a slot of
+  `block^d` nodes in a pool (`numberBlocks`); two pools, one numbering read while
+  the next is written. A pass's units cut its own numbering's slots, so a unit
+  declares and writes exactly the nodes it computes, contiguous, and a
+  handed-over call sends those and no other. A block the numbering before does
+  not hold is 0 there. A pass numbers its blocks line by line along its axis, so
+  a run of blocks along the axis is a run of slots, convolved with a block before
+  and after it read once; each block of a pass costs the same, so the count
+  (computed nodes × taps) follows the time. The frames carry each numbering's
+  block count (`d + 1` numbers a group), so the pools and the work are known
+  before the run, which checks its counts against them. Before, the grid was the
+  largest group's whitened box, dense, and a convolution call declared as written
+  every node of the lines its units cut: on handed-over buffers every member sent
+  the group's whole box after each call, three passes a group (at Suo by 69 cell
+  types in 3D, boxes of 569 M nodes), and a group whose blocks lie apart paid more
+  reading a count than one whose blocks lie together.
+- **Sized by what it reads** (`kernel.sizedBy`): the grid's nodes are known once
+  a group's covariance and box are. The plan reads the embedding's rows and the
+  labeling's codes for the scope's cells where they are in this browser
+  (`resolve.js` `sizedOf`) and the kernel makes each group's frame
+  (`densityFrames`: cells, nodes a dimension, box corner, mean, whitening), in
+  steps of 65,536 rows, one a task (`densityFrameSteps`), handed to the program
+  as its params, so the price is exact. Where the embedding is a computed result
+  not made in this browser (a session reopened), the plan's sizes are null, a
+  price takes each group's grid at a typical spread (`TYPICAL_SPREAD`, 5
+  standard deviations each side), and the run sizes it when its chain opens
+  (`sizedPlan`), once it made that result. Measured from the frames runs make,
+  a group's whitened half-width is 1.6–2.4 standard deviations over every cell
+  (Pancreas `X_umap`, `X_umap_3d`; Suo 2D and 3D), and by group a median of
+  2.4–2.5 at Pancreas by cluster and 6.3–6.8 at Suo by cell type (90th
+  percentile 11.5–11.9, most 19–24: scattered types); 5 stands between, so such
+  a price is of the order of the grid. The sizing reads a labeling's codes in
+  one typed pass on the page's thread (561,947 cells 0.7–1.9 ms, 2.2 million
+  2.2–4.7 ms, Node; the two mapped `Int32Array.from` passes it replaced took
+  25–85 and 86–253 ms, and 40 and 155 ms in Chromium). One function whitens a cell (`whitened`) for the frames and the
+  run, so every cell falls in its group's box. Such an input is never read from
+  a step of the same run. A dispatch sizes once: a plan made only to find what
+  a run needs first is not sized (the run's turn plans it again, sized then),
+  and a chain stops before a later plan whose sizes are not made. Each sizing is
+  measured (`resolve.js` `sizingMs`), counted apart from the action's own time,
+  and priced as a measured part that grows with the cells (`price.js`
+  `noteSized`, `sizingMs`, by the series the kernel names in
+  `sizedBy.measured`; before any, a stated time a cell), overlapped with the
+  workers' start. Before, a dispatch sized twice (in `requires` and in `plan`),
+  each reading the embedding and the codes into the page, and the time was
+  counted as the action's own stages, which the price takes as the median of the
+  page's latest actions of any method.
+- **Edges**, each tested: a cell with a coordinate that is not finite is NaN and
+  left out of its group's kernel (scanpy: every cell NaN); a cell of no group is
+  NaN (scanpy: 0); a group of at most d cells, or whose remaining variance on a
+  direction is under 2⁻⁴⁸ of its own (cells on a line or a plane), has no kernel,
+  its cells NaN, counted (`singular`) and said in the notes (scanpy's
+  `gaussian_kde` fails); a group whose densities are all one value is NaN
+  (scanpy's 0/0); a recipe made again whose embedding is a result no longer
+  mounted is refused with why.
+- **Phases:** `members` (the taps; the cells with a density sorted by group);
+  per group `clear` (the slots holding cells, a piece of them a unit, in the pool
+  holding the group before's), `bin` (one unit, the cells in their order),
+  `convolve` once per axis (the last axis first; 64 units, a unit writing whole
+  lines; batches of 32 lines, an all-zero batch passed over), `read` (64 units
+  over the group's cells, the least and largest merged), `extent`; then `scale`
+  over row units. Every sum in one order: one result on any gang, transport and
+  engine.
+
+#### A layout of more dimensions than its latent has columns
+
+A 3D layout of a graph made from a latent of 2 columns came out flat: the third
+coordinate 0 for every cell, from a PCA or a spectral start, in UMAP and
+ForceAtlas2 alike (and a 2D layout of a latent of one column, in both and in
+t-SNE); a density of it was NaN everywhere. `latent-start.js` took
+`min(dim, d)` principal components and left the start's other dimensions at 0;
+the spectral start mapped each part's eigenvector onto the box its
+principal-component starts span, which along a dimension the latent lacks is the
+single value 0. Neither layout's forces has a part across a plane every cell
+lies in, so no layout left the plane.
+
+- **A PCA start of more dimensions than the latent has columns is refused
+  before anything is read**, as umap-learn (`init='pca'`), scanpy's `tl.umap`
+  and `tl.tsne`, openTSNE and scikit-learn's TSNE all refuse it (scikit-learn's
+  PCA: "n_components=3 must be between 0 and min(n_samples, n_features)=2").
+  `latent-start.js` refuses `d < dim` (`latent-too-narrow`, the latent's columns
+  and the start's dimensions), and every kernel's `resolve` reaches it through
+  the start's shape, so the plan refuses the run in the method's words: UMAP and
+  ForceAtlas2 say to start from the spectral layout or PAGA, to make the graph
+  from a latent of as many columns, or to lay it out in 2 dimensions
+  (`methods/layout-start.js` `START_REFUSALS`, one home for both); t-SNE says to
+  read a latent space of 2 columns or more. One home for the rule: the program's
+  own refusal, which any later layout that runs it reaches.
+- **A spectral start spreads every axis, whatever the latent's width**, as
+  umap-learn's and scanpy's do. It takes as many principal components as the
+  latent has up to the layout's dimensions, and `spectral-start.js` takes a
+  start of `components` columns (1 to `dim`). Along an axis of the start nothing
+  changed. Along an axis the latent has no component for, a part laid out
+  spectrally spans a box about the latent's centre (0, where every principal
+  component is centred) as deep as its widest box along the axes it has, as
+  umap-learn sizes a part by its largest extent. A cell of a part too small for a
+  spectral layout, or with no edge, keeps its principal-component start, at the
+  centre along such an axis.
+- A PAGA start was never affected: its places are laid out in the layout's
+  dimensions. No recipe key, element or summary changed, and every UMAP,
+  ForceAtlas2 and t-SNE example of a latent of as many columns as dimensions
+  gives the same bytes.
+
+#### What an agent reads, and the details
+
+- **t-SNE.** `compute.result` answers the final KL divergence (`kl`), the kept
+  share, the perplexity used, the cells not placed, and the divergence every 50
+  iterations and the last (`kl_iterations`, `kl_by_iteration`); `tables` holds
+  the same series as the plot's table. Its agent tool leaves the learning rate to
+  Automatic (a call that names it is still taken, and `compute_options` lists
+  it), and says its neighbours, latent space and columns in the words the
+  neighbors tool uses, since they are handed to the neighbors made first.
+- **ForceAtlas2.** The final movement and every tenth iteration's (above).
+- **The density.** Grouped, `compute.result`'s `tables` answers Density by
+  group's table; a summary list cannot hold it, since a list is as long as the
+  recipe says, never as the data.
+- **A summary list a plot of the details draws** (t-SNE's divergence and its
+  iterations, ForceAtlas2's movement) is read there, in the plot and its table
+  behind Expand, and is no list of its own among the details' numbers: t-SNE's
+  details listed "KL divergence: 15 values" beside "KL divergence: 1.337". PCA's
+  variance ratio, which its plot reads from its record, keeps its list.
+- **A name starts a sentence as it is.** `utils/text-case.js` `upperFirst`
+  leaves a first word that holds a capital after its first letter as it is
+  written (t-SNE, scVelo, mRNA, `obsm/X_umap`): it wrote "T-SNE" in the method
+  list, the notifications and the progress line. Camel-case identifiers made of
+  parts (the grid convolution's phase names) use `camelJoined`, the one home of
+  an identifier's capital.
+
+#### Saved, applied and read back
+
+- **The golden history's "Embeddings" branch** (`scripts/generate-history-golden.mjs`
+  `computeEmbeddings`) starts from the tip of "Trajectory", on the same 400 T and
+  NK cells, each method a step run by its own kernels in one thread, every input
+  handed over as the page hands it: t-SNE's own neighbours first (a step of
+  their own, with the options `resolve.js` `defaultsOf` gives a maker, 31
+  neighbours under `tsne_neighbors`); t-SNE of the stored `X_umap` at perplexity
+  10 with two exaggerated iterations and two after; the density of
+  that t-SNE by `leiden_2`; the density of the stored `X_umap` over every cell;
+  ForceAtlas2 (two iterations each) in 2D from the principal components and in 3D from the
+  trajectory's PAGA (a start from the components of a latent of 2 columns has no
+  third); the density of the 3D layout by `leiden_2` (`components` [1, 2, 3]).
+  The golden holds the history's shape and each layout's values, not a converged
+  layout: two iterations a phase run each phase's step after a step before it
+  (t-SNE's momentum and gains; ForceAtlas2's swinging against the iteration
+  before). Each t-SNE iteration convolves openTSNE's grid of at least 50 boxes an
+  axis, about 10 ms whatever the cells, and each ForceAtlas2 iteration walks a
+  Barnes–Hut tree: at 50 + 100 and 500 iterations the golden's build took 3.3 s
+  against 0.8 s before the branch, in each core file that builds it; at two
+  iterations a phase it takes about 1.2 s and the file 431 KB. The divergence
+  estimate every 50 iterations is held by the program's examples, not the golden.
+- **The applies.** `apply.sequence` applies the branch's tip, and that again,
+  after the trajectory's: every element of the seven results written (t-SNE's
+  neighbours' `obsp` and record, `X_tsne` and `tsne`, `X_draw_graph_fa` and
+  `draw_graph`, `X_draw_graph_fa_3d` and `draw_graph_3d`, each density's `obs`
+  column and `<key>_params` record), the rest unchanged; the methods paragraph
+  and the pseudocode say the same in Python and R. cellucid-python's test has
+  scanpy draw the applied object: `sc.pl.tsne`, `sc.pl.draw_graph(layout='fa')`,
+  `sc.pl.embedding_density` of each density of a 2D layout, and of the 3D one
+  `sc.pl.embedding(..., projection='3d')`.
+- **R's names.** A SingleCellExperiment holds t-SNE as scater's reducedDim `TSNE`
+  (`reduced_dim_names.json`), ForceAtlas2 as `draw_graph_fa` and
+  `draw_graph_fa_3d` (scater runs no ForceAtlas2: the key without `X_`, read back
+  under its key by the object's record of what an apply wrote); a Seurat object the
+  reductions `tsne`, `draw_graph_fa`, `draw_graph_fa_3d`. A density is a
+  `colData` / `meta.data` column, its record and the layouts' in `metadata` /
+  `misc`.
+- **The drift contract asks it of every method** (`compute-methods-contract`):
+  a result of the method itself in the golden (its keys, records and words in the
+  methods paragraph and the pseudocode are what the packages write and say of
+  it), and a row of the first-class matrix that the method's own action makes. A
+  method added later fails both by name.
+- **The first-class matrix's embeddings fixture**
+  (`compute-embeddings-first-class.h5ad`, `scripts/generate-trajectory-fixtures.py`
+  `embeddings_anndata`) is the trajectory's planted path with scanpy's own twin of
+  each: `sc.tl.tsne` of `X_pca`, `sc.tl.draw_graph(layout='fa')` from `X_umap`, a
+  UMAP in 3D as the stored twin of a 3D layout, and `sc.tl.embedding_density` of
+  `X_umap` by `cell_type`. Its rows: `obsm.embedding` made by t-SNE and by
+  ForceAtlas2 in 2D, `obs.numbers` made by the density, every walk on both twins,
+  reopened with values and from recipes alone, and written by Save AnnData,
+  cellucid-python and cellucid-r.
+- **scanpy reads the saved Pancreas**
+  (`compute-first-class-embeddings.spec`, three engines): t-SNE, ForceAtlas2 in 2D
+  and 3D, three densities; scanpy draws `sc.pl.tsne` and `sc.pl.draw_graph`
+  colored by a density, `sc.pl.embedding_density` of each density of a 2D layout
+  from the keys and the record written, and of the 3D layout's the density plot's
+  refusal and a 3D scatter.
+
+#### A null leaf of a record is anndata's null element
+
+scanpy writes `None` in a record (`uns['<key>_params']['covariate']` of a density
+over every cell, `uns['pca']['params']['mask_var']` of a PCA of every gene), and
+anndata writes it as its null element (`encoding-type: null`, `encoding-version:
+0.1.0`, a 0-dimensional boolean array in Zarr), read back as `None`; scanpy's
+`pl.embedding_density` reads the key and fails without it (`KeyError:
+'covariate'`). The computed store dropped a null leaf and the element writer
+wrote none, so no writer could write scanpy's record. Now a null leaf is that
+element all the way through: the computed store writes it (`storeUns`, through
+the element writer's `nullElement`) and reads it back as null; the element
+writer writes `null` so wherever a value holds it (`unsValue`), and
+`write/changes.js` `requireUnsValue` takes it; the reader reads the element as
+null (`compute-reads.js` `unsValue`), and the mounted view presents a result's
+record with its null leaves as that element (`views/mounted.js`
+`unsValueNode`). The session carries the record's JSON, null included;
+cellucid-python writes `None` and cellucid-r keeps `list(covariate = NULL)` in
+`metadata` / `misc`. Records that hold one: QC flags not held per sample
+(`params.groupby`), PCA of every gene (`params.mask_var`), the density over every
+cell (`covariate`). The density's `components` are integers (an `Int32Array`),
+as scanpy writes and reads them; they were float64.
+
+#### The new programs' stated rates
+
+A page that has run nothing prices a chain from what the programs state
+({ref}`compute-record-engine`). The rates of this wave's programs are the page's,
+taken at Suo in Chromium alone with the engine's parts taken out, and checked at
+Pancreas. ForceAtlas2's walk is priced by a cost a vertex that follows the
+layout's size: `142 θ^−1.7` (2D) and `143 θ^−2.1` (3D) visits on a large layout,
+`rows / (rows + 2,900)` (2D) and `rows / (rows + 1,850)` (3D) of it on a smaller
+one, since the visits level off with the layout (2D at θ 0.7: 131 at Pancreas,
+167 at 15,000 cells, 221 at 50,000, 267 at 150,000, 262 at Suo); counted as
+Suo's at every size, Pancreas's walk was priced 2 to 3 times its time. The
+convolution's tables are counted in their values (15 ns a value on one thread)
+and made once a grid size, which t-SNE counts where its grid first takes a size.
+The density's convolution (30 ms), the perplexity's bisection (8 ms) and the
+kept share's count (8 ms) state a warm-up a run.
+
+#### The acceptance walk
+
+`compute-workflow-embeddings.spec` walks the three methods on Pancreas as a
+person does, in Chromium, Firefox and WebKit: t-SNE from the Neighbors and
+embeddings row (its 91 neighbours made first, the row saying "Needs neighbors"
+before Run); PAGA by the clusters, then ForceAtlas2 started from it; the density
+by cluster on each; the view colored by a density and exported as SVG (a point a
+cell, the colorbar named by the field); undo back past a density step and redo
+(nothing runs, the same bytes, no step added); and the steps replayed on 4% of
+Suo's cells (22,478) from the State panel, the report offering `cell_type` for
+the missing `clusters`, every step then applied. Its bars, each from a
+reference: t-SNE's exact KL under openTSNE's affinities and its kept share, the
+bars of `compute-validation-tsne` (1.33197 against 1.35145; 0.42065 against
+0.41917), the summary's kept share equal to it; ForceAtlas2 from PAGA with every
+cell placed, each cluster started at the place PAGA's `pos` gives it (8 groups,
+none laid out again) and settled; the density by cluster against the exact
+density of the layout's own values (scipy's rule written in the spec, which
+matches the references' scipy fixture on Pancreas to 3.0·10⁻⁸), within the
+by-group bars. At 4 grid points a width, Delta on the t-SNE gave ρ 0.999300; at
+5 every cluster of both layouts passes (Delta 0.99979). The spec opens its
+samples through `helpers/datasets-host.mjs` `skipWithoutSample`, as every spec
+that opens a sample of the catalog does: a missing sample is a skip on a
+machine without it and a failure where siblings are required
+(`CELLUCID_REQUIRE_SIBLINGS=1`), and CI's `viewers` job checks every sample of
+`SAMPLES` out and runs every such spec (`browser-workflow-sharding-contract`
+and `ci-sibling-checkouts-contract` derive both lists). On the walk's 2 workers
+(Chromium, after the fresh-page rates) t-SNE with its neighbours took 21.9 s
+(priced 18.2 s), ForceAtlas2 from PAGA 1.8 s (priced 1.9 s); before them the
+same runs were priced 39.0 s and 10.7 s.
+
+### Decisions and why
+
+| Date | Decision | Why | Rules out |
+| --- | --- | --- | --- |
+| 2026-12-03 | t-SNE's neighbours are a neighbors step of their own (`tsne_neighbors`, ⌊3·perplexity⌋ + 1), made first by `makes.sets` and reused by recipe identity | At Suo the neighbour step costs more than the layout; kept, it is paid once while only the layout's options change. The key is not `tsne`, scanpy's t-SNE record | A search inside the t-SNE program; reading the newest neighbors result, as Palantir's maps are found (it would read neighbors of another perplexity) |
+| 2026-12-03 | t-SNE's perplexity is lowered to `k / 3` only where it is more than `k = min(cells − 1, ⌊3·perplexity⌋)`, said in the summary, a note and the label | openTSNE's own rule (`check_perplexity`), checked on every dataset of the references (25 cells 8, 40 cells 30). A third of the other cells lowered it on every scope under 91 cells, which openTSNE does not (40 cells: 13 against 30) | A third of the other cells |
+| 2026-12-03 | A file's `tsne_neighbors` is read only where its record says it was made as the run would make it; otherwise the run is refused in words | The normal save-and-reopen case would read a graph of another size, latent or scope. A key the dataset holds is never replaced, so the file's key cannot be made again | Making it again under the same key; a numbered name (a second naming rule) |
+| 2026-12-03 | The perplexity's misses are counted by cause (`cells_few_neighbors`, `cells_tied_nearest`) | One count with one note said the wrong cause at 3–4 cells or many copies | One count |
+| 2026-12-03 | t-SNE takes openTSNE's learning rate (`n / exaggeration` in each phase) and momentum (0.8 in both phases) | What openTSNE runs, and what its KL and kept share are measured at | scanpy's 1,000 at 1,000; n/12 throughout; momentum 0.5 then 0.8 |
+| 2026-12-03 | The grid's room is a rule of the cells and the iterations with a margin, in no recipe; a `tsne-grid` refusal remakes the layout at twice the boxes needed until it fits | A program's buffers are fixed before its first call and the grid follows the layout's span; no byte depends on the room, and each refusal comes at a later iteration, so the run ends. None was needed at any size measured | One remake only (a planted set at a learning rate of 20,000 is refused again after the first); widening boxes past a unit (degrades by size) |
+| 2026-12-03 | t-SNE's locality order is the graph's own (`graph-order`) | The z order of a layout is faster (151 against 240 ms a pass at Suo) but needs a 2D layout of the same cells, which a t-SNE run does not have; one home for a locality order | A z order of a stored embedding |
+| 2026-12-03 | t-SNE's attraction stays JavaScript | WebAssembly on 8 workers was 1.17× faster in Chromium and slower in Firefox (0.93×) and WebKit (0.94×): not faster end to end in all three engines | A WebAssembly attraction; one for one engine |
+| 2026-12-03 | The kept share is computed in the run by a program of whole-number sums | The page holds no layout to search; whole numbers give the same bytes on any gang | A share computed on the page |
+| 2026-12-03 | The perplexity's `β` by Newton's step inside the bisection's bracket | 7.7 evaluations a cell against 29.9 on Pancreas, 7.8 against 29.6 at Suo; the affinities at Suo 7.4 s against 15.1 s; another `β` within the same tolerance | The bisection alone |
+| 2026-12-03 | A row is sorted by column before its strengths are computed | A graph made in the run and the same graph read back give P bit for bit | Computing in the row's own order (a kept graph read back differed in the last bits) |
+| 2026-12-03 | The affinities read a graph of distances, by a second program of the same module | t-SNE's neighbours are stored as a graph; graph inputs on the lists' program would have every caller state three empty inputs | Converting a stored graph to lists (needs a list width before the graph is read) |
+| 2026-12-03 | A round of the search joins `round(√(floor · kappa))` of each list | The join's candidates grew as `kappa`² for a recall far over the bar; the geometric mean grows them in proportion to the output, keeps k = 15 byte for byte and holds the recall bar at every k measured | Capping only the reverse lists; half the columns searched (0.958 / 0.817 at 50 dimensions and k = 61); a fixed width (20 misses the bar at k = 91); fewer trees at large k |
+| 2026-12-03 | ForceAtlas2's rule is written from the paper, and the constants it leaves open are chosen by measuring against `fa2_modified`'s first steps | The paper is the source; GPL code is read as a reference, never copied. The rule as printed (k_s 0.1, k_smax 10) drifts from `fa2_modified` from the first step (2.1 of the layout's radius) | The paper's local speed as printed; porting `fa2`, `fa2_modified` or Gephi |
+| 2026-12-03 | ForceAtlas2's bar is `fa2_modified`'s exact-repulsion run less two standard deviations over five jittered starts (0.25896 on Pancreas); its default θ is 0.7, the largest that meets it | `fa2_modified`'s θ 1.2 keeps more (0.2612) by its own approximation; the exact run is the reference of the update rule. 0.7 meets the bar from the references' start (0.25933) and by the median of 21 starts (0.25915); 0.8 by the median only, 1.0 and 1.2 by neither | scanpy's θ 1.2 on the cell's side (about Gephi's 2.4); a bar from `fa2_modified` at θ 1.2 |
+| 2026-12-03 | θ stays on the cell's side | A Gephi-like opening criterion (twice the farthest corner from the centre of mass) at θ 1.2 reached the method's second layout as well | Gephi's measure of a region |
+| 2026-12-03 | The space tree's order is sorted by the one radix sort, over a range, in the bytes of the unit's own points | 3.0–3.2 ms an iteration at Suo in 2D against 15.5–17.8 ms with the comparison sort, with no buffer, byte sent or byte held added | A second radix sort; the comparison sort |
+| 2026-12-03 | ForceAtlas2 starts from the latent's principal components; spectral and PAGA are options | A random start gives another picture for every seed and settles slowest; the components give the same start everywhere | scanpy's random start |
+| 2026-12-03 | The layout's start is said once for UMAP and ForceAtlas2, in a module of its own | Each kernel's fingerprint covers the start and nothing of the other's layout | A start in each kernel; an export of one kernel |
+| 2026-12-03 | ForceAtlas2 runs from the start in its own units | As scanpy's layout starts from the coordinates it is handed | Stretching the start as UMAP does |
+| 2026-12-03 | A 3D ForceAtlas2's record is `uns['draw_graph_3d']` | scanpy writes every layout's record as `draw_graph`; a 3D result would take the 2D result's key | scanpy's one key |
+| 2026-12-03 | A named form may say its scanpy argument (`name.argument`) | `tl.draw_graph` takes a name by `key_added_ext`, not `key_added` | A special case in the lines |
+| 2026-12-03 | PAGA lays its groups out from the float32 a record holds | A stored record and a computed one then lay out alike; only `paga`'s `pos` moves | Each from its own precision |
+| 2026-12-03 | The density is a binned estimate of 5 grid points to a kernel width, cut at 4 widths, with the sampled Gaussian narrowed | 4 swaps the order of a small crowded group's cells: on the t-SNE a run makes of Pancreas, the Delta cluster (70 cells, 30 above 0.8, a median gap of 0.0086 between neighbouring exact values) has ρ 0.99930 against the bar 0.9995 though its largest error is 0.0044, and 0.99990 at 5. The narrowing meets the planted set's bar at no extra cost; a cut of 4 is a hundredth of the grid's error and about (4/6)^(d+1) of 6's work | A grid of one size; padding; the FFT; 4 points a width; a wider bar by group |
+| 2026-12-03 | A kernel sized by what it reads is sized once a dispatch, and its sizing is priced apart as measured | Sized twice and counted as the action's own stages, the density in 2D at Suo was priced 0.46–0.57 of its time after other methods' actions | A stated rate in the program (the sizing is outside the engine); sizing in `requires` and reusing it in `plan` (the values can change while what is needed first runs) |
+| 2026-12-03 | What a method makes for its own use never becomes the dataset's mapped graph | t-SNE's 91 neighbours landed as the dataset's graph and every later Automatic graph read them | — |
+| 2026-12-03 | The density's passes compute only the blocks the kernel's reach can carry a value through | At Suo in 3D by cell type a scattered type's whitened box is mostly empty: 57.2 s dense, 8.2 s by blocks (one thread, Node) | A dense convolution with zero batches passed over |
+| 2026-12-03 | The density's grid is sized by the plan from the values it reads, else when its chain opens | A price is exact where the values are here; a two-part chain would price the second part at the first's declared capacity, and the only proved bound of a whitened box prices a 2D grid at Suo at about 1.5·10⁹ nodes | A chain in two parts |
+| 2026-12-03 | The density's method is titled "density" | The status line holds the title beside a time; "density" is the longest that fits at the narrowest sidebar | "Embedding density" |
+| 2026-12-03 | ForceAtlas2's summary keeps every tenth iteration's movement and the last | 500 numbers in every answer and `compute.result` for a question the final movement and its note answer; the movement falls smoothly, so every tenth reads as each | Every iteration's |
+| 2026-12-03 | A list a plot of the details draws is no list of its own among the numbers | t-SNE's details listed "KL divergence: 15 values" beside its number, and a table whose title wrapped at the narrowest sidebar | Listing it twice |
+| 2026-12-03 | The density grouped draws Density by group, by DPT's builder made general; a by-group table's count without a value is `without_value` | Within a group the density is scaled to [0, 1], so its spread, not its range, is what says something; one builder, one word | A summary list (as long as the data); `unreached`, a pseudotime's word |
+| 2026-12-03 | `upperFirst` leaves a name with a capital after its first letter as it is written | It wrote "T-SNE" in the method list, the notifications and the progress line | A list of names to leave |
+| 2026-12-03 | A PCA start of more dimensions than the latent has columns is refused, by the start's own program | Every reference refuses it; a filled axis would be a start the person did not ask for under the name PCA, and the spectral start is one option away. One home: any layout that runs the program reaches it | Filling the axis; a check in each kernel |
+| 2026-12-03 | A spectral start's depth along an axis the latent lacks is the part's widest box, centred at 0 | The latent says nothing of that axis; one factor a part is what umap-learn keeps, and 0 is where the principal components are centred | A box of its own |
+| 2026-12-03 | The density holds only its blocks, a pool a numbering | A handed-over call sends what its units declare; a declaration cannot read a mask, so a dense grid sent every group's whole box three times; the count of a dense grid did not follow its time | The dense grid |
+| 2026-12-03 | The golden's t-SNE runs at perplexity 10 with a short layout | It holds a layout's values, not a converged t-SNE; at the defaults the file every test builds and both packages ship doubled (620 KB) | t-SNE at its defaults |
+| 2026-12-03 | The golden's 3D ForceAtlas2 starts from PAGA | A start from the components of a latent of 2 columns has no third; a PAGA start is three-dimensional | — |
+| 2026-12-03 | A null leaf of a record is anndata's null element through the store, the session, the three writers and the readers | scanpy's `pl.embedding_density` needs the key it wrote as `None`; the store dropped it, so no writer wrote scanpy's record | Leaving the key out |
+| 2026-12-03 | ForceAtlas2's walk is priced by a cost that levels off with the layout | The visits a vertex do; counted as Suo's at every size, Pancreas's walk was priced 2 to 3 times | One cost for every size |
+| 2026-12-03 | A method's reference follows its recipe: a 3D density stands for `scipy.stats.gaussian_kde` | scanpy's `tl.embedding_density` takes 2 components; a 3D density that said it was scanpy's named a function its lines do not call, and the contract checked only 2D embeddings | One reference whatever the dimensions |
+| 2026-12-03 | The density's sizing reads the codes in one typed pass | Two mapped `Int32Array.from` passes held the page's thread 40 ms at Suo and 155 ms at 2.2 million cells, past the 50 ms frame rule | — |
+| 2026-12-04 | The golden's t-SNE and ForceAtlas2 run two iterations a phase | The golden holds the history's shape; each t-SNE iteration is a fixed FFT of openTSNE's grid, and the build ran in two core files at 3.3 s | A periodic divergence estimate in the golden (51 iterations) |
+
+### Measurements that justify it
+
+Loads are beside every number; Node is 26 (V8, as Chromium) on worker threads
+through the engine.
+
+**t-SNE on Pancreas** (3,696 cells, stored `X_pca` of 50 columns, its own
+neighbours made first, exact search, k = 91): exact KL under openTSNE's P
+**1.33197** (bar ≤ 1.35145; openTSNE 1.33478 ± 0.00834), kept share **0.42065**
+(bar ≥ 0.41917; openTSNE 0.42076 ± 0.00080); the KL estimate 1.33694; 125 boxes;
+no remake. The layout alone from openTSNE's P and start: exact KL 1.33959, kept
+share 0.42085; one thread 33.6 s (load 19), 8 workers shared 6.2 s (load 10),
+handed over 17.2 s (load 10–16), the same bytes in each; of the 6.2 s the
+convolution's passes 4.7 s (the grid of 144 boxes dominates at this size).
+
+**t-SNE at Suo** (561,947 cells, Chromium, alone, shared memory, 8 workers,
+from Run to landed, three repeats, a seed of its own each; load 7.1–15.4):
+
+| | Runs (s) | Median | Priced (s) | Counted memory | Longest frame |
+| --- | --- | --- | --- | --- | --- |
+| Neighbors made first, then t-SNE | 73.2, 68.5, 68.2 | 68.5 (neighbors 19–21, t-SNE 48–53) | 168.7 (a fresh page), 79.7, 74.7 | 2.51 GB (priced 2.55) | 17 ms |
+| t-SNE again, its neighbors read | 61.2, 53.7, 55.7 | 55.7 | 59.4, 57.4, 55.7 | 2.37 GB (priced 2.37) | 17 ms |
+
+The browser's resident memory peaked at 3.3–4.7 GB. KL estimate 4.3993–4.3998
+(openTSNE on the same P: 4.39769); kept share 0.1347; the grid reached 216 boxes
+(room 360), no remake. Priced at the room's grid for every iteration, a fresh
+page's first price was 2.3× the time; priced at the grid it reaches
+(`boxesPriced`), the layout's stated-rate price at Suo fell from 134 s to 79 s
+and a fresh page's first price was 1.66× (67.5 s for 112.2 s), the same bytes.
+The layout alone at Suo (Node, 8 workers, shared, the prototype's P and start): 42.0 s
+(load 7.7–12.0), the attraction 60% of it (33.6 ms an iteration); arena 0.95 GB.
+
+**The grid's room**, at openTSNE's defaults: Pancreas reached 125 boxes (room
+192), Suo's first 50,000 cells 192 (250), Suo 216 (360), Suo tiled twice
+(1,123,894 cells) 216 (360), four times (2,247,788) 225 (384); no remake at any.
+The tiled runs (Node, 8 workers, shared; load 12–43): 1.1 million cells: search
+36.9 s, weights 24.4 s, affinities 15.9 s, layout 100 s, KL 4.898; 2.2 million:
+69.5, 46.6, 24.8 and 157 s, KL 5.326; the lowest free memory 30–33%.
+
+**WebAssembly for t-SNE's attraction** (Suo's P in the graph's order, 8 workers
+sharing one memory, JavaScript and WebAssembly passes alternately, 15 each,
+medians, alone, load 7.0–7.6; the same bits from both):
+
+| Engine | JavaScript | WebAssembly | WebAssembly's gain |
+| --- | --- | --- | --- |
+| Chromium 158 | 25.5 ms | 21.7 ms | 1.17× |
+| Firefox 159 | 25.9 ms | 27.7 ms | 0.93× |
+| WebKit 27.2 | 20.0 ms | 21.2 ms | 0.94× |
+
+**The perplexity kernel against openTSNE** (the references, P from exactly the
+stored float32 distances):
+
+| Set | Cells | Perplexity | Pairs | P's sum | Largest difference |
+| --- | --- | --- | --- | --- | --- |
+| Pancreas | 3,696 | 30 | 456,326 | 1 − 1.3·10⁻¹⁰ | 2.4·10⁻⁹ (2.4·10⁻⁵ of the largest entry); 522 entries (0.11%) beyond two float32 steps, every one a pair of three cells |
+| planted (a pair at distance 0, a group smaller than the neighbours) | 300 | 30 | 28,484 | 1 + 1.2·10⁻⁹ | 5.8·10⁻¹¹ |
+| planted | 40 | 30 (39 neighbours) | 1,560 | 1 − 1.5·10⁻⁹ | 1.2·10⁻¹⁰ |
+| planted | 25 | 8 | 600 | 1 − 9.4·10⁻¹¹ | 9.3·10⁻¹⁰ |
+
+On Pancreas three cells (rows 590, 3261 and 3558) are left by openTSNE 4·10⁻⁶ to
+2·10⁻⁴ off the entropy its bisection aims for; this kernel holds every cell
+within 10⁻⁸, and a float64 bisection in numpy reaches the same `β`. At Suo (90
+neighbours, 50.6 M listed entries; 8 Node workers; load 7–25): P of 78.8 M
+entries summing to 1 − 1.7·10⁻¹¹, no cell at the step limit; shared memory 7.4 s,
+handed over 13.0 s; arena 1.70 GiB.
+
+**The search at many neighbours** (Node, 8 workers, shared; recall against an
+exact search of 2,000 cells; loads 12–38):
+
+| d | k | `kappa` | `join` | s | Distances a cell | Recall mean / 1st percentile |
+| --- | --- | --- | --- | --- | --- | --- |
+| 24 | 15 | 20 | 20 | 4.8–5.6 | 969 | 0.9922 / 0.857 |
+| 24 | 61 | 60 | 60 (before) | 24.3 | 3,900 | 0.9999 / 1.000 |
+| 24 | 61 | 60 | 35 | 10.1 | 1,899 | 0.9967 / 0.967 |
+| 24 | 91 | 90 | 90 (before) | 42.4 | 6,373 | 0.99999 / 1.000 |
+| 24 | 91 | 90 | 42 | 13.0 | 2,295 | 0.9973 / 0.978 |
+| 50 | 91 | 90 | 90 (before) | 62.6 | 9,708 | 0.9996 / 0.989 |
+| 50 | 91 | 90 | 52 | 42.9 | 4,925 | 0.9916 / 0.944 |
+
+Through the product (Chromium, alone, Suo's stored latent, 8 workers, shared;
+the median of seeds 0–2; load 6.7–18.7): k = 15 4.78 → 5.03 s (the same lists,
+the time the load's), k = 31 8.51 → 7.67 s, k = 61 19.90 → 15.03 s, k = 91
+35.75 → 20.07 s (recall 0.9971 / 0.978; counted 1.70 GiB). At k = 91 UMAP's
+weights now hold half of the step (umap-learn's bisection, whose arithmetic
+k = 15's results keep). The longest frame stayed 17 ms.
+
+**ForceAtlas2's rule against `fa2_modified`** (Pancreas from the PCA start,
+exact repulsion; the largest distance after 1, 2, 3 and 10 iterations over the
+layout's root mean square radius; the kept share and radius at 500):
+
+| Rule | Steps 1 / 2 / 3 / 10 | Kept at 500 | Radius |
+| --- | --- | --- | --- |
+| Eq. 9–10 as printed, Eq. 14 with the 50% rise | 2.1 / 2.0 / 2.3 / 2.8 | 0.25844 | 4,264 |
+| Eq. 9 with k_s 1 and the mass under the root | 0.94 / 0.89 / 1.6 / 2.5 | 0.25763 | 7,481 |
+| the rule kept | 1.0·10⁻⁷ / 6.6·10⁻⁸ / 1.1·10⁻⁷ / 7.1·10⁻⁶ | 0.25979 | 10,597 |
+| `fa2_modified`, exact | | 0.25915 | 10,584 |
+
+The global speeds of the first twelve steps are the same doubles in both; the
+program sums the exact repulsion in the tree's order, so its step 10 on Pancreas
+is 1.4·10⁻⁴ (a pairwise sum in index order: 7·10⁻⁶).
+
+**The bar and θ** (Pancreas, 500 iterations). `fa2_modified` with the exact
+repulsion from five jittered starts: 0.25987, 0.25913, 0.25960, 0.25940,
+0.25952; mean 0.25950, sd 0.00027; bar 0.25896. Its own Barnes–Hut at θ 1.2:
+0.2612 ± 0.0002. The program from the references' start and from 20 jittered starts:
+
+| θ | From the references' start | Median of 21 | Runs at 0.249–0.251 |
+| --- | --- | --- | --- |
+| 0 (exact) | 0.25918 | 0.25927 | 2 |
+| 0.5 | 0.25952 | 0.25916 | 3 |
+| 0.6 | 0.25934 | 0.25924 | 3 |
+| 0.7 | 0.25933 | 0.25915 | 4 |
+| 0.8 | 0.25846 | 0.25909 | 2 |
+| 1.0 | 0.25902 | 0.25880 | 2 |
+| 1.2 | 0.25815 | 0.25855 | 1 |
+
+About one start in ten ends in another arrangement of the endocrine tips
+(alpha and beta swapped, pre-endocrine split; kept 0.249–0.251), at every θ and
+with the exact sum. `fa2_modified`'s exact sum reaches it too from the same
+starts (seeds 17 and 18: 0.25013 and 0.24980), so it is the method's second
+minimum. In 3D (no reference): 0.2932 at θ 1.2, 0.2951 at 0.7, 0.2954 exact.
+Through the method, from the app's own PCA start (the references' start to within four
+float32 ulps of its largest value): **0.25933** against the bar 0.25896.
+
+**ForceAtlas2 at Suo, the layout** (Node, 8 workers, shared, the stored 15-NN
+graph, 500 iterations, alone; load 7.2–9.4 in 2D, 7.8–20 in 3D):
+
+| θ | 2D whole run | 2D repel ms an iteration | 3D whole run | 3D repel ms an iteration |
+| --- | --- | --- | --- | --- |
+| 1.2 | 37.1 s | 39.5 | 67.2 s | 81.4 |
+| 1.0 | 44.6 s | 53.7 | 89.6 s | 119.6 |
+| 0.8 | 52.4 s | 70.5 | 105.9 s | 165.8 |
+| 0.7 | 59.6 s | 85.0 | 130.6 s | 215.2 |
+
+The movement falls to 9.6·10⁻⁴ at 500 at every θ in 2D. The tree took 16.1–16.7
+ms an iteration in 2D (its sort 3.0–3.2) and the force phase about 17 ms. Handed
+over, θ 0.7, 100 iterations: 2D 17.2 s, 3D 36.1 s.
+
+**ForceAtlas2 at Suo, the method** (Chromium, alone, shared memory, 8 workers,
+θ 0.7, 500 iterations, after neighbors made in a run of their own of 5.0–5.4 s;
+three repeats; load 6.8–24.4):
+
+| | Run to landed (s) | Median | Priced (s) | Counted memory | Longest frame |
+| --- | --- | --- | --- | --- | --- |
+| 2D | 66.7, 73.2, 65.8 | 66.7 | 74.6 (stated rates), 66.7, 69.9 | 476 MB | 17 ms |
+| 3D | 74.7, 75.6, 76.6 | 75.6 | 126.5 (stated rates), 74.7, 75.1 | 515 MB | 17 ms |
+
+The movement in the last iteration was 9.40·10⁻⁴ (2D) and 9.38·10⁻⁴ (3D) in every
+repeat. 3D in the page is well under the Node measurement at the same θ (130.6 s
+at a higher load), so the first 3D price, from stated rates, was 1.69× the time.
+
+**The density against scipy's exact `gaussian_kde`** (the references, the [0, 1]
+scale; bars: over every cell ρ ≥ 0.9999 and the largest error ≤ 0.01, within a
+group ρ ≥ 0.9995 and ≤ 0.015). At 5 points a width (the worst group):
+
+| Data | Every cell: ρ / largest error | Worst group: ρ / largest error |
+| --- | --- | --- |
+| planted set 2D | 0.999969 / 0.00320 | 0.999904 / 0.00202 |
+| planted set 3D | 0.999942 / 0.00510 | 0.999904 / 0.00312 |
+| Pancreas `X_umap` | 0.999995 / 0.00365 | 0.999933 / 0.00265 |
+| Pancreas `X_umap_3d` | 0.999990 / 0.00326 | 0.999860 / 0.00498 |
+| Pancreas, the t-SNE a run makes | 0.999993 / 0.00228 | 0.999895 / 0.00290 |
+
+Independent t-SNE layouts of Pancreas pass at 4 too (openTSNE seed 0: worst
+group 0.999615; scanpy's `sc.tl.tsne`: 0.999891): the run's own layout is the
+case that fails at 4, so the validation makes it. At 4 points a width, as first
+built:
+
+| Data | Every cell: ρ / largest error | By group: least ρ / largest error |
+| --- | --- | --- |
+| Pancreas `X_umap` | 0.999989 / 0.0056 | 0.99992 / 0.0052 |
+| Pancreas `X_umap_3d` | 0.999976 / 0.0061 | 0.99979 / 0.0085 |
+| planted set 2D (300 cells, 3 groups) | 0.999911 / 0.0047 | ≥ 0.99997 / 0.0033 |
+| planted set 3D | 0.999920 / 0.0055 | ≥ 0.99981 / 0.0048 |
+
+Before the narrowed Gaussian the planted set missed the bar over every cell
+(0.0082 in 2D, 0.0109 in 3D): its groups are narrower than a kernel width. Cut
+at 4 widths against 10, the largest difference on Pancreas is 2.5–4.2·10⁻⁵.
+
+**The density at Suo**, at 4 points a width as first built (Chromium, alone,
+shared memory, 8 workers, dispatch to result landed, three repeats; load
+7.0–8.0):
+
+| Embedding, groups | Grid nodes | Run (median) | Counted memory | Longest frame |
+| --- | --- | --- | --- | --- |
+| 2D, every cell | 20,944 | 257 ms | 24 MB | 17 ms |
+| 2D, by 69 cell types | 4.5 M | 399 ms | 45–55 MB | 17–33 ms |
+| 3D, every cell | 1.7 M | 413 ms | 43–65 MB | 17 ms |
+| 3D, by 69 cell types | 569 M (in boxes) | 1,765 ms (dense grid) | 340–352 MB | 17–33 ms |
+
+The last row took 7.7–8.3 s in its first version (a dense grid convolved
+whole, cut 6); one thread in Node it went 57.2 s (dense, cut 6) → 37.8 s (active
+blocks, cut 6) → 12.8 s (cut 4) → 8.2 s (each pass's blocks alone).
+
+From 4 points a width to 5 (Chromium, 8 workers, alone, median of 3, ms; shared
+memory / handed over): 2D over every cell 323 → 324 / 349 → 370; 2D by 69 cell
+types 430 → 453 / 642 → 652; 3D over every cell 479 → 529 / 520 → 585; 3D by
+cell type 1,908 → 3,434 / 2,440 → 4,692. The memory priced at 3D by cell type:
+shared 117 → 145 MB, handed over 516 → 767 MB.
+
+**The sizing once a dispatch** (Chromium, Suo, shared, alone; neighbors twice
+before each density): the price over the time went 0.80 and 0.54 → 1.47 and
+1.09 (2D over every cell), 0.49 and 0.57 → 1.03 and 1.20 (2D by cell type), 0.61
+→ 1.03 (3D), 1.24 → 1.33 (3D by cell type); a run is shorter by one sizing (2D
+by cell type 449–450 → 329–340 ms; 3D 539 → 417 ms). One sizing takes 68 ms
+(2D), 115 ms (2D by group), 109 ms (3D) and 230 ms (3D by group): 120, 205, 195
+and 410 ns a cell, the stated values.
+
+**The density's blocks held** (Suo, 3D by 69 cell types, 8 workers): the
+engine's plan 340 MB → 68 MB on shared memory and 3.2 GB → 467 MB handed over;
+the program's buffers 322 MB → 50 MB (two pools of 15 MB for a 303 MB grid).
+Chromium, alone, through the product: shared 1,908 ms (the dense program 1,750),
+priced peak 117 MB (390); handed over 2,440 ms, priced peak 516 MB; from a
+shape's second run on, the price within 0.88–1.17 of the time. Every density
+output (the program's examples, Pancreas and Suo, 2D and 3D, over every cell and
+by group) has the same sha-256 before and after.
+
+**A layout wider than its latent** (200 cells, 40 iterations): before, every
+case of fewer columns than dimensions had an axis spanning 0 … 0; after, a
+spectral start spreads along each axis, and a PCA start is refused. The byte
+probe of every program and kernel example is identical before and after but for
+the examples changed (a latent of fewer columns than the start, now refused).
+
+### Tried and reverted
+
+| What | Why it went |
+| --- | --- |
+| Reading the newest neighbors result for t-SNE | It would read neighbors of another perplexity |
+| One remake of a t-SNE layout that outgrew its room | A run more room completes could fail |
+| The convolution priced at the room's grid for every iteration | A fresh page's first t-SNE price was 2.3× its time |
+| The bisection alone for the perplexity | 30 evaluations a cell; 15.1 s at Suo |
+| The perplexity's strengths in the row's own order | A kept graph read back gave P different in the last bits |
+| Capping only the search's reverse lists at large k | 22–28 s at k = 91; the join still brought every column |
+| Half the columns searched as the join's width | 0.958 / 0.817 at 50 dimensions and k = 61, a hair over the bar |
+| A z order of a stored layout for t-SNE's attraction | Faster, but a t-SNE run has no layout of its cells |
+| A WebAssembly attraction | Slower in Firefox and WebKit on 8 workers |
+| Spreading a 3D convolution's passes into the 2D t-SNE program | Phases naming scratch no example uses; `convolutionOfGrid(dims)` gives the calls a grid of a dimension runs |
+| ForceAtlas2's local speed as the paper prints it | Drifts from `fa2_modified` from the first step |
+| A Gephi-like opening criterion for the tree | Reaches the second layout at θ 1.2 too |
+| Units of 2,048 rows for ForceAtlas2's force phase | No difference (15.7–19.5 against 17.7–18.8 ms) |
+| The density padded by 4 widths | Changes no value; costs ((span + 8)/span)^d |
+| The density with the FFT's phases | The separable pass met the error without them |
+| The density's grid convolved densely | 57.2 s against 8.2 s at Suo by cell type in 3D, one thread |
+| A chain in two parts for the density's grid | Its price would take the second part at the first's declared capacity |
+
+### Known limits and open items
+
+- t-SNE is in two dimensions only. Its grid's room is fitted to Suo-like data:
+  data that spreads further is made again (counted, said). The kept share counts
+  the 15 nearest of the neighbours read: a named graph of fewer than 16 gives a
+  share of fewer.
+- Small t-SNE layouts pay for the grid (at least 50 boxes, 150 nodes an axis), as
+  openTSNE's FFT path does where openTSNE switches to Barnes–Hut under 10,000
+  cells: at Pancreas the grid is three quarters of the time. One method for every
+  size.
+- openTSNE leaves three cells of Pancreas off its entropy's target; the
+  perplexity kernel does not follow them.
+- The search's join rule is measured at 24 and 50 dimensions on Suo's cells, at
+  k up to 91.
+- ForceAtlas2 does not settle in scale (neither does `fa2_modified`); the shape
+  settles (movement about 10⁻³ at 500). It has no LinLog, strong gravity,
+  dissuade-hubs or overlap modes. Gravity's direction flips as a vertex crosses
+  the origin, so a hub at the origin swings and slows the global speed. About one
+  start in ten of Pancreas ends in the method's second layout of the endocrine
+  tips. 3D has no outside reference.
+- ForceAtlas2 at θ 0.7 costs about 1.6 times θ 1.2 at Suo in 2D and about twice
+  in 3D (Node); θ is an option.
+- On Pancreas a few cells the graph barely joins end far out (two about five
+  times the layout's 99th-percentile radius from its centre, at θ 0.7 from the
+  PCA start), so the view, which fits every cell, shows the layout small.
+  `fa2_modified` places the same cells as far (θ 1.2 and exact): it is
+  ForceAtlas2's equilibrium for such cells (gravity balances the layout's
+  repulsion only far out), and scanpy's `sc.pl.draw_graph` shows the same. How a
+  view frames an embedding with a few far cells is a question for the whole app,
+  not this method.
+- scanpy lays ForceAtlas2 out in 2 dimensions only, and takes 2 components for
+  the density: their 3D lines are the closest 2D call, or the rule in scipy.
+- A price of the density before its embedding is read (a computed one not made
+  here) is an estimate of each group's grid.
+- A density of a 3D layout has no scanpy twin: scanpy's `tl.embedding_density`
+  takes exactly 2 components, and its `pl.embedding_density` refuses the record
+  Cellucid writes (`components` [1, 2, 3]; a `ValueError`, scanpy 1.12.6);
+  `sc.pl.embedding(adata, basis=..., projection='3d', color=key)` draws the
+  column.
+- A graph none of whose parts is large enough for a spectral layout (every part
+  under `2·dim + 1` cells) keeps every cell at its principal-component start, at
+  the centre along an axis the latent lacks: flat along it. At scanpy's 15
+  neighbours each part holds at least 15 cells; with 6 or fewer, a part of so few
+  cells in 3D can be that small.
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| t-SNE, the method | `app/compute/methods/tsne.js`, `kernels/tsne.js` (`gridRoom`, `roomFor`, `perplexityOn`); `methods/define-method.js` (`makes.sets`), `resolve.js` (`ownGraphOf`), `run.js` (`roomOf`); `numerics/programs/kept-share.js` | `compute-validation-tsne`, `compute-methods-contract`, `compute-resolve-contract`, `compute-run-contract` |
+| The perplexity kernel | `numerics/programs/neighbor-weights.js` (`NEIGHBOR_GRAPH_WEIGHTS`, `PERPLEXITY_BISECTION`) | `numerics-graph`, `numerics-programs` |
+| The search's join | `numerics/programs/neighbor-search.js` (`neighborSearchParams`), `scripts/wasm-numerics/neighbors.c`, `tests/helpers/neighbors-twin.mjs` | `numerics-neighbors`, `numerics-programs` |
+| The t-SNE layout | `numerics/programs/tsne-layout.js`, `numerics/programs/grid-convolution.js` (`convolutionOfGrid`) | `numerics-tsne`, `numerics-programs`; browser `compute-determinism-*.spec` |
+| The ForceAtlas2 layout | `numerics/programs/forceatlas2.js`, `numerics/programs/space-tree.js`, `utils/radix-order.js` (`sortRangeCarried`) | `numerics-forceatlas2`, `numerics-space-tree`, `round-trip-analyses-contract` (the radix sort's digit counts) |
+| ForceAtlas2, the method; the shared start | `app/compute/methods/draw-graph.js`, `kernels/draw-graph.js`; `kernels/layout-start.js`, `methods/layout-start.js`; `numerics/force-layout.js` (`layoutConnectivity`) | `compute-validation-draw-graph`, `numerics-umap`, `compute-method-lines-contract` |
+| The density | `app/compute/methods/embedding-density.js`, `kernels/embedding-density.js`, `numerics/programs/embedding-density.js`; `candidates.js` (`embeddingCandidates`, `automaticEmbedding`), `resolve.js` (`embeddingNamed`, `sizedOf`, `sizedPlan`) | `compute-validation-embedding-density`, `numerics-programs` |
+| The diagnostic of a layout by iteration | `app/compute/diagnostics.js` (`by-iteration`) | `compute-diagnostics-contract` |
+| References | `scripts/generate-embedding-reference.py` (`--forceatlas2`) | the fixtures `tests/fixtures/compute/embedding-reference/` |
+| A start wider than the latent | `numerics/programs/latent-start.js` (`latent-too-narrow`), `spectral-start.js`; `app/compute/methods/layout-start.js` (`START_REFUSALS`) | `numerics-umap`, `compute-validation-umap` |
+| What the details and an agent read | `app/compute/diagnostics.js` (`by-group`, `fieldGroups`, `by-iteration`), `kernels/draw-graph.js` (`movementIterations`), `utils/text-case.js` (`upperFirst`, `camelJoined`) | `compute-diagnostics-contract`, `compute-tools-budget` |
+| Saved, applied, read back | `scripts/generate-history-golden.mjs` (`computeEmbeddings`), `scripts/generate-trajectory-fixtures.py` (`embeddings_anndata`); cellucid-r `R/session-computed.R`, `inst/reduced_dim_names.json` | `compute-methods-contract`, the golden's tests in both packages; browser `compute-first-class-embeddings.spec` |
+| A null leaf | `data/kept/computed-store.js` (`storeUns`), the element writer (`nullElement`, `unsValue`), `data/anndata/write/changes.js` (`requireUnsValue`), `data/anndata/reader/compute-reads.js` (`unsValue`), `data/anndata/views/mounted.js` (`unsValueNode`) | `computed-store-contract`, `computed-copy-contract` |
+| The acceptance walk | `tests/browser/helpers/compute-workflow.mjs`, `tests/browser/helpers/datasets-host.mjs` (`SAMPLES`, `skipWithoutSample`) | browser `compute-workflow-embeddings.spec`; `browser-workflow-sharding-contract`, `ci-sibling-checkouts-contract` |
 
 ## Related pages
 

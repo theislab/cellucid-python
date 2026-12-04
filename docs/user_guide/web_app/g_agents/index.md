@@ -1,9 +1,8 @@
 # Agents
 
 An AI agent can work in Cellucid with you: read the dataset shown, color,
-filter, highlight, make annotation fields, run analyses, compute QC metrics
-and flags, a gene selection, PCA, a neighbor graph, a UMAP, Leiden clusters
-or a trajectory ({doc}`../h_analysis/14_compute_methods`),
+filter, highlight, make annotation fields, run analyses, compute any of
+Compute's methods ({doc}`../h_analysis/14_compute_methods`),
 move through the history and explain what it finds. It acts only through the same actions the
 interface uses, so **every change it makes is a step of your history**,
 labeled with its name, and one click takes its whole turn back.

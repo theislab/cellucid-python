@@ -595,6 +595,8 @@ def _group_keys(node: Any) -> frozenset[str]:
 
 
 def _contents_of_root(root: Any) -> AnnDataContents:
+    from ._source_arrays import stored_element
+
     n_obs, obs_columns = _dataframe(_child(root, "obs"), "obs")
     n_vars, var_columns = _dataframe(_child(root, "var"), "var")
     raw = _child(root, "raw")
@@ -609,7 +611,7 @@ def _contents_of_root(root: Any) -> AnnDataContents:
         obsm=_obsm_widths(_child(root, "obsm")),
         obsp=_group_keys(_child(root, "obsp")),
         layers=_group_keys(_child(root, "layers")),
-        has_x=_child(root, "X") is not None,
+        has_x=stored_element(_child(root, "X")) is not None,
         raw_var_columns=raw_var_columns,
     )
 

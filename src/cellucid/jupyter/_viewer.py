@@ -1900,7 +1900,11 @@ class AnnDataViewer(ViewerActions):
 
         Returns:
             The :class:`ActionRequest`: its result is ``{"result", "name",
-            "arrays", "cells"}`` once the viewer added it. Sent at once, or,
+            "arrays", "cells", "notes"}`` once the viewer added it (``notes``:
+            why its landing showed less than asked, when it did; ``shown``
+            too, whether it was shown, when it was asked to be with
+            ``viewer.embedding_push(..., show=True)`` or the view showed no
+            embedding and shows it). Sent at once, or,
             for a format only the browser reads, once the viewer has said how
             many cells it has, as :meth:`push` is.
         """
@@ -1932,7 +1936,8 @@ class AnnDataViewer(ViewerActions):
 
         Returns:
             The :class:`ActionRequest`: its result is ``{"result", "name",
-            "arrays", "cells", "edges"}`` once the viewer added it.
+            "arrays", "cells", "edges", "notes"}`` once the viewer added it, as
+            :meth:`push_embedding`'s is.
         """
         exact = self._push_key(key, "graph")
         return self._push("graph.push", lambda n_obs: graph_push_params(graph, exact, n_obs=n_obs))

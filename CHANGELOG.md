@@ -18,7 +18,8 @@ release with the web app of this release. The main changes are:
 #### Compute
 
 - **Cellucid computes new data in the browser: QC metrics and outlier flags,
-  a gene selection, PCA, neighbors, a UMAP and Leiden clusters, and a
+  a gene selection, PCA, neighbors, a UMAP, a t-SNE, a ForceAtlas2 layout,
+  the density of cells in an embedding and Leiden clusters, and a
   trajectory: diffusion maps, diffusion pseudotime, PAGA, Palantir's
   pseudotime with each cell's fates, and gene trends.** The Analysis
   panel has a **Compute** section, one row a family of methods (**Prepare**,
@@ -26,7 +27,7 @@ release with the web app of this release. The main changes are:
   **Computed** that counts and lists what was computed. Each method stands
   for one scanpy function (`pp.calculate_qc_metrics`,
   `pp.highly_variable_genes`, `pp.pca`, `pp.neighbors`, `tl.umap`,
-  `tl.leiden`; QC flags for Single-cell Best Practices' rule), takes its
+  `tl.tsne`, `tl.draw_graph`, `tl.embedding_density`, `tl.leiden`; QC flags for Single-cell Best Practices' rule), takes its
   parameters under scanpy's names and writes scanpy's own keys and `uns`
   records (`obs['total_counts']`, …; `var['highly_variable']`, `uns['hvg']`;
   `obsm['X_pca']`, `varm['PCs']`, `uns['pca']`; `obsp['distances']`,
@@ -767,9 +768,151 @@ release with the web app of this release. The main changes are:
 - **An analysis worker whose script cannot be loaded fails the computation's
   start saying why** (what the server answered), with nothing left
   unhandled, and the next computation starts a new pool.
+- **Palantir runs on a scope of fewer cells than its diffusion components**
+  (2 to 9 cells with the default 10): the maps' components past what so few
+  cells hold are no longer read as missing coordinates, which refused every
+  such run with a false reason. One cell, or copies of one cell, is refused
+  saying that the maps' graph has no edge.
+- **Palantir's diffusion maps weigh copies of a cell as Palantir does**: a
+  pair of cells at distance 0 is no edge of its adaptive kernel.
+- **Palantir is faster on samples under 4,096 cells**: its waypoint sampling
+  makes one call of the workers a column, not one a round (Pancreas, on a
+  page that does not share memory: the step from about 1.6 s to 1.0 s), with
+  the same result.
+- **A UMAP started from a computed PAGA can be made again after that PAGA was
+  replaced**: the PAGA is made again first in the same run and read from what
+  the run stored. It is refused, with why, only when the groups the PAGA was
+  computed by were replaced too.
+- **Fixed: on a MuData whose mapped modality measured some of the cells,
+  neighbors of every cell failed at storing** when the latent space was made
+  first: the PCA made on the modality's cells is read through every cell, and
+  the cells it has no row for are left out and said.
+- **A PAGA the file stores that no longer fits its groups is refused as
+  such** ("the file's uns['paga'] cannot be read: …"), not as none computed.
+- **Palantir's price plans its second part as the run does**: where that part
+  needs more than the whole chain, the price says what it may need and keep
+  aside, at most ("may need up to …").
+- **A small run is priced from what runs of its size took on the page**, and
+  a chain a run opens again after an earlier one closed is priced at what this
+  page took to open one: DPT on a kept diffusion map after a Palantir run is
+  no longer priced at several times its time.
+- **A computed result's details say an input named by an option once**, in
+  that option's row ("Root: Ductal (cell_type), its earliest cell;
+  obs['cell_type'] (stored in the file)").
+- **Removing a computed PAGA the overlay names is one step with the
+  overlay's choice in it**; Undo puts the choice back.
+- **Kept results are made again once**: every method's (the price states
+  each phase's calls and the programs' rates were restated), with the same
+  values where only their code moved (Palantir map, Palantir and gene trends
+  weigh copies of a cell anew, and PAGA's `pos` moves once, below); converted
+  stores and gene indexes too (the radix sort they share takes ranges now, and
+  a record's `None` is stored). A neighbor graph of 15 neighbors comes out the
+  same.
+- **Compute › Neighbors and embeddings: t-SNE** (`compute.tsne`), scanpy's
+  `tl.tsne`: a two-dimensional layout of a latent space by FIt-SNE (the
+  repulsion interpolated on a grid and convolved by FFT) with openTSNE's
+  optimiser and Kobak & Berens' defaults (a start from the latent's principal
+  components, 250 iterations exaggerated by 12 then 500, momentum 0.8, a
+  learning rate of the cells over the exaggeration in each phase). Its
+  affinities are read from **neighbors of its own** (`tsne_neighbors`,
+  ⌊3 × perplexity⌋ + 1 of them), made first as a neighbors step and read again
+  while only the layout's options change, and never the dataset's neighbor
+  graph; a file's saved `tsne_neighbors` is read only where its record says
+  it was made as asked, otherwise the run is refused and says why. The
+  perplexity is lowered only where openTSNE lowers it (more than the other
+  cells: to a third of them), and the result says so. Writes
+  `obsm['X_tsne']` and scanpy's record `uns['tsne']`; its result holds the
+  final KL divergence and the share of each cell's 15 nearest latent cells the
+  layout keeps, and its details plot the divergence by iteration. On Pancreas
+  within openTSNE's spread over seeds (exact KL 1.332 against 1.335 ± 0.008;
+  kept share 0.421 against 0.421 ± 0.001). On the largest sample dataset about
+  69 s with its neighbors made first, 56 s reading them again.
+- **Compute › Neighbors and embeddings: ForceAtlas2** (`compute.draw-graph`),
+  scanpy's `tl.draw_graph(layout='fa')`: a force-directed layout of the
+  neighbor graph in 2 or 3 dimensions, from the latent's principal components
+  (the default), the graph's spectral layout or a PAGA result (UMAP's starts).
+  Writes `obsm['X_draw_graph_fa']` (`X_draw_graph_fa_3d` in 3D) and scanpy's
+  record `uns['draw_graph']` (`draw_graph_3d` in 3D). Its rule is written from
+  Jacomy et al. (2014) and checked step by step against scanpy's
+  fa2-modified; its repulsion is summed by Barnes–Hut on a quadtree or octree
+  made again every iteration. scanpy's forces (scaling 2, gravity 1) are
+  options, and the Barnes–Hut θ is 0.7 where scanpy's call fixes 1.2: the
+  largest θ at which the layout keeps each cell's neighbours as well as
+  fa2-modified with the exact repulsion (on Pancreas 0.2593, the bar 0.2590).
+  Its details plot the movement of each iteration. On the largest sample
+  dataset about 67 s in 2D and 76 s in 3D.
+- **Compute › Neighbors and embeddings: Density**
+  (`compute.embedding-density`), scanpy's `tl.embedding_density`: the density
+  of cells in any obsm embedding of 2 or 3 columns, stored or computed
+  (Automatic: the embedding the view in focus shows), over every cell or
+  within each category of a labeling, scaled to [0, 1]. Writes
+  `obs['<basis>_density[_<groupby>]']` and scanpy's record
+  `uns['<basis>_density[_<groupby>]_params']`. A binned Gaussian kernel
+  estimate (5 grid points to a kernel width over each group's whitened box,
+  the grid following the data, only the blocks of it the kernel reaches held)
+  within 0.01 of scipy's exact `gaussian_kde` on the [0, 1] scale over every
+  cell and 0.015 within a group. On the largest sample dataset about half a
+  second over every cell, about 3.5 s by 69 cell types in 3D.
+- **A density of a 3D embedding says it is scipy's `gaussian_kde`**
+  (scanpy's `tl.embedding_density` takes 2 components): in its Computed
+  details, its lines and the method reference.
+- **PAGA lays its groups out from the float32 connectivities a PAGA record
+  holds**, so a start that lays a record out itself places the groups where
+  PAGA's `pos` does; `uns['paga']['pos']` of a PAGA computed before moves
+  once.
+- **The neighbor search is faster at many neighbors**: past the columns its
+  rule keeps of its own (21 neighbors at 24 dimensions, 31 at 50), a round
+  joins fewer of each list's columns than it searches, so its work grows with
+  the neighbors as its output does. On the largest sample dataset t-SNE's 91
+  neighbors take 20 s instead of 36 s, at a recall of 0.997 (1st percentile
+  0.978); 15 neighbors are found exactly as before.
+- **The density grouped by a field draws Density by group** in its details
+  (each group's density on its own [0, 1] scale as a box, the groups by their
+  median), and `compute.result` answers its table: each group's cells, mean,
+  median, quartiles and cells with no density. A by-group table's count of
+  cells without a value is named `without_value` (DPT's and Palantir's were
+  `unreached`).
+- **A UMAP or ForceAtlas2 layout in 3 dimensions of a graph made from a latent
+  space of 2 columns (or in 2 dimensions from 1 column) is no longer flat.** A
+  spectral start lays every axis out from the graph's own eigenvectors,
+  whatever the latent's width; a PCA start of more dimensions than the latent
+  has columns is refused before anything runs, as umap-learn and scanpy refuse
+  it, and says what to do instead. A t-SNE of a latent space of one column is
+  refused the same way.
+- **A record's `None`** (the density's `covariate` over every cell, a QC flags
+  record not held per sample, PCA's `mask_var` of every gene) is written as
+  anndata's null element by Save AnnData, so `sc.pl.embedding_density` reads
+  the density's record; its `components` are integers, as scanpy writes them.
+  scanpy cannot draw a density of a 3D embedding (its density plot takes 2
+  components).
+- **A price on a page that has run nothing is within 2× of the time** for
+  t-SNE, ForceAtlas2 and the embedding density at Pancreas and the largest
+  sample dataset on 2 to 8 workers, on both transports (ForceAtlas2 at
+  Pancreas on a 4-core machine was priced 6.7× its time; t-SNE at the largest
+  sample handed over 4.2×). The engine's stated parts grow with the gang and
+  the partial values a call merges, and a heavy phase states the time its code
+  takes to warm up on a fresh gang.
+- **Fixed: a UMAP or ForceAtlas2 of a neighbor graph the file stores with no
+  neighbors record** (every sample dataset's `obsp/connectivities`) starts from
+  the latent space the data mapping names, else the best one by its name, of
+  the graph's own modality, not from `X_pca`. On Suo, Garcia, He and Kanemaru,
+  whose `X_pca` has 2 columns, a PCA or spectral start read those 2 columns,
+  and a 3D layout from a PCA start was refused. A neighbors record still
+  decides where there is one (`use_rep`, `n_pcs`; `X_pca` where it names none,
+  as scanpy writes it).
+- **A computation's price follows its shape**: each phase of a method is
+  priced from the runs this browser measured nearest it, placed by what the
+  engine and the program state it costs, and never less for a larger shape,
+  so a run of many small calls (the density by cell type, a small dataset's
+  layouts) no longer prices a large one at its fixed costs, nor the other way
+  round (a UMAP of Pancreas after Suo's was priced at 20 times its time).
 
 #### Opening and reading data
 
+- **Fixed: a MuData file with a modality that has no matrix did not open**
+  when that modality was the one it opens with, and moving to it took an `X`
+  it does not have (mudata 0.4 writes such an `X` as anndata's null element).
+  The file opens; that modality has no expression.
 - **A file with no embedding opens.** A 10x Cell Ranger `.h5` on its own, a
   MatrixMarket folder with no table of coordinates, a Loom file with no
   embedding attributes, a Seurat object with no reduction, a
@@ -1875,6 +2018,13 @@ release with the web app of this release. The main changes are:
 
 #### The history
 
+- **Fixed: the history kept in this browser could lose steps for good**, after
+  which **Replay here** refused the saved state ("This history's steps do not
+  lead from its first step to its branch's tip"). A value an action captured
+  could be dropped while the rest of its state was still being captured (seen
+  in Safari), and a write that then failed lost the changes it had taken. Work
+  now holds what it captures until its step names it, and a failed write is
+  followed by a whole one.
 - **A sidebar menu stays open, and under its button, while the panels above
   fill in.** The History ⋯ menu (and the other menus a sidebar button opens
   above the page) could close by itself, or be left away from its button,
@@ -2462,9 +2612,21 @@ release with the web app of this release. The main changes are:
   field is loading"), no particle drawn and the switch refused. The newest
   choice now takes the load over and is the one shown; a restore puts the
   field back before the switch that shows it, so the switch loads it once.
-- The only field bound to the embedding a view shows is selected; with
-  several, Cellucid still asks (the dataset's default aside) instead of
-  offering a one-item list to pick from.
+- **The PAGA graph's and the vector field's switches are settings the app
+  never changes by itself**: a read or a draw that fails, or a view showing an
+  embedding the vector field is not bound to, draws nothing and says why on
+  the line ("Not drawn: …"), and leaves the switch (and the field) as set, so
+  no "Changed outside the history" step follows. A PAGA failure is said once,
+  and tried again when a control of the graph or the results change.
+- **The vector field select lists every field of the dataset**, whatever the
+  view shows: the only field, or the dataset's default, is selected; with
+  several and none named, Cellucid asks instead of guessing.
+- **A data mapping change that takes away the overlay's field sets the
+  overlay's settings in its own step**: no "Changed outside the history" step
+  follows, and Undo puts the overlay back as it was. Data mapping says what
+  Apply does to the overlay: it turns off only when no vector field is left.
+- **A picture of a view (`view.picture`) says the vector field is drawn as
+  arrows only where the figure draws it**; an export picture says it too.
 - The block names embeddings as **View N shows** does ("Vector fields are
   bound to UMAP · 3D, UMAP · 2D. Show one of them in this view to enable."),
   not by their `obsm` keys.
@@ -2775,6 +2937,15 @@ release with the web app of this release. The main changes are:
 
 #### Agents
 
+- **t-SNE's tool says its options in fewer words** and leaves its learning
+  rate to Automatic (named in a call, it is still taken; `compute_options`
+  lists it). ForceAtlas2's result answers the movement of every tenth
+  iteration and the last (50 numbers at the default 500), not every
+  iteration's; a series a result's details plot is no list of its own among
+  its numbers.
+- **A name starts a sentence as it is written**: "t-SNE computed", not
+  "T-SNE" (a first word with a capital after its first letter, such as
+  scVelo or mRNA, is left alone).
 - **Agents prepare a dataset**: the four Prepare methods are tools
   (`compute_qc_metrics`, `compute_qc_flags`, `compute_highly_variable_genes`,
   `compute_pca`); `compute_result` answers each diagnostic's table, a gene
@@ -4448,6 +4619,64 @@ release with the web app of this release. The main changes are:
   and the publication are driven, and startup's waits are stalled in the
   browser one kind at a time. Analytics' counted controls are a module of
   their own (`analytics/controls.js`).
+- **Every method of Compute is held to a result of its own in the golden
+  history and to a row of the first-class matrix that it makes**
+  (`compute-methods-contract`): the golden history has an "Embeddings" branch
+  (t-SNE after its own neighbors, ForceAtlas2 in 2D and 3D, the density
+  grouped and not), the matrix an embeddings fixture beside scanpy's own
+  layouts and density, and scanpy reads the saved Pancreas's t-SNE,
+  ForceAtlas2 and densities (`compute-first-class-embeddings.spec`).
+- **An acceptance walk of the embeddings on Pancreas in Chromium, Firefox and
+  WebKit** (`compute-workflow-embeddings.spec`): t-SNE with its own neighbors
+  made first, held to openTSNE's KL and kept share; PAGA of the clusters and
+  ForceAtlas2 started from it; the density by cluster on each, held to the
+  exact Gaussian kernel density of the layout's own values; colored by a
+  density and exported as SVG; undone and redone with nothing run again;
+  replayed on a share of Suo's cells with `cell_type` given for `clusters`.
+  The budgets of the embeddings at the largest sample dataset join
+  `compute-scale.spec` (t-SNE with its neighbors made first and reading them
+  again, ForceAtlas2 in 2D and 3D, the density in 2D and 3D over every cell
+  and by cell type).
+- **Every spec that opens a sample of the datasets' catalog skips only through
+  one helper** (`helpers/datasets-host.mjs` `skipWithoutSample`), a failure
+  where siblings are required, and CI's viewers job checks every sample out
+  and runs every such spec; the contracts derive both lists.
+- **The fixes after the trajectory and the embeddings' groundwork in the
+  decision record**: developer doc 40 has a part for each.
+- **Numerics.** det-math gains `sin` and `cos` (FreeBSD msun's, with Payne and
+  Hanek's reduction for every double), the same bits in every engine; a fast
+  Fourier transform (`numerics/fft.js`): complex and real transforms of any
+  length whose prime factors are 2, 3 and 5, and the linear convolution of
+  fields on a 2D or 3D grid as passes any worker of a gang may take
+  (`numerics/programs/grid-convolution.js`); and a space tree
+  (`numerics/space-tree.js`, `numerics/programs/space-tree.js`), the quadtree
+  or octree a Barnes–Hut sum runs on, made again by the gang from each
+  snapshot. They are what t-SNE's repulsion, ForceAtlas2 and the embedding
+  density stand on.
+- **The embedding references**: `scripts/generate-embedding-reference.py`
+  writes `tests/fixtures/compute/embedding-reference/` (openTSNE's exact
+  neighbours, affinities and layouts over five seeds, scikit-learn's t-SNE at
+  scanpy's settings, scanpy's density rule whole and by group in 2D and 3D,
+  and `fa2_modified`'s ForceAtlas2 run as a black box), which t-SNE,
+  ForceAtlas2 and the embedding density are validated against. openTSNE 1.0.4
+  joins `scripts/compute-references.lock` and `fa2_modified` 0.4
+  `scripts/palantir-reference.lock`; neither moved another version.
+- **The full type check covers every module Compute added that is clean**
+  (54 folders and modules); four types that said something untrue are fixed
+  (`parseObsmColumnKey`'s map, a `uns` leaf's view, PAGA's entry triples, a
+  graph's slabs, which may be a list).
+- **CI's Node job checks out the Pancreas dataset folder the validation
+  tests read**; the folders a test may read are one list
+  (`tests/helpers/dataset-folder.mjs` `DATASET_FOLDERS`), held to the job by
+  its contract, and a missing folder skips only through `skipAbsentSibling`.
+- **The validation tests share one dataset reader, one reader of the
+  trajectory references and one statistics helper**, and assert facts, not
+  sentences; gene trends are validated along Cellucid's own Palantir run on
+  Pancreas too.
+- **Every option of a method reaches its recipe**: `compute-methods-contract`
+  fails a method whose kernel drops an option at any point of its parameter
+  grid, and a drift failure names the method and the command that makes what
+  is missing.
 - **The browser specs' wait for the page at rest is one question the page
   answers by itself** (`page.waitForFunction`), so a measured run's frames
   hold none of the test driver's polls, and a scale record says what its own
@@ -4519,6 +4748,20 @@ release with the web app of this release. The main changes are:
   name, sent as the cell's original position (`compute_dpt(root={"field":
   "clusters", "category": "Ductal", "cell": "AGCTTGAAGGTGATAT"})`); terminal
   states are `{"field": ..., "categories": [...]}`.
+- **`apply_cellucid_session_to_anndata()` writes the embeddings** as scanpy
+  keeps them: `X_tsne` and `uns['tsne']` with t-SNE's own neighbors,
+  `X_draw_graph_fa` (`X_draw_graph_fa_3d`) and `uns['draw_graph']`
+  (`draw_graph_3d`), and each density's `obs` column and `<key>_params`
+  record; scanpy draws them (`sc.pl.tsne`, `sc.pl.draw_graph`,
+  `sc.pl.embedding_density` of a 2D layout's density). A record's `None` (a
+  density's `covariate` over every cell, PCA's `mask_var`) is written as
+  `None`, which anndata writes as its null element. The golden history's
+  "Embeddings" branch holds them.
+- **The viewer computes the other embeddings**: `viewer.compute_tsne()`,
+  `viewer.compute_draw_graph()` (ForceAtlas2, in 2 or 3 dimensions) and
+  `viewer.compute_embedding_density()` (generated from the action catalog).
+  t-SNE computes its own neighbors first (`tsne_neighbors`) and reads them
+  again while only its layout's options change.
 - **`apply_cellucid_session_to_anndata()` writes every Trajectory result**:
   a diffusion map and Palantir's eigenvectors and multiscale space as `obsm`
   arrays, Palantir's fate probabilities and gene trends as data frames in
@@ -4678,6 +4921,15 @@ release with the web app of this release. The main changes are:
   `embedding.push` and `graph.push` actions (`viewer.embedding_push(...)`,
   `viewer.graph_push(...)`); R's `cellucid_push_embedding()` and
   `cellucid_push_graph()` do the same.
+- `viewer.push_embedding()` and `viewer.push_graph()` (and
+  `viewer.embedding_push(..., show=True)`) answer the landing's `notes`, and
+  whether it was `shown`: asked, or an embedding the view took because it
+  showed none.
+- **Fixed: serving a MuData file (`.h5mu`, MuData Zarr) with a modality that
+  has no `X` failed** with a `TypeError` or an `IndexError`. The modality is
+  served and described with no matrix (its `X` is anndata's null element,
+  or absent), and `expression_source="X"` is refused for it, as for any store
+  without an `X`.
 - **Compute from Python.** `viewer.compute_neighbors()`,
   `viewer.compute_umap()` and `viewer.compute_leiden()` have the viewer
   compute a neighbor graph, a UMAP and Leiden clusters in the browser (the

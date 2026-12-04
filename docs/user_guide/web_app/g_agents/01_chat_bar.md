@@ -212,12 +212,11 @@ with each result how it was computed: the groups and their cells, the test
 and correction, the expression matrix and the values tested (raw counts, or
 normalized and log1p as **Data mapping › Expression values** sets them), the samples per side with **Replicates** (pseudobulk) and
 the tests between pages of a gene signature. It can compute what the file
-lacks ({doc}`../h_analysis/14_compute_methods`): QC metrics and outlier
-flags, a gene selection and PCA (on a dataset that opens with no embedding,
-a UMAP computes them first), a neighbor graph, a UMAP, Leiden clusters at
-one resolution or several, or clusters of the cells of one label only, to
-split it, and a trajectory: a diffusion map, a pseudotime from a root it
-names by its category (DPT, Palantir with its fates), PAGA and gene trends. Each method's tool lists its main options; it
+lacks with any of Compute's methods ({doc}`../h_analysis/14_compute_methods`),
+from Prepare to a trajectory: on a dataset that opens with no embedding, an
+embedding computes what it needs first; Leiden clusters at one resolution or
+several, or of the cells of one label only, to split it; a pseudotime from a
+root it names by its category. Each method's tool lists its main options; it
 can ask for every option of a method (`compute_options`) and set any of them. It asks the price first, reads each result's
 numbers (how many clusters, the modularity, the recall of the neighbor
 search) and what to know before relying on it, colors the view by the new

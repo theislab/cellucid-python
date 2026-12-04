@@ -165,6 +165,9 @@ element, `kind` `computed`, named `slot/key`, before every other row:
 | PCA | `adata.obsm['X_pca']`, `adata.varm['PCs']` and `adata.uns['pca']` |
 | Leiden clusters | `adata.obs['leiden']`, a categorical |
 | A UMAP | `adata.obsm['X_umap']`, `float32` |
+| A t-SNE | `adata.obsm['X_tsne']` and `adata.uns['tsne']`, with its own neighbors `adata.obsp['tsne_neighbors_distances']`, `adata.obsp['tsne_neighbors_connectivities']` and `adata.uns['tsne_neighbors']` |
+| ForceAtlas2 | `adata.obsm['X_draw_graph_fa']` and `adata.uns['draw_graph']` (in 3D `X_draw_graph_fa_3d` and `draw_graph_3d`), which `sc.pl.draw_graph(adata, layout='fa')` draws |
+| The embedding density | `adata.obs['<basis>_density']` (by groups `<basis>_density_<groups>`) and `adata.uns['<name>_params']` (`covariate`, `None` over every cell; `components`), which `sc.pl.embedding_density` draws for a 2D embedding |
 | The neighbor graph | `adata.obsp['connectivities']` and `adata.obsp['distances']`, CSR, and `adata.uns['neighbors']` as scanpy writes it |
 | A diffusion map | `adata.obsm['X_diffmap']` and `adata.uns['diffmap_evals']` |
 | DPT | `adata.obs['dpt_pseudotime']` and `adata.uns['iroot']`, the root's row counted from 0 |

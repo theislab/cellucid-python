@@ -84,9 +84,9 @@ MUDATA_EXPECTED = json.loads((FIXTURES / "history_golden" / "history_golden_muda
 CODEC = json.loads((FIXTURES / "analysis_codec.json").read_text(encoding="utf-8"))
 FOLDED = json.loads((FIXTURES / "computed_folded_row.json").read_text(encoding="utf-8"))
 CELL_REFS = json.loads((FIXTURES / "computed_cell_refs.json").read_text(encoding="utf-8"))
-#: The golden's three branches of computations, in the order the shared record holds their results ("Trajectory"
-#: from the tip of "Computed", whose results its tip holds too).
-BRANCHES = ("Computed", "Prepare", "Trajectory")
+#: The golden's four branches of computations, in the order the shared record holds their results ("Trajectory"
+#: from the tip of "Computed", whose results its tip holds too; "Embeddings" from the tip of "Trajectory").
+BRANCHES = ("Computed", "Prepare", "Trajectory", "Embeddings")
 
 
 @pytest.fixture(scope="module")
@@ -640,6 +640,29 @@ def test_scanpy_reads_what_the_apply_wrote(golden: CellucidSession) -> None:
     assert computed_on.obsm["X_pca"].shape[1] == computed_on.varm["PCs"].shape[1] == len(computed_on.uns["pca"]["variance"])
     sc.pp.neighbors(computed_on, use_rep="X_pca")
     assert computed_on.var["highly_variable"].dtype == bool
+    # scanpy's plots of the embeddings and their densities, on the keys and records the apply wrote.
+    plt = pytest.importorskip("matplotlib.pyplot")
+    for result in COMPUTED["record"]:
+        if result["method"] != "embedding-density":
+            continue
+        key = next(name.partition("/")[2] for name in result["keys"] if name.startswith("obs/"))
+        basis = result["recipe"]["params"]["basis"].removeprefix("X_")
+        # The record as scanpy writes it: a density over every cell has a covariate of None.
+        assert computed_on.uns[f"{key}_params"]["covariate"] == result["recipe"]["params"]["groupby"]
+        assert computed_on.obs[key].between(0, 1).all()
+        if result["recipe"]["params"]["dimensions"] == 2:
+            sc.pl.embedding_density(computed_on, basis=basis, key=key, show=False)
+        else:
+            # scanpy's density plot takes 2 components (and its tl.embedding_density computes none of 3): a density of
+            # a layout in 3D is a column its 3D plot draws.
+            with pytest.raises(ValueError):
+                sc.pl.embedding_density(computed_on, basis=basis, key=key, show=False)
+            sc.pl.embedding(computed_on, basis=basis, projection="3d", color=key, show=False)
+    sc.pl.tsne(computed_on, color="tsne_density_leiden_2", show=False)
+    sc.pl.draw_graph(computed_on, layout="fa", color="tsne_density_leiden_2", show=False)
+    for key in ("tsne", "draw_graph", "draw_graph_3d"):
+        assert computed_on.uns[key]["params"] == COMPUTED["elements"][f"uns/{key}"]["value"]["params"]
+    plt.close("all")
 
 
 # =============================================================================

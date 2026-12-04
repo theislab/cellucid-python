@@ -557,6 +557,28 @@ def test_an_embedding_and_a_graph_are_sent_as_their_actions_at_once_or_once_the_
         ("embedding.push", "X_tsne", embedding.request_id), ("graph.push", "diagonal", graph.request_id),
     ]
     assert sorted(out[1]["params"]) == ["cells", "data", "indices", "indptr", "key", "n_obs"]
+    # The viewer's answer is handed back as it came, what its landing did included: its notes, and, asked to show
+    # it (the action's own method takes show), whether it was shown. Each key is one the catalog's result declares.
+    shown = served.embedding_push(
+        key="X_shown", n_obs=N_OBS, cells=None, dimensions=2, values=np.zeros(N_OBS * 2, np.float32), show=True,
+    )
+    assert out.pop()["params"]["show"] is True
+    def landed(key: str, **what: Any) -> dict[str, Any]:
+        return {"result": "0" * 64, "name": key, "arrays": [{"slot": "obsm", "key": key}], "cells": N_OBS, **what}
+
+    answers = {
+        embedding.request_id: landed("X_tsne", notes=[]),
+        shown.request_id: landed("X_shown", notes=["No dataset is shown now, so it is not shown."], shown=False),
+    }
+    declared = set(jupyter.action_catalog()["embedding.push"]["result"]["properties"])
+    for request_id, answer in answers.items():
+        assert set(answer) <= declared
+        served._handle_frontend_message({
+            "type": "action_result", "requestId": request_id,
+            "step": {"id": "s1", "label": f"Added the embedding {answer['name']}"}, "unrecorded": None,
+            "body": bytearray(json.dumps(answer).encode("utf-8")),
+        })
+    assert [embedding.result(timeout=0), shown.result(timeout=0)] == list(answers.values())
     with pytest.raises(ValueError, match="Name the embedding"):
         served.push_embedding(np.zeros((N_OBS, 2)), " ")
     with pytest.raises(ValueError, match="2 or 3 coordinates"):

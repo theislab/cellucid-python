@@ -356,10 +356,10 @@ object changed since it was made is refused: make it again.
   |---|---|---|
   | A cell column: a clustering (a factor), QC's numbers (doubles), its whole numbers (integers), its flags (logicals) | `meta.data` | `colData` |
   | A gene column: QC's per-gene numbers, a gene selection and its statistics | the assay's feature metadata; a gene selection also its `VariableFeatures()` when the assay holds none of its own | `rowData` (of the experiment or of an altExp) |
-  | An embedding or latent space `X_<name>` | the reduction `<name>`, in lower case (`X_pca` is `pca`) | the `reducedDim` under scater's name (`X_pca` is `PCA`, `X_umap` `UMAP`, `X_tsne` `TSNE`) |
+  | An embedding or latent space `X_<name>` | the reduction `<name>`, in lower case (`X_pca` is `pca`) | the `reducedDim` under scater's name (`X_pca` is `PCA`, `X_umap` `UMAP`, `X_tsne` `TSNE`), else the key without `X_` (`X_draw_graph_fa` is `draw_graph_fa`, `X_draw_graph_fa_3d` `draw_graph_fa_3d`; read back under its key by the object's record of what an apply wrote) |
   | PCA's loadings and variance | the reduction's `feature.loadings` (the genes it used) and `stdev` | the reducedDim's `"rotation"` and `"percentVar"` attributes |
   | A graph | a `Graph` in `graphs` | a `colPair` |
-  | A record (`neighbors`, `pca`, `hvg`, `outlier_thresholds`, …) | `misc` | `metadata(x)` |
+  | A record (`neighbors`, `pca`, `hvg`, `outlier_thresholds`, `tsne`, `draw_graph`, `umap_density_params`, …); a `None` in it (a density's `covariate` over every cell) is kept as `NULL` | `misc` | `metadata(x)` |
 
   A result of one modality of a dataset of several (a Seurat object's
   assays, a SingleCellExperiment's main experiment and altExps) goes to that

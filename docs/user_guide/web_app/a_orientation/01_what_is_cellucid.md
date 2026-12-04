@@ -41,7 +41,7 @@ Cellucid is an interactive viewer for an **AnnData file** (`.h5ad` or Zarr), ope
 - categorical + continuous metadata fields (`obs`) and gene expression (`var`),
 - per‑view filters and per‑view highlights (to compare hypotheses),
 - analysis modules that operate on the current highlights/selection,
-- Compute: QC metrics and flags, a gene selection, PCA, a neighbor graph, a UMAP, Leiden clusters and a trajectory (diffusion and Palantir pseudotime, PAGA, gene trends) calculated in the browser, from a raw count matrix or a stored latent space, and added to the dataset under scanpy's and Palantir's keys ({doc}`../h_analysis/14_compute_methods`),
+- Compute: new data calculated in the browser, in four families (Prepare, Neighbors and embeddings, Clustering, Trajectory), from a raw count matrix or a stored latent space, and added to the dataset under scanpy's and Palantir's keys ({doc}`../h_analysis/14_compute_methods`),
 - deterministic exports (figures, sessions) intended for reproducibility.
 
 The core principle is that *the UI is a thin layer over a state machine*: if you know what state is “global” vs “per view”, you can predict the behavior.

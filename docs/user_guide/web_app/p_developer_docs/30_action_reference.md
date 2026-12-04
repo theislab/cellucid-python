@@ -12,7 +12,7 @@ catalog is `assets/js/app/actions/definitions/` in the `cellucid` repository
 (`app/actions/README.md` there); this page is generated from it. How the action layer, the
 state domains and the history work is {doc}`29_action_layer_domains_and_history`.
 
-The catalog holds 210 actions: 119 that change the state or open a dataset, 3 that stop work under way, 37 that move or edit the history, 13 that act outside the state (a file written, a publication, what this browser keeps), and 38 reads.
+The catalog holds 213 actions: 122 that change the state or open a dataset, 3 that stop work under way, 37 that move or edit the history, 13 that act outside the state (a file written, a publication, what this browser keeps), and 38 reads.
 Parameters name things, never positions: a field as `{source, key}` (`obs` for a column of
 the cells, `var` for a gene), a category by its label, a gene by its name, a highlight page
 by its name, a view as `"live"` or `"View N"`, and cells by their original position (the
@@ -2482,7 +2482,7 @@ Pseudocode: `set_expression_transform()`
 
 - Agent tool: `mapping_set`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
-- Changes: Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Camera (`camera`), Analysis (`analysis`)
+- Changes: Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Camera (`camera`), Settings (`settings`), Analysis (`analysis`)
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
@@ -5042,6 +5042,73 @@ Timeline label: Computed DPT
 
 Pseudocode: `compute_dpt()`
 
+### `compute.draw-graph`
+
+**Compute ForceAtlas2.** A ForceAtlas2 layout of a neighbor graph in 2 or 3 dimensions (sc.tl.draw_graph): obsm X_draw_graph_fa, or X_draw_graph_fa_3d in 3 dimensions, and uns draw_graph. Computes neighbors first when there is no neighbor graph.
+
+- Agent tool: `compute_draw_graph`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `n_components` | one of `2`, `3` | no | A layout in two or in three dimensions. Each is a result of its own (X_draw_graph_fa, X_draw_graph_fa_3d), so a view can show either. Default `2`. |
+| `init_pos` | one of `"pca"`, `"spectral"`, `"paga"` | no | Where the layout starts: "pca", the latent space's principal components; "spectral", the graph's spectral layout; "paga", each cell near its group in a PAGA result (init_paga). Default `"pca"`. |
+| `init_paga` | string (a key of `slot/key`) or null | no | A PAGA as uns/&lt;key> (null: the newest computed, else the file's uns paga), never computed first: compute PAGA by the groups you mean, then start from it. Default `null`. |
+| `graph` | string (a key of `obsp`) or null | no | The obsp graph (null: the mapped one). Not empty. Default `null`. |
+| `maxiter` | integer | no | How many steps the layout takes. Its movement by iteration (in the result's details) shows whether they were enough: a layout still moving in its last steps takes more. At least 1. Default `500`. |
+| `scaling_ratio` | number | no | How strongly every cell pushes the others away against the pull of the graph's edges. Larger values spread the layout out. scanpy fixes it at 2. More than 0. Default `2`. |
+| `gravity` | number | no | How strongly every cell is pulled towards the centre, which keeps the parts of a graph that are not joined near each other. scanpy fixes it at 1. At least 0. Default `1`. |
+| `theta` | number | no | How far a region of cells must be before its push is counted as one: 0 counts every pair exactly, which is slowest; larger values are faster and coarser. 0.7 keeps as many of each cell's neighbours as the exact sum does; scanpy uses 1.2. At least 0. Default `0.7`. |
+| `random_state` | integer | no | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed a ForceAtlas2 layout in 2D
+
+Pseudocode: `compute_draw_graph()`
+
+### `compute.embedding-density`
+
+**Compute density.** The density of cells in an embedding of 2 or 3 dimensions, over every cell or within each group (sc.tl.embedding_density): obs <basis>_density[_<groupby>], uns <basis>_density[_<groupby>]_params.
+
+- Agent tool: `compute_embedding_density`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `basis` | string (a key of `obsm`) or null | no | An obsm key of 2 or 3 columns (null: the embedding the view in focus shows). Not empty. Default `null`. |
+| `groupby` | string (a key of `obs`) or null | no | A categorical obs key whose categories each get a density of their own (null: every cell together). Not empty. Default `null`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed the embedding density
+
+Pseudocode: `compute_embedding_density()`
+
 ### `compute.gene-trends`
 
 **Compute gene trends.** Each gene's trend along a pseudotime, in each lineage (palantir.presults.compute_gene_trends): varm gene_trends_<lineage>, var gene_trend_strength_<lineage>, var gene_trend_peak_<lineage>. Computes gene selection first when there is no gene selection.
@@ -5212,7 +5279,7 @@ Pseudocode: `compute_neighbors()`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"` | yes | A method, by its id. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"` | yes | A method, by its id. |
 
 Example:
 
@@ -5224,7 +5291,7 @@ It returns:
 
 | Field | Type | Notes |
 |---|---|---|
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"` | A method, by its id. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"` | A method, by its id. |
 | `options` | list of object (`key`, `label`, `kind`, `takes`, `values`, `min`, `above`, `max`, `default`, `default_text`, `help`, `in_tool`, `shared`) | In the form's order, the options every method has last. |
 
 ### `compute.paga`
@@ -5376,7 +5443,7 @@ Pseudocode: `compute_pca()`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"` | yes | A method, by its id. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"` | yes | A method, by its id. |
 | `cells` | string or object (`field`, `categories`) | no | Default `"all"`. |
 | `options` | list of object (`option`, `value`) | no | The method's options that are not at their default, each by its name and value. |
 
@@ -5479,7 +5546,7 @@ Pseudocode: `compute_qc_metrics()`
 
 - Agent tool: `compute_remove`
 - Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
-- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`), Settings (`settings`)
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
@@ -5520,11 +5587,11 @@ It returns:
 | Field | Type | Notes |
 |---|---|---|
 | `result` | string |  |
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"pushed"` | Its method, by its id; pushed for an embedding or a graph a notebook pushed. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"pushed"` | Its method, by its id; pushed for an embedding or a graph a notebook pushed. |
 | `state` | one of `"ready"`, `"not-made"`, `"out-of-date"`, `"values-changed"`, `"input-changed"` | ready; not-made (its values are computed when first needed); out-of-date (an input it recorded changed since); values-changed (other code made it again with other values); input-changed (a result it was computed from is one of the last two). |
 | `recipe` | list of object (`name`, `value`) | What it was computed from, a row each: the method's parameters as they were resolved, its inputs, its cells, its seed. |
 | `elements` | list of object (`slot`, `key`, `modality`, `axis`, `final`, `encoding`, `shape`, `categories`, `cells_without_value`, `entries`) |  |
-| `summary` | object (`cells`, `genes`, `median_total`, `median_genes`, `zero_cells`, `mt_genes`, `ribo_genes`, `hb_genes`, `counts`, `non_finite`, `outliers`, `mt_outliers`, `flagged_total`, `flagged_genes`, `flagged_top`, `groups`, `no_deviation`, `candidates`, `selected`, `asked`, `tied`, `batches`, `batches_left_out`, `cells_no_batch`, `clipped`, `merged_bins`, `distinct_totals`, `components`, `rank`, `explained`, `first`, `elbow`, `left_out`, `variance_ratio`, `edges`, `recall_mean`, `recall_p01`, `under_bar`, `exact`, `epochs`, `dimensions`, `start_parts`, `start_kept`, `start_residual`, `start_products`, `start_groups`, `start_ungrouped`, `start_laid_out`, `unmade`, `segments`, `isolated`, `eigenvalue_2`, `gap`, `residual`, `products`, `multiscale_components`, `eigenvalue_1`, `clusters`, `modularity`, `largest`, `smallest`, `edgeless`, `root_cell`, `reached`, `unreached`, `pairs`, `tree_edges`, `ungrouped`, `distances`, `start_cell`, `waypoints`, `outside`, `iterations`, `converged`, `terminal_states`, `unreached_terminals`, `latest_terminals`, `no_fate`, `renamed_fates`, `bandwidth`, `lineages`, `bins`, `binned`, `weighted`) | The numbers its method answers. |
+| `summary` | object (`cells`, `genes`, `median_total`, `median_genes`, `zero_cells`, `mt_genes`, `ribo_genes`, `hb_genes`, `counts`, `non_finite`, `outliers`, `mt_outliers`, `flagged_total`, `flagged_genes`, `flagged_top`, `groups`, `no_deviation`, `candidates`, `selected`, `asked`, `tied`, `batches`, `batches_left_out`, `cells_no_batch`, `clipped`, `merged_bins`, `distinct_totals`, `components`, `rank`, `explained`, `first`, `elbow`, `left_out`, `variance_ratio`, `edges`, `recall_mean`, `recall_p01`, `under_bar`, `exact`, `epochs`, `dimensions`, `start_parts`, `start_kept`, `start_residual`, `start_products`, `start_groups`, `start_ungrouped`, `start_laid_out`, `iterations`, `perplexity`, `kl`, `kept_share`, `perplexity_lowered`, `cells_few_neighbors`, `cells_tied_nearest`, `grid_boxes`, `grid_remade`, `kl_iterations`, `kl_by_iteration`, `movement`, `movement_iterations`, `movement_by_iteration`, `without`, `singular`, `nodes`, `unmade`, `segments`, `isolated`, `eigenvalue_2`, `gap`, `residual`, `products`, `multiscale_components`, `eigenvalue_1`, `clusters`, `modularity`, `largest`, `smallest`, `edgeless`, `root_cell`, `reached`, `unreached`, `pairs`, `tree_edges`, `ungrouped`, `distances`, `start_cell`, `waypoints`, `outside`, `converged`, `terminal_states`, `unreached_terminals`, `latest_terminals`, `no_fate`, `renamed_fates`, `bandwidth`, `lineages`, `bins`, `binned`, `weighted`) | The numbers its method answers. |
 | `genes` | null or object (`names`, `of`) | The genes it ranks first (a gene selection; with component, a component's), at most top, or null for a result that ranks none or is not made. |
 | `tables` | list of object (`id`, `page`, `columns`, `rows`, `of`) | The numbers of each of its diagnostics that has a table, at most top rows each in the table's order; none for a result that is not made. |
 | `notes` | list of string | What to know before relying on it. |
@@ -5533,6 +5600,44 @@ It returns:
 | `cite` | list of string |  |
 | `stale` | boolean | It no longer matches what it was computed from (the reasons say what changed). |
 | `stale_reasons` | list of string |  |
+
+### `compute.tsne`
+
+**Compute t-SNE.** A t-SNE of a latent space in 2 dimensions (sc.tl.tsne): obsm X_tsne, uns tsne. Computes neighbors of its own first, and reuses them while they fit.
+
+- Agent tool: `compute_tsne`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `perplexity` | number | no | About how many neighbors each cell is held near (its neighbors computed first: three times as many). More than 0. Default `30`. |
+| `early_exaggeration` | number | no | How much more strongly neighbors pull during the first iterations, so groups form before they settle. Larger values pull groups tighter and further apart. More than 0. Default `12`. |
+| `early_exaggeration_iter` | integer | no | How many first iterations run with the early exaggeration (openTSNE's early_exaggeration_iter). At least 0. Default `250`. |
+| `n_iter` | integer | no | How many iterations run after the early ones (openTSNE's n_iter). More take longer in proportion; the divergence by iteration shows whether the layout still moved. At least 0. Default `500`. |
+| `exaggeration` | number | no | How much more strongly neighbors pull after the early iterations. 1 is t-SNE; values over 1 draw broader, more connected structure, nearer a UMAP. More than 0. Default `1`. |
+| `learning_rate` | number or null | no | How far each iteration moves the cells. Left to Automatic, the number of cells over the exaggeration in force: the cells over 12 in the early iterations, then the cells, so a large dataset converges in the same iterations as a small one. More than 0. Default `null`. |
+| `graph` | string (a key of `obsp`) or null | no | The obsp graph with distances (null: its own, tsne_neighbors, computed first). Not empty. Default `null`. |
+| `use_rep` | string (a key of `obsm`) or null | no | The obsm latent space (null: the mapped one, else the best ranked). Not empty. Default `null`. |
+| `n_pcs` | integer or null | no | The latent's first columns (null: all). At least 1. Default `null`. |
+| `random_state` | integer | no | The seed of the neighbor searches: of its own neighbors computed first, and of the layout's nearest cells its kept share counts. The layout itself draws nothing. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Computed t-SNE at perplexity 30
+
+Pseudocode: `compute_tsne()`
 
 ### `compute.umap`
 

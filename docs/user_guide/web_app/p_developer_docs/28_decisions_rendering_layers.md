@@ -496,8 +496,8 @@ points, in their priority's order. Beside the velocity overlay (priority 30):
   plan only while it shows the plan's layout. Records are uploaded when the
   plan or the ink changes, and in 3-D the nodes again, back to front, when the
   camera moves; a frame makes no array. A draw that fails is reported to the
-  page's controls (`setPagaOverlayFailureHandler`), which turn the switch off
-  and say why.
+  page's controls (`setPagaOverlayFailureHandler`), which draw nothing and
+  say why, the switch left as set.
 - **The cell marker** (`overlays/cell-marker/`, priority 1000) rings the
   cells a form or a result names, in every view that places them: two discs
   of the shared disc program (`overlays/shared/disc-program.js`) a cell, drawn

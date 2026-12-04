@@ -251,6 +251,29 @@ def test_contents_and_identity_are_read_only_where_python_can_read_them(tmp_path
     assert read_cellucid_identity(mudata) == ("cite-demo", "CITE demo")
 
 
+@pytest.mark.parametrize("container", ["h5mu", "zarr"])
+def test_a_modality_with_no_matrix_has_no_x_and_neither_has_a_root_that_opens_with_it(tmp_path: Path, container: str) -> None:
+    mudata = pytest.importorskip("mudata")
+    names = [f"c{i}" for i in range(6)]
+    bare = ad.AnnData(obs=pd.DataFrame(index=names), var=pd.DataFrame(index=["CD3", "CD4"]), obsm={"X_umap": np.zeros((6, 2))})
+    full = ad.AnnData(X=np.ones((6, 3), np.float32), obs=pd.DataFrame(index=names), var=pd.DataFrame(index=["g0", "g1", "g2"]))
+    # anndata writes the X of a modality with none as its null element; rna is the modality a MuData opens with.
+    for name, modalities, expected in (
+        ("bare-rna", {"rna": bare, "prot": full}, {"rna": False, "prot": True}),
+        ("bare-adt", {"rna": full, "adt": bare.copy()}, {"rna": True, "adt": False}),
+    ):
+        path = tmp_path / f"{name}.{'h5mu' if container == 'h5mu' else 'zarr'}"
+        data = mudata.MuData(modalities)
+        if container == "h5mu":
+            data.write_h5mu(path)
+        else:
+            data.write_zarr(path)
+        contents = read_anndata_contents(classify_anndata_path(path))
+        assert contents is not None and contents.modalities is not None
+        assert {key: value.has_x for key, value in contents.modalities.items()} == expected, name
+        assert contents.has_x is expected["rna"], name
+
+
 def test_an_identity_that_cannot_be_read_is_needed_only_where_the_caller_names_none(
     tmp_path: Path,
 ) -> None:

@@ -36,17 +36,13 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
   the history -- is one method of the viewer (`viewer.color_by(...)`,
   `viewer.highlight_cells(...)`, `viewer.history_get()`), generated from the
   web app's action catalog and recorded as a step of the viewer's history
-- **Compute, from a notebook**: `viewer.compute_qc_metrics()`,
-  `viewer.compute_qc_flags()`, `viewer.compute_highly_variable_genes()`,
-  `viewer.compute_pca()`, `viewer.compute_neighbors()`,
-  `viewer.compute_umap()`, `viewer.compute_leiden()`,
-  `viewer.compute_diffmap()`, `viewer.compute_dpt()`,
-  `viewer.compute_paga()`, `viewer.compute_palantir()`,
-  `viewer.compute_gene_trends()`, ... have the viewer compute QC metrics and
-  outlier flags, a gene selection, PCA, a neighbor graph, a UMAP, Leiden
-  clusters and a trajectory (a diffusion map, a pseudotime from a root,
-  PAGA, Palantir's fates, gene trends) in the browser, with scanpy's and
-  Palantir's parameter names and keys (nothing is computed in Python);
+- **Compute, from a notebook**: one `viewer.compute_<method>()` for each of
+  Compute's methods (`viewer.compute_pca()`, `viewer.compute_umap()`, ...,
+  generated from the web app's action catalog) has the viewer compute in the
+  browser, from the four families Prepare, Neighbors and embeddings,
+  Clustering and Trajectory, with scanpy's and Palantir's parameter names and
+  keys (nothing is computed in Python); the methods, their options and keys
+  are listed in [the methods guide](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html);
   `viewer.push_embedding(...)` and `viewer.push_graph(...)` send an embedding
   or a neighbor graph of yours to the viewer, where it is shown, mapped and
   saved like one it computed
