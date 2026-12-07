@@ -54,7 +54,7 @@ SHARE_RESULTS: Final = ('include', 'recompute')
 SHARE_TIMES: Final = ('exact', 'dates', 'none')
 SHARE_SOURCES: Final = ('full', 'name')
 APPLY_ROW_KINDS: Final = ('computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation')
-APPLY_ROW_STATUSES: Final = ('write', 'replace', 'unchanged', 'not-applied')
+APPLY_ROW_STATUSES: Final = ('write', 'replace', 'unchanged', 'remove', 'not-applied')
 APPLY_PACKAGES: Final = ('python', 'r', 'web')
 #: The records read as maps of domain ids (``{domain: value hash}``), not as dataclasses.
 MAP_RECORDS: Final = ('DomainValues', 'Reads')
@@ -101,7 +101,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('column', 'column', {'type': 'text', 'nullable': True}, False),
         ('from', 'from_', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
         ('cells', 'cells', {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': True}, False),
-        ('status', 'status', {'type': 'enum', 'values': ['write', 'replace', 'unchanged', 'not-applied'], 'nullable': False}, False),
+        ('status', 'status', {'type': 'enum', 'values': ['write', 'replace', 'unchanged', 'remove', 'not-applied'], 'nullable': False}, False),
         ('note', 'note', {'type': 'text', 'nullable': True}, False),
     ),
     'ApplyReport': (
@@ -662,7 +662,7 @@ class ApplyPlanRow:
     cells: int | None
     """The cells it marks or labels; a computed element on an axis (cells or genes): the cells it was computed on; an analysis result: the cells it was computed on."""
     status: str
-    """write, replace (an earlier apply's column, with overwrite), unchanged (already applied) or not-applied."""
+    """write, replace (an earlier apply's column, with overwrite; in a save into a Zarr folder, an element an earlier save into it wrote), unchanged (already applied), remove (a computed element the object holds that no longer follows the categories of the labeling it was computed by, which the apply changed; in a save into a Zarr folder also an element an earlier save into it wrote, which the state no longer holds) or not-applied."""
     note: str | None
     """Why, when not applied or replaced; for a computed element or an analysis result written, the cells it was computed on when they are not every cell."""
 

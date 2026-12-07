@@ -875,6 +875,9 @@ def test_prepare_reference_signature_is_the_runtime_signature() -> None:
 #: The records the packages keep in ``uns['cellucid']`` on the object a person
 #: works with (an apply, a pull); ``prepare()`` never writes them.
 PACKAGE_RECORD_KEYS = {"history_applied", "gene_sets", "pulled", "computed", "analyses"}
+#: The record the web app keeps in a Zarr folder it saved into (``in_place``);
+#: ``prepare()`` never writes it.
+FOLDER_RECORD_KEYS = {"in_place"}
 
 
 def test_specification_lists_exactly_the_uns_cellucid_keys_the_writer_and_viewer_use(
@@ -895,7 +898,7 @@ def test_specification_lists_exactly_the_uns_cellucid_keys_the_writer_and_viewer
     defaults = _table_keys(text.split("### `defaults`", 1)[1])
     assert top == [
         "schema", "id", "name", "description", "citation", "source", "defaults", "outlierQuantiles", "totalCounts",
-        "priority", "history_applied", "gene_sets", "pulled", "computed", "analyses",
+        "priority", "history_applied", "gene_sets", "pulled", "computed", "analyses", "in_place",
     ]
     assert defaults == [
         "embedding1d",
@@ -935,12 +938,12 @@ def test_specification_lists_exactly_the_uns_cellucid_keys_the_writer_and_viewer
         centroid_min_points=3,
     )
     written = ad.read_h5ad(path).uns["cellucid"]
-    assert set(written) <= set(top) - PACKAGE_RECORD_KEYS
+    assert set(written) <= set(top) - PACKAGE_RECORD_KEYS - FOLDER_RECORD_KEYS
     assert set(written["defaults"]) <= set(defaults)
     # Everything prepare() can write is written here, except the two defaults
     # it leaves to the viewer (knn, expression), the two it needs obs/var for,
     # and the modality, which only a MuData has.
-    assert set(written) == set(top) - PACKAGE_RECORD_KEYS
+    assert set(written) == set(top) - PACKAGE_RECORD_KEYS - FOLDER_RECORD_KEYS
     assert set(written["defaults"]) == set(defaults) - {
         "knn",
         "expression",

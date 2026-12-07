@@ -91,7 +91,8 @@ cellucid.pull(adata, "~/Downloads/cellucid-exports")   # a folder, a file, or a 
 |---|---|---|
 | a highlight group | `cellucid_highlight__<group id>` (`highlight_prefix`) | `bool` |
 | a user-defined categorical field (labels, annotations, clusters) | `<key>` (`field_prefix`) | `category`, the viewer's categories in order |
-| a continuous field, a score (a gene signature's: `<set> score`) | `<key>` (`field_prefix`) | `float32` |
+| a user-defined continuous field | `<key>` (`field_prefix`) | `float32` |
+| an obs column a computation made in the viewer (Compute: Leiden's labels, a QC metric, a Gene signature's score, named after its set; `fields`) | `<key>` (`field_prefix`) | as the viewer lists it: `category` with its colors, or `float32` |
 | the cells the filters leave visible (`visibility=True`) | `cellucid_visible` | `bool` |
 | a gene set | -- | `uns["cellucid"]["gene_sets"][name]`: `genes`, `symbols` (from a viewer whose Data mapping names the genes by a var column), `description`, `origin`, `pulled_from`, `id` |
 
@@ -260,7 +261,12 @@ protocol schema 5, `viewer-protocol.json`):
   `origin`), `continuous`, `geneSet` (`genes` by
   identifier, the var index, and `symbols`, the names shown in the same
   order when a var column names the genes, else `null`), `visibility`
-  (`visible`), `subset` (`open`, the open cells);
+  (`visible`), `subset` (`open`, the open cells). A field's or gene set's
+  `origin` says who made it: `user` (the person), `notebook` (pushed),
+  `markers` (a Marker genes result) or `computed` (an obs column a Compute
+  method wrote, a Gene signature's scores among them, its `id` the
+  key the viewer finds it by, `obs/<key>`; sent once the viewer has read it,
+  and read for that when its values are in the browser);
 - `result_removed {epoch, revision, kind, id}` and `results {epoch, dataset,
   revision, nObs, items}`, the inventory ending a snapshot: after a dataset
   opens (a page reload included) and whenever the channel opens again the

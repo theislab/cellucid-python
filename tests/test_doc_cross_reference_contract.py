@@ -40,15 +40,20 @@ CONVENTION_PAGE = (
 def _is_exempt(relative: str) -> bool:
     return relative == CONVENTION_PAGE
 
-# A page on this site is `index` or `NN_slug`, optionally behind a path, and
-# optionally written with the source extension it has on disk. The extension
-# form is the one that slips past a reader: `10_troubleshooting_sessions.md`
-# looks like a filename rather than a link, so it is not written as a role
-# and Sphinx does not resolve it. Both forms are the same defect.
+# A page on this site is `NN_slug` or a section's `index`, optionally behind a
+# path, and optionally written with the source extension it has on disk. The
+# extension form is the one that slips past a reader:
+# `10_troubleshooting_sessions.md` looks like a filename rather than a link, so
+# it is not written as a role and Sphinx does not resolve it. Both forms are the
+# same defect. A section page is named by its folder or its extension
+# (`../e_filtering/index`, `index.md`): every folder has one, so `index` alone
+# names no page, and it is an ordinary word in data docs (a pandas index, a
+# result's index cells).
 _SEGMENT = r"(?:[a-z]_[a-z0-9_]+|\.\.|[a-z][a-z0-9_]*)"
-_LEAF = r"(?:index|\d\d_[a-z0-9_]+)"
-_EXTENSION = r"(?:\.(?:md|ipynb))?"
-DOC_SHAPED = re.compile(rf"^(?:{_SEGMENT}/)*{_LEAF}{_EXTENSION}$")
+_EXTENSION = r"(?:\.(?:md|ipynb))"
+_NUMBERED = rf"(?:{_SEGMENT}/)*\d\d_[a-z0-9_]+{_EXTENSION}?"
+_SECTION = rf"(?:(?:{_SEGMENT}/)+index{_EXTENSION}?|index{_EXTENSION})"
+DOC_SHAPED = re.compile(rf"^(?:{_NUMBERED}|{_SECTION})$")
 
 # A single-backtick span that is not part of a ``double`` span and is not the
 # argument of a role such as {doc}`...` or {ref}`...`.
@@ -120,8 +125,10 @@ def test_the_contract_detects_a_bare_reference() -> None:
     """The shape filter matches page names and not ordinary literals."""
     for page_name in (
         "06_troubleshooting_highlighting",
-        "index",
+        "10_troubleshooting_sessions.md",
+        "index.md",
         "../e_filtering/index",
+        "../../python_package/index.md",
         "a_orientation/04_ui_glossary_terminology",
         "k_sessions_sharing/index",  # dead: still a defect, still caught
     ):
@@ -134,5 +141,7 @@ def test_the_contract_detects_a_bare_reference() -> None:
         "prepare()",
         "cellucid/assets/css/README.md",
         "DataState",
+        "index",  # a pandas index or an element role, never a page by itself
+        "index.html",
     ):
         assert not DOC_SHAPED.match(literal), literal

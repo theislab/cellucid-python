@@ -90,7 +90,9 @@ def _highlight(result_id: str, cells: list[int], **meta: Any) -> dict[str, Any]:
 
 def _viewer_results(*, open_cells: list[int] | None = None) -> list[dict[str, Any]]:
     """What a viewer holds: two highlights, a label field, a score, a pushed
-    column, a gene set, the visible cells and the open cells."""
+    column, two columns a computation made (Leiden's labels beside the file's
+    own ``leiden``, and a count of each cell), a gene set, the visible cells
+    and the open cells."""
     if open_cells is None:
         open_count = N_OBS
         cats = np.array([0, 1, 0, 255, 1, 0], dtype=np.uint8)
@@ -104,10 +106,16 @@ def _viewer_results(*, open_cells: list[int] | None = None) -> list[dict[str, An
         _result("categorical", "user_cat_1", {"key": "annotation", "categories": ["B", "T"],
                                               "colors": ["#123456", "#0077c8"], "origin": "user"},
                 cells=open_cells, values=cats),
-        _result("continuous", "signature:T score", {"key": "T score", "origin": "analysis"},
-                cells=[1, 3], values=np.array([0.5, -1.0], dtype=np.float32)),
+        # A Gene signature's score: a computed column, NaN where a cell has no score.
+        _result("continuous", "obs/T_cells", {"key": "T_cells", "origin": "computed"},
+                cells=open_cells, values=np.array([np.nan, 0.5, np.nan, -1.0, np.nan, np.nan][:open_count], dtype=np.float32)),
         _result("continuous", "user_obs_value_1", {"key": "leiden_copy", "origin": "notebook"},
                 cells=open_cells, values=np.zeros(open_count, dtype=np.float32)),
+        _result("categorical", "obs/leiden_2", {"key": "leiden_2", "categories": ["0", "1"],
+                                                "colors": ["#1f77b4", "#ff7f0e"], "origin": "computed"},
+                cells=open_cells, values=np.arange(open_count, dtype=np.uint8) % 2),
+        _result("continuous", "obs/total_counts", {"key": "total_counts", "origin": "computed"},
+                cells=open_cells, values=np.arange(open_count, dtype=np.float32) * 100),
         _result("geneSet", "gene_set_1", {"name": "T", "description": "", "genes": ["ENSG00000198851"],
                                           "symbols": ["CD3E"], "origin": "notebook"},
                 cells=[]),
@@ -197,14 +205,25 @@ def test_one_pull_writes_every_highlight_label_and_score_with_one_naming_scheme(
     assert obs["annotation"].astype(object).where(obs["annotation"].notna(), None).tolist() == [
         "B", "T", "B", None, "T", "B",
     ]
-    assert obs["T score"].dtype == np.float32
-    np.testing.assert_array_equal(obs["T score"].to_numpy(), [np.nan, 0.5, np.nan, -1.0, np.nan, np.nan])
+    assert obs["T_cells"].dtype == np.float32
+    np.testing.assert_array_equal(obs["T_cells"].to_numpy(), [np.nan, 0.5, np.nan, -1.0, np.nan, np.nan])
     # A column the notebook pushed comes back only when asked for, and the
     # visible cells only when asked for.
     assert "leiden_copy" not in obs and "cellucid_visible" not in obs
     assert summary.skipped == {"continuous:user_obs_value_1": "pushed from a notebook (include_pushed=True brings it back)"}
+    # Leiden's labels and a count a computation made in the viewer, each under
+    # its key: the labels in the colors the viewer shows them in.
+    assert list(obs["leiden_2"].cat.categories) == ["0", "1"]
+    assert obs["leiden_2"].astype(str).tolist() == ["0", "1", "0", "1", "0", "1"]
+    assert adata.uns["leiden_2_colors"] == ["#1f77b4", "#ff7f0e"]
+    assert obs["total_counts"].dtype == np.float32
+    np.testing.assert_array_equal(obs["total_counts"].to_numpy(), [0, 100, 200, 300, 400, 500])
+    assert adata.uns["cellucid"]["pulled"]["total_counts"] == {
+        "kind": "continuous", "id": "obs/total_counts", "pulled_from": "viewer", "key": "total_counts",
+        "origin": "computed"}
     assert set(summary.columns) == {
-        "cellucid_highlight__highlight_1", "cellucid_highlight__highlight_2", "annotation", "T score",
+        "cellucid_highlight__highlight_1", "cellucid_highlight__highlight_2", "annotation", "T_cells",
+        "leiden_2", "total_counts",
     }
     assert summary.columns["cellucid_highlight__highlight_2"]["label"] == "Picked"
     assert adata.uns["cellucid"]["gene_sets"] == {"T": {
@@ -219,7 +238,23 @@ def test_one_pull_writes_every_highlight_label_and_score_with_one_naming_scheme(
     # The colors the viewer shows the field in (its result carries them);
     # a column of no categories takes none.
     assert adata.uns["annotation_colors"] == ["#123456", "#0077c8"]
-    assert not any(key.endswith("_colors") for key in adata.uns if key != "annotation_colors")
+    assert not any(key.endswith("_colors") for key in adata.uns if key not in {"annotation_colors", "leiden_2_colors"})
+
+
+def test_computed_columns_are_fields_a_pull_leaves_out_with_fields_false(connected) -> None:
+    viewer, _fake = connected()
+    adata = _adata()
+    summary = viewer.pull(adata, fields=False)
+    assert "leiden_2" not in adata.obs and "total_counts" not in adata.obs and "annotation" not in adata.obs
+    # A Gene signature's score is a computed column as any other.
+    assert "T_cells" not in adata.obs and set(summary.columns) == {"cellucid_highlight__highlight_1", "cellucid_highlight__highlight_2"}
+    # The computed result gone from the viewer (removed there): its column goes at the next pull.
+    viewer.pull(adata)
+    assert "leiden_2" in adata.obs
+    viewer._handle_frontend_message({"type": "result_removed", "epoch": EPOCH, "revision": 20, "kind": "categorical",
+                                     "id": "obs/leiden_2"})
+    summary = viewer.pull(adata)
+    assert summary.removed == ["leiden_2"] and "leiden_2" not in adata.obs and "leiden_2_colors" not in adata.uns
 
 
 def test_a_second_pull_replaces_its_own_columns_and_removes_the_gone_ones(connected) -> None:

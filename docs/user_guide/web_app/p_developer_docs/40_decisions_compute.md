@@ -21,10 +21,13 @@ page in the same change as the code it describes.
   programs, element forms, columns of `obsm` as fields, the root's pick and
   the PAGA overlay; or the trigonometry, the FFT and the convolution on a
   grid, the space tree, the embeddings' references, and t-SNE, ForceAtlas2
-  and the embedding density.
+  and the embedding density; or sub-clustering, the ladder of resolutions,
+  drawing on the plot, gene and cell-cycle scores, the dendrogram, doublets,
+  the linear models, the label programs, or saving into a Zarr folder in
+  place.
 
 **Time**
-- About three hours whole; each part can be read alone, and each has the
+- About four hours whole; each part can be read alone, and each has the
   same six sections.
 
 **Prerequisites**
@@ -57,7 +60,12 @@ Prepare's four methods take a count matrix to a latent space:
 `qc-metrics`, `qc-flags`, `highly-variable-genes` (gene selection) and `pca`;
 they read the expression matrix as a **pass**, in blocks while their programs
 run. Then `neighbors`, `umap` and `leiden`, and the other embeddings: `tsne`,
-`draw-graph` (ForceAtlas2) and `embedding-density`. The trajectory's methods order the
+`draw-graph` (ForceAtlas2) and `embedding-density`; `leiden` sub-clusters
+(`restrict_to`) and computes a ladder of resolutions in one step, which the
+plot's drawing tools fill in; `dendrogram` joins a labeling's groups into a
+tree; `score-genes` and `score-genes-cell-cycle` score each cell (the Gene
+signature analysis scores through the first); `scrublet` finds doublets
+sample by sample. The trajectory's methods order the
 cells along the neighbor graph: `diffmap`, `dpt`, `paga`, `palantir-diffmap`
 and `gene-trends` (which reads the matrix as a pass too), with UMAP's spectral
 and PAGA starts. A file with no embedding opens to
@@ -91,6 +99,10 @@ page is what they stand on.
 | {ref}`compute-record-after-trajectory` | the fixes after the trajectory: Palantir on few cells and at copies, its waypoints' calls, an element read as parts and a feed read stored, the price of a method in two parts and of a run's own parts, the overlays' settings, one home for each shared rule, the tests and the type check, a MuData modality with no matrix |
 | {ref}`compute-record-embeddings-groundwork` | what the embeddings' prototypes measured, `sin` and `cos`, the FFT and the convolution on a grid, the space tree and its Barnes–Hut sums, the embedding references |
 | {ref}`compute-record-embeddings` | t-SNE (its own neighbors, the perplexity kernel, the search at many neighbours, the FIt-SNE layout, the grid's room, the kept share), ForceAtlas2 (the layout from the paper, the exact-run bar and θ, the shared start, PAGA's float32 layout), the embedding density (the binned estimate, its blocks, sized by what it reads) |
+| {ref}`compute-record-clustering-scores` | sub-clustering (`leiden_R`), the ladder of resolutions (a sweep, one step, one result a rung), the cut's search, the armed stroke and the drawing mode's four tools, gene scores in `numerics/scores/` and the program `gene-score`, the score methods and UCell in parts, the Gene signature analysis on the method, computed columns on the viewer channel, the dendrogram and the one hierarchy module, the dot plot and the Marker genes heatmap ordered by a field's dendrogram, the agents' side, the first-class rows, the acceptance on Suo and Pancreas |
+| {ref}`compute-record-quality-graph-tools` | a labeling's explicit none, the families and the reference rows, where the references run, limma-trend, TMM and log-CPM in `numerics/linear-models/`, the perplexity search and LISI, a layout's exact nearest cells with the kept share, torn and crushed, the label programs and the assignment, the correctly rounded logarithm, doublets (each sample's selection and the grouped PCA, the scores and the threshold, the method), condition enrichment's programs and edgeR's quasi-likelihood test, the methods of layout quality (one layout or two), label purity, label propagation, labeling agreement, batch mixing and condition enrichment, where the methods' lines run, and what holds them first class (the golden history, the first-class rows, the agents, the tool list), and the acceptance on He, PBMC and Pancreas |
+| {ref}`compute-record-in-place` | saving into the Zarr folder a dataset was opened from: Zarr v3 and the folder writer, the save's marks, order, commit and recovery, the plan's in-place mode, the dialog and the permission, the reader adopting the folder, the columns Cellucid wrote listed beside a launch's |
+| {ref}`compute-record-workflow-refine` | workflow 3 on Suo at full size in three engines (the cut, doublets by sample, the save into the folder, scanpy and both packages reading it), wave 3's scale rows, the frame bar on main-thread frames, the GPU in the scale spec, one Suo opener, CI's viewer job in two parts |
 
 ### What the measurements were taken on
 
@@ -272,6 +284,106 @@ times), at a load of 4.1 to 15.9: no budget is set from them. Before, both read
 the file's 2-column `X_pca` and a 3D PCA start was refused
 ({ref}`compute-record-run`).
 
+Wave 3's rows (clustering and scores, quality and the graph tools, the save into
+a folder) are set by the same rule on both transports: 1.6 times the median of
+three runs alone in Chromium, rounded up, from Run to the result landed (a
+step's own time where the run makes its neighbors first: those are a row of
+their own), or the plan's earlier budget where it also holds every run, the
+lower of the two (`compute-scale.spec`'s wave 3 tests, 2026-12-05,
+one-minute load 2.3 to 9.5 through the runs). They run on the machine's ten
+cores, Chromium drawing on its GPU, and the frame bar is held on the page's
+main-thread frames ({ref}`compute-record-workflow-refine`). Firefox's and
+WebKit's rows are set at the wave's gate (below). Seconds, the median in brackets:
+
+| Step | Chromium shared | Chromium handed |
+| --- | --- | --- |
+| Leiden's ladder of 8 resolutions | **23** (14.21) | **24** (14.51) |
+| The cut's search on Mid erythroid (55,096 cells; both ladders) | **5** (3.53) | **5** (4.34) |
+| The cut's step (Leiden restricted, shown) | **4** (2.40) | **5** (2.52) |
+| A module score of 100 genes | **4** (2.26) | **4** (2.35) |
+| The mean, median or mean z-score of 100 genes | **1** (0.14–0.16) | **1** (0.15–0.19) |
+| UCell of 100 genes | **5** (2.86) | **6** (3.15) |
+| The dendrogram of 69 cell types on `scanvi` | **1** (0.24) | **1** (0.28) |
+| Doublets by `sample_ID` (25 samples, every step) | **311** (194.12) | **511** (319.11) |
+| Layout quality's neighbors (15, in the latent space) | **8** (4.82) | **10** (6.17) |
+| Layout quality, one layout (2D, Split) | **2** (0.79) | **2** (1.00) |
+| Layout quality, two layouts (2D against 3D, Split) | **5** (2.73) | **5** (2.99) |
+| Label purity of `cell_type` | **3** (1.50) | **3** (1.63) |
+| Label propagation of `cell_type`, Mid erythroid unlabeled (11 steps) | **10** (5.88) | **14** (8.63) |
+| Label propagation at its most steps (α 0.99, 30) | **21** (12.93) | **26** (17.26) |
+| Labeling agreement of `cell_type` with `LVL2` | **1** (0.06) | **1** (0.08) |
+| Batch mixing's neighbors (91) | **31** (19.27) | **59** (36.64) |
+| Batch mixing (`sample_ID` with `cell_type`) | **7** (5.36) | **7** (5.30) |
+| Condition enrichment's neighbors (31) | **12** (7.18) | **16** (9.40) |
+| Condition enrichment (`sex` by `sample_ID`, edgeR's QL test) | **11** (6.42) | **11** (6.71) |
+| A save into the folder (a graph, a layout, a column) | **5** (4.26) | **5** (4.71) |
+
+Firefox's and WebKit's rows are set by the same rule from three runs alone each at the wave's gate
+(2026-12-06 and 07, one-minute load 4.3 to 39.6 through the runs; Firefox's handed condition enrichment from three
+runs of its own test once doublets were a test of their own). The save into a folder is Chromium's alone. Handed
+over, Firefox and WebKit plan from the memory they assume, so doublets and batch mixing's neighbors run on fewer
+workers there than in Chromium. Seconds, the median in brackets:
+
+| Step | Firefox shared | Firefox handed | WebKit shared | WebKit handed |
+| --- | --- | --- | --- | --- |
+| Leiden's ladder of 8 resolutions | **22** (13.52) | **26** (15.72) | **20** (12.31) | **22** (13.36) |
+| The cut's search on Mid erythroid (55,096 cells; both ladders) | **6** (3.60) | **9** (5.28) | **7** (4.08) | **7** (4.24) |
+| The cut's step (Leiden restricted, shown) | **4** (2.01) | **4** (2.24) | **4** (2.40) | **4** (2.46) |
+| A module score of 100 genes | **6** (3.66) | **7** (4.00) | **8** (4.45) | **8** (4.57) |
+| The mean of 100 genes | **1** (0.21) | **1** (0.22) | **1** (0.21) | **1** (0.24) |
+| The median of 100 genes | **1** (0.23) | **1** (0.26) | **1** (0.33) | **1** (0.33) |
+| The mean z-score of 100 genes | **1** (0.25) | **1** (0.23) | **1** (0.26) | **1** (0.24) |
+| UCell of 100 genes | **9** (5.18) | **9** (5.59) | **9** (5.16) | **10** (5.80) |
+| The dendrogram of 69 cell types on `scanvi` | **1** (0.37) | **1** (0.43) | **2** (1.08) | **1** (0.44) |
+| Doublets by `sample_ID` (25 samples, every step) | **346** (216.15) | **1093** (682.99) | **325** (203.09) | **823** (513.77) |
+| Layout quality's neighbors (15, in the latent space) | **10** (5.72) | **14** (8.57) | **8** (4.71) | **12** (7.00) |
+| Layout quality, one layout (2D, Split) | **2** (0.98) | **3** (1.86) | **2** (0.78) | **2** (1.20) |
+| Layout quality, two layouts (2D against 3D, Split) | **6** (3.54) | **8** (4.73) | **5** (3.08) | **8** (4.63) |
+| Label purity of `cell_type` | **3** (1.84) | **4** (2.05) | **3** (1.81) | **4** (1.96) |
+| Label propagation of `cell_type`, Mid erythroid unlabeled (11 steps) | **11** (6.66) | **20** (12.16) | **10** (6.23) | **16** (9.73) |
+| Label propagation at its most steps (α 0.99, 30) | **23** (13.87) | **43** (26.72) | **20** (12.30) | **35** (21.29) |
+| Labeling agreement of `cell_type` with `LVL2` | **1** (0.09) | **1** (0.12) | **1** (0.09) | **1** (0.13) |
+| Batch mixing's neighbors (91) | **36** (22.49) | **192** (119.92) | **30** (18.69) | **162** (100.84) |
+| Batch mixing (`sample_ID` with `cell_type`) | **13** (7.61) | **15** (9.25) | **11** (6.49) | **12** (6.97) |
+| Condition enrichment's neighbors (31) | **14** (8.48) | **18** (10.76) | **12** (7.08) | **16** (9.98) |
+| Condition enrichment (`sex` by `sample_ID`, edgeR's QL test) | **11** (6.64) | **13** (7.51) | **14** (8.39) | **16** (9.40) |
+
+The scrub over the ladder (dragged across and back, then the arrow keys) is a
+frame row only: no main-thread frame over 50 ms, its frames 17 to 33 ms
+apart. The cut's step lands with no main-thread frame over 50 ms either (its
+longest 17 ms on both transports, 2026-12-05, alone, load 7.3 to 8.7): the
+colours carried onto its new categories were first converted to OKLab again
+at each comparison, about 300 ms at Suo's 69 types, and are now converted once
+a batch ({ref}`compute-record-clustering-scores`). The cell cycle is refused at Suo (its lists find too few genes) and has
+no row. The counted memory held its bar (3 GiB shared, 5 GiB handed) on every
+row but four handed ones, and the first price was within a factor of 2 of the time on every row;
+each miss has its cause, none of them a limit of an engine:
+
+- *Handed over, label propagation (6.51 GiB), batch mixing's neighbors (7.86)
+  and condition enrichment's (5.05) count over 5 GiB*: each handed member holds
+  the whole arena, the known regression on handed-over neighbour searches.
+
+Labeling agreement is first priced at 1.53 to 1.72 times its time shared
+(95 to 97 ms for 56 to 63) and 1.41 to 1.48 handed (107 to 110 for 72 to 78;
+three runs each, 2026-12-06, alone, load 3.3 to 13 and once to 26): 5
+to 6 times at first, then 2.1 to 2.3. Of a run that short most of the price
+is parts every run has, and three of them were priced from the heavier runs
+before it: a fill beside the step's own stream (Doublets' pass order) is no
+longer measured, an action's own time is kept by kind of run (agreement's
+own is 4 to 6 ms, not the 36 to 64 of the methods before it), and a sizing
+is noted without its wait for a field the page did not hold yet (the price's
+first sizing waited 46 ms for `LVL2`, which the run then reads held)
+({ref}`compute-record-run`).
+
+Leiden's ladder is first priced at 0.72 of its time on both transports (10.8 s
+for 15.07 s shared, 14.93 s handed; 0.48 to 0.50 before): `iterate` is stated
+for one worker alone and slowed by each other rung beside it
+({ref}`compute-record-clustering-scores`). Handed over, doublets' first run
+holds no main-thread frame over 50 ms (60 to 94 ms before, in each of three
+runs since): a planning works each stream's shares out once, in arrays kept
+through the blocks, and a run's ticket is priced once
+({ref}`compute-record-engine`).
+
 **Memory** is the memory model's count for a step's computations: its gang's
 arenas, the streams its members hold, the pieces under way between them, and
 the reads of its pass and its inputs in the reader's worker. On handed-over buffers,
@@ -438,8 +550,10 @@ field), `key_added`, `if_exists` and `show`.
   broken copy of it.
 
 **What a step says is said of the recipe that ran.** A Compute step's label
-(`describe`), its scanpy line (`code`: the Computed details' *In scanpy* block
-and `compute.result`'s `scanpy`), what it stands for (`reference`) and what it
+(`describe`), its lines (`code`: the Computed details' block titled by the
+name of the package or paper the recipe stands for, *In scanpy*, *In
+Palantir*, and `compute.result`'s `reference_line` beside that name,
+`reference`), what it stands for (`reference`) and what it
 cites (`cite`) all read one set of params, `define-method.js`
 `resolvedParams(method, asked, recipe)`: the recipe's params (every Automatic
 choice as it was taken, the total the values were normalized to) over the
@@ -504,12 +618,15 @@ pandas as pd, scanpy as sc` (and `palantir`). The pieces are said once in
 - what is run first, as a comment, when what is read is another method's
   result.
 
-`scripts/generate-method-lines.py` runs 23 chains of lines
+`scripts/generate-method-lines.py` runs 34 chains of lines
 (`scripts/lib/method-line-cases.mjs`) on Pancreas and the PBMC and keeps the
-lines that ran, each with the packages it ran on;
+lines that ran, each with the packages it ran on: 33 in Python (batch mixing's
+in `palantir-ref`) and one in R (condition enrichment's, in `milor-ref`), each
+in the first reference environment that holds its references
+({ref}`compute-record-quality-graph-tools`, "Where the methods' lines run");
 `compute-method-lines-contract` holds the methods to them with no Python. The
 lines are drawn with their breaks (`white-space: pre-wrap`), so a copied block
-is Python. scry's R line is not run (scry is in no environment). PAGA's and
+is Python or R, as the method's reference. scry's R line is not run (scry is in no environment). PAGA's and
 Leiden's lines ran on scanpy 1.12 (`palantir-ref`; igraph is GPL and in neither
 1.11.5 environment): scanpy's `_paga.py` of the two versions differ in one line
 of model v1.0, which the app does not use. The lines of a MuData modality are
@@ -586,6 +703,57 @@ is missing:
   patterns of gene names). The recipe planner's chain over kinds throws on a
   kind it does not plan, as the run planner's and the run's fills do.
 
+#### A reference is named as its authors write it
+
+**What it does.** Each row of `define-method.js` `REFERENCE_PACKAGES` holds the package's name in words (`name`:
+scanpy, Palantir, SciPy, scry) beside its language and call prefix; a paper's name is its `words`.
+`referenceName(reference)` gives either. `compute/actions.js` `details()` names what a result stands for from the
+same params its lines are written from (`resolvedParams`), so the title and the line cannot disagree, and both the
+Computed details and `compute.result` read that one value. The details title the lines "In <name>" and the
+differences "Where it differs from <name>"; the reference page (`generate-compute-reference.mjs`) titles a method's
+differences by the names of every reference its recipes stand for on the stated shapes ("scry and scanpy" for gene
+selection; the paper's name for QC flags).
+
+**Decisions and why.**
+- The name lives on the package's row, not in each method: a package a method stands for joins by its row, and the
+  method contract fails a recipe whose reference has no name, so a later package (scikit-learn, scib,
+  miloR) cannot join without one.
+- The name is computed once, in `details()`, not in the list's UI (the earlier `computed-list.js` `referenceNameOf`
+  is removed): the agent and the person read the same value.
+- `compute.result` answers `reference` (the name, or null for a pushed array), `reference_line` (the lines; empty for
+  a pushed array) and `differs_from_reference`, in place of `scanpy` and `differs_from_scanpy`. No alias: there are no
+  users. `compute.result` is a read (`version: null`), so no version moves. Its summary was kept within the Compute
+  tools' ceiling at the time.
+- The line's element class is `compute-reference-line` (was `compute-scanpy`).
+- The method part is `differsFromReference` (renamed from `differsFromScanpy`, no alias kept): where a method's results
+  differ from what it stands for.
+
+**Known limits.** A method's differences are one list for all its recipes, so a gene selection by the deviance shows
+its scanpy differences under "Where it differs from scry" too. The reference page lists only the references its
+recipes reach on the stated shapes: a 3D density (SciPy) is refused on a 2-column embedding there, so its page says
+"scanpy".
+
+#### A maker's options have one rule
+
+`define-method.js` `makerParams(maker, input, params, cells)` is the options a maker made first runs with: its
+defaults, the options handed on (`makes.pass`), those the method sets (`makes.sets`). `resolve.js` `defaultsOf`, the
+golden generator and the method contract call it; the contract's own copy is removed. The golden generator's copy
+left out the scope option (`cells`), which its `run` replaces with the golden's cells anyway: the golden is byte for
+byte the same (`generate-history-golden.mjs --check`: current; a planted change on that path is caught: stale).
+
+#### Two errors no defined method can reach
+
+`resolve.js` threw "its kernel is sized by the input '<role>', which it does not read" and "its kernel is sized by
+what it reads, which a step of the same run never makes". `defineMethod` refuses both definitions (`requireSizedBy`:
+a role that is no input; a role made first when missing), and only an input with `makes` is fed by a step of the run
+(`fedBy`, `feedOf`), so both are removed; a comment names where the rule is held.
+
+#### A pin that said nothing
+
+`tests/compute-resolve-contract.test.mjs` pinned the layout method ids with a bare `deepEqual`. The list is now
+every method that lays a graph out from its latent with `n_components` and `init_pos` (what the walk asks), with a
+guard that names what to give when it is empty; a new layout is walked with no edit.
+
 ### Decisions and why
 
 | Date | Decision | Why | Rules out |
@@ -633,6 +801,13 @@ is missing:
 | 2026-11-18 | A kernel refuses by a code, worded by its method; the plan refuses an empty scope | A refusal's words in the kernel's closure made every kept result again when reworded; the kernels kept their own copies of the zero-cell refusal | Words in the kernel; wrapping `kernel.resolve` (it made `method.kernel` another object than the kernel's export) |
 | 2026-12-01 | What names every method, option kind or input kind is derived from the registry where the words can be derived (the agents' instructions, the data guard, the method reference), and held by a test where the text is a person's (the guide's table and sections) | A method added later was missing from the instructions, the Python and R pages and the guide's list, and a new input kind could slip past the data guard's own table and `fileInputMissing`'s switch, whose `default` answered "held" | A test that asks the instructions for an exact list (it would pin prose) |
 | 2026-12-01 | Lists keyed by input kind are checked as their module loads (`requireEveryInputKind`); `groups` lives on the kind | JavaScript has no exhaustive switch; a module that fails to load fails every test that imports it, with a sentence naming the list and the kind, once a load and at no measurable cost. Whether a kind's field groups the cells is a fact of the kind, and the guard is one of its readers | A table in the guard; a test of each list |
+| 2026-12-04 | A kernel's parts are one list (`define-method.js` `KERNEL_PARTS`), a part outside it is refused where the method is defined, and so are a `sizedBy` whose roles are not inputs of the kinds a plan reads values of (`SIZED_BY_KINDS`: an embedding's rows, a labeling's codes) or are made first, whose `sizes` is no generator or whose `measured` is no function, and a `roomFor` that is no function | A malformed `sizedBy` or `roomFor` was kept, and failed only when a run sized its kernel (a TypeError in `resolve.js`) or was refused (`run.js` calling a number); a misspelt part (`sizeBy`) was read by nothing at all. Wave 3 adds about ten methods that lean on these parts | Checks of a kernel's parts only at run time |
+| 2026-12-04 | The parts of a method, an input and its `makes` are lists too (`METHOD_PARTS`, `INPUT_PARTS`, `MAKES_PARTS`, with `NAME_FORMS`), which `defineMethod` refuses by and the contract compares with the two example methods | The example method claimed to use every part of the vocabulary and no longer did (no embedding, no `makes.sets`, no `sizedBy`/`roomFor`, no named form). A comparison makes a part added to a list fail until an example uses it | A claim held by nothing |
+| 2026-12-04 | Two example methods (`tests/helpers/compute-example-method.mjs`): the set-of-keys example as it was, with its kernel's `ended`, and a second of the named form (with its `argument`) holding an embedding, a graph of its own made at options it sets and read by its distances, the latent that graph was made from, a gene selection it ranks, a version with its upgrader, refusals, and a kernel with `marked`, `sizedBy` and `roomFor` | A name is of one form, so the named form needs a method of its own; the first example's inputs and outputs are what the run contract's plans, three browser specs' forms and the registry contract's variants are written against, so the parts it lacked are held by the second rather than by changing what those read | One example whose named and set forms cannot both be |
+| 2026-12-04 | The contract's made-first checks (the chain link and the share-monotone price) resolve each maker at the options a run gives it: its defaults, the options handed on, and those the method sets (`makes.sets`), as `resolve.js` plans them | They resolved the maker at its defaults and never applied `makes.sets`: t-SNE's chain was checked with neighbors at k = 15 under `neighbors`, not its own k = 91 under `tsne_neighbors`. The rule is the plan's; the contract holds it as the plan says it until `resolve.js` exports it | Checking a maker at options no run gives it |
+| 2026-12-04 | The drift grid sizes a kernel sized by what it reads (planted embedding rows, and each cell's group where a labeling is named) and prices its chain at those sizes; `measured` gives a series and a time a cell over 0 at every shape | No shape of the grid carried `sized`, so nothing over `METHODS` exercised `sizedBy` | |
+| 2026-12-04 | The price reads an input's kind from `INPUT_KINDS`: rows of an obsm element where its slot is `obsm` (`readsObsmRows`), a gene axis read whole where it is `var`, codes where its field groups the cells | Each was a hand list of kinds; a later obsm kind would have been priced as a non-row read with no failure | Hand lists of kinds in the price |
+| 2026-12-04 | t-SNE's start is the PCA start of `layout-start.js` (`latentStartSteps`, `checkLatentStart`, `LATENT_START_PROGRAMS`), the steps and check UMAP's and ForceAtlas2's `pca` start take | t-SNE built the same steps from a copy, which followed a change of the start's rule only because both called the same programs. Its results are byte for byte the same (the history golden's `--check` and the kernel examples) | A copy of the start in a layout that offers no choice |
 
 ### Measurements that justify it
 
@@ -696,6 +871,13 @@ Node 26.11.1, M1 Pro, 2026-11-15.
 - **The page.** The registry, the kernels and their programs added 95,849
   bytes of JavaScript to the page's bundles (+1.6%).
 
+**t-SNE's price by its own neighbours** (Node, 50 columns, `holdMachine({cores: 8})`), at 40,000 / 100,000 /
+200,000 / 400,000 cells: with its own neighbours (k = 91) and at k = 15:
+  - k = 91: 21.3 s 2.35 GB 6 workers; 47.3 s 4.11 GB 4; 312.1 s 1.80 GB 1; 565.9 s 3.57 GB 1.
+  - k = 15: 15.4 s 0.97 GB 6; 18.9 s 1.50 GB 6; 26.6 s 2.24 GB 6; 40.0 s 3.85 GB 6.
+Where a share was planned on fewer workers than a smaller one (k = 91 at 400,000 cells: 25% on 4 workers, 50% on 1),
+the share rule now holds for memory too ({ref}`compute-record-engine`).
+
 ### Tried and reverted
 
 | What | Why it went |
@@ -735,6 +917,12 @@ Node 26.11.1, M1 Pro, 2026-11-15.
   which the checks at load already hold. `price.js` `readsOf` and `readWords`
   read any kind's key by default, and `run.js`'s fills and the two resolver
   chains throw on a kind they do not plan at run time, not as they load.
+- `t-SNE`'s code fingerprint (`compute:tsne`) now covers `layout-start.js` and what it imports (the spectral and PAGA
+  starts' programs among them): a change to either start remakes kept t-SNE results too. A module of the PCA start
+  alone would keep it narrower; the entry's fix named `layout-start.js`, and the start has one home either way.
+- Output parts (`cellTotals`, `lineages`), summary parts (`cellValue`) and diagnostic parts (`reads.ranked`, `axes`)
+  are not in the comparison with the examples: the first example's outputs are what other contracts read, and
+  neither example uses them.
 
 ### Where the code and tests live
 
@@ -785,7 +973,9 @@ runs one is {ref}`compute-record-engine`).
   Wilson–Hilferty `cbrt` approximation where the incomplete gamma does not
   converge) and F, and the polygamma functions with limma's `logmdigamma` and
   `trigammaInverse`. The copies in `app/analysis/operations/math-utils.js` and
-  `stats/limma.js` are gone; every caller imports `special.js`.
+  `stats/limma.js` are gone, and `stats/limma.js` itself has moved to
+  `numerics/linear-models/` ({ref}`compute-record-quality-graph-tools`); every
+  caller imports `special.js`.
 - **Order statistics** once, for the kernels and the analyses
   (`order-stats.js`): the median selected in place (`medianInPlace`, Hoare's
   selection; the even case as numpy and R average), the median absolute
@@ -1655,6 +1845,53 @@ one raise it by one; a raise the next chain takes back doubles the chains
 the next raise waits for. The count is kept across visits under the browser
 and its cores. A result is the same at any count.
 
+**A share is planned with the choices of every cell** (`kernel-run.js` `planFor`). The plan makes three choices against
+the room (what the memory model's allowance leaves): the most workers whose plan fits, then each output stream it would
+spill held instead, then each stream it reads on more than one traversal held resident, each where the room holds all
+of it. Each buys time with memory, and on handed-over buffers a worker holds the whole arena, so a plan on W workers
+holds about W times what one holds. Made share by share, the choices fall as the share grows, and the bytes fall with
+them: t-SNE at 400,000 cells handed over priced 25% on 4 workers at 4.11 GB and 50% on 1 at 1.80 GB. So a chain of a
+share of the cells is planned with the choices of the same chain on every cell of the dataset (`price.js`
+`wholeChainOf`: the run's plans at `scope.datasetCells`, every size scaled, every rule asked again, `plansAt`): on the
+workers that chain's plan takes, at most, and holding only the streams it holds (`heldKeysOf`, a stream named by its
+step, its program and its name). Under one set of choices every count of a plan grows with the cells, so a share never
+costs more time, memory or download than a larger share, and every cell is planned as it would be alone. The price and
+the run ask the same whole (`priceChain(steps, {whole})`, `openChain(steps, {whole})`; a method's second part by
+`secondPartSteps`), so the run holds what its price said. No byte of a result changes: a result is the same at any
+number of workers and whether a stream is held or read again.
+
+**Except where every cell fits on no number of workers.** Where the plan of every cell holds more than the room on any
+number of workers (a dataset too large to run whole in that browser), there is no plan of every cell to bound a share
+by, and each share is planned as it is alone (`planFor`: the most workers, and streams held, its own memory allows).
+Its time and download still never exceed a larger share's (more workers and a stream held only ever save time); its
+memory may: on shared memory by a worker's own parts, on handed-over buffers by up to an arena a worker. The check
+(`compute-methods-contract`) states this one exception, and holds there that each share's plan is its plan alone.
+A method in two parts decides it for each of its chains: a part whose every-cell plan fits is bounded by it.
+
+**Prices compared are taken in one state of the pool.** A chain's price counts what the run waits for the pool's
+workers to start where they are not running when it opens (`kernel-run.js` `poolStartMs`, `worker-pool.js`
+`WorkerPool#startWaitMs`): nothing while they run, all of a start not begun, and of a start under way what is left of
+it then. A chain's close ends its gang's workers and starts new ones in their place, so for that start's length every
+price is taken at a later moment and counts less of it: the price is a function of its inputs and of the moment, by
+design, because it is the time until the result of a run opened now. The page prices one run at a time; nothing in the
+product compares two prices taken at different moments (the smaller-share search bisects on memory, which the clock
+does not move).
+
+So the share rule ("a share never costs more than a larger one") is a statement about prices in one state of the pool,
+and every test that compares the time of two prices takes them there: after `closesSettled()` (no close under way), or
+compares `ms - startMs`. The share check of the planner (`kernel-run-contract`, "a share is planned with the choices of
+the plan of every cell") also asserts that every share it compares waits the same start, so a comparison made during a
+start fails at once, on any machine, instead of only when the machine is slow enough.
+
+What was seen: the check failed once in a full `npm test` under load ("handed, the stream: share 1 against 2, ms:
+885.35 against 884.44"). Its handed-over half priced its shares straight after the shared half's chain closed, while
+the new workers started: the start left fell by about 2.5 ms between two shares' prices at a load of 14 (40.0, 37.4,
+34.7, 32.3 ms over the four), against 6 ms between the two shares' own times; under more load the fall passed the gap.
+A probe that slowed each price (a stack read in `poolStartMs`) made it fail on every run.
+
+Tried and dropped: taking the clock once for a batch of prices in the product. No product path prices a batch whose
+times are compared, and the start left at the moment of a price is what a person waits.
+
 **Time is priced from the runs nearest a shape, by worker count.** A
 program's `work` states, for every phase, its count and how many times its
 plan calls it at most (`calls`); work done inside another phase's calls makes
@@ -1811,7 +2048,8 @@ executor writes the slot head's traversal word before the call's units run.
 Handed over, a member keeps its share of every block of a resident stream and
 the first member posts no release. The decision is the page's plan
 (`kernel-run.js` `planFor` → `residentPlan`): the workers are chosen as before,
-then each stream a step reads on more than one traversal is given a whole
+then, of the streams the plan of every cell holds where the chain is of a share
+of them (the share rule above), each stream a step reads on more than one traversal is given a whole
 traversal of slots if the chain, every copy of the stream counted where it is
 held (the one copy in the shared arena; every member's shares handed over,
 `chain.js` `streamBytes`), still fits the room (the memory model's allowance
@@ -2236,6 +2474,11 @@ on an entry, measured by `Chain.run` from each fill's reader time.
 | 2026-12-03 | A rate is one worker's time a count, taken from the page at the large shape (Suo), the parts taken out | The count part is most of the time there; a phase of one unit (the tree's front, the convolution's tables) measured as the gang's time times the gang was priced 18 to 370 times its time; Node benches under load and a mean of a small and a large shape fold call costs into the count | Node benches; the gang's time times the gang |
 | 2026-12-03 | A program may state a phase's warm-up, added to the engine's part a run | The code of a heavy phase comes up to speed on every worker of every run's fresh gang (the density's convolution 25 to 50 ms of a run in the page); no count holds it, and the engine's part is the same for every phase | A larger engine part a run for every phase; a warm-up measured by the page (it is the first run's, which then prices by its own runs) |
 | 2026-12-03 | `graph-eigen` states the calls of one large segment where the graph's segment starts are not known yet | Linked in a chain, the price sees only graph-order's declared n + 1 starts, whose bound would price hundreds of segments a connected graph never has; where the starts are known (a guarded run), the bound | The bound everywhere |
+| 2026-12-04 | A share's chain is planned with the choices of the same chain on every cell of the dataset: its workers at most, and only the streams that plan holds (resident or an output stream held) | The owner's rule holds for memory: a smaller share never holds more than a larger one. Each choice trades memory for time and is taken where the room holds it, so made per share the choices fall as the share grows and the bytes fall with them; on handed-over buffers by a whole arena a worker (t-SNE at 400,000 cells: 25% on 4 workers 4.11 GB, 50% on 1 worker 1.80 GB). Where a worker's bytes are not divided by the workers, no share may take more workers than every larger share does: the fastest plan that keeps the rule over every count of cells is every cell's. Every cell keeps its own plan, so a large share is as fast as before | The most workers the room holds, chosen for each share (a sawtooth in bytes); bytes compared only between plans on equal workers (the planner never promised it, and the owner's rule asks it); a budget of the whole's bytes for each share (two shares under it still fall: 25% on 3 workers against 50% on 1) |
+| 2026-12-04 | Where every cell fits the room on no number of workers, a share is planned as it is alone (the most workers and streams its own memory allows) | The owner: "Strict, except no-fit". A dataset too large to run whole in that browser has no plan of every cell to bound its shares by; strict, every share ran on the one worker every cell would need (t-SNE on Suo's planted shape in a 4 GiB room, shared: 10% 95.4 s on 1 against 16.8 s on 6) | Strict everywhere (shares of a dataset that cannot run whole on one worker, 5.7 times slower); a share planned on every cell's most workers and refused where it does not fit there (a share that fits would get a limit) |
+| 2026-12-04 | The whole is every cell of the file (`scope.datasetCells`), for a subsample opened as for a selection | A subsample is a share of its file: an opening of more cells is a larger share, and is planned alone | The open cells as the whole (two openings would each be planned alone, and a smaller opening could hold more) |
+| 2026-12-05 | A phase whose units may run on fewer workers than the pool has may state its rate as `{alone, perOther}`: one worker alone, and what each other worker running it adds; a time measured on one number of workers is carried to another slowed as the rate says | Leiden runs a resolution a worker. Its stated `iterate` was one resolution on one worker; a ladder's eight rungs at once ran 1.68 to 1.72 times slower each in one page (579 and 600 ns a count against 345 and 349 alone, shared and handed), so the ladder's first price was 0.48 to 0.50 of its time, and after one resolution had run, a ladder priced from it divided that pace among eight workers (0.62 to 0.64). One number states one pace: at the ladder's, one resolution alone is priced near twice its time | One number of a full gang (one resolution then near the bar's other end); a table of worker counts (a machine's own) |
+| 2026-12-05 | A planning makes each stream's shares once (`share.js` `SharesMade`, one a `planFor`), works them out in arrays kept through the blocks, and a run's ticket is priced once | A handed-over run's price planned the chain on each worker count it tried and again for each stream it tried holding, and worked out every stream's shares in each plan from scratch (a unit's read as an array, each phase's split keyed by its text); its ticket priced the run twice (`pricePlans`, then `priceOfPlans`). Doublets of Suo's 25 samples, handed over, held the page's thread 60 to 94 ms at its start | Yielding between the plans tried (the price is asked synchronously by every reader of it); a shares cache kept across plannings (keyed by arrays that are made again each planning) |
 
 ### Measurements that justify it
 
@@ -2276,15 +2519,28 @@ change are in {ref}`compute-record-frames`.
   (`determinismTests(test, section, configuration)`, `analysesTest(test)`),
   from `loadPrograms`, the methods' examples and the configurations, so a
   program, a method or a configuration joins with no edit to a spec, and a
-  test's time is one program's examples in one configuration. The specs are
-  nine files of two lines each,
-  `tests/browser/compute-determinism-<programs|methods>-<configuration>.spec.mjs`
-  and `compute-determinism-analyses.spec.mjs`: the bounded CI runner holds a
-  spec file's tests in one browser process, at most 40
-  (`scripts/run-browser-shard-bounded.mjs`), so a file is one section in one
-  configuration, and a new program adds one test to each of the four
-  programs files; at 41 programs the shard-capacity contract names the file,
-  and the files are split again by the list's order. A test runs in its own
+  test's time is one program's examples in one configuration. The specs are a
+  file for each part of a section in each configuration,
+  `tests/browser/compute-determinism-<programs|methods>-<configuration>-<k>-of-<n>.spec.mjs`,
+  each the same one line (it reads its part from its name), and
+  `compute-determinism-analyses.spec.mjs`. The bounded CI runner holds a spec
+  file's tests in one browser process, at most 40 (the smallest bound of any
+  runner CI uses, `scripts/run-browser-shard-bounded.mjs`), and refuses a file
+  of more. So each section's list is split, in its order, into as many parts as
+  that bound requires, `ceil(ids / 40)`, as long as each other, the first ones
+  one more (`tests/browser/helpers/compute-determinism-parts.mjs`
+  `declaredParts`, which also holds the configurations). The count of files
+  follows the list by that rule: when a program or a method makes its list need
+  another part, every spec file of the section fails to declare its tests, and
+  `browser-workflow-sharding-contract` fails, both naming the files the parts
+  must be. The records are unchanged (a part of the record a program or method
+  in a configuration), so `compare-determinism` reads them as before. Wave 3's
+  programs reached 43 against one file's 40 (a fixed file per configuration
+  grew by one test with every program); the programs are now two parts, the
+  methods one. Considered and dropped: generating the spec files from the
+  lists (generated files, and a check that they are current, for what the
+  files' names and one contract already decide); splitting a file inside the
+  bounded runner. A test runs in its own
   browser context, so no page's isolation headers change under it, and
   removes its part before it runs, so a test that fails leaves no earlier
   run's record to be compared. `compare-determinism` reads an engine's parts
@@ -2824,6 +3080,42 @@ on the page, above). At Suo after: t-SNE with its neighbors made first 0.96
 (shared) and 1.03 (2 handed), ForceAtlas2 2D 1.03 and 3D 0.97 to 0.98, the
 density 3D by cell type 0.95 (shared) and 0.99 (handed).
 
+**The share rule with memory** (wave 3). The share check's price (Node, `holdMachine({cores: 8})`, 50 columns, the grid of `compute-methods-contract`; seconds,
+the bytes held at the peak, the workers), t-SNE with its own neighbors (k = 91) at 400,000 cells in the allowance of an
+8 GiB device (4 GiB):
+
+| Share | Handed over, before | Handed over, after | Shared, before and after |
+|---|---|---|---|
+| 10% | 21.3 s, 2.35 GB, 6 | 106.4 s, 0.37 GB, 1 | 14.4 s, 0.37 GB, 6 |
+| 25% | 47.3 s, 4.11 GB, 4 | 179.4 s, 0.92 GB, 1 | 26.8 s, 0.92 GB, 6 |
+| 50% | 312.1 s, 1.80 GB, 1 | 312.1 s, 1.80 GB, 1 | 48.5 s, 1.80 GB, 6 |
+| 100% | 565.9 s, 3.57 GB, 1 | 565.9 s, 3.57 GB, 1 | 90.9 s, 3.57 GB, 6 |
+
+Palantir there, handed over: 25% 19.0 s 3.56 GB and 50% 47.3 s 2.82 GB on 6 workers (its waypoints' distances held at
+25%, spilled at 50%) before; 27.5 s 1.61 GB and 53.9 s 2.37 GB on 5 (every cell's plan: 5 workers, the distances
+spilled) after. Before the rule the check found 107 shares priced above a larger one over its grid (165 on the methods of wave 3's
+later merges) (two transports;
+rooms of 4 GiB, 2 GiB and 512 MiB; 7,000, 60,000 and 400,000 cells; counts or not, 2 or 3 dimensions); after, none.
+
+On the check's planted shape at Suo's size (561,947 cells, 24 columns; its t-SNE
+needs 4.95 GB on every cell, where Suo's own is priced at 2.49 GiB in the page): in the allowance of a 16 GiB device
+(Chromium on the reference machine) no plan on shared memory changes, and handed over t-SNE's shares take every cell's
+one worker (10%, 25%, 50%: 120.5, 221.2, 392.4 s; 0.50, 1.25, 2.49 GB). In a 4 GiB allowance (a browser that reports
+no device memory) every cell of that t-SNE fits on no number of workers, so its shares are planned as they are alone:
+on shared memory 16.8, 33.4, 61.4 s on 6 workers (0.50, 1.25, 2.49 GB), as fast as before the rule (under the strict
+rule alone they took 95.4, 193.6, 359.2 s on 1); handed over 23.7 s 3.27 GB on 6, 111.6 s 3.27 GB on 2 and 392.4 s
+2.49 GB on 1 (the 25% share holds 0.78 GB more than the 50%: the exception). Handed over in that room, PCA's and the
+neighbors' shares no longer hold the matrix every cell's plan cannot (10% to 50% 1.3 to 1.4 times the time), and the
+trajectory's shares take every cell's 4 or 5 workers (1.2 to 1.8 times): every cell of those fits on some count.
+
+Over the check's grid (1,152 points: two transports, three rooms, three sizes, four shapes, every method), every cell
+fits on no number of workers at 68 points; there a smaller share holds more than the next larger one at 24 pairs, all
+handed over (diffusion map, DPT, PAGA, Palantir's diffusion map, t-SNE), by up to 1.08 GB (t-SNE, 400,000 cells in a
+2 GiB room: 10% on 5 workers 2.00 GB against 25% on 1 worker 0.92 GB); on shared memory at none.
+
+What planning the whole adds to a price on the page's thread: a few milliseconds (UMAP, t-SNE, Leiden, Palantir at
+56,195 cells of Suo's 561,947: 0.5 to 6.0 ms with the whole against 0.3 to 3.6 ms alone).
+
 ### Tried and reverted
 
 | What | Why it went |
@@ -2980,6 +3272,17 @@ density 3D by cell type 0.95 (shared) and 0.99 (handed).
   a later run reuses it, and a page past its content process's 2,048 MB limit
   pauses for WebKit's memory-pressure handler: WebKit's, not the app's
   ({ref}`compute-record-frames`, What is the engines' and the driver's).
+- Where every cell fits the room on some number of workers but not on the most, every share takes fewer, however small:
+  on handed-over buffers because a worker holds the whole arena (a worker holding only its units' share of the
+  per-cell buffers would let a share keep its workers: an open item of the transport), on shared memory for a worker's own
+  parts of a few MB. The rule allows nothing faster over every count of cells.
+- Where every cell fits on no number of workers, a smaller share may hold more memory than a larger one: on handed-over
+  buffers by up to an arena a worker (1.08 GB at most over the check's grid). The owner's exception; its cure is the
+  same transport work.
+- The reader's gather of a share's rows still holds more for a share of nearly every cell than for every cell
+  (`price.js`'s header, `fill-held.js` `scopeRowsMostBytes`): the reader's, not the planner's.
+- A MuData run cut to a modality is planned with the file's every cell, not the modality's measured cells: a bound
+  larger than any of its shares, so the rule holds, a little more tightly than it needs to.
 
 ### Where the code and tests live
 
@@ -4752,7 +5055,17 @@ stated rate); no part is a factor fitted to a total:
   (`fillMs`, from the fills of that kind the page measured nearest its size,
   `noteFill`, `sizedMs`: {ref}`compute-record-after-trajectory`;
   `run.js` times them the same way, from the first asked to the last
-  answered). A fill's kind (`fillKindOf`) is its input's kind, its part for the
+  answered). The reader serves a step's fills one after another, so fills
+  of one kind under way beside another kind's wait for its reads: their
+  time says how long the reader took for both, and is noted for neither
+  (a labeling read beside Suo's graph measured 198 ms, two read alone 36
+  ms; priced from the first, labeling agreement's price was 5 to 6 times
+  its time). A kind is measured where it is the reader's only read, the
+  step's streams included: a fill under way while the step's matrix pass, an
+  output stream kept aside or a read of one goes through the reader is noted
+  for neither (Doublets' pass order, read beside its matrix stream at Suo,
+  measured 145 to 249 ms against the 21 it takes alone); a kind never read
+  alone is priced as stated. A fill's kind (`fillKindOf`) is its input's kind, its part for the
   matrix (the pass order, the totals), and whether it reads the file or a kept
   result: an element of a kept result is read from the computed store as it was
   written, without decoding, about four times faster than the file's
@@ -4773,6 +5086,12 @@ stated rate); no part is a factor fitted to a total:
   by; each is loaded and drawn): what this page's shown landings took beyond
   their mount, an element shown. Which elements a shown landing shows is one
   rule, `landing.js` `shownElements`, which the landing and the price both read.
+  Landings are measured and priced by what they do (`landingKindOf`: the
+  structures of their elements, and whether a labeling's colors are carried
+  from the field it read, which reads its values into the page to color
+  them): at Suo, label propagation's labeling and record landed in 121 ms,
+  labeling agreement's flags and record in a few, and priced from
+  propagation's, agreement's price was four times its time.
   Applying a recorded step again in its place costs a landing, priced at its
   elements.
 - **What an action spends of its own.** Every run of a method is an action with
@@ -4789,14 +5108,22 @@ stated rate); no part is a factor fitted to a total:
   timed apart and priced at this page's latest openings, `noteReopen`,
   `reopenMs`), its kernel's sizing where the kernel is sized by what it reads
   (measured and priced apart, growing with the cells: `noteSized`, `sizingMs`;
+  noted without its wait for a field the page did not hold yet to load,
+  `sizingLoadMs`, which the page keeps, so the run a price sized for never
+  waits so: at Suo, labeling agreement's first price waited 46 ms for `LVL2`
+  and was priced to wait again;
   {ref}`compute-record-embeddings`), its steps on the chain
   (their fills among them), storing and landing; and what of it came before the
-  chain opened. Its size does not depend on the method or the data (7 to 40 ms on
-  this machine, Measurements), so the price adds the median of the latest
-  actions this page measured (`noteAction`; the median, because an action that
-  waited for another on its state, or for a gesture to settle, says nothing of
-  the next), or before any, as this machine measured (`STATED_ACTION`: 25 ms, 12
-  ms of it before the chain opens), once for each plan that computes.
+  chain opened. Its size does not depend on the data, but it does on the
+  method, whose stages are its own (at Suo: labeling agreement 4 to 6 ms,
+  neighbors 3 to 5, layout quality about 20, label purity 34 to 38, Doublets
+  42 to 45, label propagation 48 to 60), so the price adds the median of the
+  latest actions of its kind this page measured (`noteAction`, `actionKindOf`:
+  its method, and a ladder by its rungs, each claimed; the median, because an
+  action that waited for another on its state, or for a gesture to settle,
+  says little of the next), or before any of its kind, as this machine
+  measured (`STATED_ACTION`: 25 ms, 12 ms of it before the chain opens), once
+  for each plan that computes.
 - **The pass** over the expression matrix: the reader's delivery of each
   traversal against its kernels' work, the longer of the two
   ({ref}`compute-record-pass`).
@@ -4919,6 +5246,10 @@ name `slot/key` with its state: `ready`, `not-made`, `out-of-date`,
 | 2026-11-20 | A plan that reads an expression matrix waits for the catalog's completion under way, which the state settles on every path; whether a matrix holds counts is `null` until the catalog has read it | Before, the catalog said `counts: false` until it completed, and a run left to Automatic resolved on counts not known: on a file with a counts layer and a normalised `X`, such a run read `X` where one a moment later read the layer. The completion also says whether the values refute the log1p record, which a gene selection on stored values reads back (`log_base`), so the wait is for every matrix a plan reads; the state owns it because the run, the form and the price ask the same state | Waiting only when a candidate's counts were not known (a resize lists its catalog unread again, so the condition held almost always, and it missed the log1p refutation); a run that retries a failed completion (the adapter keeps no failed completion, and the next completion asks it) |
 | 2026-11-21 | The price's peak adds, beside the chain's arenas, the step whose fills hold the most together, each fill by the rule it counts by | The price was the arena plus the larger of one pass's reader bytes and a graph's check bytes, and no other fill was in it, while the fills of a step run at once beside the arena: one WebKit shared Prepare run of eighteen said "flags: priced 105,720,944 bytes at its peak, the memory model counted 229,904,820" (a fill of the sample field beside the arena). A step's fills overlap each other as well as the arena (QC flags reads up to seven columns at once), so they are summed: the largest single fill would leave the price under the count whenever two are caught together | The largest fill that overlaps the arena; a reader round trip at price time |
 | 2026-11-21 | A plan's input says whether it is read on its result's own rows (`ownRows`) | A result column read on its own rows looks up no row and its pieces carry none; without it the price would assume each of QC flags' six metric fills builds the scope's rows of a priority-ordered file (6.7 MB each on Suo), over twice the arena the step is measured against | Every fill priced as if it looked up its rows |
+| 2026-12-05 | A fill of one kind is noted only where no other kind's fill of its step was under way at any moment of it; a run's reads of the file's elements are counted at the bytes the store keeps of them | The reader serves a step's fills one after another: at Suo, label purity's labeling, read beside its graph, measured 198 ms for 561,947 codes, where agreement's two labelings, read alone, took 36 ms; agreement was then priced at 415 ms for a run of 73 ms (shared) and 368 for 83 (handed). Its download said 4.5 MB (each code as the four bytes the kernel is handed) for 0.7 MB stored (int8, zlib) | Timing each kind apart and fitting the overlap away (the reader's order is not the page's to see); a stated width a kind of input (the store says each array's own) |
+| 2026-12-05 | A landing is measured and priced by its kind (`landingKindOf`: its elements' structures, a labeling whose colors are carried apart) | Label propagation's labeling, its colors carried from `cell_type` (its values read into the page to color them), landed in 121 to 177 ms at Suo; labeling agreement's flags and record, of as many elements, in a few. One sample set by element count priced agreement's landing at propagation's: its price went from 1.3 times its time (in one page, before propagation) to 4 times after | One sample set with a time an element (what an element does at landing differs by kind); a kind a method (two methods landing alike would never share their measurements) |
+| 2026-12-06 | A fill is noted only where nothing else of its step goes through the reader at any moment of it, its streams included; an action's own time is kept by kind of run (`actionKindOf`: its method, a ladder by its rungs); a sizing is noted without its wait for a field the page did not hold yet to load | After FX2, labeling agreement's first price at Suo was still 2.1 to 2.3 times its time (151 ms for 65). Taken apart in the scale spec's own run: its labelings were priced from Doublets' read of `sample_ID` (read alone, in a step without a stream: 22 ms, its rate), its action's own time from the median of the heavier runs before it (36 to 64 ms; agreement's own is 4 to 6), and its sizing from the price's own sizing, which waited 37 to 46 ms for `LVL2` to load (the page then keeps it; the run sizes in about 3). With the median by kind and the stream rule alone it still measured 2.28 once (134 ms for 59): the sizing was the rest | A structural kind of action (with a pass or not: runs without one take 4 to 60 ms by method); keeping the reader's own busy state in the page (the reader serves the run's reads one after another, and the step knows each it asked for) |
+| 2026-12-07 | A price plans each engine chain the run opens on its own, as the run plans it (`price.js` `runChainsOf`, `chainsPriced`): its chains stop where `chainSplit` stops them, and before a method sized by what it reads that is not the first of its chain (the run plans it without its sizes and sizes it at its turn, `run.js` `requires`); an input an earlier chain made is handed over at the most its maker declares; the run's time is the chains' added, its memory the most of each chain with its fills, its workers the most of any chain | Handed over, every worker holds the whole arena, so a chain of small buffers after one of large ones runs on more workers than the two would together. Batch mixing on Suo (neighbors at 91 made first) was priced as one chain on 1 worker, 1.74 GiB, while the run opened the search on 1 worker and the LISI on 8, 3.32 GiB for its gang and 3.83 GiB counted (Firefox and WebKit, which plan from the memory they assume); its later chain's start was not priced either | One chain priced for a run that opens several |
 
 ### Measurements that justify it
 
@@ -5330,8 +5661,14 @@ the runs' spread.
 - **A replay of steps from another history shows a step that was held back
   when it was recorded**: the replay finds no record here and shows what the
   step asked.
-- **`downloadBytes` counts the arrays a run is handed as stored**, also when
-  the browser already holds them (the status line reads `fetchBytes` instead).
+- **`downloadBytes` counts what a run's reads of the file's elements fetch**
+  (each `obs`, `obsm` and `obsp` element at the bytes the store keeps of it,
+  `compute-reads.js` `storedReadBytes`; where the store cannot say without
+  reading, its values at the width it stores them), also when the browser
+  already holds them (the status line reads `fetchBytes` instead); for a scope
+  of fewer cells, the scope's share of them, as the matrix's facts are priced.
+  A gene column and the gene names count a byte a gene, a result's elements
+  their values' bytes.
 - **A call's fixed time is no term of its own.** On handed-over buffers a call
   costs one to four milliseconds beyond its work at eight workers (the ring
   through the page, code run cold in each worker): a short step on a small file
@@ -5533,6 +5870,7 @@ open) is {ref}`compute-record-trajectory-page`'s.
 | 2026-11-19 | A refusal of a run whose row is gone is said as any control's refusal (a notification) | The row that would say it is gone, and the one drawn after it did not run anything | Saying nothing |
 | 2026-11-19 | The Computed list draws a row anew only when its own facts change (`rowDrawnFrom`) | Every change of any row released every open panel and drew it again: a QC result's plot of every cell was drawn again at each landing and staling of a chain | A list drawn whole on any change |
 | 2026-11-19 | A diagnostic's draws go one at a time: a newer pick stops the read under way, closing the details the last | A superseded or closed draw went on reading whole columns (about 4.5 MB and 100 ms a column at Suo), uncounted | The draw left to finish and its result dropped |
+| 2026-12-04 | Opening a row of Compute (a family's form, the Computed list) records no input (`analysis.open` `reading`: none for a row that is not an analysis) | It computes nothing, yet its steps recorded the open cells, the mapping, the expression values, the fields, the pages and the coloring: after the embeddings walk on Pancreas both "Opened Neighbors and embeddings" steps were out of date, "Data mapping changed at step 6" and "Active field changed at step 7" | Every row of the panel taking the inputs an analysis's opening takes |
 
 ### Measurements that justify it
 
@@ -8969,7 +9307,11 @@ when the list redraws and when the row unmounts.
 
 The Computed list's details hold, in order: Before relying on it (the
 diagnostics), Numbers (a list of numbers reads "50 values" and opens a table),
-Written as, Computed from, In scanpy, Where it differs. A result not made says
+Written as, Computed from, In <the name of what the recipe stands for>,
+Where it differs from it (`compute.result`'s `reference`: `define-method.js`
+`referenceName` of the reference the recipe's Method row names, a package by
+its authors' spelling from its row of `REFERENCE_PACKAGES`, a paper by its
+name). A result not made says
 "Not made yet" with Make where its plot would be. A result with more than one
 show-action has one "Use ▾" menu ("Use as latent space", "Use as highly variable
 genes", …), so the line holds three buttons. Open details stay open across a
@@ -10824,8 +11166,18 @@ computed and copied in three engines, and read by anndata.
   note: the grouping is a computed column this apply does not write; the
   object has no such column; the column holds other categories (the overlay's
   own rule, `pagaAligned`: "Computed by the 12 groups obs['leiden'] had; it
-  now has 11. Compute PAGA again on it."); the column is not categorical. An
-  element the object already holds from the same result stays as it is. A
+  now has 11. Compute it again on the column as it is now.", the same for every
+element that follows its groups, a dendrogram as a PAGA; the overlay's own words
+say "Compute PAGA again on it."); the column is not categorical. An
+  element the object already holds from the same result (`unchanged`) is held
+  to the same rule against the column as the apply leaves it (the object's own
+  column where the grouping is not applied): the apply that replaces or
+  relabels that column takes it off the object, its row `remove` with the same
+  note (a copy leaves it out, `CopyChanges.uns` or `modalityUns` naming it
+  null; Python and R delete it), and the record of computed results drops its
+  key. A save into the folder removes one only where an earlier save into it
+  wrote it; the folder's own is a `not-applied` row only a copy carries out
+  ("A save into the folder never removes its own …; a copy does."). A
   modality's own element is held to the modality's column the same way: the
   copy reads the column as the MuData view places it (`copy-target.js`), and
   an apply never relabels a modality's column, so no rename counts there.
@@ -10890,7 +11242,7 @@ anything is written; nothing is renamed.
   | `uns.eigenvalues` | `misc` (with its eigenvectors only) | `metadata` (with its eigenvectors only) | not applied |
   | `uns.cell` | `misc[[key]]`: the cell's row from 0 | `metadata` | the attribute |
   | `uns.cells` | `misc[[key]]`: the object's names of the cells | `metadata` | the attribute |
-  | `uns.abstraction`, `uns.sizes` | `misc`, the graph's matrices as `dgCMatrix` | `metadata` | the attribute |
+  | `uns.abstraction`, `uns.sizes`, `uns.hierarchy` | `misc`, the graph's matrices as `dgCMatrix` | `metadata` | the attribute |
 
   A reduction the object's record says an apply wrote is read back under its
   own key (`R/dataset-from.R` `.recorded_reduction_keys`), so a second apply
@@ -10901,6 +11253,28 @@ anything is written; nothing is renamed.
   table's column names as an obsm data frame, as Python's `prepare()` does.
   `R/obsm-fields.R` holds the obsm column rule for the apply's required
   fields, its check of an object and a copy of a column.
+
+  An R object's reductions (Seurat `reductions`, SingleCellExperiment
+  `reducedDims`) are obsm keys by one rule, cellucid-r's and the web app's
+  `.rds` reader's alike (`sce.js` `reductionKey`, the shared
+  `reduced-dim-names.json` cases): a reduction `<name>` is `X_<name>` (case
+  kept; scater's `PCA`, `UMAP`, `TSNE`, `DiffusionMap` are `X_pca`, `X_umap`,
+  `X_tsne`, `X_diffmap`); one already named `X_<name>` (zellkonverter's names,
+  an AnnData's obsm keys as they are) is that key; one an apply wrote from a
+  key without `X_` (`DM_EigenVectors`) is that key again, by the object's
+  record. The write rule is many to one (`X_scanvi` and `scanvi` are both the
+  reduction `scanvi`): read alone, `scanvi` is `X_scanvi`. Read for a session
+  (`cellucid_apply_session()`, `cellucid_pull()` of a session file), each
+  reduction is read under the key the session names that it is written as
+  (`R/session-view.R` `.session_obsm_keys`, `R/dataset-from.R`
+  `.named_reduction_keys`), so a session saved on the file (Suo's latent
+  `scanvi`) applies to the object made from it, as cellucid-python applies it
+  to the file. The session's keys are its data mapping's (the fingerprint's
+  and the steps': embeddings, vector fields, the latent), the cell-order
+  embedding, and the element of each obsm column field the state uses or
+  copies (`scanvi[3]`). A key the reduction is read as alone wins: a session
+  naming both `X_scanvi` and `scanvi` finds the one reduction as `X_scanvi`,
+  and `scanvi` absent (the file held two arrays, the object one).
 - **The web app's R-object reader** (`data/anndata/transcode/sce.js`,
   `seurat.js`) reads scater's `DiffusionMap` as `X_diffmap`
   (`SCATER_REDUCED_DIMS`, shared with cellucid-r as `reduced-dim-names.json`
@@ -11109,7 +11483,7 @@ moves no other.
   Palantir writes its pseudotime and entropy as float64, Cellucid as float32,
   as scanpy's pseudotime is (`floats`).
 - **R's names.** An R object reads a reduction named without `X_` back under
-  `X_<name>` unless an apply recorded it, so a copy of a column of
+  `X_<name>` unless an apply recorded it or a session names it, so a copy of a column of
   `DM_EigenVectors` names a field an R object made from the same cells lacks;
   the matrix copies the columns of elements named with `X_`, and compares an
   object R wrote with the stored twins it holds.
@@ -11259,10 +11633,13 @@ moves no other.
 | 2026-11-25 | A cell is its row, cells are names, on a saved object | The store keeps original positions; the object an apply writes is in original order (an object in a stored order is refused first); scanpy's `dpt` indexes rows by `iroot`, Palantir reads its waypoints by name | Positions on the object |
 | 2026-11-25 | scater's name for `X_diffmap` is `DiffusionMap` | Checked against scater's reference manual (Bioconductor, scater 1.40.2): `runDiffusionMap()` is defunct there, and `plotDiffusionMap(object, ..., dimred = "DiffusionMap")` still reads a reducedDim of that name | `diffmap` |
 | 2026-11-25 | A key without `X_` comes back under itself in R; a reducedDim or reduction with a table's column names is read as an obsm data frame; R writes gene trends as a `rowData` matrix column (Seurat: `misc`) | `DM_EigenVectors` must come back as Palantir's key; fates are named columns; a Seurat object's feature metadata holds no matrix | The `X_` prefix rule for every key |
+| 2026-12-05 | cellucid-r reads an object's reductions for a session under the keys the session names; a reduction already named `X_<name>` is that key in R and in the web app's reader | cellucid-r refused "latent uses obsm['scanvi'], which this dataset does not have" on a Seurat object and a SingleCellExperiment of Suo's cells holding every embedding: no reduction name read as an obsm key without `X_`, and an apply's record covers only what an apply wrote. A session's keys are what the file held, the one place the many-to-one rule can be undone; the view is read under them, reusing the record's path (a name to a key), not a second reader | A rule that maps both ways (a marker for "no prefix" in the reduction's name: it renames every Seurat and scanpy convention and still misses other converters' objects); aliasing missing keys in the mapping check only (the cell-order check, obsm column fields and copies read the view's `obsm` by key too) |
 | 2026-11-25 | Numeric frames are plain numeric columns only (Python) | A nullable column is a group in anndata's encoding, which the web's probe does not read as numbers, so the three agree on what a frame of numbers is | Nullable columns as numbers |
 | 2026-11-25 | A data frame passed as an embedding whose column names are a table's is written as an obsm data frame by `prepare()` and `cellucid_prepare()` | So a session made in a viewer of an applied object names `palantir_fate_probabilities[Beta]`, the name the apply's check knows; a frame named `x`, `y` is a table now (name its columns positionally, or pass a matrix) | Writing every frame as an embedding |
 | 2026-11-25 | The golden runs each trajectory method as a step of its own, every input handed over as the page hands it; its expected rows are written by the generator's own rules, never by the copy plan | That is how a person makes them, each step reading the result before it from the computed store, with the same numbers either way; the golden is the check that the three writers agree, so it must not be one of them | One chain; rows written by the copy |
 | 2026-11-25 | The golden's merge case is a recorded rename onto a label the column holds | The app's own merge of a dataset column makes a new column and leaves the grouping as it was, and a rename onto a held label is refused by the action; the overlays an apply reads can still hold one (a session another writer made), so the three writers must read it alike | |
+| 2026-12-06 | The follows rule holds an element the object already holds (`unchanged`) to the column as the apply leaves it, in the three writers and the save into the folder: one whose groups the apply changed is taken off the object (`remove`, with the follows note) | Applying the golden's cut tip after the clusterings' (the cut's `leiden_R`, 13 categories, over the sub-clustering's 11, with overwrite) left `uns['dendrogram_leiden_R']` of the 11, and `sc.pl.dotplot(…, dendrogram=True)` refused it ("Incompatible observations"); a second save into the folder did the same. The rule had been written for the elements an apply writes. Seen failing before and passing after in the web, Python (scanpy's dot plot draws after the cut) and R | Keeping it (a file scanpy cannot plot); refusing the apply (the column change is what the person asked for) |
+| 2026-12-06 | A plan's rows (the copy's, the apply's in Python and R) carry no key of why beside their note; a unit test compares a row's note with the rule that writes it, given the facts (`pagaAligned`, `unaligned_note`, `.computed_unaligned_note` over the categories recorded and those the column holds now), or with the module's own note (`REPLACED_IN_PLACE_NOTE`, `REMOVED_IN_PLACE_NOTE`) | A row's shape is the history golden's, which compares the three languages' rows with each other, words included; compared with its rule, a test fails when the decision or its facts change, never when the words do | A `reason` on every plan row (a shape shared by three languages, for a test's sake, where the golden already compares the rows) |
 | 2026-11-25 | The follows rule reads the column through the labels each earlier apply of the session gave it, in the three writers | The tip of "Computed" writes `leiden_2` with a category renamed; applying the trajectory's tip after it planned the PAGA `not-applied` ("its categories changed since"), since the rule compared the recorded categories with the column before this apply's renames only. Seen failing before and passing after in the web, Python and R | |
 | 2026-11-25 | Text is found and read in one place (`textArrayOf`, `frameIndexNode`, `frameRows`, `readText`), a plain or a nullable `string-array` alike; a computed frame is indexed by the object's own index node | anndata 0.13 with pandas 3 writes every index as a `nullable-string-array`, which a reader of an array alone refused ("has no index to name its rows by") | A nullable index presented as a plain array of its values (the mask would be lost in a copy's frame, and the frame's index would be in another encoding than the object's) |
 | 2026-11-25 | A field's position follows the mount, whatever slot its element is in (`fieldsInMountOrder`); the listed order is unchanged | A load ends as superseded, and an outlier job is cancelled, when the field's position changes; with every column of `obs` positioned before every obsm column, each landing of an obs column moved each obsm column, so a column of `X_pca` being read was cancelled when a clustering landed | Positions in the listed order; keeping a moved field's old descriptor (the outlier route names the position) |
@@ -11353,6 +11730,9 @@ check's obsm column test takes a fast path for the usual record.
 - R's apply keeps a data frame's `uns` records as its attributes;
   `uns.eigenvalues` is not applied there, by the `with` rule. A table whose
   column names happen to be positional (`A1`, `A2`) reads back as an array.
+- The web app's `.rds` reader has no session in hand when it opens a file: a
+  Seurat `.rds` of Suo opened in the browser shows its latent as `X_scanvi`.
+  A session is restored on the dataset it was saved on, so no walk needs it.
 - `cellucid_prepare()` in R does not carry the object's `computed` record
   into `uns['cellucid']`, so a file it writes does not say which of its
   elements are Cellucid's.
@@ -13360,11 +13740,13 @@ Its chain: the latent's columns and its start (`latent-start`), openTSNE's
 affinities P on its own neighbours' distances (`neighbor-graph-weights`, at
 the perplexity the cells hold), P laid out in the graph's locality order
 (`graph-order`, `ordered-graph`), the layout (`tsne-layout`), and the kept
-share: a copy of the layout (`latent-columns`, since the search permutes
-what it reads), its 15 nearest cells by the neighbour search (exact under
-5,600 cells, else the approximate search by its rule, its parameters
-recorded as `kept_*`), and `kept-share` against each cell's 15 nearest in its
-neighbours' distances.
+share: the layout's 15 nearest cells of each cell, found exactly through the
+space tree (`layout-neighbors`, {ref}`compute-record-quality-graph-tools`), and
+`kept-share` against each cell's 15 nearest in its neighbours' distances. Its
+recipe keeps `kept_neighbors` and records no search of the layout, and its seed
+is null at every size: the start is the latent's principal components and the
+layout's nearest are exact, so t-SNE draws nothing; the Seed option seeds its
+own neighbours' search alone.
 
 **Its own neighbours** (`makes.sets`). A made-first input handed its maker
 options only as they were (`pass`: the cells). t-SNE's neighbours need
@@ -13443,8 +13825,8 @@ and prices the convolution at the grid the layout is expected to reach
 the root of the iterations to the rule's span without its margin).
 
 **The kept share** ("the share of each cell's 15 nearest latent neighbours
-kept") is computed in the run, not on the page: a 2D search of the layout and
-`numerics/programs/kept-share.js`, whose sums are whole numbers, so the same
+kept") is computed in the run, not on the page: the exact search of the layout
+and `numerics/programs/kept-share.js`, whose sums are whole numbers, so the same
 bytes on any gang. The latent's 15 nearest are read from the neighbours'
 distances (90 a cell by default), so the share is of the neighbours the layout
 was made from.
@@ -13465,7 +13847,9 @@ the grid's boxes, the remakes, and the divergence every 50 iterations
 Hinton 2008 and van der Maaten 2014). A cell's conditional `p_j|i ∝ exp(−β
 d²)` over its neighbours, `β` so that the entropy (natural log) of `p_·|i` is
 `log(perplexity)` within 10⁻⁸, in at most 200 evaluations (openTSNE's
-`perplexity_tol` and `max_iter`, recorded as `PERPLEXITY_BISECTION`). From `β =
+`perplexity_tol` and `max_iter`; recorded from `numerics/perplexity.js`'s
+`PERPLEXITY_SEARCHES.openTSNE`, the search the local inverse Simpson index
+shares, {ref}`compute-record-quality-graph-tools`). From `β =
 1` each step takes Newton's step on the entropy (its slope in `β` is
 `−Var(x)/β`, `x = β(d² − d₀²)` under `p`, one more sum beside the two the
 entropy needs) where it lands inside the bracket the steps so far have made,
@@ -14357,7 +14741,7 @@ the examples changed (a latent of fewer columns than the start, now refused).
 | What | Code | Tests |
 | --- | --- | --- |
 | t-SNE, the method | `app/compute/methods/tsne.js`, `kernels/tsne.js` (`gridRoom`, `roomFor`, `perplexityOn`); `methods/define-method.js` (`makes.sets`), `resolve.js` (`ownGraphOf`), `run.js` (`roomOf`); `numerics/programs/kept-share.js` | `compute-validation-tsne`, `compute-methods-contract`, `compute-resolve-contract`, `compute-run-contract` |
-| The perplexity kernel | `numerics/programs/neighbor-weights.js` (`NEIGHBOR_GRAPH_WEIGHTS`, `PERPLEXITY_BISECTION`) | `numerics-graph`, `numerics-programs` |
+| The perplexity kernel | `numerics/programs/neighbor-weights.js` (`NEIGHBOR_GRAPH_WEIGHTS`), `numerics/perplexity.js` (`perplexityPrecision`, `PERPLEXITY_SEARCHES`) | `numerics-graph`, `numerics-graph-references`, `numerics-programs` |
 | The search's join | `numerics/programs/neighbor-search.js` (`neighborSearchParams`), `scripts/wasm-numerics/neighbors.c`, `tests/helpers/neighbors-twin.mjs` | `numerics-neighbors`, `numerics-programs` |
 | The t-SNE layout | `numerics/programs/tsne-layout.js`, `numerics/programs/grid-convolution.js` (`convolutionOfGrid`) | `numerics-tsne`, `numerics-programs`; browser `compute-determinism-*.spec` |
 | The ForceAtlas2 layout | `numerics/programs/forceatlas2.js`, `numerics/programs/space-tree.js`, `utils/radix-order.js` (`sortRangeCarried`) | `numerics-forceatlas2`, `numerics-space-tree`, `round-trip-analyses-contract` (the radix sort's digit counts) |
@@ -14370,6 +14754,3615 @@ the examples changed (a latent of fewer columns than the start, now refused).
 | Saved, applied, read back | `scripts/generate-history-golden.mjs` (`computeEmbeddings`), `scripts/generate-trajectory-fixtures.py` (`embeddings_anndata`); cellucid-r `R/session-computed.R`, `inst/reduced_dim_names.json` | `compute-methods-contract`, the golden's tests in both packages; browser `compute-first-class-embeddings.spec` |
 | A null leaf | `data/kept/computed-store.js` (`storeUns`), the element writer (`nullElement`, `unsValue`), `data/anndata/write/changes.js` (`requireUnsValue`), `data/anndata/reader/compute-reads.js` (`unsValue`), `data/anndata/views/mounted.js` (`unsValueNode`) | `computed-store-contract`, `computed-copy-contract` |
 | The acceptance walk | `tests/browser/helpers/compute-workflow.mjs`, `tests/browser/helpers/datasets-host.mjs` (`SAMPLES`, `skipWithoutSample`) | browser `compute-workflow-embeddings.spec`; `browser-workflow-sharding-contract`, `ci-sibling-checkouts-contract` |
+
+(compute-record-clustering-scores)=
+## Clustering and scores: sub-clustering, the ladder, the cut's search, drawing on the plot, gene and cell-cycle scores, the dendrogram
+
+Wave 3's first lane: Leiden's sub-clustering (scanpy's `restrict_to`, written as `leiden_R`) and its ladder of
+resolutions (one step, one result a resolution), the search the plot's Cut and Separate ask for the lowest resolution
+that splits two sides cleanly, the armed stroke and the drawing mode's four tools, gene scores (scanpy's module score
+and the Gene signature analysis's flavours) and the cell cycle on one program, the Gene signature analysis moved onto
+that method, computed columns on the viewer channel, the dendrogram over one hierarchy module, the dot plot and the Marker genes
+heatmap ordered by a field's dendrogram, the agents' side, the first-class rows that hold every one of them, and the
+walk of all of it on Suo at full size. It stands on {ref}`compute-record-methods` (a method declared once),
+{ref}`compute-record-numerics` (Leiden) and {ref}`compute-record-pass` (a pass over the matrix).
+
+### What it does now
+
+#### Sub-clustering: Leiden's `restrict_to`
+
+Leiden can cluster only the cells of some categories of a labeling, among themselves, and keep every other
+cell's category: scanpy's `tl.leiden(restrict_to=(field, categories))`. The option `restrict_to` is of the
+option kind `categories` (`{field, categories}`, null for every cell); its input `restrict` says what null
+reads in its own words ("every cell"), where the kind's are Palantir's ("found by the method").
+
+The chain is two steps for every Leiden run:
+
+1. `codes-subset` (new program, `numerics/programs/codes-subset.js`): the scope rows whose code in the
+   labeling is one of the chosen ones, ascending, and the codes as read (`parent`), in one unit. With no
+   category chosen it reads nothing (the labeling is handed over empty) and runs no phase.
+2. `leiden`, with `subset: true` on those rows (the subgraph they induce) when refining, else on the whole
+   graph as before. Its subset is linked from step 1.
+
+The result's column is written in the page (`kernels/leiden.js` `refinedColumn`), O(n) over int32 codes:
+
+- a cell of a category not refined keeps it;
+- a refined cell in a cluster is `<categories refined joined by "-">,<k>` (scanpy's `rename_groups`);
+- a refined cell with no edge to another refined cell keeps its category, which stays in the list only where
+  such a cell does;
+- the categories are the labeling's in its order, the clusters by falling size in the place of the first
+  category refined (in the labeling's order).
+
+The key is scanpy's `leiden_R`, whatever the labeling and the resolution (the owner's word: scanpy's own keys). Refining `leiden_R` writes
+`leiden_R` (Replace by default): the run reads the result it replaces; the replaced one leaves the mounted set
+and stays in the value's `inputs`, so Undo brings it back and the refining step is not out of date. Keep both
+gives `leiden_R_2`; a file's own `leiden_R` makes the usual name `leiden_R_2`. The `code` line always writes
+`key_added`. The `uns['leiden_R']['params']` record is scanpy's (resolution, random_state, n_iterations).
+
+The recipe records `restrict_to: {field, categories}` with the field's stored key and the stored category names
+in the order named (a legend label resolves to its stored category); a run of every cell records nothing of it.
+Its summary says `kept` (cells that kept their category) in place of `edgeless`; `cells`, `largest` and
+`smallest` are of the clusters made.
+
+**Colors.** A labeling output may declare `carries: '<input role>'`: its categories hold those of the
+field that input read, by label. The landing gives each such category, in every view, the color that view
+showed it in, and each new category the category sequence's color of its place where it can be told apart from
+the colors kept and given before it, else the next one that can (`data/distinct-colors.js`), as a field made
+from another carries its palette (`overlay-internals.js` `carriedPalette`). The colors are read before the mount
+(`computed-data.js` `land`, for each obs column the result replaces) because the field read may be the very
+column replaced (`leiden_R` refined again), and given after it (`landing.js` `lands`), in the `colors` domain
+the computation's step touches: Undo, a session, a copy and a replay hold them as any category color
+(`app/compute/carried-colors.js`). The new categories are given in one batch (`distinct-colors.js`
+`fillDistinctColors`): every color is converted to OKLab once, and each candidate keeps its distance to the
+nearest color in use with how many it has been compared with, so a later category compares it only with the colors
+given since. Converting both colors at each comparison, a cut of one of Suo's 69 types held the page's thread
+about 300 ms as the result landed; the batch gives the same colors (held against the rule applied pair by pair, a
+labeling of 100 categories carried from 70: 0.3 ms against 410 ms in Node on the reference machine).
+
+#### The ladder: a sweep of Leiden's resolutions
+
+`compute.leiden` with `resolutions` (a list of numbers, the new option kind `numbers`) is one step that lands one
+result a resolution. Each result (a **rung**) is the very result a run at that resolution alone makes: the same
+recipe and id, the same name (`leiden` at 1, else `leiden_r<resolution>`), the same bytes. The rungs are computed in
+one run of the clustering program: the program already clusters a list of resolutions, one unit a resolution, one
+resolution a worker, its draws keyed by the resolution's value (never by its place in the list), so a resolution
+gives the same labels alone and in a ladder. A rung already mounted is not computed again, one kept in this browser
+is found under its recipe, and only the others run. One Undo takes the ladder back whole; Redo brings it back; a
+rung's row in the Computed list runs again as a run of its resolution; a rung evicted for room is made again alone
+from its recipe; replayed elsewhere a ladder makes each rung under the names free there.
+
+The mechanism is generic (`defineMethod({sweep: {list, each}})`): a method declares the option holding the list and
+the number option each value sets; its kernel lays the ladder's chain out (`sweepChain`) and gives each rung its
+share of what that chain made (`sweepSplit`). Leiden is the only method with one.
+
+#### The cut's search
+
+The plot's Cut and Separate (the gestures, below) first ask a **search**: the lowest resolution at which Leiden splits two
+sides of what it clusters apart cleanly. The search is a computation on the queue (`app/compute/search.js`): its
+turn, its progress and Cancel, a run of kind `search` titled "Finding the resolution"; it records no step, keeps and
+lands nothing. The gesture then dispatches `compute.leiden` at the resolution found, which computes the clusters
+again from its recipe (the step recomputes); replaying that step never searches.
+
+The search is planned as the run of the same params would be (`resolve.js` `runPlans`): the graph, the cells, the
+seed and the categories refined are those of the step it leads to. A run that would compute a step first (no neighbor
+graph) is refused ("Compute neighbors first"), before the search takes a place in the queue: a gesture starts no step
+nobody asked for. Its chain is the method's `searchChain` (`kernels/leiden.js`: the run's own two steps, `codes-subset`
+then `leiden-search` in place of `leiden`), filled by the reader as a run's chain is (`run.js` `search`), and closed
+however the search ends.
+
+**The program `leiden-search`** clusters with Leiden's own phases (`leiden.js` `leidenPhases`: one unit a rung, its
+draws keyed by the resolution's value), so each rung's labels are those of a `leiden` run at that resolution alone, and
+the step at the resolution found makes the very labels the search judged.
+- **The judge.** Of each side, its majority label (a cell with no edge in what is clustered counts as one label of its
+  own; of two labels held as often, the smaller) and the share of the side that holds it. A rung **splits the sides
+  cleanly** where the two majorities differ and each holds at least `CUT_CLEAN_SHARE` (0.6) of its side.
+- **Two ladders, no halving.** First the gesture's ladder (`CUT_LADDER`, 10 rungs), every rung at once; the
+  lowest clean rung is the top of a bracket whose bottom is the rung below it; then `CUT_REFINE_RUNGS` (8) rungs evenly
+  inside the bracket, every one at once; the answer is the lowest clean rung of the second ladder, else the bracket's
+  top. The first ladder's lowest rung, where it already splits, is the answer with no second ladder. No clean rung:
+  no answer, which the gesture says plainly.
+- **The second ladder's rungs** are rounded to the fewest significant digits that keep them apart and strictly inside
+  the bracket (`refineRungs`: 0.11 … 0.19 in (0.1, 0.2)), so a step records a resolution a person reads; the rounding
+  is exactly defined (a number's shortest form at a precision), the same in every engine.
+- Separate uses the same program over every cell with `SEPARATE_LADDER` and no second ladder (`refine: 0`).
+
+**The sides** are cells of the view (open positions, what the stroke's hit test gives); each is handed to the program
+as scope rows, ascending, each once (`search.js` `scopeRowsOf`); a cell the scope does not hold is left out of its side,
+and a side left with none is refused. A side cell outside the categories refined is the caller's error: the program
+refuses the run.
+
+**Leiden's per-worker memory.** A ladder's clustering worker holds about 211 MiB at Suo: the next level's entries (`netIndex`, `netWeight`, sized at
+the graph's 12.6 M entries, 150.7 MB) and 26 arrays by vertex (70.8 MB). The first level above the graph holds 61% of
+the graph's entries (summed from the graph), the second 30% (from the graph), every later one a few percent (beside
+the one under it). The net arrays stay at the graph's entries: which level is summed from the graph and which from the
+level under it is decided by whether both fit the graph's entries side by side, the two ways add the same weights in
+different orders, and under that rule two consecutive levels can need every entry of the graph together. Sizing them at
+a level's real need would change which levels are summed which way, so it was not done; the room did not bind (a
+ladder's 8 workers hold 1.84 GiB of a room of about 7 GiB at Suo). What held a ladder to 2 workers in a measurement was
+the browser specs' default device (4 cores, a pool of 2), not memory.
+
+#### The armed stroke and its hit tests
+
+The drawing mode's four tools (cut, join, separate, scrub) need strokes drawn on the plot and read against the cells
+the pane draws. The machinery is in `rendering/`, with no tool of its own:
+
+- **Armed strokes** (`rendering/stroke-gesture.js`, `viewer.armStrokes({mode, onStroke, onCancel, onEnd})` →
+  `{disarm, setMode, keep}`). While armed, a primary press on a pane draws one stroke (an open line or a closed
+  region), handed to the page at the release. A press that never leaves the click slop is no stroke; a region needs
+  three vertices, a line two. The wheel, the camera keys, a secondary or middle drag and two fingers move the camera
+  as always; no press starts a selection gesture, and select mode and the selection tools keep their state.
+- **One plot gesture armed at a time.** Arming strokes ends an armed cell pick (`replaced`) and arming a pick ends
+  armed strokes. Both end when the person switches select mode or a selection tool (`tool`), the dataset is replaced
+  (`dataset`) and the viewer is disposed (`disposed`); strokes also end on Escape with no stroke under way
+  (`escape`).
+- **Cancelled strokes** (`onCancel`, the strokes stay armed): Escape during a stroke, a second finger, a cancelled
+  pointer, the window losing focus, a mouse move with no button held (the release landed where the page cannot see
+  it), the pane's cells replaced or the pane gone (checked at each move and at the release).
+- **The stroke handed over** carries its pane (`viewId`, the viewport, view, model and their product, captured at the
+  press), its vertices in canvas-local CSS pixels (thinned as the lasso's: a vertex at least 3 px from the last), the
+  pointer type and the pane's projection (`projected`).
+- **What a stroke selects** (`rendering/selection-gesture-queries.js`): `StrokeBandHitTest` (the drawn cells within a
+  band of a line, each on its side), `LassoHitTest` over the same projection (a region), `nearCells` (the cells within
+  a radius of a point: Join's ends). `prepareInSlices(query, {signal})` prepares any of them in slices.
+- **Drawing**: `drawStroke` draws one path on the selection overlay, with one style table for the lasso and strokes
+  (`live`, and `kept`: a stroke the page keeps drawn dimmed beside the next, Separate's first region). The overlay is
+  a DOM canvas over the plot: no figure and no picture (`view.picture`, either source) reads it.
+
+#### Drawing on the plot: Cut, Join, Separate, Scrub
+
+The Clustering row offers **Draw on the plot** while its method declares gestures (`defineMethod({gestures})`; Leiden
+declares all four). Pressed, the plot is armed with strokes (`viewer.armStrokes`, above) and the row shows four tools,
+one status line and, for the Scrub, a slider. Each tool only fills in the options of an ordinary step and dispatches
+it as Run does; the step replays with no gesture, Undo takes it back, an agent uses the actions instead (its instructions say so), and the form does the same by hand.
+
+- **Cut.** A line across a cluster of the labeling its pane is colored by. The band (24 CSS px each side,
+  `CUT_BAND_PX`) holds the pane's drawn cells beside the line, each on its side; the cluster is the category most of
+  them hold (ties to the smaller code; a cell of no category counts for none); the sides are its band cells on each
+  side. A search (the cut's search, above) clusters that category alone at `CUT_LADDER` = 0.1, 0.2, 0.3, 0.5, 0.75,
+  1, 1.5, 2, 3, 5, then `CUT_REFINE_RUNGS` = 8 rungs inside the bracket below the first clean split; a clean split
+  is one where the sides' majority sub-clusters differ and each holds at least `CUT_CLEAN_SHARE` = 0.6 of its side.
+  The step is `compute.leiden {restrict_to: {field, categories: [cluster]}, resolution: found, resolutions: null,
+  key_added: null, if_exists: 'replace', show: true}` over the form's other options (graph, iterations, seed, cells):
+  scanpy's `leiden_R`; a cut on `leiden_R` refines it in place. None found: the line says so, nothing is recorded.
+- **Join.** A line from one cluster into another: the categories most cells within 16 px (`JOIN_END_PX`) of its first
+  and of its last point hold. The step is `category.merge {field, category: start, into: end}`, the legend's merge.
+- **Separate.** Two regions, one after the other in one view (the first kept dimmed, `keep`). The cells inside each
+  (`LassoHitTest`), a cell inside both counting for neither. With a ladder mounted for the view, the lowest rung that
+  separates them cleanly (the search's own judge on the rung's codes, `leiden-search.js` `splitsCleanly`) is colored
+  by (`color.by`); none: the line says so. Else the search over every cell at the sweep list's preset (the ladder,
+  0.1 … 2), no second ladder; the step is `compute.leiden {resolution: found, …}` under its usual name, shown.
+- **Scrub.** A slider over the view's ladder: the mounted rungs of one recipe (`siblingsOf`), those of the rung the
+  view is colored by, else the newest mounted. No ladder: one button computes the sweep's preset in one step, priced
+  on the line. Every rung's codes are read before the slider is on. A move recolors the view in focus by the rung
+  through the state's coloring setter and the page's view refresh (as a step's restore and a landing color a view),
+  at most once an animation frame, the latest move winning, nothing recorded; letting go (pointer released, the
+  slider left, 120 ms after a key, a history move through the dispatcher's settler, another action on the coloring
+  starting) records one `color.by` with `recordObserved`, as the camera records a drag. It is observed at the let-go,
+  with the recolor of the rung let go as its `after`: recorded once the view shows that rung, nothing where it does
+  not (a newer move took over, the mode closed), and from the let-go on the history's idle, a move and an action on
+  the coloring wait for it. A release first runs the slider's move no frame has run yet (`flush`): the release is the
+  window's `pointerup`, which comes before the slider's `change`, so a drag whose moves and release land before a
+  frame is drawn ends on its last rung; only the release runs it (the decision below). A key's move is observed at
+  the key, at its rung, with its let-go (120 ms after the keys rest, or any let-go above) as `after`; a newer key's
+  move takes over, and the older resolves `false`. Reduced motion: the readout follows each move, the view is
+  recolored once at release.
+- **Ends.** The toggle, Escape with no stroke under way (the viewer's; the Scrub, which arms no stroke, has the mode's
+  own capture-phase Escape by `isPageEscape`), a highlight tool or select mode, a cell pick armed by any row, another
+  dataset, the method changed, the row taken down or out of sight. The mode ending stops a search under way; a step
+  already dispatched runs to its end.
+- **One at a time.** A stroke while another's work (hit test, search, step) runs is refused on the line ("One at a
+  time: wait or Cancel"); the search's progress and Cancel are the row's queue line.
+- **Which pane.** The labeling is the one the stroke's own pane is colored by (each pane of a grid its own). A cut's or
+  a separation's step shows its result in the view in focus, so a stroke in another pane selects that pane first
+  (`view.focus`, its own step, as a click on the pane is).
+- **What a stroke came to, as a key.** Beside its words, each outcome says what it is (`words.js` `StrokeReason`):
+  `no-labeling`, `not-refinable`, `no-cluster`, `one-side`, `none-found`, `off-cluster`, `same-cluster`,
+  `empty-region`, `other-view`, `no-rung`, a step landed (`split`, `joined`, `colored`, `separated`), and the mode's
+  own `busy`, `refused` and `cancelled`. The status line holds it as `data-reason` (empty while it says what to draw
+  or what runs), which the browser walks read instead of the words.
+
+#### Gene scores in the numeric library, and the program `gene-score`
+
+**Gene scores have one implementation, in `numerics/scores/`.**
+
+The arithmetic of a gene score lives in the numeric library, once (`numerics/scores/`), and Compute's program
+`gene-score` computes with it; the Gene signature analysis scores through that program (below). Moved there from the
+analyses (`operations/gene-statistics.js`, `stats/module-score.js`, `operations/ucell.js`), with the same arithmetic:
+
+- `column-moments.js`: a gene column's moments as the analyses take them: the Neumaier step `neumaierStep`, the one
+  compensated sum of the analyses (`math-utils.js` `compensatedMean` and the markers' per-group sums call it),
+  `describeSample`, `sampleSumOfSquares`, `columnStd`; and the same sums kept incrementally, seven numbers a gene, fed
+  a gene's entries in ascending position in any pieces (`addMomentEntry`, `momentStateMean`, `addSquareEntry`,
+  `momentStateSquares`).
+- `controls.js`: the module score's controls: the expression bins (`expressionBinsInto`), the mulberry32 draw read
+  bin after bin, `controlsInto` by var position in scratch it is handed (a program's unit makes nothing), and
+  `roundHalfEven`.
+- `cell-scores.js`: a cell's score one value at a time: the single-precision mean, the double-precision affine mean
+  (the mean z-score, and a module score's two means), the module score.
+- `ucell.js`: UCell's cell functions (sort a cell's set values, count an entry, the ranks, a set's score).
+
+**The program `gene-score`.** Scores every cell of a scope from a matrix pass, read by cells or by genes, with the
+analysis's bits: mean, median, mean_z, module, ucell. A score sums in its recipe's gene order, never a cut's:
+
+- By cells a row is whole in its block: its set values are gathered by slot and scored at once; a module score's
+  controls are added as the row's genes come (ascending: var order).
+- By genes a block holds whole genes in var order: the set's entries are held, gene after gene (`collect`, one unit a
+  block, at the offsets the plan has from the block's count), and each row unit then adds them to its cells in the
+  set's order, a chunk of 64 cells at a time; a module score's controls are added per cell as their genes come; UCell
+  holds each cell's set values, sorted, and its rank counters (its context's form).
+- A module score reads every gene (its means and bins are over the stream's genes) in two traversals: the moments,
+  then (the controls drawn by one unit) the scores. The mean z-score's moments are a compensated mean and a two-pass
+  centred sum of squares: by cells two traversals before the scores, by genes one (a gene is whole in its block).
+
+#### The score methods: gene scores and the cell cycle
+
+Two methods of the Scores family. **Gene scores** (`score-genes`, scanpy's `tl.score_genes`) score each cell for one
+gene list: the module score (the list's mean less the mean of control genes drawn from the same expression bins), or
+the Gene signature analysis's other flavours (mean, median, mean z-score, UCell). They write `obs['<score_name>']`
+(float32; the list's name made portable by default, scanpy's `score` where there is none) and `uns['<score_name>']`, a
+record: `params` (flavour, values, target, control size, bins, seed, rank cutoff as the recipe has them), `gene_set`,
+`genes` (scored), `control_genes`, `missing_genes`, `constant_genes`, each by name. **Cell-cycle scores**
+(`score-genes-cell-cycle`, scanpy's `tl.score_genes_cell_cycle`) write `obs['S_score']`, `obs['G2M_score']`,
+`obs['phase']` (categories `G1`, `G2M`, `S`) and `uns['cell_cycle']` (the parameters and, of each list, the same
+record); one set of keys, a suffix moving all. Both run one program, `gene-score` (above), the cell cycle twice then
+`cell-phase` (new).
+
+#### UCell in parts of the cells, and the module score's time
+
+`gene-score` (`numerics/programs/gene-score.js`) scores UCell from a matrix read by genes **a part of the cells at a
+time**. A cell's ranking context (its set values sorted, where each set slot landed, its two rank counters over the
+K + 1 gaps, its stored entries: 16 K + 12 bytes a cell) is held only for a part's cells: each row unit's rows are
+taken `partRows` at a time; for each part one traversal writes the part's set values (`ucellSet`), they are sorted
+(`ucellSort`), a second traversal counts every gene's entries of the part's cells against them (`ucellCount`), and
+the part's cells are scored (`ucellScore`). A cell's score depends on its own entries alone, so no byte depends on the
+parts; where the run holds the stream resident (as it does at Suo), the parts read the matrix once.
+
+The parts are as few as keep a part's context within the bytes of the values the stream holds of the same cells
+(4 bytes an entry): what UCell holds of its own then grows with the matrix, as the stream does, not with the cells
+times the list. At Suo with 100 genes: 6 parts of 342 rows of each 2,048-row unit; the context is 152 MB where it was
+906 MB.
+
+Each phase that a flavour's run never calls now reads nothing of the stream (`reads` says so): the handed-over
+shares of a stream are cut by every phase that reads it, so UCell's stream was held in three cuts on handed-over
+buffers (the unused `genes` and `collect` phases split its blocks by genes and whole) where its own phases split it
+once, by rows.
+
+#### Gene signature on the score method
+
+The Gene signature analysis no longer scores cells itself. Its Run dispatches `analysis.run`, whose implementation
+requires one `compute.score-genes` step a set (`analysis-modes.js` `computes`, Gene signature's `signatureComputes`):
+the set as the gene list (its genes as typed; the method matches them by the one name rule), the analysis's method and
+its options under the method's names (`ctrl_size`, `n_bins`, `random_state` for the module score; `max_rank` for
+UCell), `cells: 'all'`, `key_added: null` (the set's name, made portable), `if_exists: 'replace'`, `show: false`. Each
+is a step of its own, grouped with the run's step under "Run an analysis"; a step whose recipe is mounted finds its
+result as it is and computes nothing; one of another recipe replaces the field (Undo brings the earlier back). The
+analysis then reads each score field at its pages' or groups' cells (`MultiVariableAnalysis.signatureOfScores`: the
+scores there, and the statistics `_computeBasicStats` made before) and draws them as before. A person's Run, an agent's
+`analysis.run`, a session's "computed again on open" and a replay take that one path.
+
+Its result holds, per set, the field and the result id it read, the genes scored, the controls, the constant and the
+missing genes (the result's `uns` record), and each group's statistics; and the groups' cells. No score array: the
+scores are the field's. Restored (a session, a history move), it reads the fields again. A field removed or holding
+another result's scores since makes the shown result stale (a reason of its own beside the provenance's) and a
+restored one held, unshown, with the reason on its line, until it is run again: drawn from the field now it would show
+other scores than its statistics. A result whose scores are not made in this browser (a session opened elsewhere) is
+held the same way: a restore computes nothing, and reading the field would; Run computes it.
+
+Removed with it: `MultiVariableAnalysis.computeSignatureScore`, `_ensureGeneMoments`, `_ucellScores` and
+UCell's worker lease; `stats/signature-score.js` (`SignaturePageScorer`); the worker tasks only the signature used
+(`UCELL_SET_CONTEXT`, `UCELL_ADD_GENES`, `UCELL_FINISH`, `UCELL_CLEAR`, `COMPUTE_GENE_MOMENTS` and its handler
+`geneMomentsOf`); the gene stream's split delivery (each worker its range of cells, UCell's only) with
+`splitColumnsByCellRanges`, `lowerBoundOf`, `sparseEntriesOf`, `GeneRoute.generations`, `requireColumnDelivery`;
+`visitGeneColumnsHere`; `fillUnread`; `comparison-module.js` `computeSignatureScore`; the signature's derived results
+(`_publishDerivedResults`) and with them the `signature` owner of `registries/derived-results.js` and the registry's
+scores (no owner writes one: `getScores`, `keepCellsBelow`, `moveCells`, `clearScores` and their calls in
+`open-cells.js` and `view-context-viewer-sync.js`); the viewer protocol's `analysis` origin, in the three
+repositories, with Python's and R's `scores` option of a pull (the signature's scores are computed columns, pulled
+with `fields` under their keys).
+
+#### Computed columns on the viewer channel
+
+Every obs column a Compute method wrote and the reader presents beside the file's own (Leiden's
+labels, a QC metric, a pseudotime, a score) is a result on the viewer channel: kind `categorical` or `continuous` as
+the page lists the field, origin `computed`, id the key the page finds it by (`obs/<key>`, a modality's per-cell
+column `obs/<modality>:<key>`), its meta's `key` the name it is shown under (a rename travels; the id does not move).
+A notebook's `viewer.pull(adata)` (Python) and `cellucid_pull(object, viewer)` (R) write it under its key, a
+categorical with the colours it is shown in, governed by `fields` as the person's own fields are. A column the open
+file stores whole (an element an in-place save wrote) is the file's own and is not sent as computed.
+(`app/viewer-host/results.js`, `data/viewer-protocol.js` `VIEWER_RESULT_ORIGINS`.)
+
+#### The dendrogram and the one hierarchy module
+
+The method `dendrogram` (scanpy's `tl.dendrogram`) joins the groups of a labeling into a tree by the correlation of
+their mean cells in a latent space, and writes scanpy's `uns['dendrogram_<groupby>']`: the linkage matrix, `groupby`,
+`use_rep`, `cor_method`, `linkage_method`, `categories_ordered`, `categories_idx_ordered`, `dendrogram_info` (scipy's
+`dendrogram` record: `icoord`, `dcoord`, `ivl`, `leaves`, `color_list`, `leaves_color_list`) and
+`correlation_matrix`, under the new structure `uns.hierarchy` (a dict that follows its labeling, as PAGA's
+`uns.abstraction` does), so `sc.pl.dotplot(…, dendrogram=True)` reads it as its own. Options: the groups (Automatic as
+PAGA's: a clustering, else the first categorical field, else Leiden made first), the latent (PCA made first where
+none), the columns used (`n_pcs`), the correlation (Pearson, Spearman, Kendall) and the linkage (complete, average,
+single).
+
+It runs one program, `group-means` (units over grains of cells, then over blocks of four columns, then one unit that
+links), over the one hierarchy module, `numerics/hierarchy.js`, moved from `app/analysis/operations/
+hierarchical-clustering.js`; the dot plot's group order and the Genes panel's heatmap use the same module.
+
+#### The dot plot and the heatmap ordered by the dendrogram
+
+The dot plot (Group order: Dendrogram) and the Marker genes heatmap (Show: Clustered, its group axis) order their groups
+by their field's dendrogram when it has one, as `sc.pl.dotplot(…, dendrogram=True)` does, and otherwise as before (the
+groups clustered by the plotted genes' means). One record reader (`data/anndata/dendrogram-record.js`,
+`readDendrogram`) and one order rule (`app/analysis/shared/dendrogram-order.js`) serve both plots. The record is read
+through the reader's `readUns`, so a file's own `uns['dendrogram_<groupby>']` (scanpy's) and a computed one mounted by
+the reader are read by the same path; the comparison module's computed link gains `readUns` (the shown adapter's), the
+one way an analysis reads a record of `uns`, stored or computed. A contract test reads scanpy's record from the
+clustering fixture and the same values computed and mounted (`dendrogram-order-contract`), and the first-class matrix's
+`uns.hierarchy` row walks the dot plot ordered by it on both twins.
+
+Where the record does not hold (below), the plot orders as without one and its line turns amber, its (i) saying why:
+"Not by the dendrogram dendrogram_cell_type: Computed by the 4 groups obs['cell_type'] had; it now has 3. Compute it
+again on the column as it is now. The groups are clustered by the plotted genes' means instead." The order says why
+as a key too (`DendrogramOrder`'s `reason`): its record cannot be read or drawn (`unreadable`), it is of another column
+(`other-column`), it was computed by other categories than the column has now (`stale`, with how many groups it
+`recorded` and how many the column has `now`, equal where only their order changed), or a plot column is several
+categories together (`pooled`); a restored result's order is held to the same shape (`isDendrogramOrder`). Groups
+left out of a plot (a subset, a group with no cell in the plot's cells, groups not tested) keep the record's order
+among those shown, and the heatmap draws the record's tree cut to them.
+
+#### The agents' side: `compute.result` by a field, refusals that name what was read, the price of required steps
+
+**`compute.result` with `by`.**
+
+What it does: `compute.result {result, by}` answers, beside the result's own numbers and tables, one table for each
+column of the cells the result wrote (`obs.labels`, `obs.numbers`, `obs.counts`, `obs.flags`), a row for each category
+of the field `by` among the result's cells, and the cells in no category last as `(no group)`:
+- a column of numbers: `group, cells, mean, median, q25, q75, without_value`, the groups by falling mean. The same
+  numbers and the same rules as the by-group diagnostic's table (quartiles by numpy's linear rule, each group's order
+  statistics selected on an analysis worker); one implementation, `diagnostics.js` `tableBy` beside `byGroup`, the
+  per-group helpers (`valuesByGroup`, `quartilesByGroup`, `groupedNumbersRow`, `groupOrder`, `groupsOfCodes`) shared.
+- a labeling: `group, cells, <column>_<category> …, without_value` (a crossing, as `pd.crosstab`), the groups by
+  falling cells. A category's column is prefixed by the column's key, as the fates table prefixes its lineages, so no
+  category name can collide with `group` or `cells`.
+- `top` cuts each table's rows; `of` says how many there are.
+
+Both columns are read at the result's cells: a labeling and the field as the dataset presents them now (a renamed or
+merged category counts under its name now, as the dendrogram's and the ladder's tables count), a column of numbers as
+the result holds it (exact; `obsAtScope` would hand float32).
+
+Why by falling mean, not by median as the by-group diagnostic draws: under "names and summaries only" the median and
+the quartiles are withheld (they are one cell's own value), and an order by them would still say their ranks; the mean
+is sent. The rows an agent reads first under `top` are where a score is highest.
+
+Refused, in a sentence naming them: a `by` that is no categorical field of the dataset or its computed results (the
+fields there are listed; a person's own annotation is not one a computation reads: `field.summary` summarizes it), and
+a result that wrote no column of the cells (the dendrogram, a PCA, a graph: their own tables answer).
+
+The data guard: `compute.result` was already classified (its tables' columns by name, `SINGLE_CELL_COLUMN`), so the
+`by` tables' `median`, `q25` and `q75` are left out under the switch and the means kept; a `by` field whose groups an
+agent shaped by naming cells is refused (`SHAPED_INPUTS['compute.result']`).
+
+Tried and dropped: answering `by` through `field.summary` (it summarizes any field by a categorical already, computed
+columns included). It reads every open cell rather than the result's, gives min and max rather than quartiles, has no
+crossing of two labelings, and would make `compute.result` dispatch a read; one table builder in `diagnostics.js` serves
+both the diagnostic and `by`.
+
+**A refusal of the data names what the run read.**
+
+A program refuses with a code and facts only (`KernelRefusal`); a category is a code there. `refusalSentence(method,
+refusal, read)` now hands the words what the run read of its inputs (`filled`, by role and part, as the kernel is
+handed it: a labeling's `codes.categories`); the plan hands nothing. The run keeps what its fills answered beside a
+program's refusal (`run.js`, a `WeakMap` by the refusal), so `ended` words it with them. The dendrogram's
+`groups-without-cells` names the first category with no cell, and how many there are (the program reports the first
+code and the count; naming every one would change the program's facts, and so every kept dendrogram, for a sentence).
+
+**Defects found on the way, fixed at their cause.**
+
+- **The dendrogram could not be stored on a page.** Its kernel's `elements` called `subarray` on outputs the page's run
+  hands over as handoffs (`run.js` `madeContext`); the kernel examples passed because their harness
+  (`tests/helpers/kernel-examples.mjs` `runOnChain`) read every output into an array before `elements`, which the
+  product does not. Fixed twice over: the kernel declares the leaves and the colours it names categories and colours
+  by among its `reads` (read into the page), and the harness hands `elements` the outputs as the engine made them and
+  reads each handoff of the elements afterwards, as the store does. Every kernel example passes; the old kernel fails
+  the harness in both transports.
+- **`compute.result` (and the Computed details) of any gene score failed**: a gene list's recipe input names no key
+  where its genes were found by the axis's index (`var_names`), and `describe.js` took a null key for "read nothing",
+  which a gene list has no words for. A gene list's input now says what its genes were found by (`var_names`,
+  `raw.var_names` or `var['<column>']`), in its option's row after the set.
+
+**The strict share of the agents' tools (`agent-providers.test.mjs`).**
+
+OpenAI's strict mode lets a call name no parameter a tool does not list. A Compute method's tool lists its main options
+and takes every other option of the method by name (`compute_options` lists them), so it is never strict: one a method,
+by design. The share ("most tools are strict") now counts only the tools loose for the other reason (an optional
+property whose null already means something, which a schema can avoid), and the test holds that only a Compute method's
+tool takes parameters it does not list.
+
+**The price of a run's required steps.**
+
+An action whose run requires others first (Gene signature's `analysis.run` scores each set with `compute.score-genes`,
+each a step of its own under the run's go-ahead) was asked about with its own estimate only. An estimate may now name
+the actions its run requires (`requires: [{type, params}]`, as the implementation's `requires` stage will name them);
+the dispatcher estimates each by its own owner's estimate (Compute's price) and adds them: time and bytes summed, the
+words of each after the run's own ("first Compute gene score (373 cells · about 1 s); …"). The heavy-work card shows
+them, and the person's heavy-work permission judges the sum. Why the estimate names them rather than the dispatcher
+calling `requires`: Compute's `requires` stage opens the run (its ticket, its timing) and is called once per dispatch.
+
+#### First class: the golden history, the first-class rows, scanpy reads the copy
+
+- **The shared golden history holds every clustering and score.** A branch "Clustering" from the tip of "Embeddings"
+  records, each a step: Leiden restricted to two clusters of the first clustering (`leiden_R`, the T and NK cells'
+  clusters "1" and "2" refined together); a ladder of three resolutions (0.25, 0.75, 1.5: one step, one result a rung,
+  each rung the result of a run at its value alone); the dendrogram of `leiden_R` in the trajectory's diffusion map;
+  the cell cycle of two lists of the golden's genes (one gene the matrix lacks); and Gene signature run in a window,
+  the score of every cell it requires first a step of its chain (said "…, for Run an analysis"), the two grouped as
+  the chain groups them. A branch "Cut" from that tip records the step the drawing mode's Cut makes: a sub-cluster of
+  `leiden_R` refined again at the resolution its search found, `key_added` none, Replace, shown — so `leiden_R` is
+  replaced in place and the view colored by it. Python, R and the browser's copy are held to the same rows and values.
+- **Each result says its scope** (`computed.results[].scope`: the digest of its cells, or none for every cell): Gene
+  signature's score is of every cell, as its run asks (`cells: 'all'`), the other results of the T and NK cells.
+- **Overwrite is part of the shared sequence.** The cut's tip is applied with `overwrite` after the clusterings':
+  its `leiden_R` replaces the one the sub-clustering wrote (`replace` rows, "Written by an earlier apply from another
+  computation; replaced."), and `uns['cellucid']['computed']` drops the sub-clustering, which holds nothing any more.
+  `computed.elements` is what every tip applied in order leaves; `computed.replaced` what the cut replaced, by the
+  result that wrote it, so a writer checked after the clusterings' tip is held to the sub-clustering's own values.
+- **A structure that follows its labeling is one rule, whatever made it.** The copy's and the packages' note for an
+  element whose groups no longer match its column said "Compute PAGA again on it." for every such element — a
+  dendrogram included. It now says "Compute it again on the column as it is now." for every one; the PAGA overlay keeps
+  its own words (`pagaAligned`'s `again`). The golden pins it: the cut's tip on a fresh object leaves the dendrogram of
+  `leiden_R` out ("Computed by the 11 groups obs['leiden_R'] had; it now has 13. …").
+- **First-class rows.** A fixture of 400 cells of four planted types with scanpy's stored twin of each element
+  (`scripts/generate-clustering-fixtures.py`, in the GPL reference environment: scanpy's Leiden needs igraph): a
+  refinement (`leiden_R`), a ladder's rung (`leiden_r0.5`), a module score, the phase and the S score, and
+  `dendrogram_cell_type`. The rows walk each as the file's own twin is walked; new walks: a legend merge, the Scrub's
+  slider over the rung's ladder, Gene signature reading the score it scored (computing nothing), and the dot plot of
+  `cell_type` ordered by the dendrogram (`dotplot`: the computed twin's and the stored twin's, each saying it is its
+  own). The Marker genes walk
+  takes its "another result" and "other clusters" runs from the row's own fixture.
+- **scanpy reads the copy.** `scripts/check-scanpy-reads-copy.py` reads a saved copy as scanpy does:
+  `sc.pl.dotplot(…, dendrogram=True)` says whether it read the dendrogram the copy holds or computed its own (scanpy
+  writes the one it computes under the key, so the record held is the one read only if it is still there), each column
+  drawn on the embedding, and cellucid-python's apply of the saved session compared with the copy element by element.
+  The clustering spec runs it on Pancreas.
+
+**Found while proving it (each fixed at its cause).**
+
+- **An empty list in a record was a number in cellucid-python.** The web app's element writer writes a list of
+  nothing as text (`string-array`: every item of none is text); cellucid-python kept a bare `[]`, which anndata writes
+  as an empty float64 array — so a gene score's `constant_genes`, the cell cycle's, and QC flags'
+  `outlier_thresholds.groups` (older: its golden values never held the type of an empty list) differed from the copy
+  once written. `_record` now holds an empty list as an empty array of text; the golden test checks the type of every
+  empty list (3 failed before, 201/201 after). Found by `check-scanpy-reads-copy.py` on a Pancreas copy.
+- **The matrix's R objects took the fixture's column names as R names them.** The walk built its
+  SingleCellExperiment and Seurat object with `DataFrame()`/`as.data.frame()` defaults, which make `T markers`
+  `T.markers`, so the session's copy of the column found none. They keep the file's names now (`check.names = FALSE`,
+  `optional = TRUE`).
+- **The Share dialog offers Intermediates only when the session holds one**, so the Pancreas test shares through
+  `history.share` with every value.
+
+#### Accepted on real data: Suo and Pancreas
+
+`compute-clustering-suo.spec` walks the lane as a person does on Suo (every one of its 561,947 cells, its stored 2-D
+UMAP colored by `cell_type`) and on Pancreas, in Chromium, Firefox and WebKit: the cut, Undo and Redo of it, the join,
+two regions separated by a search over every cell and again by the computed ladder, the ladder scrubbed by the pointer
+and a key, each of those steps undone and dispatched again with no gesture and found to make the same thing; a gene
+set typed and scored, the view colored by it; the cell cycle refused at Suo with Run off naming the genes its lists
+find; the dendrogram of `cell_type` ordering the dot plot of all 69 types; on Pancreas the cell cycle scored
+(`S_score_2`, `G2M_score_2`, `phase_2` beside the file's own scores) and colored by the phase. A refusal is read by
+the names it gives, never its words. It times nothing: the scale spec times Suo.
+
+What it found on Suo:
+
+- On the 2-D UMAP the four cell types that cover most of the plot (Mid erythroid, Iron recycling macrophage,
+  Monocytes, LYVE1+ macrophage) give no clean split for a line across their long axis; the fifth, Primitive
+  erythrocyte, splits at resolution 0.1. A person tries the next type, as the spec does (up to ten); each miss records
+  nothing. The clean-split rule (each side's majority label at least 60% of its cells) decides it, and it depends on
+  where the line falls in the view: the default 3-D view split Monocytes in the gestures' own run.
+- The refinement keeps the type's name on the cells with no edge to another cell of the type (147 of Primitive
+  erythrocyte's cells; its two largest parts hold 13,742 and 6,045), as the module says; every other part is
+  `<type>,<k>`, and every other cell keeps its type.
+- Tirosh's lists find 0 of 43 S genes and 2 of 54 G2/M genes in Suo's 5,103: `PIMREG` (the list's `FAM64A`, renamed)
+  and `GAS2L3`. The first count, 1 of 54, matched without the renamed symbols.
+- A result that writes several fields is shown by its first: the cell cycle colors by `S_score_2`; the phase is chosen
+  in Coloring & filtering as any field is.
+
+### Decisions and why
+
+#### Sub-clustering: Leiden's `restrict_to`
+
+- **The chain is always two steps.** The methods contract holds that every input visible at the defaults is
+  read by the default chain (an input left to none is handed over empty, as Palantir's terminal states are).
+  A step of no category runs no phase (`plan` returns at once, `work` states no call), so a Leiden of every cell
+  costs one more step of the chain's plan and nothing of the data.
+- **The subset is sized at plan time.** A link takes its source's length, so `codes-subset` writes exactly the
+  chosen cells. The plan already counted each named category's cells in the scope (`resolve.js`
+  `placedCategories`); it now hands them over (`cells`) with every stored category of the field (`all`). A run
+  whose codes hold another count is refused by the program (its codes are not the plan's).
+- **The column is assembled in the page.** Its categories depend on the clusters made and on which refined
+  categories kept a cell, known only after the clustering; one O(n) pass over int32 codes. The labeling's codes
+  reach the page through `codes-subset`'s `parent` output (a read of an output; inputs are not read back).
+- **A category a cluster would be named is refused before anything is read** (`label-taken`): a labeling that
+  holds `3,0` when `3` is refined would get two categories of one name. scanpy puts the cells of both in one
+  category; Cellucid refuses, naming the category. It needs the field's categories at plan time (`all`).
+- **Recipe ids of every Leiden result move once**: the recipe holds the new input `restrict` (read of nothing
+  for every cell), and the kernel's code fingerprint moved. Kept results are made again once; the golden history
+  was regenerated.
+
+#### The ladder: a sweep of Leiden's resolutions
+
+- **The outcome of a ladder lists its rungs** (`rungs: [{resolution, result, name, arrays, …numbers}]`, ascending)
+  beside the single shape, only where a method declares a sweep. Every reader of what a step made
+  reads it through one pair of functions (`computed-value.js` `resultsMadeBy`, `arraysMadeBy`): staleness by result,
+  the part of the computed value a step made or read, the Computed list, the pushes, a replay's names. The history
+  keeps a ladder's rungs in a step's summarized outcome (`history.js` `summarizeOutcome`). The action's result
+  schema is `oneOf` the two forms.
+- **The part a step made is `{made: [ids]}` for every step**: the design note's `{results}` is the shape of the part
+  a step read, which `computedPart` could not have told apart. Parts are computed from outcomes when compared, never
+  stored.
+- **Planned once, a rung a value.** The inputs, cells and shape of a ladder are resolved once; each rung's recipe,
+  keys and id are then made by the same function a single run's are (`resolve.js` `planAt`), its keys decided after
+  the lower rungs' (Keep both numbers them apart; Replace replaces a mounted result of a rung's name). The ladder is
+  one method of the run (`sweepPlanOf`): its chain computes the rungs not mounted (for a price, those not kept
+  either).
+- **The labels are read into the page once and split by rung** (`resolutions × cells` int32, 18 MB for 8 rungs at
+  Suo), since a handed-over output crosses once and a rung's column is a view of it. A single run still hands its
+  labels to the store without the page holding them.
+- **Refused:** `restrict_to` with `resolutions` (a refinement is one resolution; the option's own check says
+  why), a name given with a list (each rung is written under its own usual name: derived from the sweep, for any
+  method), a value twice, none, or one not above 0. No count limit: the price says the cost.
+- **Shown:** with Show when done, the rung at the value a run takes by default (resolution 1), else the nearest, the
+  lower of two as near; the others land as results not asked to be shown, all in one mount.
+- **The queue and the price say one step**, "Leiden · 8 resolutions" (the values its chain computes).
+- **The ladder's diagnostic**, "Clusters by resolution", reads the rungs of the ladder its result stands in (the
+  mounted results of the method whose recipes differ only in the resolution and the keys: same graph, cells and
+  seed), a bar a rung of the number chosen (clusters, modularity, largest, smallest), its own bar marked; its table
+  each rung. A diagnostic declares this read (`reads: {siblings: 'resolution'}`).
+- **Version 2** of `compute.leiden` gains `resolutions` in the same upgrader as `restrict_to` (one bump in an
+  unreleased wave); its kept example file was made again.
+- **A spec waits for a run asked to have landed and been recorded (2026-12-06).** `compute-rows.spec.mjs` waited for
+  `queue.whenIdle()`, which resolves at once while a Run just clicked still asks its price or plans (its run joins the
+  queue only when it prepares), then for the Computed header, which comes before the step is recorded; its ladder
+  test then read the history one step short. Not a product gap. The helper every Compute spec shares
+  (`tests/browser/helpers/compute-workflow.mjs` `idle`, which `compute-rows` had copied) waits for
+  `actions.whenPrepared()` (from the dispatch to its recorded landing), then the queue (runs with no dispatch: a
+  result made again, a search), then the history's idle. The ladder test's Undo now follows the landing directly:
+  during the race, the Computed section opened was recorded before the ladder's step, so a later Undo reached the
+  ladder; opening the section after the landing is a step of its own.
+
+#### The cut's search
+
+- **No halving.** Whether the sides split is not monotone in the resolution: Mid erythroid splits
+  at 0.2, not at 0.3, again at 0.5; halving converges on a boundary, not the lowest. Fixed rungs in parallel cost less
+  as well (measured before the build: a second ladder of 8, 1.16 s, against six halvings' 4.07 s).
+- **A clean split**: at higher resolutions the sides scatter over many clusters and their majorities differ on noise
+  (a homogeneous type has only such splits); requiring each majority to hold a share of its side keeps the answer
+  meaningful. The share is a recorded recipe constant of the gesture (`CUT_CLEAN_SHARE`), passed to the program.
+- **The step recomputes**: the search's labels are not kept; the restricted run at one resolution is about
+  0.6 s on one worker at Suo's largest type, and a step made from its recipe alone replays anywhere.
+- **One program for the clustering**: `leiden.js` exports its shape (`clusteringShapeOf`), buffers
+  (`clusteringBuffers`) and phases (`leidenPhases`, each unit at the resolution the program using them gives it); no
+  byte of `leiden` moved (every example's labels and summary compared before and after).
+- **A search is a run of the queue**, not an action: it answers numbers, and an agent uses the actions instead
+  (`compute.leiden` with `restrict_to` at resolutions of its choosing, or `resolutions`).
+- **Arrays a kernel hands its chain from the page** (`chain.js` `MethodSteps.given`: the sides) are filled as they
+  are, at their own length; nothing else in the run's machinery knows a search.
+
+#### The armed stroke and its hit tests
+
+- **One projection for every gesture (`ProjectedCells`).** The lasso projected a pane's drawn cells under the camera
+  captured at its press and bucketed them in 4 px screen tiles; that pass is now its own class, and the lasso, the
+  stroke's band and the cells near a point are its users. A cell's tile position is computed once per gesture, in
+  float64, by the same arithmetic as before, and kept beside the tile order (`xs`, `ys`): the lasso reads the very
+  numbers it used to compute again for every triangle it was near, so its answers are the same bit for bit (the
+  existing lasso contract, unchanged, and a new case comparing a lasso over its own projection with one over a shared
+  projection, vertex by vertex), and its moves are about three times cheaper. The positions are computed again in
+  the placing pass rather than kept per cell between the passes, so no cell-sized array of positions is held.
+- **The pane capture is one method** (`HighlightTools.capturePaneAt`), used by the lasso, proximity and strokes. It
+  was written out twice (lasso, proximity); the stroke would have been the third copy. Its status
+  (`paneCaptureStatus`: current, refiltered, stale) is read by the stroke at each move and at the release.
+- **A filter changed under a stroke** is read at the release: the stroke's cells are projected again, under the
+  press's camera, as filtered then. The lasso retires its gesture on a filter change (its preview would be stale
+  mid-drag); a stroke has no preview, so nothing needs retiring and the person's stroke is kept.
+- **The side of a cell** is that of its nearest point on the stroke, walking it from its first vertex, y down the
+  screen: on a segment, the sign of the cross product (positive the right hand); at a vertex where the stroke
+  turns, the outer side of the turn (the cells whose nearest point is a vertex lie in the wedge outside the turn: for
+  a hairpin, ahead of its tip); at a straight or reversing vertex, the incoming segment's sign. A cell on the line,
+  or nearest one of the two end caps, has no side. Distance ties go to the earlier segment; every answer is in
+  ascending cell order. A cut's sides are therefore the two halves of the band either side of the person's line, and
+  the band's cells past the ends are not taken as either.
+- **Escape** is the viewer's (a capture-phase listener on the window, so it runs before select mode's own and is
+  stopped there): with a stroke under way it cancels it; else it ends the strokes, and select mode stays on. A dialog
+  or a field keeps its own Escape. The page-wide rule is one predicate, `utils/key-ownership.js` `isPageEscape`,
+  which the selection tools' and the pick's Escape now read too (each held a copy).
+- **Under a pointer lock** a press stays the camera's: the pointer does not move on the screen, so no stroke can be
+  drawn.
+- **The click slop** is the pick's (`pressSlopPx`: 4 CSS px a mouse, 8 a finger or a pen, the farthest the press
+  went): a press that is a click for the pick is no stroke.
+
+#### Drawing on the plot: Cut, Join, Separate, Scrub
+
+- **What a gesture fills is declared, never named** (`GESTURE_NEEDS`, `gestureOptions`): a gesture is refused at
+  declaration where the method lacks what it fills (a labeling it writes; for Cut and Separate the kernel's search and a
+  sweep; for Cut one `categories` option an input reads; for Scrub a sweep list with a preset). So the UI names no
+  method or option: the resolution is the sweep's `each`, the ladder the list's preset, the restriction the one
+  categories option. The scrub's ladder is the preset (`LADDER_RESOLUTIONS` stays private to `methods/leiden.js`).
+- **The separation's judge is the search's.** Over a mounted ladder the page judges each rung's codes by
+  `splitsCleanly`, the rule the program's `report` applies: a ladder computed and a search give the same answer for the
+  same regions (the spec draws the same regions both ways and reads the same rung).
+- **The scrub's preview is the state's setter, not `color.by` dispatched per move**: a dispatched move would be a step
+  each; the preview follows the camera's pattern (owner changes first, one observed step at the settle).
+- **A tool's step goes through the dispatcher** with the person as origin, so it is a person's step like Run's.
+- **Status line words are of a known length**; category and field names, the rungs tested and the sentence of a
+  refusal are behind the toggle's (i) (the one interface rule: one short line, detail behind (i)).
+- **The let-go is observed at its event, its recolor as `after` (2026-12-06).** A change whose step is known only once
+  some work ends is observed at its event with that work as `recordObserved`'s `after`, never recorded after awaiting
+  the work. The history counts it from the event on (`pendingObserved`): `history.idle`, a move (`exclusive` awaits
+  `observedRecorded`) and an action on its domains (`before` awaits `observedRecorded(taken)`) wait for it; work that
+  resolves `false` says the change never came to be, and nothing is recorded. Before, `letGo` awaited the recolor and
+  only then called `recordObserved`: between the release and that call nothing counted toward any idle, so
+  `whenRecorded` (the dispatcher's idle, then the history's) resolved and the gestures spec read the history one step
+  short in WebKit; an action on the coloring started during a let-go could also apply before its step. Every other
+  caller of `recordObserved` (`camera-controls.js`, `settings-actions.js`, `layout-actions.js`,
+  `sidebar-controls.js`, `view-controls.js`, `dockable-accordions.js`, `figure-export-ui.js`,
+  `cinematic-camera/index.js`) calls it synchronously from the event, and `analysis/actions.js` passes its work as
+  `after`. The drawing mode's strokes dispatch after awaits (a search, then a dispatch), but the search is the queue's
+  long work, which an idle passes by design; the specs wait for the stroke's status line, said once the dispatch has
+  recorded.
+- **The release sees the pending move; a key is observed at the key (2026-12-06).** The Scrub learns of the slider's
+  moves through its frame-coalesced `onInput` and lets a drag go on the window's `pointerup`. When the drag's input
+  events and the release all landed before a frame ran (WebKit under load, once in the wave's gate's 12 runs;
+  reproduced 2 of 2 with frames 250 ms apart), the release found no scrub under way (`scrubbing` still false) and
+  cleared `dragging`; the slider's `change` then ran the pending move, which the Scrub took for a key's and let go
+  120 ms later, outside the idle. The slider field exposes its batching's `flush` (`createSliderField`), and the
+  release calls it before `letGo`, while `dragging` still says the move is the drag's. Tried and dropped: the flush
+  inside `letGo` for every let-go. WebKit blurs a focused range input at the press, after the press's own `input` (a
+  probe of the event order in the three engines: pointerdown, mousedown, input, then blur, in WebKit only); the
+  blur's let-go then ran the press's move, recolored to it and recorded a step mid-drag (the reduced-motion step of
+  the gestures spec failed in WebKit). The key path had the same gap by construction: a key's step was observed only
+  when the settle fired, so `history.idle` asked after a key resolved with no step; a key's move is observed at the
+  key with its let-go as `after`. Every other control that batches its input to a frame was checked: each acts on
+  its own `change` with the latest value, flushed or read there (the slider field of `controls.js`, the outlier
+  filter, whose `pointerup` only redraws and leaves a thumb holding an uncommitted value alone, velocity, PAGA, the
+  legend's range, the highlight page and category colors), or flushes at its own `pointerup` (the camera path's
+  transport bar, the analysis window's resizers, the floating panels' drag); the strokes take each vertex at its
+  event. None but the Scrub ended on an event before the batched move ran.
+- **An outcome carries what it is as data (2026-12-06).** What a stroke came to (`StrokeReason`, `data-reason`) and
+  why a dendrogram orders no group (`reason`) are keys beside the words, so a test, and any caller, tells one outcome
+  from another by the key, never by the sentence: before, a cut whose band held no cluster and one whose cluster lay
+  on one side were both "Draw across the cluster", which no test could tell apart, and the walks' helper
+  (`cutSomeCluster`) decided between a split and a miss by matching the line's words. The words a person sees are
+  unchanged; no key revealed a wrong one.
+
+#### Gene scores in the numeric library, and the program `gene-score`
+
+- **The controls are streamed, not held.** The design held the set's and the controls' entries; a module score's
+  controls are summed in var order, which is the order a pass meets them by cells (a row's genes ascend) and by genes
+  (blocks ascend), so each cell's control sum is made as the genes come. Only the set's entries are held, and only by
+  genes.
+- **The hold is bounded before the run.** A program's buffers are sized from its shape, so the set's entries need a
+  bound: the stream's own `entries` when the stream holds the set's genes alone, else the caller's `heldEntries` (a
+  module score streams every gene; its kernel passes the set's entries as the reader counts the set as a selection).
+  A run that meets more refuses, naming `heldEntries`. By cells nothing is held.
+- **Collect is one unit a block.** Its writes are declared from the plan alone (the engine's contract), and the held
+  offsets of a block's genes are known only from the block's own count (the `genes` call's partial). One unit writes
+  the block's held range; on handed-over buffers its member is delivered the whole block (one share more of each
+  block read by genes, nothing on shared memory).
+- **UCell reads the values the recipe names.** The analysis ranks the stored values (normalising and log1p change no
+  rank, but log1p's float32 rounding can make ties); its byte comparison runs the program on stored values.
+- **A module score with no control** is the set's mean, as the analysis gives it (13 of the 54 module sets of the
+  byte harness's fixtures find none); the summary says `controls: 0`; scanpy refuses there, which the method's differences say.
+- **First rates.** No method runs the program in the page yet, so its rates were measured in one thread in Node on
+  Pancreas beside `matrix-totals`' phases on the same stream and stated at matrix-totals' Chromium rates of the same
+  kind (a grain's rows, a row unit's, one unit) times the measured ratio. Its work is counted in entries read as
+  stored: an entry made in the transform counts four (det-math's log1p), a UCell entry or set value one a step of
+  its rank search (⌈log2(K + 1)⌉), a median's set value three. The first page run's own rates replace them.
+
+#### The score methods: gene scores and the cell cycle
+
+- **The gene list is an input kind of its own (`geneList`)**, named by a `gene-sets` option of one set (`single`). Its
+  genes are matched to the gene names of the axis of the matrix read (`adapter.geneNamesOf`: the data mapping's gene
+  names column where it maps that axis, else the index; unique, as the app lists them) by the one name rule of the
+  analyses (`resolveGenes`: exact, by case when exactly one name folds to it, an Ensembl accession of another version),
+  so a score and a Gene signature of one list read the same genes. A gene asked twice is scored once (the analysis's rule; the design
+  said "refused", the code never refused it). The plan places the list (`shape.geneLists[role]`: found genes in the
+  list's order, the missing ones, their entries over the scope); the run hands it over as `listed` (var positions in
+  the list's order: a stream of every gene) or `order` (each gene's place among its ascending positions: a stream of
+  the list alone), with the axis's names as the fill's answer (they name a module score's controls in its record).
+- **The recipe holds the list under its option** as `{name, genes}` with the found genes, and the missing ones under
+  `<option>_missing`, not in the recipe's input (`recipe.js` needed no change): a result made again from its recipe
+  finds the same names again, refused where one is gone; the record, an output, is a function of the recipe.
+- **Renamed symbols.** The three symbols of Tirosh's lists HGNC renamed (MLF1IP→CENPU, FAM64A→PIMREG, HN1→JPT1) are
+  matched under the current name when the old one finds nothing; part of the one rule, so Gene signature matches them
+  too. Pancreas finds `Cenpu` this way (21 of 43 S genes, 33 of 54 G2/M).
+- **The cell-cycle lists ship as data** (`data/gene-sets/cell-cycle.js`, from scvelo 0.3.4's BSD-3 copy, human
+  symbols). The two list options are left to Automatic (null), which reads them: an option of one gene set may say the
+  set its null reads (`automatic`, as a labeling or a matrix says what its Automatic reads); the form draws that set,
+  and an edit makes a set of its own. The gene-set editor offers them as built-in sets.
+- **scanpy's control rule for the cell cycle** (scanpy's own rule): two module scores, each its own draw from every gene with the
+  same seed, `ctrl_size = min(len(s_genes), len(g2m_genes))` of the lists **as given** (found and missing). Its lines
+  hand scanpy the lists as given (found names, then the missing), so scanpy's control size is the same.
+- **A cell-cycle run where either list has no gene in the matrix is refused**, the refusal naming the genes
+  found of each; scanpy fails on an empty list. On Suo: "of the 43 S phase genes it holds none, of the 54 G2/M phase genes 2 (PIMREG,
+  GAS2L3)", PIMREG found through the rename.
+- **A module score with no control** keeps the list's mean, with a note.
+- **The values** are an option: Automatic, those Data mapping › Expression values shows (on a matrix of counts; else
+  as stored), or named (stored, normalized, log1p, normalized · log1p; normalizing needs counts and is refused on a
+  matrix of none). A result of Automatic reads the `expression` domain (out of date when the setting changes): the
+  choice says so itself (`reads: 'expression'` on the choice, read by `resolve.js` for any method). UCell reads the
+  values as stored (a rank is moved by neither transform).
+- **The matrix** left to Automatic is the mapped one (`MAPPED_MATRIX_OPTION`, `automatic: 'mapped'`), not the counts
+  first as `MATRIX_OPTION`: a score is of the matrix a person looks at. `candidates.js` `matrixRead`, the form and the
+  plan read the option's `automatic`.
+- **A UCell rank cutoff that leaves the list no room** (`maxRank ≤ (K+1)/2`) is refused before the run, in the
+  method's words, as the program refuses it.
+- **The held entries** of a module score read by genes (the list's entries over the scope) are counted by the plan
+  from the reader's facts of a pass over the list's genes; a price of another share scales them by the matrix's
+  entries (`of`).
+- **Diagnostics**: the distribution of each score (the existing `distributions` builder); the cells of each phase are
+  the cell cycle's summary.
+- **Phase of a cell with no score**: none (scanpy calls it S). Phases compare float32 scores (scanpy float64).
+
+#### UCell in parts of the cells, and the module score's time
+
+- **Parts, not a smaller context alone.** The context of a cell is K floats sorted, K slots and 2 (K + 1) counters;
+  narrowing its types would save at most a quarter, and on handed-over buffers every member's arena holds the whole
+  arena (known regressions, "on handed-over buffers every worker holds the whole arena"), so the count grows with the
+  members: 6.40 GiB at Suo on 7 workers. Taking the cells in parts bounds it on both transports.
+- **The part's rule follows the stream, not the room.** The planner (`kernel-run.js` `planFor`) chooses workers by
+  the room and does not know a program's parts, and a program's shape does not know its transport or members. A rule
+  of the program's own shape keeps the share rule (`whole`): for a share of the cells the cells and the entries scale
+  together, so the parts and each part's context do too. Against the stream's **values** (4 bytes an entry), not its
+  entries (8): at 8 bytes Suo took 3 parts and the model counted 3.34 GiB on eight handed-over workers, over the bar.
+- **Two traversals a part, not one more for all.** Collecting the list's entries once (as the other flavours do,
+  `genes` and `collect`) and making each part's values from them would take one traversal fewer a part, but `collect`
+  reads whole blocks on one member, so on handed-over buffers a resident stream would be held in three cuts
+  (1,053 MB at Suo) instead of one (351 MB). Each part's `ucellSet` reads by row units, as `ucellCount` does. Where
+  the stream is resident (the plan holds it where the room does), the second and later traversals read nothing.
+- **A unit's rows are the same in every part.** A call's reads may follow its block alone (`share.js`: what a
+  member is handed of a block is cut once for every traversal), so a part is a slice of every row unit, not a run of
+  row units: unit u reads its whole rows in every part and counts those of the part.
+- **The module score's 2 s.** Measured in the page (below), the module score at Suo is the page's read of Suo's whole
+  matrix: the program's phases take about 0.5 s and run beside the read, all but about 0.1 s of them. The 2 s budget
+  cannot be met with the same bytes in the program: the budget is set from the product's median.
+
+**Why the prototype measured before the build was faster.** It read Suo's chunk files from the disk in Node, each of 8 workers its own
+contiguous share of the genes, and inflated them with Node's native zlib: a traversal took 0.40 s (warm cache), and
+its 1.08 s held two traversals (the totals and the gene means) and the score (0.23 s). The page reads Suo from the
+test host over loopback HTTP: 5,334 chunk requests a traversal (16,384-element zlib chunks of `X/data` and
+`X/indices`) at five under way, which the host answers about one every 0.4 ms (developer doc 40, "a pass's requests
+are priced at no less than what the host took"): 2.1 s or more a traversal before any decoding. The reader's own time
+was 0.25 to 0.37 s of it. A file picked from this computer reads in 0.93 to 2.1 s a traversal in Chromium (the
+table of full traversals).
+
+#### Gene signature on the score method
+
+- **One implementation** (the owner's rule): the analysis's five flavours are the method's, its numbers the
+  program `gene-score`'s. The analysis's Method choices are the method's flavour option's (`SCORE_GENES.options`),
+  in its order (module first); `analysis.signature.set` moved to version 3 for that order.
+- **Finding a step's result.** A mounted result keeps the action as it was dispatched (`asked`); a set's score is the
+  result mounted with its step's request with the action's defaults, whatever it asked of `show` and `if_exists`
+  (`shared/signature-scores.js`). After the step, exactly one is: a step whose recipe was mounted made none, one of
+  another recipe replaced it under the same key. Matching by the plan (the resolver's id) would need the compute
+  handle in the analysis; the request is in the state already.
+- **Two sets of one field name** (`CD4/CD8` and `CD4_CD8` are both `CD4_CD8` once made portable, compared folded as a
+  folder is) would have the second replace the first's field: Run is refused, naming both, until one is renamed.
+- **No cell sample first.** The analysis took a first pass on a sample of the open cells when that paid; its work is
+  now reading fields and summarizing, the scores' work is Compute's (with its own price and progress), so it runs
+  once on every open cell. Its estimate for an agent's heavy-work question is null (Compute's steps are priced and
+  asked about as the run's requirements).
+- **`analysis.run` reads `computed`** where the mode computes (`reading`), so a step of it is stale when a score it
+  read changes; its declared `reads` gained `computed`.
+- **The person's Run is a dispatch** (`ComparisonModule.requestRun`, set by `analysis/actions.js`), so its compute
+  steps are recorded and grouped as an agent's are; the Run button says "Running…" from the click, through the scores.
+- **A restore never computes.** The analyses' rule (a result is never a reason to read a column whose values are not
+  here) holds: a result whose scores are not made here is held, said, and given back as it was.
+- **The viewer channel's `analysis` origin removed**: its one user was the signature, whose scores reach a
+  notebook as computed columns (below); the protocol's example of a continuous result is a user field now.
+
+#### Computed columns on the viewer channel
+
+- *Read for the channel only when its values are here.* A computed column the page has not read is read in the
+  background to be sent only when its result is made in this browser (`computed-data.js` `statusOf(id).made`).
+  Reading one that is not would have the reader's not-made answer make it again: a computation nobody asked for,
+  started by a notebook being connected. Such a column reaches the host once the person has it made (Make on its row,
+  colouring by it).
+- *Sent once, kept while released.* The page releases inactive fields' arrays (`state/managers/field/residency.js`;
+  every inactive field when the tab is hidden). A computed column sent and released since stays as the host holds it
+  (no removal, no read, nothing sent) until its result (Replace, made again) or its meta (name, categories, colours)
+  changes; then it is read and sent again. Without that, every tab switch would read and send every computed column
+  again (two megabytes a column at Suo's size).
+- *The result kind follows the page's field.* A boolean `obs.flags` column is listed by the page as two categories,
+  so it goes as `categorical` with the colours shown; a count (`obs.counts`, a nullable integer) and a number go as
+  `continuous`. The note's plan ("flags continuous") was written against the store's encoding; the host gets what
+  the person sees.
+- *A field whose read fails is not read again.* Any field read to be sent (a person's restored field, a computed
+  column) whose read fails is reported once and not read again until the page lists it anew. Before, a user field
+  whose read failed (a pushed column restored without its values) was read again every 120 ms for as long as the
+  page was open: the read's end scheduled the next pass, which read it again. The contract test holds both kinds.
+- *The `analysis` origin is gone.* Its one user was the Gene signature's scores and sets
+  (`registries/derived-results.js` owner `signature`); once the signature scored through `score-genes` (below) its
+  scores are computed columns, and the origin was removed from the protocol in the three repositories.
+
+#### The dendrogram and the one hierarchy module
+
+- **Bit for bit with scanpy, not to float rounding.** Every number of the record equals scanpy 1.11.5's (pandas
+  2.3.3, scipy 1.16.3) on Pancreas' `clusters` (every column and the first 10 of `X_pca`) and Suo's 69 cell types on
+  `scanvi`, for each of the three correlations and three linkages: 27 configurations. That needed four things the
+  plan did not know:
+  - **The means are float32 Kahan sums.** pandas' `group_mean` of a float32 frame sums in float32 with Kahan's
+    compensation, cell after cell, and divides in float32 (`_libs/groupby.pyx`). A float64 sum rounded once (the
+    first reading) differs in 111 of Pancreas' 400 means. The program sums each column of each group in
+    float32 (`Math.fround` on every operation), cells in order, one unit a block of columns, so the sums do not
+    depend on the workers; a group's count is cast to float32 as pandas casts it.
+  - **pandas' Pearson is fused on arm64.** `nancorr`'s Welford loop is compiled with each update contracted into a
+    fused multiply-add in the arm64 wheels (this machine): the loop rounded twice differs from pandas in 28 of 64
+    Pancreas entries, fused in 0. JavaScript has none, so `numerics/fused-multiply-add.js` computes IEEE's
+    `fusedMultiplyAdd` exactly from `+ − ×` and the bits of a double (Dekker's product, Boldo and Melquiond's
+    correctly rounded sum of three with rounding to odd; BigInt beyond the safe range). An item's running mean,
+    deviations and sum of squares are its own, so a pair costs one fused dot product. The x86-64 wheels round twice:
+    there scanpy's correlations can differ from Cellucid's in the last bit (said in the method's differences).
+  - **Ties are scipy's.** Spearman's and Kendall's correlations of 24 columns tie often (Suo: 1,352 and 2,201 equal
+    distances), and the old agglomeration (the global minimum, ties to the smallest numbers) then made other merges
+    than scipy. Pancreas and Suo hold such ties, so scipy's algorithms are ported statement for statement: `nn_chain` for
+    complete and average, `mst_single_linkage` for single, then its stable sort by height and its `label`. They are
+    the module's one linkage, for the plots too.
+  - **scipy's average update is fused too.** `(n_x d_xi + n_y d_yi) / (n_x + n_y)` is compiled as
+    `fma(n_x, d_xi, n_y·d_yi) / (n_x + n_y)` in scipy's arm64 build: only that form matches all 144 reference cases
+    (the plain form and the other fusion each miss 7).
+- **Spearman and Kendall are exact without fusion.** Spearman's ranks are half-integers centred on `(N + 1) / 2`,
+  whose products and sums are exact; Kendall is scipy's tau-b (pandas calls `kendalltau`), counted in integers and
+  divided by two square roots in scipy's order (the pair's smaller item first).
+- **Leaf order is scipy's everywhere.** A node's smaller child is drawn first, so the dot plot's dendrogram
+  order and the heatmap's leaves are scipy's. Pancreas' Pearson/complete order moves from Ductal, Ngn3 low EP,
+  Ngn3 high EP, Pre-endocrine, Epsilon, Beta, Alpha, Delta to Ductal, Ngn3 low EP, Ngn3 high EP, Delta, Beta,
+  Alpha, Pre-endocrine, Epsilon (scanpy's). No existing test or spec pinned an order that moves.
+- **The one Pearson, two roundings.** The plots' correlation distance is one minus the same pandas
+  Pearson, by the same functions, and their average linkage is scipy's update; but the plots round each update twice
+  (pandas' and scipy's x86-64 arithmetic) where the dendrogram fuses it. Fused, the dot plot's order (computed on the
+  page's thread) took 218 ms at 300 groups × 300 genes, over the 50 ms frame bar, and the Genes panel's correlation
+  about sixteen times its CPU; the plots hold to no reference that fuses. The rounding is the functions' `fused`
+  argument, so the choice is two call sites.
+- **The cells' order.** The reader hands a computation the cells in their original order
+  (`cellucid_original_position`), the order of the dataset a Cellucid-ready file was prepared from; the reference
+  is computed in that order. scanpy reading a priority-ordered file sums its means in the stored order, which differs
+  in the last bit of 42 of Pancreas' 400 means and 38 of Suo's 1,656.
+- **Refusals.** A category with no counted cell among the cells of the run is refused, by its place and the
+  count (`groups-without-cells`); one category is refused (`one-group`; scipy links two or more); more columns than
+  the latent holds (`too-few-columns`). A cell whose latent row is not finite is left out of its group and counted
+  (`non_finite`), as the app's other latent methods leave such rows; pandas skips a missing value alone and sums an
+  infinite one.
+- **A constant group** (its mean the same in every column) has correlation 0 with every other and distance 1, the
+  module's rule; pandas answers NaN, which scipy's linkage refuses.
+- **The link runs in a worker, making nothing.** The correlation, the linkage and scipy's drawing are written as
+  `…Into` functions over buffers the program declares (offsets in its scratch, no view, no object), so the link unit
+  obeys the engine's rule that a unit makes nothing; the plots call allocating wrappers of the same functions.
+
+#### The dot plot and the heatmap ordered by the dendrogram
+
+- **Which record.** Of the field's column: the dendrogram the person computed of it last (the newest computed result
+  whose `uns.hierarchy` element is by that column, whatever its key), else scanpy's key `dendrogram_<column>`. scanpy's
+  key alone would never take a dendrogram the person computes beside a file's own (`dendrogram_cell_type_2`: a file's
+  own key is never replaced) or one under a name given. Where both exist the plots take the person's; scanpy reading a
+  saved copy takes `dendrogram_cell_type` unless told `dendrogram='dendrogram_cell_type_2'` (the dot plot's page says
+  so).
+- **Which column.** The field's own column by the name the dataset gives it (a renamed field by its `_originalKey`),
+  then, for a field the person derived from a column (a merge or a grouping of categories, `_sourceField`), that
+  column: a merge makes a field of its own (`cell_type (merged)`), and its plot must say the dendrogram of `cell_type`
+  no longer holds rather than say nothing. A modality's field (`rna:cell_type`) reads its modality's `uns` (`ownRef`),
+  as scanpy run on that modality writes it.
+- **When it holds.** Its leaves must be the field's categories in order, a category renamed in this browser counting as
+  itself (the dataset's names, `_originalCategories`): `paga-record.js` `pagaAligned`, the one rule every element that
+  follows a labeling is held to (the copy, the PAGA overlay). Merged, added, removed or reordered categories make it
+  stale, said as above.
+- **Groups left out** keep the record's order among those shown; the heatmap's tree is the record's cut to them, each
+  merge of two shown branches at its height, a branch holding one shown group being that group. scipy's leaf order
+  (each node's first child first) is kept by the cut, so the order is the record's filtered and the tree never crosses
+  its leaves. A column of several categories (the Genes panel's pooled small groups) is no leaf: stale, said.
+- **The record is checked** as scipy's `is_valid_linkage` checks a linkage (each child a leaf or an earlier node, each
+  node joined once, finite heights ≥ 0, sizes the sum of the children's), the leaves a permutation each named once,
+  and `categories_idx_ordered` equal to the linkage's own leaf order (what scanpy writes by construction; a record
+  whose order is not its linkage's would draw crossing branches). `groupby` of several columns (scanpy's combined
+  categories) orders no one field. A defect is said, never thrown.
+- **When it is read.** Only when the order is Dendrogram (at the run, and at each redraw of the shown result), so a run
+  ordered as in the field never reads it (and never makes a computed one not in this browser); read at each redraw, a
+  dendrogram computed after the run is taken when the order is switched to it. The dot plot keeps the decision with
+  its result (sessions restore it), and the run keeps its grouping (`summary.grouping`: the field's columns and
+  categories, each group's category; `summary.groupCategories`) so a redraw matches the record to the groups the run
+  made, not to the field as it is later. The golden history's marker results record the same two, so a restored
+  result is matched as a fresh one is. The heatmap reads it at each clustering (a restored result is clustered
+  again).
+
+#### First class: the golden history, the first-class rows, scanpy reads the copy
+
+- The cut is its own branch, not the last step of "Clustering": the sub-clustering's result is then at a tip, so each
+  package's walk over the tips names every result the file carries, and the replace is applied (with overwrite) on an
+  object an earlier apply wrote, which is the case the three writers must agree on.
+- The dendrogram is computed in the diffusion map (15 columns), not the stored 2-column embedding: in two columns every
+  pair of groups correlates by ±1, which makes every height 0 or 2 and the order a tie.
+- The cell cycle's lists in the golden are of its own genes (it holds none of Tirosh et al.'s); the clustering
+  fixture holds the first ten genes of each of the app's own lists, read from `data/gene-sets/cell-cycle.js`.
+- The fixture's refinement is at resolution 0.5 (scanpy's twin and the run): at 1, a T sub-cluster of 8 cells is one
+  Marker genes does not test, while scanpy's smallest has 13 — the walk compares the twins, so both are refined where
+  each cluster is tested.
+- The follows note names no method: Python and R would need the action catalog's titles in the apply to name one, and
+  PAGA's sizes are recomputed with PAGA, not alone, so naming the element would be wrong for them.
+
+### Measurements that justify it
+
+#### Sub-clustering: Leiden's `restrict_to`
+
+- Against networkx's Louvain (BSD) on the subgraph scanpy's `restrict_adjacency` cuts from scanpy's graph of the
+  fixture's planted latent space, at resolution 1, for one category (`B`, 380 cells) and two named in reverse
+  order (`C`, `A`: 820 cells): modularity at least Louvain's − 1e-3 (`scripts/generate-numerics-fixtures.py`,
+  `layout.restricted`).
+- Against scanpy's own `rename_groups` column of those communities: every cell not refined has scanpy's label
+  byte for byte, every refined cell the same prefix (`C-A,` for the second).
+- **The draws allow exact identity**: a refinement's clusters are, label for label and to the same quality bits,
+  the program's own clusters of the induced subgraph handed over whole (asserted on both fixture refinements and
+  in the program's own test).
+- The adjusted Rand index of the clusters against the planted groups within 0.1 of Louvain's.
+- Edge cases: a refined cell with no edge among the refined (keeps its category), no edge at all (no cluster,
+  every cell keeps its category, a note), every category refined, cells of no category, two categories named
+  in reverse order, the label-taken refusal and its words, a count the codes do not hold, the upgrade of a step
+  recorded at version 1.
+- On a page (`openComputePage`): `leiden_R` lands with the kept categories in the colors shown (a color the
+  person set included), in the `colors` domain; refined again in place (its earlier result in `inputs`, no step
+  out of date, every category not split keeping its color, which needs the colors read before the mount: the
+  test fails without either half); Undo and Redo; a category no longer there refused by name; Keep both.
+
+- `codes-subset` at Suo's 561,947 cells, one category of 8,144 cells, Node single thread, 15 runs: median
+  2.30 ms (4.1 ns a cell), load average 18 to 25. Its rate is stated at 3 ns a cell; beside the clustering it is
+  under a percent of the step.
+
+#### The ladder: a sweep of Leiden's resolutions
+
+Suo (561,947 cells, its stored graph of 12,558,296 entries), through the deployed page in Chromium, shared memory,
+alone (`HEAVY_ALONE=1 HEAVY_LOAD=8`, one-minute load 5.1 to 7.6 through the run):
+
+| Run | Time | Priced | Workers | Counted memory | Longest frame |
+|---|---|---|---|---|---|
+| The ladder of 8 (0.1 … 2), three seeds | 38.18, 35.86, 36.85 s (median 36.85) | 23.31 (first, stated rates), 38.10, 36.96 s | 2 | 0.777 GiB | 17 ms |
+| Resolution 1 alone, two seeds | 10.69, 9.94 s | 10.31, 10.65 s | 1 (a chain step of 2) | 0.556 GiB | 17 ms |
+
+The ladder ran on 2 workers: each worker of the clustering program holds about 0.21 GiB of its own at Suo (its level
+arrays, most of it the next level's entries, `netIndex` and `netWeight`, sized at the graph's entries), and the
+planner fits the run into the room the page's memory model leaves beside Suo (`kernel-run.js` `planFor`): 2 workers
+hold 0.60 GiB of chain, 4 would hold 1.01 GiB, 8 1.84 GiB. The prototype measured before the build took 14.96 s: the program on 8 workers in Node with
+no such room. The ladder of 8 takes 3.7 times one resolution alone (8 rungs on 2 workers), 0.46 of eight runs one
+after another. The price is within a factor of two of the time once the page has measured a run (the first,
+on the stated rates, 1.6). The 2 workers were the browser specs' default device (4 cores, a pool of 2), not memory: at the machine's 10 cores
+the ladder of 8 takes 15.19 s (the cut's search, below).
+
+**Leiden's rate on a ladder.** A ladder's resolutions run at once, one a worker, each walking its graph through memory
+the others walk too. In one page at Suo (Chromium, the sources, load 17 to 22), one resolution alone took 345 ns a count
+of `iterate` (shared) and 349 (handed); the ladder of 8, 579 and 600 ns a rung: each rung 1.68 to 1.72 times slower.
+`iterate` is stated so (`numerics/program.js` `StatedRate`): 210 ns alone, and 21 more for each other worker beside it
+(210 × 1.70 = 357 on 8). The ladder's first price went from 7.1 s (0.48 to 0.50 of its time) to 10.8 s: 0.72 of
+15.07 s shared and of 14.93 s handed, alone at loads 7 to 11; the cut's search from 0.69 to 0.74 (shared) and 0.59 to
+0.61 (handed) to 0.92 and 0.78; one resolution alone is priced as before (7.1 s for 10.5 to 10.6 s in that page).
+Once a ladder has run, a single resolution is priced from it at the pace alone (`kernel-run.js` `acrossWorkers`), no
+longer at the ladder's pace divided among eight.
+
+#### The cut's search
+
+Suo, Chromium, shared memory, a pool of 8 workers, runs made alone (load 7.9–16.5 through them):
+- The cut's search across Mid erythroid (55,096 cells; a line through its centroid across its principal axis in the
+  2D UMAP, the sides 2,856 and 3,574 cells), the ladder of 10 then 8 rungs inside (0.75, 1.5]: 3.85 s median of three
+  (3.74–3.97), priced 4.1 s once this machine had measured a run, 2.0 GiB counted. Found 1.5: at 0.2 the sides'
+  majorities differ but the left one holds 59% of its side, under the share. The cut's step at 1.5: 2.55 s.
+- The ladder of 8: 15.19 s median (15.64 s on the tree before this work, the same arithmetic), 2.0 GiB counted.
+- The search's own phases (placing the sides, setting the rungs, the judge, the report) cost little beside the
+  clustering; their stated rates were measured in one thread beside Leiden's `finish` on the same cut and scaled to
+  Leiden's Chromium `finish` rate.
+
+#### The armed stroke and its hit tests
+
+Node 26 (V8), this machine, synthetic Suo-sized panes (561,947 drawn cells: 69 Gaussian clusters of falling size, as
+Suo's cell types; a 1,400 × 900 px pane with its left 300 px under the sidebar; 3D under a turned perspective
+camera), medians of 7 runs. Load averages are given beside each.
+
+| What | Before (the lasso's pass) | After |
+| --- | --- | --- |
+| The pane's projection, whole: 2D / 3D | 10.75 / 8.23 ms (load 26.7) | 14.55 / 12.64 ms (load 7.7–9.6): one pass counts, a second places with positions |
+| In slices of 8 ms (`SELECTION_SLICE_MS`): longest slice | 8.2 ms | 8.4 ms (2–3 slices) |
+| A cut's band (24 px either side of a 400 px line of 134 vertices through the largest cluster; 70,000–76,000 cells in the band), whole | — | 13.0 / 12.4 ms (a first form that projected a cell again for every segment it was near took 40–42 ms) |
+| The band in slices: longest slice | — | 8.3 ms (2 slices) |
+| A 120-vertex lasso over the shared projection | (re-projecting) 14.6 ms | 4.8 ms |
+| The cells within 16 px of a point | — | 0.36–0.39 ms |
+
+So a cut's stroke over every Suo cell costs the main thread about 27 ms of work after the press, in slices of at most
+about 8 ms (most of it while the stroke is still drawn), well inside the 50 ms frame bar. The positions add 16 bytes
+a drawn cell for the length of a gesture (9 MB at Suo), released with the gesture.
+
+In the page at Suo (every cell open, Chromium with the GPU flags, run alone; three strokes of 500 px in 2D and three
+in 3D, the Long Animation Frames API watched from the press to the band's sides known): no long animation frame began
+after a press; the pane's projection was ready at every release (it is done in slices while the stroke is drawn);
+the band took 10–16 ms in one or two slices, the longest 11.8 ms (the band checks its deadline per segment). The
+API's entry that starts before a press spans the viewer's idle time since its last rendered frame (no blocking time,
+no script), and is not the stroke's.
+
+#### Drawing on the plot: Cut, Join, Separate, Scrub
+
+At Suo (561,947 cells, every cell open), the machine's cores, each engine run alone (load 5.4–7.8), the ladder of 8
+computed (Chromium 14.6 s, Firefox 12.6 s, WebKit 11.9 s), then the Scrub: every rung's codes read before the slider
+is on in 0.84–0.90 s; three drags across the ladder and back (80 moves each) and three runs of seven arrow keys.
+
+| Engine | Long animation frames over 50 ms from the press | Gaps between animation frames (median / p95 / max) | Steps recorded |
+| --- | --- | --- | --- |
+| Chromium (GPU flags) | 0 (none at all) | 17 / 17 / 33 ms | one a scrub |
+| Firefox | not offered by the engine | 8 / 17 / 18 ms (keys 8 / 10 / 10) | one a scrub |
+| WebKit | not offered by the engine | 17 / 26–32 / 32 ms | one a scrub |
+
+A scrub ending on the rung it began on records nothing; seven arrow keys within the settle are one step. Cut and Join at
+Suo by the drawing mode (Chromium): the cut's search on Monocytes 4.9 s from the press to the landed `leiden_R`
+(found 0.1; NK and LYVE1+ macrophage, cut across their long axes, split cleanly at no rung, each said in 3.4 s); each
+step undone and dispatched again with no gesture made the same labels (digest) and categories.
+
+The let-go recorded at its event: in the gestures spec, the recolor at the let-go reads its field half a second late
+under reduced motion (a timer around the field read, listed in `fixed-waits-contract.test.mjs` as a `time` wait: the
+slow read is the subject). With `letGo` awaiting the recolor before `recordObserved`, the spec's `whenRecorded` right
+after the release found the view still on the old rung and no step, every time; observed at the let-go, the step and
+the rung after it.
+
+The spec's wait for a run asked (the ladder): right after the click and `queue.whenIdle()`, 3 runs of 3 had no run in
+the queue and `compute.leiden` still in flight, and the ladder test, reading the history after that wait, failed 3 of
+3 in Chromium; waiting through `whenPrepared()`, it passed 10 of 10 in Firefox at a load of 19 to 28.
+
+#### Gene scores in the numeric library, and the program `gene-score`
+
+- Byte for byte with the analysis as it was: 97 runs of the Gene signature analysis on eight fixtures (every matrix its
+  tests score, and Pancreas: every flavour, the options the tests vary, dense, sparse and mixed columns, stored and
+  normalised log1p values, pages, halves and Pancreas' clusters as groups, a gene sample) were kept as bytes before
+  the move; after it the analysis gives the same bytes on all 97, and the program gives them on 1,077 runs of the same
+  sets (by cells and by genes, the default cut and small slots and units, in one thread; Pancreas on 8 workers on
+  shared memory and on handed-over buffers too). The scripts and the snapshot are kept beside the build, not in the
+  repository.
+- Suo (561,947 cells × 5,103 genes, 43.7 M entries, read by genes), a Node gang of 8 workers on shared memory, the
+  blocks fed from memory (no read or decode), load 7.1–7.5, run alone: a module score of 100 genes (1,176 controls,
+  normalised log1p) 0.51 s and 0.47 s; the mean 0.05 s, the median 0.08 s, the mean z-score 0.08 s (the stream the
+  set's 835,119 entries); UCell 0.69 s. Held: the set's 835,119 entries, 6.4 MiB; the module score's state 23.9 MiB
+  (every gene's moments and the per-cell control sums), the others' 12.8 MiB; UCell's per-cell context 868 MiB (as its
+  worker context held then; taken in parts since, below). The analysis's page-thread scorer before the move, on Suo: 2.93 s the first
+  time (every gene's mean read in the analysis workers), 0.42 s again; the prototype measured before the build, in 8 workers, 1.08 s with the
+  totals and the reading.
+
+#### The score methods: gene scores and the cell cycle
+
+- **Validation, Pancreas** (tests, the app's reader, scanpy 1.11.5 on the values the app makes): module score with
+  every gene of the list's bins a control, largest distance 3.4e-7 (bar 2^-20); at scanpy's control size 50, RMS
+  0.0504 from scanpy's mean over 20 seeds (scanpy's own leave-one-out spread up to 0.0518); mean 2.0e-7, median and
+  mean z-score 0 (float32 equal), UCell 0 of 3,696 cells off numpy's float32; cell cycle: phases agree with scanpy's
+  20 seeds on 97.11% of cells on average (scanpy's least self-agreement 96.69%); correlation with the S_score and
+  G2M_score Pancreas stores 0.9486 and 0.9718 (scanpy's least over 20 seeds 0.9479 and 0.9714).
+- **Validation, PBMC 10k** (offline: the kernels in one thread on the counts, scanpy 1.11.5):
+  module exact 2.7e-7 (bar 9.5e-7); at control size 50, 0.0735 from scanpy's mean (its spread up to 0.0853); phases
+  86.37% agreement with scanpy's seeds (its least self-agreement 85.19%); all 97 Tirosh genes found; 15.0 s for the
+  three runs in one Node thread (load 16–18).
+- **The page, Suo** (Chromium, a list of 100 of its 5,103 genes, every flavour, both transports; the machine shared, load 7 to 9,
+  eight workers): a module score 2.79 s (priced 1.90 s) shared, 2.89 s (2.14 s) handed; mean 0.25 s, median 0.20 s,
+  mean z-score 0.18 s; UCell 3.02 s (2.69 s) shared, 6.09 s handed; a module score of another seed 2.61 s. Longest
+  frame 17 ms. UCell's handed-over memory and the module score's time are what the next subsection takes on.
+- **Rates**: `gene-score`'s rates are the medians of those runs' phases, ns per count per worker (shared / handed):
+  factors 75 / 150, genes 17 / 29, collect 11 / 12, controls 680 / 725, controlCells 13 / 18, ucellSet 5 / 20,
+  ucellSort 3.4 / 3.6, ucellCount 11.5 / 16, cells 1.4 / 1.9, place 3.8 / 4.3. `sums` and `rows` (a matrix read by
+  cells; Suo is stored by genes) and `setup` and `zscores` (too few counts to say more than a call's cost) stay as
+  stated in Node.
+
+#### UCell in parts of the cells, and the module score's time
+
+The page, Suo, Chromium, a list of 100 of its 5,103 genes, the machine's 10 cores (the pool's 8 workers), each run
+alone, three runs a row, medians; before at load 7.8 to 12.3, after at 6.9 to 10.1 (the step's phases, waits
+and the fill's read times from a measurement-only patch of `kernel-run.js`, not kept):
+
+| | before: time, counted | after: time, counted |
+|---|---|---|
+| UCell, shared | 3.03 s, 1.41 GiB | 2.89 s, 0.71 GiB |
+| UCell, handed over | 8.16 s on 7 workers, 6.40 GiB (stream not resident: read twice) | 3.13 s on 8 workers, 1.75 GiB (resident: read once) |
+| module, shared | 3.15 s, 0.60 GiB | 2.44 s, 0.60 GiB (same code; the load) |
+| module, handed over | 2.87 s, 1.57 GiB | 2.65 s, 1.57 GiB |
+
+Every price within 2× of its run (UCell after: 2.82 to 3.57 s priced).
+
+**Where a module score's time goes** (after, shared, medians): the step 2.38 s of the run's 2.44 s; the stream's
+read 2.26 s (one traversal, the stream resident: 5,334 chunk requests, 66 MB fetched, 350 MB decoded), of which the
+reader thread's own time 0.22 s; the program's phases 0.48 s (`genes` 0.35 s: every gene's log1p and moments, beside
+the read; `collect` 0.04 s; then after the read `controls` 4 ms, `controlCells` 0.07 s, `cells` 0.01 s, `place`
+2 ms); the chain's opening 0.17 s on a first run, 0 after. The control step first blamed for it is 4 ms (its rate is per gene,
+680 ns a gene). The budget of "a gene score of 100 genes" is therefore the product's median: ⌈1.6 × 2.44⌉ = **4 s**
+shared, ⌈1.6 × 2.65⌉ = **5 s** handed over.
+
+**The memory model at Suo's shape** (eight workers, the stream resident): UCell
+counted 1.18 GiB shared and 7.78 GiB handed over before (its context 906 MB; the stream held in three cuts on
+handed-over buffers, 1,053 MB), 0.47 GiB and 1.49 GiB after (152 MB; one cut, 351 MB).
+
+**Rates** (page, ns a count a worker, shared / handed): `ucellSet` 4 / 16, `ucellSort` 3.2 / 3.8, `ucellCount`
+12.9 / 16, `ucellScore` 1.1 / 1.5 (the scoring of a cell, which `cells` did before).
+
+#### Gene signature on the score method
+
+- **The analysis's bytes against before the scores moved into `numerics/`** (97 runs kept as bytes then): a
+  harness scores every set of every run as the analysis now does (the step
+  `signatureComputes` asks, the action's defaults, the method's kernel on a placed shape, its chain in this thread,
+  by cells and by genes), then `signatureOfScores` at the runs' pages and groups: 194 runs, **0 differ** in scores,
+  cells, statistics, genes, controls or constant genes. By design: the gene-sample fixture's mean z-score
+  differs at every sampled cell (its moments are over every cell now); its module score draws no control there, so it
+  is equal; mean, median and UCell equal at the sampled cells.
+- **Pancreas in Chromium**, the analysis by `clusters` with two sets (10 of Pancreas's genes and a gene it lacks; 5
+  genes), each flavour run three times: the drawn scores of the 16 groups byte for byte before
+  and after (sha256 of the float32 values and of the cells), and the time from Run to the result — see the report.
+
+#### Computed columns on the viewer channel
+
+Nothing timed: the channel's pass is the one it was (one walk of the obs fields, a map lookup
+per computed column), and a background read is the page's own field read.
+
+#### The dendrogram and the one hierarchy module
+
+- Suo, all 561,947 cells (load 22–28, one V8 thread): keep 22.9 ms (1.7 ns a value),
+  census 1.0 ms, sums 67 ms (5.0 ns a value; six units of four columns), link 1.9 ms (17 ns a pair-column); the
+  whole program inline 80–100 ms for each of the nine configurations, bit for bit with scanpy's record
+  These are its stated rates. The prototype's float64 means took 16.5 ms; the float32 Kahan
+  sums cost about four times that, in workers.
+- The fused multiply-add: about 15 ns an update against 1 ns for `a * b + c` (load 20–35). Fused in the plots it
+  cost the Genes panel's correlation distances 17 → 275 ms at 690
+  genes × 69 groups and 306 → 5,023 ms at 3,000 × 69, and the dot plot's order 8.6 → 218 ms at 300 × 300; rounded
+  twice, with the terms laid out contiguously (four pairs a read, as before) and the chain's index arithmetic
+  hoisted, the plots now take 15 ms and 8 ms (690 × 69 distances, linkage; before 17 and 6), 270 ms and 78 ms
+  (3,000 × 69; before 308 and 106), and the dot plot 22.9 ms at 300 × 300 (before 8.6; scipy's chain against the old
+  agglomeration) — all on one thread at load 18–30.
+
+#### The dot plot and the heatmap ordered by the dendrogram
+
+Ordering k groups by a record (the check, the alignment, the cut tree), Node, one thread, load 2.8–9.2, median of
+21: k = 69 0.06 ms, 300 0.09 ms, 3,000 0.60 ms. The dot plot's own order when there is none (its whole plot data,
+300 genes): k = 69 1.7 ms, 300 11.6 ms, 3,000 878.7 ms. A dendrogram therefore also takes the plot's ordering off the
+frame budget at every size.
+
+#### The agents' side: `compute.result` by a field, refusals that name what was read, the price of required steps
+
+The agents' tools are held within the Compute tools' ceiling (`compute-tools-budget`); the description of `by` is in `compute_result`'s.
+
+#### First class: the golden history, the first-class rows, scanpy reads the copy
+
+- The golden builds in about 1.2 s in Node (the new branches add about 0.1 s).
+
+### Tried and reverted
+
+#### The ladder: a sweep of Leiden's resolutions
+
+- Handing every rung's labels to the store over the engine's port, one port a rung: an output crosses once, and the
+  program writes the ladder as one array; splitting it in the workers would be a program change for no byte saved
+  (the page holds one rung's view at a time while storing).
+- A contract test that greps for `outcome.result`: the rules ask for behaviour; the readers are walked through a real
+  ladder step instead (run, history and domain contracts).
+
+#### The armed stroke and its hit tests
+
+- The band reading each cell's position by projecting it again for each segment whose window held it: 40 ms at Suo
+  (each cell met by about 17 segments of a thinned stroke). Replaced by the positions kept with the tile order.
+- A per-cell array of positions filled in the counting pass: twice the memory at its peak (positions for every drawn
+  cell plus the tiled copy) for the 5 ms the second projection costs.
+
+#### Drawing on the plot: Cut, Join, Separate, Scrub
+
+- A Scrub that dispatched `color.by` with each move: a step a rung, and a queue of colorings the history would
+  replay; dropped for the observed step.
+- The spec's slow recolor held on a promise the spec releases rather than a timer: the spec's own round trips to
+  release it then gave the old `letGo` time to record, and it passed; the listed timer of half a second came back.
+- The tip's numbers (24 px, 60%, the ladders) written in the tip's words: the constants live in the gesture modules
+  (the interface layer), which the tip registry (the model layer) cannot import; the tip says what each does and the
+  docs and this record give the numbers.
+
+#### Gene scores in the numeric library, and the program `gene-score`
+
+- A dense per-cell hold of the set's values by genes (n × K float32): no bound needed, but 225 MB at Suo for 100
+  genes against the set's 856,000 entries (7 MB) held sparse; dropped for the bounded sparse hold.
+- Per-unit hold offsets (each gene unit writing at its own offset): its writes would follow the data, which the
+  engine's declarations cannot say; dropped for one unit a block.
+- An options record for `controlsInto`: a unit calling it would make one each call; it takes positional arguments.
+
+#### The score methods: gene scores and the cell cycle
+
+- The lists as the options' defaults, values rather than null: every agent tool of the method then carried the 97
+  names as its defaults (840 more characters of a tool sent with every request); null with the set it reads
+  (`automatic`) says the same in a line, and the form still draws and edits the genes.
+- The found genes in the recipe's input (the design's first form): a `recipe.js` change for what the params already carry.
+- Mean, minimum and maximum of a score in its summary (DA): the score's own range is the field's; the page would read
+  every cell's score for numbers that a non-finite cell makes unanswerable.
+
+#### UCell in parts of the cells, and the module score's time
+
+- Collecting UCell's set entries once (`genes`, `collect`) and making each part's values from them: one traversal
+  fewer a part, three cuts of a resident stream on handed-over buffers (above).
+- A part's context within the stream's entries (8 bytes an entry): 3 parts at Suo, 3.34 GiB counted on eight
+  handed-over workers.
+- Transforming the module score's values once in place (`overwrites: ['val']`, as PCA's `values`), so the controls'
+  pass makes no log1p again: about 70 ms of the 0.1 s after the read at Suo, and an extra call a block; not taken.
+
+#### Computed columns on the viewer channel
+
+Publishing only columns the page had read (no background read): a Leiden run landed without
+Show when done would not reach a notebook's pull until the person coloured by it.
+
+#### The dendrogram and the one hierarchy module
+
+- Float64 sums rounded to float32 once (a first reading of pandas): 111 of 400 means differ.
+- The global-minimum agglomeration kept for the plots beside `nn_chain` for the dendrogram: two linkages in one
+  module, with different trees where distances tie; replaced by scipy's for both.
+- A cheaper fused step (Dekker's error, TwoSum, a tie test in place of rounding to odd): exact on 3.6 million cases,
+  about 20% faster under the load measured; not worth a second formulation.
+- Every update fused in the plots too (one arithmetic for the dendrogram and the plots): the dot plot's order over the frame bar at
+  300 × 300 and the Genes panel's correlation about sixteen times its CPU (above); the plots round twice.
+
+#### The dot plot and the heatmap ordered by the dendrogram
+
+- scanpy's key alone: the person's `_2` never taken, and the first-class twins could not both be walked.
+- A dot plot option naming the record (scanpy's `dendrogram='<key>'`): a control whose choices must be discovered per
+  field by reading `uns`; the rule above serves without it.
+- Reading the record at every run whatever the order: it would make a computed dendrogram not in this browser for a
+  plot that does not use it.
+
+### Known limits and open items
+
+#### Sub-clustering: Leiden's `restrict_to`
+
+- The cut gesture's restricted step at Suo is timed by the wave's scale rows.
+
+#### The ladder: a sweep of Leiden's resolutions
+
+- A ladder's store bytes are not in its price's store time (its labels are read into the page, which the price of a
+  restricted run does not count either); the landing is priced a result at a time.
+- `restrict_to` with `resolutions` is refused; the cut's search runs its own ladders internally.
+
+#### The cut's search
+
+- A search on a subset holds the whole graph's per-worker scratch (sized at the graph's vertices and entries), since
+  the subset's entries are known only once read: a cut on Suo's largest type counts 2.0 GiB on 8 workers.
+- The answer depends on where the line falls and, near the share, on the order the cells are clustered in; the step
+  records the resolution, so its replay is exact.
+- A ladder's first price, before this machine has measured a run, is about three quarters of its time (10.8 s for
+  14.9 to 15.1 s at Suo on both transports; 0.48 to 0.50 before `iterate` was stated slowed by the rungs beside each
+  other): the ladder's slowing was measured in one page, and the PBMC's, whose graph is smaller, was not.
+
+#### The armed stroke and its hit tests
+
+- A stroke's band is judged in screen pixels, under the camera of the press: a cell behind another on the screen is
+  in the band as the one in front is (the lasso's rule, and the person sees both).
+- The kept stroke (Separate's first region) is drawn where it was drawn on the screen; if the person turns the view
+  between the two regions, the first one's outline stays where it was while its cells moved. Each region is read in
+  its own captured projection, so what it selects is still what was under it when it was drawn.
+
+#### Drawing on the plot: Cut, Join, Separate, Scrub
+
+- The Scrub recolors the view in focus; a ladder of another graph than the form's is still scrubbed (its keys say
+  which).
+- Keyboard scrubbing records a step each time the keys rest 120 ms (the camera's settle after a key), so a person who
+  stops on several rungs records one step each. From the first key on, the step is under way: `history.idle` waits
+  for the keys to rest.
+- Some older asserts still match words where the product decides: the Scrub's price line in the gestures spec
+  (`/about|computed already/`), and the "Needs a …" lines of the `compute-rows`, `compute-cell-pick` and
+  `compute-workflow-trajectory` specs. The fix is the rule above: a key beside the words, asserted.
+
+#### Gene scores in the numeric library, and the program `gene-score`
+
+- A Gene signature score on a cell-major file read through a gene sample: the program scores every cell of its scope
+  and takes the module score's means and the mean z-score's moments over them, where the analysis took them
+  over the gene sample (a choice of the build: the method reads every cell of its scope); `mean`, `median` and `ucell` are the same at the sample's cells. Measured: on the
+  2,000-cell fixture sampled at 1,200, the mean z-score differs at every sampled cell (its first cell −0.1196 over
+  every cell against −0.1229 over the sample), the per-cell flavours not at all.
+- On a scope whose open order is not ascending stored row, the moments' compensated sum follows pass rows (stored
+  order), where the analysis's follows open positions; the last bits of a mean can then differ.
+
+#### The score methods: gene scores and the cell cycle
+
+- Gene suggestions in the editor are the mapped matrix's names; a list for another matrix is matched to that matrix's
+  names when the run is planned.
+
+#### UCell in parts of the cells, and the module score's time
+
+- On handed-over buffers each member's arena still holds every member's part of the context (known regressions'
+  entry on the whole arena); the parts bound it, the fix there would let a part be larger.
+- Where the stream is not resident (a room that does not hold it), each part reads the matrix twice.
+- The module score's time at Suo is the read's; it moves with the reader and the host, not with the program.
+
+#### Gene signature on the score method
+
+- On a cell-major file read through a gene sample, Module score and Mean z-score differ from those of the sample:
+  their bins and moments are over every open cell.
+- The analysis's estimate of a run (`estimateRun`) is null: the time is Compute's steps', each priced by Compute.
+
+#### Computed columns on the viewer channel
+
+A computed column whose result is not in this browser is not sent until it is made. A column
+released and then read again by the page (coloured by) is sent again with the same values (its array is another
+object); the host replaces it with the same content.
+
+#### The dendrogram and the one hierarchy module
+
+- Bit-equality holds with scanpy's arm64 builds; on x86-64 its correlations (and average linkage's updates) can
+  differ in the last bit. The plots round twice, so their correlation of two items can differ in the last bit from
+  the dendrogram's of the same two.
+- A latent stored in float64 is read as float32 (the reader's latent), so its means are a float32 latent's.
+
+#### The dot plot and the heatmap ordered by the dendrogram
+
+- The plots take the person's newest dendrogram of a field over the file's; scanpy reading the saved copy takes the
+  one under `dendrogram_<groupby>`.
+- The dot plot's own clustering of thousands of groups (no dendrogram) holds the page's thread for most of a second
+  (878.7 ms at 3,000 groups × 300 genes): older, on the known-regressions list.
+- A record that cannot be read or drawn is `unreadable` as a whole: which flaw it has is in the words only, and
+  `dendrogram-order-contract` still matches those by fragments.
+
+#### The agents' side: `compute.result` by a field, refusals that name what was read, the price of required steps
+
+- `by` reads a field a computation can read (the dataset's and the computed labelings), not a person's own annotation.
+- The dendrogram's refusal names the first empty category and the count, not every one.
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| Sub-clustering | `app/compute/methods/leiden.js`, `kernels/leiden.js` (`refinedColumn`), `numerics/programs/codes-subset.js`, `resolve.js` (`placedCategories`), `app/compute/carried-colors.js` | `compute-validation-leiden`, `numerics-leiden` |
+| The ladder | `methods/define-method.js` (`sweep`), `resolve.js` (`sweepPlanOf`, `planAt`), `run.js`, `computed-data.js` (`land({results})`), `computed-value.js` (`resultsMadeBy`, `arraysMadeBy`, `siblingsOf`), `diagnostics.js` (`ladder`), `analysis/options/option-schema.js` (`numbers`) | `compute-run-contract`, `compute-methods-contract`, `compute-diagnostics-contract` |
+| The cut's search | `app/compute/search.js`, `numerics/programs/leiden-search.js`, `numerics/programs/leiden.js` (`leidenPhases`), `chain.js` (`MethodSteps.given`) | `compute-search-contract`, `numerics-leiden` |
+| The armed stroke | `rendering/stroke-gesture.js`, `rendering/selection-gesture-queries.js` (`ProjectedCells`, `StrokeBandHitTest`, `nearCells`), `utils/key-ownership.js` (`isPageEscape`) | `plot-strokes-contract`; browser `plot-strokes.spec` |
+| Drawing on the plot | `app/compute/ui/gestures/` (`draw-mode.js`, `cut.js`, `join.js`, `separate.js`, `scrub.js`, `words.js`), `define-method.js` (`gestures`, `GESTURE_NEEDS`) | `compute-gestures-contract`, `sidebar-control-kit-contract` (the slider field's `flush`); browser `compute-gestures.spec`, `compute-clustering-suo.spec` (Suo) |
+| Gene scores in numerics | `numerics/scores/`, `numerics/programs/gene-score.js` | `numerics-gene-score`, `analysis-score-genes-parity` |
+| The score methods | `app/compute/methods/score-genes.js`, `score-genes-cell-cycle.js`, `kernels/scores.js`, `numerics/programs/cell-phase.js`, `data/gene-sets/cell-cycle.js`, `resolve.js` (`placedGeneList`) | `compute-validation-score-genes`, `compute-validation-score-genes-cell-cycle`; browser `compute-clustering-suo.spec` (a set scored and colored by at Suo; the cell cycle refused at Suo naming the genes found; on Pancreas scored, `phase_2` colored) |
+| Gene signature on the method | `app/analysis/options/signature-options.js` (`signatureComputes`), `shared/signature-scores.js`, `stats/multi-variable-analysis.js` (`signatureOfScores`) | `analysis-signature-score`; browser `analysis-signature-run.spec` |
+| Computed columns on the channel | `app/viewer-host/results.js`, `data/viewer-protocol.js` (`VIEWER_RESULT_ORIGINS`) | `viewer-protocol-contract`, the packages' protocol tests |
+| The dendrogram | `numerics/hierarchy.js`, `numerics/fused-multiply-add.js`, `numerics/programs/group-means.js`, `app/compute/methods/dendrogram.js`, `kernels/dendrogram.js` | `numerics-hierarchy`, `compute-validation-dendrogram`; browser `compute-clustering-suo.spec` (the dot plot of Suo's 69 cell types ordered by it) |
+| The plots ordered by a dendrogram | `app/analysis/shared/dendrogram-order.js`, `data/anndata/dendrogram-record.js`, `analysis/ui/analysis-types/dotplot-ui.js`, `analysis/genes-panel/genes-panel-controller.js`, `analysis/comparison-module.js` (`readUns`) | `dendrogram-order-contract`; browser `analysis-dotplot.spec`, `compute-first-class-clustering.spec` (`dotplot`) |
+| The agents' side | `app/compute/diagnostics.js` (`tableBy`), `app/agent/bridge/data-guard.js`, `app/agent/instructions.js`, the dispatcher's required estimates | `compute-result-by-contract`, `agent-data-guard`, `agent-providers` |
+| First class | `scripts/generate-history-golden.mjs`, `scripts/generate-clustering-fixtures.py`, `scripts/check-scanpy-reads-copy.py`, `tests/browser/helpers/compute-first-class.mjs` | the golden's tests in three repositories; browser `compute-first-class-clustering.spec` |
+| Lane A on real data | `tests/browser/helpers/drawing-gestures.mjs` (strokes drawn as a person draws them, shared by both gesture specs) | browser `compute-clustering-suo.spec` (Suo and Pancreas, three engines) |
+
+(compute-record-quality-graph-tools)=
+## Quality and the graph tools: the vocabulary, the references, the linear models, the perplexity search and LISI, a layout's nearest cells, the label programs, doublets, condition enrichment, the quality methods, first class
+
+Wave 3's second lane: the vocabulary its methods need (a labeling's explicit none, the Quality, Clustering and
+Conditions families, the scikit-learn, scib and miloR reference rows), where its references and the methods' lines
+run, limma-trend, TMM and log-CPM moved into `numerics/linear-models/`, the perplexity search shared by t-SNE and the
+local inverse Simpson index, a layout's exact nearest cells through the space tree with the kept share, torn and
+crushed, the label programs (purity, spreading, agreement) with the assignment and a correctly rounded logarithm,
+doublets per sample (the grouped gene selection and PCA, the scores and the threshold, the method), condition
+enrichment's programs and edgeR's quasi-likelihood test, the methods of the other quality checks and graph tools
+(layout quality of one layout or two, label purity, label propagation, labeling agreement, batch mixing, condition
+enrichment), what holds them first class: the golden history, the first-class rows, the agents and the tool
+list, and the walk of every method on He, PBMC and Pancreas.
+
+### What it does now
+
+#### The vocabulary: a labeling's explicit none, the families, the reference rows
+
+**The labeling's explicit none.**
+
+A labeling option may declare an explicit none
+(`explicitNone: {label, means}` on an entry of `app/analysis/options/option-schema.js`).
+Its value is `false`: no field, chosen in so many words. It stands apart from `null`, which is Automatic
+(the sample field by its name, a clustering by its name, or none) or, on a labeling a person must name
+(`required: true`), none chosen yet. A labeling may now be `required`: it then has no `automatic`, a draft
+may hold `null`, and a record that runs is refused until a field or the explicit none is chosen.
+
+Where `false` is read:
+- the option's checks (`refuseValue`): `false` is valid only where the entry declares the explicit none;
+  `true`, `""` and any other non-key are refused, saying the explicit none is a choice;
+- its words: `describeValue` says the choice's own label; `optionValuesWords` (the methods' reference,
+  `compute.options`) says `false` with its label and meaning, and `null` only where null runs;
+- the action parameter (`actions/definitions/analysis.js` `optionParamShape`): `oneOf: [{type: 'boolean',
+  const: false}, {type: ['string', 'null'], minLength: 1, 'x-array': 'obs'}]`, so the agent's tool, the
+  Python method (`Literal[False] | str | None`) and the R function ("exactly FALSE; or text or NULL") take
+  it, and a replay maps a field's key and leaves `false` as it is (`param-names.js` walks `oneOf`). A
+  labeling without an explicit none keeps its parameter byte for byte, so no catalog, tool or version file
+  moved;
+- the plan (`resolve.js` `labelingKeyOf`): `false` reads no field and makes none (a labeling made first,
+  such as PAGA's clusters, is not made), and the plan is the plan of no labeling: no read, `shape.labeling`
+  null, one group. The run (`run.js`), the price (`price.js` `readsOf`), the sizing (`sizingValues`) and the
+  diagnostics read the plan's input, whose key is null, so they needed no change. What the recipe holds is
+  the kernel's: the field it read, as it records any Automatic choice (none for the explicit none: then
+  the explicit none and Automatic finding none are one recipe, one result), or `false` as asked (a
+  required labeling, which has no Automatic), which the Computed details say by the choice's label
+  (`describe.js` `recipeRows` reads `describeValue`);
+- the form (`render-options-form.js`): the explicit none is an `<option>` of its own after Automatic, drawn
+  with the value `"\u0000none"` (no field's key holds a NUL character: an HDF5 or Zarr name is a path
+  segment) and held as `false`; a required option's first choice is "Choose…", disabled, in place of
+  Automatic. The status line's "Needs a <label>" (`family-row.js` `neededOption`) and its sentence are
+  the option's own refusal, which names the explicit none; `neededOption` also answers the key of the option a
+  person names it in (`option`).
+- the recipe check (`define-method.js` `parameterGrid`): a labeling with an explicit none is walked at
+  `false`, and a required labeling at a named field, so every recipe check (outputs, keys, lines,
+  reference) holds at both.
+- what an Automatic that reads nothing says: an input may declare its own `none` words (`define-method.js`
+  input part `none`, lower case, refused on a kind that always reads something), read before its kind's
+  (`INPUT_KINDS[kind].none`) by the form's select and by the recipe's words (`describe.js`) alike, one source
+  for both. Batch mixing's Cell types says "Automatic: no cell types", condition enrichment's Covariate
+  "Automatic: no covariate", label purity's Labeling on a dataset with no categorical field "Automatic: none
+  found"; a labeling that declares none says the kind's "every cell together". An input whose run cannot read
+  nothing says `none: null` (label purity's labeling: purity is of a labeling's categories): left to an Automatic
+  that finds none, the form's line says "Needs a labeling" and Run is off, as for a required labeling
+  (`family-row.js` `neededOption`, `FOUND_ONLY`), and a price or an agent's call is refused with the method's
+  words. Every method that reads a labeling was checked on a dataset with no categorical field: the form says what
+  it needs exactly where the price refuses (propagation, agreement, doublets, batch mixing and condition enrichment
+  by their required fields, purity by its declaration); the others read none as their words say, or make clusters
+  first (dendrogram, PAGA). The form
+  first read the kind's words while the recipe read the input's, so both optional labelings said "every cell
+  together", where their none groups nothing. The option's `defaultText` was not taken: it is the docs table's
+  words of the default, and the recipe would then need a second declaration.
+
+**The families.**
+
+Quality ("how well the cells are measured, laid out and mixed") holds doublets, layout quality, batch
+mixing and label purity; its title is Quality (it was Quality control, which says only the first).
+Clustering's help adds carrying a labeling to the cells that have none and comparing two labelings (label
+propagation, labeling agreement). A new family, Conditions, holds condition enrichment, after Quality.
+A family with no method has no row, so a family shows once a method of it has landed (Quality with doublets).
+
+**The reference rows of quality and the graph tools.**
+
+`REFERENCE_PACKAGES` gains, each with its name as its authors write it: `sklearn` (scikit-learn,
+Python, `sklearn.`: `semi_supervised.LabelSpreading`, `metrics.adjusted_rand_score`), `scib` (scib,
+Python, `scib.`: harmony's LISI as scib computes it, `metrics.ilisi_graph`, `metrics.clisi_graph`) and
+`miloR` (miloR, R, `miloR::`: `testNhoods`; Milo's reference is miloR in the R environment).
+Doublets stand for `sc.pp.scrublet` (scanpy's row). Layout quality and label purity may stand for a
+paper (Kobak and Berens 2019; the paper form needs no row) or for one of these.
+
+#### Where the references run
+
+**Where the references run.** Every reference is made offline, never at test time.
+- scanpy's `pp.scrublet` (the doublets' reference) calls scikit-image's `threshold_minimum`. scikit-image 0.25.2 (BSD-3)
+  is in `compute-references` with what it needs (imageio, lazy-loader, tifffile); nothing already pinned moved. 0.25.2
+  is the version the doublet measurements ran with in the datasets environment. With the lock as a constraint, 0.26.0
+  resolves without moving a pin either; scanpy's neighbours run in the environment as locked.
+- LISI's arithmetic is read from scib's source (MIT, scib 1.1.7, `scib/metrics/lisi.py`: `Hbeta`,
+  `compute_simpson_index_graph`). scib requires igraph and leidenalg, which are GPL, so it cannot enter
+  `compute-references`; it is installed into the GPL environment `palantir-ref` (pinned in
+  `scripts/palantir-reference.lock`) and run there only as a black box, for its lines (below).
+- harmonypy 2.1.0 (GPL-3) runs only as a black box, for LISI per cell (`harmonypy.compute_lisi`), in the GPL
+  environment `palantir-ref`. It needs only numpy; nothing moved. Its source is not read.
+- miloR 2.8.1 (GPL-3) runs only as a black box, with the R environment's R, from an R library of its own
+  (`.environments/milor-ref`, put first in `.libPaths()` by `milor-ref/bin/Rscript`). bioconda builds miloR for no
+  Bioconductor release this platform's R has (its newest, 1.10.0, needs a BiocNeighbors bioconda does not carry for
+  osx-arm64), so it is built from Bioconductor 3.23's sources, the release of the environment's edgeR 4.10.7 and limma
+  3.68.5. Into the R environment itself it would have moved two packages: marquee (ggraph → ggforce → marquee) needs
+  systemfonts ≥ 1.3.3 and textshaping ≥ 1.1.0 where the environment holds conda's 1.3.2 and 1.0.5, and
+  `install.packages` replaces an installed dependency that is too old. conda-forge's newer builds of those two do not
+  solve without moving more, and 46 of the environment's packages were installed by R and are unknown to conda (a conda
+  install of miloR's dependencies would have replaced ggplot2 4.0.3 and RcppEigen 0.3.4.0.2). So, as a reference package that would move a pinned version gets an environment of its own, its
+  own library: 38 packages (272 MB), the R environment's packages unchanged (the same names and versions before and
+  after), its one addition conda-forge's `libxml2-devel` (headers and `xml2-config`, 80 kB), without which igraph's build
+  took the first `xml2-config` on the PATH (another installation's) and linked a libxml2 the environment cannot load.
+
+**What scib's lines compute (for the method's differences from its reference).** scib's `ilisi_graph` and
+`clisi_graph` recompute 15 neighbours, then take each cell's 90 nearest by shortest paths over that graph; perplexity
+⌊90/3⌋ = 30; weights `exp(−β·d)` on those distances, unsquared; β by doubling, halving and bisection from 1 to
+|H − log 30| ≤ 1e-5, at most 50 steps; Simpson's index `Σ_b (Σ_{j∈b} p_j)²` over every neighbour; a cell whose entropy
+is 0 gets −1; LISI is its inverse; the summary is the median over cells (NaN left out), scaled `(m − 1)/(B − 1)` for
+iLISI and `(C − m)/(C − 1)` for cLISI. harmony's LISI, which Cellucid's matches cell by cell, takes the embedding's
+nearest cells instead of shortest paths over a graph.
+
+#### limma, TMM and log-CPM in `numerics/linear-models/`
+
+**limma, TMM and log-CPM have one implementation, in `numerics/linear-models/`.**
+
+limma's `lmFit` of one coefficient and `eBayes(trend = TRUE)` (with `fitFDist` and its natural
+spline of `Amean`), edgeR's TMM factors and `cpm(log = TRUE, prior.count = 2)`, and limma-trend on counts in the two
+steps every caller takes (`limma-trend.js`: `tmmLogCpm`, TMM then log-CPM; `limmaTrend`, `lmFit` then `eBayes`) live in
+the numeric library, once. Pseudobulk differential expression (on the page) fits with them; condition enrichment's
+test, edgeR's quasi-likelihood test (below), takes TMM and `fitFDist` from the same modules. They were
+`app/analysis/stats/limma.js` and `edger-normalization.js`, and allocated as they went (a `Map` of factorizations
+keyed by a string of each gene's observed samples, arrays from `map` and `from`, a memoised recursion with closures
+for the B-splines), so no kernel could call them: a unit makes nothing (the engine's rule 9). They were rewritten to
+work in arrays the caller hands, with the same arithmetic in the same order:
+
+- **One flat work** of `limmaWorkLength(genes, samples, columns)` values (as `symmetricEigen` takes
+  `symmetricEigenWorkLength`): its front (where a median is selected and a covariate sorted, since `order-stats.js`
+  reads from index 0), the fit's three numbers (`dfPrior`, `dfPooled`, `splineDf`), a row of `genes` values for each
+  per-gene answer (`coefficient`, `stdevUnscaled`, `sigma`, `dfResidual`, `Amean`, `t`, `pValue`, `dfTotal`, `s2Post`,
+  `s2Prior`), then scratch that `lmFit` and `eBayes` take in turn. TMM takes `tmmWorkLength(rows, samples)` and two
+  Uint32 arrays for its ranks' order (below); log-CPM two values a sample; limma-trend's two steps one work of the
+  largest (`limmaTrendWorkLength`). A work for more rows, samples or columns serves fewer, and nothing in it is read
+  before it is written.
+- **The factorizations.** The `Map` cache became two QR slots in the work: genes observed on every sample share one
+  factorization; a gene missing samples is factorized in a second slot, kept while the next gene misses the same
+  samples. A factorization is a function of the observed rows only, so this is the same bits as the cache (and as a
+  fit of the gene alone, which the contract file checks gene by gene).
+- **The QR.** R's `dqrdc2` rule moved an aliased column's storage to the end; it now moves its position in a pivot,
+  the columns staying where they lie (column-major by original index). The same reflections in the same order.
+- **The B-splines.** `splines::splineDesign`'s Cox–de Boor recursion, memoised by a `Map` of string keys, became a
+  table built an order at a time: each entry the expression the recursion takes for it, so the same values.
+- **The ranks TMM trims by.** `numeric-order.js` `ascendingOrderInto(values, valuesAt, count, order, keys)`: the
+  radix order `ascendingOrder` gives, in arrays the caller hands (each value's 64-bit key sorted a word at a time by
+  the app's one radix sort of 32-bit keys, `utils/radix-order.js` `sortRangeCarried`: the low words, then the high
+  words carried in their order). A comparison sort in place (`order-stats.js` `orderByKey`) made TMM twice as slow
+  at condition enrichment's size (below). Then `ranksWithTies(values, order, from, count, ranks, ranksAt)`: the
+  block walk from an ascending order, average ranks
+  `(i + j + 1) / 2`, the tie term in the order the values first occur. Past 2^53, where the order of the additions
+  decides the rounding, the walk marks each block's first position in `ranks` (its first place, negated) and sums
+  again in position order, so it makes nothing. The analyses' `math-utils.js` `computeRanksWithTies` keeps its
+  tabulated path (few distinct values: ranks from counts, the analyses' `DistinctValueIndex`) and takes this walk for
+  its sorted path, so there is one walk.
+- **log-CPM row by row.** Each sample's prior and its library's logarithm are made once into two values a sample
+  of work, and the matrix walked row by row (a sample at a time strode the matrix and took twice as long at 56,000
+  rows).
+- **`eBayes` is limma-trend's.** No caller asks for the flat prior; it is taken where the covariate has fewer than
+  two distinct values, as limma takes it.
+- **Refusals are codes.** What a fit refuses of its data (no residual degrees of freedom, no finite residual
+  standard deviation, no variance to estimate the prior from, the prior's degrees of freedom not a number, every
+  interior knot of the trend on one boundary; a count that is not a count, a library not above 0) is a
+  `KernelRefusal` (`LIMMA_REFUSALS`, `TMM_REFUSALS`) with its facts. A kernel's code is its method's fingerprint, and
+  the words "genes" and "samples" are pseudobulk's, not condition enrichment's; pseudobulk words each code as it
+  always has.
+
+**Two steps, one between them.** Pseudobulk leaves a unit short of measured cells out of a gene's fit and fits only
+the genes some cell of the compared samples expresses: between `tmmLogCpm` (on every gene) and `limmaTrend` (on the
+genes fit), in one work allocated for the run. A single composed entry (`limmaTrendOfCounts`, as the design had it)
+would have had no caller but condition enrichment's program, which no longer fits limma-trend, and pseudobulk could
+not call it; the two steps are what pseudobulk runs. Where pseudobulk fits every gene on every sample, the
+two give its numbers to the bit (the contract file holds it).
+
+#### The perplexity search, one home; the local inverse Simpson index
+
+**The perplexity's search, one home; the local inverse Simpson index (`lisi`).**
+
+**The search, split out.** t-SNE's affinities searched each cell's Gaussian precision inline in
+`neighbor-weights.js`. The local inverse Simpson index (LISI) needs the same search with another cost and another
+stop, so it moved into `numerics/perplexity.js`: `perplexityPrecision(values, first, end, squared, target, search,
+found)` answers a row's `β` and leaves the sum of its weights, the nearest cost, the entropy, the evaluations and the
+side a missed target ended on in a `found` of five float64 values the caller hands (a unit makes nothing). The cost
+is the value or its square (`squared`): t-SNE weighs `exp(−β d²)`, harmony's LISI `exp(−β d)`; handing the squaring
+search `√d` would weigh the plain distance alike, so one search serves both, the cost its argument (held by a test on
+values whose squares float32 holds exactly: the two searches find the same bits). How it steps is a row of
+`PERPLEXITY_SEARCHES`, each a reference's own:
+
+- `openTSNE`: 200 evaluations at most, 1e-8, Newton's step inside the bisection's bracket (t-SNE, unchanged; its
+  recipe records `perplexity_steps` and `perplexity_tolerance` from this row, which was `PERPLEXITY_BISECTION` in
+  `neighbor-weights.js`).
+- `harmony`: scib's `compute_simpson` (MIT, read): from 1, doubled or halved until bracketed, then bisected, to
+  1e-5 or 51 evaluations (the first and 50 more), no Newton step. Taking Newton's step here would land on another `β`
+  within the tolerance and part from harmony's numbers by up to what the tolerance allows; scib's own steps keep the
+  same `β`, evaluation for evaluation (the test counts them).
+
+The heap sort that puts a row in ascending column order (`sortByColumn`) moved with it: both callers read a row that
+way before searching it, so a cell's weights are those of its neighbours however the row is stored. Its sift is now
+a function of the module; it was a closure made each time a row was sorted.
+
+The exponent is taken past the nearest cost, `exp(−β (c − c₀))`, for both: the entropy is the same function of `β`
+(the shift divides out), so the search steps as scib's does, and the nearest weighs 1 where `exp(−β c)` would
+underflow to a sum of 0 (scib then answers an entropy of 0, and its −1, by underflow alone). The weights use
+`det-math.js`'s `expOfNonPositive` (the arguments are never above 0): the same bits as `exp`. The search's last
+evaluation's sum is the sum the weights are divided by, so t-SNE no longer computes it a second time.
+
+**t-SNE's bytes did not move.** Every example of `neighbor-graph-weights` (in one thread and on gangs of three over
+both transports), the embedding references' graphs (Pancreas and the planted set) at eight perplexities from 0.5 to
+200, and the hand cases of `numerics-graph`: 57 runs, each output's SHA-256 and the summary the same before and after
+At Suo (561,947 cells, its 90 nearest in scanvi, 50.6 M entries) P's bytes are the same and
+the affinities take 3.45–3.53 s before (median 3.47 s) and 2.82–2.93 s after (median 2.91 s) on 10 workers sharing
+memory, alone, load 6.5–10.6: the sum no longer computed twice and `expOfNonPositive` in place of `exp`.
+
+**The LISI** (`numerics/programs/lisi.js`). For each cell, its neighbours' weights `p_j = exp(−β d_j) / Σ exp(−β d_k)`
+by harmony's search at `log(perplexity)`; for each labeling, a category's mass `Σ p_j` over its neighbours, the
+Simpson index `Σ mass²` over the categories (ascending), and LISI its inverse, float32. The batch field and the
+labels share one search (iLISI and cLISI: the search is the cost, each labeling one more pass over the weights).
+Inputs: a graph of distances as t-SNE's affinities read one (`neighborsIndptr`, `neighborsIndices`,
+`neighborsDistances`: rows in any order, the entries before the last row pointer), `batch` and `labels` (codes, a
+cell each; `labels` empty where the run has none), each an input of its own because the method fills each from a
+labeling column of its own. Params `perplexity`, `batchClasses`, `labelClasses` (null for none). Outputs `batchLisi`
+and `labelLisi`. (A first form took any number of labelings in one labeling-major input; the reader fills a
+column into an input whole, and the engine's contract holds an input of several values a cell to rows of a cell, so
+two named inputs it is.)
+
+- *scib's marks.* A cell whose weights have an entropy of exactly 0 (all of it on one neighbour: a row of one) gets
+  −1, scib's mark. scib reaches it on a cell of one neighbour only where its rounding makes `log(exp(−βd)) + βd`
+  exactly 0; here the entropy of one weight is 0 by construction. A cell with no neighbour, or none of whose weighed
+  neighbours is of a category, has none (NaN).
+- *A neighbour of no category* weighs in no category, and the masses are renormalised over the neighbours that have
+  one (only where some has none), so the index stays between 1 and the count of categories. scib has no missing
+  labels and harmonypy refuses a labeling with them; summed over every neighbour, as scib's arithmetic would, a cell
+  whose weight lies mostly on such neighbours would get a LISI above the categories' count. Where every neighbour has a
+  category the masses are used as they are: scib's arithmetic bit for bit. The program counts the cells valued for
+  each labeling (`batchValued`, `labelValued`) and refuses a run of two cells or more in which no cell has an index of
+  a labeling that has a category (`lisi-none`): a median of no cell says nothing.
+- *Memory.* A row is sorted in the worker's scratch: a row lists each other cell once at most, so scratch of `n`
+  columns, distances and weights holds any (16 bytes a cell a worker: 9 MB a worker at Suo), and nothing of the
+  size of the graph is made beside the input. A row that lists more than `n − 1` cells is refused (it is no graph of
+  distances). Units are 1,024 rows; their writes are the cells' LISI only, so nothing of the sort crosses workers.
+- *Validation.* harmonypy 2.1.0's `compute_lisi` (GPL, run as a black box in `palantir-ref`; it refuses missing
+  labels) equals scib's arithmetic written out in numpy on the exact 90 nearest cells within 4.4e-15 relative on
+  every cell of three sets (a planted set of 1,800 cells, Pancreas's 3,696 in its PCA with a planted batch, its
+  clusters and coarse clusters, and 20,000 of Suo's cells in scanvi with sample_ID and cell_type): seven labelings,
+  54,688 cell values. The program, handed the same neighbours with their distances in float32 (as every graph of
+  distances is), gives scib's arithmetic on those float32 distances rounded to float32, **bit for bit on every cell**
+  of the seven labelings. Against harmonypy itself (float64 distances) every cell is within the bar set from
+  harmony's own arithmetic: the spread of the LISI over the precisions whose entropy is within scib's 1e-5 of the
+  target, at the float64 distances and at their float32 roundings, plus half a float32 step; the largest difference
+  is 1.2e-5 relative (Suo, sample_ID), the bars' median 1.3e-15 to 3.5e-5 by labeling. The cells that part from
+  harmonypy by more than float32's rounding are those whose search stops a step apart because their float32
+  distances move the entropy across the tolerance's edge. In `numerics-graph-references`, the same arithmetic written
+  out in the test (scib's code as scib states it) on four planted graphs and seven labelings (one graph's with cells
+  of no category among the neighbours); in `numerics-graph`, by hand cases, the order of a row and the labelings
+  beside it, and the refusals.
+- *At Suo* (scanvi's 90 nearest, perplexity 30, sample_ID's 25 and cell_type's 69, both labelings in one run; Node,
+  inputs handed over ports as the page hands them, alone, load 7.0–7.8): 2.01–2.15 s (median 2.07 s) on 10 workers
+  sharing memory, 4.16–4.29 s (median 4.22 s) on 4 handed over; 15.6 s on one worker (load 6.5–8.0). Harmony's search takes 20.7 evaluations a cell
+  (t-SNE's Newton steps 7.8). Median iLISI 4.077, cLISI 1.026 (the prototype measured before the build: 4.08 and 1.03). Counted memory 0.55
+  GiB shared on 10 workers, 1.74 GiB handed over on 4, 0.47 GiB on one: under the memory bars of 3 GiB shared and 5 GiB handed over. The prototype
+  took 9 s a labeling on one thread for the Simpson index alone, after a 4 s weights kernel. The prototype's 6.44 GB was the neighbour search at 90 (its arenas), the batch-mixing
+  method's to bound (a search in blocks); the LISI's step holds the graph it reads and a few MB a worker.
+- *The price.* Before this machine has run it, a run is priced at 20 evaluations a cell (Pancreas 17.4, the planted set
+  18.4, Suo's 20,000 19.9, Suo 20.7) plus one pass a labeling and the weights, at rates measured at Suo in Node:
+  17.5 ns a count shared, 14.5 handed over.
+- *Tried and dropped.* A sorted copy of each row in state the size of the graph (t-SNE's way, which needs it for its
+  union): 0.4 GB more at Suo, and on handed-over buffers sent to every member; a row needs it only while its unit
+  runs, so scratch of `n` serves. Category masses summed in the order the row meets them: deterministic too, but the
+  categories' order is the Simpson sum's natural one and costs a few comparisons a row.
+
+#### A layout's nearest cells through the space tree; the kept share, torn and crushed
+
+Each cell's `k` nearest other cells in a 2-D or 3-D layout are found exactly, through the space tree ForceAtlas2's
+repulsion is summed on (`numerics/space-tree.js`, `numerics/programs/space-tree.js`): one program, `layout-neighbors`,
+builds the tree of the layout's rows once, gives every node a box, and walks the tree once for each placed row, the
+walks cut into runs of the tree's order. The answer is each row's `k` nearest by squared distance, an equal distance to
+the smaller row, −1 past the other placed rows there are, and −1 throughout for a row with a value that is not finite,
+which no list names. The same answer on any gang, on both transports and in every engine, whatever the tree's leaves,
+levels or cut: no recipe records them.
+
+`kept-share` reads those lists beside a graph of distances: each cell's share of its `k` nearest in the latent (its
+graph row's `k` smallest distances, ties to the smaller cell, itself, a distance that is not a number and a cell of no
+place left out) that its as many nearest in the layout hold, a value of each cell and summed over them. With Split,
+it reads lists of `3k` and says each cell's **torn** (`|H \ L³|/|H|`, its latent nearest not even among the layout's
+`3|H|` nearest: a neighbourhood the layout pulled apart) and **crushed** (`|L \ R₂|/|L|`, the layout's nearest that
+are more than two graph steps away, in no row of the cell and of the cells its row names: cells brought in from
+elsewhere). Both differ from `1 − share`, which counts a near miss: with lists of one size, the plain set differences
+would be the same count.
+
+t-SNE's kept share reads `layout-neighbors`: one implementation of "a layout's nearest cells", exact.
+
+#### The label programs and the assignment
+
+**The label programs and the assignment (purity, label spreading, labeling agreement).**
+
+Three kernel programs and one solver hold the arithmetic of label purity, label propagation and labeling agreement
+(`numerics/programs/label-purity.js`, `label-spreading.js`, `label-agreement.js`; `numerics/linalg/assignment.js`).
+Their methods hand them a graph and a labeling's codes (−1 for a cell of none) at scope rows and land what they answer.
+
+**Label purity.** A cell's purity is the weight of its neighbours of its own category over the weight of its neighbours
+of any category. A neighbour of no category counts in neither sum: an unknown label is not a different one. The sums are
+float64 in the row's stored (ascending) order and the quotient is rounded once to float32, which is scipy's sparse
+product of the graph with 0/1 indicators, so the purity is scipy's bits (held on three graphs of 250 to 400 cells). A
+cell of no category, or whose neighbours have none, has no purity. Each category's cells, purity sum and boundary cells
+are tallied by one unit, the cells in order. At Suo (561,947 cells, 12.56 M entries, 69 cell types) a run takes 23 ms
+on 10 workers sharing memory and counts 0.17 GiB.
+
+**Label spreading.** scikit-learn's `LabelSpreading` on a graph it is handed, step for step:
+`S = D^−½ W D^−½` from the graph's weights (each entry `(w / √d_i) / √d_j`, scipy's normalised Laplacian negated, its
+diagonal 0), `F⁰ = Y`, `F^(t+1) = α·(S·F^t) + (1 − α)·Y`.
+
+- *The stop is scikit-learn's.* Before each step it reads the change of the step before, the sum of `|F^t − F^(t−1)|`
+  over every cell and class (at the start, the labelled cells), stops where it is under `tol`, and never reads the
+  change of the last step allowed (`max_iter`). `tol` 1e-3 and `max_iter` 30 are its defaults. The sum is made in one
+  order whoever runs it: each class over fixed units of 1,024 rows in unit order, then the classes in ascending order.
+  So the step a run stops at is the data's, and every result is one result. It is not numpy's order, so a change
+  within a few units in the last place of `tol` could stop a step apart from scikit-learn; no reference run comes near.
+  A fixed step count was the design's first answer (no "until it settles"); it gave other results where
+  scikit-learn stops early, and a stop on these bits is as deterministic.
+- *The classes in blocks.* Each class is a column of its own. Where two float64 snapshots of every class fit in
+  `SNAPSHOTS_BYTES_MOST` (1 GiB; Suo's 69 classes take 620 MB), the steps run once over all of them. More classes run
+  in blocks, and since the stop reads the change of every class, the blocks run twice: every block but the first to
+  the last step the stop can read, writing each class's change a step; then the first block, stopping where the
+  changes of all the classes say; then the others to that step. Each block folds into a cell's best class, best value
+  and sum in ascending class order, so the bytes are the same in any blocks (held on blocks of 1, 2 and all but one).
+  The design's blocks of 8 classes assumed a fixed step count, where each block runs alone; with scikit-learn's stop
+  that would run every labeling twice.
+- *The answer.* A cell's class of largest `F` (ties to the smaller class) and that value over the row's sum, rounded to
+  float32 (`predict_proba`'s largest). A row of zeros has no label: scikit-learn labels it with its first class. On
+  request, every row over its sum (`label_distributions_`).
+- *Validation.* Seven scikit-learn runs on three graphs (α 0.05 to 0.99, `tol` 1e-3 and 0, `max_iter` 7, 12 and 30):
+  the same step count (4, 6, 6, 7, 12, 30, 30), the same labels on every reached cell, the distributions 60–70% bit
+  for bit and the rest within 6e-16 relative (the bar is 1e-12).
+- *Suo.* A seeded tenth of the cells labelled, α 0.2: 9 steps, 3.1 s on 10 workers sharing memory (load 7–15; a step
+  345 ms), 0.77 GiB counted; on 4 workers handed over 6.1–9.6 s (load 22–26), 3.5 GiB counted, since every member holds
+  both snapshots: the page's plan gives a handed-over run fewer workers where its room asks. The prototype took 530 ms
+  a step on 8 workers; the budget set before the build (26 s) assumed 30 steps.
+- *The price* states the most a run does, `max_iter` steps. A measured run's rates are its time over the work stated,
+  so the prior rates (from Suo's run, which stopped at 9 of 30) are taken that way too: the price of a run like Suo's
+  is its time, and a run that goes to 30 steps takes about three times its price.
+
+**Labeling agreement.** The cells both labelings name, as scikit-learn is handed them (`labels_true` the reference).
+
+- *The adjusted Rand index* is scikit-learn's bits. Its three sums of products of counts (`Σ n²`, `Σ n·n_l`,
+  `Σ n·n_r`) pass 2⁵³ past about 95 million cells and their products past 2¹⁰⁰ much sooner, so the unit sums them
+  exactly as a head and a tail of whole numbers (each product cut into two exact halves, each addition's rounding
+  error, a whole number, carried into the tail), and the plan makes the index from whole numbers (BigInt) as Python
+  does, rounding the numerator and the denominator to doubles once each. Bit for bit on all nine reference tables, of
+  3 to 3,000,000 cells.
+- *The normalised mutual information* is scikit-learn's bits. It is scikit-learn's formula term for term (each term's
+  operations in its order, the terms under 2⁻⁵² set to 0, the clip at 0, the arithmetic mean of the entropies) and
+  numpy's summation order (`pairwiseSum`, numpy's `pairwise_sum` with the reduction's +0 start: bit for bit on 13
+  lengths), and each logarithm is correctly rounded (`det-math.js` `logRounded`, below). numpy's logarithm is the
+  platform's, correctly rounded on every value the reference tables take (checked against 60-digit `decimal`), so the
+  two agree to the bit; `det-math.js`'s `log` (msun's, within one unit) differs from it on 9 of those 534 values. That
+  last bit matters where the labelings hardly agree (NMI 1e-5 and 3e-4): the terms, sums of logarithms of 15 to 30,
+  cancel to the score, and with `log` the score was 1.1e-12 and 1.2e-12 of itself away from scikit-learn's (and 2.4e-16
+  on a three-million-cell table). With `logRounded` all nine reference tables, 3 to 3,000,000 cells, are scikit-learn's
+  bits, and the score is the same bits in every engine.
+- *The match.* One-to-one: the assignment of largest total of cells between the categories present
+  (`linalg/assignment.js`), a pair of no shared cell no match; majority: each category to the reference category with
+  most of its cells. A cell agrees where its reference category is its category's match.
+- *The assignment* is the Hungarian algorithm by shortest augmenting paths with potentials: rows of the smaller side
+  added in order, columns scanned in order, a strictly smaller reduced cost taken, so ties go to the smaller index and
+  the assignment is the data's alone. With whole-number weights every potential is whole, so it is exact; it equals
+  scipy's `linear_sum_assignment` totals on 42 matrices and a search of every assignment on 400 small ones. It works
+  in a work its caller hands and makes nothing.
+- *Suo.* `cell_type` (69) against `LVL2` (16): 10 ms on 10 workers, 0.014 GiB.
+
+#### The correctly rounded logarithm
+
+`det-math.js` holds the app's elementary functions as msun writes them: the same bits in every engine, each within one
+unit in the last place. A statistic held to a reference's last bit needs more where the reference's platform rounds its
+logarithm correctly and the statistic cancels: the labeling agreement's mutual information. `logRounded` is the double
+nearest the true logarithm, for every double, from the module's own arithmetic (never `Math.log`). `log` and every
+caller of it are unchanged: every kernel program's and every Compute method's examples give the same bytes before and
+after (247 program runs and 60 method runs, each output's SHA-256 and the summary compared).
+
+- *Two steps (Ziv's).* With `x = 2^k·m`, `√2/2 ≤ m < √2` (as `log` cuts it), the logarithm is
+  `k·ln 2 + 2·atanh((m − 1)/(m + 1))`. The first step estimates it in double-double arithmetic: the quotient corrected by
+  its remainder, the series `2s + 2s·z·Σ zⁿ/(2n + 3)` (z = s², |s| ≤ 0.1716) to 22 terms, the first nine in
+  double-doubles and the rest in doubles, ln 2 as a double-double. Its error is under 2⁻¹⁰² of the logarithm (the
+  series' truncation under 2⁻¹⁰⁵, each double-double product within a few units of 2⁻¹⁰⁶, ln 2 within 2⁻¹⁰⁸ times
+  k); measured, under 2⁻¹⁰³·⁵ on 241,101 values (below). Where the estimate widened by 2⁻⁹⁶ of itself (the bound with a
+  margin of 2⁶) rounds to one double, that is the answer.
+- *Elsewhere*, within about 2⁻⁴³ of a unit of a point halfway between two doubles, the answer is one of the two doubles
+  the widened estimate rounds to, and the logarithm is computed in whole numbers (BigInt fixed point, 256 fraction bits,
+  doubled until decided): ln 2 as 2·atanh(1/3) and log m as 2·atanh of the exact quotient, each series' truncations
+  bounding the integer within `(|k| + 1)·bits` units; the side of the halfway point is known once the integer is
+  farther from it than that. It always ends: the logarithm of a double other than 1 is irrational, never a halfway
+  point. The doubles nearest 1 (`1 + j·2⁻⁵²` for small j) are such cases by construction (`f − f²/2` lands on a halfway
+  point and only `f³/3` decides), as are the published hard cases.
+- *Why not a table.* A table-driven reduction (glibc's, CORE-MATH's) would need two double-double steps instead of nine
+  and 128 double-double constants; at the few thousand logarithms a statistic takes, the plain series costs well under a
+  millisecond, and its constants are made at load from exact remainders, with nothing typed in.
+- *Validation* (`tests/numerics-det-math.test.mjs`, against `tests/helpers/exact-functions.mjs`, the logarithm in
+  1,200-bit integers, the nearest double decided exactly): 9,400 values (doubles over the whole range, a quarter
+  subnormal; counts to 3 million and their products; the 800 doubles around 1; every power of two and the double below
+  it; the arguments of `log`'s msun vectors) and the 128 inputs of CORE-MATH's list of hard cases for `log`
+  (`src/binary64/log/log.wc`) whose logarithm lies nearest a halfway point (each within 2⁻⁵⁷ of a unit of it, the
+  hardest 2⁻⁶²; `tests/fixtures/numerics/log-hard-cases.json`). `log` is not the nearest on 22 of the 9,400, and the
+  estimate alone (no second step) would be wrong on 56 of the 128. Offline, on all 134,939 of CORE-MATH's hard cases
+  and 106,162 more draws: the nearest double on every one; the second step taken on 65,718 of the hard cases and 247 of
+  the draws (every one of those within 1e-13 of 1); the integer step alone, handed each value's two neighbouring pairs, the
+  nearest on 6,000 of 6,000.
+- *Cost* (Node, this machine, load 24–26): `log` 17–20 ns, `logRounded` 330–340 ns on whole numbers to 3 million;
+  the second step 3 µs near 1. The labeling agreement takes `2·(table entries above 0) + (categories of both) + 3`
+  logarithms, at most 2,296 at Suo's 69 × 16. The whole program at Suo's shape (561,947 cells, 69 categories against
+  16, every entry above 0), in one thread, load 10–17: 6.0 ms median before, 6.5 ms with `logRounded`. Its prior rates
+  stand (the score phase's share moves by half a millisecond; a first run's own rates replace them). A hot loop over
+  cells takes `log`.
+- *Fingerprints.* `det-math.js` is in the closures of the kept kinds of converted stores (`store`) and of gene indexes and of 14 Compute methods'
+  kinds, so adding `logRounded` there moves those code fingerprints once (what browsers kept of them is made again);
+  every value they make is unchanged.
+
+#### Doublets: each sample's gene selection and the grouped PCA
+
+Scrublet (scanpy's `pp.scrublet` with `batch_key`) needs, for each sample, its own gene selection and its own PCA.
+Wave 1's four programs of the Prepare methods do both, extended so every sample runs on the same traversals of the
+matrix rather than one chain a sample:
+
+| Step | Program | What changed |
+| --- | --- | --- |
+| Each cell's total over every gene, genes with a value | `matrix-totals` | nothing |
+| Each sample's median total, the cells it scores | `group-medians` (new) | numpy's median of the kept cells' totals above 0 (scanpy's `_compute_nnz_median`), a cell kept when it has a sample and at least `least` genes with a value (`filter_cells(min_genes=3)`) |
+| Each (gene, sample)'s moments | `hvg-pass` | an input `batchTarget`: each cell scaled to its own batch's target (`normalize_total` run batch by batch); a cell of no batch has no target, so no value |
+| Each sample's selection | `hvg-select` | `combine: 'each'`: no batches combined; each batch selects by its own statistics over the genes in at least `minCells` of its cells (`filter_genes(min_cells=3)` then scanpy's single-batch rule); outputs the union ascending, each gene's place in each batch (`member`) and each batch's count (`selectedOf`) |
+| Each cell's total over its own sample's genes | `matrix-totals` | `params.groups` with `groupOf` and `member`: an entry adds where its gene is of its cell's group; a cell of no group has no total |
+| One PCA of every sample | `pca-krylov` | `params.groups` (each group's cells, genes, `k`, `l`: `groupedKrylovSizes`) with `groupOf` and `member`; and values `norm` (scaled counts without the log, float32, made once in place where the stream is resident, as `log1p`'s) |
+
+**The grouped PCA.** Each group of cells is a problem of its own: its moments, its start (the same Rademacher draws by
+var position and column), its basis, its orthogonalisations and QR decompositions, its Rayleigh–Ritz step, its dead
+rule, its sign rule, its `k_g = min(k, n_g − 1, G_g − 1)` and `l_g = min(k_g + 10, G_g)`; `q` is one for all. Every
+problem's products share each traversal: a cell's row multiplies only its own group's block, found through
+`member[gene · groups + group]`. The dense steps run every group's units side by side in one call (25 QR
+decompositions of Suo's samples in parallel where one PCA has one).
+
+#### Doublets: the scores and the threshold
+
+`scrublet-scores` (`numerics/programs/scrublet-scores.js`) is the last step of the doublets chain: it reads the
+grouped PCA's scores, each cell's total over its own sample's selected genes and each cell's scored sample, and for
+each sample on its own draws the doublets' parents, simulates the doublets in PCA space, finds every point's nearest
+neighbours exactly, scores every point as scanpy does, and after every sample finds each sample's threshold as
+scikit-image's `threshold_minimum` finds it (`numerics/threshold-minimum.js`). Its phases: a census (each sample's
+cells, ascending), the pairs (one call a sample, one unit: Floyd's draws are a sequence), the points (one call a
+sample, 2,048 points a unit), the search (one call a sample, 256 query points a unit, each unit in steps of about
+4 M distances), the thresholds (a unit a sample) and the placing of each cell's score and call at its scope row.
+
+#### Doublets: the method
+
+`scrublet` (Quality › Doublets; `app/compute/methods/scrublet.js`, `kernels/scrublet.js`) is scanpy's `pp.scrublet`
+with `batch_key`: every sample on its own, every sample in the same passes. Its chain is the programs above:
+`matrix-totals` over every gene, `group-medians` (each sample's median total and the cells it scores, those with a
+value in at least 3 genes), `hvg-pass` (each gene's moments in each sample, the counts scaled to the sample's median),
+`hvg-select` each sample its own (seurat's cut-offs over the genes in at least 3 of its cells), then a second part:
+`matrix-totals` by sample (each cell's total over its own sample's genes), `pca-krylov` by sample (z-scored counts
+normalised to 10^6 over the sample's genes), `scrublet-scores` (the doublets simulated in the components, the exact
+search, the scores and the thresholds).
+
+**scanpy's neighbour lists, and what Compute is validated against.**
+
+scanpy's Scrublet means each point's list to be the point itself then its `kAdj − 1` nearest others
+(`_get_indices_distances_from_sparse_matrix`: "the first column corresponds to the cell itself"). On its exact path
+(scikit-learn, below 8,192 points, or `use_approx_neighbors=False`) it adds the point itself only where no row of the
+whole search already starts with its own index (`_has_self_column` asks `any`); in Scrublet's search some row nearly
+always does (a doublet of a cell with itself lies exactly on that cell), and then every list holds the nearest others
+alone, while the score keeps `n = kAdj`. Measured: in all 10 seeds of the synthetic file's one sample scanpy's lists
+held no point itself; the simulated scores' top mode sat at `nd = 80` of `n = 81`, the thresholds 0.229–0.263 against
+0.289–0.407 with the point itself (Cellucid: 0.285–0.429). On PBMC by the exact path as it is, thresholds 0.172–0.179
+and 606–638 called; as scanpy means it, 0.189–0.194 and 582–599, which is what scanpy's default (pynndescent, which
+lists the point itself) gave in the scores' measurement above (0.1856–0.1944). Compute lists the point itself always: scanpy's
+meaning, and its default at the sizes of real samples. The references (`scripts/generate-scrublet-reference.py`) are
+scanpy's `pp.scrublet` with exact neighbours and each list as scanpy means it (`listed_with_itself`, one more
+neighbour asked of scikit-learn so a row that holds the point itself still holds every other); the method's
+`differsFromReference` says the exact path's behaviour.
+
+#### Condition enrichment's programs
+
+Condition enrichment (Milo: Dann, Henderson, Teichmann, Morgan & Marioni 2022) is four kernel programs a chain runs
+after the neighbours its method makes first (Milo's own, at k = 30 other cells):
+
+1. `neighborhoods`, as miloR 2.8.1's `makeNhoods(prop, k, d, refined = TRUE, refinement_scheme = "reduced_dim")`
+   makes them: of the cells whose latent row is finite, `⌊prop · placed⌋` with the smallest draw
+   `draw(key3(seed, cell, 0), 0)`, a tie to the smaller cell, are drawn. Each drawn cell is refined: the median of
+   each latent column (numpy's, in float64) over its `k` nearest others (its row of the graph of distances, not the
+   cell itself), and the cell nearest that median (squared distance in float64, a tie to the smaller cell), sought
+   among the drawn cell, its nearest and each of their nearest (two steps of the lists). A drawn cell with no placed
+   neighbour is its own index. The index cells, each once and ascending, are the neighbourhoods; a neighbourhood is
+   its index and the index's row of the symmetric graph (miloR's graph: the union of each cell's 30 nearest), which
+   `nhood-counts` and `nhood-spread` read. Each one's kth distance is the largest of its index's row of the graph of
+   distances (pertpy's `nhood_kth_distance`; 0 for a row with none). The program reads the latent and the graph of
+   distances only; the method's chain hands the symmetric graph's pattern to the counts and the spread.
+2. `nhood-counts`: each neighbourhood's cells (its index and its row) by group (a sample; a condition where there is
+   no sample field) and in all, and the scope's cells of each group.
+3. `abundance-test`: the samples' library sizes are their column sums over every neighbourhood (miloR's and
+   pertpy's); a sample with none, or whose design row holds NaN (a sample of neither condition), is left out, then a
+   neighbourhood with no cell in the samples kept (pertpy's filter). edgeR's quasi-likelihood test as miloR calls it
+   (below) gives each neighbourhood its log2 fold change, average log-CPM, F and p, in phases: census → collect (the
+   samples and neighbourhoods kept, TMM, the preparation) → profiles (units of 512 rows) → trend → fits (units of 512
+   rows) → test (the moderation, the F tests, the spatial FDR). Milo's spatial FDR is the weighted Benjamini–Hochberg
+   adjustment (pertpy's `_weighted_bh`) with each neighbourhood weighed by the inverse of its kth distance. Its outputs
+   are miloR's columns (`logFC`, `logCPM`, `F`, `pValue`, `spatialFdr`), its summary adds `commonDispersion`,
+   `trendRows` and `dfPrior`. With no sample field it gives each neighbourhood's smoothed log-ratio of the two
+   conditions, `log2((a + ½)/(A + 1)) − log2((b + ½)/(B + 1))`, and no p.
+4. `nhood-spread`: each cell's mean log fold change over its neighbourhoods with one, in neighbourhood order, and
+   whether more than half of them have a spatial FDR under `alpha`; a cell in none has no value.
+
+#### edgeR's quasi-likelihood test
+
+Condition enrichment tests each neighbourhood's cells across samples with edgeR's negative-binomial quasi-likelihood
+F-test, as miloR 2.8.1's `testNhoods` calls it: TMM (`normLibSizes`), `estimateDisp(y, design)`, `glmQLFit(y, design,
+robust = TRUE)` in its edgeR 3 form, `glmQLFTest(fit, coef)`. It is built in `numerics/linear-models/` in four modules over
+`edger.js` and `limma.js`:
+
+- `nb-glm.js`: the negative-binomial GLM of one row (a one-way layout fitted a group at a time by the one-group
+  scoring of `mglmOneGroup`; any other design by Fisher scoring with Levenberg's damping, stopped by edgeR's rule),
+  the deviance as edgeR takes it, the Cox–Reid adjusted profile likelihood, the residual df with fitted zeros left out.
+- `nb-dispersion.js`: `estimateDisp`'s trended dispersion: the rows summing to 5 or more, their profile likelihoods at
+  21 dispersions `0.1·2^t`, the common dispersion (the maximum of their sum), locfit's local-constant smooth of each
+  column over the average log-CPM (the tree of fit points, the tricube means, the straight line between them), each
+  row's maximum of Forsythe–Malcolm–Moler's spline.
+- `limma-robust.js`: limma's `squeezeVar(robust = TRUE)` with limma 3.60's estimators, the average log-CPM as covariate
+  (`fitFDistRobustly`, Phipson et al. 2016), started from `limma.js`'s moment estimate (`fitFDistAlone`, one
+  implementation with `eBayes`).
+- `edger-ql.js`: the test in five steps over one shared state (prepare; profiles, a range of rows at a time; trend;
+  fits, a range at a time; test), so `abundance-test` runs the two heavy steps on every worker.
+- `numerics/lowess.js`: R's `stats::lowess`, which limma's robust trend takes.
+
+Pseudobulk keeps limma-trend (`limma-trend.js`).
+
+#### The quality checks and the label tools: the methods
+
+**Layout quality** (`layout-quality`, Quality). For each cell, the share of its `k` nearest cells in the latent space
+that are among its `k` nearest in a layout of 2 or 3 dimensions (Kobak & Berens 2019's k-NN preservation, a value a
+cell; `k` is `n_neighbors − 1`, 14 by default), from `layout-neighbors` and `kept-share` (above). With Split, torn and
+crushed tell the loss apart. It writes `obs['<basis>_quality']` and with Split `<basis>_torn`, `<basis>_crushed`,
+`<basis>` the obsm key without `X_` (`umap_2d_quality` of Suo's `X_umap_2d`), one set of keys a number or a given name
+suffixes together. With a second layout (`basis2`) both layouts are judged against the same nearest cells in the
+latent space (the one graph of distances, read once a layout from the same neighbours), each layout's share is written
+(`<basis2>_quality`, with Split its torn and crushed) and each cell's difference `<basis>_vs_<basis2>_quality`, the
+first share less the second (positive where the first keeps more), float32 as numpy subtracts two float32 columns,
+missing where either share is. `basis2` is an embedding option with an explicit none, `false`, its default ("None":
+the first layout alone); left to Automatic (`null`) it reads the first layout's basis in its other dimension, of 2
+and 3: the embedding whose key is the first's without its dimensions' token (`_1d`, `_2d`, `_3d`) and whose columns
+are not as many (`X_umap_3d` of `X_umap` and of `X_umap_2d`; `X_umap` of `X_umap_3d`), the first in the file's order.
+Where the dataset holds the first layout in one dimension alone, the form says "Needs a second layout" (Run off, the
+sentence naming the layout) and a run is refused naming the embeddings there are. A layout compared with itself is
+refused (`same-layout`).
+
+**Label purity** (`label-purity`, Quality). Each cell's weight of its graph neighbours of its own category over the
+weight of its neighbours of any category (the `label-purity` program, above), `obs['<labels>_purity']`. The summary
+counts cells under Boundary (0.5); the by-group diagnostic shows each category's purity. Labels left to Automatic read
+a clustering by its name, else the first categorical field; with none to find, the form needs one named (its input's
+`none: null`) and a run asked anyway is refused (`no-labels`).
+
+**Label propagation** (`label-propagation`, Clustering). scikit-learn's `LabelSpreading` on the neighbour graph (the
+`label-spreading` program, above): each cell takes its category of largest weight, its confidence that category's
+share. It writes `obs['<labels>_propagated']` (the labeling's categories, those read as no label left out, each
+keeping its colour) and `<labels>_propagated_confidence`. Categories with no label (`unlabeled`: "Unknown" and the
+like, a `categories` option of the labels' own field) are found first (`codes-subset`) and read as cells of no
+category (the spreading's `unlabeled` input, the cells ascending), and left out of the column written. Keep the labels
+given (on by default): a labelled cell keeps its label, its confidence that label's share; off, every cell takes its
+category of largest weight, as scikit-learn's `transduction_` (the summary counts the labelled cells whose
+neighbours outweigh their label either way), done in the program's last phase, since the page holds no codes.
+
+**A run whose steps the data decide.** A program states the work the data decide with `atMost` on a phase
+(`numerics/program.js`) and a run's own work from its summary (`work(S, params, done)`, `workAtMost`). The price of a
+chain with such a step is of the most steps and says "up to about …" (`upTo`); a run is noted at the work it did
+(`kernel-run.js` `noteKernelRuns` hands `workOf` the run's summary), so a run that stops at 9 of 30 steps teaches the
+true time a step and the next price of 30 holds. The rates (shared 4.0 ns, handed 3.2 ns a count of the step) are of a
+run of the most steps at Suo.
+
+**Labeling agreement** (`label-agreement`, Clustering). Two labelings of the same cells: scikit-learn's adjusted Rand
+index and normalised mutual information (arithmetic mean) of the cells with both, the same bits; each category of
+Labels matched to one of the reference (One to one: the assignment of the most cells, Kuhn–Munkres; Majority: each
+category's most frequent); each cell flagged where its reference category is its category's match (missing where it
+lacks either). It writes `obs['<labels>_vs_<reference>_agreement']` and `uns['<labels>_vs_<reference>_agreement']`
+(`ari`, `nmi`, `matching`, `categories`, `matched` ("" for none), `reference_categories`, `matched_cells`, `cells`,
+`contingency`).
+
+#### Batch mixing and condition enrichment: the methods
+
+**Batch mixing** (`batch-mixing`, Quality). Each cell's local inverse Simpson index (Korsunsky et al. 2019) of a batch
+field (iLISI) and, where a labeling of cell types is read, of it (cLISI): `obs['<batch>_lisi']`, `obs['<labels>_lisi']`.
+One chain: neighbours of its own made first (`batch_mixing_neighbors`, ⌊3 × perplexity⌋ + 1 = 91 at 30, t-SNE's rule
+`perplexityNeighbors`, read again while the perplexity stays), then the `lisi` program on their distances. The
+summary's medians are numpy's `nanmedian` over the cells (−1 counted, as scib counts it), the scaled indices scib's:
+iLISI `(m − 1)/(B − 1)`, cLISI `(C − m)/(C − 1)`, `B` and `C` the categories the cells hold. Medians by batch and by
+type are `compute.result {by}` and the by-group diagnostic (iLISI and cLISI by cell type).
+
+**Condition enrichment** (`condition-enrichment`, Conditions). Milo (Dann et al. 2022): the four programs above on
+neighbours of its own (`condition_enrichment_neighbors`, `n_neighbors = 31`: miloR's k = 30 other cells), read as two
+inputs of one option, the rows (connectivities) and their distances, made once. It writes
+`obs['<c>_enrichment_logfc']`, `obs['<c>_enrichment_significant']` (with samples; a nullable boolean where a cell is
+in no tested neighbourhood), `uns['<c>_enrichment']` and `uns['<c>_enrichment_index']` (the index cells by original
+position, names in a written file). The record holds the parameters (`condition_key`, `test`, `reference`,
+`sample_key`, `covariate`, `prop`, `alpha`, the design's columns and `test_kind`: `edgeR-QL`, or `log-ratio` with no
+samples), the samples the design holds with their conditions (`samples`, `sample_condition`), and miloR's columns of
+each neighbourhood: `logFC`, `logCPM`, `F`, `PValue`, `SpatialFDR`, with `size` and `kth_distance`. With no sample
+field (`sample_key: false`, "No samples") it gives each neighbourhood's smoothed log-ratio of the two conditions, no
+test and no flag; its lines are miloR's `makeNhoods` and the ratio.
+
+#### Where the methods' lines run
+
+The lines each method answers (`code`) are run offline by `scripts/generate-method-lines.py`, in chains of
+`scripts/lib/method-line-cases.mjs`, and `tests/compute-method-lines-contract.test.mjs` holds every method's lines to
+the ones that ran: 34 chains, 33 in Python (batch mixing's in `palantir-ref`) and one in R (condition enrichment's, in
+`milor-ref`), so the contract covers every method. Where a chain runs is decided by its references, not by the chain:
+each step's method has a reference (a row of `REFERENCE_PACKAGES`, keyed by the name its language loads it by:
+`scanpy`, `sklearn`, `scib`, `miloR`), and `referencePackage(reference)` answers that name, the name the lines call it
+by (the row's prefix: `sc`, `np`, `miloR`) and the language. A chain is of one language (a chain mixing two is refused
+where the chains are written) and loads its steps' packages beside its `needs` (what a reference calls only for some
+options: igraph for scanpy's Leiden and PAGA, scikit-misc for seurat_v3). The script offers each chain to the
+reference environments of its language in order and runs it in the first that has every package installed: Python
+`datasets`, `compute-references`, `palantir-ref`; R `r`, `milor-ref`. A Python chain's namespace binds each reference
+package to the name its lines call it by (`palantir`, `scib`) beside `sc`, `np`, `pd` and `adata`. An R chain runs in
+a worker of its own (`scripts/lib/method-lines-worker.R`, the Python worker's protocol: one line of JSON for the
+installation, one a chain) on `sce`, a SingleCellExperiment of the cells' fields (colData; a categorical field a
+factor) and latent spaces (reducedDims), exported once a run by the first Python environment as anndata opens the
+file. `ran` records each reference's version under its row's name, and the contract asserts every chain ran with every
+package its references load.
+
+#### First class: the golden history, the first-class rows, the agents and the tool list
+
+- **The golden history holds every quality check and graph tool.** Its dataset gains the samples the cells were
+  captured in (`sample`: four samples dealt in turns of five, and a fifth of the first six cells alone) and each
+  sample's condition (`condition`: the first two controls, the rest stimulated). A branch "Quality" from the tip of
+  "Cut" records, each a step: doublets of every cell's counts by sample; the quality of ForceAtlas2's 2D layout
+  compared with its 3D one (the second layout left to Automatic) with Split, and of t-SNE's layout alone; the purity
+  of the first clustering over the mapped graph; that clustering carried over to one of its categories read as no
+  label; the agreement of `leiden_R` (the cut's) with the first clustering; batch mixing of the samples with the cell
+  types; and the stimulated samples' enrichment against the controls' by sample. The methods that read neighbours with
+  distances read the neighbours of "Computed" (named, so their steps follow no mapped graph); the others follow the
+  mapped graph. Python, R and the browser's copy are held to the same rows and values.
+- **A sample that finds no threshold.** The six-cell sample's simulated doublets' scores do not part in two modes, so
+  its cells have a score and no call: the copy and both packages write `predicted_doublet` as a nullable boolean, the
+  six cells missing, and `uns['scrublet']['batches']['s5']` holds no threshold; scanpy's
+  `sc.pl.scrublet_score_distribution` draws that sample with no threshold line.
+- **A result carried as its recipe, of an input of no key.** t-SNE's layout quality is kept by the store the file does
+  not read, so the session carries its recipe alone, whose second layout (`compared`) is an input of no key: the
+  packages' recipe-only path is held on it.
+- **The cells a result names are among its cells.** The generator refuses an element that names a cell its result was
+  not computed on (the plan hands a method that writes cells the scope's original positions, `shape.originals`).
+- **An in-place save over the golden's tips** (the browser only; the packages write a whole copy): the clusterings'
+  tip saved into the folder, then the quality tip: the quality checks written, each marked by its result; the
+  sub-clustering's `leiden_R`, which the first save wrote, replaced by the cut's under both marks, whatever overwrite
+  says; everything else the first save wrote of the same results unchanged; t-SNE's quality left out, its recipe
+  alone.
+- **First-class rows** on a fixture of 400 cells of four planted types in four samples
+  (`scripts/generate-quality-fixtures.py`, in the compute-references environment): doublets (`doublet_score`,
+  `predicted_doublet` with composition by it, `uns['scrublet']` drawn by its diagnostic), layout quality
+  (`umap_quality`, `umap_torn`, `umap_vs_umap_3d_quality`), purity, propagation (`annotation_propagated` with Marker
+  genes of it, its confidence), agreement (the flag and its record), LISI, and condition enrichment (the log fold
+  change, the nullable significance, the record, the index cells highlighted as a group). The stored twins are
+  scanpy's Scrublet and, for the others, the arithmetic Compute's validations hold them to (scikit-learn's
+  LabelSpreading, ARI and NMI, SciPy's matching, scib's LISI); the enrichment's is of the shape Compute writes, its
+  numbers a binomial test, never a reference of the method's. A Pancreas copy (doublets of one sample, layout quality
+  of its UMAP against its 3D one, purity, propagation and agreement of its clusters) is read by scanpy: the score
+  distribution of the one sample, every column drawn, and cellucid-python's apply equal to the copy.
+- **Agents.** The instructions say how the quality checks are asked for, in one clause after lane A's (doublets a
+  sample at a time, two layouts compared, the label tools, batch mixing, condition enrichment). The data guard
+  withholds batch mixing's medians and the scores scaled from them (declared one cell's value by the method,
+  `cellValue`) under "names and summaries only".
+- **Names in refusals are data.** A method's refusal words put field, category, sample, gene-set and gene names in the
+  sentence; they are marked where the words are built (`quoteName`): Leiden's taken label, Palantir's root as a
+  terminal state, batch mixing's three, condition enrichment's eight (its samples by their category, as the run read
+  them), label propagation's, the gene score's set and the cell cycle's genes found. A contract
+  (`tests/agent-refusal-marking-contract.test.mjs`) walks every method's every refusal with hostile names in every
+  fact its words read (a fact that is a count refuses one; numbers said as digits and Cellucid's own words are
+  listed) and in the run's reads.
+- **A maker said once.** Condition enrichment reads its own neighbours' graph and their distances, two inputs under one
+  option; `requiresSentence` says "Computes neighbors of its own first" once for them.
+
+#### Accepted on real data: He, PBMC and Pancreas
+
+`compute-quality.spec` walks each method of the lane as a person runs it: the family's row opened, the method and its
+options chosen in the form (a labeling, a second layout, Split, the categories read as unlabeled, a condition's two
+categories), Run, the view colored by what the run wrote (Show when done), and the result read by `compute.result`
+with `by` (each column it wrote, by sample). Then the dataset is saved with that state and opened again, and every
+column the walk wrote reads back cell by cell as it was shown, and as anndata reads it. Three datasets: He (the
+developing human lung: 71,650 cells, 12 samples, each of one sex) for every method; the PBMC 10k file (one capture, no
+field) for doublets as one sample (`batch_key: false`); Pancreas for layout quality, purity, propagation and agreement
+against a Leiden of its graph, saved as a copy beside the columns its launch defaults name. Chromium saves He into its
+folder (the private file system, through the interface a folder of this computer has: a real folder's read-write
+permission cannot be granted under automation); Firefox and WebKit save the copy, as a person's Firefox and Safari
+offer only the copy. After the save into the folder, the folder is copied out and every file it held is compared with
+the datasets checkout's: only the documents a save into a folder rewrites differ (the consolidated metadata, `obs`'s
+column order, Cellucid's records in `uns['cellucid']`). It passed three runs in each of the three engines, and runs
+in CI's viewer job.
+
+The folder in the private file system (written, opened with Open… › Folder…, the picker answered, saved into, copied
+out, removed) is one helper, `tests/browser/helpers/private-folder.mjs`, shared by the in-place spec, this walk and
+workflow 3's, with the check that a folder saved into keeps its own files' bytes (`expectOwnFilesKept`).
+
+### Decisions and why
+
+#### The vocabulary: a labeling's explicit none, the families, the reference rows
+
+- `false`, not a second option (`one_sample: true`): one option, one question.
+- The explicit none is refused on a labeling whose null already reads none (`automatic: 'none'`): two
+  values for one meaning would be two recipes of one result.
+- A required labeling has no Automatic: what it reads is the person's word, never a guess (the owner: "a sample
+  field or one sample, never pooled silently").
+- The `<option>` value of the explicit none is a string no key can be, rather than an index map: the
+  select keeps its native behaviour (keyboard, `selectOption`) in every engine.
+- **A need and a refusal are told by data (2026-12-06).** A test tells which option a row needs by `neededOption`'s
+  `option`, never by its line; a refusal whose words come from elsewhere (an option's refusal from the dataset's, an
+  action refused with its message) is checked against that source: the refusal holds the context's reason and the
+  option's label, and the notice is the refusal's message.
+
+#### limma, TMM and log-CPM in `numerics/linear-models/`
+
+Before any edit, a witness of every output of pseudobulk was taken from `gw/w3-int` at
+eb0d9c7dfd, each number as its 64 bits: the R fixture's seven cases (counts and not, paired and not, column sums and
+stored totals, missing units, unexpressed genes, a shoved knot, an infinite prior, two genes), each also as values
+that are not counts in both fold-change modes and with the pairing flipped, and each through the whole differential
+expression analysis with and without a gene list; one-gene fits; the prior's edges (a knot shoved off either
+boundary, a covariate with one distinct value, one gene with a variance); six seeded synthetic matrices (up to 6,000 genes, so
+TMM ranks past the tabulation bound, missing units in random patterns, paired designs aliased by them) in 12
+combinations each; Suo's two most widespread cell types (LYVE1+ macrophages, monocytes) by `sample_ID` (5,103 genes,
+50 units; counts and not, paired and not, column sums and stored totals, minimum 10 and 200 cells); the six data
+refusals in pseudobulk's words; and the analyses' ranks (tabulated, sorted, signed zeros, blocks past 2^53) with
+Kruskal–Wallis. After the move: 169 of 169 outputs the same bytes, on every branch of the fit (a probe counted each: the partial
+slot 18,305 times, extrapolation 10, a knot shoved low 12 and high 1, the flat prior 1, one gene with a variance 1). A change of 2^-50 relative in R's mean moved 59 of
+them, so the witness sees a last bit. The R-pinned tests (edgeR 4.10.7, limma 3.68.5, 1e-6) pass with their
+expectations unchanged.
+
+#### A layout's nearest cells through the space tree; the kept share, torn and crushed
+
+- **A node is bounded by its box, not its cell.** The note had a node's cell (its corner from its first code, its side
+  from `SIDE2`). A cell's faces are where `floor((x − least) · scale)` put them, and `scale` is no power of two: a point
+  can lie a rounding outside the cell its code names, so a bound from the cell can exceed a point's distance and pass a
+  node that holds a nearer point. A box is its points' own least and greatest values; the squared distance to it, by
+  the same arithmetic as a point's (`(lo − x)²` summed by axis in the same order), is never more than any of its
+  points', because subtraction, squaring and a sum of non-negative terms round monotonely. So a node is passed only
+  where none of its points could come before the `k`-th held. A node whose box lies exactly at the `k`-th distance is
+  looked into: a point there of a smaller row comes first. The boxes cost `2 · dim` doubles a node slot (36 MB in 2D
+  and 54 MB in 3D at Suo), made in two calls after the build (`treeBoxes` over the order's ranges, children before
+  parents as the sums are; `treeTopBoxes` for the front).
+- **The walk starts from the points about the query in the order.** Before the walk, the `k` points of the order on
+  each side are offered (`NEAREST_WINDOW`): near in space by the codes, so the `k`-th distance is close to its last
+  value from the start and the walk passes most nodes. The walk is the tree's own stackless one (down or past), in the
+  links' order; the window's positions are not measured again. The answer does not depend on either: every candidate
+  that could belong is measured, and the list is the `k` least by (distance, row).
+- **Points at one place.** A leaf whose box is a point holds copies of one place, in ascending row (equal codes sort by
+  the smaller row); once one is refused, every later one would be, and the scan stops. Without it, a dataset with
+  thousands of copies of one place would measure every pair among them.
+- **Units are runs of the order**, `WALK_POINTS` positions each (the Barnes–Hut walk's cut), so a unit's points and the
+  nodes they read lie near each other; the lists are written in the order and put by row in a second call, as the
+  space tree's sums are.
+- **Every point weighs 1** where a program gives no masses (`treePhases({masses: null})`): the search needs no mass,
+  and a buffer of ones would cost a row's bytes and a call.
+- **The kept share's two lists are of one size.** `L` is the first `|H|` places of a row's layout list, so a cell
+  whose graph row is short is compared with as many layout neighbours (t-SNE's share counted all 15 before; its rows
+  hold 3 × perplexity, so no t-SNE result at the default perplexity is moved by it).
+- **Crushed's two steps are marked, not sorted.** The cells within two steps of a cell are marked in a scratch of a
+  value a cell, with the cell's row plus one: a mark left by another cell is never this one's, so nothing is cleared
+  and no row is sorted. Its count is a row's entries times a row's on average (`entries² / n` in the stated work).
+- **t-SNE draws nothing.** Its start is the latent's principal components and its layout's nearest are found exactly,
+  so its seed is null at every size; the Seed option seeds its own neighbors' search alone, which their recipe
+  records. Its recipe loses the seven `kept_*` keys of the approximate search; `kept_neighbors` stays.
+
+#### Doublets: each sample's gene selection and the grouped PCA
+
+- **One group is the earlier bytes, by construction and by witness.** Without `params.groups` there is one problem of
+  every cell and every gene, and every index, loop and sum is the earlier one's in the same order. A run of one group given
+  explicitly (every cell in group 0, each gene its own place) is the run without groups byte for byte
+  (`tests/numerics-pca-groups.test.mjs`, every cut, both ways). The witness of every example of the four programs
+  and of PCA's validation cases (Pancreas, the synthetic Cell Ranger file, as read and the other way) against the base
+  commit: 157 of 157 runs the same bytes.
+- **G groups are G runs.** Each group's scores, loadings, variances and ratios equal a run over that group's cells and
+  genes alone to 1e-10 (the sums over cells fold the group's cells in other grains, so the last bits move); ranks,
+  signs and the cells left out are the same.
+- **Every group laid at the largest group's stride, at the run's block width `l`.** A unit's writes are declared from
+  the shape alone (`program.js`), which holds numbers, not a group's sizes; so every group's region is `Gmost × l`
+  (`Gmost × k` for the loadings), and a group narrower than `l` runs `l` columns whose last `l − l_g` are dead from
+  the start (zero in the start block, `live` 0). A dead column adds no term to any sum (`block.js`: an entry of 0 adds
+  nothing), the QR's reflectors of a zero column are the identity, and Rayleigh–Ritz reads only live columns in the
+  same order, so a group computes the bits of its own width. At Suo every sample has `l_g = l = 40`.
+- **What the traversals write is laid by stream gene, then group** (`mom`, `w`, `Zstream`, gene-major): a unit of a
+  traversal owns a run of the stream's genes, and the genes of a run are not one range of a group's own genes in a
+  form the shape can name. The dense steps read those through each group's genes (`geneOf`, built by the start) and
+  write by group. So the moments are finished by gene runs (`moments`) and their sums by gene group (`variances`); a
+  product's answer is zeroed by the traversal's first block (by cells) or the fold's first unit (by genes), not by
+  `basis`. One group gives the earlier bytes either way.
+- **A group of fewer than two cells with a total** ends the run as one problem of fewer than two cells does (rank 0):
+  the method leaves such a sample out before it runs.
+- **Pearson residuals are one problem's**: their residuals of no entry are grouped by the scope's distinct totals; no
+  method asks for them in groups, and a run of groups refuses them by name.
+- **`householderQr` reads its matrix from an offset** (one optional argument, 0 by default): each group's block is
+  decomposed where it lies, with no copy.
+- **No unit reads an output**: `group-medians`' kept codes are state with the output laid over them (the handed-over
+  transport's comparison found a census reading a stale output on another worker).
+- **The selection's normalisation reads every gene's total.** scanpy filters genes in fewer than 3 cells first and then
+  normalises each cell over the kept genes; the chain scales each cell by its total over every gene (step 1) to its
+  sample's median of those, and filters genes by the cells of the sample that hold them after the cells under 3 genes
+  are left out. The difference is the counts of genes in fewer than 3 of a sample's cells, a fraction of a count a cell
+  (the method's `differsFromReference` says so).
+- **A unit's group is a whole number (2026-12-07).** PCA's Krylov program makes a unit's group (`groupOfUnit`, the
+  fold's group) with `| 0`, not `Math.floor`: WebKit's compiler keeps `Math.floor`'s result a double, so the offsets
+  made from it (`at`, `basisAt`) made every index of `linalg/block.js`'s `subtractRows` and `projectRows` a double. On
+  the synthetic workflow's counts `orthogonalise` took 4,703 ms in WebKit against 339 before groups (40 calls, the
+  same work), `close` 617 against 98, and PCA 7.5 s against its 2.6 s price; with `| 0`, 335 and 95 ms, PCA 2.76 s.
+  Chromium and Firefox were not slowed, and the same kernels on the same offsets alone (JavaScriptCore's shell, a
+  page) show no difference: only the program's own values do.
+
+#### Doublets: the scores and the threshold
+
+- **The simulation in PCA space.** A doublet's coordinates are its parents' weighted by
+  their totals over the sample's selected genes, `(T_a·p_a + T_b·p_b)/(T_a + T_b)`, in float64 from the float32
+  scores, rounded once. Every map from the counts normalised to a total to the components is affine, and an affine
+  map keeps a mean whose weights sum to 1; so this is Scrublet's simulation in the counts then projected, under every
+  setting of `mean_center` and `normalize_variance` (the test holds it to 1e-12 of the coordinates' scale, totals of
+  0 included). `log_transform` and UMI subsampling break it and are not offered.
+- **The pairs.** `⌊cells·ratio⌋` ordered pairs of the `cells²` grid, no pair twice, a cell with itself allowed:
+  scanpy's `sample_comb`. Drawn by Floyd's algorithm (exactly one draw a pair, a uniform integer of up to 53 bits by
+  rejection from `rng.js` draws keyed by seed, sample and step), so a pair set is as likely as any other, then sorted
+  by `first·cells + second`, so the pairs (and the order of `doublet_scores_sim`) are one list whatever the drawing
+  order. scikit-learn's tracking selection (scanpy's default path) draws with rejection over the grid instead; both
+  are uniform over the sets, and neither is numpy's stream, so pairs differ from scanpy's and the comparison is
+  against scanpy's seed spread. A sample of more than 94,906,265 cells is refused: its grid's keys pass 2^53, the
+  integers a float64 holds (a real limit of the arithmetic, far past any sample).
+- **The search.** Exact, per sample, at scanpy's adjusted k, `kAdj = round(k·(1 + m/cells))`
+  with `k = round(0.5·√cells)` (both Python's round, half to even), the list being the point itself and its
+  `kAdj − 1` nearest others (scanpy's `_get_indices_distances_from_sparse_matrix`, which `n = kAdj` in the score
+  counts); a list never holds more than the sample's points (scanpy would raise there; it happens only with a given
+  `n_neighbors` over a third of a small sample). `neighbors.c` `exact_rows` (no new kernel): a unit holds 256 query
+  points' lists in scratch (`256 × (kAdj − 1)` entries, 0.77 MB at Suo's largest sample) and drops them once their
+  simulated neighbours are counted, so no list of a sample is ever held whole (the prototype's 5.09 GB process held the
+  approximate search's lists of every point). Ties go to the smaller point.
+- **The score** is scanpy's lines in their order (`doubletScore`), bit for bit against numpy. The errors (`se_ld`) are
+  not made: scanpy writes neither them nor the z-scores into the AnnData.
+- **The threshold** follows scikit-image 0.25.2 step for step, bit for bit (`threshold-minimum.js`): numpy's
+  histogram (its `linspace` edges, its index rule and its two corrections), the counts as float32, SciPy's
+  `uniform_filter1d` of size 3 reflected (its C keeps a running float64 sum of the incoming less the outgoing value and
+  writes the sum over 3 as float32: checked against SciPy 1.16.3 on 4,000 random arrays, where the other readings of
+  the C (a running mean, a direct sum of three) differ), repeated until fewer than 3 maxima, at most 10,000 times,
+  exactly 2 maxima and not the last smoothing, else no threshold. Values that are not finite are left out (scikit-image
+  refuses an array with one).
+- **What it answers.** Each cell's score at its scope row (NaN for a cell of no sample or no point), the call and a
+  mask (no score, or a sample with no threshold: a missing `predicted_doublet`), each sample's simulated
+  scores in its pairs' order (`uns['scrublet']`'s `doublet_scores_sim`), each sample's threshold, and its facts
+  (cells, doublets, k, kAdj, components, cells called, doublets called) from which the rates scanpy logs are made.
+
+#### Doublets: the method
+
+- **Never pooled** (the owner's rule). `batch_key` is a required labeling with the explicit none "One sample"
+  (`false`); null is refused by the form ("Needs a sample field", Run off), by the action, and by the kernel
+  (`needs-samples`). One sample is every cell as one group (a page-made array of zeros), and is the same bytes as a
+  sample field of one category (the validation test holds it), under scanpy's record of one sample.
+- **A second part made from what the first made.** The grouped PCA and the scores take each sample's cells, genes and
+  components as params, and the samples left out as groups of none: known only once `group-medians` and `hvg-select`
+  ran, inside the same run. The engine's two-part chain handed a second part only lengths; it now lets a kernel say
+  how its second part is made (`chain.js` `second: {inputs, make}`): the params of its steps and the arrays it hands
+  them from the page, made of what the method reads of its first part. A price lays the second part out at the most
+  it can be (each sample's cells in the scope, read from the sample field's codes by `sizedBy`; every gene a sample
+  could select), so it never says less memory than the run holds; the run lays it out at what was made. Any later
+  method whose later steps follow what its earlier steps found takes the same part.
+- **Every gene in the second part's passes.** A sample's genes are known only once selected, and the pass a run reads
+  is cut before it starts; so both passes of the second part read every gene, each cell's own sample's genes picked
+  out by `member` (built in the page: every gene by every sample scored). At Suo this reads about a quarter more
+  entries than the union of the selections would; the products of the non-member entries cost a membership test
+  each (the grouped PCA's price). A pass cut at run time over the union is later work, not taken (it needs the pass's cut and its
+  price to follow a selection made inside the run).
+- **Leaving a sample out.** A sample with fewer than 2 cells scored (no component), whose doublets cannot be drawn at
+  the ratio asked (fewer than 1, or more than its pairs), or whose selection keeps fewer than 2 genes, is left out:
+  its cells have no score and no call, it has no record, the summary counts it and the score distribution's table and
+  notes name it. scanpy fails on each of these. No sample left: refused (`no-samples`), at the plan where the scope's
+  cells already say it, else at the run.
+- **A sample keeps its own code in the scores** (as the scores program recommends): the pairs are drawn by the sample's code, so a
+  sample's scores do not move when another is left out; the grouped steps number the samples scored only (a group of
+  no component cannot be laid out). The validation test holds the scores of a sample bit for bit whether another is
+  scored or left out.
+- **The calls' mask.** `predicted_doublet` is scanpy's booleans where every cell has a call, and a nullable boolean
+  (missing) where a cell has no score or its sample found no threshold. The mask is read into the page
+  (`reads`), the calls given (handed to the store as they are): a kernel reads the values only of what it reads, never
+  of what it gives, which the page hands as handoffs (the first build read the given mask, failed to store in the page,
+  and the examples' helper, which read every given handoff first, did not see it: fixed there for every kernel).
+- **The record** is scanpy's: by sample under `batches` with `batched_by`, or one sample's alone; each sample's
+  `doublet_scores_sim` (float64), `parameters` (`expected_doublet_rate`, `sim_doublet_ratio`, its own `n_neighbors`,
+  `random_state`) and `threshold` where found; no `doublet_parents`. A sample's key is its category, as a
+  store can hold it (`portableNames`). `sc.pl.scrublet_score_distribution` draws it, from the copy and after the
+  Python apply.
+- **Options.** `expected_doublet_rate`, `threshold` (one for every sample, or each sample's own), and behind More
+  options `sim_doublet_ratio`, `n_neighbors`, `n_prin_comps`, `mean_center`, `normalize_variance`, the matrix, the
+  seed. Not offered: `log_transform` and `synthetic_doublet_umi_subsampling` (the simulation in components is exact only
+  without them), `stdev_doublet_rate` (it sets only the scores' errors, which scanpy writes nowhere),
+  `knn_dist_metric` (Euclidean), `use_approx_neighbors` (always exact), `get_doublet_neighbor_parents`. The recipe
+  records the constants of scanpy's pipeline it runs (3 genes a cell, 3 cells a gene, seurat's cut-offs and bins, the
+  profiles' total of 10^6, recorded as `profile_total`, not `target_sum`, which the Compute row reads as the session's
+  Expression values target).
+- **The diagnostic** "Doublets by sample" (`score-distribution`): the chosen sample's observed and simulated scores
+  overlaid on log counts, its threshold drawn (scanpy's plot, a sample at a time; the sample with the most cells called
+  first), and a table a sample: cells, scored, simulated, neighbours, threshold, called, and Scrublet's three rates
+  (detected = called / scored; detectable = simulated above the threshold / simulated; their ratio, the overall rate).
+  `compute.result` answers that table; the notes name the samples left out and those that found no threshold. A
+  sample field gone since the run lists the record's samples without counts.
+
+#### Condition enrichment's programs
+
+- **No membership matrix.** The design had the membership as a sparse matrix and its transpose. The graph the
+  neighbourhoods are read from is symmetric (the reader's check, `graph-input.js`) and holds no diagonal, so cell `j`
+  is in neighbourhood `h` exactly where `j` is its index or `j`'s own row names the index: `nhood-counts` reads a
+  neighbourhood from its index's row, `nhood-spread` a cell's neighbourhoods from its own row and the index cells'
+  numbers (`nhoodOf`). At Suo that is about 2.2 M memberships not stored; a test counts them both ways and finds the
+  same numbers.
+- **The membership graph is the connectivities' pattern** (pertpy's `knn_graph = obsp['connectivities']`, set to
+  1); the kth distance is from the neighbors result's distances (pertpy's), so the method needs both: Suo stores no
+  distances, so the method makes neighbours first (C9).
+- **`⌊prop · placed⌋` cells drawn.** miloR's count, measured: with R's own draws (`set.seed(s); sample(n, ⌊prop ·
+  n⌋)`) `⌊⌋` reproduces every index cell at two seeds, while `round` (511.8 → 512) gains at one seed a cell miloR
+  lacks. `Math.floor` of the float64 product is R's truncation of the same product; pertpy rounds, and the method's
+  reference is miloR. The count is over the placed cells (a cell with a latent value that is not a number is never
+  drawn and never an index). (A ceiling, the design's first answer, can step past a product that is a whole number in
+  floating point: `⌈0.1 · 30⌉` is 4.)
+- **The sample is the smallest draws, by cell.** A draw belongs to its cell, so the sample is one sample on any gang;
+  the `m` smallest are found by two histograms of 16 bits and one scan (one unit, three scans of the cells, no sort
+  and nothing made).
+- **The refinement is miloR's, read as a black box.** miloR is GPL-3 and its source is not read: miloR 2.8.1 was run
+  on He's subset (5,118 cells, scvi, 24 columns), writing its graph, index cells and neighbourhoods at seeds 1–5, R's
+  `sample()` under the same seeds and BiocNeighbors' exact 30 nearest, and rules were tested against them. Its graph
+  is the union of each cell's exact 30 nearest others in the `d` columns (edge for edge; the product's neighbors at
+  `n_neighbors = 31`); a neighbourhood is its index and the index's row of that graph (418 of 418, 408 of 408 at seeds
+  1 and 2). Of the refinements tried on R's own draws (seed 1, miloR 418 index cells of 63.79 cells on average), only
+  one gives miloR's index cells exactly:
+
+  | Median over / nearest among | Index cells | Shared with miloR's | Mean size |
+  | --- | --- | --- | --- |
+  | itself and its graph row / the same (the first build's) | 477 | 344 | 54.47 |
+  | its graph row / the same (pertpy's) | 326 | 162 | 78.20 |
+  | its 30 nearest / the same | 325 | 182 | 78.66 |
+  | itself and its 30 nearest / the same | 448 | 374 | 59.18 |
+  | itself and its 30 nearest / every cell | 444 | 374 | 59.04 |
+  | **its 30 nearest / every cell** | **418** | **418** | **63.79** |
+
+  With every cell drawn (`prop = 1`, the draw's order irrelevant) miloR makes 2,594 index cells; this rule, with the
+  nearest sought within two steps, makes the same 2,594 (the first build's rule made 3,737, 2,582 shared).
+- **Why the first build's neighbourhoods were smaller.** It took the median over the drawn cell and its symmetric row,
+  and the nearest within that row. The symmetric row holds the cells that list the drawn cell as well as those it
+  lists, so at a region's edge it reaches into the sparse side: the median moves less toward the dense middle, and
+  the nearest is sought among fewer cells. Fewer drawn cells collapse onto one index, the indices sit in sparser
+  places whose rows are shorter: smaller neighbourhoods (Suo's tenth 69 cells against miloR's 80; He 55.8 against
+  64.6), each covering fewer cells, so two samplings shared fewer of them and agreed less. The test was never the
+  cause: on the same neighbourhoods its numbers are miloR's.
+- **The nearest cell within two steps of the lists, not among every cell.** miloR searches every cell; for each of
+  Suo's 56,194 draws that is a brute pass of 7.6·10¹¹ multiply-adds in all (the program's whole refinement is
+  1.3·10⁹), and the product has no other exact search in the latent's columns (its search of many columns is
+  NN-descent). Two steps are the cells the lists can reach, about 931 distances a draw, and found miloR's cell on all
+  but one of about 97,000 draws measured (He, Suo's tenth and Suo, exact 30 nearest by a k-d tree): among the drawn
+  cell and its 30 nearest 97.6–98.4%, a greedy walk down the lists 99.1–99.6%, two steps 100%, 100% and 99.998%.
+- **The median is numpy's, in float64**, selected in place in a scratch of the longest row the graph of distances can
+  hold (`min(n, entries)`: the shape cannot know the longest row). The cell itself is never in its median; a duplicate
+  of it (another cell at distance 0) is. pertpy takes the median of float32 values in float32.
+- **The draws stay Cellucid's own**: a sampling is another sample of the same kind as miloR's, and only with every
+  cell drawn are the index cells the same set.
+- **The test is edgeR's quasi-likelihood test, as Milo fits it** (below); its refusals are the linear models' codes,
+  worded by the method. A `census` call first answers what the fit would be made of, so the plan refuses fewer than 3
+  neighbourhoods and a side of fewer than 2 samples kept by code before any fit.
+- **A side** is the samples whose design holds a value other than 0 in the tested coefficient's column (the test
+  condition) and those holding 0: the method's designs are two conditions with covariates.
+- **The spatial FDR's edge.** pertpy divides by the cumulative weight; where the first p's all weigh 0 (a kth distance
+  of 0) that is a division by 0 (an infinite or NaN adjustment numpy carries through its running minimum). Here a
+  prefix of weight 0 adjusts to 1, and the running minimum is taken over numbers only.
+- **Counts as state under the outputs.** A count is added to where it lies; a unit never reads an output, so the
+  counts are state that the outputs lie over (`over`).
+- **The neighbours: k = 30 other cells.** miloR's `buildGraph(k = 30)` gives a mean degree of 42.52 on the planted
+  dataset; Cellucid's neighbours with scanpy's `n_neighbors = 31` (the cell itself one of them) give 42.52, with 30
+  give 41.12. So "Milo's own neighbours at 30" is `n_neighbors = 31` as scanpy counts (the tests use 31).
+- **miloR's recovery of the planted design is generated (2026-12-06).** `tests/numerics-abundance.test.mjs` holds
+  the programs to at least miloR's least recovery (AUC, precision, recall over five refined samplings) of its planted
+  design. That bar was numbers from a run by hand; it is now made by `scripts/generate-milo-reference.R`
+  (`planted_programs` in `tests/fixtures/compute/milo-reference/reference.json`): the design is drawn by Cellucid's
+  own stream in `tests/helpers/planted-enrichment.mjs` (the test and the generator import the one function), written
+  for the run by node into a scratch folder, and run through the generator's `miloRun` (miloR 2.8.1's documented
+  workflow, k = 30, seeds 1 to 5). The test takes the minimum of the five, unrounded.
+
+#### edgeR's quasi-likelihood test
+
+- **Built because Milo is fitted so** (the owner's choice). On a real design (a tenth of Suo, 25 samples by
+  gestational age) limma-trend on the same neighbourhoods agreed with miloR's calls at a Jaccard of 0.46, where miloR
+  agrees with itself across samplings at 0.81–0.84; the gap was the test, on libraries of 174 to 33,960 cells (voom
+  did not close it). Condition enrichment now tests as Milo does; pseudobulk keeps limma-trend.
+- **edgeR 3's quasi-likelihood, as Milo calls it.** edgeR 4's default `glmQLFit` is its new form (adjusted
+  deviances, an NB dispersion of the top genes). miloR 2.8.1's `testNhoods` asks `glmQLFit` for its edgeR 3 form,
+  with `robust = TRUE`, after `estimateDisp(dge, design)` (seen by tracing the edgeR calls it makes, nothing of
+  either package's source read). Matching Milo means edgeR 3's pipeline; the trended dispersion is the one it fits at.
+- **Built from the papers and the documentation, every gap closed by measuring edgeR as a black box.** The papers
+  (McCarthy, Chen & Smyth 2012; Lund et al. 2012; Lun, Chen & Smyth 2016; Phipson et al. 2016) and the help pages
+  state the steps. Where they leave a detail open, it was measured against edgeR 4.10.7 / limma 3.68.5 / locfit
+  1.5-9.12 and is stated where it is built:
+  - edgeR's deviance adds 1e-8 to a count and its mean (`2·1e-8·ln(1e-8/μ)` more than the exact deviance of a 0);
+  - the Cox–Reid pivot of a singular `XᵀWX` (a fitted group of zeros) is 1e-20; a pivot that is a rounding residue
+    (≤ 1e-10 of its diagonal) is taken as that;
+  - `estimateDisp` keeps (and smooths over) the average log-CPM at the common dispersion, not at 0.05;
+  - a row left out of the trend (sum under 5) takes the trend of the kept row of least average log-CPM;
+  - locfit's tree halves a cell while `width > 0.8·min(h)` at its ends, `h` the ⌊n·span⌋-th neighbour distance, and
+    interpolates a local-constant fit by straight lines;
+  - `maximizeInterpolant` is the FMM spline's stationary points beside the largest value;
+  - the Poisson bound applies where `s²_post·(1 + φ·min μ) < 1`;
+  - `df.total = min(d₀ᵢ + dᵢ, Σ residual df)`;
+  - the robust prior df: the moment estimate's d₀ where it is larger (and the moment estimate whole where that is
+    infinite); the outliers' π capped at 1, the running-mean step only where d₀ is finite, `π·n·d` where infinite;
+    the left-out values' prior read on the log scale between the others.
+- **Levenberg's stopping rule is edgeR's.** edgeR stops once a step lowers the deviance by less than 1e-6 (measured:
+  its iteration counts).
+- **The test's bar on F for a design fitted by Levenberg's damping is 0.02 absolute (2026-12-06)**, from the
+  measured differences (below); it was `max(0.02, 0.15·|F|)`, which let an F off by 0.5 at 13.65 through. The new bar
+  fails it.
+- **One implementation.** The moment estimate the robust one starts from is `limma.js`'s `fitFDist` (exported as
+  `fitFDistAlone`); TMM is `edger.js`'s; the prior count scaled by library is one function (`scaledPriorCountsInto`)
+  for log-CPM and the quasi-likelihood; the median of a region is `order-stats.js` `medianInPlace` (given an offset);
+  the F distribution's tails, density and quantile and the log-gamma ratio are `special.js`'s.
+- **Parallel where the work is.** 21 fits a row (profiles) and three a row (fits) are 97% of the single-thread time;
+  they run a block of 512 rows a unit over a shared state; the moderation, the trend and the FDR are one unit each.
+
+#### The quality checks and the label tools: the methods
+
+- **Layout quality's own neighbours** (`layout_quality_neighbors`, at `n_neighbors`), made first and reused while they
+  fit, as t-SNE's are: Suo and Pancreas store no distances, and neighbours of another size are another result. A graph
+  named outright is read by its distances; one of weights alone is refused (`no-distances`).
+- **Both lists exact**: the layout's nearest by the space tree (`layout-neighbors`), the latent's as the row's shortest
+  distances, ties to the smaller cell. Every count is a whole number and every value a cell's own: one result on any
+  gang, either transport, every engine.
+- **No groups option.** An input the chain does not read is refused by the method contract; the share by any field is
+  `compute.result {by}`'s table.
+- **A second layout is a generic option, not this method's.** Any method may declare an optional second input of a
+  kind with an explicit none: `option-schema.js` takes `explicitNone` on an embedding as on a labeling
+  (`EXPLICIT_NONE_KINDS`) and an embedding's `automatic: {otherDimensionOf}`; `define-method.js` gives the embedding
+  kind its `none` and refuses an explicit none on an input of a kind a run always reads, and an Automatic of another
+  option's other dimension that names no embedding input declared before it; the plan (`resolve.js`) reads none for
+  `false` and the other dimension for that Automatic; the kernel is told each embedding by its input's role
+  (`shape.embeddings`, which replaced `shape.embedding`: one embedding a kind could not tell two apart). The action
+  parameter takes `false` beside a key and null, and a replay maps the key and leaves `false`. The parameter grid
+  walks each such option at a key, at Automatic and at none, and from a base where it is named, so an output written
+  only with two options (the second layout's torn, with Split) is held too.
+- **One search of the latent, two of the layouts.** The latent's nearest are each row of the one graph; each layout has
+  its own exact search and kept share, so each layout's columns are, byte for byte, what a run of it alone writes. The
+  graph is filled once a layout, as t-SNE and the diffusion map fill a graph twice (no step reads another step's
+  input).
+- **The difference on the page.** Both shares are read into the page (`reads`) and the difference made there, a cell
+  at a time: one float32 subtraction is no program's work. A layout alone reads its share into the page too, so one
+  path makes the first column whether or not a second is read.
+- **The other dimension by the key's token, not the display name.** `representation-names.js` drops the token for a
+  menu's words; the plan needs a key it can read, so `candidates.js` (`otherDimensionEmbedding`) compares keys.
+- **Label purity has no package function.** Its lines compute the same with NumPy's `bincount` (sequential sums in the
+  stored order): the same bits.
+- **Label propagation stops as scikit-learn stops**: at the first step whose summed change is under `tol` 1e-3, at
+  most 30 steps, both recipe constants (`max_iter`, `tol`); the stop's sum is in one order whatever the gang, so one
+  result. A `categories` input is read by the chain, so the cells read as no label are an input of the spreading, not
+  a list of codes.
+- **The price is of the most steps, said "up to".** A run that stops at 9 of 30 would otherwise teach a rate three
+  times too small and price the next run of 30 at a third of its time. Palantir's refinements are the same case
+  (priced at their most and measured as if every one ran), left as they were: their stated rates and scale row move
+  with them.
+- **Labeling agreement is sized by both labelings' codes** (`sizedBy`): the table's rows and columns up to each
+  labeling's last category a cell holds, the record padded to every category the run read. Two labelings of one
+  kernel need no change of the plan this way (`shape.labeling` holds one).
+
+#### Batch mixing and condition enrichment: the methods
+
+- **LISI's arithmetic is scib's** (`scib/metrics/lisi.py`, MIT, read): weights `exp(−β d)` on the plain distances, β by
+  harmony's search (from 1, doubled or halved, bisected to 1e-5 of `log(perplexity)` or 51 evaluations), −1 where all
+  the weight is on one neighbour. harmonypy's `compute_lisi` (GPL) is run only, as the reference.
+- **Each cell's index is of its nearest cells in the latent space** (harmony's), not scib's graph LISI (each cell's 90
+  nearest by shortest paths over a graph of 15 neighbours): the two differ cell by cell by construction. The lines say
+  scib's `ilisi_graph`/`clisi_graph` with that difference written beside them; the method's reference row is scib.
+- **Sized by its two labelings' codes** (`kernel.sizedBy`, roles `batch` and `labels`): the program's scratch holds a
+  mass a category, and the scaled indices divide by the categories present, both values of the codes, so the method
+  needs nothing of the plan's one `shape.labeling` (which a second labeling overwrites). A field of fewer than two
+  categories among the cells is refused (`one-batch`, `one-label`), and so is the cell types being the batch field
+  (`same-field`).
+- **The condition is one option of kind `categories`** (`{field, categories: [reference, test]}`), required: the
+  field and the two compared, the reference first; the form's picker of a field's categories.
+- **The design is of samples**, read of the cells' codes on the page before the chain (`kernel.sizedBy`, roles
+  `condition`, `samples`, `covariate`): each sample's condition and covariate, R's `model.matrix(~ covariate +
+  condition)` over the samples of the two conditions, a row of NaN for every other sample, which the test leaves out
+  (pertpy's design subset). `nhood-counts` counts each cell in its sample's column, as Milo counts. A sample of two
+  conditions, of two covariate values or of none, and a covariate that decides the condition (the design's rank, by
+  modified Gram–Schmidt), are refused before the chain.
+- **The sample field is required** (doublets' form): a test across cells is never made silently. No samples is the
+  explicit none.
+- **Two required options broke three generic assumptions**, fixed at their cause: the parameter grid gains a base with
+  every required option named (one-at-a-time moves never name both), a probe of its own for each labeling (two
+  labelings of one probe name one field) and for required categories; the methods contract sizes a field only where
+  its option names one, places named categories as the plan does, and reads a maker's run once for every input it
+  makes (`resolve.js` plans a maker once); its `otherValue` stays inside a share's bounds; an input the kernel is
+  sized by counts as read.
+
+#### Where the methods' lines run
+
+- **scanpy's chains stay in `datasets` first.** `compute-references` holds pynndescent 0.7.0 (umap-learn 0.6.0 requires
+  it), which answers a `csr_array`; scanpy 1.11.5's own neighbours at 8,192 points and more (pynndescent's path) call
+  `getnnz` on it and fail. Two PBMC chains (scanpy's neighbours after PCA; scrublet with its default approximate
+  neighbours) fail there, and their lines are scanpy's default calls; `datasets` has scanpy 1.11.5 with pynndescent
+  0.6.0.
+- **scib in `palantir-ref`.** scib 1.1.7 is MIT, but requires igraph and leidenalg (GPL). Its wheel ships the graph
+  LISI's C++ helper (`knn_graph.o`) built for Linux x86-64 only, which macOS cannot execute (`OSError: Exec format
+  error`, raised past scib's `except RuntimeError`); the bootstrap compiles it from the wheel's own `knn_graph.cpp`
+  with the command scib's README gives.
+
+#### First class: the golden history, the first-class rows, the agents and the tool list
+
+- **The tool ceiling is what the list measures with every tool merged**, raised on purpose in the change that adds the
+  tools (below), as every wave before.
+- **The strict-tool share counts only tools non-strict for the null rule.** Every Compute method's tool is non-strict
+  by design (it takes options it does not list); of 223 tools, 20 are loose for that reason and 7 for the null rule,
+  under the bar of 22.
+
+#### Accepted on real data: He, PBMC and Pancreas
+
+- **He, not Suo.** Suo's runs (doublets about 3.6 minutes in Chromium, the scale rows, workflow 3 with the cut) are
+  the scale spec's and workflow 3's; the acceptance needs a dataset with samples and a condition one value a sample,
+  which He has at an eighth of Suo's size, so the walk runs in each engine in minutes, three times for stability.
+- **The bars are properties the method's definition states**, never numbers chosen for the walk: a share in [0, 1];
+  the difference of two layouts' qualities their float32 difference rounded once; an inverse Simpson index between 1
+  and the categories of its field; no cell propagated to a category whose cells were all read as unlabeled, and every
+  labelled cell keeping its label; the cells that agree, are called doublets, or are significant, as the summary
+  counts them; a sample's doublet rate the mean of its calls; each `by` table's groups the field's cells. The numbers
+  against their references are the validation tests', the same bytes in every engine the determinism specs'.
+- **Read back as shown.** The page shows a number in float32 (`getObsFieldData`); a column the file holds in float64
+  (`doublet_score`, as scanpy writes it) is compared as the file's value rounded to float32, and a `by` table's mean
+  (read from the result's own values) within float32's half unit and the additions' rounding.
+- **What a walk waits for.** A categories option's list opens with its search emptied and the cursor in it, in the
+  popover's `toggle` event, which every browser fires as a task after the list shows: text typed before that task is
+  erased (shown in the three engines by typing in the same task as the opening click). The walk types once the search
+  has the cursor, as a person does; the picker's late reset is older, on the known-regressions list.
+
+### Measurements that justify it
+
+#### limma, TMM and log-CPM in `numerics/linear-models/`
+
+(Node, one thread, alone; medians; one-minute load 7.4–7.9). Pseudobulk's fit on Suo's two
+cell types (5,103 genes, 50 units): unpaired 84.6 ms before, 46.9 ms after; paired 89.3 ms before, 58.0 ms after (the
+string-keyed factorization cache and the memoised spline went). limma-trend at condition enrichment's Suo size
+(56,000 neighbourhoods by 25 samples), by part, the old analysis-layer functions against the moved ones: TMM 269 → 277
+ms (ranked by `orderByKey`, a comparison sort in place, it took 641 ms: the radix order `ascendingOrderInto` brought it
+back), log-CPM 30 → 30 ms (a sample at a time it was 64 ms), `lmFit` 29 → 15 ms, `lmFit` with `eBayes` 240 → 68 ms; the
+two steps together 357 ms (the old parts sum to about 539 ms). Memory at that size: the work 13.2 MiB, the log-CPM
+10.7 MiB, the order's scratch 1.1 MiB.
+
+#### A layout's nearest cells through the space tree; the kept share, torn and crushed
+
+At Suo (561,947 cells, `X_umap_2d` and `X_umap_3d`), on a gang of 8 Node threads running the engine's own members,
+three runs each, the median (one-minute load 7.6 to 15.7 over the runs; the machine shared):
+
+| Layout | k | Shared memory | Handed over | Arena (shared) |
+| --- | --- | --- | --- | --- |
+| 2D | 14 | 0.29 s | 0.30 s | 182 MB |
+| 2D | 15 | 0.20 s | 0.28 s | 187 MB |
+| 2D | 42 | 0.69 s | 1.05 s | 308 MB |
+| 3D | 14 | 0.41 s | 0.86 s | 216 MB |
+| 3D | 15 | 0.41 s | 0.82 s | 220 MB |
+| 3D | 42 | 1.03 s | 1.38 s | 342 MB |
+
+The tree, its boxes, the walks and the lists by row are all in these times. The prototype of the same search measured before the build (a stack,
+children nearest first, allocation in its loop) took 0.63 s in 2D and 1.26 s in 3D at k = 15. Handed over, each member
+holds the whole arena (8 × 187 MB in 2D at 15; 2.7 GB in 3D at 42, under the 5 GiB bar for handed-over buffers).
+
+Exactness at Suo: on 2,000 rows drawn at random, every list at k = 14, 15 and 42 in 2D and in 3D is the list a search
+of every pair gives, ties to the smaller row: 2,000 of 2,000 each.
+
+One thread, each call timed (load 6.1 to 6.9): the walk took 113 and 160 ns a neighbour in 2D (k 15, 42), 218 and 242
+in 3D; the boxes 14 to 23 ns a row; the answer 5 to 8 ns a neighbour. The prior rates are their means; handed-over
+ones half as much again, as the gangs took there. The kept share's count with Split at Suo (14 neighbours a row, lists
+of 42) took 2.0 s on one thread against 0.17 s without (14 against 9.7 ns a count of its stated work).
+
+t-SNE's other bytes: every kernel example of `tsne` and `draw-graph`, every example of `space-tree` and
+`forceatlas2`, and planted t-SNE runs of 2,000 and 12,000 cells through their own neighbors give the same bytes and
+summaries before and after; so does the kept share (the approximate search had found these layouts' nearest exactly
+too, as the measurement before the build found at Suo, 0.0238).
+
+#### Doublets: each sample's gene selection and the grouped PCA
+
+Suo by `sample_ID` (561,947 cells, 5,103 genes of counts stored by genes, 25 samples of 321 to 62,569 cells), its
+counts read into memory from cellucid-datasets' folder, the programs on a gang of eight V8 threads (Node 26) on shared
+memory, the stream by genes in blocks of the app's size; alone (`HEAVY_ALONE=1`), three runs, the one-minute load 6.4
+to 8.4:
+
+| Step | Median | Before (the same chain on wave 2's programs, load 7.0–8.5) |
+| --- | --- | --- |
+| 1. Totals over every gene (`matrix-totals`) | 0.12 s | 0.13 s |
+| 2. Each sample's median and scored cells (`group-medians`) | 0.012 s | (none: 0.17 s in plain JavaScript) |
+| 3. Each (gene, sample)'s moments, to its sample's median (`hvg-pass`) | 0.13 s | 0.14 s (one target) |
+| 4. Each sample's selection (`hvg-select`, `each`) | 0.013 s | 0.014 s (the batched rule) |
+| 5. Each cell's total over its sample's genes (`matrix-totals`, groups) | 0.09 s | 0.02 s (over 415 genes) |
+| 6. The grouped PCA, 30 components, z-scored norm values, streamed | 7.67 s | 3.32 s (one PCA of the 415 genes of the batched rule) |
+| … held resident | 7.15 s | 2.73 s |
+
+The selection finds 193 to 473 genes a sample, 1,625 genes in the union (35.2 M of its entries; 8.9 M of them, 25.4 %,
+of a cell's own sample's genes, where the price's share by cells and genes says 24.8 %). Every sample takes 30
+components (`l = 40`); the PCA's rank is 30 and the resident run gives the streamed run's bytes. The measurement before the build had estimated
+13–15 s for one grouped pass from 25 separate runs (13.0 s summed, each reading only its sample's cells), plus a read
+a traversal; the grouped pass takes 7.7 s with every traversal of the union stream.
+
+The grouped PCA held an arena of 491 MB streamed and 743 MB resident, and 27 MB of scratch: the memory bar of 3 GiB on shared
+memory holds with room.
+
+Where the time goes (third run, streamed): the products' traversals 5.6 s (`cells` 2.03 s, `genes` 3.55 s, eleven
+each), orthogonalisation 0.66 s, the 25 Rayleigh–Ritz steps 0.56 s, the rest under 0.2 s each. The products' readers
+test every entry of the union stream against its cell's sample (`member`): an entry of a gene the sample does not read
+costs about what 12 of the block's columns cost (`NON_MEMBER_COLUMNS`), read off these runs (by cells' reader about 32
+ns a worker, by genes' about 43 ns, against 1.8 and 4.1 ns a column). With it the program's stated work at the stated
+rates comes to 7.6 s against 7.6 s measured; without it, the products were priced at half their time.
+
+New phases' rates, measured on two V8 threads under a load of 17–19 (`out/small-rates.jsonl`): `group-medians` keep 9
+ns a cell, census 6, medians 13; `matrix-totals`' `rowGroups` 10; `pca-krylov`'s `census` 3 a cell and `variances`
+26 a gene. The first run in the page replaces them.
+
+#### Doublets: the scores and the threshold
+
+Suo by `sample_ID` (25 samples of 321 to 62,569 scored cells, 30 components each, from the grouped chain above), the
+program run from the page (`kernel-run.js` `runKernel`) in Chromium, the device at the machine's 10 cores (8 workers),
+alone (`HEAVY_ALONE=1 HEAVY_LOAD=8`):
+
+| Run | Shared memory | Handed over |
+| --- | --- | --- |
+| The largest sample alone (62,569 cells, 187,707 points, `kAdj` 375) | 32.5 s median of 34.5, 32.5, 32.5 (load 7–12.5) | 36.9 s (load 7.6–14.2) |
+| Every sample (1,685,841 points, 5.84·10¹² distance terms) | **187.6 s** median of 187.6, 189.3, 180.8 (load 4–17.5) | 300.1 s (load 5.9–16.9) |
+| Counted (the chain's plan, what the memory model holds it to) | 164 MB / 186 MB | 1.03 GB / 1.21 GB |
+| Price before the run (the rates then stated) | 38.4 s / 211.7 s | 38.4 s / 211.7 s |
+
+The search is 99.6% of the time; every other phase together under 0.3 s. Against the prototype's approximate search (218 s on 8
+workers, a 5.09 GB process) the exact one is faster at Suo and counts 186 MB: a unit holds its 256 queries' lists
+only. The rates now stated are those runs': the search 0.26 ns a distance term on shared memory, 0.41 handed over.
+In Node (8 threads, shared, load 8–53): the largest sample 44.5 s, every sample 246 s, the process at 524 MB; handed
+over on 4 threads, the largest 77.8 s, 692 MB. 181 cells are called over the 25 samples (0 to 41 a sample), every
+sample finds a threshold (0.23 to 0.68).
+
+PBMC 10k (one sample, 11,769 cells), the program on scanpy's own PCA coordinates (seed 0's pipeline up to its
+manifold) for seeds 0–9, against scanpy 1.11.5's `pp.scrublet` seed 0, beside scanpy's seeds 1–9 against its seed 0:
+
+| | scanpy's spread | Cellucid |
+| --- | --- | --- |
+| Spearman of the scores | 0.9785–0.9837 | 0.9768–0.9838 |
+| Calls agreeing | 0.9972–0.9983 | 0.9971–0.9986 |
+| Jaccard of the calls | 0.9458–0.9671 | 0.9443–0.9734 |
+| Cells called | 582–600 | 582–599 |
+| Threshold | 0.1856–0.1944 | 0.1877–0.1949 |
+
+The same bytes on 1 and 8 threads on shared memory and 3 and 8 handed over.
+
+#### Doublets: the method
+
+- Its rules (`tests/compute-validation-scrublet.test.mjs`, planted cells): left out for each reason, unscored, named;
+  one sample = a field of one category, the same bytes; a sample's scores bit for bit whether another is left out;
+  the refusals in the method's words.
+- Against scanpy on the synthetic Cell Ranger file of the fixtures (3,000 cells, six types), seeds 0–9 of each
+  (`tests/fixtures/compute/scrublet-method-reference.json`): see the report's table; the test holds seed 0's
+  Spearman, agreement and Jaccard against scanpy's seed 0 no lower than scanpy's own spread's least less its width,
+  each sample's threshold within scanpy's seeds' range widened by its width, and the planted doublets' median recovery
+  over 5 seeds no lower than scanpy's least seed.
+- PBMC 10k (a measurement, too large for a contract test): see the report.
+
+- PBMC 10k through the method on the page's engine in Node (8 worker threads, shared memory), seeds 0–9 against
+  scanpy's spread (seeds 1–9 against seed 0): one sample Spearman 0.9768–0.9839 (scanpy 0.9785–0.9838), calls
+  agreeing 0.9971–0.9986 (0.9972–0.9983), Jaccard 0.9443–0.9734 (0.9459–0.9671), called 582–599 (582–599), threshold
+  0.1877–0.1949 (0.1856–0.1944); three samples Spearman 0.9557–0.9649 (0.9590–0.9656), Jaccard 0.8464–0.9186
+  (0.8502–0.9165), each sample's threshold within scanpy's range give or take 0.007; 400 doublets planted: called
+  0.5900–0.6075 of them (scanpy 0.5875–0.6100), their mean score percentile 0.8641–0.8685 (0.8638–0.8674). A run
+  4.2–5.9 s (load 16–30).
+- The synthetic file (the contract test's), seeds 0–9: one sample Spearman 0.9049–0.9343 (scanpy 0.8953–0.9269),
+  threshold 0.2853–0.4291 (0.2886–0.4068), no cell called by either; three samples Spearman 0.8102–0.8795
+  (0.8196–0.8785); 150 planted: called 0.680–0.720 (0.693–0.713), percentile 0.9140–0.9232 (0.9142–0.9205).
+- Suo by `sample_ID` in Chromium, every cell (561,947, 25 samples), shared memory, the machine's 10 cores, one run
+  alone (load 8.4 at the start, 7.5 to 40.3 during it: another project's session): 217.4 s from the dispatch to the
+  result landed, priced 226.6 s (1.04×); the memory model counted 1.13 GB at most (the gang 0.90 GB, the reader's
+  matrix pass 0.22 GB), priced 2.13 GB (the second part laid out at every gene a sample could select, 1.89×); no
+  frame over 17 ms. 25 samples scored, 1,123,894 doublets simulated, 168 cells called, a threshold in every sample
+  (0.23–0.68). The price's line: "X · 561,947 cells · about 3 min 47 s · reads the matrix 4 times, holding 336 MB ·
+  2.0 GB".
+
+#### Condition enrichment's programs
+
+- **Suo** (561,947 cells, `sex` by `sample_ID`, 25 samples; Milo's own neighbours made first, k = 30 other cells, a
+  graph of 26.7 M entries, 47.5 a cell): 44,336 neighbourhoods. Chromium, the page's path (`runKernel`), 8 workers,
+  alone, the four programs with edgeR's test and miloR's refinement:
+
+  | | Shared memory | Handed over |
+  | --- | --- | --- |
+  | The chain, ms (load) | 2,342 / 2,214 / 2,285 (3.6–5.5); 2,252 / 2,062 after the rates (2.1–2.9) | 3,388 / 2,590 / 2,709 (7.6–8.3); 3,200 / 2,599 after the rates (6.3–7.3) |
+  | `neighborhoods` / its refinement | 664–832 / 583–662 ms | 951–1,715 / 771–934 ms (the first run of a page starts its pool) |
+  | Its price after the rates | 682–718 ms | 886–922 ms |
+  | Counted memory of the chain | 336 MB | 1.81 GB |
+  | Longest frame | 17 ms | 17–33 ms |
+
+  With the first build's refinement and limma-trend the chain took 1,026–1,185 ms shared (51,395 neighbourhoods); with
+  edgeR's test and that refinement 2,193–2,400 ms (median 2,275) shared and 2,094–2,659 ms (median 2,153) handed. The
+  refinement reads about 931 latent rows a draw where it read about 49 (one thread at Suo the program takes 5.7 s,
+  was 1.3 s; memory-bound, random rows); the neighbourhoods are fewer, so the test after them is a little cheaper, and
+  the chain stays about where it was on shared memory. Its rates: refine 4 ns (shared) and 5 ns (handed) a count, the
+  count `d · (2k + 1 + k²)` a draw. The budget (3 s) holds on shared memory; the first handed-over run of a page takes
+  3.2–3.4 s, of which starting its pool is part.
+- **Memory**: the counted memory fell from 483 MB shared and 2.76 GB handed over (8 workers) once `neighborhoods` no
+  longer holds the symmetric graph (about 107 MB a handed member), under the bars of 3 GiB and 5 GiB.
+- **Determinism**: every example the same bytes in one thread, reversed, on gangs of 2 and 3 shared and 1 and 3
+  handed, and in Chromium, Firefox and WebKit in four configurations (13 runs, one result); the chain at Suo the same
+  bytes on 8 workers over both transports as in one thread.
+- **Against miloR 2.8.1** (black box, its documented workflow, five of its own samplings each; Cellucid's chain on its
+  own graph):
+  - *the neighbourhoods*: with every cell drawn, the index cells on He's own neighbours are miloR's
+    `makeNhoods(prop = 1)` index cells, cell for cell (2,594; before the refinement was miloR's, 3,737);
+  - *He's subset* (5,118 cells, 12 samples by stage): Cellucid's own pairs of samplings, cells' log fold change r
+    0.861–0.891 (median 0.874), calls Jaccard 0.438–0.524 (median 0.478); against miloR median r 0.871, Jaccard 0.486;
+    miloR's own pairs 0.856–0.879 and 0.458–0.517. Before the refinement was miloR's, its own pairs' median r 0.848 was
+    under miloR's least pair;
+  - *a real design* (a tenth of Suo, 56,204 cells, 25 samples by gestational age ≥ 12 weeks against < 12): on miloR's
+    own neighbourhoods Cellucid's test is miloR's (log fold change r 1.0000, p Spearman 1.0000, significant
+    neighbourhoods and cells' calls Jaccard 1.0000; with limma-trend these were 0.902, 0.843, 0.46, 0.48: the test
+    reaches libraries of 174 to 33,960 cells, where limma-trend's moderation parts from the quasi-likelihood's).
+    Across samplings: 3,918–4,010 neighbourhoods of 80.1–81.1 cells (miloR 3,880–4,016 of 80.3–81.6; with the first
+    refinement 4,715–4,806 of 69.1); own pairs r 0.9839–0.9868, Jaccard 0.807–0.836 (miloR's own 0.9829–0.9874,
+    0.806–0.844); against miloR median r 0.9847, Jaccard 0.8252 (with the first refinement 0.9815 and 0.8038, under
+    the 0.8058 bar). Every bar is miloR's own least-agreeing pair;
+  - *a planted enrichment* (8,326 cells, 8 samples, a cluster's cells added to the test samples): own pairs r
+    0.938–0.944, Jaccard 0.495–0.609 (miloR 0.935–0.945, 0.516–0.624); the median of five samplings AUC 0.9998,
+    precision 0.966, recall 0.613 against miloR's least of five 0.9996, 0.925, 0.513; nothing called with nothing
+    planted. miloR's five, made by the generator (`planted_programs`): AUC 0.99977, 0.99965, 0.99991, 0.99976,
+    0.99978; precision 0.974, 0.969, 0.971, 0.925, 0.935; recall 0.673, 0.513, 0.644, 0.544, 0.604, the hand-run
+    validation's numbers exactly; `--check` says the reference is current.
+
+#### edgeR's quasi-likelihood test
+
+- **Against edgeR 4.10.7 / limma 3.68.5** (`tests/fixtures/numerics/edger-ql-reference.json`): on one-way designs
+  (pseudobulk's count cases, a planted shift with groups of zeros, near-Poisson counts with an infinite prior df and
+  the Poisson bound, low dispersion, three groups, and condition enrichment's counts on a tenth of Suo: 4,806
+  neighbourhoods × 25 samples) every number agrees to 2e-8 relative or better (TMM 5e-15; average log-CPM 1e-11 abs;
+  dispersion 1e-8; deviance 1e-10; quasi-dispersions 2e-11; prior df 5e-11, its root aside; logFC 3e-11 abs; F 3e-8;
+  p 2e-10). Designs fitted by Levenberg's damping: dispersion within 5e-3, logFC 5e-4, p 6e-4 absolute (edgeR's own
+  stopping points); F within 0.00973 absolute (at F = 147.8), and no more than 0.0016 relative among the F above 1, so
+  no case needs a relative bar. The robust moderation alone through 16 branch cases: prior df 3.4e-7 (limma's root tolerance),
+  prior 3e-9, posterior 4e-8. R's lowess: 3e-14.
+- **Time at Suo** (51,395 neighbourhoods × 25 samples, `sex` by `sample_ID`; Chromium, 8 workers, alone, load 6.6–11):
+  the test 1.37–1.39 s shared, 1.27–1.38 s handed (about 0.25 s with limma-trend). Phases (shared): census 7 ms,
+  collect 163, profiles 530 (8 workers), trend 110, fits 71, test 240. One thread (Node): the test 5.4 s (profiles
+  3.7–3.9 s of it). The test's own peak memory 65 MB.
+
+#### The quality checks and the label tools: the methods
+
+- **Layout quality**, Pancreas (3,696 cells): every cell's share, torn and crushed equal to numpy's by their
+  definitions, in 2D (`X_umap`) and 3D (`X_umap_3d`), from each cell's 14 nearest in `X_pca`; scikit-learn's brute
+  force finds the same 42 nearest in each layout for every cell; `X_umap` against `X_umap_3d`, every cell's
+  difference equal to numpy's (`graph-tools-reference.json` `layout.versus`), each layout's columns and summary equal
+  to a run of it alone, with and without Split. Suo (561,947 cells, Chromium, shared memory, 8 workers, alone,
+  one-minute load 6.9 to 7.5): `X_umap_2d` alone with its own neighbours made first 5.52 s (neighbours 5.08 s, layout
+  quality 0.37 s; priced 4.52 s before any run, 0.82×); `X_umap_2d` against `X_umap_3d`, the neighbours reused,
+  1.85 s (priced 2.0 s, 1.08×; counted 0.47 GiB, the graph filled once a layout, 0.11 GiB each); with Split 2.91 s
+  (priced 3.1 s, 1.07×; 0.61 GiB). Longest frame 17 ms. Shares 0.0228 (2D) and 0.0558 (3D), each what a run of that
+  layout alone gave; with Split torn 0.937 / 0.861 and crushed 0.903 / 0.815: the 3D layout keeps more on every count.
+- **Label purity**, Pancreas: every cell's purity of `clusters` and of `clusters_coarse` bit for bit with numpy's.
+- **Label propagation**, Pancreas, `clusters` with four cells in five unlabelled and `Ngn3 low EP` read as none,
+  against scikit-learn on the stored graph: the step count equal at α 0.2 (7 steps) and 0.99 (30), every reached
+  cell's label equal, every confidence within float32's rounding of scikit-learn's share, each labelled cell its own
+  label and share. Suo, the most steps (tol 0: 30 steps): 10 shared workers 10.97 s median, 4 handed 21.4 s; 9 steps
+  at tol 1e-3: 3.34 s, the same time a step.
+- **Labeling agreement**, Pancreas, `clusters` against `clusters_coarse` and `cell_type` (cells moved to none and to
+  another category) against `clusters_coarse`, both matchings: ARI and NMI scikit-learn's bits, the cells scipy's
+  `linear_sum_assignment` matches, the majority match's cells, every cell's flag and mask.
+- **At Suo** (561,947 cells, Chromium, shared memory, 8 workers, alone, one run each, load 7.5 to 12.2; every frame
+  17 ms, every count under 1 GiB): label purity of `cell_type` 2.09 s (priced 1.65 s, 0.35 GiB; mean 0.884, 39,890
+  cells under 0.5); labeling agreement 0.07 s (0.03 GiB; ARI 0.383, NMI 0.744 of `cell_type` against
+  `LVL2`); label propagation of `cell_type` with a tenth unlabelled 7.33 s in 11 steps (priced "up to about 15.5 s",
+  0.95 GiB), and the most steps (30) 15.56 s (priced 15.79 s, 1.01× once measured); layout quality of `X_umap_2d` with
+  Split and its own neighbours made first 6.46 s (priced 6.85 s), of `X_umap_3d` then 0.95 s (priced 1.04 s).
+
+#### Batch mixing and condition enrichment: the methods
+
+- **Batch mixing against harmonypy.** Pancreas's `X_pca`, its own neighbours (exact at this size), a planted batch
+  field and two cluster fields (`scripts/generate-lisi-reference.py`, 11,088 cell values): every cell within the
+  window scib's tolerance gives harmony's search at float64 distances and their float32 roundings, plus half a float32
+  step; 8 cell values (0.07%) sit up to 2.7e-7 relative past that window, which the float32 arithmetic of the
+  neighbour search's distances explains (bar: 2^-21 relative beyond it, and at most 0.1% of the cells). Largest
+  relative difference 5.0e-6.
+- **Batch mixing's memory.** The neighbour search at 91 counts 1.59 GiB shared on 8–10 workers (the measurement
+  before the build, 6.44 GB, was a process with ten workers' arenas, not the model's count); handed over, the planner
+  holds it in the room (7.75 GiB on 4 workers, 4.63 GiB on 2) and a handed member holds the whole arena, the class of
+  the known regression on handed-over neighbour searches. The `lisi` program counts 0.53 GiB shared, 1.74 GiB handed (4
+  workers).
+- **At Suo** (Chromium, the machine's 10 cores, alone, one run each; every price within 2× of its time, no frame over
+  50 ms):
+
+  | Row | Shared: time / price / counted | Handed over: time / price / counted |
+  | --- | --- | --- |
+  | Batch mixing's neighbours at 91, made first | 19.5 s / 15.4 s / 1.70 GiB | 47.4 s / 43.2 s / 6.30 GiB (3 workers) |
+  | Batch mixing (`sample_ID`, `cell_type`) | 5.2 s / 6.3 s / 1.04 GiB | 5.6 s / 5.9 s / 3.83 GiB |
+  | Condition enrichment's neighbours at 31, made first | 6.8 s / 8.7 s / 0.69 GiB | 10.2 s / 10.6 s / 5.05 GiB |
+
+  Median iLISI 4.077 (scaled 0.128), cLISI 1.026 (scaled 0.9996), 25 batches, 69 types. The enrichment's own chain is
+  above, with its programs.
+- **Condition enrichment**: above, with its programs.
+
+#### Where the methods' lines run
+
+- scib and the four packages it added (leidenalg 0.12.0, pydot 4.0.1, scikit-misc 0.5.3 and a decorator package, 3.0.1): about
+  7 MB in `palantir-ref` (936,924 → 944,080 KB, the compiled helper included); nothing pinned moved (the environment's
+  `pip freeze` before and after differs by exactly these five lines; `pip check` clean).
+- scib's LISI on Pancreas (`X_pca`, a batch planted on every other cell): scaled iLISI 0.926 at k0 = 90 and 0.791 at
+  30; scaled cLISI of `clusters` 0.972 and 0.988.
+
+#### First class: the golden history, the first-class rows, the agents and the tool list
+
+The agents' tool list (`tests/fixtures/mcp-tools.json`, compact JSON):
+
+| | Tools | Characters | Compute's tools | Compute's characters | Share | Instructions (local) |
+|---|---|---|---|---|---|---|
+| Wave 2b's commit (the ceiling 33,836) | 213 | 247,339 | 24 | 33,836 | 13.68% | 13,685 |
+| Every tool of wave 3 but the first-class wording | 223 | 269,057 | 34 | 54,628 | 20.30% | 14,540 |
+| Every tool of wave 3 | 223 | 268,988 | 34 | 54,559 | 20.28% | 15,093 |
+
+Wave 3 adds ten tools (Compute's: dendrogram, gene score, cell cycle, doublets, layout quality, purity, propagation,
+agreement, batch mixing, condition enrichment) and options to Leiden and `compute_result` (`by`). The plan estimated
++15,000 characters for the wave; the measured growth is +20,723 (+61% of Compute's 33,836; about +5,600 tokens), the
+whole list +21,649 characters (+8.8%). The ceiling (`compute-tools-budget`'s `CEILING`) is 54,559. Condition
+enrichment's tool fell by 69 characters once its maker is said once. The instructions grew 553 characters a surface
+(the quality checks' clause).
+
+### Tried and reverted
+
+#### The vocabulary: a labeling's explicit none, the families, the reference rows
+
+`type: ['string', 'boolean', 'null']` for the parameter: shorter, but it takes
+`true`, which only the option's own check would refuse; the `oneOf` says the one value exactly.
+
+#### limma, TMM and log-CPM in `numerics/linear-models/`
+
+Moving the analyses' whole `computeRanksWithTies` into `numerics/` with its tabulated path:
+that path is built on `DistinctValueIndex` and `MAX_TABULATED_DISTINCT_VALUES`, which the analyses' marker kernels,
+rank-sum tests and density tables share, and its index makes 8,192-slot tables a call. The sorted path's walk moved;
+the tabulated shortcut (exactly the same ranks, the tie term in the same order) stays with the index it is built on.
+Calling `limmaTrendOfCounts` from pseudobulk: it would need a mask of missing units and a list of rows to fit, which
+condition enrichment has no use for; pseudobulk composes the same three functions instead.
+
+#### A layout's nearest cells through the space tree; the kept share, torn and crushed
+
+- The node's cell as its bound (the design's): not a bound under rounding (above).
+- A walk that offers the query's own leaf first: a leaf holds at most `TREE_LEAF_POINTS` (16), fewer than `k` at
+  Split's 42, and until `k` are held nothing is passed, so the walk would measure the tree's first leaves, far away;
+  the order's window holds `2k`.
+
+#### Doublets: each sample's gene selection and the grouped PCA
+
+- Each group at its own block width, laid contiguously: the writes of a gene group of a group then depend on the
+  group's width, which the shape does not hold; dropped for the dead-column padding, whose bits are the same.
+- The traversals' moments and answer laid by group: a traversal's unit owns a run of the stream's genes, whose places
+  in a group are not a range the shape can name; dropped for the gene-major layout and a gather in `close`.
+- Copying a group's block to a scratch panel for each QR: a second copy of what the QR copies already; dropped for
+  the offset argument.
+
+#### Doublets: the scores and the threshold
+
+- A uniform stride for each sample's pairs and points (as the grouped PCA lays groups at the largest one's): a
+  dataset with one large sample and many small ones would hold the large sample's size once a sample. The per-sample
+  phases take their sample's offsets as the call's arguments instead.
+
+#### Condition enrichment's programs
+
+- A planted enrichment that shifted the composition (the test samples drawing the first cluster three times as
+  often, so every other cluster held fewer of their cells) called 26 neighbourhoods down beside 121 up: TMM trims to
+  the middle of the log-ratios, which a third of the neighbourhoods moving shifts. That is TMM's behaviour (miloR's
+  too), not a defect; the planted dataset adds the first cluster's cells to the test samples instead, every other
+  cluster as many cells.
+- A bar of "at least miloR's least over five samplings" for a single sampling fails a method as good as miloR's about
+  one time in six by chance; the bar is the median of five samplings against miloR's least.
+- The nearest cell among the drawn cell and its nearest only (98% of draws; He's index cells 0.982 Jaccard to
+  miloR's), a greedy walk down the lists (99.1–99.6%), a triangle-inequality cut of the second step by each
+  neighbour's kth distance (it cut no row at Suo: in 24 columns the bound is under the best distance for every
+  neighbour), and a mark of the cells met to skip repeats (12% faster, but a scratch of every cell a worker and a mark
+  a reused scratch cannot fool): dropped for the two steps.
+- Each refinement rule was measured before the change with R's draws, miloR's graph and miloR's test on the
+  neighbourhoods handed to it (He: the first build's rule mean size 55.78, own calls Jaccard 0.371–0.442, index
+  Jaccard to miloR's at the same seed 0.628; the median of the 30 nearest with the nearest among it and them 64.42,
+  0.442–0.514, 0.982; within two steps 64.64, 0.458–0.517, 1.000, miloR's own).
+
+#### edgeR's quasi-likelihood test
+
+- Fitting Levenberg's designs to the exact maximum: a group of zeros under a non-one-way design then fits to 1e-15
+  where edgeR's stops near 1e-7, and the Cox–Reid term of those rows moves the dispersion trend by percents
+  (dispersions 1.9e-3 to 1.5e-2 off edgeR's; with edgeR's rule 3.5e-4 to 4.6e-3). Dropped for edgeR's stopping rule.
+- The F quantile by bisection: 7 µs a call by Newton's steps instead, and the round trip of a value already on the
+  largest df skipped, took the moderation of Suo from 0.7 s to 0.25 s.
+
+#### Where the methods' lines run
+
+- `compute-references` offered scanpy's chains first: two PBMC chains fail there (above).
+- `file("stdout")` as the R worker's channel: it opens a file named `stdout` in the working folder; the worker writes
+  to the `stdout()` connection, which a `sink` does not divert.
+
+### Known limits and open items
+
+#### The vocabulary: a labeling's explicit none, the families, the reference rows
+
+The form lists the fields in the context's order (`family-row.js` `labelingChoices`,
+the file's order): sample-like fields first, as doublets' sample field asks, is the family
+row's (`family-row.js` `labelingOrder`, built since).
+
+`compute-run-contract`'s older cases of `neededOption` (a root, a pseudotime) still match its line rather than its
+`option`.
+
+#### limma, TMM and log-CPM in `numerics/linear-models/`
+
+limma ≥ 3.61's `fitFDistUnequalDF1` (a weighted lowess trend, taken when genes have unequal residual
+degrees of freedom) is not replicated: such fits keep `fitFDist`, as before.
+
+#### A layout's nearest cells through the space tree; the kept share, torn and crushed
+
+- A leaf whose points share every level of the codes (one deepest cell: a box side over 65,536 in 2D, over 1,024 in
+  3D) but are not at one place is measured whole for each of its points: quadratic in its size. At Suo the largest
+  deepest cell holds 2 points in 2D and 6 in 3D (a side of 0.00044 and 0.021 of the layout's units), none more than a
+  leaf; no two cells are at one place.
+- The kept share's `k` is a whole number: a method that wants "each cell's whole graph row" passes the graph's longest
+  row (known before the chain, from the neighbors' record or by `sizedBy`).
+
+#### The label programs and the assignment
+
+- Label spreading on handed-over buffers holds both snapshots in every member (3.5 GiB on 4 workers at Suo): the
+  room, not the program, sets how many workers it takes there.
+- The table of labeling agreement is `categories × reference categories` integers and its assignment cubic in the
+  smaller count of categories present: milliseconds for hundreds, seconds past a few thousand.
+
+#### The correctly rounded logarithm
+
+None: correctly rounded for every double. Agreement with scikit-learn's bits rests on the platform
+that made the reference rounding its logarithm correctly, as Apple's did on every value checked.
+
+#### Doublets: each sample's gene selection and the grouped PCA
+
+- The price of a grouped product assumes each group's entries in proportion to its cells and genes
+  (`memberEntries`); a group of denser genes than the stream's average is priced low by its share.
+- `moments`' stated rate is a gene's of one group (1,000 ns); with groups its count is every (gene, group) pair, most
+  of which are not members and cost a test (2–40 ns a pair measured): the price of that phase is high by that factor,
+  under 0.1 s at Suo.
+- `NON_MEMBER_COLUMNS` is one number for both readers (by cells the test costs nearer 18 columns, by genes nearer
+  10): the products' price is within 20 % of their time at Suo either way.
+
+#### Doublets: the scores and the threshold
+
+- The pairs are not numpy's, so no run equals a scanpy seed; the validation is against scanpy's spread over seeds.
+
+#### Doublets: the method
+
+- The second part's passes read every gene (above).
+
+#### Condition enrichment's programs
+
+- The nearest cell to a drawn cell's median is sought within two steps of the lists; miloR's search of every cell can
+  find another (once in about 97,000 draws measured; with approximate lists at Suo's size, the lists' own recall
+  bounds it too).
+- The draws are Cellucid's, so a sampling's index cells are not miloR's at the same seed; only with every cell drawn
+  are they the same set.
+
+#### edgeR's quasi-likelihood test
+
+- A design that is no one-way layout (a covariate beside the condition) is fitted by Levenberg's damping; edgeR's own
+  path through it is not described, so the two agree to what the two stopping points leave: dispersions within 5e-3,
+  log fold change within 5e-4, p within 6e-4 and F within 0.01 absolute (measured on the reference's cases). One-way designs (Milo's
+  `~ condition`) agree to 2e-8 relative or better.
+- A tree of locfit's that would need more than 100 fit points stops halving, as locfit's `maxk` does; at the spans
+  the trend takes it holds a few dozen.
+
+#### The quality checks and the label tools: the methods
+
+- Layout quality's own neighbours of a large dataset (more than about 5,600 cells: Suo) are Cellucid's approximate
+  search, held to a mean recall of 0.95 against the exact lists: the share is of those lists, as scanpy's would be of
+  its own approximate ones.
+- The other dimension of a layout is found by the key's dimensions token alone (`X_tsne` beside an `X_tsne_3d` is
+  found; two bases that differ otherwise are not compared by Automatic: name the second layout).
+- Palantir's refinements are still priced at their most and measured as if every one ran (the "up to" price is not
+  applied to them).
+
+#### Batch mixing and condition enrichment: the methods
+
+- Batch mixing reads one labeling of cell types; a perplexity over the scope's other cells reads every cell (the
+  program says how many cells were held off the target).
+- Batch mixing's neighbour search handed over holds the whole arena in each member (6.30 GiB at k = 91, 5.05 GiB at
+  31 at Suo, over the 5 GiB bar): the known regression on handed-over neighbour searches.
+- Condition enrichment takes one covariate; the two categories in the form are taken in the field's order (an agent
+  or a package names the order). A refusal of a design that the codes alone cannot decide (fewer than 3
+  neighbourhoods, a side of fewer than 2 samples kept) comes after its neighbours are made.
+
+#### Where the methods' lines run
+
+- scry's lines (the deviance selection) are in no chain: no reference environment installs scry.
+- An R chain sees the cells' fields and latent spaces, not the expression matrix: a later R reference reading counts
+  extends the export.
+
+#### First class: the golden history, the first-class rows, the agents and the tool list
+
+- Batch mixing and condition enrichment need a sample field Pancreas does not hold: scanpy's reading of them is held by
+  cellucid-python's golden test and by the first-class `anndata` walk (anndata and both packages), not by a Pancreas
+  copy.
+- The enrichment's stored twin is a stand-in of the same shape, not miloR's numbers.
+
+#### Accepted on real data: He, PBMC and Pancreas
+
+- Not timed: the times at Suo are the scale spec's. The R side (Seurat, SingleCellExperiment) of a saved folder is
+  workflow 3's and the first-class matrix's.
+- Found by the walk and fixed: a save into the folder said "Saved" before it kept the folder's handle again, so a
+  reload in that window lost the folder; the handle is now kept first (a contract test holds the order). Older, on
+  the known-regressions list: the categories list's late reset (above), and a long default text cut at the narrowest
+  sidebar.
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| The explicit none, the families, the reference rows | `app/analysis/options/option-schema.js` (`explicitNone`, `required`), `resolve.js` (`labelingKeyOf`), `methods/define-method.js` (`METHOD_FAMILIES`, `REFERENCE_PACKAGES`), `ui/family-row.js` | `analysis-options-schema-contract`, `compute-methods-contract` |
+| The references | `scripts/compute-references.lock`, `scripts/palantir-reference.lock`, `.environments/milor-ref` (offline) | the fixtures they write |
+| Linear models | `numerics/linear-models/` (`limma.js`, `edger.js`, `limma-trend.js`), `numerics/numeric-order.js` (`ascendingOrderInto`, `ranksWithTies`) | `numerics-linear-models`, the R-pinned pseudobulk tests |
+| The perplexity search and LISI | `numerics/perplexity.js`, `numerics/programs/lisi.js`, `numerics/programs/neighbor-weights.js` | `numerics-graph`, `numerics-graph-references`, `numerics-programs` |
+| A layout's nearest cells | `numerics/space-tree.js`, `numerics/programs/space-tree.js`, `numerics/programs/layout-neighbors.js`, `numerics/programs/kept-share.js` | `numerics-space-tree`, `numerics-tsne` |
+| The label programs | `numerics/programs/label-purity.js`, `label-spreading.js`, `label-agreement.js`, `numerics/linalg/assignment.js`, `numerics/det-math.js` (`logRounded`) | `numerics-labels`, `numerics-det-math` |
+| Doublets | `numerics/programs/group-medians.js`, `hvg-pass.js`, `hvg-select.js` (`each`), `matrix-totals.js` (groups), `pca-krylov.js` (groups), `scrublet-scores.js`, `numerics/threshold-minimum.js`; `app/compute/methods/scrublet.js`, `kernels/scrublet.js`, `chain.js` (`second`), `diagnostics.js` (`score-distribution`) | `numerics-pca-groups`, `compute-validation-scrublet`; `scripts/generate-scrublet-reference.py` |
+| Condition enrichment's programs | `numerics/programs/neighborhoods.js`, `nhood-counts.js`, `abundance-test.js`, `nhood-spread.js` | `numerics-abundance`, `compute-validation-condition-enrichment`; `scripts/generate-milo-reference.R` |
+| edgeR's quasi-likelihood test | `numerics/linear-models/edger-ql.js`, `nb-glm.js`, `nb-dispersion.js`, `limma-robust.js`, `numerics/lowess.js` | `numerics-edger-ql`; `scripts/generate-edger-ql-reference.R` |
+| The quality checks and the label tools | `app/compute/methods/{layout-quality,label-purity,label-propagation,label-agreement}.js` and their `kernels/`; `app/analysis/options/option-schema.js` (`EXPLICIT_NONE_KINDS`, `otherDimensionOf`), `resolve.js` (`shape.embeddings`), `candidates.js` (`otherDimensionEmbedding`); `numerics/program.js` (`atMost`, `workAtMost`), `app/worker-pool/kernel-run.js` (`upTo`) | `compute-validation-layout-quality`, `-label-purity`, `-label-propagation`, `-label-agreement`; `scripts/generate-graph-tools-reference.py` |
+| Batch mixing and condition enrichment | `app/compute/methods/{batch-mixing,condition-enrichment}.js` and their `kernels/` (`sizedBy`, `designOf`) | `compute-validation-batch-mixing`, `compute-validation-condition-enrichment`; `scripts/generate-lisi-reference.py`, `scripts/generate-milo-reference.R` |
+| The methods' lines | `scripts/generate-method-lines.py`, `scripts/lib/method-line-cases.mjs`, `scripts/lib/method-lines-worker.R`; `methods/define-method.js` (`referencePackage`) | `compute-method-lines-contract` |
+| First class | the golden generator's "Quality" branch, `scripts/generate-quality-fixtures.py`, `scripts/check-scanpy-reads-copy.py`; `app/agent/instructions.js`, the data guard; `app/actions/targets/names.js` (`quoteName`) | `compute-methods-contract`, `compute-first-class-*`, `agent-refusal-marking-contract`, `compute-tools-budget`, cellucid-python's and cellucid-r's golden tests |
+| Lane B's acceptance | `tests/browser/helpers/private-folder.mjs` (a dataset's folder opened from the private file system, saved into, copied out, its own files' bytes checked), `tests/browser/helpers/compute-workflow.mjs` | browser `compute-quality.spec` (He, PBMC 10k, Pancreas; in the CI viewer job) |
+
+(compute-record-in-place)=
+## Writing in place: Zarr v3, the folder writer, the save into the folder, after the save
+
+Saving the state shown into the AnnData or MuData Zarr folder a dataset was opened from, rather than into a copy:
+the store writer that writes Zarr format 2 or 3 and a folder's files, the save's protocol in the reader worker (its
+marks, its order, its commit and its recovery), the plan's in-place mode with the dialog and the permission, the
+reader adopting the folder after the save, and the columns Cellucid wrote listed beside a launch's named columns. The
+owner's rule binds it: a save replaces or removes only an element an earlier save into the folder wrote (recorded in
+`uns['cellucid']`), and never touches the file's own. {ref}`compute-record-travel` has the copy it extends.
+
+### What it does now
+
+#### The store writer: Zarr v2 or v3, and a folder's writer
+
+**The store writer writes Zarr v2 or v3.**
+
+`formats/zarr/writer.js` `ZarrStoreWriter(sink, {format: 2|3, consolidated, documentOrder, …})` writes either format
+through one key sink; a format is a row of `STORE_FORMATS` (its documents, its chunk keys, its consolidated
+metadata, how its chunks are encoded). Zarr v2 is the copy's format, unchanged byte for byte; Zarr v3 is written so
+that writing into a folder can keep the folder's own version (a v3 folder gains v3 elements). `format-v3.js` is the
+v3 format as the app writes it (data types, `zarr.json` of arrays and groups, codec list, fill values, chunk keys
+`c/…`, inline consolidated metadata), the counterpart of `format-v2.js`, and in no kept store's code fingerprint.
+`format-v2.js` and `element-writer.js` are untouched, so no browser converts its kept stores again.
+
+**Codecs follow the specification, not a simpler choice.** The v3 codecs are the Cellucid-ready AnnData
+specification's (its §3, "Codecs"), the choices cellucid-python and cellucid-r already make: `blosc` (zlib, level 6,
+byte shuffle, automatic block size) on every array Zarr v2 shuffles, `gzip` level 6 on every other, `vlen-utf8`
+before it for text, no sharding. The design proposed gzip alone with no shuffle; it was not taken, because the
+three writers would then write two different v3 stores, and the specification measured the shuffle's worth (He
+atlas: 29.00 MB with blosc, 37.62 MB gzip unshuffled). The v3 specification has no shuffle codec
+(`numcodecs.shuffle` is outside it), which is why a shuffled array is a Blosc frame.
+
+**The Blosc frame is c-blosc 1's.** `bloscFrame` writes the frame c-blosc 1 writes compressing in one thread (as
+numcodecs does under zarr-python, and cellucid-r's `.blosc_planes`): a 16-byte header, the start of every block,
+each block byte-shuffled and cut into one stream per byte of a value when c-blosc splits it (values of at most 16
+bytes, at least 128 a block), each stream its zlib data or the stream as it is where zlib gains nothing, the whole
+buffer copied after the header when it is under 128 bytes or its streams would outgrow it. Block size: the whole
+buffer under 32 KiB, else 512 KiB, which a split block replaces with 256 KiB of values held between 64 KiB and
+1 MiB. Measured against numcodecs 0.16.3 (c-blosc 1.21.7) on every Blosc chunk of a written AnnData (99 frames:
+smooth, noisy, under 128 bytes, multi-block): flags, value size, byte size and block size the same in 99 of 99; two
+whole copies and nine raw streams among them, as numcodecs decides. The zlib streams are fflate's at level 6, so the
+bytes of a stream differ from zlib's (as the R writer's differ by zlib version); every reader inflates either.
+
+**gzip carries no time.** A gzip member's header holds a modification time; fflate writes the current time unless
+told 0, which would make a store's bytes depend on the clock. `mtime: 0`, as cellucid-python's reproducible gzip.
+
+**Documents.** As zarr-python writes them, member for member and in its order (`storage_transformers: []`, a
+one-byte type's `bytes` codec without a byte order, a group's entry in consolidated metadata with its own empty
+inline consolidated metadata). One difference: a record array's `bytes` codec names its byte order (little-endian);
+zarr-python leaves it out for records (their fields carry theirs) and reads either; the app's reader asks for it
+(see the known-regressions entry on reading anndata's own v3 record arrays). Fill values: NaN and the infinities
+by name, a record's zero bytes as base64, fixed-width text `''`. A record field holding an array of values (a NumPy
+subarray) has no v3 data type and is refused with that reason.
+
+**Order of documents.** `finish()` writes every chunk first, then the documents, then the consolidated metadata.
+`documentOrder: 'path'` (the default; the copy's ZIP, whose bytes are unchanged) writes them in path order;
+`'innermost-first'` writes every node's documents after those of the nodes inside it and, of one node, its
+attributes before the document that declares it: a folder that is listed (no consolidated metadata) then never shows
+a node before what it holds. Consolidated keys are in path order by UTF-16 code unit: zarr-python groups a parent's
+keys with `itertools.groupby` after a stable sort by depth, so any consistent lexicographic order keeps them together
+(keys appended at the end do not: measured before the build).
+
+**The store writer of a folder.**
+
+`formats/zarr/stores/folder-writer.js` `folderStoreWriter(directoryHandle)` is the key sink of a folder of this
+computer (the File System Access API): `put` (a whole file, its folders made: a writable stream opened through
+`utils/file-writable.js`, which hands WebKit exactly the bytes of a view, then closed, which
+Chromium turns into a swap-file replace; a failed write aborts and leaves the old file), `replace` (written under
+`<name>.cellucid-replacing`, then moved over its file by a file's `move()`, as `.zmetadata` is, so
+the commit point is one rename on the disk whatever the browser does with a stream; a folder has no `move()`),
+`remove` (a file or a folder; absent is no error, for a save that finishes an interrupted one) and `file` (the
+`File` as it is now). Folder handles of paths walked are kept, so the many chunk files of one array walk its path
+once. Names are written exactly as given.
+
+#### The save into a Zarr folder: its protocol
+
+"Save AnnData with this state", into the folder (Chromium-family), adds the save's elements to the AnnData or
+MuData Zarr folder the dataset was opened from, through the folder's `FileSystemDirectoryHandle`, from the reader
+worker (`data/anndata/write/in-place.js` `writeInPlace`; worker method `writeInPlace`, client and adapter the
+same name). The folder's own Zarr format is written (2 or 3, the store writer above), and consolidated metadata only
+where the folder has it. Each element is written as the copy writes it: the same element code
+(`copy.js` `prepareAnnDataElements` / `writeAnnDataElements`, the copy's `copyNode` and column writing) over the
+same Cellucid-ready element layer (`ready-writer.js` `ReadyElementWriter`, now over any `ZarrStoreWriter`). On a
+Zarr v2 folder each new element is, file for file, the copy's (the test compares them), less nothing and plus its
+mark.
+
+#### The plan's in-place mode, the action, the dialog, the permission
+
+"Save AnnData with this state…" (`history.anndata.save`) saves the state shown either as a new `.zarr.zip` (the
+copy, as before) or into the AnnData or MuData Zarr folder the dataset was opened from (`in_place`). A person's save
+asks where first (the State panel's Save dialog); an agent's or a notebook's says it (`in_place`, false when left
+out). The save into the folder is planned by the copy's own planner in its in-place mode
+(`app/history/exports/anndata-copy.js`, `planAnnDataCopy({inPlace: true, mountedOnPath})`), which answers, beside
+the copy's rows and changes, the `InPlaceSave` the reader worker writes (`{write, replace, remove, changes}`,
+`data/anndata/write/in-place.js`).
+
+#### After the save: the reader adopts the folder
+
+A save into a Zarr folder of this computer (`data/anndata/write/in-place.js`) changes the folder the open dataset is
+read from. Before the reader worker answers the save, the reader takes the folder as the save left it, with no reopen
+and no listing of the folder (`anndata-reader-worker.js` `adoptSaved`):
+
+1. **The store takes the files.** The save answers the `File` of every file it wrote or rewrote and every path it
+   removed; the folder store's map takes them (`stores/directory.js` `update`), and so does the source the worker
+   reads again with other cells and the source the page's client would send a new worker (`folderFilesAfter`).
+2. **The metadata is read again** (`formats/zarr/open.js` `refresh`): the documents the listing names now, as at
+   open (the consolidated metadata where the folder has it). The tree is made again: an array whose document is the
+   same and below which no file changed is the node it was, with every chunk decoded and cached of it; any other node
+   is made anew, its pieces cached under a name of its own (`array.js` `cacheId`), and a node of the tree before
+   refuses to read a file that changed after it was made.
+3. **The root is presented again** (`data/anndata/open.js` `refreshFolderStore`: `presentStore`, the MuData view
+   where the folder is one), and the folder's identity made again from its files (`folderIdentity`).
+4. **The reader adopts it** (`AnnDataReader.adoptFolderChanges`): the open cells presented over the new root as over
+   the old (the same rows, the row pointers earlier views read, the store's whole decoded chunks), its frames'
+   columns and `uns['cellucid']` read again; the elements written are the file's own and leave the mount (a result
+   none of whose elements is still mounted is let go, as a mount lets it go); what was decoded of an element whose
+   files another took the place of, or that was removed, goes (`decoded-chunks.js` `forgetUnder`). Its answer is a
+   mount snapshot: the client takes it as a mount's, and the page's computed data follows it
+   (`computed-data.js` `fileChanged`: the record of results the file holds read again, the mapping moved off an
+   element that left, the lists followed).
+5. **What is kept of the folder is filed under its new identity.** The folder's identity is every file's name, size
+   and time, so a save makes another; no stored array changed, so everything kept of the folder is still
+   right. Each gene index run is filed under the new identity (`transcode/space.js` `refileKept`: its manifest
+   written again, its catalog record moved, its bytes where they are; its group re-derived from its manifest and the
+   matrix's shape, `AnnDataReader.keptIdentityChanged`, checked against the digest it was filed under). Each
+   computed result likewise (`computed-store.js` `refile`: records, entries, scopes and every holder in one catalog
+   transaction, `catalog.refile`), the store filing under the new identity from then on.
+6. **A result the file holds whole has no holder** (`computedRefer` in the worker): its values are the file's, so
+   its bytes go from the computed store at once; every holder is told again after the save. A step that names it
+   finds it in the file; one whose element a later save replaced makes it again from its recipe.
+7. **A result in the place of an element an earlier save wrote.** A mount may present a result under the key of a
+   stored element only where both of a save's marks name that element (`in-place.js` `writtenInPlace`); it keeps the
+   element's key and its place in every list (`views/mounted.js` `mountedRoot`, `over`). Every other stored key is
+   refused as before. This is what lets a save replace an element an earlier save wrote. To the page such a result
+   is another array under a key the dataset has, not a key that joined: the mount's difference names it replaced
+   when it joins, and replaced again when it leaves (the folder's element under the key again), so the page reads
+   that field again either way (`reader/mounted.js` `_mount`).
+
+#### The columns Cellucid wrote, listed beside a launch's columns
+
+A launch that names the file's columns (`uns['cellucid']['defaults']['obsKeys']`, or `obs_keys=`
+of `show_anndata`/`serve_anndata`/`cellucid serve`/`cellucid_view`) lists those columns, then every obs column
+Cellucid wrote into the file, then each computed column mounted since. What Cellucid wrote is what its records in
+`uns['cellucid']` say: each apply's `history_applied[].columns` (the person's fields and highlights; a copy and a
+save into the folder append one too), the `obs` keys of `computed` (a modality's `<modality>:obs/key` shown as
+`<modality>:key`), the `obs` keys of `in_place`, and the columns of `pulled`. One function reads them
+(`data/anndata-cellucid-metadata.js` `writtenObsKeys`); one rule shows them (`base-anndata-adapter.js`
+`_shownObsKeys`). The launch defaults' meaning for the file's own columns is unchanged: a column the file had that
+the launch does not name stays out.
+
+### Decisions and why
+
+#### The save into a Zarr folder: its protocol
+
+- **Two marks** (the owner's rule: only what an earlier save wrote is replaced or removed). The attribute `cellucid-in-place: <id>` on the element's top node, and the entry
+  `{key, id}` in `uns['cellucid']['in_place']` (JSON text, sorted by key). An element is replaced or removed only
+  when both name it with the id the save expects. Any other writer that rewrites the element writes its attributes
+  anew, so the element becomes the file's own. The record is the save's own: it is rebuilt by every save from what
+  the folder holds (an entry whose element is gone is dropped), never a change a plan hands in. A copy never
+  carries the attribute into another file (`copy.js` `attributesOf`).
+- **No staging, the consolidated metadata the commit.** Chromium's directory handles have no
+  `move()`, so new elements go under their final names; a file's `move()` works, over an existing file too
+  (measured on the browser's private file system, the interface a local folder's handle has), so every rewritten file and
+  every new **document** is written beside its name (`<name>.cellucid-replacing`) and moved there. Documents
+  must appear whole: a file is made empty before its bytes are written, and a crash there left an empty `.zattrs`
+  that a listing reader read (found by the fault test). Chunks are put directly (no reader opens one before its
+  array's document names it).
+- **Stages, each journalled first** (`.cellucid-in-place.json`): hide (replaced or removed elements out of the
+  consolidated metadata, then their frame's `column-order`, then their documents, then their folders), write
+  (chunks, then documents innermost first; the documents are recorded in the journal before the first is written,
+  so a recovery knows every document below a path the save added for its own), show (frames' `column-order`, then the consolidated metadata: the
+  commit), records (Cellucid's records the folder held already), the journal removed.
+- **Records after the commit.** `uns['cellucid']`'s records are values in chunk files, which a reader reads at once:
+  no order makes them change with the commit. Written before it, an adding save stopped before its commit would
+  leave anndata a different `uns['cellucid']`; written after, the folder before the commit is exactly as read, and
+  after it each record is old or new, whole. A record whose documents stay the same (the folder's codecs are ones
+  the app writes) has its chunk file moved over; another (an anndata v3 `zstd` record) is hidden and written again
+  (absent for that moment). A record the folder never held is a new element, shown with the commit.
+- **A frame's `column-order` changes with the consolidated metadata.** A reader of the consolidated metadata reads a
+  frame's columns from the frame's entry there, and anndata fails the whole frame on a column it lists that the
+  metadata does not hold. So every rewrite of the consolidated metadata (hiding, showing, undoing) sets each touched
+  frame's `column-order` in it too (found by the cross-language test: anndata's `KeyError: 'leiden' not found in
+  consolidated metadata` after a replacing save stopped in its hide stage; the contract test now asserts it).
+- **Removing an element**: its own documents first (no listing reader takes it for a node), then every document
+  below it, outermost first (no array is ever read with chunks its document names gone), then its folder. A save
+  undone while hiding shows again, as it was, an element none of whose documents were removed yet.
+- **Keys in path order.** The merged consolidated metadata is sorted by UTF-16 code unit: strings
+  with one prefix are one interval, so zarr-python's grouping by parent holds.
+- **Checked before a byte is written.** Every document the save rewrites, and every element it replaces or removes,
+  has the size and time of the file the reader read; every path it makes is absent; the changes are checked whole
+  (the copy's `requireCopyChanges`); a replace is refused whose presented element is the folder's own (it carries
+  the mark), so nothing is ever read from files the save is about to remove. Every path the save makes is checked
+  on the disk, a group it makes above an element or a record included. A group the folder holds without listing it
+  (written after its metadata was consolidated: anndata does not see it, but the files are the person's) is the
+  folder's own: the save is refused, "… is in the folder already, outside what the folder lists: a save into it
+  never writes over what the folder holds; a copy can." One that is on disk but was not when the folder was read is
+  another tab's save (two tabs on a folder without consolidated metadata read it alike and take the lock in turn;
+  the second's reading does not hold the `uns['cellucid']` the first made): the folder changed since it was opened.
+  Before this check covered only an element's own path and a record path no made group covered, the second tab
+  rewrote the first's `in_place` record (the first's element became the folder's own) and the planned
+  `computed` and `history_applied`; a whole save rewrote the person's unlisted `uns/cellucid/.zattrs`; and a
+  crashed or failed save's recovery removed that group whole.
+- **One save a folder across tabs** (`navigator.locks`, `ifAvailable`): the lock is named by the SHA-256 of every
+  file's name, size and time as read. Two tabs that read the folder alike take the same lock; a tab that read it
+  otherwise finds it changed. A second save while one runs is refused at once rather than queued (it would find the
+  folder changed anyway).
+- **A save that stops before it writes says why as a code (2026-12-06)**, beside its words (`in-place.js`
+  `stopped`): `FOLDER_BUSY` (another tab holds the folder's lock), `FOLDER_CHANGED` (the folder is not as read),
+  `FOLDER_HOLDS_UNLISTED` (a path the save would make is on disk though the folder does not list it),
+  `SAVE_FINISHED` (this save finished an interrupted one), `INTERRUPTED_CHANGED` (the folder changed after a save
+  was interrupted, so that save is not finished). The reader worker carries the code to the page, and a test tells
+  one stop from another by it, never by the sentence.
+- **Recovery.** The next save finishes a journalled save first, but only a folder as that save could have left
+  it: another program may have written into it since, and the journal's lists are the save's, not the folder's
+  now. Before it writes anything the recovery checks what it would write over:
+  - each frame's `column-order`, in its attributes and in the consolidated metadata, is as read, hidden, shown, or
+    as the undo leaves it;
+  - before the commit, the consolidated metadata lists nothing below a path the save added or removed, and an
+    element shown again (whole after a stop while hiding) is as the consolidated metadata listed it;
+  - each path it removes holds no node document but the save's, as the journal records them (none before the
+    journal recorded them);
+  - after the commit, every document the save wrote is as it wrote it, and each `uns['cellucid']` record holds the
+    bytes the save read (their SHA-256 in the journal) or the bytes it writes.
+
+  Otherwise it writes nothing and leaves the journal: "The folder changed after a save into it was interrupted (…),
+  so that save cannot be finished and nothing was written. Save a copy instead, or remove .cellucid-in-place.json
+  from the folder to save into it as it is now." Stopped in hide or write, a save is undone (what it added removed,
+  what it hid removed; a replaced element cannot come back without its old bytes); stopped in show or records, it
+  is finished from the journal (frames, consolidated metadata, records, each written again whole). If that changed
+  a file the reader read, or undid what a listed folder showed, the save stops with "A save into this folder had
+  been interrupted; it is finished now. Open the folder again to save into it."; otherwise it goes on. The journal
+  is read with the Zarr JSON reader (a document holding a bare NaN reads back). The checks compare what the
+  recovery writes over (a frame's column list, the documents below a path it removes, a record's bytes): without
+  them, a save adding an obs column, cut short while writing, then another program dropping an obs column and
+  consolidating again, had the recovery write the journal's `column-order` back, naming the dropped column, and
+  anndata 0.12 then failed on the folder (`KeyError 'single' not found in consolidated metadata`).
+  A failed or cancelled save finishes itself the same way at once. An empty journal (made, never written) is
+  removed: the save stopped before it changed anything. A journal this version cannot read is refused, never taken
+  for none. The open's reply says `interruptedSave` when a folder holds one.
+- **The app reads a consolidated folder by its consolidated metadata** (`formats/zarr/open.js`): a listed store with consolidated metadata is the tree it describes, as anndata and zarr-python read it, and
+  a Zarr v2 node is declared by `.zgroup` or `.zarray`. Before, the app read every listed document the
+  consolidated copy did not name, so the commit was anndata's alone, and a `.zattrs` written before its `.zarray`
+  made a group of the wrong kind: `uns['cellucid']['computed']` "stored as 'string'", and the folder no longer
+  opened after a crash at that operation.
+
+#### The plan's in-place mode, the action, the dialog, the permission
+
+- **One planner, two modes.** The in-place mode is the copy's plan with the owner's rule applied where the
+  copy would write over something: an element the folder holds is replaced only when an earlier save into the
+  folder wrote it (both marks name the same id: `uns['cellucid']['in_place']` and the element's own
+  `cellucid-in-place` attribute, read by `copy-target.js` with the dataset as stored), whatever `overwrite` says;
+  every other element it holds is its own and is not applied ("The folder's own … is never replaced"). The rows,
+  the record of computed results, the provenance and the changes are the copy's code; no second planner.
+- **What only a copy does.** A rename of a column, a relabel or merge of a column's categories, and colors
+  over the folder's own `uns['<column>_colors']` are never written into the folder. Each is a `not-applied` row
+  whose note begins "A save into the folder never…" and names that a copy does it; the dialog groups those rows in
+  one line ("Left to a copy: N"), their words behind a click. A relabel of a column the save itself writes, or an
+  earlier save into the folder wrote, is written (it is Cellucid's element). A column renamed is never applied in
+  place, even one Cellucid wrote: a rename in place would be a remove and an add under another id, which the owner's rule
+  allows but which the copy's plan does not express as one row; left to a copy.
+- **Removal (`remove`, a new `ApplyRow` status).** An element an earlier save into the folder wrote of a computed
+  result is removed when no result of the step holds its key and a step on the path from the tracker's opening to
+  the saved step mounted that result (`mountedOnPath`: the results of every `computed` value on the path). A fresh
+  opening's tracker never mounted it, so a later visit removes nothing it did not see. Columns (fields,
+  highlights) are never removed: a deleted field is recorded, not applied, as in the copy. The `follows` rule's
+  removal is the other `remove`, planned by every writer alike (the apply plan's rules above).
+- **The record of computed results** drops, in place only, the keys of elements an earlier save wrote that the
+  folder no longer holds (a replacing save stopped once it had hidden them: `copy-target.js` answers such an entry
+  without an element). A copy keeps the record as it reads it, as the packages do (the golden's expectations stand).
+- **Ids.** A computed element is marked with its result's id (what `uns['cellucid']['computed']` names it by, so a
+  removal can find its result); a user field's column `field:<source>:<id>`, a highlight group's
+  `highlight:<page id>:<group id>`, a gene set's column `gene-set:<name>`, an `uns` value `uns:<key>`. A replaced
+  element is written under its new id and replaces the id both marks name now.
+- **Letter case.** In place, a column or `uns` key held in another letter case is the same file on a folder of a
+  file system that folds case: not applied (the copy, a ZIP, keeps its behaviour).
+- **The copy drops `in_place`.** A copy is another file; the record of what saves into one folder wrote stays with
+  that folder (`changes.cellucid.in_place = null` wherever the source holds it). The packages' applies drop it from
+  the object they write (Python `_apply.py` `_write`, R `session-apply.R`), and only when they write.
+- **Where it is offered (`folderOffer`).** All of: the browser writes into a folder of this computer (the pickers,
+  a top frame, IndexedDB, and `FileSystemFileHandle.prototype.move`, which the save's commit needs), the
+  dataset's store is a format whose container is Zarr opened as a folder (`input-formats.js`, the adapter's
+  `openedStore()`), and the page holds that folder's handle: the one this opening read
+  (`LocalUserDirDataSource.getOpenedHandle`), never the handle kept for the dataset's id. The kept record is one per
+  id and the last opening wins, and every copy of a prepared dataset shares `uns['cellucid']['id']`: a second tab
+  opening an unzip, a Finder duplicate or a `cp -p` of the folder would replace it, and the first tab's save would
+  ask about, and write into, the copy (the size-and-time check cannot tell a copy with its times kept). The kept
+  handle is the reopen card's only. Else the dialog
+  disables the choice with one line: the browser; a file, a link or a served store; a folder without its handle.
+  `in_place: true` where it is not offered is refused with the same line.
+- **The questions.** The Save dialog asks where (one short line a choice: "Needs Chrome or Edge.", "Only a Zarr
+  folder opened from this computer.", "Open the folder with Open… first."; the (i) on what a save into the folder
+  writes and why only Chrome and Edge can; the dialog as wide as its longest line, so nothing wraps); the folder's question lists what the save adds, replaces, removes,
+  leaves to a copy and leaves out, one line a group, the names behind a click (`<details>`), before anything is
+  written. Both are the app's native modal dialogs, the same in every engine. The person's Save, then "Save into
+  the folder", are the clicks the browser's dialogs that follow need (the save dialog's `showSaveFilePicker`;
+  `requestPermission` read-write).
+- **The write permission** (`local-file-handles.js` `writePermission`): `queryPermission({mode: 'readwrite'})`,
+  then, when not granted, `requestPermission` inside the click that said yes; refused (or asked outside a click),
+  the save stops before a byte is written: "The browser did not allow writing to <folder>." An agent's save asks
+  the permission card first (kind `writes-dataset`), whose Allow is the click the browser needs where the card is
+  in the page; through a connector in another app there is no click in the page, so the browser's leave must have
+  been given already (an earlier save in this session), else the same sentence.
+- **`writes-dataset`, a permission kind of its own.** Allowing files to be written never allows the person's data
+  to be written into. It is asked by the implementation (`ctx.confirmDatasetWrite(detail)`, as `unseen-link` and
+  `replaces-unkept` are), because an action has one `confirm` and the catalog requires each `confirm` kind to be
+  some action's: `history.anndata.save` keeps `confirm: 'writes-file'` and asks at its handler
+  (`confirmAt: 'handler'`), `writes-file` for a copy, `writes-dataset` with the save's groups in one sentence for
+  the folder. Default Ask in every preset that runs anything.
+- **The kept handle.** After a save the folder holds other files, so the handle kept for the dataset would be
+  found "changed since" at the next reopen and forgotten. It is kept again from the folder as it now is
+  (`keepWrittenFolder`: the folder listed as a reopen lists it), and the save waits for it before it says "Saved": a
+  reload once "Saved" shows finds the folder kept (`history-anndata-copy-save` holds the order; found by lane B's
+  acceptance walk, where the handle was first kept in the background and a reload in that window lost the folder).
+
+- **After the save the page follows the file** (the reader's adoption, below, runs inside the save's request): the adapter reads
+  `uns['cellucid']` again (`getFileMetadata()`: the results the file now holds), then the computed data is told
+  (`computed-data.js` `fileChanged(result.mount)`), before the kept handle is remade. No other holder in the page
+  reads the folder's files again: `AnnDataFileSource` keeps its source only to name the dataset and release remote
+  accesses; a reread of other cells and a reopen after suspending go through the client, which follows the save.
+- **A key an earlier save wrote is free to a run.** `storedKeys` (`reader/compute-reads.js`), what a computed key
+  may never take, leaves out an element both marks name: the key chooser (`keys.js` `decideKeys`) then takes the
+  usual key (`leiden`, not `leiden_2`), the result mounts over the folder's element (the mount allows it only
+  where both marks name it), and the next save into the folder replaces it. Once another program rewrites the
+  element (its mark gone), it is the file's own again and the key is taken.
+
+#### After the save: the reader adopts the folder
+
+- **Adopt in the worker, inside the save's request.** The save removes and rewrites files the store reads through
+  `File`s taken at open (Chromium refuses a read of a changed file); taking the changes before anything else reads
+  closes that window, and the request's signal does not stop it (the folder holds the save whatever the page does).
+  A failure there says the save is done and the folder is to be opened again.
+- **Re-read, not reopen.** A reopen reads the obs index and every frame's structure again and re-plans the cells.
+  Nothing structural changes in a save (no cell, index or matrix), so the open cells, their order, every gene index
+  and every decoded chunk of an unchanged array stay.
+- **New nodes under new cache names; old nodes refuse changed files.** A replaced element sits at the same path, and
+  every cache of the store is keyed by path; a node made again names its pieces anew, and an old node can never take
+  the new files for its own (it refuses, loudly). Cheaper and surer than evicting by prefix from three caches and the
+  reads in flight.
+- **Refile, not move.** The open dataset reads its kept results through their files; moving OPFS files under those
+  reads would break them. A result is found by what it is filed under (`[address, fileKey, 'computed', id]`) and read
+  at its record's path, so its bytes stay; new results go to the store's own folder.
+- **"Held whole" in the worker.** The worker has both what a result holds (the store's record) and what the file holds
+  (`uns['cellucid']['computed']`); the page has neither without new wiring.
+- **A result over a saved element is a replacement, in the reader's difference.** Only the reader knows that a stored
+  element was under the key; the page and the adapter re-read a field only for a key named replaced (an added key
+  they already list stays as read). A result presented there was named added, and its leaving removed, so after a
+  save, refining `leiden_R` again left the page with the folder's categories, and undoing it dropped the field the
+  folder holds. Every slot follows the same difference (a layout's coordinates, a graph's edges and a gene column are
+  let go and read again alike).
+
+#### The columns Cellucid wrote, listed beside a launch's columns
+
+A launch chooses among the file's columns; it never hides the person's work. Before, a file whose launch
+named columns (Pancreas does) showed only those and the computed columns mounted in this tab: every column a copy,
+an apply (Python or R) or a save into the folder wrote was in the file and the reader, but not in the field lists.
+After a save into the folder the computed columns left the mount (they are the file's own now) and vanished from the
+lists in the same tab too.
+
+- *Read only when asked.* Opening reads `computed` and `in_place` already; `history_applied` (as large as the
+  sessions an apply kept with `keep_session`) and `pulled` stay unread at opening. The adapter asks the reader for
+  the written columns (`writtenObsKeys`, worker-side, so a large record never crosses to the page and is parsed off
+  the main thread) only where a launch names `obsKeys`; every column is shown otherwise and nothing is read. After a
+  save into the folder the adapter asks again, before the page takes the save's mount.
+- *Never refuses.* A record this viewer cannot read names nothing (`recordEntries`, now the one parser of
+  Cellucid's JSON-text records: `computed` at opening and `in_place` in the save use it too).
+- *One key parser.* `anndata-cellucid-metadata.js` `elementOfKey` reads `slot/key` and `<modality>:slot/key` (the form
+  `elementKey`/`inPlaceKey` write); `in-place.js` used its own copy, now removed.
+- *A named column the file lacks* still refuses the opening, with the columns it has (`_requireNamedObsKeys`, at
+  opening only). Before, that check was skipped whenever something was mounted; after a mount or an in-place save a
+  named column the file no longer holds is simply not listed, never a failure in the middle of a save.
+- *Order.* The named columns in their order, then the written and mounted ones in the file's order; a mount keeps its
+  own order (`fieldsInMountOrder`).
+
+**Siblings checked.** No other launch default hides an element: `embedding1d/2d/3d`, `knn`, `latentKey`,
+`vectorFieldDefault`, `expression`, `geneIdColumn` choose a default and leave every element listed; there is no
+`varKeys`. The obsm column fields are listed by the reader's own rule (`obsmColumnFields`), not by the launch.
+Found and left for the three writers: a copy or an apply that **renames** a column leaves
+`uns['cellucid']` naming the old one (`defaults.obsKeys`: the written file refuses to open; `totalCounts.field`,
+`outlierQuantiles.fields`: their records are lost). The fix is in the three writers.
+
+### Measurements that justify it
+
+#### The store writer: Zarr v2 or v3, and a folder's writer
+
+- Zarr v2 unchanged: the base commit's code and this tree's copy every AnnData, MuData, Loom and 10x file under
+  `tests/fixtures` (and Pancreas's folder) to a `.zarr.zip`, each tree opening its own source: 67 of 67 archives
+  identical byte for byte; the 14 inputs either tree refuses are refused by both with the same words.
+- What others read: an AnnData written through the element layer into folders in v2 and v3, consolidated and not
+  (70,000 cells; X, obs of seven kinds, var, obsm, obsp, uns with text, numbers, nested dicts, a record array, null,
+  noise): anndata 0.12.19 `read_zarr` every value equal in all four; zarr-python 3.1.4 opens and reads every array
+  (32) consolidated and listed; the app's reader (a picked folder) every value equal in all four.
+- Speed (one thread, Node, three Suo-sized elements: 561,947-cell categorical, 561,947 × 2 float32, a
+  15-neighbour CSR graph, 74.7 MB raw; median of 5; load 19–23, so not a budget): v2 2.68 s → 34.63 MB, v3 2.97 s →
+  34.55 MB. The Blosc frame costs about 11% over shuffle-and-zlib on the graph; the bytes are the same within 0.2%.
+  The encoding stays the cost (the disk takes under 0.2 s), so the in-place save encodes on the decode workers
+  (`pool-encoder.js`, which encodes v3's codecs as v2's).
+
+#### The save into a Zarr folder: its protocol
+
+For a reader of the consolidated metadata (anndata, zarr-python, the app): an adding save stopped at any operation
+before its commit leaves the folder as it was read; after the commit every new element whole and each record old
+or new, whole; a replacing save leaves each element whole as before, whole as after, or absent; the folder's own
+elements are never touched. A folder without consolidated metadata has no commit: a listing reader sees each node
+as its documents land, every array whole (a multi-file element can be partly added or removed for that reader;
+no browser API makes several files one). The next save finishes every stop.
+
+Proved by `tests/anndata-in-place-contract.test.mjs`: a crash injected at every disk operation in turn (an entry
+made, a stream opened, written, closed, aborted, a move, each entry removed), on anndata 0.12's Zarr v2 and v3
+folders consolidated and not and a Cellucid-ready store (adding saves of about 150 operations), and on v2, v3 and
+a listed v3 folder (replacing and removing saves of about 145): read after each stop by the consolidated metadata
+alone and by the app's own opening, then saved again until done, the result equal to a save never stopped. And by
+`tests/anndata-in-place-cross-language.test.mjs`: anndata, zarr-python (consolidated and listed), scanpy, mudata
+and cellucid-r read every folder left, whole and stopped at every operation.
+
+The save of the same three Suo-sized elements (a 100-category obs column, a 561,947 × 2 float32 obsm, a
+15-neighbour obsp; 118 files, 516 disk operations) into an APFS clone of Suo's folder, in Node, chunks encoded in
+one thread: median 1.72 s (1.08 to 2.56 s over five runs, load 8.2–24.1, free memory never under 64%). Not a
+budget: the page's row is the scale rows' ({ref}`compute-record-workflow-refine`). The prototype measured 3.0 s for the same at load 6–10.
+
+#### The plan's in-place mode, the action, the dialog, the permission
+
+Nothing set a budget here (the Suo row of writing in place is a scale row, {ref}`compute-record-workflow-refine`). The planner's in-place mode costs what the
+copy's plan costs plus one read of the `computed` values on the path (hashes already loaded by the history pool).
+
+#### After the save: the reader adopts the folder
+
+After a save of the three Suo-sized elements (a 100-category obs column, a 561,947 × 2 float32 obsm, a 15-neighbour obsp;
+118 files written, the folder 6,322 files) into an APFS clone of Suo's folder, in Node, three runs at a one-minute load
+of 18.7–28.6: the store's metadata read again and presented again 7–8 ms (median 8), the reader's adoption 5–10 ms
+(median 7), the refile of three computed results 28–77 ms (median 41). The save itself took 1.7–2.6 s. Taking a save
+costs a few hundredths of the save; no budget is set from it (the page's row is a scale row, {ref}`compute-record-workflow-refine`).
+
+#### The columns Cellucid wrote, listed beside a launch's columns
+
+Nothing timed: the read is one `uns` record, only for a launch naming `obsKeys`.
+
+### Tried and reverted
+
+#### The plan's in-place mode, the action, the dialog, the permission
+
+- `writes-dataset` in `ACTION_CONFIRMS` with `ctx.confirm(detail, kind)`: the catalog contract requires every
+  `ACTION_CONFIRMS` kind to be an action's `confirm`; a second definition key or a list-valued `confirm` would have
+  changed the catalog JSON every package reads.
+- A parser of `slot/key` names in `element-slots.js`: it moved the kept stores' code fingerprints (every browser
+  would convert its kept stores again). `copy-target.js` instead names each element it lists forward, as
+  `elementKey` writes names, and answers an `in_place` entry with its element or none.
+
+#### After the save: the reader adopts the folder
+
+- Clearing every decoded chunk on a replacing save: simple, but loses the caches of unchanged arrays, which the
+  adoption is to keep.
+- Evicting the store's caches by path prefix: the reads in flight share work by the same keys, and a new node could
+  join an old read's decode; distinct cache names remove the class.
+
+### Known limits and open items
+
+#### The store writer: Zarr v2 or v3, and a folder's writer
+
+- The folder writer needs a file's `move()` for `replace`, over an existing file (`.zmetadata`, the journal, every
+  rewritten document). It is measured in Chromium on the private file system, through the interface a local
+  folder's handle has; on a real local folder it is the owner's check (a save into the folder, then a second that
+  replaces what the first wrote), as automation cannot grant a real folder's read-write permission. Where `move()`
+  is missing the call says the browser cannot (the in-place save is offered only where it can).
+- A record array with a subarray field cannot be written in Zarr v3 (no data type holds it).
+
+#### The save into a Zarr folder: its protocol
+
+- A listed folder (no consolidated metadata) has no single commit (above).
+- A crash leaves Chromium's swap file (`<name>.crswap`) where it was writing; no reader takes it for a node, and
+  the save does not remove a browser's own file.
+- A replace needs the result presented in place of the folder's element, which the mount allows only over an element
+  both marks name (below); a replace whose presentation is the folder's own is refused, never written.
+- A recovery refused leaves the journal; the person removes `.cellucid-in-place.json` (the message says so). No
+  button does it.
+- The writer's refusals of a plan that would write over the folder (`… is the folder's own`, `… is in the folder
+  already: a save into it adds new elements …`) carry no code, and `anndata-in-place-contract` matches them by
+  fragments, as `history-anndata-copy` matches the copy-only row's note and the copy's other notes ("absent", "not
+  applied"); the fix is a key beside the words where the product decides, as the codes above.
+- The permission step and a real local folder are the page's and the owner's check: automation cannot grant read-write access to a real folder, so the specs run on the private file system through the same interface.
+
+#### The plan's in-place mode, the action, the dialog, the permission
+
+- An agent through a connector cannot be given the browser's write permission from its own app: a person's save
+  into the folder (or one earlier in the session) gives it.
+- A rename of a column Cellucid itself wrote into the folder is left to a copy.
+- The check on a real folder with read-write permission in Chrome is the owner's (automation cannot grant it).
+
+#### After the save: the reader adopts the folder
+
+- A save that fails or is cancelled is finished or undone at once (`in-place.js` `recover`), which rewrites the
+  consolidated metadata; the reader does not take that rewrite, so the next save says the folder changed and asks for
+  it to be opened again.
+- A gene index run of a matrix the folder no longer holds, or whose group cannot be re-derived, stays under the
+  identity before (never found again; the Stored dialog lists and clears it).
+
+#### The columns Cellucid wrote, listed beside a launch's columns
+
+`prepare()`/`cellucid_prepare()` write a new file without the packages' records: a column an
+apply wrote, prepared again with `obs_keys` that do not name it, is the new file's own column and stays out, as
+`obs_keys` says.
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| The store writer | `formats/zarr/writer.js` (`ZarrStoreWriter`, `STORE_FORMATS`), `formats/zarr/format-v3.js`, `formats/zarr/stores/folder-writer.js` | `zarr-writer-v3-contract`, `zarr-format-codecs` |
+| The save's protocol | `data/anndata/write/in-place.js` (`writeInPlace`, `recover`), `write/copy.js` (`IN_PLACE_ATTRIBUTE`), `write/ready-writer.js`, `formats/zarr/open.js` | `anndata-in-place-contract`, `anndata-in-place-cross-language`, `zarr-folder-reads` |
+| The plan, the dialog, the permission | `app/history/exports/anndata-copy.js` (`planAnnDataCopy({inPlace})`), `app/history/anndata-copy-save.js` (`folderOffer`), `app/ui/modules/state/save-anndata-dialog.js`, `app/library/local-file-handles.js` (`writePermission`, `keepWrittenFolder`), `app/agent/presence/permissions.js` (`writes-dataset`) | `history-anndata-copy`, `history-anndata-copy-save`, `local-folder`; browser `anndata-in-place.spec` |
+| After the save | `data/anndata-reader-worker.js` (`adoptSaved`), `data/anndata/open.js` (`refreshFolderStore`), the reader's `adoptFolderChanges`, `transcode/space.js` (`refileKept`), `data/kept/computed-store.js` (`refile`), `app/compute/computed-data.js` (`fileChanged`) | `anndata-reader-folder-changes`, `open-cells-folder-reuse`; browser `open-cells-in-place.spec` |
+| The columns Cellucid wrote | `data/anndata-cellucid-metadata.js` (`writtenObsKeys`, `recordEntries`, `elementOfKey`), `base-anndata-adapter.js` (`_shownObsKeys`) | `written-columns-shown-cross-language` |
+
+(compute-record-workflow-refine)=
+## Workflow 3 at full size, and wave 3's scale rows
+
+Wave 3's exit: refining an atlas on Suo at full size, walked as a person walks it in three engines, and the scale
+rows that hold every wave 3 method at Suo to this machine's budgets. The budgets themselves are in
+{ref}`compute-record-budgets`. It stands on {ref}`compute-record-clustering-scores` (the cut),
+{ref}`compute-record-quality-graph-tools` (doublets) and {ref}`compute-record-in-place` (the save into the folder).
+
+### What it does now
+
+#### Workflow 3
+
+`tests/browser/compute-workflow-refine.spec.mjs` walks Suo (561,947 cells) colored by `cell_type` in its stored 2-D
+UMAP: Draw on the plot, a Cut across the largest cell types in turn until one splits (`cutSomeCluster`, up to ten
+tries; a miss records nothing), its split `leiden_R` colored; doublets by `sample_ID` from the Quality row (25
+samples, each on its own), each sample's rate read from `compute.result` with `by` and from the score distribution.
+Then the dataset is saved with that state:
+
+- **Chromium** opens Suo from its Zarr folder (the private file system, through the interface a folder of this
+  computer has: automation cannot grant a real folder's read-write permission) and saves into it; the question lists
+  what the save adds (`obs/leiden_R`, `obs/doublet_score`, `obs/predicted_doublet`, `uns/scrublet` among them) and
+  replaces nothing, and the browser's permission is asked once, in the click. The folder is then copied out: every
+  file of the folder's own keeps its bytes but the documents a save into it rewrites; anndata reads it with and
+  without its consolidated metadata, every column cell by cell as the page computed it; scanpy draws `leiden_R` and
+  `doublet_score` on the 2-D UMAP (`sc.pl.embedding(basis='umap_2d', …)`) and the scores by sample
+  (`sc.pl.scrublet_score_distribution`, a row a sample). The session, shared with every value before the save,
+  is applied by cellucid-python to the store as the datasets checkout holds it, and by cellucid-r to the same cells
+  as a SingleCellExperiment and as a Seurat object, each embedding the reduction its key is written as (the latent
+  `scanvi` as `scanvi`, which cellucid-r reads for the session under the key the session names); each must write the
+  values the folder holds. Then a second cut,
+  on the refinement, and a second save: it adds nothing and replaces only what the first wrote (`obs/leiden_R`,
+  `uns/leiden_R`, `uns/leiden_R_colors`).
+- **Firefox and WebKit** open Suo by its link: the Save dialog's Into the folder is off, its description the
+  browser's reason; the `.zarr.zip` copy is read by anndata cell by cell and drawn by scanpy.
+
+The walk runs on the machine's cores. Doublets search every simulated cell's neighbours in each sample: on the test
+device's default four cores (a pool of two) that alone took over ten minutes at Suo; on the machine's ten, 5.2 to
+5.5 minutes in the walk. A cut found its split in the first types tried (one miss at most), and doublets called 168
+of the 561,947 cells, a threshold found in all 25 samples, the same in three engines.
+
+#### The scale rows
+
+`compute-scale.spec.mjs` holds wave 3's methods at Suo, four tests a transport: the ladder and its scrub, the cut's
+search and step, a gene score of 100 genes in each flavour, the dendrogram; doublets, a test of their own; layout quality (one layout, two),
+purity, propagation (its usual α, and at α 0.99 its most steps, which the "up to" price is of), agreement, batch mixing
+and condition enrichment, each with its own neighbours made first; the save into the folder of a graph, a layout and
+a column. Each row holds its time to its budget, its first price within a factor of 2 of its time, its counted memory
+within the bars and the page's main-thread frames under 50 ms. The cut's sides are a planted line made in the page
+from the stored 2-D UMAP (Mid erythroid's centroid, across its principal axis, a band of 10% of its 5-95% extent each
+side: 2,856 and 3,574 cells), so the search's work is the same in every run, whatever the view.
+
+#### Frames, the GPU and one Suo opener
+
+- **The frame bar is on main-thread frames.** `tests/browser/helpers/compute-run-measure.mjs` reads the Long Animation
+  Frames API where the engine has it (Chromium): the frames over 50 ms that held the page's thread, each with the
+  script that held it longest, counted under what the run was doing when the frame started. The gaps between
+  animation frames are kept beside it and are the bar where the engine names no main-thread frames (Firefox, WebKit).
+  One frame watch serves a run, a gesture (the scrub) and a save (`watchFrames`).
+- **Chromium draws on the GPU in the scale spec** (`scripts/lib/browser-launch.mjs`), the whole file.
+- **One Suo opener**, `tests/browser/helpers/suo-sample.mjs`: by its link (deployed or not, isolated or not, panels
+  open or not) or from its folder, every cell open; used by the scale spec, the never-blocking spec, the clustering
+  walk on Suo and workflow 3. CI's `viewers` job runs every spec that imports it in its part `suo`
+  ({doc}`14_testing_ci_and_release_process`).
+
+### Decisions and why
+
+- **Times are held by the scale spec alone.** The workflow logs its doublets' time: a walk is not run alone, and a
+  time held under another job's load would be a flaky bar.
+- **An "up to" price is held both ways only against a run of its most steps**; a run the data stopped sooner is held
+  under it (`expectPriced`'s `tookFewer`): propagation at its usual α (11 steps) is priced at its 30.
+- **The scale spec draws on the GPU.** A recolour of every Suo cell on the software rasterizer leaves 267 to 317 ms
+  between frames with no script in them, and its rasterizer takes the cores the workers are timed on; a person's
+  browser draws on the GPU, and what the page's own work costs a person is its main-thread frames.
+- **Doublets are a test of their own.** Handed over in Firefox, timed through its driver, doublets alone take 680 to 694 s
+  (priced 920 to 949 s): with the quality rows after them the test passed its 15 minutes in each of three runs at the
+  gate, in condition enrichment, so that row was never measured there.
+- **The cut's row uses a planted line**, not the gesture's: the line a walk draws depends on the view, and with it the
+  search's work; the walks hold the gesture.
+- **Every timed spec sets the machine's cores**, so a budget is never measured on the test device's four (a pool of
+  two): the scale spec, the never-blocking spec and the workflow walks.
+
+### Measurements that justify it
+
+Every row, run, load, price ratio, counted memory and frame is in {ref}`compute-record-budgets` (three runs alone a
+row on each transport, Chromium, 2026-12-05). Workflow 3 in each engine, not alone (load 5 to 35): Chromium 8 to 10
+minutes (doublets 5.2 to 5.5), WebKit 10.5 and 12.2 (doublets 8.5 and 9.7), Firefox 15.0 and 15.4 (doublets 11.6 and
+12.7).
+
+### Known limits and open items
+
+- The misses of the scale rows, each traced to its cause ({ref}`compute-record-budgets`): the handed memory of
+  propagation and of batch mixing's and enrichment's neighbours (each handed member holds the whole arena). The
+  ladder's first price (half its time), handed doublets' first-run frames (60 to 94 ms) and agreement's first price
+  (2.1 to 2.3 times its time, now 1.4 to 1.7) are fixed.
+- Firefox's and WebKit's wave 3 budgets were set at the gate from three runs alone each ({ref}`compute-record-budgets`).
+  There, the older scale rows held in Chromium on the GPU and on main-thread frames; Firefox's and WebKit's misses are
+  the known ones (doc 40's WebKit list, Firefox's handed PCA price through its driver, ForceAtlas2 in 3D's price in
+  Firefox). WebKit's shared dendrogram and mean z-score took about 0.8 s more in 3 of 10 runs, each right after the
+  frame rule raised the gang's workers on shared memory: the start of the added workers, which the price does not
+  hold.
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| Workflow 3 | `tests/browser/helpers/suo-sample.mjs`, `helpers/private-folder.mjs`, `helpers/drawing-gestures.mjs` (`cutSomeCluster`), `helpers/compute-workflow.mjs` | browser `compute-workflow-refine.spec` (three engines; CI `viewers`, part `suo`) |
+| The scale rows | `tests/browser/helpers/compute-run-measure.mjs` (`watchFrames`, `runMeasured`), `scripts/lib/browser-launch.mjs` | browser `compute-scale.spec` (alone set), `compute-run-measure-contract` |
+| The viewer job's two parts | `.github/workflows/test.yml` (`viewers`, `part: [packages, suo]`) | `browser-workflow-sharding-contract` |
 
 ## Related pages
 

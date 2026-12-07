@@ -328,7 +328,8 @@ tested.
 - **Heatmap** (default) — the shown markers (rows) against the tested groups
   (columns), from the group means the run kept;
 - **Clustered** — the heatmap with genes and groups ordered by hierarchical
-  clustering.
+  clustering; the groups take their field's dendrogram when it has one
+  ([below](#groups-ordered-by-a-dendrogram)).
 
 **Click a gene** — in the list or in the expanded view's table — to color the
 cells by it: the same as choosing it under **Coloring & filtering → Gene
@@ -354,12 +355,28 @@ field.
   `n of m tested genes pass the filters`, the markers sortable by any column,
   **Copy genes**, **All genes CSV** and **GMT**.
 
-Clustering is exact agglomerative clustering, in double precision, in the
-analysis workers: about 0.15 s for 3,000 genes × 69 groups, rows and columns, on
-an M1 Pro. Clustering n genes holds one 8-byte distance per pair (about 4 MB for
+Clustering is scipy's hierarchical clustering (its linkage and leaf order, ties
+as scipy breaks them; a correlation as pandas computes it), in double
+precision, in the analysis workers: about 0.15 s for 3,000 genes × 69 groups,
+rows and columns, on an M1 Pro. Clustering n genes holds one 8-byte distance per pair (about 4 MB for
 1,000 genes, 256 MB for 8,192), which must fit the analysis memory budget (a
 thirty-second of the device memory); a larger request is refused with the size it
 needs. Show fewer genes, or turn that axis’s clustering off.
+
+### Groups ordered by a dendrogram
+
+Clustered, the groups take the order and the tree of their field's dendrogram
+when it has one, as the [dot plot](13_analysis_mode_dot_plot.md#ordered-by-a-dendrogram)
+does: the dendrogram you computed of the field last
+({ref}`Compute › Clustering › Dendrogram <compute-reference-dendrogram>`), else
+the file's own `uns['dendrogram_<field>']` (what `sc.tl.dendrogram` writes).
+Its tree is drawn along the groups, cut to the groups tested (each join of two
+tested branches at its height); Distance and Linkage then cluster the genes
+alone. A field you renamed, or whose categories you renamed, keeps its
+dendrogram. After categories are merged, added, removed or reordered, or when
+the small groups are pooled into one column, the groups are clustered by the
+genes shown as without one, and the result line turns amber, its **(i)** saying
+why.
 
 A run's result holds 40 bytes per tested group and gene (each group's
 p-values, scores, fold changes, fractions and AUROC): 120 MB for 100 groups

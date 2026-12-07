@@ -19,11 +19,17 @@ release with the web app of this release. The main changes are:
 
 - **Cellucid computes new data in the browser: QC metrics and outlier flags,
   a gene selection, PCA, neighbors, a UMAP, a t-SNE, a ForceAtlas2 layout,
-  the density of cells in an embedding and Leiden clusters, and a
-  trajectory: diffusion maps, diffusion pseudotime, PAGA, Palantir's
-  pseudotime with each cell's fates, and gene trends.** The Analysis
+  the density of cells in an embedding, Leiden clusters (sub-clusters, and a
+  ladder of resolutions) and a dendrogram of them, a trajectory: diffusion
+  maps, diffusion pseudotime, PAGA, Palantir's pseudotime with each cell's
+  fates, and gene trends; gene and cell-cycle scores; doublets, sample by
+  sample; how much of each cell's neighborhood a layout keeps, how cleanly a
+  labeling keeps together and how well batches mix; a labeling carried to
+  unlabelled cells and two labelings compared; and where one condition's cells
+  are enriched against another's across samples (Milo).** The Analysis
   panel has a **Compute** section, one row a family of methods (**Prepare**,
-  **Neighbors and embeddings**, **Clustering**, **Trajectory**) and a row
+  **Neighbors and embeddings**, **Clustering**, **Trajectory**, **Scores**,
+  **Quality**, **Conditions**) and a row
   **Computed** that counts and lists what was computed. Each method stands
   for one scanpy function (`pp.calculate_qc_metrics`,
   `pp.highly_variable_genes`, `pp.pca`, `pp.neighbors`, `tl.umap`,
@@ -101,7 +107,10 @@ release with the web app of this release. The main changes are:
   values, the total, the genes, the passes, what it holds while it runs, what
   it downloads and what this browser keeps of it already and will keep. The
   first time a computation reads a remote file this browser keeps, the price
-  counts writing what it downloads to this browser's storage.
+  counts writing what it downloads to this browser's storage. A run that opens
+  more than one chain of steps (batch mixing or condition enrichment with their
+  neighbors made first, a gene selection then PCA) is priced chain by chain,
+  each on the workers its memory room allows, as the run opens them.
 - **Diagnostics.** A Prepare result's details draw the plot its options are
   chosen by (QC distributions and total counts against genes, QC thresholds
   per sample, a gene selection's genes against their mean, PCA's variance by
@@ -623,7 +632,9 @@ release with the web app of this release. The main changes are:
   counted ("Needs 2 steps first", "Updates 1 step first"), and the line's time
   is in its largest unit ("about 12 min"; exact behind the (i)). A price that
   fails says so on the row's line (`Could not price this run`) instead of
-  keeping the last price.
+  keeping the last price. An option's default fits it too: Doublets'
+  Neighbors says "From each sample's size" and a score's Values "As in
+  Expression values", the rule behind the option's (i).
 - **A dataset whose only latent space is stored under a name Cellucid does not
   recognize** (`obsm['X_custom']`) is told so before neighbors computes gene
   selection and PCA over the matrix: the Neighbors row says "Needs PCA or a
@@ -906,6 +917,253 @@ release with the web app of this release. The main changes are:
   so a run of many small calls (the density by cell type, a small dataset's
   layouts) no longer prices a large one at its fixed costs, nor the other way
   round (a UMAP of Pancreas after Suo's was priced at 20 times its time).
+- **A Leiden ladder's first price follows its time**: Leiden's rate is stated
+  for one resolution alone and slowed by each other resolution running beside
+  it, and a time measured on one number of workers is carried to another at
+  that pace.
+- **A run's price counts what its reads of the file fetch at the bytes the
+  file keeps of each element** (a labeling stored one byte a cell, compressed),
+  not at the width the computation is handed; a read beside another kind (a
+  labeling beside a graph) no longer sets what a read of its own kind is
+  priced at, and the time a result takes to land is priced from landings that
+  do what it does (a labeling whose colors are carried apart from a column of
+  flags).
+- **Starting a run on a page that hands buffers to its workers no longer holds
+  the page**: a plan works out each stream's shares once, and a run's ticket
+  is priced once.
+- **A short run is no longer priced from the heavier runs before it**
+  (labeling agreement after Suo's doublets): a read of the file is measured
+  only where the run's reader does nothing else at that moment, its matrix
+  stream included; what an action spends of its own is kept by kind of run
+  (its method, a ladder by its number of rungs); and a kernel's sizing is
+  noted without its wait for a field the page did not hold yet (the page
+  keeps the field, so the run it prices reads it held).
+- **Compute › Clustering: sub-clustering.** Leiden's **Restrict to** clusters
+  only the cells of some categories of a labeling, among themselves, and keeps
+  every other cell's category, as scanpy's `tl.leiden(restrict_to=...)`,
+  under scanpy's key `leiden_R` with scanpy's labels (`3,0`, `3-5,1`).
+  Refining `leiden_R` again replaces it (Undo brings the earlier one back;
+  Keep both writes `leiden_R_2`). The categories kept keep the colors they
+  were shown in; the new clusters take colors of their own. A labeling that
+  already holds a category a new cluster would be named is refused, naming
+  it. The agents' `compute_leiden`, `viewer.compute_leiden(restrict_to=...)`
+  and R's `cellucid_compute_leiden(restrict_to = ...)` take it. Every kept
+  Leiden result is made again once (its recipe now records the categories it
+  refines, none for every cell).
+- **A refinement lands within a frame at full size.** The colors a computed
+  labeling carries over (and those of a grouped field, a field made from
+  highlight pages, a category a field gains) convert each color to OKLab once
+  and compare each candidate with each color in use once: refining a type of
+  Suo's 69 no longer holds the page about 300 ms. The colors given are the
+  same as before.
+- **Compute › Clustering: a ladder of resolutions in one step.** Leiden's
+  **Resolutions** (the form's **Ladder** fills 0.1, 0.2, 0.4, 0.6, 0.8, 1,
+  1.5 and 2) computes every resolution in one run of the clustering program,
+  one resolution a core, a result a resolution, each the very result a run at
+  that resolution alone makes (its recipe, its name `leiden_r<resolution>`,
+  its bytes), landing together; one Undo takes the ladder back, and a
+  resolution already computed is not computed again. Refused with Restrict to
+  (a refinement is one resolution) and with a name given. A Leiden result's
+  details draw **Clusters by resolution** (the clusters, modularity, largest
+  and smallest cluster of each rung of its ladder). A new option kind, a list
+  of numbers (`numbers`), typed apart by commas or filled by a preset. The
+  step answers `rungs`, one a resolution.
+- **Draw on the plot** (Analysis › Clustering): four tools fill in a Leiden
+  run by drawing, each recording an ordinary step that replays with no
+  drawing, and each with its form equivalent. **Cut**: a line across a
+  cluster sub-clusters it (`leiden_R`) at the lowest resolution that splits
+  the line's two sides apart cleanly (each side's largest cluster differs and
+  holds at least 60% of its side), found by a search on the queue (a ladder of
+  ten resolutions, then eight more inside the first bracket that splits; never
+  halving, since whether two sides split is not monotone in the resolution;
+  no resolution splitting is said plainly). **Join**: a line from one cluster
+  into another merges them (the legend's merge). **Separate**: two regions are
+  separated at the lowest resolution of the ladder that gives each its own
+  cluster (by the ladder computed, else a search). **Scrub**: a slider over
+  the ladder recolors the view resolution by resolution; letting go is one
+  step, of the resolution let go even when the release comes before the page
+  has drawn a frame, which the history's idle counts from the let-go (a move
+  or an action on the coloring started meanwhile waits for it); with the
+  keys, the keys resting are one step, under way from the first key. Strokes are read in their own pane's projection, in 2D, in 3D at any
+  rotation and in each pane of a grid; Escape cancels a stroke under way, then
+  leaves the mode; the drawn line is never in a figure or a picture.
+- **Compute › Clustering: the dendrogram** (`compute.dendrogram`, scanpy's
+  `tl.dendrogram`) joins a labeling's groups into a tree by the correlation
+  of their mean cells in a latent space (Pearson, Spearman or Kendall;
+  complete, average or single linkage) and writes `uns['dendrogram_<groupby>']`
+  as scanpy writes it, so `sc.pl.dotplot(..., dendrogram=True)` reads it. Its
+  linkage matrix, correlations, leaves and drawing equal scanpy 1.11.5's bit
+  for bit on Pancreas and Suo. A run whose cells leave a category empty is
+  refused, naming the first. Like a PAGA it follows its groups (the structure
+  `uns.hierarchy`): left out of a copy, with why, once its column no longer
+  holds them.
+- **One hierarchical clustering** for the dendrogram, the dot plot's group
+  order and the Genes panel's heatmap (`numerics/hierarchy.js`): scipy's
+  linkage (its nearest-neighbour chain and minimum spanning tree, so ties make
+  scipy's tree), scipy's leaf order (a node's smaller child first) and pandas'
+  Pearson. The dot plot's dendrogram order and the heatmap's leaf order can
+  change where they differed from scipy's.
+- **The dot plot ordered by a dendrogram, and the Marker genes heatmap's
+  groups when clustered, take their field's dendrogram** when it has one: the
+  one you computed of it last (Compute › Clustering › Dendrogram), else the
+  file's own `uns['dendrogram_<field>']` as `sc.tl.dendrogram` writes it, as
+  `sc.pl.dotplot(..., dendrogram=True)` does. A renamed field or category
+  keeps it; after categories are merged, added or removed the groups are
+  ordered as before and the result line says why. Groups not shown keep the
+  dendrogram's order among those that are, and the heatmap draws the
+  dendrogram's tree along its groups.
+- **Compute › Scores: gene scores** (`compute.score-genes`, scanpy's
+  `tl.score_genes`): each cell's score for one gene list, as scanpy's module
+  score (the list's mean less that of control genes of the same expression
+  bins) or as the mean, median, mean z-score or UCell score of its genes,
+  written to `obs['<list name>']` with its record in `uns['<list name>']` (the
+  genes scored, the control genes, those the matrix does not hold). **Cell
+  cycle** (`compute.score-genes-cell-cycle`, scanpy's
+  `tl.score_genes_cell_cycle`): `obs['S_score']`, `obs['G2M_score']` and
+  `obs['phase']` (G1, S, G2M) with `uns['cell_cycle']`, by default from Tirosh
+  et al. 2016's 97 genes, which the gene-set editor offers as built-in sets. A
+  gene list is matched to the matrix's gene names ignoring case, and a symbol
+  HGNC renamed since (MLF1IP, FAM64A, HN1) finds its current name; a
+  cell-cycle run where either list has no gene in the matrix is refused,
+  naming the genes found of each. Validated against scanpy 1.11.5 on Pancreas
+  and the PBMC 10k. A UCell score of a matrix stored by genes holds each
+  cell's ranking context a part of the cells at a time, so its memory grows
+  with the matrix, not with the cells times the list.
+- **Compute › Quality: doublets** (`compute.scrublet`, scanpy's `pp.scrublet`
+  with `batch_key`): each sample on its own, never pooled. A sample field is
+  named, or **One sample** says the cells are one capture; until then the row
+  says "Needs a sample field" and Run is off. Each sample's genes are selected
+  and its components found on its own, every sample in the same passes over
+  the matrix; doublets are simulated in each sample's components, every
+  cell's nearest cells found exactly, scored as Scrublet scores them and
+  called above each sample's threshold (found between the two modes of its
+  simulated doublets' scores, as scikit-image's `threshold_minimum` finds it,
+  bit for bit, or one given for every sample). Writes
+  `obs['doublet_score']`, `obs['predicted_doublet']` (missing where a cell has
+  no score or its sample found no threshold) and `uns['scrublet']` as scanpy
+  writes it, by sample, without `doublet_parents`. A sample of fewer than two
+  cells, of too few cells for the doublets asked, or whose selection keeps
+  fewer than two genes is left out and named. Its details draw **Doublet
+  scores by sample** with each sample's threshold, and a table a sample
+  (cells, scored, simulated, neighbours, threshold, called and Scrublet's
+  rates), which `compute.result` answers. `log_transform` and UMI subsampling
+  are not offered (the simulation in components is exact only without them).
+  On the PBMC 10k its scores, calls and thresholds lie within scanpy's spread
+  across seeds.
+- **Compute › Quality: layout quality** (`compute.layout-quality`): each
+  cell's share of its nearest cells in the latent space that a 2- or 3-D
+  layout keeps among its nearest (Kobak & Berens' neighbor preservation),
+  `obs['<basis>_quality']` (`umap_quality` of `X_umap`); with **Split** also
+  `<basis>_torn` (latent neighbors not even among the layout's three times as
+  many nearest) and `<basis>_crushed` (layout neighbors more than two graph
+  steps away). A **Second layout** (None by default; Automatic, the first in
+  its other dimension, `X_umap_3d` of `X_umap`) is judged against the same
+  neighbors, writing its own share and each cell's difference
+  `<basis>_vs_<basis2>_quality`, the first less the second. Its own neighbors
+  (`layout_quality_neighbors`) are computed first; a layout's nearest cells
+  are found exactly. Every cell's numbers equal NumPy's of scikit-learn's
+  lines on Pancreas.
+- **Compute › Quality: label purity** (`compute.label-purity`): each cell's
+  share of its neighbors' weight in the graph that holds its own category,
+  `obs['<labels>_purity']`, NumPy's bits; drawn by category.
+- **Compute › Clustering: label propagation** (`compute.label-propagation`):
+  a labeling carried over the neighbor graph to the cells with no label, or of
+  categories named as none (`Unknown`), by scikit-learn's `LabelSpreading`
+  (its stop rule, its step counts), `obs['<labels>_propagated']` in the
+  labeling's colors and `obs['<labels>_propagated_confidence']`; a labelled
+  cell keeps its label unless **Keep the labels given** is off.
+- **Compute › Clustering: labeling agreement** (`compute.label-agreement`):
+  two labelings compared by scikit-learn's adjusted Rand index and normalized
+  mutual information (its bits, the logarithms correctly rounded), each
+  category matched one to one (the assignment of the most cells) or by
+  majority, each cell flagged where its reference category is its category's
+  match: `obs['<labels>_vs_<reference>_agreement']` and the record
+  `uns['<labels>_vs_<reference>_agreement']`.
+- **Compute › Quality: batch mixing** (`compute.batch-mixing`): each cell's
+  local inverse Simpson index of a batch field (iLISI) and of cell types
+  (cLISI), scib's arithmetic on neighbors of its own (three times the
+  perplexity, computed first), `obs['<field>_lisi']`; the numbers give the
+  medians and scib's scaled indices. A neighbor of no category is
+  renormalized away. Every cell within harmonypy's own tolerance on Pancreas.
+- **Compute › Conditions: condition enrichment**
+  (`compute.condition-enrichment`, Milo as miloR runs it): overlapping
+  neighborhoods of its own neighbor graph (each cell and its 30 nearest), each
+  drawn cell moved to the cell nearest its neighbors' median as miloR refines
+  it, counted by sample and tested across the samples of two conditions by
+  edgeR's quasi-likelihood F-test as miloR's `testNhoods` calls it, with
+  Milo's spatial FDR; a covariate of the samples may enter the design. Writes
+  each cell's mean log fold change and call
+  (`obs['<condition>_enrichment_logfc']`,
+  `obs['<condition>_enrichment_significant']`), the neighborhoods' record with
+  miloR's columns (`uns['<condition>_enrichment']`: `logFC`, `logCPM`, `F`,
+  `PValue`, `SpatialFDR`) and the index cells
+  (`uns['<condition>_enrichment_index']`). On miloR's own neighborhoods its
+  numbers are miloR's; run whole, it agrees with miloR as two of miloR's runs
+  agree with each other. **No samples** gives each neighborhood's log-ratio,
+  with no test. A design that cannot be tested is refused, naming the sample.
+- **A run whose steps the data decide is priced at its most, said "up
+  to"** (label propagation: `up to about 15 s`), and measured at the steps it
+  took.
+- **A labeling option can offer an explicit "none"** as a choice of its own
+  (`false`, such as "One sample"), apart from Automatic; an option that needs
+  a field asks for one ("Choose…") and refuses to run until a field or that
+  choice is made. The agents' tools, the Python methods and the R functions
+  take `false` there. An embedding option can offer it too (layout quality's
+  Second layout, None), and left to Automatic read the other dimension of the
+  layout another option reads; an option of some categories of a field can be
+  one a person must name (condition enrichment's Condition). The Quality family reads "how well the cells are
+  measured, laid out and mixed"; Clustering also carries a labeling to
+  unlabelled cells and compares two labelings; a Conditions family compares
+  conditions across samples (their rows appear with their methods).
+- **An option left to Automatic that reads nothing says what its run then
+  takes, in its input's own words**: batch mixing's Cell types says
+  "Automatic: no cell types" (iLISI alone), condition enrichment's Covariate
+  "Automatic: no covariate", and label purity's Labeling, on a dataset with
+  no categorical field, "Automatic: none found", its row saying *Needs a
+  labeling* with Run off, as for a method that needs an option chosen. Each
+  said "Automatic: every cell together". The recipe of a batch mixing or an
+  enrichment run with none says the same ("no cell types", "no covariate").
+- **A result is titled by what it stands for, named as its authors write
+  it**: the Computed details title a result's lines "In scanpy", "In
+  Palantir", "In scry", "In SciPy" or by the paper, and "Where it differs from
+  …" likewise; `compute.result` answers `reference`, `reference_line` and
+  `differs_from_reference` in place of `scanpy` and `differs_from_scanpy`.
+- **A share of the cells never costs more than a larger share, in time,
+  download and memory**: a computation on some of the cells (a selection, the
+  visible cells, a subsample opened) is planned with the choices the same
+  computation on every cell of the dataset makes in the same memory room (its
+  workers at most, and only the data it holds rather than reads again). Where
+  every cell does not fit the room on the most workers, a share runs on fewer
+  and takes longer than it did; where every cell fits on no number of workers
+  (a dataset too large to run whole in that browser), a share is planned on
+  the most workers its own memory allows, as before. No result changes.
+- **A layout's nearest cells are found exactly**, through the space tree
+  ForceAtlas2's repulsion is summed on: t-SNE's kept share now counts them,
+  its recipe no longer records an approximate search of its layout, and its
+  seed seeds only its own neighbors' search; its results are the same.
+- Compute's numerics gain, for the methods of this release and the next:
+  scores in `numerics/scores/` and the program `gene-score` (the Gene
+  signature analysis's arithmetic, byte for byte); limma, TMM and log-CPM in
+  `numerics/linear-models/` (pseudobulk's fit unchanged to the last bit, about
+  a third faster); per-sample gene selection and a PCA of every sample at once
+  (one sample is the earlier PCA, byte for byte); the perplexity search shared
+  by t-SNE and the local inverse Simpson index; label purity, label spreading
+  (scikit-learn's stop rule), labeling agreement (scikit-learn's adjusted Rand
+  index and normalised mutual information bit for bit, with a correctly
+  rounded logarithm) and the assignment; Milo's neighbourhoods, counts, test
+  and spread, with edgeR's negative-binomial quasi-likelihood test
+  (`estimateDisp`, `glmQLFit(robust = TRUE)` as miloR calls it, `glmQLFTest`;
+  edgeR's numbers to 2·10⁻⁸ on one-way designs) and R's `lowess`; pseudobulk
+  keeps limma-trend. Kept results whose code changed (PCA, gene selection, gene
+  trends, the diffusion maps, neighbors, UMAP, t-SNE, ForceAtlas2, Leiden,
+  scores) are made again once; their numbers do not change.
+- **Opening a row of Compute** is no longer marked out of date by later
+  steps (it records no input).
+- The time left in a read and the time a step was taken are rounded before
+  their unit is chosen: 59.5 s left reads "~1 min", and a step taken 59 min
+  40 s ago "1 h".
+- **Fixed: a dendrogram computed on a page could not be stored, and the
+  details and `compute_result` of a gene score failed.**
 
 #### Opening and reading data
 
@@ -1414,6 +1672,15 @@ release with the web app of this release. The main changes are:
   checksums. The Stored dialog, the room made for new work and the room
   estimate counted only the data, so a MatrixMarket folder's converted map
   was listed as taking nothing.
+- **A Zarr store with consolidated metadata is read as anndata and zarr-python
+  read it**: the tree its consolidated metadata describes (a folder's or a
+  ZIP's listing only says which of its nodes exist), a format 2 node declared
+  by its `.zgroup` or `.zarray`. Browsers build their kept gene indexes once
+  more.
+- **An R object's reduction already named `X_<name>`** (as zellkonverter names
+  an AnnData's obsm) opens as that key, no longer `X_X_<name>`; two Seurat
+  reductions read as one key open the first and name the other, as a
+  SingleCellExperiment's do.
 
 #### Sessions and sharing
 
@@ -1578,6 +1845,63 @@ release with the web app of this release. The main changes are:
   parameters shape) is shown with its values: the load's notice counts such
   steps, and a replay or a delete keeps each one flagged ("Recorded with
   another version (0.9.8): shown, not replayable.") instead of running it.
+- **Save AnnData with this state… into the folder.** In Chrome and Edge, the
+  state shown can be added to the AnnData or MuData Zarr folder the dataset
+  was opened from instead of a new `.zarr.zip`: computed results, fields,
+  highlight groups and gene sets as new elements, in the folder's own Zarr
+  format (2 or 3), nothing the folder holds of its own rewritten. The Save
+  dialog asks where; a question lists what the save adds, replaces and removes
+  (only what an earlier save into the folder wrote) and what it leaves to a
+  copy (renaming, relabeling or recoloring the folder's own columns). Each
+  element written is marked twice (its attribute `cellucid-in-place` and
+  `uns['cellucid']['in_place']`); the consolidated metadata, written last, is
+  the commit, so a save that only adds, stopped anywhere, leaves the folder as
+  anndata read it before, and the next save finishes a save cut short
+  (`.cellucid-in-place.json`). After the save the open dataset takes what was
+  written without reopening, and what this browser keeps of the folder is
+  found again under its new identity. Elsewhere (Firefox, Safari, a file, a
+  link) one line says why and the copy is saved. `history.anndata.save` gains
+  `in_place`; its result's `to` can be `folder` (`bytes` null), and its rows'
+  status can be `remove`. Agents are asked before a save into the folder
+  under a permission of its own, "Writing into a dataset's folder". While
+  the save waits for the person (its Save dialog, the browser's save dialog,
+  the browser's leave to write into the folder), the page's actions are not
+  busy: the State panel shows its next step, and whatever waits for the
+  actions to settle goes on, without waiting for the dialog to close.
+- **A save into the folder writes over nothing the folder holds of its own.**
+  A group the folder holds but does not list (written after its metadata was
+  consolidated) is never written over, and in a folder without consolidated
+  metadata a second tab's save is refused rather than rewrite the first's
+  records: both before a byte is written. A save writes through the folder
+  this tab opened, never a copy of the same dataset another tab opened since.
+  Finishing an interrupted save writes nothing where another program changed
+  the folder since (its column lists, its records, what is at a path the save
+  added): the save is refused, saying so, and its journal is left for the
+  person to remove.
+- **A column a save into the folder wrote, computed again, is what the page
+  shows**: refining `leiden_R` again after a save into the folder shows the
+  new categories at once, and Undo puts the folder's column back in the lists.
+- **The web app writes Zarr format 3** as `prepare()` and
+  `cellucid_prepare()` write it (Blosc of zlib streams on every array format
+  2 shuffles, gzip on every other, `vlen-utf8` for text, consolidated metadata
+  inline): what a save into a format 3 folder writes. A copy's `.zarr.zip` is
+  unchanged byte for byte.
+- **A dataset whose launch defaults name its obs columns** (`obs_keys`) now
+  lists, beside them, every obs column Cellucid wrote into it (a copy's, an
+  apply's, a pull's or a save into the folder's), as `uns['cellucid']` records
+  them. Before, those columns were in the file but not in the field lists.
+- **An element by a labeling's groups whose column no longer holds them** (a
+  dendrogram, PAGA's graph and sizes) is left out of a copy with a note that
+  names no method ("…; Compute it again on the column as it is now.").
+- **Such an element the dataset holds already** (from an earlier copy, apply
+  or save into the folder) is held to its column too: a save that replaces or
+  relabels the column leaves it out of the copy (row status `remove`, with
+  the same note) and out of `uns['cellucid']['computed']`; a save into the
+  folder removes it where an earlier save into the folder wrote it, and lists
+  removing the folder's own among what it leaves to a copy. Before, it stayed,
+  and `sc.pl.dotplot(..., dendrogram=True)` refused the tree of other groups.
+  A copy of a MuData can leave out a key of a modality's `uns`
+  (`CopyChanges.modalityUns`).
 
 #### Data mapping
 
@@ -2602,6 +2926,27 @@ release with the web app of this release. The main changes are:
   as long or less, up to 29 % less**: one radix sort of 32-bit keys serves
   both, its passes counting into one table whose bounds the engine need not
   check.
+- **Gene signature's scores are Compute's.** Run scores each gene set with the
+  gene score (`compute.score-genes`, the analysis's method and options) over
+  every open cell, a computed field named after the set, listed in Computed,
+  colored and filtered as any field and saved with the dataset's computed
+  results; then it compares those fields across the pages or groups. A set
+  scored again with the same options computes nothing; scored otherwise its
+  field is replaced, and Undo brings the earlier back. The analysis's results
+  are those it gave before, byte for byte, but on a cell-major file read
+  through a gene sample, where Module score's bins and Mean z-score's moments
+  are now over every open cell. A saved result holds each set's field and
+  statistics, not its scores. Its gene set editor offers the built-in sets
+  (Tirosh et al. 2016's S and G2/M genes). `analysis.signature.set` is at
+  version 3 (its Method's choices are the gene score's flavours, in its
+  order); `analysis.run` reads `computed`, and for Gene signature requires a
+  `compute.score-genes` step a set. `analysis.open` is at version 7 (the
+  Quality and Conditions rows of Compute can be opened).
+- **A result restored from a session is checked by one set of rules for its
+  analysis** (Marker genes, Differential expression, Dot plot, Gene
+  signature, Composition, Correlation), the rules a test holds every result
+  of the golden histories to: a result that lacks what its analysis needs is
+  refused, naming what it lacks.
 
 #### Vector field
 
@@ -3560,6 +3905,32 @@ release with the web app of this release. The main changes are:
   summary, an analysis's result and why it is out of date, and a computed
   result's recipe and scanpy line. A branch or turn the history names after an
   agent's step is named without them.
+- **`compute_result` takes `by`**, a categorical field: each column of the
+  cells a result wrote, tabled by that field's categories (a gene score's mean
+  and quartiles by cell type; a labeling crossed with it, as `pd.crosstab`).
+  Under "names and summaries only" the medians and quartiles are left out.
+- **The instructions** say how to sub-cluster (`restrict_to`, written as
+  `leiden_R`), compute a ladder (`resolutions`), that the plot's drawing tools
+  are shortcuts for these, `category_merge` and `color_by`, and that Gene
+  signature's run records a gene score step for each set.
+- **An agent's run of Gene signature is asked about with the price of each
+  gene score it computes first**, added to its own (the heavy-work card names
+  each).
+- **Writing into a dataset's folder** is a permission of its own (Ask in
+  every preset that runs anything): allowing files to be written never allows
+  the person's data to be written into.
+- **A refusal of a computation names the dataset's fields, categories,
+  samples, gene sets and genes as data**, never as instructions (Leiden's
+  taken label, Palantir's root as a terminal state, batch mixing's and
+  condition enrichment's fields and samples, label propagation's labeling, a
+  gene set with no gene of the matrix, the cell cycle's genes found); a person
+  reads them in quotes.
+- **The instructions say how the quality checks are asked for**: doublets a
+  sample at a time (`batch_key: false` for one sample), two layouts compared
+  (`basis2`), the label tools, batch mixing and condition enrichment. Under
+  "names and summaries only" batch mixing's median and scaled LISIs are left
+  out, as one cell's own values. Condition enrichment's tool and (i) say once
+  that it computes neighbors of its own first.
 
 #### Python and R viewers
 
@@ -3580,6 +3951,16 @@ release with the web app of this release. The main changes are:
   steps stay labeled `python` or `r`. The shared viewer protocol file lists
   each runtime with its label and language (SHA `28dbb572…` in all three
   repositories).
+- **Computed columns reach a notebook.** Every obs column a computation made in
+  the viewer (Leiden's labels, QC metrics, a pseudotime, a score) is a result
+  under the origin `computed` (its id `obs/<key>`); `viewer.pull(adata)` and
+  `cellucid_pull()` write it under its key, a categorical with the colours it
+  is shown in, with `fields`. The `analysis` origin is gone: a Gene
+  signature's scores are computed columns, so `pull(...)` and
+  `AnnDataViewer.pull(...)` lose `scores=` (they come with `fields`). Protocol
+  origins: `computed`, `markers`, `notebook`, `user`.
+- **Fixed: a field the viewer cannot read to send to a notebook** was read
+  again every 120 ms; it is reported once.
 
 #### Cross-origin isolation and sign-in
 
@@ -4122,6 +4503,39 @@ release with the web app of this release. The main changes are:
 
 #### Development
 
+- **Workflow 3 at full size is a browser test**
+  (`compute-workflow-refine.spec.mjs`): on Suo, a cell type cut from the plot,
+  doublets by sample, the dataset saved into its own Zarr folder (Chromium) or
+  as a copy (Firefox, Safari), then read by anndata and scanpy and its session
+  applied by cellucid-python and cellucid-r. The documentation walks it as a
+  tutorial, "Refine an atlas at full size".
+- **The scale test holds the clustering, score and quality methods and the
+  save into the folder at Suo** (the cell-cycle score aside: Suo's genes hold
+  too few of its lists) to the reference machine's budgets (developer doc 40)
+  on both transports, its price within 2× of its time, its counted
+  memory within the bars, and the page's main-thread frames (Long Animation
+  Frames) under 50 ms; Chromium draws there on the GPU. The methods guide
+  gives each method's time at that size.
+- **CI's viewer job runs in two parts**, `packages` and `suo` (the specs that
+  open Suo at full size), each with its own budget.
+- **An outcome said in words is also said as a key**, which a test or a
+  caller reads instead of the sentence: what a stroke of the drawing mode came
+  to (the status line's `data-reason`), why a dendrogram orders no group
+  (`reason`: `unreadable`, `other-column`, `pooled`, or `stale` with the
+  number of groups it recorded and of those its column has now), and why a
+  save into the folder stopped before it wrote (the error's `code`:
+  `FOLDER_BUSY`, `FOLDER_CHANGED`, `FOLDER_HOLDS_UNLISTED`, `SAVE_FINISHED`,
+  `INTERRUPTED_CHANGED`). The words a person sees are unchanged.
+- **`npm test` removes each test file's temporary files when the file ends**,
+  however it ends (passed, failed, stopped for a stall): each file runs with
+  a `TMPDIR` of its own under the run's folder, which is removed when the run
+  ends or is interrupted, and by the next run where a run was killed. A
+  stopped run no longer leaves hundreds of megabytes in the system's scratch
+  space.
+- **The documentation's cross-reference contract no longer reads a bare
+  `` `index` `` as a page name**: a section page is named by its folder
+  (`../e_filtering/index`) or as a file (`index.md`); a numbered page alone,
+  with or without its extension, still is one.
 - **Compute's Prepare in the decision record**: developer doc 40 covers the
   four Prepare methods, the matrix pass, the engine's streams and resident
   streams, opening a file with no embedding, the median target, diagnostics
@@ -4477,9 +4891,10 @@ release with the web app of this release. The main changes are:
   included, holds them. Workflow 1's acceptance walk keeps its checks in every
   run, and its price bar (each step within twice its price) is a test of its
   own in that set.
-- **`npm run test:core` takes about 12 s** (it had grown to about a minute):
-  152 files, about 3,000 tests, a median of 11.5 s of five runs alone on the
-  development machine. The program
+- **`npm run test:core` takes about 13 s** (it had grown to about a minute):
+  146 files, about 2,800 tests, a median of 13.1 s of three runs alone on the
+  development machine. A test's gang and pool workers load a run's program by
+  its id, as the app's worker does. The program
   comparison's write guard compares an arena a word at a time and each
   distinct cut is made once (`numerics-programs` 7 s instead of 51); the slow
   core files are fast at their causes (no real-timer waits, one Python for the
@@ -4681,9 +5096,43 @@ release with the web app of this release. The main changes are:
   answers by itself** (`page.waitForFunction`), so a measured run's frames
   hold none of the test driver's polls, and a scale record says what its own
   memory sampling cost.
+- The browser determinism specs split each list (the kernel programs, the
+  methods' kernels) into as many spec files as the bounded CI runner's
+  tests-per-process bound requires
+  (`compute-determinism-<programs|methods>-<configuration>-<k>-of-<n>.spec.mjs`);
+  a contract names the files when a list outgrows them. CI's browser job runs
+  the fewest shards at which every shard fits every runner (12 now), which
+  `browser-shard-capacity-contract` plans and names.
+- The shared golden history has a "Quality" branch: doublets by sample (one
+  sample left with no threshold), layout quality of two layouts compared and
+  of one carried as its recipe, label purity, propagation, agreement, batch
+  mixing and condition enrichment with its index cells, on its new `sample`
+  and `condition` columns; an in-place save over its tips. Lane B's methods
+  have first-class rows (`compute-first-class-quality`, on
+  `compute-quality-first-class.h5ad` from
+  `scripts/generate-quality-fixtures.py`), and scanpy reads a Pancreas copy of
+  them (`check-scanpy-reads-copy.py --scrublet`).
+  `agent-refusal-marking-contract` walks every method's every refusal with
+  hostile names. The methods' lines run in the first reference environment
+  that holds their references: scib's in `palantir-ref`, miloR's in R
+  (`scripts/lib/method-lines-worker.R`), so every method's lines are held.
+  Compute's ten new tools take Compute's share of the agents' tool list to
+  54,559 characters (from 33,836; the whole list 268,988, +8.8%).
+- edgeR's quasi-likelihood test is pinned to edgeR 4.10.7 and limma 3.68.5
+  (`scripts/generate-edger-ql-reference.R`, `numerics-edger-ql`); condition
+  enrichment to miloR 2.8.1 (`scripts/generate-milo-reference.R`, which also
+  makes the recovery of the planted design its programs are held to), batch
+  mixing to harmonypy (`scripts/generate-lisi-reference.py`), the label tools
+  to scikit-learn and SciPy (`scripts/generate-graph-tools-reference.py`).
 
 ### Python
 
+- **`obs_keys` says what the viewer lists after it**: the documentation of
+  `prepare()`, `AnnDataServer`, `serve_anndata`, `AnnDataViewer` and
+  `show_anndata`, and the `cellucid serve --obs-key` help, say that the obs
+  columns Cellucid writes into the data later (a copy, an apply, a save into
+  the folder, a pull) are listed after the columns named, as the viewer lists
+  them.
 - **`prepare()` writes a dataset with no embedding**: `embeddings` is optional
   (`{}` writes none), and an AnnData or MuData that holds none is written with
   an empty `obsm`; the viewer opens it with nothing drawn and computes an
@@ -5327,6 +5776,51 @@ release with the web app of this release. The main changes are:
   `cellucid_status` and to each call ("CELLUCID_AGENTS_DIR must be an absolute
   path"), as cellucid-r's `cellucid_mcp()` does; it ended at start with a
   `ValueError`.
+- **`viewer.compute_score_genes()`, `viewer.compute_score_genes_cell_cycle()`,
+  `viewer.compute_dendrogram()`, `viewer.compute_scrublet()`,
+  `viewer.compute_layout_quality()`, `viewer.compute_label_purity()`,
+  `viewer.compute_label_propagation()`, `viewer.compute_label_agreement()`,
+  `viewer.compute_batch_mixing()` and `viewer.compute_condition_enrichment()`**
+  are generated from the action catalog; an embedding argument takes `False`
+  where it offers none (`basis2=False`), and condition enrichment's
+  `condition` is `{"field": ..., "categories": [reference, test]}`; `viewer.compute_leiden()` takes
+  `restrict_to` and `resolutions` (its answer a `rungs` list); a method's
+  labeling argument takes `False` where it offers an explicit "none" (doublets'
+  `batch_key=False`, one sample); `compute_result()` takes `by`.
+- **`apply_cellucid_session_to_anndata()` writes a sub-clustering, a ladder's
+  rungs, the cell cycle, a gene score, a dendrogram, doublets (a sample with no
+  threshold leaves `predicted_doublet` missing, the nullable boolean), layout
+  quality, label purity, propagation, agreement, batch mixing and condition
+  enrichment (its index cells as `obs_names`)** as the web app's copy does; a
+  result carried as its recipe alone, of an input with no key (t-SNE's layout
+  quality), is not applied and says how to get its values. A test has scanpy
+  read what the apply of the quality checks wrote
+  (`sc.pl.scrublet_score_distribution` by sample, the sample with no threshold
+  drawn with none). All are held to the shared golden history (which now
+  holds them and a cut that refines `leiden_R` in place); `overwrite=True`
+  replaces a column an earlier apply wrote from another result. It drops
+  `uns['cellucid']['in_place']` (the web app's record of a Zarr folder's
+  in-place saves) from the object it writes; the history model's apply row
+  status gains `remove` (below).
+- **An empty list in a computed record** (a score's genes none of which were
+  constant, QC flags' groups) is written as text, as the web app's copy writes
+  it (it was an empty float64 array once written by anndata).
+- **An element by a labeling's groups whose column no longer holds them** (PAGA,
+  a dendrogram) is left out with "…; Compute it again on the column as it is
+  now." (it named PAGA for every such element).
+- **An element by a labeling's groups that an earlier apply wrote** (a PAGA,
+  its groups' sizes, a dendrogram) is held to its grouping column as the apply
+  leaves the object: the apply that replaces or relabels that column takes it
+  off the object (row status `remove`, with the same note) and out of
+  `uns['cellucid']['computed']`, so `sc.pl.dotplot(..., dendrogram=True)`
+  never reads a tree of other groups (it refused one with "Incompatible
+  observations" after a cut applied with `overwrite=True`).
+- **`pull()` writes the viewer's computed columns** under their keys (origin
+  `computed`), with `fields`; `pull(...)` and `AnnDataViewer.pull(...)` lose
+  `scores=`.
+- **`compute_result()` answers `reference`, `reference_line` and
+  `differs_from_reference`** in place of `scanpy` and `differs_from_scanpy`.
+
 
 ## [0.9.7] - 2026-11-07
 

@@ -82,7 +82,7 @@ Subdirectories (high-level):
 - `analysis/stats/`: statistical tests, corrections, result formatting; the special functions behind their p-values are `numerics/special.js` and their order statistics `numerics/order-stats.js`, shared with Compute's kernels, and every elementary function is `numerics/det-math.js`'s, so a value is the same bits in every engine
 - `analysis/plots/`: plot infrastructure and types
 - `analysis/ui/`: UI manager, analysis-type UIs, floating windows, shared UI components
-- `analysis/shared/`: plot theme, debug utils, cleanup utilities, the run tuner, the plot panel (`plot-panel.js`), a Marker genes result as scanpy keeps it (`rank-genes-groups.js`), the gene families (`gene-sets.js`)
+- `analysis/shared/`: plot theme, debug utils, cleanup utilities, the run tuner, the plot panel (`plot-panel.js`), a Marker genes result as scanpy keeps it (`rank-genes-groups.js`), the gene families (`gene-sets.js`), the order the dot plot's and the Marker genes heatmap's groups take from their field's dendrogram (`dendrogram-order.js`, reading the record through `data/anndata/dendrogram-record.js` and the comparison module's `readUns`, stored or computed alike)
 - `analysis/options/`: the analyses' list (`analysis-modes.js`), the accordion's rows (`analysis-rows.js`), each analysis's options schema, the option kinds (`option-schema.js`) and the form that draws every kind (`render-options-form.js`: a kind that names what the data holds, `latent`, `graph`, `expression`, `labeling`, `genes`, `result`, `pseudotime`, is one select listed by the context call `DATA_CHOICES` names; a choice the data rules out is disabled with its reason, `unusable`; a root, `cell`, is `ui/components/cell-control.js`, and some categories of a field, `categories`, `ui/components/categories-picker.js`)
 
 ---
@@ -148,9 +148,13 @@ changes a number. The operations are:
 - order statistics (`COMPUTE_ORDER_STATISTICS`): the median and quartiles of
   Quick Insights and the median of signature scores, for 500,000 finite values
   or more.
-- hierarchical clustering (`COMPUTE_PAIRWISE_DISTANCES` in row blocks across
-  the pool, then `COMPUTE_AGGLOMERATION` in one worker,
-  `operations/hierarchical-clustering.js`), always in the workers;
+- the Genes panel's hierarchical clustering (`COMPUTE_PAIRWISE_DISTANCES` in
+  row blocks across the pool, then `COMPUTE_AGGLOMERATION` in one worker,
+  `numerics/hierarchy.js`, the one module the Compute dendrogram uses too:
+  scipy's linkage and leaf order, pandas' Pearson), always in the workers.
+  The dot plot's own group order calls the same module on the page's thread.
+  Either takes for its groups the order and tree of the field's dendrogram when it
+  has one whose leaves are its groups (`shared/dendrogram-order.js`);
 - per-cell CSV files (`COMPUTE_CSV_EXPORT`, `operations/csv-export.js`): each
   worker writes a range of rows as a Blob, joined after the header.
 
@@ -164,7 +168,9 @@ page also reports its finite values, which the main thread adopts instead of
 scanning the page again, and categorical counts are taken once, as the data
 layer builds a page's values (`analysis/shared/category-counts.js`). Loops that
 must stay on the main thread (gathering a page, aligning two variables for a
-scatter plot, signature scoring from sparse gene columns) yield to the interface between 12 ms slices.
+scatter plot) yield to the interface between 12 ms slices. Gene signature
+computes no score itself: its scores are Compute's (`compute.score-genes`, a
+computed field a set), and it reads them at its groups' cells.
 Marker-gene discovery dispatches its own `MARKERS_*` messages to the same
 worker pool. There is no GPU analysis backend.
 
@@ -187,8 +193,8 @@ Every gene and observation-field load goes through one download scheduler
 `app/state/managers/field/loading.js`:
 
 - **Priorities.** A gene the user chose or the field a view is colored by
-  (`high`), work the user started and is watching, such as a gene signature
-  or a correlation (`normal`), one of a long run's genes (`bulk`) and a
+  (`high`), work the user started and is watching, such as a correlation
+  (`normal`), one of a long run's genes (`bulk`) and a
   prefetch on intent (`low`). `high` and `normal` reads start at once; while
   any is in flight, no new `bulk` or `low` read starts, so a gene chosen
   during a 5,000-gene run does not share the connection with a dozen of the
@@ -200,8 +206,7 @@ Every gene and observation-field load goes through one download scheduler
   says otherwise, the host's streams over HTTP/2 or HTTP/3, and no bound for a
   source whose reads cost no request (a local file).
 - **Reads ahead, straight to the workers.** A run that streams genes
-  (markers, DE, the gene-moments pass, the dot plot, UCell:
-  `analysis/shared/gene-stream-runner.js`) hands them to the workers in tasks
+  (markers, DE, the dot plot: `analysis/shared/gene-stream-runner.js`) hands them to the workers in tasks
   of several genes, and reads the tasks queued after the ones being computed,
   as their genes' sparse entries (never installed in field state). The reads
   go over the run's gene route (`analysis/data/gene-route.js`,
@@ -241,11 +246,7 @@ Every gene and observation-field load goes through one download scheduler
   read, delivered and waiting, in a task) is a holder of the `analysis`
   share while the run goes (`GENES_IN_FLIGHT_LABEL`, given back however the
   run ends), so `memoryReport()` shows it and the caches of the share make
-  room for it. An analysis that computes on the page over many genes
-  (signature scores) reads them through `visitGeneColumnsHere`: a batch at a
-  time within the same gate, each gene visited and let go, the batch counted
-  the same way; the scorers' per-cell state is counted too while it is
-  built.
+  room for it.
 - **Cancellation.** A finished or aborted run cancels its reads still
   waiting in the scheduler (they never start) and those under way; a shared
   read is canceled only when every caller has left. Each dataset load has
@@ -494,7 +495,7 @@ Likely causes:
 - missing cleanup handler registration
 
 How to confirm:
-- Read what every cache holds against its budget: `memoryReport()` of `data/memory-budget.js` in the console; with analysis debug on (`?debug=1` or localStorage `debug=1`) each DE, correlation and signature run logs what the caches held before and after it.
+- Read what every cache holds against its budget: `memoryReport()` of `data/memory-budget.js` in the console; with analysis debug on (`?debug=1` or localStorage `debug=1`) each DE and correlation run logs what the caches held before and after it.
 - Take a heap snapshot and look for retained plot DOM nodes.
 
 Fix:

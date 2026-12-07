@@ -60,12 +60,14 @@ from cellucid.anndata_session._analysis_codec import UNDEFINED, decode_analysis_
 from cellucid.anndata_session._computed import (
     _WRITERS,
     RECIPE_ONLY_NOTES,
+    REPLACED_ELEMENT_NOTE,
     _cell,
     _cells,
     absent_modality_note,
     absent_raw_note,
     computed_applied,
     computed_structures,
+    unaligned_note,
 )
 from cellucid.anndata_session._rank_genes_groups import (
     ANALYSIS_NOTE,
@@ -84,9 +86,13 @@ MUDATA_EXPECTED = json.loads((FIXTURES / "history_golden" / "history_golden_muda
 CODEC = json.loads((FIXTURES / "analysis_codec.json").read_text(encoding="utf-8"))
 FOLDED = json.loads((FIXTURES / "computed_folded_row.json").read_text(encoding="utf-8"))
 CELL_REFS = json.loads((FIXTURES / "computed_cell_refs.json").read_text(encoding="utf-8"))
-#: The golden's four branches of computations, in the order the shared record holds their results ("Trajectory"
-#: from the tip of "Computed", whose results its tip holds too; "Embeddings" from the tip of "Trajectory").
-BRANCHES = ("Computed", "Prepare", "Trajectory", "Embeddings")
+#: The golden's seven branches of computations, in the order the shared record holds their results ("Trajectory"
+#: from the tip of "Computed", whose results its tip holds too; "Embeddings" from the tip of "Trajectory";
+#: "Clustering" from the tip of "Embeddings"; "Cut" from the tip of "Clustering", its leiden_R replacing the one there;
+#: "Quality" from the tip of "Cut").
+BRANCHES = ("Computed", "Prepare", "Trajectory", "Embeddings", "Clustering", "Cut", "Quality")
+#: Whether the shared sequence applies a branch's tip with ``overwrite`` (the cut's leiden_R over the sub-clustering's).
+OVERWRITE = {entry["branch"]: entry["overwrite"] for entry in EXPECTED["apply"]["sequence"] if entry["applied"] and entry["branch"] in BRANCHES}
 
 
 @pytest.fixture(scope="module")
@@ -189,6 +195,9 @@ def _assert_record(have: Any, want: Any, where: str) -> None:
         return
     if isinstance(want, list):
         assert len(have) == len(want), where
+        # A list of nothing is text, as the web app's copy writes it (anndata would write an empty list as float64).
+        if not want:
+            assert np.asarray(have).dtype.kind in "OUT", where
         for index, item in enumerate(want):
             _assert_record(have[index], item, f"{where}[{index}]")
         return
@@ -271,7 +280,16 @@ def _branch_results(name: str) -> list[dict[str, Any]]:
 
 
 def _carried_elements(results: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    return {name: COMPUTED["elements"][name] for result in results if result["carried"] for name in result["keys"]}
+    """Each element the results carry, as its own result holds it: one an apply replaced or took off the object later
+    (``replaced``, ``removed``), or what every tip applied in order leaves."""
+    return {
+        name: {**COMPUTED["elements"], **COMPUTED["replaced"].get(result["id"], {}), **COMPUTED["removed"].get(result["id"], {})}[name]
+        for result in results if result["carried"] for name in result["keys"]
+    }
+
+
+#: What the cut's apply takes off the object (the dendrogram of the groups it refined), absent from then on.
+REMOVED = {name for elements in COMPUTED["removed"].values() for name in elements}
 
 
 # =============================================================================
@@ -287,7 +305,11 @@ def test_the_golden_session_carries_its_computed_results(golden: CellucidSession
     cells = np.asarray(COMPUTED["scope"]["cells"])
     for result in COMPUTED["results"]:
         held = carried[result["id"]]
-        assert held.cells is not None and held.cells.tolist() == cells.tolist()
+        # A result of every cell has no scope's cells; the others are of the golden computations' cells.
+        if result["scope"] is None:
+            assert held.cells is None
+        else:
+            assert result["scope"] == COMPUTED["scope"]["digest"] and held.cells is not None and held.cells.tolist() == cells.tolist()
         if not result["carried"]:
             assert held.elements is None
             continue
@@ -312,41 +334,67 @@ def test_the_computed_branches_are_written_by_structure_on_the_objects_rows(gold
     adata = golden_adata()
     for name in BRANCHES:
         results, held = _branch_results(name), _tip_results(name)
-        plan = golden.apply(adata, branch=name)
+        plan = golden.apply(adata, branch=name, overwrite=OVERWRITE[name])
         assert isinstance(plan, ApplyPlan)
         rows = _computed_rows(plan)
         recipe_only = {key for result in held if not result["carried"] for key in result["keys"]}
-        assert {key for key, (status, _) in rows.items() if status == "write"} == set(_carried_elements(results)), name
-        assert {key for key, (status, _) in rows.items() if status == "unchanged"} == set(_carried_elements(held)) - set(_carried_elements(results)), name
-        assert {key for key, (status, _) in rows.items() if status == "not-applied"} == recipe_only, name
+        # What a branch adds is written, or, with overwrite, replaces what an earlier apply wrote under its keys.
+        made = set(_carried_elements(results))
+        replaced = {key for key in made if key.partition("/")[2] in getattr(adata, key.partition("/")[0])}
+        assert not replaced or OVERWRITE[name], name
+        assert {key for key, (status, _) in rows.items() if status == "write"} == made - replaced, name
+        assert {key for key, (status, _) in rows.items() if status == "replace"} == replaced, name
+        assert all(rows[key][1] == REPLACED_ELEMENT_NOTE for key in replaced), name
+        # The cut replaces leiden_R with other categories: the dendrogram of the sub-clustering's is taken off the object
+        # with why, and from then on is not by its groups, so not written again.
+        gone = REMOVED if BRANCHES.index(name) >= BRANCHES.index("Cut") else set()
+        sequence_rows = {row["name"]: row for row in next(entry for entry in EXPECTED["apply"]["sequence"] if entry["branch"] == name and entry["applied"])["rows"]}
+        assert {key for key, (status, _) in rows.items() if status == "remove"} == (gone if name == "Cut" else set()), name
+        assert all(rows[key][1] is not None and rows[key][1] == sequence_rows[key]["note"] for key in gone), name
+        assert {key for key, (status, _) in rows.items() if status == "unchanged"} == set(_carried_elements(held)) - made - gone, name
+        assert {key for key, (status, _) in rows.items() if status == "not-applied"} == recipe_only | (set() if name == "Cut" else gone), name
         assert all(rows[key][1] == RECIPE_ONLY_NOTES["final"] == COMPUTED["recipe_only_notes"]["final"] for key in recipe_only if key.startswith("obs/"))
         # A dry run writes nothing.
-        assert not any(key.partition("/")[2] in getattr(adata, key.partition("/")[0]) for key in _carried_elements(results))
+        assert not any(key.partition("/")[2] in getattr(adata, key.partition("/")[0]) for key in made - replaced)
         report = plan.apply()
         assert isinstance(report, ApplyReport) and report.applied
+        # What the cut replaces is the sub-clustering's as its result wrote it, until then.
+        if name == "Clustering":
+            for elements in [*COMPUTED["replaced"].values(), *COMPUTED["removed"].values()]:
+                _assert_elements(adata, elements)
+            _assert_records_typed(adata, golden, REMOVED)
     assert COMPUTED["recipe_only_notes"] == RECIPE_ONLY_NOTES
     _assert_elements(adata, COMPUTED["elements"], relabel=RELABELED)
-    # A record's arrays are of the type the session carries them in (the dtype they were made in).
-    for held in golden.computed.values():
-        for element in (held.elements or {}).values():
-            if element.slot == "uns" and element.literals["form"] == "value":
-                _assert_record_types(adata.uns[element.key], element.literals["value"], element.parts, element.key)
+    assert {"uns/dendrogram_leiden_R"} == REMOVED and not any(name.partition("/")[2] in adata.uns for name in REMOVED)
+    _assert_records_typed(adata, golden, {f"uns/{element.key}" for held in golden.computed.values() for element in (held.elements or {}).values()} - REMOVED)
     # The record: each result written, with its recipe and the elements of it the object holds.
     assert computed_applied(adata) == COMPUTED["record"] == cellucid.computed_applied(adata)
     assert json.loads(adata.uns["cellucid"]["computed"]) == COMPUTED["record"]
     # The computed columns are after the object's own (and after the gene set's the first apply wrote), in the results' order.
-    assert adata.obs.columns.tolist()[:3] == ["cell_type", "leiden", "leiden_2"]
+    own = list(EXPECTED["dataset"]["obs"])
+    assert adata.obs.columns.tolist()[: len(own) + 1] == [*own, "leiden_2"]
     computed_var = [name.partition("/")[2] for name in COMPUTED["elements"] if name.startswith("var/")]
     assert adata.var.columns.tolist() == ["gene_ids", "cellucid_gene_set__T_cell_markers", *computed_var]
-    # Again: every element is there from its result already; nothing is written.
+    # Again: every element is there from its result already, nothing is written; the sub-clustering's leiden_R is the
+    # cut's now, which no apply without overwrite replaces.
+    owner = {name: entry["id"] for entry in computed_applied(adata) for name in entry["keys"]}
     for name in BRANCHES:
         results = _tip_results(name)
         again = golden.apply(adata, branch=name, dry_run=False)
         assert isinstance(again, ApplyReport) and not again.applied
         assert {key: status for key, (status, _) in _computed_rows(again.plan).items()} == {
-            **dict.fromkeys(_carried_elements(results), "unchanged"),
+            **{key: "unchanged" if owner.get(key) == result["id"] else "not-applied" for result in results if result["carried"] for key in result["keys"]},
             **{key: "not-applied" for result in results if not result["carried"] for key in result["keys"]},
-        }
+        }, name
+
+
+def _assert_records_typed(adata: ad.AnnData, golden: CellucidSession, names: set[str]) -> None:
+    """Each record of ``names`` (``uns/<key>``) the session carries holds its arrays in the type the session carries
+    them in (the dtype they were made in)."""
+    for held in golden.computed.values():
+        for element in (held.elements or {}).values():
+            if element.slot == "uns" and element.literals["form"] == "value" and f"uns/{element.key}" in names:
+                _assert_record_types(adata.uns[element.key], element.literals["value"], element.parts, element.key)
 
 
 def _codec_record(value: Any) -> Any:
@@ -599,7 +647,7 @@ def test_the_applied_object_writes_and_reads_back_with_anndata(golden: CellucidS
         adata.obs_names = pd.Index(adata.obs_names, dtype=text)
         adata.var_names = pd.Index(adata.var_names, dtype=text)
     for name in BRANCHES:
-        golden.apply(adata, branch=name, dry_run=False)
+        golden.apply(adata, branch=name, dry_run=False, overwrite=OVERWRITE[name])
     with ad.settings.override(allow_write_nullable_strings=text is not None):
         adata.write_h5ad(tmp_path / "applied.h5ad")
         adata.write_zarr(tmp_path / "applied.zarr")
@@ -625,7 +673,7 @@ def test_scanpy_reads_what_the_apply_wrote(golden: CellucidSession) -> None:
 
     adata = golden_adata()
     for name in BRANCHES:
-        golden.apply(adata, branch=name, dry_run=False)
+        golden.apply(adata, branch=name, dry_run=False, overwrite=OVERWRITE[name])
     # The cells the results were computed on, as a person would take them: those with a cluster.
     computed_on = adata[adata.obs["leiden_2"].notna()].copy()
     assert computed_on.n_obs == len(COMPUTED["scope"]["cells"])
@@ -665,6 +713,99 @@ def test_scanpy_reads_what_the_apply_wrote(golden: CellucidSession) -> None:
     plt.close("all")
 
 
+@pytest.mark.skipif(importlib.util.find_spec("scanpy") is None, reason="scanpy is not installed in this environment")
+def test_scanpy_reads_the_clusterings_and_scores_the_apply_wrote(golden: CellucidSession) -> None:
+    """The tip of "Clustering" applied: scanpy's dot plot orders leiden_R by the dendrogram the apply wrote without
+    computing one (``dendrogram=True``), and its plots read the sub-clustering, the ladder's rungs, the cell cycle's
+    phase and scores and Gene signature's score as columns of their own."""
+    import scanpy as sc
+
+    plt = pytest.importorskip("matplotlib.pyplot")
+    adata = golden_adata()
+    for name in BRANCHES[: BRANCHES.index("Clustering") + 1]:
+        golden.apply(adata, branch=name, dry_run=False, overwrite=OVERWRITE[name])
+    computed_on = adata[adata.obs["leiden_R"].notna()].copy()
+    tree = next(result for result in COMPUTED["results"] if result["method"] == "dendrogram")
+    key = tree["keys"][0].partition("/")[2]
+    assert key == "dendrogram_leiden_R" and computed_on.uns[key]["groupby"] == ["leiden_R"]
+    written = computed_on.uns[key]
+    sc.pl.dotplot(computed_on, ["NKG7", "GNLY", "CD3E", "IL7R"], groupby="leiden_R", dendrogram=True, show=False)
+    # Read, not computed again: scanpy writes a dendrogram it computes under the key.
+    assert computed_on.uns[key] is written
+    order = [computed_on.obs["leiden_R"].cat.categories[at] for at in written["categories_idx_ordered"]]
+    assert order == written["dendrogram_info"]["ivl"]
+    rungs = [name.partition("/")[2] for result in COMPUTED["record"] if result["method"] == "leiden" for name in result["keys"] if name.startswith("obs/leiden_r")]
+    assert rungs == ["leiden_r0.25", "leiden_r0.75", "leiden_r1.5"]
+    assert computed_on.obs["phase"].cat.categories.tolist() == COMPUTED["elements"]["obs/phase"]["categories"]
+    for column in ("S_score", "G2M_score", "NK markers"):
+        assert computed_on.obs[column].dtype == np.float32 and computed_on.obs[column].notna().all(), column
+    # Gene signature's score is of every cell, so the cells outside the clusterings hold one too.
+    assert adata.obs["NK markers"].notna().all()
+    sc.pl.embedding(computed_on, basis="umap_2", color=["leiden_R", *rungs, "phase", "S_score", "G2M_score", "NK markers"], show=False)
+    sc.pl.violin(computed_on, keys=["NK markers"], groupby="phase", show=False)
+    # The cut's tip after it, with overwrite: leiden_R holds the cut's categories, and the dendrogram of the
+    # sub-clustering's is gone, so the dot plot draws from the object as it is (scanpy computes its own tree).
+    golden.apply(adata, branch="Cut", dry_run=False, overwrite=OVERWRITE["Cut"])
+    assert key not in adata.uns
+    cut_on = adata[adata.obs["leiden_R"].notna()].copy()
+    assert cut_on.obs["leiden_R"].cat.categories.size == 13
+    # scanpy's own dendrogram averages X by group in a pandas frame, which takes dense values.
+    cut_on.X = cut_on.X.toarray()
+    sc.pl.dotplot(cut_on, ["NKG7", "GNLY", "CD3E", "IL7R"], groupby="leiden_R", dendrogram=True, show=False)
+    assert len(cut_on.uns[key]["categories_ordered"]) == 13
+    plt.close("all")
+
+
+@pytest.mark.skipif(importlib.util.find_spec("scanpy") is None, reason="scanpy is not installed in this environment")
+def test_scanpy_reads_the_quality_checks_the_apply_wrote(golden: CellucidSession) -> None:
+    """The tip of "Quality" applied: scanpy's score distribution reads the doublets' record by sample, the sample
+    whose scores found no threshold drawn with none and its cells left uncalled; its plots read every quality
+    check and graph tool's column, and the agreement's and the enrichment's records and index cells are scanpy's
+    plain values."""
+    import scanpy as sc
+
+    plt = pytest.importorskip("matplotlib.pyplot")
+    adata = golden_adata()
+    for name in BRANCHES:
+        golden.apply(adata, branch=name, dry_run=False, overwrite=OVERWRITE[name])
+    keys = {result["method"]: [name.partition("/")[2] for name in result["keys"]] for result in COMPUTED["record"]}
+    score, predicted, record = keys["scrublet"]
+    assert (score, predicted, record) == ("doublet_score", "predicted_doublet", "scrublet")
+    scrublet = adata.uns[record]
+    samples = adata.obs["sample"].cat.categories.tolist()
+    assert scrublet["batched_by"] == "sample" and sorted(scrublet["batches"]) == sorted(samples)
+    # The sample of six cells found no threshold: its record holds none, and its cells a score and no call.
+    small = adata.obs["sample"] == samples[-1]
+    assert scrublet["batches"][samples[-1]].get("threshold") is None
+    assert all(isinstance(scrublet["batches"][sample]["threshold"], float) for sample in samples[:-1])
+    assert adata.obs[predicted].dtype == "boolean"
+    assert adata.obs.loc[small, predicted].isna().all() and adata.obs.loc[~small, predicted].notna().all()
+    assert adata.obs[score].notna().all()
+    axes = sc.pl.scrublet_score_distribution(adata, show=False)
+    assert np.asarray(axes).shape == (len(samples), 2)
+    # The rest is of the T and NK cells; t-SNE's quality travels as its recipe alone, so it is not on the object.
+    computed_on = adata[adata.obs["leiden_R"].notna()].copy()
+    carried = {result["id"] for result in COMPUTED["results"] if result["carried"]}
+    numbers = [name for result in COMPUTED["record"] if result["id"] in carried and result["method"] in {"layout-quality", "label-purity", "batch-mixing"}
+               for name in (key.partition("/")[2] for key in result["keys"])]
+    numbers += [keys["label-propagation"][1], keys["condition-enrichment"][0]]
+    for column in numbers:
+        assert computed_on.obs[column].dtype == np.float32, column
+    propagated = keys["label-propagation"][0]
+    assert computed_on.obs[propagated].dtype == "category" and computed_on.obs[propagated].notna().all()
+    agreement, agreement_record = keys["label-agreement"]
+    significant = keys["condition-enrichment"][1]
+    for flag in (agreement, significant):
+        assert computed_on.obs[flag].dtype in ("boolean", bool), flag
+    # A record's numbers are numpy's, its names text, and the enrichment's index cells are the cells' names.
+    assert 0 <= float(adata.uns[agreement_record]["ari"]) <= 1
+    index = adata.uns[keys["condition-enrichment"][3]]
+    assert len(index) > 0 and set(index) <= set(computed_on.obs_names)
+    sc.pl.embedding(computed_on, basis="umap_2", color=[score, *numbers, propagated], show=False)
+    sc.pl.violin(computed_on, keys=[keys["batch-mixing"][0]], groupby="cell_type", show=False)
+    plt.close("all")
+
+
 # =============================================================================
 # The MuData golden
 # =============================================================================
@@ -675,7 +816,7 @@ def test_a_modalitys_results_are_written_into_the_modality_on_its_own_rows() -> 
     session = read_session(MUDATA_GOLDEN)
     mdata = golden_mudata()
     tip, again = MUDATA_EXPECTED["apply"]["sequence"]
-    plan = session.apply(mdata, tracker=tip["tracker"], branch=tip["branch"], step=tip["step"])
+    plan = session.apply(mdata, tracker=tip["tracker"], branch=tip["branch"], step=tip["step"], overwrite=tip["overwrite"])
     assert (plan.tracker, plan.branch, plan.step) == (tip["expect"]["tracker"], tip["expect"]["branch"], tip["expect"]["step"])
     assert _rows(plan) == tip["rows"]
     assert plan.apply().applied is tip["applied"]
@@ -1370,15 +1511,21 @@ def test_a_graph_of_groups_is_written_only_where_its_grouping_holds_its_categori
     assert rows(["x", "y"]) == applied
     assert rows(["x", "y"], files.overlays(renamed_categories=[{"source": "obs", "field": "batch", "category": "x", "name": "ex"}])) == applied
 
-    def unapplied(note: str) -> dict[str, tuple[str, str | None]]:
+    def unapplied(note: str | None) -> dict[str, tuple[str, str | None]]:
+        assert note is not None
         return {"uns/paga": ("not-applied", note), "uns/batch_sizes": ("not-applied", note)}
+
+    def stale(recorded: list[str], now: list[str]) -> dict[str, tuple[str, str | None]]:
+        """Not applied, each row saying why by the categories it recorded and those the column holds now (the
+        one rule's words, which the history golden compares across the three languages)."""
+        return unapplied(unaligned_note("paga", "batch", recorded, now))
 
     # Two categories merged by the apply: fewer than it was computed by.
     merged = files.overlays(renamed_categories=[{"source": "obs", "field": "batch", "category": "x", "name": "y"}])
-    assert rows(["x", "y"], merged) == unapplied("Computed by the 2 groups obs['batch'] had; it now has 1. Compute PAGA again on it.")
+    assert rows(["x", "y"], merged) == stale(["x", "y"], ["y"])
     # Other categories, or the same in another order.
-    assert rows(["y", "x"]) == unapplied("Computed by the groups obs['batch'] had; its categories changed since. Compute PAGA again on it.")
-    assert rows(["x", "y", "z"]) == unapplied("Computed by the 3 groups obs['batch'] had; it now has 2. Compute PAGA again on it.")
+    assert rows(["y", "x"]) == stale(["y", "x"], ["x", "y"])
+    assert rows(["x", "y", "z"]) == stale(["x", "y", "z"], ["x", "y"])
     # The column renamed away by the apply, or not there at all.
     away = files.overlays(renamed_fields=[{"source": "obs", "key": "batch", "name": "donor"}])
     assert rows(["x", "y"], away) == unapplied("Computed by the groups of obs['batch'], which this object does not have.")
@@ -1453,5 +1600,5 @@ def test_every_structure_a_method_writes_has_a_writer() -> None:
         )
         assert name.startswith(f"{structure['slot']}.")
     # The golden history holds a result of every one, so each writer above is run on real values.
-    held = {element["structure"] for element in COMPUTED["elements"].values()}
+    held = {element["structure"] for elements in [COMPUTED["elements"], *COMPUTED["replaced"].values(), *COMPUTED["removed"].values()] for element in elements.values()}
     assert held == set(document["structures"])

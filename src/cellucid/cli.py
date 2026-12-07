@@ -314,7 +314,9 @@ Examples:
         metavar="KEY",
         help=(
             "Exact AnnData obs column the viewer shows; repeat once per column, "
-            "in order. Every column is shown when this is omitted"
+            "in order. The obs columns Cellucid writes into the data later are "
+            "shown after the columns named. Every column is shown when this is "
+            "omitted"
         ),
     )
     serve_parser.add_argument(

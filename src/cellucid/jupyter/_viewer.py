@@ -582,8 +582,10 @@ class AnnDataViewer(ViewerActions):
                 Defaults to ``uns['cellucid']['id']``, else made from the file's
                 name without its extension, or from the object's label (``AnnData (N cells)``) (said in
                 one line: sessions are kept under it).
-            obs_keys: Exact ``obs`` columns the viewer shows, in this order. If
-                None, every column is shown.
+            obs_keys: Exact ``obs`` columns the viewer shows, in this order;
+                after them it shows the ``obs`` columns Cellucid writes into the
+                data later (a copy, an apply, a save into the folder, a pull).
+                If None, every column is shown.
             embedding_defaults: The embedding of a dimension slot, such as
                 ``{"2d": "X_tsne"}`` or ``{"2d": ("X_pca", [2, 0])}`` with 0-based
                 columns. Slots not named follow the default rule, and a
@@ -1606,8 +1608,8 @@ class AnnDataViewer(ViewerActions):
     @property
     def results(self) -> list[ViewerResult]:
         """Every result the viewer holds, as of the last event it sent: highlight
-        groups, user-defined fields (labels, clusters), scores, gene sets, the
-        visible and the open cells.
+        groups, user-defined fields (labels, clusters), the obs columns computed
+        in it, gene sets, the visible and the open cells.
 
         Raises ``RuntimeError`` before the viewer has sent them all once (it
         does when its dataset has opened): run the cell again then; and while
@@ -1646,7 +1648,6 @@ class AnnDataViewer(ViewerActions):
         *,
         highlights: bool = True,
         fields: bool = True,
-        scores: bool = True,
         visibility: bool = False,
         gene_sets: bool = True,
         include_pushed: bool = False,
@@ -1658,7 +1659,8 @@ class AnnDataViewer(ViewerActions):
         """Write everything made in this viewer onto ``adata``, in place, in one call.
 
         Every highlight group, user-defined field (labels, annotations,
-        clusters), score and gene set the viewer holds -- see
+        clusters), obs column computed in it (a Gene signature's scores
+        among them) and gene set the viewer holds -- see
         :func:`cellucid.pull` for the columns, their names and dtypes, and
         every option. ``adata`` is the AnnData or MuData the viewer shows,
         cells in the same order. Nothing is waited for: the viewer sent its
@@ -1677,7 +1679,6 @@ class AnnDataViewer(ViewerActions):
             self.results,
             highlights=highlights,
             fields=fields,
-            scores=scores,
             visibility=visibility,
             gene_sets=gene_sets,
             include_pushed=include_pushed,
@@ -2512,7 +2513,9 @@ def show_anndata(
             ``uns['cellucid']['id']``, else made from the file's name without
             its extension, or from the object's label (``AnnData (N cells)``) (said in one line:
             sessions are kept under it).
-        obs_keys: Exact ``obs`` columns the viewer shows, in this order. If
+        obs_keys: Exact ``obs`` columns the viewer shows, in this order;
+            after them it shows the ``obs`` columns Cellucid writes into the
+            data later (a copy, an apply, a save into the folder, a pull). If
             None, every column is shown.
         embedding_defaults: The embedding of a dimension slot, such as
             ``{"2d": "X_tsne"}`` or ``{"2d": ("X_pca", [2, 0])}`` with 0-based

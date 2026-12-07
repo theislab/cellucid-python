@@ -50,7 +50,7 @@ session saved on the `.rds` in the browser applies to the prepared store and to
 | Seurat | In the store |
 | --- | --- |
 | `seu[[]]` (`meta.data`) | `obs`; factors stay categoricals with their level order; `Idents(seu)` as `active_ident` |
-| every reduction (`Embeddings(seu, "umap")`, …) | `obsm['X_<name>']` (`X_umap`, `X_pca`, `X_tsne`), every column, float32 |
+| every reduction (`Embeddings(seu, "umap")`, …) | `obsm['X_<name>']` (`X_umap`, `X_pca`, `X_tsne`), every column, float32; a reduction already named `X_<name>` is that key, and one an apply wrote from a key without `X_` (`DM_EigenVectors`) is that key again |
 | the active assay's `data` layer (else `counts`) | `X`, gene-major float32 CSC (one matrix per assay: `counts` beside `data` is not written) |
 | `meta.features` (Assay5 `meta.data`), `VariableFeatures()` | `var`, with `highly_variable` |
 | `seu@graphs[["<active assay>_snn"]]`, its diagonal removed | `obsp['connectivities']`: the first symmetric graph, `<active assay>_snn`, then any other `_snn` graph, then any other |

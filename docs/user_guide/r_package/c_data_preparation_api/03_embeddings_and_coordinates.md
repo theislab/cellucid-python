@@ -56,7 +56,8 @@ Without launch defaults the viewer shows a UMAP under its conventional name:
 reducedDim), `X_UMAP` (the same name in capitals, as a Seurat reduction named
 `UMAP` gives), `X_wnn.umap` and `X_ref.umap`. An object's reductions and
 reducedDims become `X_<name>` with the name's case kept, but for scater's `PCA`,
-`UMAP` and `TSNE`, which become `X_pca`, `X_umap` and `X_tsne`. Without one of those, it picks an
+`UMAP` and `TSNE`, which become `X_pca`, `X_umap` and `X_tsne`, and a name
+that is already `X_<name>` (zellkonverter's), which stays itself. Without one of those, it picks an
 embedding for each view dimension itself, by name, and says so: a UMAP before a
 t-SNE before other layouts, and PCA, scVI, Harmony or other latent-space names
 last. To decide yourself, use `embedding_defaults`:

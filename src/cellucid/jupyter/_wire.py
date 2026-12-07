@@ -135,8 +135,10 @@ _HIGHLIGHT_TOOLS = frozenset(
     {"annotation", "category", "combined", "knn", "lasso", "proximity", "range"}
 )
 
-#: Who made a field or gene set.
-_RESULT_ORIGINS = frozenset({"analysis", "markers", "notebook", "user"})
+#: Who made a field or gene set: the person, a computation (an obs column a
+#: Compute method wrote, by its key: a Gene signature's scores among them), a
+#: marker genes result, a host.
+_RESULT_ORIGINS = frozenset({"computed", "markers", "notebook", "user"})
 
 #: Each value type of a result body or an action's array, as a little-endian NumPy dtype.
 _VALUE_DTYPES: dict[str, np.dtype] = {

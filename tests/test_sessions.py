@@ -385,7 +385,7 @@ def test_steps_carry_every_field_of_the_model(golden: CellucidSession) -> None:
     assert tracker.step("s2").group == "g0" and qc.steps["id"].tolist() == ["s2", "s3"]
     with pytest.raises(ValueError) as refused:
         tracker.group("Clustering")
-    assert str(refused.value) == 'There is no group "Clustering"; the groups are "QC".'
+    assert str(refused.value) == 'There is no group "Clustering"; the groups are "QC" and "Run an analysis".'
     # What changed while recording was paused: one squashed step with no action of its own.
     paused = tracker.step("s14")
     assert (paused.kind, paused.type, paused.params, paused.v, paused.code) == ("squashed", None, None, None, None)
@@ -404,7 +404,7 @@ def test_steps_carry_every_field_of_the_model(golden: CellucidSession) -> None:
     analysis = tracker.step("s4")
     # Grouped by cell_type, whose merge (s13) made a column of its own: up to date, as the web app reads it.
     assert analysis.stale is None
-    assert set(analysis.reads) == {"cells", "mapping", "expression", "field-overlays", "views", "filters", "visibility", "highlights"}
+    assert set(analysis.reads) == {"cells", "mapping", "expression", "field-overlays", "views", "filters", "visibility", "highlights", "computed"}
     camera = tracker.step("s10")
     assert (camera.merged, camera.until - camera.at, camera.ms, camera.coalesce_key) == (3, 2000, None, "camera:View 1")
     flagged = tracker.step("s12")
@@ -441,7 +441,7 @@ def test_the_apply_sequence_gives_the_shared_plans(golden: CellucidSession) -> N
     assert cell_order_digest(adata.obsm["X_umap"]) == EXPECTED["dataset"]["cell_order_digest"]
     first = None
     for entry in EXPECTED["apply"]["sequence"]:
-        plan = golden.apply(adata, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"])
+        plan = golden.apply(adata, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"], overwrite=entry["overwrite"])
         assert isinstance(plan, ApplyPlan)
         assert (plan.tracker, plan.branch, plan.step) == (entry["expect"]["tracker"], entry["expect"]["branch"], entry["expect"]["step"])
         assert plan.session_sha256 == GOLDEN_SHA256
@@ -1465,6 +1465,23 @@ def test_a_session_without_expression_values_records_none(tmp_path: Path) -> Non
     report = read_session(_write(tmp_path, {"set": {"highlights": gate}})).apply(adata, dry_run=False)
     assert report.provenance is not None and report.provenance.expression is None
     assert history_applied(adata)[-1]["expression"] is None
+
+
+def test_an_apply_that_writes_drops_the_record_of_saves_into_a_folder(tmp_path: Path) -> None:
+    """``uns['cellucid']['in_place']`` records what saves into one Zarr folder wrote, whose elements carry
+    its marks: an object an apply writes is another, so it never carries it; an apply that writes
+    nothing leaves the object as it is."""
+    gate = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
+    record = '[{"key":"obs/leiden","id":"result-1"}]'
+    path = _write(tmp_path, {"set": {"highlights": gate}})
+    adata = _small()
+    adata.uns["cellucid"] = {"in_place": record}
+    assert read_session(path).apply(adata, dry_run=False).applied
+    assert "in_place" not in adata.uns["cellucid"]
+    # Applied again, nothing is written: the object stays as it is.
+    adata.uns["cellucid"]["in_place"] = record
+    assert not read_session(path).apply(adata, dry_run=False).applied
+    assert adata.uns["cellucid"]["in_place"] == record
 
 
 @pytest.mark.parametrize(

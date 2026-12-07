@@ -100,12 +100,21 @@ Changes made while recording is paused become one step first
 (history-save-anndata)=
 ## Save AnnData with this state
 
-**⋯ › Save AnnData with this state…**, in the **History** header, writes a
-**new** file of the dataset shown: a Cellucid-ready AnnData `.zarr.zip`
-({doc}`../../python_package/c_data_preparation_api/09_cellucid_ready_anndata_specification`)
-with the state shown written in. Python, R and any AnnData tool read it, and
-Cellucid opens it like any other file. The dataset's own file is never
-written over.
+**⋯ › Save AnnData with this state…**, in the **History** header, writes the
+state shown into the data, where you choose:
+
+- **As a new file (.zarr.zip)**: a Cellucid-ready AnnData
+  ({doc}`../../python_package/c_data_preparation_api/09_cellucid_ready_anndata_specification`)
+  of the whole dataset with the state written in. Python, R and any AnnData
+  tool read it, and Cellucid opens it like any other file. The dataset's own
+  file is never written over.
+- **Into the folder** the dataset was opened from, when it is an AnnData or
+  MuData Zarr folder opened from this computer and the browser can write into
+  it (Chrome and Edge): what the state made is added to that folder, and
+  nothing the folder holds of its own is rewritten
+  ({ref}`history-save-anndata-in-place`).
+
+The dialog asks where; the folder is chosen first where it is offered.
 
 What is shown is what is saved. Changes made while recording is paused become
 one step first, as for **Share…**. The state is then applied to the dataset
@@ -208,6 +217,71 @@ Agents, Python and R save a copy with the action `history.anndata.save`
 (`viewer.history_anndata_save(file=...)` in Python,
 `cellucid_history_anndata_save()` in R). An agent asks you first: it writes a
 file ({doc}`../g_agents/03_permissions_and_what_agents_see`).
+
+(history-save-anndata-in-place)=
+### Into the folder it was opened from
+
+**Into the folder** adds the state to the AnnData or MuData Zarr folder the
+dataset was opened from, in the folder's own Zarr format (2 or 3). Each
+element is written as the new file would write it (computed results under
+scanpy's keys, fields, highlight groups and gene sets as columns, the colors
+of the columns it writes, Cellucid's records in `uns['cellucid']`), as new
+elements beside the folder's own. **Nothing the folder holds of its own is
+rewritten or removed.** An element an earlier save into the folder wrote, and
+only such an element, is replaced when the state holds a newer result under
+its key, or removed when the step saved no longer holds the result it wrote.
+Each element a save writes is marked twice, by an attribute of its own
+(`cellucid-in-place`) and in `uns['cellucid']['in_place']`; once another
+program rewrites it, it is the folder's own
+({ref}`the specification <in-place-saves>`).
+
+**Before anything is written** a question lists, one line a group, what the
+save **adds**, **replaces** (what an earlier save into the folder wrote),
+**removes**, what it **leaves to a copy** and what it does not save, each
+group's names behind a click. **Save into the folder** writes it; Cancel
+writes nothing. What is left to a copy is a change to the folder's own
+columns: a renamed column, a relabeled or merged category of one, new colors
+over the folder's own `uns['<column>_colors']`. A copy (**As a new file**)
+writes those. A column Cellucid wrote, renamed since, is left to a copy too.
+
+**Where it is offered.** The choice is off, with one line saying why, when the
+browser cannot write into a folder of this computer (`Needs Chrome or Edge.`:
+Firefox and Safari have no such access), when the dataset is not a Zarr
+folder opened from this computer (`Only a Zarr folder opened from this
+computer.`: a file, a `.zarr.zip`, a link, a served store), or when the page
+no longer holds the folder (`Open the folder with Open… first.`).
+
+**The browser's leave.** The first save into a folder asks the browser's
+permission to write to it, in the same click; refused, nothing is written
+(`The browser did not allow writing to <folder>.`). An agent's save into the
+folder asks you first under a permission of its own, *Writing into a
+dataset's folder*, apart from writing files
+({doc}`../g_agents/03_permissions_and_what_agents_see`); its Allow is the
+click the browser needs.
+
+**After the save** the open dataset reads the folder as the save left it,
+without opening it again: the saved elements are the folder's own from then
+on (the same keys, the same values), and what this browser keeps of the
+folder is found again. Reopened later, or read by Python, R or scanpy, the
+folder holds the state's results as its own elements. A computation may then
+replace an element an earlier save wrote under the same key (Leiden run again
+writes `leiden`, not `leiden_2`); the next save into the folder writes it.
+
+**A save cut short.** Elements are written under their final names, and the
+folder's consolidated metadata, written last, makes them part of the dataset
+at once: a save that only adds, stopped anywhere, leaves the folder as anndata
+read it before; one that replaces leaves each element whole or absent. A
+journal at the folder's root (`.cellucid-in-place.json`) lets the next save
+finish an interrupted one first, which the dialog says (`Its last save did
+not finish; this one does.`); if finishing it changed what the page had read,
+it asks you to open the folder again. One save into a folder runs at a time,
+across tabs.
+
+Agents, Python and R save into the folder with `history.anndata.save` and
+`in_place: true`; left out, a copy is saved. The Python and R packages
+themselves write a whole copy (`apply_cellucid_session_to_anndata()`, then
+`write_zarr`; `cellucid_apply_session()`), never into a folder in place, and
+leave the folder's record of in-place saves out of what they write.
 
 ---
 

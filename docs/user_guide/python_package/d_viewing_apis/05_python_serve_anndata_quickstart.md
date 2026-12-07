@@ -158,7 +158,8 @@ the store's own `uns['cellucid']['defaults']`, else the viewer's default rule
   coordinate range
 - `centroid_min_points`: the fewest cells a category needs to get outlier
   quantiles (10 when None)
-- `obs_keys`: exact `adata.obs` columns the viewer shows, in this order; every
+- `obs_keys`: exact `adata.obs` columns the viewer shows, in this order (the
+  columns an apply or a pull wrote are listed after them); every
   column is shown when omitted. Use it to leave out a column Cellucid cannot
   show, such as a `datetime64` collection date
 - `vector_field_default`: the vector field the overlay opens on, by its field

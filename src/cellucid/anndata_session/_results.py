@@ -3,10 +3,12 @@ What a person made in the Cellucid viewer, brought into an AnnData in one call.
 
 The viewer sends every result it holds (``viewer-protocol.json``, kind
 ``result``): highlight groups, user-defined categorical fields (labels,
-annotations, clusters), continuous fields and scores, gene sets, the filter's
-visible cells and the cells it opened. :func:`pull` writes them onto
-``obs`` -- the global ``obs`` of a MuData -- and the gene sets into
-``uns['cellucid']['gene_sets']``, from a live viewer
+annotations, clusters), continuous fields, the obs columns a computation
+made in it (origin ``computed``: Leiden's labels, a QC metric, a Gene
+signature's scores),
+gene sets, the filter's visible cells and the cells it opened. :func:`pull`
+writes them onto ``obs`` -- the global ``obs`` of a MuData -- and the gene
+sets into ``uns['cellucid']['gene_sets']``, from a live viewer
 (:class:`~cellucid.AnnDataViewer`) or from what the web app exports with no
 notebook at all: obs-column CSV files, GMT files and ``.cellucid-session``
 files.
@@ -16,7 +18,7 @@ trip"):
 
 - a highlight group: ``<highlight_prefix><group id>``
   (``cellucid_highlight__highlight_3``), ``bool``;
-- a categorical or continuous field, a score: ``<field_prefix><key>``;
+- a categorical or continuous field: ``<field_prefix><key>``;
 - the visible cells (``visibility=True``): ``cellucid_visible``.
 
 Every column a pull writes is recorded in ``uns['cellucid']['pulled']`` with
@@ -352,7 +354,6 @@ def _result_candidates(
     *,
     highlights: bool,
     fields: bool,
-    scores: bool,
     visibility: bool,
     include_pushed: bool,
     highlight_prefix: str,
@@ -390,9 +391,7 @@ def _result_candidates(
             if origin == "notebook" and not include_pushed:
                 skipped[f"{result.kind}:{result.id}"] = "pushed from a notebook (include_pushed=True brings it back)"
                 continue
-            if origin == "analysis" and not scores:
-                continue
-            if origin != "analysis" and not fields:
+            if not fields:
                 continue
             wanted = result.column or f"{field_prefix}{meta['key']}"
             assert result.values is not None
@@ -584,7 +583,6 @@ def apply_results(
     *,
     highlights: bool = True,
     fields: bool = True,
-    scores: bool = True,
     visibility: bool = False,
     gene_sets: bool = True,
     include_pushed: bool = False,
@@ -596,13 +594,13 @@ def apply_results(
     """Write a viewer's ``results`` onto ``target`` in place (see :func:`pull`)."""
     on_conflict = _require_pull_options(
         target,
-        {"highlights": highlights, "fields": fields, "scores": scores, "visibility": visibility,
+        {"highlights": highlights, "fields": fields, "visibility": visibility,
          "gene_sets": gene_sets, "include_pushed": include_pushed, "prune": prune},
         {"highlight_prefix": highlight_prefix, "field_prefix": field_prefix},
         on_conflict,
     )
     candidates, skipped = _result_candidates(
-        target, results, highlights=highlights, fields=fields, scores=scores, visibility=visibility,
+        target, results, highlights=highlights, fields=fields, visibility=visibility,
         include_pushed=include_pushed, highlight_prefix=highlight_prefix, field_prefix=field_prefix,
     )
     plans, previous = _name_candidates(target, candidates, on_conflict=on_conflict)
@@ -837,7 +835,6 @@ def pull(
     *,
     highlights: bool = True,
     fields: bool = True,
-    scores: bool = True,
     visibility: bool = False,
     gene_sets: bool = True,
     include_pushed: bool = False,
@@ -851,8 +848,11 @@ def pull(
 
     Every highlight group (a ``bool`` column each), every user-defined
     categorical field -- labels, annotations, clusters -- (``category``),
-    every continuous field and score (``float32``) go to ``adata.obs`` (a
-    MuData's global ``obs``), and every gene set to
+    every continuous field (``float32``), and every obs column computed in
+    the viewer -- Leiden's labels, a QC metric, a Gene signature's scores --
+    under its key, as the viewer lists it (``category`` or ``float32``), go
+    to ``adata.obs``
+    (a MuData's global ``obs``), and every gene set to
     ``adata.uns['cellucid']['gene_sets']``: its genes by identifier -- the
     var index, ``adata.var_names`` -- and, from a viewer whose data mapping
     names the genes by a var column (such as ``feature_name``), the names it
@@ -896,16 +896,17 @@ def pull(
         :func:`~cellucid.apply_cellucid_session_to_anndata` applies another
         step, and the session's renames) -- one file, a list, or a folder of
         them.
-    highlights, fields, scores, visibility, gene_sets : bool
-        Which results to write: highlight groups; user-defined fields; scores
-        an analysis made (a gene signature's); the filter's visible cells
-        (``cellucid_visible``, off by default); gene sets.
+    highlights, fields, visibility, gene_sets : bool
+        Which results to write: highlight groups; user-defined fields and
+        the obs columns computed in the viewer (a Gene signature's scores
+        among them); the filter's visible cells (``cellucid_visible``, off
+        by default); gene sets.
     include_pushed : bool
         Also write the fields this notebook pushed (``viewer.push``), which
         ``adata`` holds already.
     highlight_prefix, field_prefix : str
         Each highlight's column is ``<highlight_prefix><group id>``; each
-        field's and score's ``<field_prefix><key>``.
+        field's ``<field_prefix><key>``.
     on_conflict : {"error", "replace", "suffix"}
         What a column name that ``adata.obs`` has already does, when no pull
         from the same source (the viewer, or the same file) wrote it: raise
@@ -951,7 +952,6 @@ def pull(
             source.results,
             highlights=highlights,
             fields=fields,
-            scores=scores,
             visibility=visibility,
             gene_sets=gene_sets,
             include_pushed=include_pushed,
@@ -964,7 +964,7 @@ def pull(
 
     on_conflict = _require_pull_options(
         adata,
-        {"highlights": highlights, "fields": fields, "scores": scores, "visibility": visibility,
+        {"highlights": highlights, "fields": fields, "visibility": visibility,
          "gene_sets": gene_sets, "include_pushed": include_pushed, "prune": prune},
         {"highlight_prefix": highlight_prefix, "field_prefix": field_prefix},
         on_conflict,
@@ -973,7 +973,7 @@ def pull(
     paths = export_paths(source)
     results, sessions = results_of_files(paths, adata)
     candidates, skipped = _result_candidates(
-        adata, results, highlights=highlights, fields=fields, scores=scores, visibility=visibility,
+        adata, results, highlights=highlights, fields=fields, visibility=visibility,
         include_pushed=include_pushed, highlight_prefix=highlight_prefix, field_prefix=field_prefix,
     )
     sets = _gene_sets_of(results)

@@ -552,8 +552,8 @@ Code:
   transport)
 - `cellucid/assets/js/app/viewer-host/results.js` (what the person made,
   published to the host as `result` events) and
-  `app/registries/derived-results.js` (the gene sets and scores the viewer
-  holds besides its fields: pushed sets, the shown analyses' sets and scores)
+  `app/registries/derived-results.js` (the gene sets the viewer holds besides
+  its fields: pushed sets and the shown marker genes result's)
 - Protocol architecture: {doc}`../../python_package/e_jupyter_hooks/05_architecture_viewer_channel`
 
 Behavior:

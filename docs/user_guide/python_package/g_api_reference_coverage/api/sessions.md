@@ -224,6 +224,10 @@ Each row's `status`:
   writes nothing (`report.applied` is False) and is never a failure;
 - `replace`: a column or gene set an earlier apply wrote, holding other
   values, with `overwrite=True`;
+- `remove`: an element by a grouping (a PAGA, its groups' sizes, a
+  dendrogram) an earlier apply wrote, whose grouping column this apply
+  replaces or relabels away from the categories it was computed on: taken off
+  the object, with why in `note`;
 - `not-applied`, with the reason in `note`: a column or gene set the person
   made is never replaced, whatever `overwrite` says; a column or category the
   object does not have; a deletion; a presentation domain.

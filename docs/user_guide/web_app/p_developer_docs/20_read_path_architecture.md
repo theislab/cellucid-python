@@ -118,7 +118,12 @@ open Zarr store or HDF5 file runs within its lifetime
 still under way -- its fetch, its wait to retry, its place in the queue --
 whoever asked for it, background reads with no signal of their own
 included, each rejecting with `reason` (the reader passes why it moved on,
-`AnnDataReader._superseded`; by default a `closed` cancellation).
+`AnnDataReader._superseded`; by default a `closed` cancellation). A Zarr
+store with consolidated metadata is the tree that metadata describes, as
+anndata and zarr-python read it (a folder's or a ZIP's listing only says
+which of its nodes exist; a format 2 node is declared by its `.zgroup` or
+`.zarray`): a save into a Zarr folder commits by that metadata
+({doc}`40_decisions_compute`, writing in place).
 
 ## 4. AnnData: one reader for every format
 
@@ -181,7 +186,12 @@ Invariants:
   2026-10-30, {doc}`23_decisions_partial_reading`); the ideal is about s/n
   of every cell's cost. A read is priced before it is made, over the link as
   measured, and the cheaper of equivalent routes is taken (a cell subset by
-  rows or by genes, an induced graph by rows or streamed whole). In code the
+  rows or by genes, an induced graph by rows or streamed whole). A
+  computation's plan of a share takes the choices of the same computation on
+  every cell (its workers, the data it holds), so the memory it holds follows
+  the rule too, except on a dataset that fits the browser's memory on no
+  number of workers, where each share is planned alone
+  ({doc}`40_decisions_compute`, the engine). In code the
   "never more than every cell" half is the `wholeSampleCost` ceiling of
   `subsample-plan.js`; both halves are asserted by
   `tests/subsample-share-cost-contract.test.mjs` (stored chunks and requests)

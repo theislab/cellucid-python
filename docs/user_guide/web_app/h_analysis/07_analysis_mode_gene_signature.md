@@ -4,9 +4,10 @@
 **Time:** 20–40 minutes  
 **What you’ll learn:**
 - What a gene signature score represents (in Cellucid terms)
-- How to enter gene sets: typed, pasted, imported or taken from marker genes
+- How to enter gene sets: typed, pasted, imported, built in or taken from marker genes
 - What happens to genes the dataset does not have
 - The five scoring methods, with their formulas
+- How each set's scores become a field you can color and filter by
 - How rescaling and the plot change the picture, never the scores
 
 **Prerequisites:**
@@ -22,7 +23,8 @@ A gene signature is a curated gene list meant to represent a biological state,
 pathway, or cell program.
 
 Cellucid turns each signature into a **per-cell score**:
-- one number per cell and gene set,
+- one number per cell and gene set, kept as a field named after the set
+  ([Scores are fields](#scores-are-fields)),
 - compared across the pages you select, or across the categories of a field
   ([Group by a field](#group-by-a-field)).
 
@@ -43,8 +45,11 @@ Intuition for wet lab users:
 
 Typing never runs anything: press **Run**. The line above Run says what is
 missing (`Add genes to a set`, `Select at least one page, or group by a field`,
-`Choose at least one group`, `None of the genes are in this dataset`). After a run, changing the genes, the pages or a scoring option
-marks the result **Out of date**; the display options redraw at once.
+`Choose at least one group`, `None of the genes are in this dataset`, or
+`Sets "CD4/CD8" and "CD4_CD8" would be one field: rename one`). After a run,
+changing the genes, the pages or a scoring option marks the result **Out of
+date**, and so does a set's score field removed or scored otherwise since
+(from **Computed**, say); the display options redraw at once.
 
 ### Defaults
 
@@ -82,6 +87,8 @@ field to add more:
 - **From markers** — one set per group of the last Marker genes result (shown
   once there is one); Marker genes’ **Score as signature** does the same from the
   result.
+- **Built in** — the sets Cellucid ships: the S-phase and G2/M genes of Tirosh
+  et al. 2016, as Compute's cell cycle scores them.
 - **Add set** scores several programs in one run; **×** on a chip removes a gene,
   **Clear** empties a set.
 
@@ -122,6 +129,33 @@ of that category.
 
 ---
 
+## Scores are fields
+
+**Run** first scores each set with Compute's **gene score** (the method
+`score-genes`, {doc}`14_compute_methods`) over every open cell, then compares
+those scores across the pages or groups. Each set's score is a field named
+after the set (`T cells`; a name a store cannot hold is written as one it can),
+listed under **Computed**, which you can color, filter and export as any field,
+and which Save AnnData writes with the dataset's computed results. The history
+records a gene score step for each set and the run's own step, grouped under
+**Run an analysis**:
+
+- the same set scored again with the same method and options finds its field
+  as it is: nothing is computed;
+- scored with another method or option, its field is replaced; **Undo** brings
+  the earlier one back;
+- a set no gene of which is in the dataset is named, not scored.
+
+The analysis keeps what it compared, not the scores: a session saves each
+set's field and result, its genes and controls, and the statistics of each
+page or group; restored, the result reads the fields again. A result whose
+score field was removed or scored otherwise since is shown **Out of date**,
+without its plot, until it is run again; one whose scores are not in this
+browser (a session opened on another computer) waits for **Run**, which
+computes them.
+
+---
+
 ## Methods
 
 Each cell `i` and set `G` (the set’s genes found in the dataset), on the
@@ -131,7 +165,7 @@ expression matrix in use (see {doc}`../b_data_loading/13_data_mapping`):
 | --- | --- | --- |
 | **Mean** (default) | the mean of `x_ig` over `g ∈ G` | — |
 | **Median** | the median of `x_ig` (the mean of the two middle values for an even count) | — |
-| **Mean z-score** | the mean of `(x_ig − μ_g) / σ_g`, with `μ_g`, `σ_g` (ddof 1) over every cell of the dataset | — |
+| **Mean z-score** | the mean of `(x_ig − μ_g) / σ_g`, with `μ_g`, `σ_g` (ddof 1) over every open cell | — |
 | **Module score (scanpy)** | the mean of `x_ig` over `G` less the mean over control genes | scanpy `tl.score_genes` (Satija et al. 2015) |
 | **Rank-based (UCell)** | `1 − (Σ_{g∈G} min(r_ig, R) − S(S+1)/2) / (S·R − S(S+1)/2)` | Andreatta & Carmona 2021; the UCell package's `u_stat` (UCell 2.x) |
 
@@ -140,7 +174,7 @@ Details:
   score and is left out of the statistics and plots.
 - **Mean z-score** leaves out a gene that is constant over every cell (it has no
   z-score) and names it in the result line's **(i)**, an **n constant** row.
-- **Module score** bins every gene by the rank of its mean over all cells into
+- **Module score** bins every gene by the rank of its mean over every open cell into
   **Expression bins** bins (25), draws **Control genes** genes (50) from each bin
   a set gene falls in, and removes the set’s own genes from the draw — scanpy
   1.10’s rule. The draw is seeded by **Random seed** (0), so the same seed gives
@@ -156,12 +190,17 @@ Details:
   gene in range scored `(S − 1) / (2R)` instead of 0.) A set needs
   `R > (S + 1) / 2`. Scores lie in 0–1, comparable across cells and datasets.
 
-What a run reads:
-- **Mean**, **Median**: each set gene once, as its non-zero entries.
-- **Mean z-score**, **Module score**: also each needed gene’s mean and spread over
-  all cells — for Module score, every gene’s, read once per dataset and kept.
-- **UCell**: every gene once, since ranks need them all. The cells are split
-  across the analysis workers.
+What a run reads, in Compute's workers (its price is Compute's,
+{doc}`14_compute_methods`):
+- **Mean**, **Median**, **Mean z-score**: the set's genes once.
+- **Module score**, **UCell**: every gene once — the controls are drawn from
+  every gene's mean, and UCell ranks every gene of each cell.
+
+The scores are of every open cell. On a dataset whose genes are read for a
+sample of the open cells (Session › Open data, **Genes read for**), they are
+still computed from every open cell's values: Mean, Median and UCell are each
+cell's own, while Module score's bins and Mean z-score's means and spreads are
+taken over every open cell, not over the sample.
 
 :::{note}
 Scores are on the scale of the values scored: those **Data mapping ›
@@ -217,12 +256,11 @@ file joins back to `adata.obs`. See {doc}`09_exporting_analysis_results`.
 
 ## Edge cases and pitfalls
 
-- **Huge signatures (hundreds of genes)**: each gene is one read, so the time grows
-  with the gene count over a slow link. The genes (and a Module score's
-  controls) are read a batch at a time, as many as the analysis memory holds,
-  and each is added to every page's scores and let go, so a large signature on
-  a large dataset never holds every gene at once; a gene in two sets is read
-  for each.
+- **Huge signatures (hundreds of genes)**: each set is one pass of Compute
+  over the matrix, in its workers, within the memory Compute plans for it;
+  the time grows with the set's genes (Mean, Median, Mean z-score) or with
+  every gene (Module score, UCell). Compute's row of the gene score shows its
+  price before it runs.
 - **Housekeeping-dominated signatures**: scores track library size and QC rather
   than biology; try UCell, or Module score.
 - **Comparing sets**: Mean scores of two sets are on different footings when their

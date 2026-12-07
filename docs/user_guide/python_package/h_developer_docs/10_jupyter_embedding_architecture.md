@@ -210,9 +210,11 @@ Protocol details are documented here:
 
 ## Results and sessions (the round trip)
 
-Every result the viewer holds (highlight groups, user-defined fields, scores,
-gene sets, the visible and the opened cells) arrives as a `result` event when
-it is made, and all of them whenever the viewer opens its dataset, so
+Every result the viewer holds (highlight groups, user-defined fields, the obs
+columns computed in it, a Gene signature's scores among them, gene sets, the
+visible and the opened cells)
+arrives as a `result` event when it is made, and all of them whenever the
+viewer opens its dataset, so
 `viewer.pull(adata)` in a later cell writes them without waiting
 ({doc}`../g_api_reference_coverage/api/round_trip`).
 

@@ -300,7 +300,8 @@ If gene requests are consistently slow:
 
 ### 4) Serve only the obs columns you need
 
-`obs_keys=` (or `--obs-key`, repeated) fixes both the shown set and its order.
+`obs_keys=` (or `--obs-key`, repeated) fixes both the shown set and its order;
+the columns an apply or a pull wrote are listed after them.
 Each name must exist in `obs`; the check runs before the server starts.
 
 ---

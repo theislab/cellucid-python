@@ -211,8 +211,9 @@ to an IPv6 literal is bracketed as a URL requires, so `--host ::` prints
 - `--dataset-id ID`: exact stable identifier; defaults to the store's
   `uns['cellucid']['id']`, required when it has none
 - `--obs-key KEY`: show only this `adata.obs` column; repeat once per column, in
-  order. Every column is shown when it is omitted. Use it to leave out a column
-  Cellucid cannot show, such as a `datetime64` collection date
+  order. The columns Cellucid writes into the data later (an apply, a pull) are
+  shown after them. Every column is shown when it is omitted. Use it to leave
+  out a column Cellucid cannot show, such as a `datetime64` collection date
 - `--vector-field-default FIELD_ID`: exact vector field id the overlay opens on
 - `--modality NAME`: the modality a multimodal dataset (a MuData) opens on;
   when omitted, the first gene-expression modality (`rna`, `gex`, …), else the first

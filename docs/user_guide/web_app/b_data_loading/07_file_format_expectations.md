@@ -394,7 +394,7 @@ Fix:
 ### “Fields list is empty”
 
 Meaning:
-- `obs` is empty, or `uns['cellucid']['defaults']['obsKeys']` names only some columns.
+- `obs` is empty, or `uns['cellucid']['defaults']['obsKeys']` names only some columns (the columns Cellucid wrote are listed beside them).
 
 Fix:
 - Ensure `adata.obs` actually contains columns and is not all missing.

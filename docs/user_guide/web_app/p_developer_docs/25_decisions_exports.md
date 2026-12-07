@@ -259,7 +259,7 @@ in at its own level:
 | Layer | Module | Owns |
 |---|---|---|
 | Container | `formats/zip/writer.js` | A stored ZIP written as a stream, ZIP64 exactly where a field overflows, the same bytes for the same entries. The figure export's batch archive uses it too, so its former 4 GiB / 65,535-entry ceiling is gone. |
-| Array | `formats/zarr/format-v2.js` (shared with the transcoders), `formats/zarr/writer.js`, `formats/zarr/encode-task.js` | Zarr v2: the documents, dtypes, `vlen-utf8`; the byte shuffle, zlib level 6 by fflate, float16 bits; a streamed store (metadata after the chunks, the consolidated metadata the last entry, chunks in grid order); chunks encoded on the decode workers (`encode-task.js`) and put back in order. |
+| Array | `formats/zarr/format-v2.js` (shared with the transcoders), `formats/zarr/format-v3.js`, `formats/zarr/writer.js`, `formats/zarr/encode-task.js` | Zarr v2 and v3 (`ZarrStoreWriter`, the format a parameter; the copy writes v2): the documents, dtypes, `vlen-utf8`; the byte shuffle and zlib level 6 by fflate in v2, Blosc or gzip in v3, float16 bits; a streamed store (metadata after the chunks, the consolidated metadata the last entry, chunks in grid order); chunks encoded on the decode workers (`encode-task.js`) and put back in order. |
 | AnnData | `data/anndata/write/` | The element layer the Zarr writers share (`element-writer.js`: the transcoders' kept stores and the copy), the specification's layout by role (`layout.js`), the streamed writer (`ready-writer.js`), the copy (`copy.js`, `gene-major.js`), the checks before a byte is written (`changes.js`, `names.js`), the way to the page (`acknowledged-sink.js`) and to every core (`pool-encoder.js`). |
 
 **The way in.** `BaseAnnDataAdapter.writeAnnDataCopy(changes, {sink, signal,
@@ -339,6 +339,21 @@ not exercised by a test (the private-storage writable is, in
 export still builds its HDF5 tree itself: an HDF5 subclass of
 `AnnDataElementWriter` is the follow-up.
 
+**Into the folder, in place.** The same Save, with `in_place`, adds the
+state to the AnnData or MuData Zarr folder the dataset was opened from
+instead of writing a copy: the copy's planner in its in-place mode
+(`app/history/exports/anndata-copy.js` `planAnnDataCopy({inPlace})`), the
+copy's element code over the folder's own Zarr format
+(`data/anndata/write/in-place.js` `writeInPlace`, in the reader worker,
+through `formats/zarr/stores/folder-writer.js`), the folder's elements never
+touched, an element replaced or removed only where an earlier save into the
+folder marked it (`uns['cellucid']['in_place']` and the element's
+`cellucid-in-place` attribute), the consolidated metadata the commit, a
+journal that lets the next save finish an interrupted one, and the reader
+adopting the folder afterwards. Its record, decisions and measurements are
+{doc}`40_decisions_compute`'s part on writing in place; the specification's
+rows are {ref}`in-place-saves`.
+
 **Kept data removed once.** The shared element layer and an
 `older-layouts.js` fix (a table anndata 0.7 kept in `uns` was not converted,
 so a copy lost its categories) changed code the fingerprints of converted
@@ -351,6 +366,7 @@ version.
 | Concern | Module(s) | Tests |
 |---|---|---|
 | A copy of the open dataset | `cellucid/assets/js/data/anndata/write/` (`copy.js`, `gene-major.js`, `element-writer.js`, `layout.js`, `ready-writer.js`, `changes.js`, `names.js`, `acknowledged-sink.js`, `pool-encoder.js`), `cellucid/assets/js/formats/zarr/writer.js`, `cellucid/assets/js/formats/zip/writer.js` | `cellucid/tests/anndata-copy-contract.test.mjs`, `cellucid/tests/anndata-copy-cross-language.test.mjs`, `cellucid/tests/browser/anndata-copy.spec.mjs` |
+| A save into the folder | `cellucid/assets/js/data/anndata/write/in-place.js`, `cellucid/assets/js/formats/zarr/stores/folder-writer.js`, `cellucid/assets/js/formats/zarr/format-v3.js`, `cellucid/assets/js/app/history/exports/anndata-copy.js` (`inPlace`) | `cellucid/tests/anndata-in-place-contract.test.mjs`, `cellucid/tests/anndata-in-place-cross-language.test.mjs`, `cellucid/tests/zarr-writer-v3-contract.test.mjs`, `cellucid/tests/browser/anndata-in-place.spec.mjs` |
 | Writers, order, spools, price | `cellucid/assets/js/app/exports/cell-exports.js`, `cellucid/assets/js/utils/radix-order.js`, `cellucid/assets/js/formats/hdf5/writer.js` | `cellucid/tests/scale-boundaries-contract.test.mjs`, `cellucid/tests/round-trip-contract.test.mjs` |
 | Buttons, card, Cancel | `cellucid/assets/js/app/ui/modules/cell-exports-ui.js`, `cellucid/assets/js/data/open-cells-work.js` | `cellucid/tests/cell-export-reads.test.mjs`, `cellucid/tests/open-cells-lease-contract.test.mjs`, `cellucid/tests/browser/cell-exports.spec.mjs` |
 | Streamed rows, gathered rows, price, listed names | `cellucid/assets/js/data/anndata/reader/matrix-rows.js` (`readMatrixRows`, `matrixRowsCost`), `cellucid/assets/js/data/anndata/reader/names.js` (`readObsNames`), `cellucid/assets/js/data/anndata/matrix-access.js` (`pipelined`), `cellucid/assets/js/data/base-anndata-adapter.js` (`readMatrixRowsOf`, `getMatrixRowsCostOf`) | `cellucid/tests/cell-export-reads.test.mjs` |

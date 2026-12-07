@@ -120,10 +120,37 @@ Under **More options → Layout** (these redraw without reading again):
   filled with the cell's color value. Each gene's violins share one value
   scale and one width scale.
 - **Genes down, groups across**: swap the axes.
-- **Group order**: as in the field, largest group first, or by a dendrogram of
-  the groups’ mean profiles (correlation distance, average linkage).
+- **Group order**: as in the field, largest group first, or by a dendrogram
+  (below).
 - **Color map**: Reds, Viridis or Blues.
 - **Largest dot**: automatic (fitted to the room each row has) or 12–32 px.
+
+### Ordered by a dendrogram
+
+By a dendrogram, the groups take the order of their field's dendrogram when it
+has one, as scanpy's `sc.pl.dotplot(…, dendrogram=True)` does: the
+dendrogram you computed of the field last
+({ref}`Compute › Clustering › Dendrogram <compute-reference-dendrogram>`),
+else the file's own `uns['dendrogram_<field>']` (what `sc.tl.dendrogram`
+writes). A field you renamed, or whose categories you renamed, still has its
+dendrogram. Groups the plot leaves out (a subset of them, a group with no cell
+among the plotted ones) keep the dendrogram's order among those it shows. The
+line's **(i)** says which dendrogram ordered them (`By the dendrogram
+dendrogram_cell_type.`).
+
+A dendrogram orders the groups only while its leaves are the field's categories
+in order. After categories are merged (a merge makes a field of its own, which
+is asked for its own dendrogram, then for the one of the field it was made
+from), added, removed or reordered, the groups are ordered as without one, and
+the line turns amber, its **(i)** saying why: compute the dendrogram again on
+the field as it is now. Without a dendrogram, the groups are clustered by the
+plotted genes' mean profiles (correlation distance, average linkage, scipy's
+leaf order).
+
+When the file holds `dendrogram_cell_type` and you compute another of
+`cell_type` (`dendrogram_cell_type_2`, since a file's own key is never
+replaced), the plot takes yours; scanpy, reading a saved copy, takes the key
+named `dendrogram_cell_type` unless told `dendrogram='dendrogram_cell_type_2'`.
 
 Every gene and group is named, never one name on another: a panel or window too
 small for them (many groups, a phone) draws the plot as large as its names need
@@ -134,7 +161,8 @@ and scrolls.
 ## Results and export
 
 - **Sidebar**: the plot, one line under Run (`5 genes · 3 groups`) whose
-  **(i)** names the genes left out, and
+  **(i)** names the genes left out and the dendrogram the groups are ordered
+  by (or why not), and
   **Score as signature**, which opens Gene signature with one signature per
   gene set.
 - **Expanded view** (**Expand**): the plot at full size, with a summary of the run, and

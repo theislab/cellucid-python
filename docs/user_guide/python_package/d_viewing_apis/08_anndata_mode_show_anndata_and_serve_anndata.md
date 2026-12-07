@@ -194,9 +194,10 @@ show_anndata(
 `obs_keys` is accepted by {func}`~cellucid.show_anndata`,
 {func}`~cellucid.serve_anndata`, {class}`~cellucid.AnnDataViewer`,
 {class}`~cellucid.AnnDataServer`, and `cellucid serve … --obs-key`. It also
-fixes the order fields appear in, and a column left out is not shown. Every
-name must be an `obs` column of the store; one that is not stops the server
-before it binds, listing the columns `obs` holds.
+fixes the order fields appear in, and a column left out is not shown; the
+columns Cellucid writes into the data later (an apply, a pull) are shown after
+them. Every name must be an `obs` column of the store; one that is not stops
+the server before it binds, listing the columns `obs` holds.
 
 ## Which `obsm` keys are read (detailed, for debugging)
 

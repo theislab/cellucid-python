@@ -133,8 +133,8 @@ returns an `ActionRequest` at once ({doc}`06_python_to_frontend_commands`):
 ### Results back (one call)
 
 - `summary = viewer.pull(adata)` → every highlight group, user-defined field,
-  score and gene set the viewer holds, written onto `adata.obs` /
-  `adata.uns['cellucid']['gene_sets']`
+  obs column computed in the viewer, score and gene set it holds, written
+  onto `adata.obs` / `adata.uns['cellucid']['gene_sets']`
 - `viewer.subset(adata, which=None)`, `viewer.gene_sets()`
 - Function-level, also for the web app's exports: `cellucid.pull(adata, source)`
 - Details: {doc}`../g_api_reference_coverage/api/round_trip`

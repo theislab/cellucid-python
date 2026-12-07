@@ -51,8 +51,11 @@ instead of answering a question ({doc}`14_compute_methods`):
 - **Compute**
   - **Prepare** (from a count matrix to a latent space)
   - **Neighbors and embeddings** (a neighbor graph, and the embeddings and maps made from it)
-  - **Clustering**
+  - **Clustering** (clusters, a ladder of resolutions, sub-clusters drawn on the plot: {doc}`18_tutorial_refine_atlas`)
   - **Trajectory** (an order of the cells from a root you choose: {doc}`17_tutorial_trajectory_pancreas`)
+  - **Scores** (each cell's score for a gene list, the cell cycle)
+  - **Quality** (doublets, how well a layout keeps each cell's neighbors, how well samples mix, how pure a labeling is)
+  - **Conditions** (where cells of one condition are more or fewer than another's, across samples)
 
   {doc}`14_compute_methods` lists each family's methods.
   - **Computed** (what was computed, with its count: show it, run it again, remove it)

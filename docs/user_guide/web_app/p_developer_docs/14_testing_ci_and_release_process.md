@@ -128,7 +128,15 @@ matrix for every engine and runner from one Playwright listing:
 `createTestGroups` and `filterForShard` (a group weighed by its tests not
 expected to be skipped), refuses another version, and is compared test for
 test with real `--shard` listings of every other shard and the last, which
-hold every boundary.
+hold every boundary. The browser job's shard count follows the specs by a rule: it is
+the fewest at which every shard of every engine fits its bounded processes on
+every runner. Playwright splits a run by test count, so a shard of many small
+spec files is what overflows the 48 files a shard holds (six a process). The
+contract plans every count from one to a few past the matrix's in the same
+listing (`CELLUCID_SHARD_PLAN_TOTALS`) and fails, naming the count and the
+workflow lines to change (the matrix's `shard`, the macOS WebKit `include`
+rows, the steps' `matrix.shard == '1/<n>'`), when the matrix is not that
+count.
 
 (contract-test-rules)=
 ### Contract tests that hold on every Node version and operating system
@@ -370,13 +378,31 @@ IRkernel and pkgload, names the interpreters (`CELLUCID_PYTHON`,
 spec, whose kernel the spec registers for its own JupyterLab), points
 `CELLUCID_PYTHON_ROOT` and `CELLUCID_R_ROOT` at the checkouts inside its
 workspace, and sets `CELLUCID_REQUIRE_VIEWERS=1`: a missing interpreter is a
-failure there, not a skip. It then runs those seven specs, the R half of
-`notebook-widget-jupyterlab` included, and every spec that opens a sample of
-the datasets' catalog: the three Compute workflow walks
-(`compute-workflow-counts`, whose last part reads its copy with scanpy and
-applies its session with both packages, `compute-workflow-trajectory` and
-`compute-workflow-embeddings`), `compute-first-class-embeddings`,
-`compute-long-day` and `obsm-column-fields`. Such a spec opens its sample
+failure there, not a skip. It runs in two parts, `packages` and `suo`, each
+with the same setup and a budget of its own. The part `packages` runs those
+seven specs, the R half of `notebook-widget-jupyterlab` included, every spec
+that opens a sample of the datasets' catalog but Suo at full size: the three
+Compute workflow walks of the first waves (`compute-workflow-counts`, whose
+last part reads its copy with scanpy and applies its session with both
+packages, `compute-workflow-trajectory` and `compute-workflow-embeddings`),
+`compute-first-class-embeddings`, `compute-first-class-clustering` (whose
+Pancreas part reads its copy with scanpy, `scripts/check-scanpy-reads-copy.py`),
+`compute-first-class-quality` (the quality checks and graph tools on
+`compute-quality-first-class.h5ad`, made by
+`scripts/generate-quality-fixtures.py`; its Pancreas part reads its copy with
+scanpy, `check-scanpy-reads-copy.py --scrublet`), `compute-long-day`,
+`obsm-column-fields`, `anndata-in-place`, `compute-gestures`,
+`analysis-signature-run` and `compute-quality` (lane B's methods on He, PBMC
+and Pancreas), and the two contract tests of Python and R reading the web
+app's copies and the folders a save into them wrote. The part `suo` runs the
+specs that open Suo at full size through `tests/browser/helpers/suo-sample.mjs`
+(561,947 cells; a walk of the gestures, doublets of every sample and a save of
+the whole compute for many minutes on a runner's few cores): `compute-scale`,
+`compute-never-blocking`, `compute-clustering-suo` and
+`compute-workflow-refine` (workflow 3: the cut, doublets by sample, the save
+into the folder, scanpy's plots and both packages' applies). A spec that
+imports `suo-sample.mjs` runs in `suo`, every other in `packages`, each once
+(`browser-workflow-sharding-contract` holds the rule). Such a spec opens its sample
 through `tests/browser/helpers/datasets-host.mjs` `skipWithoutSample`: a skip on
 a machine without it (the browser shards have none), a failure where siblings
 are required. This job sets `CELLUCID_REQUIRE_SIBLINGS=1` and checks every
@@ -884,7 +910,10 @@ safe with it.
   fingerprint; {ref}`drift guards <drift-guards>`); new steps on
   another branch none of which follows the step shown (Clear history keeping
   the state, Branch without this step replaying the later steps) are judged
-  as an edit of the history.
+  as an edit of the history. A choice of a form's draft (a method's options, no
+  state) is chosen back after the control, so the form's next control meets it
+  as it was, unless a person cannot choose the earlier option again (a required
+  option's disabled "Choose…"): the choice then stays, as it does for a person.
   It is one test per sidebar section, one for everything outside them, the
   graph-and-vectors test and the counts test; a section too long for one test
   is walked in pieces, a test each (`PIECES` in

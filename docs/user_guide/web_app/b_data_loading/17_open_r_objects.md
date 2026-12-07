@@ -65,7 +65,7 @@ the same way.
 |---|---|---|
 | `Cells(obj)`, `obj[[]]` (`meta.data`) | `colnames(sce)`, `colData(sce)` | the cells and their obs fields |
 | `Idents(obj)` | | the obs field `active_ident` |
-| `Embeddings(obj, "<r>")` for every reduction | `reducedDim(sce, "<name>")` | the embedding `X_<name>` (`X_umap`; scater's `PCA`, `UMAP`, `TSNE` are `X_pca`, `X_umap`, `X_tsne`; any other name keeps its case) |
+| `Embeddings(obj, "<r>")` for every reduction | `reducedDim(sce, "<name>")` | the embedding `X_<name>` (`X_umap`; scater's `PCA`, `UMAP`, `TSNE` are `X_pca`, `X_umap`, `X_tsne`; a name already `X_<name>`, as zellkonverter writes them, is itself; any other name keeps its case; two read as one key, the first) |
 | the default assay's `data` layer (else `counts`) | `logcounts` (else `counts`) | the expression matrix `X`; the other is a layer |
 | `meta.features` / the Assay5 feature table, `VariableFeatures()` | `rowData(sce)`, row names | the gene table; `highly_variable` marks the variable features |
 | other assays (`ADT`, `peaks`, `SCT`) | `altExps(sce)` | modalities ({doc}`19_multimodal_mudata`), the default assay first |

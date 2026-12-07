@@ -27,6 +27,7 @@ falls under one or more **kinds**, each set to **Ask**, **Allow** or
 | **Changes in this tab** | color, filter, highlight, views, new fields, analyses, what Compute calculates (any of its methods, {doc}`../h_analysis/14_compute_methods`) and removing a computed result (each a step the history can undo), opening another dataset (its history stays kept), and opening a saved state to continue it |
 | **Heavy work (longer than about 10 s)** | work this device and connection, as measured, would take longer than about ten seconds to do: a long analysis, a computation (priced before it starts by the same estimate the method's row shows: what it needs first, the time, the memory), reading genes for many cells, opening many cells, summing every gene for each cell's total (normalized expression values: turning them on, a mapping onto another counts matrix, more cells, or an undo or saved state restoring them; a replay is priced by the time its steps took when they were recorded, so replaying a step that summed the totals is heavy work before it starts). Work an action finds only while it runs (what a saved state restores) is asked then, unless the action was already asked as heavy work |
 | **Writing files** | writing a session file (**Share**), a new AnnData file of the dataset with the state shown (**Save AnnData with this state…**), the printable report, the figure of the view shown, the highlighted cells (CSV or `.h5ad`) or a field (CSV) |
+| **Writing into a dataset's folder** | adding the state shown to the Zarr folder the dataset was opened from (**Save AnnData with this state…** into the folder). A setting of its own: allowing files to be written never allows your data to be written into. Its **Allow** is also the click the browser needs to grant writing to the folder ({ref}`history-save-anndata-in-place`) |
 | **Deleting what was saved** | deleting a branch, a step or a tracker, squashing steps, clearing the history, emptying Recently deleted, deleting a saved state of this browser, forgetting a dataset of My datasets, removing what the **Stored** dialog lists |
 | **Large downloads** | opening a dataset (or a saved state's dataset) by downloading a whole file (a host that serves no parts of it), not one this browser already keeps |
 | **Publishing** | sending what you made to a shared place: community annotation votes and suggestions (an agent's call published as one commit of your file, or in a pull request) and Share's public link. Asked whoever asks: an agent in the chat, a connected app, or a Python or R notebook |
@@ -37,10 +38,10 @@ falls under one or more **kinds**, each set to **Ask**, **Allow** or
 **Modes** set every kind at once:
 
 - **Ask before heavy or irreversible** (the default): changes run; heavy work
-  and the six other kinds (files, deleting, large downloads, publishing,
-  pausing, links not seen in this tab) ask first.
+  and the seven other kinds (files, a dataset's folder, deleting, large
+  downloads, publishing, pausing, links not seen in this tab) ask first.
 - **Allow everything undoable without asking**: changes and heavy work run;
-  the six other kinds ask.
+  the seven other kinds ask.
 - **Read only**: every kind is refused.
 
 Change them under **Permissions › Change…**, in the chat settings or in
@@ -145,7 +146,8 @@ as does a browser that keeps no site data. With it on, for every agent:
   analysis's table are left out of results, each said in a note: each is one
   cell's own value or placed from one; means, counts, sums and shares stay. So
   are a computation's numbers its method declares one cell's own (QC metrics'
-  medians, the 1st percentile of neighbors' recall, a pseudotime's root cell)
+  medians, the 1st percentile of neighbors' recall, a pseudotime's root cell,
+  batch mixing's median and scaled iLISI and cLISI)
   and a median target of
   Expression values (the dataset's summary, a step that sets it, a
   computation normalized to it). What is said in words is said without them:
@@ -155,7 +157,7 @@ as does a browser that keeps no site data. With it on, for every agent:
   text, a replay's report), the names the history gives after a step (an
   agent's branch and turn, for every reader), the values a gene's summary and
   an analysis's result name ("normalized to the median · log1p"), and a
-  computed result's recipe and scanpy line;
+  computed result's recipe and the lines that ask for the same;
 - a summary of values over **groups an agent made by naming cells** is
   refused: a highlight group an agent made from a list of cells, a column it
   pushed, and the fields and pages made from them; a computation whose cells,

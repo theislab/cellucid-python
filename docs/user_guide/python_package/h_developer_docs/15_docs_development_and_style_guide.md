@@ -161,8 +161,10 @@ Rules:
 - **Targets are relative to the page doing the linking**, exactly as a file path
   would be: `06_troubleshooting_highlighting` for a sibling page,
   `../e_filtering/index` for another section, `../../python_package/index` for
-  the other guide. Do not write the path from the `docs/` root or from a section
-  root — Sphinx resolves it against the current document, so
+  the other guide. A section page is always named by its folder (or, as a
+  filename, `index.md`): every folder has an `index`, so the word alone names no
+  page and stays a literal. Do not write the path from the `docs/` root or from
+  a section root — Sphinx resolves it against the current document, so
   `` {doc}`a_orientation/04_ui_glossary_terminology` `` written *inside*
   `a_orientation/` points at a page that does not exist.
 - **Use custom link text when the page title does not fit the sentence.** The

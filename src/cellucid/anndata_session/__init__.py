@@ -30,7 +30,7 @@ private submodules:
     The ``obs`` columns Cellucid writes (one rule per kind) and the one writer
     sessions and pulls share.
 ``_results``
-    The viewer's results (highlights, fields, scores, gene sets), the web
+    The viewer's results (highlights, fields, gene sets), the web
     app's exports (obs-column CSV, GMT, session files), and :func:`pull`, the
     one call that writes them onto an AnnData or MuData.
 """

@@ -505,8 +505,9 @@ def prepare(
         outliers at once instead of reading the whole latent space to
         compute them.
     obs_keys
-        The obs columns the viewer lists, in this order; every column is
-        stored either way.
+        The obs columns the viewer lists, in this order; after them it lists
+        the obs columns Cellucid writes into the file later (a copy, an apply,
+        a save into the folder, a pull). Every column is stored either way.
     var_gene_id_column
         The var column whose values name the genes in the viewer. Omitted,
         the var index names them; Data mapping can choose a column later.

@@ -838,8 +838,10 @@ class AnnDataServer:
             ``uns['cellucid']['id']``, else made from the file's name without
             its extension, or from the object's label (``AnnData (N cells)``) (said in one line).
         obs_keys : sequence of str, optional
-            Exact ``obs`` columns the viewer shows, in this order. If None,
-            every column is shown.
+            Exact ``obs`` columns the viewer shows, in this order; after them
+            it shows the ``obs`` columns Cellucid writes into the data later (a
+            copy, an apply, a save into the folder, a pull). If None, every
+            column is shown.
         embedding_defaults : mapping, optional
             The embedding of a dimension slot, overriding the default for that
             slot: ``{"2d": "X_tsne"}`` reads the first two columns of
@@ -1793,8 +1795,10 @@ def serve_anndata(
         ``uns['cellucid']['id']``, else made from the file's name without its
         extension, or from the object's label (``AnnData (N cells)``) (said in one line).
     obs_keys : sequence of str, optional
-        Exact ``obs`` columns the viewer shows, in this order. If None, every
-        column is shown.
+        Exact ``obs`` columns the viewer shows, in this order; after them it
+        shows the ``obs`` columns Cellucid writes into the data later (a copy,
+        an apply, a save into the folder, a pull). If None, every column is
+        shown.
     embedding_defaults : mapping, optional
         The embedding of a dimension slot, overriding the default for that
         slot: ``{"2d": "X_tsne"}`` reads the first two columns of

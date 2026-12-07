@@ -39,9 +39,9 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
 - **Compute, from a notebook**: one `viewer.compute_<method>()` for each of
   Compute's methods (`viewer.compute_pca()`, `viewer.compute_umap()`, ...,
   generated from the web app's action catalog) has the viewer compute in the
-  browser, from the four families Prepare, Neighbors and embeddings,
-  Clustering and Trajectory, with scanpy's and Palantir's parameter names and
-  keys (nothing is computed in Python); the methods, their options and keys
+  browser, from the seven families Prepare, Neighbors and embeddings,
+  Clustering, Trajectory, Scores, Quality and Conditions, with scanpy's and
+  Palantir's parameter names and keys (nothing is computed in Python); the methods, their options and keys
   are listed in [the methods guide](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html);
   `viewer.push_embedding(...)` and `viewer.push_graph(...)` send an embedding
   or a neighbor graph of yours to the viewer, where it is shown, mapped and

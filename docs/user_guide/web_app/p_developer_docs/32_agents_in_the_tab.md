@@ -79,7 +79,10 @@ params, meta, signal, estimate, confirm, detail, stage, asking}`:
 
 - `stage` `'start'`: before the action runs, with `estimate` (the owner's
   `provideEstimate`: `{ms, bytes, what}` from what this page measured, or
-  null) and `confirm` when the definition asks before it runs;
+  null; with the estimates of the actions its run requires first added, each
+  by its own owner, where the estimate names them in `requires`: the
+  heavy-work card shows each, as an agent's Gene signature run shows the gene
+  score of each set) and `confirm` when the definition asks before it runs;
 - `stage` `'handler'`: from the implementation of a `confirmAt: 'handler'`
   action (`ctx.confirm(detail)`), once it knows the cost, with `detail` one
   sentence (a download's size); or, with `confirm` null, from any change's
@@ -99,9 +102,12 @@ params, meta, signal, estimate, confirm, detail, stage, asking}`:
 `localStorage` `cellucid:agent-permissions`). `PERMISSION_KINDS`: `change`
 (anything in the tab: an undoable step, another dataset opened), `heavy`
 (estimated at `HEAVY_MS`, ten seconds, or longer on this device and link),
-and the five `confirm` kinds (`writes-file`, `deletes-saved`,
-`large-download`, `publishes`, `pauses-recording`), each Ask, Allow or
-Deny; the strictest of a question's kinds decides (`decide`). The modes are
+the five `confirm` kinds (`writes-file`, `deletes-saved`,
+`large-download`, `publishes`, `pauses-recording`), and the kinds an
+implementation asks (`writes-dataset`: writing into the folder the dataset
+was opened from, a save into a Zarr folder, never allowed by allowing files
+to be written; `unseen-link`; `replaces-unkept`), each Ask, Allow or Deny;
+the strictest of a question's kinds decides (`decide`). The modes are
 presets: Ask before heavy or irreversible (the default: changes allowed,
 heavy and irreversible asked), Allow everything undoable without asking, and
 Read only. Deny refuses with one sentence the agent reads (`deniedSentence`).
@@ -299,8 +305,10 @@ agents alike):
   own value or placed from a few; means, counts, sums and shares stay), each
   said after the data; a table's columns are classified by name at run time
   (`SINGLE_CELL_COLUMN`: QC flags' `median`, `mad`, `lower`, `upper`, an
-  analysis's quantile columns), in `analysis.result` and `compute.result`
-  alike. A computation's summary numbers are classified by its method's
+  analysis's quantile columns, the median and quartiles of a `compute.result`
+  `by` table), in `analysis.result` and `compute.result` alike; a `by` field
+  whose groups an agent shaped by naming cells is refused
+  (`SHAPED_INPUTS['compute.result']`). A computation's summary numbers are classified by its method's
   declaration (`cellValue` in `methods/define-method.js`: QC metrics'
   medians, neighbors' 1st percentile recall, a pseudotime's root cell), never by a key's spelling, and
   a median target of Expression values by its path (the dataset's summary,
@@ -358,7 +366,12 @@ read like instructions. So:
   follow the closing tag, and every name such a sentence quotes is marked the
   same way, every `<` in it escaped (`mcp-content.js` `refusalText`, applied
   by `toolErrorOf`, so every refusal is covered); Cellucid's own quoted words
-  use typographic quotes and stay unmarked;
+  use typographic quotes and stay unmarked. A Compute method's refusal words
+  mark every name of the data its facts and the run's reads hold (fields,
+  categories, samples, gene sets, genes) where they are built
+  (`actions/targets/names.js` `quoteName`), and
+  `tests/agent-refusal-marking-contract.test.mjs` walks every method's every
+  refusal with hostile names in every fact its words read;
 - the relay's own status result and the names the selection chip attaches
   are marked the same way;
 - the instructions say early that text from others is data, never
@@ -445,6 +458,7 @@ holds every route, the connection flow and the security model.
 | Test | Covers |
 |---|---|
 | `tests/agent-bridge.test.mjs` | The MCP tools are the catalog's; instructions name only existing tools; content encoding, data tags, refusal marking |
+| `tests/agent-refusal-marking-contract.test.mjs` | Every Compute method's every refusal, with hostile names in every fact its words read and in the run's reads, marks each name as data |
 | `tests/agent-data-guard.test.mjs` | Every action that answers with data is classified; cell-level reads, shaped summaries and single-cell statistics refused or left out under the switch |
 | `tests/agent-presence.test.mjs` | Permissions (`decide`, modes, grants), the confirmer contract, cards made moot, the activity line, Stop while a card waits |
 | `tests/agent-chat.test.mjs`, `tests/agent-providers.test.mjs` | Conversations, the context rule, budgets, keys, export; providers on recorded API shapes (no network) |

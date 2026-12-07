@@ -203,11 +203,12 @@ What the file says about itself. Every key is optional to a reader, and a file
 without `uns['cellucid']` opens as any AnnData does; a key that is present must
 be exactly right, and a key not listed here makes the web app refuse the file,
 so a misspelt default never passes unnoticed. The writers always write
-`schema`, `id` and `name`. The last four keys are the records the Python and
-R packages keep on the object a person works with (what a pull or an apply
-wrote), and that the web app's **Save AnnData with this state…** writes into
-its copy, so that object or file opens again in the viewer after a pull or an
-apply.
+`schema`, `id` and `name`. The keys from `history_applied` to `analyses` are
+the records the Python and R packages keep on the object a person works with
+(what a pull or an apply wrote), and that the web app's **Save AnnData with
+this state…** writes into its copy, so that object or file opens again in the
+viewer after a pull or an apply; `in_place` is the record the web app keeps in
+a Zarr folder it saved into ({ref}`saving into the folder <in-place-saves>`).
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -221,11 +222,12 @@ apply.
 | `outlierQuantiles` | mapping, below | Every categorical obs field's latent outlier quantiles in one latent space. |
 | `totalCounts` | mapping `{field, over}`, below | The obs field holding each cell's total count (its library size) and what it covers. |
 | `priority` | mapping `{seed, specVersion, nObs, levels}` | The file stores its cells in priority order ({ref}`priority order <priority-order>`): `seed` (integer, 0 to 2^32 − 1) the seed of the ranks, `specVersion` (integer `1`) the version of the {doc}`subsampling specification <../../web_app/p_developer_docs/19_subsampling_specification>` the ranks follow, `nObs` (integer) the cell count the file was written with, `levels` (integer list, ascending, each at least 1: those of `nObs`) the prefix sizes `varm['cellucid_prefix_counts']` counts at. Unlike every other key, a `priority` that does not describe the file's cells is never refused: the file is read as one Cellucid did not write ({ref}`priority order <priority-order>`, "Verified before use"). |
-| `history_applied` | text | The records {func}`~cellucid.apply_cellucid_session_to_anndata` (cellucid-r: `cellucid_apply_session()`; the web app's browser copy, `package` `web`) appends, one per apply that wrote something: a JSON list as text ({func}`~cellucid.history_applied` reads it), each record the history model's `Provenance` (`session_sha256`, `tracker`, `branch`, `step`, `applied_at`, `cellucid_version`, `package`, `columns`, `renamed`, `skipped`, `expression`, `session`). `expression` is the step's expression values, `{normalize, log1p, target}` (null when the session holds none; `target` is `{rule, sum, cells}`: `fixed` with 10,000, or `median` with the median of the cells' totals as it was taken and the cells it was taken over): what the genes were shown in, recorded and never applied, so `X` and the layers keep their values. The viewer never reads it. |
+| `history_applied` | text | The records {func}`~cellucid.apply_cellucid_session_to_anndata` (cellucid-r: `cellucid_apply_session()`; the web app's browser copy, `package` `web`) appends, one per apply that wrote something: a JSON list as text ({func}`~cellucid.history_applied` reads it), each record the history model's `Provenance` (`session_sha256`, `tracker`, `branch`, `step`, `applied_at`, `cellucid_version`, `package`, `columns`, `renamed`, `skipped`, `expression`, `session`). `expression` is the step's expression values, `{normalize, log1p, target}` (null when the session holds none; `target` is `{rule, sum, cells}`: `fixed` with 10,000, or `median` with the median of the cells' totals as it was taken and the cells it was taken over): what the genes were shown in, recorded and never applied, so `X` and the layers keep their values. The viewer reads it only where a launch names `obsKeys`, for the columns it records (listed beside them). |
 | `gene_sets` | mapping by gene set name `{genes, description, origin, pulled_from, id}` | The gene sets a pull, an applied history or a browser copy wrote (an applied history's and a copy's with `origin` `session`; a copy's `pulled_from` `viewer`); an apply and a copy also mark each set it writes as a boolean column, `cellucid_gene_set__<name>`, of the gene axis the data mapping reads (`var`, or `raw.var` for the raw matrix; §4, {ref}`browser copy <browser-copy-profile>`). The viewer never reads it. |
-| `pulled` | mapping by column name `{kind, id, pulled_from, ...}` | What each `obs` column a pull wrote came from: the result it holds (`kind`, `id`, and its label, key or page) and `pulled_from` (`"viewer"` or the file's name). The viewer never reads it. |
+| `pulled` | mapping by column name `{kind, id, pulled_from, ...}` | What each `obs` column a pull wrote came from: the result it holds (`kind`, `id`, and its label, key or page) and `pulled_from` (`"viewer"` or the file's name). The viewer reads it only where a launch names `obsKeys`, for the columns it records (listed beside them). |
 | `computed` | text | The computed results an applied history or a browser copy wrote into the data (a clustering, an embedding, a neighbor graph, an `uns` record: {doc}`Compute <../../web_app/h_analysis/14_compute_methods>`): a JSON list as text ({func}`~cellucid.computed_applied` reads it), each the history model's `AppliedComputed`: `id` (the SHA-256 of the result's recipe), `method`, `recipe` (everything its values depend on: the method's parameters, its inputs, the cells it ran on, the seed and the keys) and `keys` (the elements of it the data holds, each `slot/key`: `obs/leiden`, `obsm/X_umap`). The arrays themselves are ordinary elements under scanpy's own keys ({ref}`computed results in a file <computed-results-in-a-file>`). The viewer reads it when it opens the file, as which results the file holds and under which keys (a session state that names one finds it in the file), and again when it plans a copy; an entry it cannot read is not used, never refused. cellucid-r keeps the same record in `misc` (Seurat) or `metadata()` (SingleCellExperiment). |
 | `analyses` | text | The analysis results an applied history or a browser copy wrote as scanpy keeps them: a JSON list as text, each the history model's `AppliedAnalysis`, `{kind, key, provenance: {cells, scope, gene_sample}}` -- `kind` `markers` (a Marker genes result), `key` where it is (`rank_genes_groups`, `rank_genes_groups_2`, …, {ref}`Marker genes results in a file <marker-genes-in-a-file>`), and the cells it was computed on (`cells`: how many; `scope`: the digest of the open cells it was computed among, null when every cell was open; `gene_sample`: whether it was computed on the cells genes were read for). Read when a copy is planned, to find a result already written; never read at opening. cellucid-r keeps the same record in `misc` (Seurat) or `metadata()` (SingleCellExperiment). |
+| `in_place` | text | The elements saves into this Zarr folder from the web app wrote and the folder still holds ({ref}`saving into the folder <in-place-saves>`): a JSON list as text, each `{key, id}` -- `key` the element as `slot/key` (`obs/leiden`; a modality's `<modality>:slot/key`), `id` the computed result's or the column's id, which the element's own attribute `cellucid-in-place` names too. A later save into the folder replaces or removes an element only where both name it alike: any other writer of the element writes its attributes anew, and the element is then the folder's own. A record of one folder: the browser copy and the packages' applies never carry it into another object or file. Read when a save into the folder is planned; never at opening. |
 
 Text is stored as one `string` scalar (the web app also reads a one-element
 list of text as that text) and must be drawable exactly as stored: no control or zero-width
@@ -254,7 +256,7 @@ the viewer's own choice. The names are the web app's
 | `geneIdColumn` | text (a `var` column) | The column whose values name the genes. Absent: the `var` index. | `var_gene_id_column` |
 | `latentKey` | text (an `obsm` key) | The latent space the outlier filter measures in (never a 2D/3D layout). Present only when an embedding exists: the writers refuse it with none. | `latent_key` |
 | `vectorFieldDefault` | text (a field id, `<field>` of an `obsm['<field>_<basis>']` key: `velocity`) | The vector field the overlay opens on: one drawn on an embedding shown when the file opens, so it is refused with no embedding shown. | `vector_field_default` |
-| `obsKeys` | list of text | The obs columns the viewer lists, in this order. | `obs_keys` |
+| `obsKeys` | list of text | The obs columns the viewer lists, in this order; beside them it lists every obs column `uns['cellucid']` records Cellucid wrote (`history_applied[].columns`, the `obs` keys of `computed` and `in_place`, the columns of `pulled`). | `obs_keys` |
 | `normalizeEmbeddings` | boolean | `false` shows embeddings at their own coordinates. | `normalize_embeddings` |
 | `centroidMinPoints` | positive integer | The fewest cells a category needs to get outlier quantiles. | `centroid_min_points` |
 
@@ -902,6 +904,53 @@ test suites), applied to the step shown:
   write, rename or replace it is refused (the rows' original positions in a
   file stored in priority order), as `uns['cellucid']['priority']` is.
 
+(in-place-saves)=
+### Saving into the folder
+
+The same **Save AnnData with this state…** (`history.anndata.save` with
+`in_place`) can add the state shown to the AnnData or MuData Zarr folder the
+dataset was opened from, instead of writing a copy, where the browser can
+write into a folder of this computer (Chrome and Edge; elsewhere the copy is
+saved). It writes `cellucid/assets/js/data/anndata/write/in-place.js`'s way,
+into the folder as it is:
+
+- **What it writes** is what the copy's state written in is (above), each
+  element as the copy writes it, but for a change to an element the folder
+  holds of its own: a renamed column, a relabeled or merged category of one,
+  colors over its own `uns['<column>_colors']`. Those are never written into
+  it; its question lists them, and a copy makes them. Nothing the folder
+  holds of its own is rewritten or removed.
+- **Its format** is the folder's: Zarr format 2 or 3 (format 3 with the
+  codecs of §3, unsharded beside the folder's own arrays, sharded or not),
+  with consolidated metadata only where the folder has it, its keys in path
+  order. Its elements are chunked as §3 says by role.
+- **Its marks.** Each element it writes carries the attribute
+  `cellucid-in-place` (`.zattrs` in format 2, the node's `attributes` in
+  format 3; anndata ignores an attribute it does not know), and is listed in
+  `uns['cellucid']['in_place']` (§2) with the same id. A later save replaces
+  an element, or removes one the state no longer holds, only where both name
+  it alike.
+- **Its order.** No element is staged and no folder is moved: each new
+  element is written under its final name (its chunks, then its documents,
+  innermost first), then each frame's `column-order`, then the consolidated
+  metadata, written beside its name and moved over it: the commit. A save
+  that only adds, stopped anywhere, leaves the folder as anndata read it
+  before; one that replaces leaves each element whole or absent. The
+  journal `.cellucid-in-place.json` at the store's root (a dot-file, which
+  no Zarr reader takes for a node) lets the next save finish an interrupted
+  one where the folder is as that save left it (a folder another program
+  changed since is refused, the journal left for the person to remove);
+  while it is there the Save dialog says so, and the folder is read as it
+  is.
+- **Records.** `uns['cellucid']`'s `computed`, `analyses`, `gene_sets` and
+  `history_applied` are rewritten whole as the copy writes them; an element
+  an earlier save wrote that the folder no longer holds (a save that replaced
+  it, stopped once it had hidden it) leaves its `computed` entry.
+
+cellucid-python and cellucid-r write a whole copy (apply, then
+`write_zarr` or `cellucid_prepare()`): their apply drops `in_place` from the
+object it writes.
+
 (computed-results-in-a-file)=
 **Computed results** are written by structure, never by method: the three
 writers read one table (`computed_structures.json`, the web app's
@@ -914,9 +963,9 @@ a grouping (`follows`).
 | Structure | Where | Stored as | A cell outside the cells computed on, or a gene not used |
 |---|---|---|---|
 | `obs.labels` | `obs[key]` | a categorical column (codes at the narrowest signed width, text categories) | no category (code -1) |
-| `obs.numbers` | `obs[key]` | a numeric column, in the dtype scanpy writes the key in | NaN |
+| `obs.numbers` | `obs[key]` | a numeric column, in the dtype scanpy writes the key in (`float32` for a score, a layout's quality, a purity, a LISI) | NaN |
 | `obs.counts` | `obs[key]` | an `int32` column (`n_genes_by_counts`) | a masked value: `nullable-integer` when some cells are outside |
-| `obs.flags` | `obs[key]` | a boolean column (`outlier`) | a masked value: `nullable-boolean` when some cells are outside or have no value |
+| `obs.flags` | `obs[key]` | a boolean column (`outlier`, `predicted_doublet`, `<labels>_vs_<reference>_agreement`, `<condition>_enrichment_significant`) | a masked value: `nullable-boolean` when some cells are outside or have no value |
 | `var.numbers` | `var[key]` | a numeric column, one value every gene of the axis | NaN for a statistic not defined for a gene |
 | `var.selection` | `var[key]` | a boolean column (`highly_variable`) | every gene holds a value |
 | `var.flags` | `var[key]` | a boolean column (`highly_variable_intersection`) | every gene holds a value |
@@ -932,9 +981,10 @@ a grouping (`follows`).
 | `varm.table` | `varm[key]` | a data frame of named `float32` columns, indexed by `var_names` (`gene_trends_<lineage>`, a column a bin named by its centre on the pseudotime) | NaN for a gene the method did not follow |
 | `uns.eigenvalues` | `uns[key]` | an array of numbers (`diffmap_evals`, `DM_EigenValues`); written only with its `obsm.components` | none: it holds no value a cell |
 | `uns.cell` | `uns[key]` | one cell as its row on the object, counted from 0, a whole number (`iroot`, scanpy's value) | none |
-| `uns.cells` | `uns[key]` | cells as the object's names of them, an array of text (`palantir_waypoints`) | none |
+| `uns.cells` | `uns[key]` | cells as the object's names of them, an array of text (`palantir_waypoints`, `<condition>_enrichment_index`) | none |
 | `uns.abstraction` | `uns[key]` | a mapping as `sc.tl.paga` writes `uns['paga']` (`connectivities`, `connectivities_tree`, `groups`, `pos`); follows its grouping | none |
 | `uns.sizes` | `uns[key]` | an array of each group's cells (`<groups>_sizes`); follows its grouping | none |
+| `uns.hierarchy` | `uns[key]` | a mapping as `sc.tl.dendrogram` writes `uns['dendrogram_<groupby>']` (`linkage`, `groupby`, `use_rep`, `cor_method`, `linkage_method`, `categories_ordered`, `categories_idx_ordered`, `dendrogram_info`, `correlation_matrix`); follows its grouping | none |
 
 An element of the cells holds a value for each cell of the file, the cells
 it was computed on from the result and the others as the last column says;
@@ -954,14 +1004,19 @@ computed element of that kind carries `labeling: {key, categories}` in its
 `literals`. A session names a cell by its original position; the writers
 place it as the object's row (`uns.cell`) or name (`uns.cells`).
 
-The keys are scanpy's (`leiden`, `X_umap`, `connectivities`, `distances`,
-`neighbors`, `total_counts`, `highly_variable`, `X_pca`, `PCs`, `pca`,
-`X_diffmap`, `diffmap_evals`, `dpt_pseudotime`, `iroot`, `paga`) and
-Palantir's (`DM_EigenVectors`, `DM_EigenVectors_multiscaled`,
-`DM_EigenValues`, `palantir_pseudotime`, `palantir_entropy`,
-`palantir_fate_probabilities`, `palantir_waypoints`, `gene_trends_<lineage>`),
-so scanpy, scVelo, CellRank and Palantir read the result where they expect
-it. A key the
+The keys are scanpy's (`leiden`, `leiden_R`, `X_umap`, `connectivities`,
+`distances`, `neighbors`, `total_counts`, `highly_variable`, `X_pca`, `PCs`,
+`pca`, `X_diffmap`, `diffmap_evals`, `dpt_pseudotime`, `iroot`, `paga`,
+`dendrogram_<groupby>`, `S_score`, `G2M_score`, `phase`, `doublet_score`,
+`predicted_doublet`, `scrublet`) and Palantir's (`DM_EigenVectors`,
+`DM_EigenVectors_multiscaled`, `DM_EigenValues`, `palantir_pseudotime`,
+`palantir_entropy`, `palantir_fate_probabilities`, `palantir_waypoints`,
+`gene_trends_<lineage>`), so scanpy, scVelo, CellRank and Palantir read the
+result where they expect it. Where no package writes a key, the key names
+what the result is of, as scanpy names what is of a basis: `<basis>_quality`
+(`umap_quality` of `X_umap`), `<labels>_purity`, `<labels>_propagated`,
+`<labels>_vs_<reference>_agreement`, `<field>_lisi`,
+`<condition>_enrichment_logfc` ({doc}`Compute <../../web_app/h_analysis/14_compute_methods>`). A key the
 file already holds is never taken: a result computed on a file that stores
 `leiden` is `leiden_2`, and every key of a result of scanpy's fixed columns
 takes the number together (`total_counts_2`, `n_genes_by_counts_2`, …). A key that Cellucid did not write

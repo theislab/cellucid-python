@@ -50,7 +50,8 @@ cellucid.prepare(
 ```
 
 `obs_keys` is written to `uns['cellucid']['defaults']['obsKeys']`: the viewer
-lists those columns, in that order. Every `obs` column is stored either way, so
+lists those columns, in that order. Columns Cellucid writes into the file later
+(an apply, a copy, a save into the folder) are listed after them. Every `obs` column is stored either way, so
 other tools still read them. Each key must be a column of `obs`, named once.
 To leave columns out of the file, drop them from `obs` before the call.
 

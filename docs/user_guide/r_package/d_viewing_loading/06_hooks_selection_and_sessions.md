@@ -325,6 +325,7 @@ label) and `presentation` -- with its `status`:
 | `write` | The object lacks it; applying writes it |
 | `unchanged` | The object holds exactly it already |
 | `replace` | A column or gene set an earlier apply wrote holds other values, and `overwrite = TRUE` |
+| `remove` | An element by a grouping (a PAGA, its groups' sizes, a dendrogram) an earlier apply wrote, whose grouping column this apply replaces or relabels away from the categories it was computed on: taken off the object; `note` says why |
 | `not-applied` | Not written; `note` says why (a column the person made, an earlier apply's column without `overwrite`, a deletion, presentation) |
 
 `cellucid_apply_plan(plan)`, or `dry_run = FALSE`, writes the plan all at
@@ -354,12 +355,14 @@ object changed since it was made is refused: make it again.
 
   | Element | Seurat | SingleCellExperiment |
   |---|---|---|
-  | A cell column: a clustering (a factor), QC's numbers (doubles), its whole numbers (integers), its flags (logicals) | `meta.data` | `colData` |
+  | A cell column: a clustering or a propagated labeling (a factor), QC's numbers, a score, a layout's quality, a purity, a LISI or an enrichment's change (doubles), QC's whole numbers (integers), a flag (logicals: QC's, `predicted_doublet`, an agreement, an enrichment's call; `NA` where a cell has none) | `meta.data` | `colData` |
   | A gene column: QC's per-gene numbers, a gene selection and its statistics | the assay's feature metadata; a gene selection also its `VariableFeatures()` when the assay holds none of its own | `rowData` (of the experiment or of an altExp) |
-  | An embedding or latent space `X_<name>` | the reduction `<name>`, in lower case (`X_pca` is `pca`) | the `reducedDim` under scater's name (`X_pca` is `PCA`, `X_umap` `UMAP`, `X_tsne` `TSNE`), else the key without `X_` (`X_draw_graph_fa` is `draw_graph_fa`, `X_draw_graph_fa_3d` `draw_graph_fa_3d`; read back under its key by the object's record of what an apply wrote) |
+  | An embedding or latent space `X_<name>` | the reduction `<name>`, the key without `X_` (`X_pca` is `pca`, `X_umap_2d` `umap_2d`) | the `reducedDim` under scater's name (`X_pca` is `PCA`, `X_umap` `UMAP`, `X_tsne` `TSNE`), else the key without `X_` (`X_draw_graph_fa` is `draw_graph_fa`, `X_draw_graph_fa_3d` `draw_graph_fa_3d`) |
+  | An embedding or latent space without `X_` (`DM_EigenVectors`, `scanvi`) | the reduction of its own name, read back under its key by the object's record of what an apply wrote | the `reducedDim` of its own name, read back the same way |
   | PCA's loadings and variance | the reduction's `feature.loadings` (the genes it used) and `stdev` | the reducedDim's `"rotation"` and `"percentVar"` attributes |
   | A graph | a `Graph` in `graphs` | a `colPair` |
-  | A record (`neighbors`, `pca`, `hvg`, `outlier_thresholds`, `tsne`, `draw_graph`, `umap_density_params`, …); a `None` in it (a density's `covariate` over every cell) is kept as `NULL` | `misc` | `metadata(x)` |
+  | A record (`neighbors`, `pca`, `hvg`, `outlier_thresholds`, `tsne`, `draw_graph`, `umap_density_params`, `scrublet`, `cell_cycle`, `<labels>_vs_<reference>_agreement`, `<condition>_enrichment`, …); a `None` in it (a density's `covariate` over every cell) is kept as `NULL` | `misc` | `metadata(x)` |
+  | Cells a result names (condition enrichment's index cells `<condition>_enrichment_index`, Palantir's waypoints) | `misc`: cell names | `metadata(x)`: cell names |
 
   A result of one modality of a dataset of several (a Seurat object's
   assays, a SingleCellExperiment's main experiment and altExps) goes to that
@@ -397,6 +400,7 @@ object changed since it was made is refused: make it again.
   | Root `iroot` | `misc$iroot`: the root's row among the cells, **counted from 0** (scanpy's value) | `metadata(x)$iroot` |
   | Waypoints `palantir_waypoints` | `misc`: cell names | `metadata(x)` |
   | PAGA `paga`, `<groups>_sizes` | `misc`; `connectivities` and `connectivities_tree` as `dgCMatrix` | `metadata(x)` |
+  | Dendrogram `dendrogram_<groups>` | `misc` | `metadata(x)` |
 
   `iroot` is 0-based because it is scanpy's: an AnnData written from the
   object with `cellucid_prepare()` keeps it as it is (its rows are the
@@ -407,9 +411,13 @@ object changed since it was made is refused: make it again.
   whether this apply renamed it or an earlier apply of the same session did).
   When the grouping was not applied, the object has no such column, or two
   categories were merged, the rows for `paga` and its sizes are
-  `"not-applied"` and say why; compute PAGA again on the new groups. A
-  modality's graph of groups is held to the object's `<groups>_<modality>`
-  column's categories, in order.
+  `"not-applied"` and say why ("…; Compute it again on the column as it is
+  now."). One an earlier apply wrote is held to the same rule: the apply
+  that replaces or relabels its column (a cut's `leiden_R` with
+  `overwrite = TRUE` over the sub-clustering's) takes it off the object,
+  its row `"remove"` with the same why. A dendrogram follows its grouping the
+  same way. A modality's graph of groups is held to the object's
+  `<groups>_<modality>` column's categories, in order.
   Read back (`cellucid_view()`, `cellucid_prepare(data = )`, or the `.rds`
   opened in the browser), every reduction comes back under the key it was
   written from: `DiffusionMap` is `X_diffmap`, and `DM_EigenVectors` stays
@@ -446,6 +454,10 @@ object changed since it was made is refused: make it again.
   itself (base64), so the history can be rebuilt from the object alone.
   cellucid-python's `uns['cellucid']['history_applied']` holds the same
   records.
+  The web app's record of what saves into a Zarr folder in place wrote
+  (`in_place`) belongs to that folder: the apply drops it from the object it
+  writes. Saving into a folder in place is the web app's (Chrome, Edge); the
+  package writes a whole copy.
 - **Gene sets mark their genes.** Each set written or replaced is one
   `TRUE`/`FALSE` column, `cellucid_gene_set__<name>`, of the feature
   metadata of the gene axis the step's data mapping reads: the assay's for a Seurat
@@ -512,6 +524,20 @@ object changed since it was made is refused: make it again.
   dataset shown with no stored embedding, by the cells' names (`colnames()`:
   an object whose cells were reordered or renamed is refused, saying the cell
   names differ), and the obs columns and genes the step's state uses.
+- **An object of a file's cells takes a session saved on that file**, whose
+  obsm keys it names with `X_` or without. The object holds each key as the
+  reduction (or `reducedDim`) the table above writes it as: `X_umap_2d` as
+  `umap_2d`, `X_umap` as `umap` or scater's `UMAP` (or as `X_umap` itself,
+  zellkonverter's name, which is read as that key), and Suo's latent `scanvi`
+  as `scanvi`. Read alone, as `cellucid_view()` reads it, a reduction
+  `<name>` is `X_<name>`; read for a session, it is the key the session names
+  that it is written as, so `scanvi` is the session's latent space `scanvi`,
+  and the same holds for an embedding the session shows, the one its cell
+  order is digested on, and a field `scanvi[3]`. A key the reduction is read
+  as wins: a session naming both `X_scanvi` and `scanvi` (two arrays of its
+  file) finds the object's one `scanvi` as `X_scanvi`, and `scanvi` absent.
+  cellucid-python applies the same session to the file itself, under the
+  same keys.
 
 A step's state knows the cells the viewer had open then: a cell outside them
 is `NA` in a highlight column and in a field's, never "not selected". A

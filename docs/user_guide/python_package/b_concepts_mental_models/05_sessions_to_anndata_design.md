@@ -102,7 +102,10 @@ in order; a category renamed in the session counts as itself, whether this
 apply renamed it or an earlier apply of the same session did. When the
 grouping was not applied, the object has no such column, or two categories
 were merged, the rows for `paga` and its sizes are `not-applied` and say why;
-compute PAGA again on the new groups.
+compute PAGA again on the new groups. One an earlier apply wrote is held to
+the same rule: the apply that replaces or relabels its column takes it off the
+object (`remove`, with the same why). A dendrogram follows its grouping the
+same way.
 
 Each column of an `obsm` element is a field of the cells, named as the viewer
 names it: `X_pca[3]` is column 3 counted from 0 (scanpy's PC4),
@@ -119,8 +122,8 @@ given as an embedding, or held in `adata.obsm` with `data=`, is written as an
 name. It is never the layout a file opens on nor its latent space.
 
 Each row's status is `write`, `unchanged`, `replace` (with `overwrite=True`,
-only a column or gene set an earlier apply wrote) or `not-applied` (with the
-reason). Every apply that writes appends one provenance record to
+only a column or gene set an earlier apply wrote), `remove` (an element by a
+grouping whose column the apply changed) or `not-applied` (with the reason). Every apply that writes appends one provenance record to
 `adata.uns["cellucid"]["history_applied"]` (JSON text holding a list).
 
 The rules are the same in cellucid-python, cellucid-r

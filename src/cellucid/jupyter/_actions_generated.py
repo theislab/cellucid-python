@@ -487,7 +487,7 @@ class ViewerActions:
     def analysis_open(
         self,
         *,
-        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation', 'prepare', 'neighbors', 'clustering', 'trajectory', 'computed'],
+        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation', 'prepare', 'neighbors', 'clustering', 'trajectory', 'scores', 'quality', 'conditions', 'computed'],
         window: bool = False,
     ) -> ActionRequest:
         r"""Open an analysis.
@@ -501,11 +501,12 @@ class ViewerActions:
 
         Parameters
         ----------
-        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation", "prepare", "neighbors", "clustering", "trajectory", "computed"}
+        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation", "prepare", "neighbors", "clustering", "trajectory", "scores", "quality", "conditions", "computed"}
             The analysis: markers (marker genes), differential (differential expression), dotplot,
             signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute:
             prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), trajectory
-            (trajectory), computed (what was computed).
+            (trajectory), scores (scores), quality (quality), conditions (conditions), computed (what
+            was computed).
         window : bool
             Open it in a new floating window. Default ``False``.
 
@@ -631,7 +632,9 @@ class ViewerActions:
 
         Run an analysis with its options and pages, and wait for its result. The Analysis panel shows
         one analysis at a time: run in it, an analysis is shown first when another is (its section and
-        the sidebar must be open).
+        the sidebar must be open). Gene signature first scores each of its sets as a computed field
+        named after the set (a compute.score-genes step each, kept when the set was scored so already,
+        replaced when it was scored otherwise), then compares those fields.
 
         Action ``analysis.run``. It changes the data's meaning (fields, labels, filters, highlights,
         results), as one step of the viewer's history, which the person can undo; ``request.result()``
@@ -1969,6 +1972,84 @@ class ViewerActions:
         """
         return self.act('color.continuous.zero-gray', field=field, enabled=enabled)
 
+    def compute_batch_mixing(
+        self,
+        *,
+        batch_key: str | None = None,
+        cells: str | Mapping[str, Any] = 'all',
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        label_key: str | None = None,
+        n_pcs: int | None = None,
+        perplexity: float = 30,
+        random_state: int = 0,
+        show: bool = False,
+        use_rep: str | None = None,
+    ) -> ActionRequest:
+        r"""Compute batch mixing.
+
+        How well the batches mix among each cell's neighbors (iLISI), and how well cell types stay apart
+        (cLISI), by the local inverse Simpson index (scib.metrics.ilisi_graph): obs <batch>_lisi; obs
+        <labels>_lisi with cell types. Computes neighbors of its own first, and reuses them while they
+        fit.
+
+        Action ``compute.batch-mixing``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        batch_key : str or None
+            The batch field (a categorical obs key) whose mixing is measured; required. Default
+            ``None``.
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        graph : str or None
+            The obsp graph with distances (null: its own, batch_mixing_neighbors, computed first).
+            Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        label_key : str or None
+            A categorical obs key of cell types whose cLISI is computed beside (null: none). Default
+            ``None``.
+        n_pcs : int or None
+            The latent's first columns (null: all). Default ``None``.
+        perplexity : float
+            About how many neighbors each cell's index weighs (its neighbors computed first: three times
+            as many). Default ``30``.
+        random_state : int
+            The seed of the search of its own neighbors, computed first. The index itself draws nothing.
+            Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        use_rep : str or None
+            The obsm latent space its own neighbors are computed in (null: the mapped one, else the best
+            ranked). Default ``None``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.batch-mixing', batch_key=batch_key, cells=cells, graph=graph, if_exists=if_exists, key_added=key_added, label_key=label_key, n_pcs=n_pcs, perplexity=perplexity, random_state=random_state, show=show, use_rep=use_rep)
+
     def compute_cancel(
         self,
         *,
@@ -1995,6 +2076,165 @@ class ViewerActions:
             answer arrives once the cell has finished: collect it in a later cell.
         """
         return self.act('compute.cancel', run=run)
+
+    def compute_condition_enrichment(
+        self,
+        *,
+        alpha: float = 0.1,
+        cells: str | Mapping[str, Any] = 'all',
+        condition: Mapping[str, Any] | None = None,
+        covariate: str | None = None,
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        n_pcs: int | None = None,
+        prop: float = 0.1,
+        random_state: int = 0,
+        sample_key: Literal[False] | str | None = None,
+        show: bool = False,
+        use_rep: str | None = None,
+    ) -> ActionRequest:
+        r"""Compute enrichment.
+
+        Where in the neighbor graph the cells of one condition are more or fewer than another's, across
+        samples (Milo) (miloR::testNhoods): obs <condition>_enrichment_logfc,
+        <condition>_enrichment_significant; uns <condition>_enrichment, <condition>_enrichment_index.
+        Computes neighbors of its own first, and reuses them while they fit.
+
+        Action ``compute.condition-enrichment``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        alpha : float
+            The spatial FDR under which a neighborhood is significant. A cell is significant where more
+            than half its neighborhoods are. Default ``0.1``.
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        condition : dict or None
+            { field, categories: [reference, test] }: the condition field and the two categories
+            compared, the reference first, then the test; required. Keys: ``categories``, ``field``.
+            Default ``None``.
+        covariate : str or None
+            A categorical obs key of the samples the test accounts for beside the condition (null:
+            none). Default ``None``.
+        graph : str or None
+            The obsp graph with distances (null: its own, condition_enrichment_neighbors, computed
+            first). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        n_pcs : int or None
+            The latent's first columns (null: all). Default ``None``.
+        prop : float
+            The share of the cells drawn as the neighborhoods' first cells, each then moved to the cell
+            nearest the median of its nearest neighbors. Milo advises 0.1, or 0.05 to 0.2 for many
+            cells. Default ``0.1``.
+        random_state : int
+            The seed of the draw of the neighborhoods' first cells, and of the search of its own
+            neighbors. The same seed gives the same neighborhoods in every browser and on any number of
+            cores. Default ``0``.
+        sample_key : false or str or None
+            The sample field (a categorical obs key), or false for no samples (the log-ratio alone);
+            required. Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        use_rep : str or None
+            The obsm latent space its own neighbors are computed in and its neighborhoods refined in
+            (null: the mapped one, else the best ranked). Default ``None``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.condition-enrichment', alpha=alpha, cells=cells, condition=condition, covariate=covariate, graph=graph, if_exists=if_exists, key_added=key_added, n_pcs=n_pcs, prop=prop, random_state=random_state, sample_key=sample_key, show=show, use_rep=use_rep)
+
+    def compute_dendrogram(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        cor_method: Literal['pearson', 'spearman', 'kendall'] = 'pearson',
+        groupby: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        linkage_method: Literal['complete', 'average', 'single'] = 'complete',
+        n_pcs: int | None = None,
+        show: bool = False,
+        use_rep: str | None = None,
+    ) -> ActionRequest:
+        r"""Compute dendrogram.
+
+        The hierarchy of a labeling's groups, by the correlation of their means in a latent space
+        (sc.tl.dendrogram): uns dendrogram\_<groupby>. Computes Leiden first when there is no labeling.
+        Computes PCA first when there is no latent space.
+
+        Action ``compute.dendrogram``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        cor_method : {"pearson", "spearman", "kendall"}
+            How alike two groups' mean cells are, column by column: Pearson's correlation of the values,
+            Spearman's of their ranks, or Kendall's tau of their orders. Two groups are as far apart as
+            one minus their correlation. Default ``'pearson'``.
+        groupby : str or None
+            A categorical obs key (null: a clustering, else the first categorical field, else Leiden
+            made first); each category needs a cell. Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        linkage_method : {"complete", "average", "single"}
+            How far apart two branches of the tree are once groups are joined: Complete, as far as their
+            two farthest groups; Average, the mean distance of their groups; Single, as near as their
+            two nearest groups. Default ``'complete'``.
+        n_pcs : int or None
+            The latent's first columns (null: all). Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        use_rep : str or None
+            The obsm latent space (null: the mapped one, else the best ranked). Default ``None``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.dendrogram', cells=cells, cor_method=cor_method, groupby=groupby, if_exists=if_exists, key_added=key_added, linkage_method=linkage_method, n_pcs=n_pcs, show=show, use_rep=use_rep)
 
     def compute_diffmap(
         self,
@@ -2448,6 +2688,282 @@ class ViewerActions:
         """
         return self.act('compute.highly-variable-genes', batch_key=batch_key, cells=cells, clip=clip, flavor=flavor, if_exists=if_exists, key_added=key_added, matrix=matrix, max_disp=max_disp, max_mean=max_mean, min_cells=min_cells, min_disp=min_disp, min_mean=min_mean, n_bins=n_bins, n_top_genes=n_top_genes, show=show, span=span, theta=theta)
 
+    def compute_label_agreement(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        labels: str | None = None,
+        matching: Literal['one-to-one', 'majority'] = 'one-to-one',
+        reference: str | None = None,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Compute agreement.
+
+        How well two labelings of the same cells agree: the adjusted Rand index, the normalised mutual
+        information, each category's match and each cell's agreement
+        (sklearn.metrics.adjusted_rand_score): obs <labels>_vs\_<reference>_agreement, uns
+        <labels>_vs\_<reference>_agreement.
+
+        Action ``compute.label-agreement``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        labels : str or None
+            The categorical obs key compared and matched (scikit-learn's labels_pred); required. Default
+            ``None``.
+        matching : {"one-to-one", "majority"}
+            How the categories are matched. One to one: each category of the reference matches at most
+            one category of Labeling, those that together hold the most cells (Kuhn and Munkres), so
+            splitting a cell type into clusters costs. Majority: each category of Labeling takes the
+            reference's category most of its cells hold, so a clustering finer than the reference is not
+            counted against. Default ``'one-to-one'``.
+        reference : str or None
+            The categorical obs key it is compared against (scikit-learn's labels_true); required.
+            Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.label-agreement', cells=cells, if_exists=if_exists, key_added=key_added, labels=labels, matching=matching, reference=reference, show=show)
+
+    def compute_label_propagation(
+        self,
+        *,
+        alpha: float = 0.2,
+        cells: str | Mapping[str, Any] = 'all',
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        keep_labels: bool = True,
+        key_added: str | None = None,
+        labels: str | None = None,
+        show: bool = False,
+        unlabeled: Mapping[str, Any] | None = None,
+    ) -> ActionRequest:
+        r"""Compute propagation.
+
+        A labeling carried over the neighbor graph to the cells with no label, with each cell's
+        confidence (sklearn.semi_supervised.LabelSpreading): obs <labels>_propagated,
+        <labels>_propagated_confidence. Computes neighbors first when there is no neighbor graph.
+
+        Action ``compute.label-propagation``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        alpha : float
+            How much of each step comes from the neighbors, the rest from the labels given: between 0
+            and 1, scikit-learn's 0.2 by default. Higher values let a cell's neighborhood outweigh its
+            own label and spread the labels further. Default ``0.2``.
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        graph : str or None
+            The obsp graph (null: the mapped one). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        keep_labels : bool
+            Whether a cell that has a label keeps it. Off, every cell takes the category of largest
+            weight, as scikit-learn's transduction does, so a label its neighborhood outweighs is
+            changed: the number relabelled says how many. Default ``True``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        labels : str or None
+            The categorical obs key carried over to the cells with no category; required. Default
+            ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        unlabeled : dict or None
+            {field, categories}: categories of the labels that mean no label (Unknown), whose cells are
+            filled too (null: none). Keys: ``categories``, ``field``. Default ``None``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.label-propagation', alpha=alpha, cells=cells, graph=graph, if_exists=if_exists, keep_labels=keep_labels, key_added=key_added, labels=labels, show=show, unlabeled=unlabeled)
+
+    def compute_label_purity(
+        self,
+        *,
+        boundary: float = 0.5,
+        cells: str | Mapping[str, Any] = 'all',
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        labels: str | None = None,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Compute label purity.
+
+        Each cell's share of its neighbors' weight in the neighbor graph that holds its own category of
+        a labeling (np.bincount): obs <labels>_purity. Computes neighbors first when there is no
+        neighbor graph.
+
+        Action ``compute.label-purity``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        boundary : float
+            The purity under which a cell is counted as on a boundary in the numbers and the table by
+            category. The values written do not depend on it. Default ``0.5``.
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        graph : str or None
+            The obsp graph (null: the mapped one). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        labels : str or None
+            The categorical obs key whose categories are judged (null: a clustering by its name, else
+            the first categorical field). Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.label-purity', boundary=boundary, cells=cells, graph=graph, if_exists=if_exists, key_added=key_added, labels=labels, show=show)
+
+    def compute_layout_quality(
+        self,
+        *,
+        basis: str | None = None,
+        basis2: Literal[False] | str | None = False,
+        cells: str | Mapping[str, Any] = 'all',
+        graph: str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        n_neighbors: int = 15,
+        random_state: int = 0,
+        show: bool = False,
+        split: bool = False,
+    ) -> ActionRequest:
+        r"""Compute layout quality.
+
+        Each cell's share of its nearest cells in the latent space that a layout of 2 or 3 dimensions
+        keeps among its nearest, and with a second layout how much more the first keeps
+        (sklearn.neighbors.NearestNeighbors): obs <basis>_quality; with Split obs <basis>_torn,
+        <basis>_crushed; with a second layout the same of <basis2>, and obs
+        <basis>_vs\_<basis2>_quality. Computes neighbors of its own first, and reuses them while they
+        fit.
+
+        Action ``compute.layout-quality``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        basis : str or None
+            An obsm key of 2 or 3 columns (null: the embedding the view in focus shows). Default
+            ``None``.
+        basis2 : false or str or None
+            An obsm key compared with the first; false: none (the default); null: the first's other
+            dimension (X_umap_3d of X_umap). Default ``False``.
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        graph : str or None
+            The obsp graph with distances (null: its own, layout_quality_neighbors, computed first).
+            Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        n_neighbors : int
+            The nearest cells compared, the cell itself counted as neighbors count it: each cell's
+            n_neighbors − 1 nearest others. Default ``15``.
+        random_state : int
+            The seed of the search of its own neighbors, computed first. The layout's nearest cells are
+            found exactly and draw nothing. Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        split : bool
+            Also write how much of each cell's loss is torn (neighbors not even among its 3k nearest in
+            the layout) and crushed (layout neighbors more than two graph steps away). Default
+            ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.layout-quality', basis=basis, basis2=basis2, cells=cells, graph=graph, if_exists=if_exists, key_added=key_added, n_neighbors=n_neighbors, random_state=random_state, show=show, split=split)
+
     def compute_leiden(
         self,
         *,
@@ -2458,12 +2974,15 @@ class ViewerActions:
         n_iterations: int = 2,
         random_state: int = 0,
         resolution: float = 1,
+        resolutions: Sequence[float] | None = None,
+        restrict_to: Mapping[str, Any] | None = None,
         show: bool = False,
     ) -> ActionRequest:
         r"""Compute Leiden.
 
         Leiden clusters of a neighbor graph (sc.tl.leiden): obs leiden, or leiden_r<resolution> when it
-        is not 1. Computes neighbors first when there is no neighbor graph.
+        is not 1, one a resolution of a ladder; obs leiden_R when it refines some categories. Computes
+        neighbors first when there is no neighbor graph.
 
         Action ``compute.leiden``. It changes the data's meaning (fields, labels, filters, highlights,
         results), as one step of the viewer's history, which the person can undo; ``request.result()``
@@ -2499,6 +3018,13 @@ class ViewerActions:
             How fine the clusters are. Higher values give more, smaller clusters; lower values fewer,
             larger ones. A resolution other than 1 is written under its own name (leiden_r0.5). Default
             ``1``.
+        resolutions : list or None
+            several resolutions in one step, one result each (leiden_r<resolution>); null: resolution
+            alone. Default ``None``.
+        restrict_to : dict or None
+            {field, categories}: cluster only these cells, among themselves; every other cell keeps its
+            category; written as leiden_R (null: every cell). Keys: ``categories``, ``field``. Default
+            ``None``.
         show : bool
             Show the result in the view in focus once it is computed: color by the new field (a result's
             first, where it writes several), show the new embedding, draw the new graph. If you do
@@ -2512,7 +3038,7 @@ class ViewerActions:
             The request, sent at once (or as soon as the viewer connects). In a notebook widget its
             answer arrives once the cell has finished: collect it in a later cell.
         """
-        return self.act('compute.leiden', cells=cells, graph=graph, if_exists=if_exists, key_added=key_added, n_iterations=n_iterations, random_state=random_state, resolution=resolution, show=show)
+        return self.act('compute.leiden', cells=cells, graph=graph, if_exists=if_exists, key_added=key_added, n_iterations=n_iterations, random_state=random_state, resolution=resolution, resolutions=resolutions, restrict_to=restrict_to, show=show)
 
     def compute_list(
         self,
@@ -2599,7 +3125,7 @@ class ViewerActions:
     def compute_options(
         self,
         *,
-        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dpt', 'paga', 'palantir', 'gene-trends'],
+        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment'],
     ) -> ActionRequest:
         r"""List a method's options.
 
@@ -2611,7 +3137,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dpt", "paga", "palantir", "gene-trends"}
+        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment"}
             A method, by its id.
 
         Returns
@@ -2942,7 +3468,7 @@ class ViewerActions:
     def compute_price(
         self,
         *,
-        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dpt', 'paga', 'palantir', 'gene-trends'],
+        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment'],
         cells: str | Mapping[str, Any] = 'all',
         options: Sequence[Mapping[str, Any]] | Omit = OMIT,
     ) -> ActionRequest:
@@ -2956,7 +3482,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dpt", "paga", "palantir", "gene-trends"}
+        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment"}
             A method, by its id.
         cells : str or dict
             Keys: ``categories``, ``field``. Default ``'all'``.
@@ -3148,13 +3674,14 @@ class ViewerActions:
         self,
         *,
         result: str,
+        by: str | Omit = OMIT,
         component: int | Omit = OMIT,
         top: int = 20,
     ) -> ActionRequest:
         r"""Read a computed result.
 
         One computed result: what it was computed from, the elements it wrote, the numbers its method
-        answers, the scanpy line that asks for the same, where it differs from scanpy, and whether it is
+        answers, the package or paper it stands for with its lines, where it differs, and whether it is
         stale.
 
         Action ``compute.result``. It reads only and changes nothing; ``request.result()`` is what it
@@ -3164,6 +3691,9 @@ class ViewerActions:
         ----------
         result : str
             A computed result, by an element it wrote as slot/key.
+        by : str
+            A categorical field: each column of the cells it wrote by its categories (a number's mean
+            and quartiles, a labeling's cells a category). Optional: left out, the viewer decides.
         component : int
             PCA: the component whose top genes it answers. Optional: left out, the viewer decides.
         top : int
@@ -3175,7 +3705,256 @@ class ViewerActions:
             The request, sent at once (or as soon as the viewer connects). In a notebook widget its
             answer arrives once the cell has finished: collect it in a later cell.
         """
-        return self.act('compute.result', result=result, component=component, top=top)
+        return self.act('compute.result', result=result, by=by, component=component, top=top)
+
+    def compute_score_genes(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        ctrl_size: int = 50,
+        flavor: Literal['module', 'mean', 'median', 'mean_z', 'ucell'] = 'module',
+        gene_list: Mapping[str, Any] | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        matrix: str | None = None,
+        max_rank: int = 1500,
+        n_bins: int = 25,
+        random_state: int = 0,
+        show: bool = False,
+        values: Literal['auto', 'stored', 'normalized', 'log1p', 'normalized_log1p'] = 'auto',
+    ) -> ActionRequest:
+        r"""Compute gene score.
+
+        Each cell's score for a gene list: scanpy's module score, or the mean, median, mean z-score or
+        UCell score of its genes (sc.tl.score_genes): obs <score_name> (the list's name), uns
+        <score_name>.
+
+        Action ``compute.score-genes``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        ctrl_size : int
+            How many control genes are drawn from each expression bin the list's genes fall in. A bin
+            with fewer genes gives all of them. Default ``50``.
+        flavor : {"module", "mean", "median", "mean_z", "ucell"}
+            How a cell's score is made. Module score: the mean of the list's genes less the mean of
+            control genes drawn from the same expression bins, as scanpy's score_genes. Mean, Median: of
+            the list's genes. Mean z-score: each gene z-scored over the cells first, so a highly
+            expressed gene does not outweigh the rest. Rank-based (UCell): from where the list's genes
+            rank among every gene of the cell, between 0 and 1. Default ``'module'``.
+        gene_list : dict or None
+            {name, genes}: its genes matched to the matrix's by name, ignoring case; its name is the
+            result's. Keys: ``genes``, ``name``. Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        matrix : str or None
+            X, raw or layer:<name> (null: the matrix the data mapping shows). Default ``None``.
+        max_rank : int
+            The rank past which a gene counts as unexpressed (UCell's maxRank), at most the genes of the
+            matrix. It must be more than half of one more than the list's genes. Default ``1500``.
+        n_bins : int
+            How many bins the genes are cut into by their mean expression; the controls of a gene are
+            drawn from its bin. Default ``25``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        values : {"auto", "stored", "normalized", "log1p", "normalized_log1p"}
+            The values scored. Automatic: as Data mapping › Expression values shows them, so the score
+            is of the values the plots and the analyses read, and it is out of date once that setting
+            changes. Normalized scales each cell to the Expression values target by its total count, and
+            needs counts; log1p takes ln(1 + x). Default ``'auto'``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.score-genes', cells=cells, ctrl_size=ctrl_size, flavor=flavor, gene_list=gene_list, if_exists=if_exists, key_added=key_added, matrix=matrix, max_rank=max_rank, n_bins=n_bins, random_state=random_state, show=show, values=values)
+
+    def compute_score_genes_cell_cycle(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        g2m_genes: Mapping[str, Any] | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        matrix: str | None = None,
+        n_bins: int = 25,
+        random_state: int = 0,
+        s_genes: Mapping[str, Any] | None = None,
+        show: bool = False,
+        values: Literal['auto', 'stored', 'normalized', 'log1p', 'normalized_log1p'] = 'auto',
+    ) -> ActionRequest:
+        r"""Compute cell cycle.
+
+        Each cell's S and G2/M scores and its cell-cycle phase (G1, S, G2M)
+        (sc.tl.score_genes_cell_cycle): obs S_score, G2M_score, phase; uns cell_cycle.
+
+        Action ``compute.score-genes-cell-cycle``. It changes the data's meaning (fields, labels,
+        filters, highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        g2m_genes : dict or None
+            {name, genes} (null: Tirosh et al. 2016's list of G2/M phase, 54 genes). Keys: ``genes``,
+            ``name``. Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        matrix : str or None
+            X, raw or layer:<name> (null: the matrix the data mapping shows). Default ``None``.
+        n_bins : int
+            How many bins the genes are cut into by their mean expression; the controls of a gene are
+            drawn from its bin. Each score draws as many controls a bin as the shorter list has genes,
+            as scanpy does. Default ``25``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        s_genes : dict or None
+            {name, genes} (null: Tirosh et al. 2016's list of S phase, 43 genes). Keys: ``genes``,
+            ``name``. Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        values : {"auto", "stored", "normalized", "log1p", "normalized_log1p"}
+            The values scored. Automatic: as Data mapping › Expression values shows them, so the score
+            is of the values the plots and the analyses read, and it is out of date once that setting
+            changes. Normalized scales each cell to the Expression values target by its total count, and
+            needs counts; log1p takes ln(1 + x). Default ``'auto'``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.score-genes-cell-cycle', cells=cells, g2m_genes=g2m_genes, if_exists=if_exists, key_added=key_added, matrix=matrix, n_bins=n_bins, random_state=random_state, s_genes=s_genes, show=show, values=values)
+
+    def compute_scrublet(
+        self,
+        *,
+        batch_key: Literal[False] | str | None = None,
+        cells: str | Mapping[str, Any] = 'all',
+        expected_doublet_rate: float = 0.05,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        matrix: str | None = None,
+        mean_center: bool = True,
+        n_neighbors: int | None = None,
+        n_prin_comps: int = 30,
+        normalize_variance: bool = True,
+        random_state: int = 0,
+        show: bool = False,
+        sim_doublet_ratio: float = 2,
+        threshold: float | None = None,
+    ) -> ActionRequest:
+        r"""Compute doublets.
+
+        How likely each cell is two cells read as one (a doublet), by Scrublet, each sample on its own
+        (sc.pp.scrublet): obs doublet_score, predicted_doublet; uns scrublet.
+
+        Action ``compute.scrublet``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        batch_key : false or str or None
+            The sample field (a categorical obs key), or false when the cells are one sample; required.
+            Default ``None``.
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        expected_doublet_rate : float
+            The share of the cells expected to be doublets, which the scores are scaled by: about 0.008
+            for each 1,000 cells captured in a 10x channel. scanpy's default is 0.05. Default ``0.05``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        matrix : str or None
+            X, raw or layer:<name> (null: the counts, else the mapped matrix). Default ``None``.
+        mean_center : bool
+            Whether each gene's mean is taken out before the components. Off, the components are of the
+            values as they are (scanpy's truncated SVD). Default ``True``.
+        n_neighbors : int or None
+            The neighbors a cell is judged by, before the simulated doublets are added (null: half the
+            square root of its sample's cells). Default ``None``.
+        n_prin_comps : int
+            The principal components of each sample's selected genes the cells and the simulated
+            doublets are compared in; a sample of few cells or genes takes fewer. Default ``30``.
+        normalize_variance : bool
+            Whether each gene is divided by its standard deviation before the components, so every
+            selected gene weighs the same. Default ``True``.
+        random_state : int
+            The seed of its random draws. The same seed gives the same result in every browser and on
+            any number of cores; another seed gives another result of the same kind. Default ``0``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        sim_doublet_ratio : float
+            How many doublets each sample simulates for each of its cells: 2 simulates twice as many
+            doublets as the sample has cells. Default ``2``.
+        threshold : float or None
+            The score a cell is called a doublet above, for every sample (null: each sample's own,
+            between the two modes of its simulated doublets' scores). Default ``None``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.scrublet', batch_key=batch_key, cells=cells, expected_doublet_rate=expected_doublet_rate, if_exists=if_exists, key_added=key_added, matrix=matrix, mean_center=mean_center, n_neighbors=n_neighbors, n_prin_comps=n_prin_comps, normalize_variance=normalize_variance, random_state=random_state, show=show, sim_doublet_ratio=sim_doublet_ratio, threshold=threshold)
 
     def compute_tsne(
         self,
@@ -3247,8 +4026,8 @@ class ViewerActions:
             About how many neighbors each cell is held near (its neighbors computed first: three times
             as many). Default ``30``.
         random_state : int
-            The seed of the neighbor searches: of its own neighbors computed first, and of the layout's
-            nearest cells its kept share counts. The layout itself draws nothing. Default ``0``.
+            The seed of the search of its own neighbors, computed first. The layout and its kept share
+            draw nothing. Default ``0``.
         show : bool
             Show the result in the view in focus once it is computed: color by the new field (a result's
             first, where it writes several), show the new embedding, draw the new graph. If you do
@@ -5059,13 +5838,15 @@ class ViewerActions:
         self,
         *,
         file: str | Omit = OMIT,
+        in_place: bool | Omit = OMIT,
     ) -> ActionRequest:
         r"""Save AnnData with this state.
 
         Write a new Cellucid-ready AnnData file (.zarr.zip) of the whole open dataset with the state
         shown applied, as Python and R apply a session: renamed labels, user-defined fields and
-        highlight groups as obs columns, gene sets in uns and var, and a record of what was applied;
-        never over the dataset's own file.
+        highlight groups as obs columns, gene sets in uns and var, computed results, and a record of
+        what was applied; never over the dataset's own file. With in_place, add the same to the Zarr
+        folder the dataset was opened from instead (Chrome or Edge).
 
         Action ``history.anndata.save``. It acts outside the viewer's state and history (a file the
         person receives in the browser, a publication, or what the browser keeps for later visits),
@@ -5075,7 +5856,14 @@ class ViewerActions:
         ----------
         file : str
             The new file's name (.zarr.zip is added when it does not end so); "<dataset> with this
-            state.zarr.zip" when left out. Optional: left out, the viewer decides.
+            state.zarr.zip" when left out. Not with in_place. Optional: left out, the viewer decides.
+        in_place : bool
+            Add to the Zarr folder the dataset was opened from on this computer instead of writing a new
+            file: the folder's own elements are never touched (a rename, relabel or recolor of them is
+            left to a copy); only what earlier saves into it wrote is replaced or removed. Refused,
+            saying why, where that is not possible (another browser than Chrome or Edge, a file or a
+            link, a folder not opened with Open…). False when left out. Optional: left out, the viewer
+            decides.
 
         Returns
         -------
@@ -5083,7 +5871,7 @@ class ViewerActions:
             The request, sent at once (or as soon as the viewer connects). In a notebook widget its
             answer arrives once the cell has finished: collect it in a later cell.
         """
-        return self.act('history.anndata.save', file=file)
+        return self.act('history.anndata.save', file=file, in_place=in_place)
 
     def history_bookmark_set(
         self,

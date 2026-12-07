@@ -33,7 +33,9 @@ compared with one shared expected plan (``history_golden.expected.json``,
 - **Statuses**: ``write`` (the object lacks it), ``unchanged`` (the object
   holds exactly it already: applying again is a no-op, never a failure),
   ``replace`` (a column or gene set an earlier apply wrote, holding other
-  values, with ``overwrite=True``), ``not-applied`` (with the reason: a
+  values, with ``overwrite=True``), ``remove`` (an element by a grouping an
+  earlier apply wrote, whose grouping column this apply changes:
+  :func:`._computed.follow_labelings`), ``not-applied`` (with the reason: a
   column the person made is never replaced, a column or category the object
   lacks, a deletion, a presentation domain).
 - **Provenance**: one record per apply that wrote something, appended to
@@ -100,6 +102,12 @@ compared with one shared expected plan (``history_golden.expected.json``,
   object before the apply writes it. The Marker genes results written are
   recorded in ``uns['cellucid']['analyses']`` (JSON text: a list of the
   model's ``AppliedAnalysis``, :func:`._rank_genes_groups.analyses_applied`).
+- **A save into a Zarr folder** from the web app records what it wrote in
+  ``uns['cellucid']['in_place']``, a record of that folder: an apply that
+  writes drops it from the object (its elements are the object's own once
+  it is written anywhere). The row status ``remove`` is planned here only
+  for an element by a grouping an earlier apply wrote whose column this
+  apply replaces or relabels (above).
 - **The dataset** is the session's: its id (``datasetId``) must be the one
   the object declares (``uns['cellucid']['id']``), or the one it was shown
   under when the viewer was given another (``dataset_id=``; a viewer's
@@ -161,6 +169,7 @@ from ._computed import (
     follow_labelings,
     mapped_gene_slot,
     mapping_without_computed,
+    remove_computed,
     write_column,
     write_computed,
 )
@@ -198,6 +207,9 @@ from ._schema import (
 HISTORY_APPLIED_KEY = "history_applied"
 #: Where gene sets go (``uns['cellucid']['gene_sets']``), as a pull writes them.
 GENE_SETS_KEY = "gene_sets"
+#: What saves into a Zarr folder from the web app wrote (``uns['cellucid']['in_place']``): a record of that
+#: folder, whose elements carry its marks. An object an apply writes is another, so it never carries it.
+IN_PLACE_KEY = "in_place"
 #: The domains an apply writes; every other domain is presentation.
 DATA_DOMAINS = (CELLS_DOMAIN, COMPUTED_DOMAIN, FIELD_OVERLAYS_DOMAIN, GENE_SETS_DOMAIN, HIGHLIGHTS_DOMAIN)
 #: The data domains every session's state holds a value of (a session from
@@ -661,8 +673,10 @@ class _Writes:
     #: colors each is shown in (:func:`._colors.plan_column_colors`).
     recolor: dict[str, tuple[str, ...]]
     #: The computed elements written or replaced, each on the object's rows,
-    #: and what ``uns['cellucid']['computed']`` becomes (None: as it is).
+    #: those taken off it, and what ``uns['cellucid']['computed']`` becomes
+    #: (None: as it is).
     computed: list[_ComputedWrite]
+    computed_removes: list[_ComputedWrite]
     computed_record: str | None
     #: The Marker genes results written or replaced as scanpy keeps them, by
     #: ``uns`` key, and what ``uns['cellucid']['analyses']`` becomes (None: as it is).
@@ -691,8 +705,8 @@ class ApplyPlan(model.ApplyPlan):
 
     @property
     def writes_anything(self) -> bool:
-        """Whether applying it would write anything (a row to write or replace)."""
-        return any(row.status in ("write", "replace") for row in self.rows)
+        """Whether applying it would write anything (a row to write, replace or remove)."""
+        return any(row.status in ("write", "replace", "remove") for row in self.rows)
 
     def apply(self) -> ApplyReport:
         """Write the plan into the object it was made for, all at once, and
@@ -941,7 +955,8 @@ def _plan(
     )
     writes = _Writes(
         columns=columns, replaced=labels.replaced, rename=labels.rename, gene_sets=gene_sets, renamed=labels.renamed,
-        gene_set_columns=gene_set_columns, recolor=column_colors.recolor, computed=computed.writes, computed_record=computed.record,
+        gene_set_columns=gene_set_columns, recolor=column_colors.recolor, computed=computed.writes, computed_removes=computed.removes,
+        computed_record=computed.record,
         analyses=analyses.uns, analyses_record=analyses.record,
     )
     object.__setattr__(plan, _CONTEXT, _PlanContext(
@@ -1179,6 +1194,7 @@ def _write(plan: ApplyPlan) -> ApplyReport:
     uns = target.uns
     existing = uns.get("cellucid")
     record = copy.deepcopy(dict(existing)) if isinstance(existing, Mapping) else {}
+    record.pop(IN_PLACE_KEY, None)
     if writes.gene_sets:
         sets = dict(record.get(GENE_SETS_KEY) or {})
         sets.update(writes.gene_sets)
@@ -1191,6 +1207,7 @@ def _write(plan: ApplyPlan) -> ApplyReport:
         record[ANALYSES_KEY] = writes.analyses_record
     # The computed elements first: the labels of the step rename and relabel their columns as any other.
     write_computed(target, writes.computed)
+    remove_computed(target, writes.computed_removes)
     write_columns(target, writes.columns, replace=writes.replaced, rename=writes.rename, recolor=writes.recolor)
     # The gene sets' columns, where a computed column of the same gene axis goes: a new one after the frame's
     # columns, a replaced one in its place.
@@ -1300,8 +1317,11 @@ def apply_cellucid_session_to_anndata(
     What each row's status is: ``write``; ``unchanged`` (the object holds it
     already: applying the same step again changes nothing and reports so);
     ``replace`` (a column or gene set an earlier apply wrote, holding other
-    values, with ``overwrite=True``); ``not-applied`` with the reason in
-    ``note`` -- a column or gene set the person made is never replaced.
+    values, with ``overwrite=True``); ``remove`` (an element by a grouping,
+    a PAGA or a dendrogram, an earlier apply wrote, whose grouping column
+    this apply replaces or relabels: taken off the object, ``note`` saying
+    why); ``not-applied`` with the reason in ``note`` -- a column or gene set
+    the person made is never replaced.
 
     Each gene set written or replaced also gets a ``bool`` column on the
     gene axis the step's data mapping reads, where a computed column of that

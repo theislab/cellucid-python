@@ -137,10 +137,27 @@ files (`writes-file`: `history.share`, `history.anndata.save`,
 `stored.remove`). The agent
 presence installs the confirmer (`app/agent/presence/index.js`,
 `setConfirmer`); with none installed, an agent's dispatch of a `confirm`
-action is refused with code `needs-confirmation`. A person's dispatch
+action is refused with code `needs-confirmation`. One kind is asked by an
+implementation only: `writes-dataset`, writing into the folder the dataset
+was opened from (`ctx.confirmDatasetWrite(detail)`, as `confirmLink` and
+`confirmReplacing` are). `history.anndata.save` keeps `confirm:
+'writes-file'` with `confirmAt: 'handler'` and asks, once it knows where it
+writes, `writes-file` for a copy or `writes-dataset` for a save into the
+folder: an action has one `confirm`, and allowing files to be written never
+allows the person's data to be written into. A person's dispatch
 (`origin` other than `agent`) is never asked. Every other change of an agent
 passes the confirmer too, with its owner's estimate of the work
 ({doc}`32_agents_in_the_tab`).
+
+Every other answer an implementation awaits of the person, of any origin (a
+dialog of the page's own, the browser's file picker or its permission prompt),
+it awaits through `ctx.waitOnPerson(answer)`: its dispatch waits for the person
+until `answer` settles, as one the confirmer asks does (`idle()` passes it), and
+the page counts it as a wait on the person (`utils/person-wait.js`).
+Subscribers hear no `asking` for it: that event is the confirmer's question to
+an agent's person. `history.anndata.save` awaits its four this way: the Save
+dialog's where and what a save into the folder does, the browser's save dialog
+and its leave to write.
 
 ### The parameter schema subset
 
@@ -208,7 +225,7 @@ and `getStateDomains()`.
 |---|---|
 | `dispatch(type, params, meta)` | Apply (or read) one action; resolves `{outcome, step, unrecorded}` (`step` null for a read, a control, a history move or edit, a dataset opened, a change that changed nothing, or an action applied before the first tracker starts). `unrecorded` says why a change made no step: `unchanged` (it was so already), `retracted` (a merged change put back where its step began), `off` (only domains the History settings leave out changed), `paused`, `elsewhere` (another tracker shown meanwhile), `no-history` (no tracker started yet); null for a step made and for the effects that record none. An agent is told it after the result (`agent/bridge/mcp-content.js` `UNRECORDED_NOTES`); a notebook hears it in its `action_result` (`unrecorded`: the closed set `data/viewer-protocol.js` `VIEWER_ACTION_UNRECORDED`, with the sentence Python and R say), where `ActionRequest.unrecorded` / `request$unrecorded` keep it and collecting the outcome warns it. |
 | `provide(type, handler, {requires, plan, prepare})` | Install the implementation; returns its remover. An unknown type, a second implementation of one type, or a handler that is not a function throws. A handler is `(params, {signal, meta, confirm, confirmLink, heavy}) => outcome` (`confirm(detail)`: for a `confirmAt: 'handler'` action, ask the person now; `confirmLink(address)`: for an `opensLinks` action, ask about an address the person has not seen in this tab, an agent's only; `heavy(estimate)`: heavy work found while it runs, asked of an agent as heavy work unless its start was already judged heavy, declined → `ActionRefused` `declined`). The stages are optional and checked against the definition: `requires(params, {signal, meta})` answers the actions to apply first, `[{type, params}]` (only for an action that records a step); `plan(params, ctx)` and `prepare(planned, {signal, meta, heavy})` are given exactly for a definition with `prepares`, whose handler then also receives `ctx.planned` and `ctx.prepared` ({ref}`prepared-actions`). |
-| `provideEstimate(type, estimator)` | What an action of `type` would cost, from what this page measured: `{ms, bytes, what}` (each null when not known); the presence judges heavy work by it. Provided for `analysis.run`, `cells.read-genes` and `cells.open`, and by the history (`history/actions.js`) for `history.squash`, `history.branch.delete` and `history.step.delete` (what they would refuse, refused before the person is asked) and for what applies steps again, priced by the time those steps took when recorded: `history.step.delete`, `history.branch.without`, `history.branch.apply`, `history.verify` and `history.replay` (the saved state's steps, read from its first chunks; a replay of a step that summed the cells' totals is heavy before it starts). |
+| `provideEstimate(type, estimator)` | What an action of `type` would cost, from what this page measured: `{ms, bytes, what}` (each null when not known), and `requires` (`[{type, params}]`, the actions its run applies first, as its `requires` stage will name them): the dispatcher estimates each by its own owner's estimate and adds them, time and bytes summed, their words after the run's own (`analysis.run` of Gene signature names a `compute.score-genes` step a set); the presence judges heavy work by the sum. Provided for `analysis.run`, `cells.read-genes` and `cells.open`, and by the history (`history/actions.js`) for `history.squash`, `history.branch.delete` and `history.step.delete` (what they would refuse, refused before the person is asked) and for what applies steps again, priced by the time those steps took when recorded: `history.step.delete`, `history.branch.without`, `history.branch.apply`, `history.verify` and `history.replay` (the saved state's steps, read from its first chunks; a replay of a step that summed the cells' totals is heavy before it starts). |
 | `recordObserved(type, params, meta, outcome, {after, person})` | Record a change its owner already made (below). |
 | `addSettler(settle)`, `settle()` | A gesture recorded only once it settles (a camera drag) registers how to end it now; the history calls `settle()` before it moves, so a move never starts before the gesture is a step. |
 | `stop(match)` | Stop the dispatches whose meta matches (the person's Stop of an agent turn), from the moment they are dispatched: one waiting for its estimate, the person's answer or the gate never runs; one waiting for an action it requires ends with that action; one planning or preparing ends having changed nothing (a preparing one at once, whatever its implementation waits for); one running ends as a cancellation and a change is rolled back (one that `keepsWhenStopped` answers and keeps its step). |
@@ -219,7 +236,7 @@ and `getStateDomains()`.
 | `provided(type)`, `unprovided()` | Whether a type has an implementation now; every type that has none. |
 | `setRecorder`, `setGate`, `setConfirmer` | Installed by the history (recorder and gate) and by the agent presence (`app/agent/presence/index.js`: the person's permissions). |
 | `subscribe(listener)` | Every dispatch, reads included, as it starts and ends: `{kind: 'start' | 'done' | 'failed', type, params, meta, step?, outcome?, error?}`; and `asking`, then `answered` (`allowed`), when the person is asked about an agent's change. |
-| `idle()` | Resolves once every dispatch has ended, those made meanwhile included, but for those waiting for the person's go-ahead. A dispatch counts from the moment it is made, so one waiting at the history's gate or for its estimate counts; one waiting for the person's answer does not, from the moment the confirmer asks the person (its `asking()`; a change the settings allow at once is never waiting) until the answer: asked at its start, by its implementation (`ctx.confirm`, `ctx.confirmLink`, `ctx.confirmReplacing`, `ctx.heavy`), or about heavy work an internal dispatch it runs finds. Nor does one whose long work runs (`prepare`), or that waits for a required action in either state: that work holds no state, and the page awaits `idle()` (the history's `idle()`, which the State panel's step revealer awaits), so counting it would hold a revealed step for minutes. It is judged again whenever a dispatch ends, the person is asked or answers, or long work begins or ends. For a control's caller (tests, a host); never awaited inside a dispatch. |
+| `idle()` | Resolves once every dispatch has ended, those made meanwhile included, but for those waiting for the person's go-ahead. A dispatch counts from the moment it is made, so one waiting at the history's gate or for its estimate counts; one waiting for the person's answer does not, from the moment the confirmer asks the person (its `asking()`; a change the settings allow at once is never waiting) until the answer: asked at its start, by its implementation (`ctx.confirm`, `ctx.confirmLink`, `ctx.confirmReplacing`, `ctx.confirmDatasetWrite`, `ctx.heavy`), or about heavy work an internal dispatch it runs finds; nor does one whose implementation awaits an answer no confirmer asks (`ctx.waitOnPerson(answer)`: a dialog of the page's own, the browser's file picker or permission prompt), from the moment it awaits it until it settles. Nor does one whose long work runs (`prepare`), or that waits for a required action in either state: that work holds no state, and the page awaits `idle()` (the history's `idle()`, which the State panel's step revealer awaits), so counting it would hold a revealed step for minutes. It is judged again whenever a dispatch ends, the person is asked or answers, or long work begins or ends. For a control's caller (tests, a host); never awaited inside a dispatch. |
 | `whenApplied()` | Resolves once no change is applying (the changes past the gate). What the history's own moves and the save path wait for from inside their turn, where a change waiting at the gate waits for them. |
 | `retire()` | The application's teardown (`main.js`), before the state domains' owners are withdrawn: every dispatch under way ends with one cancellation (kind `closed`) wherever it is, its recording included, so none records a step or puts state back into a withdrawn owner; every later dispatch is refused with it. Synchronous, and final for the page. |
 
@@ -441,12 +458,28 @@ step. Its callers on main:
 | `app/analysis/actions.js` | a person's changes in an analysis panel or window (view, plot, size and window), recorded once the work they started settles |
 | `ui/modules/cinematic-camera/index.js` | `camera-path.playback.set`: the Camera Path's playback settings |
 | `ui/modules/figure-export/figure-export-ui.js` | `figure-export.set`: the Figure export panel's settings (the `settings` domain's `figureExport` record) |
+| `app/compute/ui/gestures/scrub.js` | `color.by` when a scrub of a Leiden ladder is let go, with the recolor of the rung let go as `after`; a key's move observed at its key, with its let-go as `after` |
 
 **A change that sets off more work** (an analysis's redraw, its run after a
 delay) passes that work as `after`: it is under way from the change
 (`history.idle` waits for it), registered the moment the person makes the
-change and recorded once the work settles, one step holding all of it. A
-change made while the history restores is ignored at that moment. A camera
+change and recorded once the work settles, one step holding all of it. Work
+that resolves `false` says the change never came to be (a scrub let go on a
+rung its recolor never showed: a newer move took over, the mode closed), and
+nothing is recorded. A change whose step is known only once its work ends
+(the scrub's let-go, recorded once the view shows the rung) is observed at its
+event with that work as `after`, never recorded after awaiting the work: in
+between, nothing would count toward `history.idle`, and a move or an action on
+its domains could go first. A change its owner ends on an event of its own, not
+the control's, first runs the control's input that has not run yet: a slider
+drag let go on the window's `pointerup` runs the slider's move no frame has run
+yet (`createSliderField`'s `flush`) before it is observed, so a release that
+comes before any frame ends on the last position. A change let go only once the
+keys rest (the scrub's keys) is observed at each key with the let-go as
+`after`; the next key's change takes over and the earlier one resolves `false`,
+so the keys resting are one step, and `history.idle` covers it from the first
+key, not from the settle. A change made while the history restores is
+ignored at that moment. A camera
 gesture is recorded when the viewer says it settled; an action on the
 cameras that starts while it still moves, or a move of the history, ends it
 first (`addSettler`), so no camera motion is met as a change made outside an
@@ -1380,7 +1413,8 @@ by `provideAnnDataCopyAction` in `main.js`) is one path for the History ⋯
 menu's **Save AnnData with this state…** and for agents, Python and R
 (`save_anndata(...)` in its pseudocode line). It writes a **new**
 Cellucid-ready AnnData `.zarr.zip` of the open dataset with the state shown
-applied, never over the dataset's own file:
+applied, never over the dataset's own file, or (`in_place`) adds that state
+to the AnnData or MuData Zarr folder the dataset was opened from:
 
 1. **The destination first**, while the person's click still lets the page
    open a dialog: `showSaveFilePicker` (origin `user`, user activation, a
@@ -1442,15 +1476,46 @@ applied, never over the dataset's own file:
    is left under its name) and the spool's files are removed; nothing is
    downloaded.
 
-The result (`file`, `to: 'file' | 'download'`, `bytes`, `layout`, `cells`,
-the tracker, branch and step, `applied`, `rows`, `left_out`) is the action's.
+**Into the folder** (`in_place: true`, offered where `folderOffer` finds a
+browser that writes into a folder of this computer with a file's `move()`, a
+Zarr store opened as a folder, and its kept handle; refused with the same
+line elsewhere). A person's save asks where first (the State panel's Save
+dialog, `ui/modules/state/save-anndata-dialog.js`). The plan is
+`planAnnDataCopy({inPlace: true, mountedOnPath})`: the copy's plan with the
+owner's rule where it would write over something. An element the folder holds
+is replaced only where an earlier save into the folder wrote it (both marks,
+`uns['cellucid']['in_place']` and the element's `cellucid-in-place`
+attribute, name one id: `copy-target.js` reads them); every other element is
+the folder's own and is not applied. A rename of a column, a relabel or merge
+of one of the folder's own columns' categories, and colors over its own
+`uns['<column>_colors']` are `not-applied` rows that only a copy writes. An
+element an earlier save wrote of a computed result is removed (row status
+`remove`, the history model's) where no result of the step holds its key and a
+step on the path from the tracker's opening mounted that result, or where it
+follows a labeling whose column the save changes (the copy's `follows` rule,
+which in a copy leaves such an element out); one of the folder's own is left
+to a copy. The plan
+answers the `InPlaceSave` (`{write, replace, remove, changes}`) the reader
+worker writes (`data/anndata/write/in-place.js`); the folder's question lists
+its groups before a byte is written, and the browser's read-write permission
+is asked in the click that said yes (`local-file-handles.js`
+`writePermission`). After the save the reader adopts the folder and the page's
+computed data follows it (`computed-data.js` `fileChanged`); the kept handle
+is made again from the folder as it now is (`keepWrittenFolder`). A copy
+drops `uns['cellucid']['in_place']`: the record is the folder's.
+
+The result (`file`, `to: 'file' | 'download' | 'folder'`, `bytes`, null for a
+folder, `layout`, `cells`, the tracker, branch and step, `applied`, `rows`, a
+row's status `remove` too, `left_out`) is the action's.
 Tests: `tests/history-anndata-copy.test.mjs` (the plan against the golden
 history), `tests/history-anndata-copy-save.test.mjs` (destinations, refusals,
 cancel), `tests/anndata-copy-contract.test.mjs` (the writer's checks) and
 `tests/browser/history-anndata-copy.spec.mjs` (saved from the menu and read
 back by the app and by anndata and cellucid-python, a cancel mid-write, a
-MuData). The file's profile:
-{ref}`browser copy <browser-copy-profile>`.
+MuData), with `tests/browser/anndata-in-place.spec.mjs` for a save into the
+folder. The file's profile:
+{ref}`browser copy <browser-copy-profile>`; a save into the folder:
+{ref}`in-place-saves`.
 
 ---
 

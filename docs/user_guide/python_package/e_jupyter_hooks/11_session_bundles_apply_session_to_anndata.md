@@ -123,7 +123,7 @@ DataFrame, one row per change, in domain order:
 | `column` | the column a category is in |
 | `from` | the old name or category |
 | `cells` | the cells it labels |
-| `status` | `write`, `unchanged`, `replace` or `not-applied` |
+| `status` | `write`, `unchanged`, `replace`, `remove` or `not-applied` |
 | `note` | why, in a sentence |
 
 The statuses:
@@ -134,14 +134,18 @@ The statuses:
   `plan.writes_anything` false, and the report's `applied` false.
 - `replace`: a column or gene set an earlier apply wrote, holding other
   values, with `overwrite=True`.
+- `remove`: an element by a grouping (a PAGA, its groups' sizes, a
+  dendrogram) an earlier apply wrote, whose grouping column this apply
+  replaces or relabels away from the categories it was computed on: taken off
+  the object, with why in `note` (see below).
 - `not-applied`, with the reason in `note`: a column or gene set the person
   made is never replaced, whatever `overwrite` says; a column or category the
   object does not have; a deletion; a presentation domain; a column or gene
   set an earlier apply wrote with other values, without `overwrite`.
 
 `plan.apply()` makes the plan again first and refuses an object that changed
-since ("make the plan again"), then writes every row to write or replace at
-once. It returns an {class}`~cellucid.ApplyReport`: `plan`, `applied` (whether
+since ("make the plan again"), then writes every row to write or replace,
+and takes off every row to remove, at once. It returns an {class}`~cellucid.ApplyReport`: `plan`, `applied` (whether
 anything was written), `provenance` (the record written, or `None`) and
 `adata`. Every check runs before anything is written, so a failed apply
 leaves the object as it was. The object is written in place.
@@ -163,7 +167,17 @@ element, `kind` `computed`, named `slot/key`, before every other row:
 | QC flags | `adata.obs['outlier']`, `adata.obs['mt_outlier']` (booleans; the nullable `boolean` dtype where a cell has none) and `adata.uns['outlier_thresholds']` |
 | A gene selection | `adata.var['highly_variable']` with the flavor's statistics (`means`, `binomial_deviance`, …) and `adata.uns['hvg']` |
 | PCA | `adata.obsm['X_pca']`, `adata.varm['PCs']` and `adata.uns['pca']` |
-| Leiden clusters | `adata.obs['leiden']`, a categorical |
+| Leiden clusters | `adata.obs['leiden']`, a categorical; each resolution of a ladder its own column (`leiden_r0.5`); a sub-clustering `adata.obs['leiden_R']` (a later refinement written over it with `overwrite=True`) |
+| A dendrogram | `adata.uns['dendrogram_<groups>']` as `sc.tl.dendrogram` writes it, which `sc.pl.dotplot(..., dendrogram=True)` reads, only while the grouping column has the categories it was computed on (as PAGA; an apply that changes the column removes the one an earlier apply wrote) |
+| A gene score | `adata.obs['<list name>']` (`float32`) and `adata.uns['<list name>']`, its record (an empty list of genes written as text) |
+| The cell cycle | `adata.obs['S_score']`, `adata.obs['G2M_score']`, `adata.obs['phase']` (a categorical) and `adata.uns['cell_cycle']` |
+| Doublets | `adata.obs['doublet_score']`, `adata.obs['predicted_doublet']` (the nullable `boolean` dtype where a cell has no call) and `adata.uns['scrublet']`, by sample |
+| Layout quality | `adata.obs['<basis>_quality']` (`float32`; with Split `<basis>_torn`, `<basis>_crushed`; two layouts compared, the second's too and `<basis>_vs_<basis2>_quality`) |
+| Label purity | `adata.obs['<labels>_purity']` (`float32`) |
+| Label propagation | `adata.obs['<labels>_propagated']` (a categorical, in the colors it was shown in) and `adata.obs['<labels>_propagated_confidence']` (`float32`) |
+| Labeling agreement | `adata.obs['<labels>_vs_<reference>_agreement']` (the nullable `boolean` dtype) and `adata.uns['<labels>_vs_<reference>_agreement']` (`ari`, `nmi`, the matching, the contingency table) |
+| Batch mixing | `adata.obs['<batch>_lisi']` and, with cell types, `adata.obs['<labels>_lisi']` (`float32`) |
+| Condition enrichment | `adata.obs['<condition>_enrichment_logfc']`, `adata.obs['<condition>_enrichment_significant']` (with samples; the nullable `boolean` dtype where a cell is in no tested neighborhood), `adata.uns['<condition>_enrichment']` (miloR's columns of each neighborhood) and `adata.uns['<condition>_enrichment_index']`, the index cells' `obs_names` |
 | A UMAP | `adata.obsm['X_umap']`, `float32` |
 | A t-SNE | `adata.obsm['X_tsne']` and `adata.uns['tsne']`, with its own neighbors `adata.obsp['tsne_neighbors_distances']`, `adata.obsp['tsne_neighbors_connectivities']` and `adata.uns['tsne_neighbors']` |
 | ForceAtlas2 | `adata.obsm['X_draw_graph_fa']` and `adata.uns['draw_graph']` (in 3D `X_draw_graph_fa_3d` and `draw_graph_3d`), which `sc.pl.draw_graph(adata, layout='fa')` draws |
@@ -184,6 +198,13 @@ session.apply(adata, dry_run=False)
 sc.pl.embedding(adata, basis="X_umap", color="leiden")   # scanpy reads them as its own
 cellucid.computed_applied(adata)   # each result written: its id, method, recipe and keys
 ```
+
+Every method's elements are held to the shared golden history, which has a
+branch of each family; its "Quality" branch holds doublets by sample (one
+sample left with no threshold), layout quality of two layouts and of one
+carried as its recipe, label purity, propagation, agreement, batch mixing and
+condition enrichment with its index cells, applied as the web app's copy
+writes them.
 
 - **Written by structure, never by method.** The package reads one table it
   shares with the web app and cellucid-r (`computed_structures.json`): where
@@ -440,6 +461,22 @@ shown in at the step (recorded, never applied; None when the session holds
 none), and `session` the session file itself (base64) with
 `keep_session=True`, so the history can be rebuilt from the object alone.
 cellucid-r's `cellucid_history_applied()` reads the same records.
+
+An element by a grouping (a PAGA, its groups' sizes, a dendrogram) whose
+grouping column, as the apply leaves the object, no longer holds the
+categories it was computed on is left out with a note that names no method
+("Computed by the 12 groups obs['leiden'] had; it now has 11. Compute it again
+on the column as it is now."): `not-applied` when the apply would write it,
+and `remove` when an earlier apply wrote it and this one replaces or relabels
+its column (a cut's `leiden_R` applied with `overwrite=True` over the
+sub-clustering's takes the sub-clustering's `uns['dendrogram_leiden_R']` off
+the object), so `sc.pl.dotplot(..., dendrogram=True)` never reads a tree of
+other groups. One whose column the apply leaves as it was stays.
+`uns['cellucid']['in_place']`, the web app's record of what saves into a Zarr
+folder in place wrote ({ref}`in-place-saves`), is the record of that one
+folder: the apply drops it from the object it writes, so a copy written with
+`write_zarr` or `write_h5ad` never carries it. Saving into a folder in place
+is the web app's (Chrome, Edge); the package writes a whole copy.
 
 ## What is checked
 

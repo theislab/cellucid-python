@@ -39,8 +39,11 @@ reported as not applied, with how to get its values.
   record with its ``X_pca``, a diffusion map's eigenvalues with its
   eigenvectors) is not applied when that one is not, and an element that
   follows its labeling is not applied where the grouping column is not the
-  one it was computed by. A data frame whose column names a store cannot
-  hold is the session's defect, refused before anything is written.
+  one it was computed by; ``remove``: one the object holds from this result
+  already whose grouping column this apply replaces or relabels away from
+  the categories it was computed by, taken off the object with why. A data
+  frame whose column names a store cannot hold is the session's defect,
+  refused before anything is written.
 - **Where.** An element goes to its slot: ``obs``, ``var``, ``obsm``,
   ``varm``, ``obsp``, ``uns``, or the raw matrix's ``raw.var`` and
   ``raw.varm`` (a gene-axis element of a computation that read ``raw.X``).
@@ -86,7 +89,10 @@ reported as not applied, with how to get its values.
   apply renames counts as itself); otherwise it is not applied, with why:
   the grouping is a computed column this apply does not write, the object
   has no such column, or its categories are others (merged, added, dropped,
-  reordered, another column under the key). A modality's own (PAGA by a
+  reordered, another column under the key). One the object holds from its
+  result already is held to the same rule (against the object's own column
+  where the grouping is not applied): the apply that changes its column
+  takes it off the object, with the same why. A modality's own (PAGA by a
   modality's grouping, as ``sc.tl.paga(mdata['rna'], groups='cell_type')``
   writes it into the modality) is by the modality's column, which an apply
   never relabels.
@@ -148,6 +154,9 @@ RECIPE_ONLY_NOTES = {
     "pushed": "Only its record is here, not its values: a notebook pushed it, and nothing computes it. Push it again, then save the session or the AnnData again.",
 }
 REPLACED_ELEMENT_NOTE = "Written by an earlier apply from another computation; replaced."
+#: What a person does once an element by a labeling's groups is no longer by its column's categories (the web app's
+#: ``COMPUTE_AGAIN``, ``data/anndata/paga-record.js``).
+COMPUTE_AGAIN = "Compute it again on the column as it is now."
 #: The name of a data frame's index in a store (anndata's ``_index``): no column of a frame takes it.
 FRAME_INDEX = "_index"
 
@@ -539,10 +548,12 @@ def _graph(element: CarriedElement, cells: np.ndarray | None, n_obs: int, what: 
 def _record(value: Any, parts: Mapping[str, np.ndarray]) -> Any:
     """An ``uns`` record as scanpy keeps one: its JSON, an array inside it
     (``{"$part", "shape"}``) as a numpy array of the type the session
-    carries, and a sparse matrix (``{"$sparse", "format", "shape"}``) as
-    scipy's."""
+    carries, a sparse matrix (``{"$sparse", "format", "shape"}``) as
+    scipy's, and an empty list as an empty array of text."""
     if isinstance(value, list):
-        return [_record(item, parts) for item in value]
+        # A list of nothing is text, as the web app's element writer writes one (a gene list none of whose genes
+        # was found): anndata writes an empty object array as text, an empty list as float64.
+        return [_record(item, parts) for item in value] if value else np.array([], dtype=object)
     if not isinstance(value, dict):
         return value
     if isinstance(value.get("$part"), str):
@@ -674,12 +685,14 @@ class _ComputedPlan:
     """The computed rows of a plan and what applying them writes.
 
     ``rows``: one a mounted element; ``writes``: the elements written or
-    replaced; ``record``: what ``uns['cellucid']['computed']`` becomes (JSON
-    text), or None when it stays as it is.
+    replaced; ``removes``: those taken off the object (the ``follows`` rule's,
+    each its ``value`` None); ``record``: what ``uns['cellucid']['computed']``
+    becomes (JSON text), or None when it stays as it is.
     """
 
     rows: list[dict[str, Any]]
     writes: list[_ComputedWrite]
+    removes: list[_ComputedWrite]
     record: str | None
 
 
@@ -880,16 +893,23 @@ def unaligned_note(key: str, groups: str, recorded: list[str], categories: list[
     """Why an element by a labeling's categories (``recorded``, in order) is
     not by the categories the grouping column holds now (``categories``,
     None when it holds none), or None when it is: the rule the viewer's
-    PAGA overlay draws by (the web app's ``pagaAligned``)."""
+    PAGA overlay draws by (the web app's ``pagaAligned``), held to every
+    structure that follows its labeling (a dendrogram as a graph of groups),
+    so its words name no method."""
     column = f"obs['{groups}']"
     if categories is None:
         return f"uns['{key}'] is by the groups of {column}, which this dataset does not hold as categories."
+    again = COMPUTE_AGAIN
     if len(recorded) != len(categories):
         return (f"Computed by the {len(recorded):,} {plural(len(recorded), 'group')} {column} had; it now has "
-                f"{len(categories)}. Compute PAGA again on it.")
+                f"{len(categories)}. {again}")
     if recorded == categories:
         return None
-    return f"Computed by the groups {column} had; its categories changed since. Compute PAGA again on it."
+    return f"Computed by the groups {column} had; its categories changed since. {again}"
+
+
+#: The statuses of an element the ``follows`` rule holds to its grouping: one the apply writes, and one the object holds.
+_FOLLOWED_STATUSES = ("write", "replace", "unchanged")
 
 
 def follow_labelings(decided: list[DecidedResult], adata: Any, obs: pd.DataFrame, labels: Any) -> None:
@@ -902,8 +922,11 @@ def follow_labelings(decided: list[DecidedResult], adata: Any, obs: pd.DataFrame
     earlier one, whose label the column holds now. Otherwise it is not
     applied, with why: the grouping is a computed column this apply does not
     write, the object has no such column, or its categories are others
-    (merged, added, dropped, reordered, another column under the key). An
-    element the object holds already (``unchanged``) stays as it is. A
+    (merged, added, dropped, reordered, another column under the key). One
+    the object holds from its result already (``unchanged``) is held to the
+    same rule against the column as the apply leaves it (the object's own,
+    where the grouping is not applied): the apply that replaces or relabels
+    that column takes it off the object (``remove``), with the same why. A
     modality's own element is by its modality's column, which an apply never
     relabels: held to its categories as computed or stored.
 
@@ -917,8 +940,9 @@ def follow_labelings(decided: list[DecidedResult], adata: Any, obs: pd.DataFrame
     relabeled = {plan.name: plan.values for plan in labels.replaced}
     for entry in entries:
         element = entry.element
-        if _structure(element["structure"])["follows"] != "labeling" or entry.status not in ("write", "replace"):
+        if _structure(element["structure"])["follows"] != "labeling" or entry.status not in _FOLLOWED_STATUSES:
             continue
+        held_already = entry.status == "unchanged"
         about = element.get("about")
         groups = about.get("groups") if isinstance(about, Mapping) else None
         categories = about.get("categories") if isinstance(about, Mapping) else None
@@ -935,7 +959,7 @@ def follow_labelings(decided: list[DecidedResult], adata: Any, obs: pd.DataFrame
             None,
         )
         note: str | None = None
-        if grouping is not None and grouping.status == "not-applied":
+        if not held_already and grouping is not None and grouping.status == "not-applied":
             note = grouping_not_applied_note(column)
         elif modality is not None:
             # A modality's obs is never relabeled by an apply: its column, as this apply writes it or as stored, holds
@@ -974,16 +998,18 @@ def follow_labelings(decided: list[DecidedResult], adata: Any, obs: pd.DataFrame
                         shown = [label_text(category) for category in after]
                     note = unaligned_note(element["key"], groups, recorded, shown)
         if note is not None:
-            entry.status = "not-applied"
+            entry.status = "remove" if held_already else "not-applied"
             entry.note = note
 
 
 def computed_rows(decided: list[DecidedResult], adata: Any) -> _ComputedPlan:
-    """The rows of a decided plan, the elements it writes and what the
-    object's record of computed results becomes."""
+    """The rows of a decided plan, the elements it writes and takes off the
+    object, and what the object's record of computed results becomes: each
+    earlier entry with the keys it still holds, then what this apply wrote."""
     earlier = computed_applied(adata)
     rows: list[dict[str, Any]] = []
     writes: list[_ComputedWrite] = []
+    removes: list[_ComputedWrite] = []
     wrote: dict[str, dict[str, Any]] = {}
     for each in decided:
         result = each.result
@@ -996,14 +1022,17 @@ def computed_rows(decided: list[DecidedResult], adata: Any) -> _ComputedPlan:
             # The cells its result was computed on, for an element on an axis (a value a cell or a gene).
             on_axis = _structure(element["structure"])["axis"] is not None
             rows.append(_row(name, scoped if on_axis and isinstance(scoped, int) and not isinstance(scoped, bool) else None, entry.status, entry.note))
+            if entry.status == "remove":
+                removes.append(_ComputedWrite(slot=slot, key=key, modality=modality, value=None))
             if entry.status not in ("write", "replace"):
                 continue
             writes.append(_ComputedWrite(slot=slot, key=key, modality=modality, value=entry.value))
             wrote.setdefault(result["id"], {"method": result["method"], "recipe": result["recipe"], "keys": []})["keys"].append(name)
-    if not wrote:
-        return _ComputedPlan(rows=rows, writes=writes, record=None)
+    if not wrote and not removes:
+        return _ComputedPlan(rows=rows, writes=writes, removes=removes, record=None)
     # The record: each earlier result with the keys it still holds, then what this apply wrote.
     taken = {name for applied in wrote.values() for name in applied["keys"]}
+    taken |= {element_name(remove.slot, remove.key, remove.modality) for remove in removes}
     entries: list[dict[str, Any]] = []
     for applied in earlier:
         kept = [name for name in applied["keys"] if name not in taken]
@@ -1016,7 +1045,7 @@ def computed_rows(decided: list[DecidedResult], adata: Any) -> _ComputedPlan:
     for index, applied in enumerate(entries):
         _rules.check_record("AppliedComputed", applied, f"computed[{index}]")
     record = json.dumps(entries, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    return _ComputedPlan(rows=rows, writes=writes, record=record)
+    return _ComputedPlan(rows=rows, writes=writes, removes=removes, record=record)
 
 
 def write_column(place: _Place, key: str, values: pd.Series | np.ndarray) -> None:
@@ -1049,3 +1078,13 @@ def write_computed(adata: Any, writes: list[_ComputedWrite]) -> None:
             write_column(place, write.key, write.value)
         else:
             place.holder[write.key] = write.value
+
+
+def remove_computed(adata: Any, removes: list[_ComputedWrite]) -> None:
+    """Take the elements a plan removes off the object: each an ``uns``
+    record (the only slot a structure that follows its labeling is in), of a
+    modality from the modality's."""
+    for remove in removes:
+        place = _place(adata, remove.slot, remove.key, remove.modality)
+        assert isinstance(place, _Place) and place.attribute == "uns"
+        del place.holder[remove.key]

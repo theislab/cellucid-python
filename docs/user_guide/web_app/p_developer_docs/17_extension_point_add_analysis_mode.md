@@ -288,13 +288,17 @@ A method is these places, in this order:
    diagnostics (plots that read the result alone, each with a builder in
    `app/compute/diagnostics.js`; each declares what it reads, `reads` with
    `ranked` for the genes its recipe ranks, and a plot of points its `axes`,
-   and its builder reaches nothing else) and `notes`, its step's label, the scanpy line
-   (`code(params, read)` reads the asked params with the recipe's over them
+   and its builder reaches nothing else) and `notes`, its step's label, the lines
+   that ask for the same in what it stands for (`code(params, read)` reads the asked params with the recipe's over them
    and what the run read: write it with the pieces of `methods/lines.js`, add a
    chain to `scripts/lib/method-line-cases.mjs` and run
    `scripts/generate-method-lines.py`), what it
-   stands for where that is not one scanpy function (`reference`), the citation
-   and the differences from scanpy. A select, segmented or flags option keeps
+   stands for where that is not one scanpy function (`reference`; a package
+   joins by its row of `REFERENCE_PACKAGES`, keyed by the name its language
+   loads it by, with its name as its authors write it, the title of those
+   lines; the chain of its lines runs in the first reference environment that
+   has the package installed), the citation and the differences from what it
+   stands for. A select, segmented or flags option keeps
    fixed choices; what the data rules out is `unusable(context, record)`, and
    `auto` is a choice the kernel resolves. A title reads as it does inside a
    sentence ("gene selection"), and short enough that its status and queue
@@ -305,7 +309,26 @@ A method is these places, in this order:
    option kind of its own (`analysis/options/option-schema.js`, its parameter
    in `app/actions/definitions/analysis.js`, its control in
    `render-options-form.js`); an option a run cannot go without is
-   `required` (a draft may hold its null).
+   `required` (a draft may hold its null), and a labeling or an optional
+   embedding may offer an explicit none (`explicitNone`, the value `false`:
+   "One sample", layout quality's second layout "None"); an embedding left to
+   Automatic may read the other dimension of the layout another option reads
+   (`automatic: {otherDimensionOf}`). A kernel whose chain follows the values
+   of a field's codes (a labeling's, the field of named categories: the design
+   of condition enrichment's samples) reads them before the chain
+   (`kernel.sizedBy`). A phase whose work the data decide (label propagation's
+   steps) says `atMost`, so its price says "up to" and a run is noted at the
+   work it did. A
+   gene list is an input of kind `geneList`, named by a `gene-sets` option of
+   one set (`single`). Several values of one number option in one run, one
+   result a value, is a `sweep: {list, each}` (Leiden's ladder; its kernel
+   lays the chain out, `sweepChain`, and splits what it made, `sweepSplit`);
+   the plot's drawing tools a method offers are `gestures`, each refused at
+   declaration where the method lacks what it fills (`GESTURE_NEEDS`); a
+   search the gestures ask is the kernel's `searchChain` and `searched`. A
+   labeling output that keeps a field's categories in their colors says
+   `carries`. A chain whose later steps follow what its earlier steps found
+   (each sample's genes) gives a `second: {inputs, make}` part.
 4. **One line** in `METHODS` of `app/compute/methods/index.js`.
 5. **A structure**, only if it writes a kind of element no method writes yet.
    It is a five-place change: the slot table `data/anndata/element-slots.js`
@@ -323,7 +346,7 @@ A method is these places, in this order:
    form in `data/kept/computed-format.js` and its node in
    `data/anndata/views/mounted.js`;
    a result of it in the golden history (`scripts/generate-history-golden.mjs`,
-   the branch "Computed" or "Prepare"); a row of the first-class matrix
+   the branch "Computed", "Prepare" or "Quality"); a row of the first-class matrix
    (`tests/browser/helpers/compute-first-class.mjs` `FIRST_CLASS_MATRIX`: what
    the same actions answer on a stored twin and on the computed element, on the
    fixture the row names); and, only where its slot's pair of form and axis is
@@ -404,8 +427,8 @@ data-guard class or a field its input groups by that the guard does not
 check, a structure with no row of the first-class matrix). It walks
 each method's parameter grid (`parameterGrid`: every option moved alone to each
 value its declaration names, resolved as a run resolves it), so an output never
-written, an `auto` left in a recipe or a scanpy line that does not call what the
-recipe stands for fails too. `tests/compute-diagnostics-contract.test.mjs`
+written, an `auto` left in a recipe, or lines that do not call what the recipe
+stands for or a reference with no name, fails too. `tests/compute-diagnostics-contract.test.mjs`
 names a diagnostic with no builder, and draws every diagnostic for every
 recipe of the grid and every gene-selection flavour of the flavour table from
 reads that answer only what it declares.

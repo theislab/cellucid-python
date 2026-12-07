@@ -94,7 +94,7 @@ once from the start.
 | `--centroid-min-points N` | The fewest cells a category needs for the outlier filter to measure it | without it the file's own `centroidMinPoints`, else 10; stored quantiles written for another number are computed again in the browser |
 | `--dataset-name NAME` | Set the display name | Defaults to the store's `uns['cellucid']['name']`, else the file's name |
 | `--dataset-id ID` | Set the stable dataset identifier | Defaults to the store's `uns['cellucid']['id']`, else the file's name without its extension |
-| `--obs-key KEY` | Show this `obs` column; repeat per column, in order | every column is shown when omitted |
+| `--obs-key KEY` | Show this `obs` column; repeat per column, in order (the columns Cellucid writes into the data later follow them) | every column is shown when omitted |
 | `--vector-field-default FIELD_ID` | The vector field the overlay opens on: `<field>` of an `obsm['<field>_<basis>']` array drawn over `X_<basis>` (`velocity` for `velocity_umap`) | |
 | `--modality NAME` | The modality a multimodal dataset (a MuData) opens on | without it the file's own `modality`, else the first gene-expression modality; refused for an AnnData, which has one feature space |
 | `--embedding-1d`, `--embedding-2d`, `--embedding-3d KEY[:COLUMNS]` | The `obsm` array (and 0-based columns) of a dimension slot | |

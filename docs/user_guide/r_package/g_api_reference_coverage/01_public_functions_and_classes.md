@@ -123,7 +123,7 @@ See {doc}`../b_concepts_mental_models/03_dataset_identity_and_reproducibility`.
 |---|---|---|
 | `embedding_defaults` | `embedding1d`, `embedding2d`, `embedding3d` | The embedding each view dimension shows first: an `obsm` key, or `list(key = , columns = )` with 1-based columns (stored 0-based) |
 | `latent_key` | `latentKey` | The latent space (an `embeddings` key, such as `"X_pca"`) the viewer's outlier filter measures in; also stores `outlierQuantiles` (below) |
-| `obs_keys` | `obsKeys` | The `obs` columns the viewer shows, in order (every column is stored either way) |
+| `obs_keys` | `obsKeys` | The `obs` columns the viewer shows, in order, and after them the columns Cellucid writes into the file later (every column is stored either way) |
 | `var_gene_id_column` | `geneIdColumn` | The `var` column that names genes in the viewer |
 | `vector_field_default` | `vectorFieldDefault` | The vector field selected first, by its `vector_fields` name (`"velocity"`), which is also the viewer's field id |
 | `normalize_embeddings` | `normalizeEmbeddings` | `FALSE` shows embeddings at their own coordinates |
@@ -232,7 +232,9 @@ t_cells <- cellucid_subset(object, viewer, "Lasso selection")
 `pull()` ({doc}`../../python_package/g_api_reference_coverage/api/round_trip`):
 each highlight group as `cellucid_highlight__<group id>` (`TRUE`/`FALSE`),
 each user-defined categorical field (labels, annotations, clusters) as a
-factor under its name, each continuous field and score as numbers, the
+factor under its name, each continuous field and score as numbers, each obs
+column a computation made in the viewer (Leiden's labels, a QC metric) under
+its key as the viewer lists it (a factor with its colors, or numbers), the
 visible cells as `cellucid_visible` (`visibility = TRUE`), and the gene sets
 under `misc$cellucid$gene_sets` (Seurat), `metadata(x)$cellucid$gene_sets`, or
 the `cellucid` attribute of a data frame. When the viewer opened a
