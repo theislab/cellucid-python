@@ -25,11 +25,13 @@ release with the web app of this release. The main changes are:
   fates, and gene trends; gene and cell-cycle scores; doublets, sample by
   sample; how much of each cell's neighborhood a layout keeps, how cleanly a
   labeling keeps together and how well batches mix; a labeling carried to
-  unlabelled cells and two labelings compared; and where one condition's cells
-  are enriched against another's across samples (Milo).** The Analysis
+  unlabelled cells and two labelings compared; where one condition's cells
+  are enriched against another's across samples (Milo); and the cells mapped
+  onto a reference dataset, its labels and embedding carried over (scanpy's
+  `tl.ingest`).** The Analysis
   panel has a **Compute** section, one row a family of methods (**Prepare**,
   **Neighbors and embeddings**, **Clustering**, **Trajectory**, **Scores**,
-  **Quality**, **Conditions**) and a row
+  **Quality**, **Conditions**, **Reference mapping**) and a row
   **Computed** that counts and lists what was computed. Each method stands
   for one scanpy function (`pp.calculate_qc_metrics`,
   `pp.highly_variable_genes`, `pp.pca`, `pp.neighbors`, `tl.umap`,
@@ -80,9 +82,14 @@ release with the web app of this release. The main changes are:
   as `obsm['X_pca']`, `varm['PCs']` and `uns['pca']`, with the variance each
   component explains and the elbow drawn. Against scanpy's ARPACK its
   subspace overlaps above 0.9999, with the same signs (scikit-learn's rule).
-  On a dataset with no latent space, neighbors, UMAP and Leiden clusters
-  compute a gene selection and PCA first, in the same run: a raw count matrix
-  needs one press of Run to become a UMAP.
+  `uns['pca']` also keeps each selected gene's `mean`, the mean its values
+  were centred by (when centred), and `std`, the standard deviation they were
+  divided by (when scaled; 1 for a gene that never varies, as `sc.pp.scale`
+  divides it), float32, NaN for every other gene: scanpy's record keeps
+  neither, and with them other cells are projected onto the same components
+  (Reference mapping, below). On a dataset with no latent space, neighbors,
+  UMAP and Leiden clusters compute a gene selection and PCA first, in the
+  same run: a raw count matrix needs one press of Run to become a UMAP.
 - **Which matrix, and the total it is normalized to.** A Prepare method reads
   the counts (a layer named as counts, else `raw`, else `X`, when they hold
   whole numbers), else the mapped matrix as stored, and says which in its
@@ -294,7 +301,13 @@ release with the web app of this release. The main changes are:
   before any price. A step records the category beside the cell, so replayed
   on another dataset it starts from the earliest cell of the same category,
   and the replay report says so; a **Steps only** share leaves the cell out
-  and keeps its category. Python takes the cell as a 0-based row or an obs
+  and keeps its category. An agent, or a call of `compute.dpt` or
+  `compute.palantir` (parameter version 2), names the cell by its obs name too
+  (`root: {field, category, cell: "<obs name>"}`); a name no open cell has is
+  refused with the nearest names. Such a step keeps the name: replayed on
+  another dataset it starts at the cell of that name where one is open there,
+  else at the earliest cell of its category, and the replay report says the
+  root was named by its name. Python takes the cell as a 0-based row or an obs
   name, R as a 1-based position or a cell name.
 - **Compute › Trajectory: PAGA** (`compute.paga`): scanpy's `tl.paga` (model
   v1.2), its connectivities equal to scanpy's to the last bit, with its
@@ -1101,6 +1114,85 @@ release with the web app of this release. The main changes are:
   numbers are miloR's; run whole, it agrees with miloR as two of miloR's runs
   agree with each other. **No samples** gives each neighborhood's log-ratio,
   with no test. A design that cannot be tested is refused, naming the sample.
+- **Compute › Reference mapping** (`compute.ingest`, scanpy's `tl.ingest`):
+  the cells of the dataset open projected on a reference dataset's principal
+  components, each given the label most of its nearest reference cells carry
+  (15 by default, scanpy's; **Vote**: one vote a neighbor, scanpy's, or
+  weighed by nearness), and placed on the reference's embedding by
+  umap-learn's `transform`: the reference's cells stay where they are, each
+  new cell starts at its neighbors' weighted mean and is moved for 100
+  epochs, pushed by reference cells only. Each label has a confidence, the
+  share of the voting neighbors (those that carry a label) that carry the
+  cell's (by weight, when weighed by nearness). Written under scanpy's keys:
+  the label under the reference's own key (`obs['cell_type']`) with
+  `obs['<label>_confidence']`, the projection as `obsm['X_pca']`, the
+  placement under the reference embedding's own key (`obsm['X_umap']`) and
+  the record `uns['ingest']`. The cells are centred by their own means, as
+  scanpy centres them (**Centred by**: the reference's means, an option). The
+  two datasets' genes are matched by id or by name, whichever shares more of
+  the components' genes, and the components' loadings by the genes of the
+  axis they are stored on, never by position: a reference whose counts are in
+  `raw` over more genes than its `var` (scanpy's usual object) is projected on
+  the genes its components are of. Both sides are normalized to one total,
+  which the recipe and its "In scanpy" lines record, so a result kept at one
+  Expression values target is never served at another. A reference whose
+  components are of Pearson residuals is refused, saying to compute PCA on
+  its log-normalized values. Its details draw each label's confidence
+  (**Confidence by label**) and where the cells land on the reference's
+  embedding beside its own cells (**Where the cells land**). On Pancreas
+  split in two its labels are scanpy's vote over the exact nearest neighbors,
+  cell for cell. On the largest sample split by donor (280,848 cells mapped
+  onto 281,099) its labels agree with the held-out cell types as often as
+  scanpy's (0.713 against 0.711), and on a 16 GB laptop with 10 cores a
+  mapping took about 34 s in Chrome from Run to the result, the reference's
+  gene selection and PCA included (39 s where the page's workers do not share
+  memory). Guide: "Reference mapping" in *Compute: the methods*.
+- **A reference is named as Open names a dataset, and read beside the one
+  open.** A sample, a dataset of My datasets (a file, a link, a sample or a
+  Cellucid server's dataset), a link, or the address of a running Cellucid
+  server (`cellucid serve`, `serve_anndata()`, `cellucid_serve()`, read in
+  place with the launch defaults it states); in Firefox and Safari a file of
+  this computer picked in the form is kept for the tab. A reader of its own
+  reads it, never shown: the dataset open, its downloads and its activity
+  stay as they are, and every byte the reference reads, a file downloaded
+  whole included, is counted apart from the open dataset's (the console's
+  `[cellucid:transfer]` lines name it `Reference: <name>`). **Reference
+  cells** reads a share or a count of its cells (every cell by default; a
+  share never costs more than a larger one), and **Reference modality** a
+  MuData's modality. The reference field says the reference in one short line
+  (`Open · 1,848 cells`), its title behind the line's (i). A link the
+  person has not seen in this tab is asked about first when it is not the
+  person's own choice: an agent's run or `compute_make`, or a result made
+  from a session file's recipe (on opening, or by a card's Make). A
+  reference opens on its run's place in the queue, the run's row and
+  notification saying so, and Stop stops the opening; one whose host serves
+  only whole files is asked about with its size before its download starts,
+  on the same paths, and declined downloads nothing. A
+  signed link (an S3, Cloud Storage or Azure signature, a token, an access
+  key) is recorded by its public form in the step, its label and code line,
+  the result's recipe and every session, share and report; the link as given
+  stays in the tab's memory for its opening.
+- **A reference with no stored components has them computed on it first,
+  and kept.** **Reference components** left to Automatic reads the principal
+  components the reference stores with their loadings (`X_pca` with
+  `varm['PCs']`); on a reference with none, every sample among them, a gene
+  selection and PCA are computed on the reference first, priced with the run
+  and kept with it under its identity, so a second mapping onto the same
+  reference reuses them (a link whose host states no version keeps them while
+  the reference stays open). A link named as the reference reads "Priced once
+  open", with Run on. A result of reference mapping made again from its
+  recipe (a session of recipes opened, a kept result evicted, a figure card's
+  Make) opens its reference again for the making and lets it go after; a
+  reference that cannot be opened leaves the result not made, with the
+  reason, and one that is no longer the dataset the result read refuses the
+  making.
+- **A query's nearest reference cells are found by Cellucid's own search**:
+  every query cell against every reference cell under 37,500 query cells,
+  else a walk of the reference's own neighbor lists from the leaf of its
+  order tree the cell lies in (pynndescent's query), its recall measured on a
+  sample of the cells and reported. The weights on them are those of
+  umap-learn's `transform`. The result is the same in every browser, on any
+  number of cores, over either transport.
 - **A run whose steps the data decide is priced at its most, said "up
   to"** (label propagation: `up to about 15 s`), and measured at the steps it
   took.
@@ -1154,9 +1246,16 @@ release with the web app of this release. The main changes are:
   and spread, with edgeR's negative-binomial quasi-likelihood test
   (`estimateDisp`, `glmQLFit(robust = TRUE)` as miloR calls it, `glmQLFTest`;
   edgeR's numbers to 2·10⁻⁸ on one-way designs) and R's `lowess`; pseudobulk
-  keeps limma-trend. Kept results whose code changed (PCA, gene selection, gene
-  trends, the diffusion maps, neighbors, UMAP, t-SNE, ForceAtlas2, Leiden,
-  scores) are made again once; their numbers do not change.
+  keeps limma-trend; and for reference mapping, cells projected on given
+  components (PCA's own cells projected on its own loadings, means and
+  standard deviations are its scores bit for bit), a search of query cells
+  against a reference's own neighbor lists, umap-learn's `transform` (its
+  weights, and a layout that holds the reference's vertices fixed) and the
+  reference neighbors' vote, UMAP's scale search having one home for the
+  graph and the transform. Kept results whose code changed (PCA, gene
+  selection, gene trends, the diffusion maps, neighbors, UMAP, t-SNE,
+  ForceAtlas2, Leiden, scores) are made again once; their numbers do not
+  change.
 - **Opening a row of Compute** is no longer marked out of date by later
   steps (it records no input).
 - The time left in a read and the time a step was taken are rounded before
@@ -1164,6 +1263,17 @@ release with the web app of this release. The main changes are:
   40 s ago "1 h".
 - **Fixed: a dendrogram computed on a page could not be stored, and the
   details and `compute_result` of a gene score failed.**
+- **Fixed: labeling agreement, batch mixing and condition enrichment
+  computed with only the last labeling they read.** Each labeling now reaches
+  the computation by its role, and a planned step is no longer taken by a
+  plan whose first labeling's categories have changed; labeling agreement no
+  longer reads both labelings on the page before it runs.
+- **Making a result again from its recipe when the labeling it read must be
+  made again in the same run is refused, with what to compute first.** PAGA
+  and the dendrogram failed there with an internal error, and QC flags per
+  sample computed every cell together.
+- **Fixed: a PCA that makes its gene selection first could not be priced** on
+  a dataset of more than 4,000 genes stored by genes.
 
 #### Opening and reading data
 
@@ -1544,6 +1654,10 @@ release with the web app of this release. The main changes are:
   chunk holding only the fill value, which zarr-python leaves out) once per
   version of the store in a tab, not at every read: the default sample asked
   for its priority seed 6 to 11 times at start, once per growth step.
+- **Fixed: an AnnData Zarr v3 store written with zarr 3.1 that holds a record
+  array (scanpy's `rank_genes_groups`) was refused whole at open.** Its
+  record arrays have no byte order on their bytes codec, and are read
+  little-endian, as zarr-python reads them.
 - The sample picker reads the samples' files for their names and counts only
   once the startup dataset has opened: the listing began a moment before the
   opening and read every sample's file, the one being opened too, against its
@@ -1901,7 +2015,22 @@ release with the web app of this release. The main changes are:
   removing the folder's own among what it leaves to a copy. Before, it stayed,
   and `sc.pl.dotplot(..., dendrogram=True)` refused the tree of other groups.
   A copy of a MuData can leave out a key of a modality's `uns`
-  (`CopyChanges.modalityUns`).
+  (`CopyChanges.modalityUns`). The rule holds every such element the dataset
+  holds, whether or not the step saved shows its result, and a category any
+  earlier save or apply renamed counts as itself.
+- **A column the copy renames is renamed in every record of
+  `uns['cellucid']` that names it**: the launch defaults' `obsKeys`,
+  `totalCounts` (an AnnData's, and a MuData's by modality),
+  `outlierQuantiles['fields']`, `pulled` and the keys of `computed`, so a
+  launch, the cell totals and a later apply find the column under its new
+  name; `history_applied` keeps each apply's record as it was written.
+  cellucid-python and cellucid-r apply a session the same way.
+- **A session file shared with conversations carries the pictures of their
+  figures** (a chunk kind of its own, `figure`: a JPEG at quality 0.85 on the
+  background the picture was drawn on, of the pictures the page holds or can
+  draw now); the Share dialog says how many figures go and their size.
+  Opened, the pictures are shown on the chat's figure cards from memory,
+  never stored in this browser. The session format stays 4.
 
 #### Data mapping
 
@@ -2646,6 +2775,8 @@ release with the web app of this release. The main changes are:
   is chosen, and My datasets marks the dataset that just opened at once.
 - **The History list draws a step with two layouts of the page instead of up
   to seven**, reading every measure before it writes.
+- **The printable report's step pictures are JPEG** (quality 0.85, on the
+  background they were drawn on), as every picture that leaves the page is.
 
 #### Analyses
 
@@ -2940,13 +3071,55 @@ release with the web app of this release. The main changes are:
   (Tirosh et al. 2016's S and G2/M genes). `analysis.signature.set` is at
   version 3 (its Method's choices are the gene score's flavours, in its
   order); `analysis.run` reads `computed`, and for Gene signature requires a
-  `compute.score-genes` step a set. `analysis.open` is at version 7 (the
-  Quality and Conditions rows of Compute can be opened).
+  `compute.score-genes` step a set. `analysis.open` is at version 8 (the
+  Quality, Conditions and Reference mapping rows of Compute can be opened).
 - **A result restored from a session is checked by one set of rules for its
   analysis** (Marker genes, Differential expression, Dot plot, Gene
   signature, Composition, Correlation), the rules a test holds every result
   of the golden histories to: a result that lacks what its analysis needs is
   refused, naming what it lacks.
+- **Plots draw at the largest sample's size without holding the page**, in
+  their panel and in a picture an agent takes (the composition bars of many
+  groups aside, below): the scatter plot's density grid is made beforehand
+  on an analysis worker (or in slices of the page's thread for a smaller
+  page), the grid, levels and colors Plotly drew before, handed to it as a
+  ready-made contour; the bar, pie and category
+  heatmap plots count a page's categories beforehand, in slices, when the
+  page came without its counts; the composition bars and the category
+  heatmap read their margins from a light figure of the same axes, so Plotly
+  draws them once; and a plot is built in one step and drawn in the next.
+  The pictures are the same.
+- **The dot plot draws its dots as one image** (the point layer the box,
+  violin and volcano points use), at the same positions, sizes, colors and
+  outline, with the same hover; its SVG download holds the dots as that
+  image. It names its rows with the row axis's own labels, each where it
+  stood (within a pixel), every row named at any size it is drawn at.
+- **A PNG of a plot, or a picture of it, no longer holds Firefox**: the
+  plot's SVG is loaded as an image from a data URL in every engine, the way
+  Plotly loads it in Safari, not from a Blob URL; the PNG's bytes are the
+  same. It was most visible for the volcano and the dot plot, which carry an
+  image of their points.
+- **Groups named by numbers** (Leiden's and Louvain's clusters "0", "1", …,
+  samples by number) are drawn as categories in the plot's order by the bar,
+  box and violin plots, the heatmaps (the marker heatmap, PAGA's
+  connectivity, the dendrogram) and the composition bars and strips. Before,
+  such groups stood at their numbers, and a heatmap of them could be drawn in
+  one corner. The dendrogram heatmap's trees stand on its columns and rows,
+  and follow its zoom.
+- **Fixed: the category heatmap with Show values off named no pages or
+  categories and smoothed its cells into one another** (Plotly's WebGL
+  heatmap); it is drawn with Plotly's SVG heatmap, as with its values, each
+  cell its own block, in the view, the PNG and the SVG alike.
+- **Fixed: a scatter plot on log axes past its density threshold failed to
+  draw**; it draws the density of the values' logarithms.
+- **Fixed: a Marker genes run (or differential expression, or a dot plot)
+  started while a computation ends looped for ever re-reading its last
+  genes**; a run whose genes cannot reach a worker fails, saying so.
+- **Known.** The composition bars of many groups and categories (the largest
+  sample's 69 cell types by 25 samples) still hold the page for Plotly's one
+  draw of their bars and legend, and in Safari's engine the first plot a page
+  draws (a bar plot, a heatmap) takes longer than a frame: Plotly's first
+  draw in the page.
 
 #### Vector field
 
@@ -3771,6 +3944,10 @@ release with the web app of this release. The main changes are:
   the shown markers or, with `all`, every gene of every group), after you
   allow writing a file. Asked "export that table", it had to say it could
   not. A result that is out of date is refused, saying why.
+  It also writes an analysis's plot as PNG or SVG (`format`), the files its
+  plot's buttons write, and a computed result's diagnostic, its table as CSV
+  or its plot (`result`, `diagnostic`, `pick`), as its Computed details'
+  buttons write them.
 - An agent merging a category into another can name the merged category
   (`category.merge` `label`, version 2): "merge A into B" keeps B; it was
   named "merged A + B" (the legend's drag naming), so grouping cell types
@@ -3931,6 +4108,71 @@ release with the web app of this release. The main changes are:
   "names and summaries only" batch mixing's median and scaled LISIs are left
   out, as one cell's own values. Condition enrichment's tool and (i) say once
   that it computes neighbors of its own first.
+- **An agent sees a plot** (`analysis_picture`, action `analysis.picture`):
+  a picture of an analysis's plot, as its window or the panel draws it, or of
+  a computed result's diagnostic, as its Computed details draw it (the
+  result's name, the diagnostic's id as `compute_result` lists them, and a
+  pick above it), drawn off the page from what the plot shows, whether or not
+  its window is open, at the size asked (800 × 600 by default).
+  `compute_make` makes a result's values again from its recipe, as the
+  Computed list's **Make** does (priced and asked as heavy work, as a run is;
+  refused when the values are here already).
+- **The chat shows an agent's pictures as figures of its reply.** A picture
+  a tool returns (`view_picture`, `analysis_picture`) is numbered by the
+  conversation (`f1`, `f2`, …), and a reply shows it with
+  `![what it shows](figure:f3)` on a line of its own, as a card: the picture,
+  its caption and one status line ("After step 12" while that is what you
+  see; "Of step 12 · changed since" with **Show step 12**, which takes the
+  history back to it as the timeline does), opened large on a click, `Escape`
+  back to the card. A diagnostic of a result whose values are not in this
+  browser says "Not made here" with **Make**, and draws by itself once the
+  page makes them, whoever makes them. Image Markdown anywhere else is shown
+  as the text written, and nothing is loaded from outside the page. A
+  conversation keeps each figure as its recipe (the read, the step, the
+  state it showed), never its pixels, and draws it again after a reload while
+  that state is the one shown. A recipe names only the picture read of its
+  kind: a saved or shared conversation whose figure names any other action is
+  refused when it is read, and nothing of it is dispatched. Saved
+  conversations are transcript schema 2; one saved by an earlier version
+  stays with its history and is not continued.
+- **The chat's Export writes a ZIP when its replies show figures**:
+  `conversation.md`, and each picture as `figures/fN.jpg` where the reply
+  shows it, with its recipe line; a figure of a step no longer shown is drawn
+  at its step, and one that cannot be drawn says why. Without figures it
+  stays one `.md`.
+- **The Claude and ChatGPT view card shows every picture an agent takes**: a
+  plot's picture (`analysis_picture`) comes with the card too, headed by the
+  plot's title, and **Refresh** asks the same picture again (the same plot or
+  view, as the agent asked for it) at the card's width.
+- **"Agents see names and summaries only" says the same thing everywhere**:
+  a picture that draws single cells is kept out, and a picture of a plot of
+  groups is sent (the setting's description, the first-use notice, what an
+  agent is told and its instructions, a turn's Sent line, the documentation).
+  A picture of a view, or of a plot whose marks are single cells (a scatter
+  of cells, a histogram of every cell's counts, Reference mapping's "Where
+  the cells land"), is refused before it is drawn; a plot whose marks are
+  groups or genes (a bar a category, a dot a group and gene) is sent, as any
+  summary of them, and Reference mapping's placement grid is left out of a
+  computed result's tables. A turn that sent a picture under the switch no
+  longer says no picture was sent.
+- **The instructions say how to map onto a reference and how to show a
+  result**: name the reference as you would open it (a sample, a saved
+  dataset, or a link the person gave), what a label's confidence is, picture
+  a computed result's plots (PAGA's connectivity among them) and an
+  analysis's plot with `analysis_picture` and show the one that makes the
+  result's point beside the view, and name the neighbor graph an agent
+  computed for UMAP, Leiden and PAGA (left to Automatic they read the data
+  mapping's graph). A pseudotime's root may name its cell by its obs name.
+- **A question an action asks you is no work the page is busy with**: an
+  agent's dataset opening that asks which object of an R file to open, opens
+  a sign-in window or asks to read a kept file, a tour start's "Keep your
+  changes first?", and a sign-in asked while Open cells or a history move
+  reads cells again each wait on you as any action's question does; before,
+  what waits for the page to be at rest waited for your answer.
+- The tool list holds 226 tools (223 before `analysis_picture`,
+  `compute_make` and `compute_ingest`): a chat request's fixed part grows by
+  about 3,350 tokens to about 101,000 (Anthropic's token count), Compute's
+  part by about 1,450 of them, with nothing trimmed.
 
 #### Python and R viewers
 
@@ -5101,8 +5343,11 @@ release with the web app of this release. The main changes are:
   tests-per-process bound requires
   (`compute-determinism-<programs|methods>-<configuration>-<k>-of-<n>.spec.mjs`);
   a contract names the files when a list outgrows them. CI's browser job runs
-  the fewest shards at which every shard fits every runner (12 now), which
-  `browser-shard-capacity-contract` plans and names.
+  the fewest shards at which every shard fits every runner (13 now), which
+  `browser-shard-capacity-contract` plans and names, counting each job's
+  specs in that job's own environment (Cellucid's variables as the workflow
+  sets them, every sibling repository the job does not check out absent), so
+  the count is the same on every machine.
 - The shared golden history has a "Quality" branch: doublets by sample (one
   sample left with no threshold), layout quality of two layouts compared and
   of one carried as its recipe, label purity, propagation, agreement, batch
@@ -5124,6 +5369,30 @@ release with the web app of this release. The main changes are:
   makes the recovery of the planted design its programs are held to), batch
   mixing to harmonypy (`scripts/generate-lisi-reference.py`), the label tools
   to scikit-learn and SciPy (`scripts/generate-graph-tools-reference.py`).
+- The shared golden history maps T/NK cells onto a planted reference
+  (`compute.ingest`, under the name `mapped`) in its Quality branch, holds
+  PCA's record with its means, and stores its analyses as the web app
+  exports them (the docked `genesPanel`, each analysis's own settings).
+  Reference mapping has first-class rows (`compute-first-class-reference`,
+  on `compute-reference-first-class.h5ad`, 400 cells mapped by scanpy's
+  `tl.ingest` onto `compute-reference.h5ad`, from
+  `scripts/generate-reference-fixtures.py`), its numbers are held to scanpy's
+  (`scripts/generate-ingest-reference.py`), and its acceptance spec
+  (`compute-ingest`) maps Suo split by donor and Pancreas split in two, each
+  half written by cellucid-python's `prepare()`. Workflow 4
+  (`agent-workflow4`) walks the chat's agent on the He sample from its scVI
+  latent through neighbors, UMAP, Leiden, marker genes and PAGA to a view and
+  PAGA's connectivity as figures, reopened after a reload, exported, shared,
+  applied by both packages and replayed on Garcia, in every engine.
+- **The first-class walks of Compute** (`compute-first-class`, `-prepare`,
+  `-trajectory`, `-reference`) run in CI's `viewers` job, where both packages
+  apply their sessions: the sharding contract follows each spec's imports
+  through `tests/` to what asks for an interpreter, so a spec that reaches
+  the packages through a helper is placed as one that names its interpreter
+  itself.
+- `scripts/measure-tool-tokens.mjs` measures what the agents' tool list costs
+  every request, tool by tool, in characters and with each provider's own
+  token count (never in CI or a test).
 
 ### Python
 
@@ -5175,9 +5444,11 @@ release with the web app of this release. The main changes are:
 - **`apply_cellucid_session_to_anndata()` writes every structure Compute's
   Prepare methods make**: QC metrics and QC flags as `obs` columns (nullable
   where a cell has no value), gene statistics and the gene selection as `var`
-  columns, PCA's `obsm['X_pca']`, `varm['PCs']` and `uns['pca']`, each on the
-  object's rows, reading the shared structure table's schema 3 (each element
-  written by the form and axis of its slot). A result computed on a modality
+  columns, PCA's `obsm['X_pca']`, `varm['PCs']` and `uns['pca']` (with each
+  selected gene's `mean` and `std`, float32, NaN outside the selection, as the
+  web app writes them), each on the object's rows, reading the shared
+  structure table's schema 3 (each element written by the form and axis of
+  its slot). A result computed on a modality
   of a MuData goes into `mdata.mod[<modality>]`, on that modality's rows; one
   on the raw matrix's genes into `adata.raw.var` / `adata.raw.varm`. An
   element of a modality the object does not have, or of the raw matrix's
@@ -5319,10 +5590,28 @@ release with the web app of this release. The main changes are:
   branch (QC metrics, QC flags, gene selection and PCA on counts, a median
   expression target), real Marker genes results, a MuData golden on two
   modalities, and two small shared fixtures (`analysis_codec.json`,
-  `computed_folded_row.json`).
+  `computed_folded_row.json`); it also holds a reference mapping
+  (`compute.ingest`) and PCA's record with its means, and stores its analyses
+  as the web app exports them (the docked `genesPanel`, each analysis's own
+  settings).
 - Documentation: the sample provenance page lists the sixth sample, `pbmc10k`,
   a raw 10x Genomics Cell Ranger file published unchanged under CC BY 4.0, and
   how it is pinned; a tutorial walks it from counts to named clusters.
+- Documentation: *Compute: the methods* gains its Reference mapping section
+  (naming a reference in each browser, what is read and priced, the basis,
+  the centring, the genes, the outputs, reading the confidence, the two
+  plots), an agent's pictures and exports of a result's plots, Make, and a
+  root named by its obs name; PCA's `uns['pca']` `mean` and `std` are in the
+  guide, the Cellucid-ready AnnData specification and the apply pages. The
+  chat bar's page describes the figure cards, the export's ZIP and the shared
+  pictures, *Connect Claude and ChatGPT* the view card on every picture, and
+  the permissions page a plot's picture under "names and summaries only". A
+  new tutorial, *An agent clusters an atlas and shows you*, walks workflow 4
+  from asking to sharing. The developer docs' decision record of Compute
+  gains pictures and figure cards, reference mapping and workflow 4; the
+  agents' record the tool list measured with each provider's own token count
+  before and after; the analysis architecture the picture engine and how
+  plots draw at the largest sample's size.
 
 - **`apply_cellucid_session_to_anndata()` writes what Compute made in the
   viewer, under scanpy's keys.** A session names the results of the
@@ -5787,6 +6076,19 @@ release with the web app of this release. The main changes are:
   `restrict_to` and `resolutions` (its answer a `rungs` list); a method's
   labeling argument takes `False` where it offers an explicit "none" (doublets'
   `batch_key=False`, one sample); `compute_result()` takes `by`.
+- **`viewer.compute_ingest()`** (reference mapping: `reference=` names the
+  dataset as `viewer.dataset_open()` does, a sample, a dataset of My
+  datasets or a link; `labels`, `embedding`, `reference_pcs`, `center`,
+  `weigh`, `reference_cells`, …), **`viewer.compute_make(result=...)`** (a
+  result's values made again from its recipe) and
+  **`viewer.analysis_picture()`** (a PNG of an analysis's plot or of a
+  computed result's diagnostic, `result=`, `diagnostic=`, `pick=`; 800 × 600
+  by default) are generated from the action catalog;
+  `viewer.analysis_export()` takes `format="csv"|"png"|"svg"` and a computed
+  result's diagnostic (`result=`, `diagnostic=`, `pick=`), and
+  `viewer.analysis_open(analysis="reference")` opens the Reference mapping
+  row. The agents' tool list (`cellucid mcp`) has `compute_ingest`,
+  `compute_make` and `analysis_picture`.
 - **`apply_cellucid_session_to_anndata()` writes a sub-clustering, a ladder's
   rungs, the cell cycle, a gene score, a dendrogram, doublets (a sample with no
   threshold leaves `predicted_doublet` missing, the nullable boolean), layout
@@ -5802,6 +6104,14 @@ release with the web app of this release. The main changes are:
   `uns['cellucid']['in_place']` (the web app's record of a Zarr folder's
   in-place saves) from the object it writes; the history model's apply row
   status gains `remove` (below).
+- **`apply_cellucid_session_to_anndata()` writes reference mapping's
+  results as values**: the carried label (a categorical of the reference's
+  categories, under the reference's own key) and its confidence
+  (`<label>_confidence`, float32) in `obs`, the projection `X_pca` and the
+  placement (under the reference embedding's own key) in `obsm`, and
+  `uns['ingest']` with its two density grids as 64 × 64 arrays; a test has
+  scanpy read them. A result carried as its recipe alone is not applied, and
+  says how to get its values, as for every method.
 - **An empty list in a computed record** (a score's genes none of which were
   constant, QC flags' groups) is written as text, as the web app's copy writes
   it (it was an empty float64 array once written by anndata).
@@ -5815,6 +6125,27 @@ release with the web app of this release. The main changes are:
   `uns['cellucid']['computed']`, so `sc.pl.dotplot(..., dendrogram=True)`
   never reads a tree of other groups (it refused one with "Incompatible
   observations" after a cut applied with `overwrite=True`).
+  The rule holds every such element the object holds, whether or not the
+  step applied shows its result, and a category any earlier apply renamed
+  counts as itself, whichever step renamed it. `computed_applied()` gives
+  each entry's `follows`: the grouping of each element it holds that follows
+  one (`{key, groups, categories}` of a PAGA, its groups' sizes, a
+  dendrogram).
+- **A column renamed by an apply is renamed in every record of
+  `uns['cellucid']` that names it**: the launch defaults' `obsKeys`,
+  `totalCounts` (an AnnData's, and a MuData's by modality),
+  `outlierQuantiles['fields']`, `pulled` and the keys of `computed`, so a
+  launch, the cell totals and a later apply find the column under its new
+  name; `history_applied` keeps each apply's record as it was written. A
+  computed column renamed by an earlier apply is `unchanged` when the step is
+  applied again. The web app's "Save AnnData with this state…" and
+  cellucid-r's `cellucid_apply_session()` do the same.
+- **`CellucidSession.conversations()` gives each conversation's
+  `figures`**: the pictures of its figures the file carries, figure id to
+  `(mime type, bytes)` (a JPEG). A file whose figure picture is not of a
+  conversation it holds, not one of its figures, held twice, not
+  `image/jpeg`, or not a JPEG, is refused as damaged, as the web app refuses
+  it; applying a session leaves the pictures out.
 - **`pull()` writes the viewer's computed columns** under their keys (origin
   `computed`), with `fields`; `pull(...)` and `AnnDataViewer.pull(...)` lose
   `scores=`.

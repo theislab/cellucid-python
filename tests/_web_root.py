@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 from _repository_source import CHILD_PROCESS_FENCE
@@ -162,3 +163,39 @@ def rendered_by_web(script: str, function: str) -> str:
     if completed.returncode != 0:
         pytest.fail(f"{script} {function}() failed: {completed.stderr}")
     return completed.stdout
+
+
+#: Prints the named exports of one web module as JSON.
+_EXPORTS = (
+    "import { pathToFileURL } from 'node:url';"
+    # argv[1] is a word, as in _RENDER.
+    "const [module, ...names] = process.argv.slice(2);"
+    "const loaded = await import(pathToFileURL(module).href);"
+    # A class (a typed array's constructor) is written as its name.
+    "const named = (key, value) => (typeof value === 'function' ? value.name : value);"
+    "process.stdout.write(JSON.stringify(Object.fromEntries(names.map(name => [name, loaded[name]])), named));"
+)
+
+
+def exported_by_web(module: str, *names: str) -> dict[str, Any]:
+    """The values the web app's ``module`` (under ``assets/js``) exports as
+    ``names``, as the module itself makes them (a class as its name): a value this package must
+    share with the web app is compared with the web app's own, never with
+    the text of its source. Skipped without a web checkout or Node, unless
+    the siblings are required."""
+    import json
+    import subprocess
+
+    path = web_file(f"assets/js/{module}")
+    node = node_executable("the web app's module")
+    completed = subprocess.run(
+        [node, "--input-type=module", "-e", _EXPORTS, "exports", str(path), *names],
+        capture_output=True, text=True, encoding="utf-8", check=False, timeout=CHILD_PROCESS_FENCE,
+    )
+    if completed.returncode != 0:
+        pytest.fail(f"{module} could not be imported: {completed.stderr}")
+    exported: dict[str, Any] = json.loads(completed.stdout)
+    missing = [name for name in names if exported.get(name) is None]
+    if missing:
+        pytest.fail(f"{module} exports no {', '.join(missing)}.")
+    return exported

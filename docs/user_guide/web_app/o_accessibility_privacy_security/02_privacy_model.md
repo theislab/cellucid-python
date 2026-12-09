@@ -217,7 +217,7 @@ If you only read one thing, read this.
 | **Notebook widget** (`show_anndata()`, `cellucid_view()` in Jupyter) | The notebook kernel, through the notebook's own connection | Only between your browser and your notebook server (the app's code comes from www.cellucid.com; the data never goes there) | No — the widget's page is a viewer page (`?viewer=embedded`), which never loads analytics | Low: no port is opened; the token never appears in an address |
 | **Python or R browser-tab viewer** (`AnnDataViewer`, `serve_anndata()`, `cellucid_view()` in RStudio) | The local server the program started | Yes (browser ↔ that server, plus one WebSocket for commands and events) | No — a viewer page never loads analytics, and it is not on a production hostname | Usually low on your own computer; on a shared machine every other user of it can read the served data (see {ref}`shared-machines`) |
 | **Community annotation** (GitHub sync) | GitHub API + repo contents, through Cellucid's auth proxy | Yes | That the feature was used | You are explicitly publishing annotations/votes to GitHub, in a file that names your GitHub numeric id and login and any profile fields you fill in; treat as public unless repo is private and access-controlled |
-| **AI agents** (the chat bar, Claude or ChatGPT through the connector, `cellucid mcp`) | Wherever the dataset is read from (any row above) | What an agent reads goes to its model's provider: names, counts, summaries and, unless the dataset is set to names and summaries only, values of cells and pictures of the plot; never the dataset's files | Nothing of the agent's work | The provider's terms apply to what it receives; see {ref}`privacy-agents` |
+| **AI agents** (the chat bar, Claude or ChatGPT through the connector, `cellucid mcp`) | Wherever the dataset is read from (any row above) | What an agent reads goes to its model's provider: names, counts, summaries, pictures of plots of groups and, unless the dataset is set to names and summaries only, values of cells and pictures that draw single cells; never the dataset's files | Nothing of the agent's work | The provider's terms apply to what it receives; see {ref}`privacy-agents` |
 
 Two nuances that matter:
 
@@ -938,9 +938,10 @@ short:
   and summaries only** (also under **Permissions › Change…**). It is kept per
   dataset in this browser (`cellucid:agent-data`), applies to every agent
   (the chat, the connector, local apps) and no agent can turn it off.
-- **With the switch on**, reads of single cells' values and pictures of the
-  plot are refused (a picture counts as cell-level: the plot draws each
-  cell); minimums, maximums and medians, and the deviations and thresholds
+- **With the switch on**, reads of single cells' values and pictures that
+  draw single cells are refused (the view draws each cell, as does a scatter
+  or a histogram of the cells), and a picture of a plot of groups is sent;
+  minimums, maximums and medians, and the deviations and thresholds
   placed from medians, are left out of results; summaries
   over groups an agent made by naming cells are refused (these marks are
   kept for the page only, never saved in a session); a read Cellucid has not
@@ -1145,7 +1146,8 @@ Use this as a starting point for approvals and internal documentation.
    - Which provider receives what agents read (Anthropic, OpenAI, or the
      provider behind a local agent app), and under which terms; whether each
      dataset is set to **Agents see names and summaries only**, knowing that
-     this keeps values of single cells, extremes and pictures out but is not
+     this keeps values of single cells, extremes and pictures that draw
+     single cells out (a picture of a plot of groups is sent) but is not
      anonymization ({ref}`privacy-agents`).
 
 ---

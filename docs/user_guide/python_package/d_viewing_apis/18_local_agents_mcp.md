@@ -155,8 +155,9 @@ The viewer runs every call in your browser, on your computer, and answers
 reads (names, counts, summaries, values, a picture of the view) goes to the
 agent app, and from there to the model provider the app uses. A dataset's
 "Agents see names and summaries only" switch, set in the viewer, keeps values
-of single cells, extremes (a minimum, a maximum, a median) and pictures out of
-every agent's results, this one's included, and refuses summaries over groups
+of single cells, extremes (a minimum, a maximum, a median) and pictures that
+draw single cells out of every agent's results, this one's included (a picture
+of a plot of groups is sent), and refuses summaries over groups
 an agent made by naming cells: it is enforced by the page, which runs every
 agent's call the same way. It is not anonymization: a summary of a very small
 group (a narrow range, a filter, a rare category) can still reveal its cells'

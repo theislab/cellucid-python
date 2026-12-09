@@ -65,7 +65,7 @@ conversation. See {doc}`03_permissions_and_what_agents_see` and
 | Use Claude Code or Cursor on a notebook's viewer | `claude mcp add cellucid -- cellucid mcp` ({doc}`../../python_package/d_viewing_apis/18_local_agents_mcp`) |
 | Take back what an agent did | **Undo turn**, under its turn in the chat, on its line, or in the history |
 | Stop an agent now | **Stop** on its line (or in the chat) |
-| Keep cell values and pictures from AI providers | Switch on **Agents see names and summaries only** (the notice, or **Permissions › Change…**) |
+| Keep cell values and pictures of single cells from AI providers | Switch on **Agents see names and summaries only** (the notice, or **Permissions › Change…**) |
 | Let it work without asking each time | **Permissions › Change…**: a mode, or Allow per kind |
 
 ```{toctree}

@@ -278,7 +278,7 @@ function cellucid-python's `cellucid.history`:
 | `cellucid_stale(tracker)` | The results stale at the head, in path order: `list(step, cause, inputs, reasons)` each (the step it is stale from, the inputs that changed and why, one sentence each), as the web app's history read them when it wrote the file: it compares each input by the part of its value the step read, so a rename never makes a result out of date (`session$stale` holds the records) |
 | `cellucid_notes(tracker)`, `cellucid_turns(tracker)`, `cellucid_journal(tracker)` | Every note; every turn (a notebook's or an agent's group of steps); every edit of the history itself |
 | `cellucid_methods(tracker, branch = NULL)`, `cellucid_pseudocode(tracker, branch = NULL)` | A branch (main by default) as methods text and as pseudocode, as the web app writes them: the tracker's first note opens the methods; groups are headings in the methods and `# --- QC ---` … `# --- end of QC ---` in the pseudocode; a bookmark is `# Bookmark: <name>` (one a squashed step kept from a merged step adds "(on a step merged into this one)"); a squashed step is said as what it stands for and holds only values |
-| `cellucid_conversations(session, tracker = NULL)` | The agent conversations the file kept with a tracker |
+| `cellucid_conversations(session, tracker = NULL)` | The agent conversations the file kept with a tracker, each with the pictures of its figures (`figures`: id → `list(mime_type, bytes)`) |
 
 `?cellucid_trackers` and `?cellucid_read_session` describe every column and
 field. A file shared as its steps only (without the values they leave
@@ -355,13 +355,13 @@ object changed since it was made is refused: make it again.
 
   | Element | Seurat | SingleCellExperiment |
   |---|---|---|
-  | A cell column: a clustering or a propagated labeling (a factor), QC's numbers, a score, a layout's quality, a purity, a LISI or an enrichment's change (doubles), QC's whole numbers (integers), a flag (logicals: QC's, `predicted_doublet`, an agreement, an enrichment's call; `NA` where a cell has none) | `meta.data` | `colData` |
+  | A cell column: a clustering, a propagated labeling or a reference mapping's labels (a factor), QC's numbers, a score, a layout's quality, a purity, a LISI, an enrichment's change or a mapping's confidence (doubles), QC's whole numbers (integers), a flag (logicals: QC's, `predicted_doublet`, an agreement, an enrichment's call; `NA` where a cell has none) | `meta.data` | `colData` |
   | A gene column: QC's per-gene numbers, a gene selection and its statistics | the assay's feature metadata; a gene selection also its `VariableFeatures()` when the assay holds none of its own | `rowData` (of the experiment or of an altExp) |
   | An embedding or latent space `X_<name>` | the reduction `<name>`, the key without `X_` (`X_pca` is `pca`, `X_umap_2d` `umap_2d`) | the `reducedDim` under scater's name (`X_pca` is `PCA`, `X_umap` `UMAP`, `X_tsne` `TSNE`), else the key without `X_` (`X_draw_graph_fa` is `draw_graph_fa`, `X_draw_graph_fa_3d` `draw_graph_fa_3d`) |
   | An embedding or latent space without `X_` (`DM_EigenVectors`, `scanvi`) | the reduction of its own name, read back under its key by the object's record of what an apply wrote | the `reducedDim` of its own name, read back the same way |
   | PCA's loadings and variance | the reduction's `feature.loadings` (the genes it used) and `stdev` | the reducedDim's `"rotation"` and `"percentVar"` attributes |
   | A graph | a `Graph` in `graphs` | a `colPair` |
-  | A record (`neighbors`, `pca`, `hvg`, `outlier_thresholds`, `tsne`, `draw_graph`, `umap_density_params`, `scrublet`, `cell_cycle`, `<labels>_vs_<reference>_agreement`, `<condition>_enrichment`, …); a `None` in it (a density's `covariate` over every cell) is kept as `NULL` | `misc` | `metadata(x)` |
+  | A record (`neighbors`, `pca`, `hvg`, `outlier_thresholds`, `tsne`, `draw_graph`, `umap_density_params`, `scrublet`, `cell_cycle`, `<labels>_vs_<reference>_agreement`, `<condition>_enrichment`, `ingest`, …); a `None` in it (a density's `covariate` over every cell) is kept as `NULL` | `misc` | `metadata(x)` |
   | Cells a result names (condition enrichment's index cells `<condition>_enrichment_index`, Palantir's waypoints) | `misc`: cell names | `metadata(x)`: cell names |
 
   A result of one modality of a dataset of several (a Seurat object's

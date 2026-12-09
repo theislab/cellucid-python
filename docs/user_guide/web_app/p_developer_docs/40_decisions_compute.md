@@ -24,7 +24,10 @@ page in the same change as the code it describes.
   and the embedding density; or sub-clustering, the ladder of resolutions,
   drawing on the plot, gene and cell-cycle scores, the dendrogram, doublets,
   the linear models, the label programs, or saving into a Zarr folder in
-  place.
+  place; or a plot's picture and the figure cards of the chat (kept, exported
+  and shared), the connector's card and the tool list's measurement; or
+  reference mapping (a second dataset read beside the shown one, the query
+  search, the transform).
 
 **Time**
 - About four hours whole; each part can be read alone, and each has the
@@ -103,6 +106,9 @@ page is what they stand on.
 | {ref}`compute-record-quality-graph-tools` | a labeling's explicit none, the families and the reference rows, where the references run, limma-trend, TMM and log-CPM in `numerics/linear-models/`, the perplexity search and LISI, a layout's exact nearest cells with the kept share, torn and crushed, the label programs and the assignment, the correctly rounded logarithm, doublets (each sample's selection and the grouped PCA, the scores and the threshold, the method), condition enrichment's programs and edgeR's quasi-likelihood test, the methods of layout quality (one layout or two), label purity, label propagation, labeling agreement, batch mixing and condition enrichment, where the methods' lines run, and what holds them first class (the golden history, the first-class rows, the agents, the tool list), and the acceptance on He, PBMC and Pancreas |
 | {ref}`compute-record-in-place` | saving into the Zarr folder a dataset was opened from: Zarr v3 and the folder writer, the save's marks, order, commit and recovery, the plan's in-place mode, the dialog and the permission, the reader adopting the folder, the columns Cellucid wrote listed beside a launch's |
 | {ref}`compute-record-workflow-refine` | workflow 3 on Suo at full size in three engines (the cut, doublets by sample, the save into the folder, scanpy and both packages reading it), wave 3's scale rows, the frame bar on main-thread frames, the GPU in the scale spec, one Suo opener, CI's viewer job in two parts |
+| {ref}`compute-record-pictures-cards` | a plot's picture (one engine off the page, `imageOf`, each analysis's `figureOf`, marks), every plot type within a frame at Suo's size, `analysis.picture` and the data guard by marks, `compute.make` and the export's formats, figures in the chat (ids, recipes, equality per domain, the card, transcript schema 2), kept, exported and shared pictures (one encoder, the ZIP, the session's `figure` chunk in three repositories), the connector's card, the tool list measured before and after |
+| {ref}`compute-record-reference-mapping` | the reference and its reader (a second dataset never shown, its leases), a method that reads a reference (sources), PCA's means and the projection, the query search, the transform's weights and the vote, the transform mode of the UMAP layout, the method `ingest`, a mapping made again from its recipe, its first-class rows and the golden |
+| {ref}`compute-record-workflow-agent-atlas` | workflow 4: the chat's agent clusters He on its own and shows it as figure cards, kept, reloaded, exported, shared, applied in Python and R and replayed on Garcia, in three engines; the live runs on Haiku, Sonnet and Opus 5.5 |
 
 ### What the measurements were taken on
 
@@ -110,8 +116,9 @@ Unless a table says otherwise: an Apple M1 Pro laptop (8 performance and 2
 efficiency cores, 16 GB), macOS, on 2026-11-15 (the methods of the first
 wave), 2026-11-16 to 20 (Prepare, the matrix pass, no embedding, and the
 price, memory and frames of a Prepare run), 2026-11-24 to 25 and 2026-12-01 (the
-trajectory) and 2026-12-02 to 03 (the fixes after it and the embeddings'
-groundwork); the
+trajectory), 2026-12-02 to 03 (the fixes after it and the embeddings'
+groundwork) and 2026-12-07 to 08 (pictures, figure cards and reference
+mapping); the
 browsers are Playwright's
 builds (Chromium 158.0.8127.18, Firefox 159.0, WebKit 27.2), "three engines"
 means those three, and Node is 26.11.1. The machine was shared with other
@@ -8555,12 +8562,26 @@ scanpy's `pp.pca` and writes `obsm['X_pca']` (float32, cells × k, NaN outside
 the scope), `varm['PCs']` (float32, every gene of the axis × k, 0 for a gene
 outside the selection) and `uns['pca']` (`params` with `zero_center`,
 `use_highly_variable`, `mask_var` and `layer` where a layer was read;
-`variance` and `variance_ratio`). All three are intermediates. `X_pca` is a
+`variance` and `variance_ratio`; `mean`, each selected gene's mean the values
+were centred by, when centred, and `std`, the standard deviation they were
+divided by, when scaled: float32, one a gene of the axis, NaN outside the
+selection). All three are intermediates. `X_pca` is a
 latent the mapping can name and a layout candidate, as a stored one is; it
 lands as the mapping's latent space when the mapping names none. Neighbors'
 latent input makes PCA when the dataset has no latent space, and PCA's mask
 input makes a gene selection when there is none: on a file with no embedding a
 UMAP plans gene selection → PCA → neighbors → UMAP in one run.
+
+scanpy's record keeps neither `mean` nor `std`; Cellucid's keeps them so
+that other cells (a query mapped onto this reference,
+{ref}`compute-record-reference-mapping`) are put on the same components by the
+numbers these were made with, not by numbers computed again from a matrix that
+may have changed. `std` is the divisor itself: the gene's ddof-1 standard
+deviation, and 1 for a gene that never varies, as `pp.scale` divides it (a
+gene of spread 0 is left as it is), so a projection divides by what the
+components did. `mean` is kept only when the values were centred and `std`
+only when they were scaled: a record holds the numbers its components were
+made with and no other.
 
 The program `pca-krylov` is randomized block Krylov iteration (Halko,
 Martinsson and Tropp 2011; Musco and Musco 2015) on `C = X̃ᵀX̃`, the mean taken
@@ -11156,13 +11177,14 @@ computed and copied in three engines, and read by anndata.
 #### The apply plan's rules and the landings
 
 - **The `follows` rule.** An element whose structure follows the labeling
-  its result read (`uns['paga']`, `uns['<groups>_sizes']`) is written by "Save
-  AnnData with this state" only where the grouping column, as the apply
-  leaves the object, holds exactly those categories in order; a category the
-  session renamed counts as itself, whether this apply renamed it or an
-  earlier apply of the same session did (the labels plan says, by the column
-  the object holds, each label an earlier apply gave a category: `planLabels`
-  `restored`, read by `followLabelings`). Otherwise the row is `not-applied`, with a
+  its result read (`uns['paga']`, `uns['<groups>_sizes']`, a dendrogram) is
+  written by "Save AnnData with this state" only where the grouping column,
+  as the apply leaves the object, holds exactly those categories in order; a
+  category renamed counts as itself, whether this apply renamed it or any
+  earlier apply did (`earlierLabels`: by the column the object holds now,
+  each label `history_applied[].renamed` gave a category and the category it
+  was, columns followed through later column renames, renames chained).
+  Otherwise the row is `not-applied`, with a
   note: the grouping is a computed column this apply does not write; the
   object has no such column; the column holds other categories (the overlay's
   own rule, `pagaAligned`: "Computed by the 12 groups obs['leiden'] had; it
@@ -11175,7 +11197,14 @@ say "Compute PAGA again on it."); the column is not categorical. An
   relabels that column takes it off the object, its row `remove` with the same
   note (a copy leaves it out, `CopyChanges.uns` or `modalityUns` naming it
   null; Python and R delete it), and the record of computed results drops its
-  key. A save into the folder removes one only where an earlier save into it
+  key. The rule holds every element by a grouping the object holds, whether or
+  not the step mounts its result: the record of computed results keeps, with
+  each entry, the grouping of each such element (`AppliedComputed.follows`,
+  `{key, groups, categories}`, as its result recorded them), and an element
+  the record lists that no result of the step decides (a result the step no
+  longer mounts, or one under a key another result of the step is not
+  applied to) is held to that grouping; a `remove` row for it follows the
+  step's results' rows (cells null). A save into the folder removes one only where an earlier save into it
   wrote it; the folder's own is a `not-applied` row only a copy carries out
   ("A save into the folder never removes its own …; a copy does."). A
   modality's own element is held to the modality's column the same way: the
@@ -11188,6 +11217,19 @@ say "Compute PAGA again on it."); the column is not categorical. An
 - **A data frame a session file names** is held to the frame rules before
   its row is written (`requireFrameColumns`, the store's own rule). A failure
   is the session's defect and refuses the copy; a column is never renamed.
+- **A column renamed, in the records.** A rename of an obs column renames it
+  in every record of `uns['cellucid']` that names a column: the launch
+  defaults' `obsKeys` (each in its place), `totalCounts`' `field` (a
+  MuData's per modality), the columns of `outlierQuantiles['fields']` and of
+  `pulled`, and the keys of `computed` (`obs/<column>`). The copy renames
+  the stored records as it copies them (`write/copy.js`
+  `copyCellucidRecord`), the plan writes `computed` with the new names
+  (`computedRows`); Python (`rename_column_records`, `computed_rows`) and R
+  (`.apply_rename_column_records`, `.computed_plan_rows`) do the same.
+  `history_applied` is a log, copied as written: its readers follow each
+  later record's `renamed` (the planners' owners of a column, the reader's
+  `writtenObsKeys`). A computed column of a result the step renames, which
+  the object holds under the new name from that result, is `unchanged`.
 - **The landings.** `components` (a diffusion map's eigenvectors) changes
   nothing unless the run was asked to show it; then it is enabled in the data
   mapping as an embedding of its columns from the second on (the first is the
@@ -11641,6 +11683,10 @@ moves no other.
 | 2026-12-06 | The follows rule holds an element the object already holds (`unchanged`) to the column as the apply leaves it, in the three writers and the save into the folder: one whose groups the apply changed is taken off the object (`remove`, with the follows note) | Applying the golden's cut tip after the clusterings' (the cut's `leiden_R`, 13 categories, over the sub-clustering's 11, with overwrite) left `uns['dendrogram_leiden_R']` of the 11, and `sc.pl.dotplot(…, dendrogram=True)` refused it ("Incompatible observations"); a second save into the folder did the same. The rule had been written for the elements an apply writes. Seen failing before and passing after in the web, Python (scanpy's dot plot draws after the cut) and R | Keeping it (a file scanpy cannot plot); refusing the apply (the column change is what the person asked for) |
 | 2026-12-06 | A plan's rows (the copy's, the apply's in Python and R) carry no key of why beside their note; a unit test compares a row's note with the rule that writes it, given the facts (`pagaAligned`, `unaligned_note`, `.computed_unaligned_note` over the categories recorded and those the column holds now), or with the module's own note (`REPLACED_IN_PLACE_NOTE`, `REMOVED_IN_PLACE_NOTE`) | A row's shape is the history golden's, which compares the three languages' rows with each other, words included; compared with its rule, a test fails when the decision or its facts change, never when the words do | A `reason` on every plan row (a shape shared by three languages, for a test's sake, where the golden already compares the rows) |
 | 2026-11-25 | The follows rule reads the column through the labels each earlier apply of the session gave it, in the three writers | The tip of "Computed" writes `leiden_2` with a category renamed; applying the trajectory's tip after it planned the PAGA `not-applied` ("its categories changed since"), since the rule compared the recorded categories with the column before this apply's renames only. Seen failing before and passing after in the web, Python and R | |
+| 2026-12-07 | An earlier apply's category rename counts as the category itself by the object's history (`history_applied[].renamed`), whatever step renamed it, in the three writers; the labels plans' `restored` (only the renames the step being applied repeats) is gone | With the record's followers held to their grouping, cellucid-python's "Computed again after all branches" took the trajectory's PAGA off: the step applied last does not repeat the trajectory branch's rename, so the column's `Late` read as other than the recorded `5` | Restoring only the renames the step repeats |
+| 2026-12-07 | `uns['cellucid']['computed']` records, with each entry, the grouping each of its elements by a grouping was computed by (`AppliedComputed.follows`, required); the follows rule holds every such element the record lists, mounted by the step or not | A step that no longer mounted PAGA's result and merged two of its groups kept `uns['paga']` and `uns['leiden_2_sizes']` of the groups before, in the three writers: the rule only saw the results the step mounts. The golden's `apply.chains` "held" pins it in the three suites | Reading the grouping from scanpy's own `uns['paga']['groups']` (no categories; a file's own PAGA has no recipe); dropping an unmounted result's elements whatever their grouping |
+| 2026-12-07 | A column rename renames the column in every record of `uns['cellucid']` that names one, except the log `history_applied`, whose readers follow later `renamed` entries | A renamed column left `defaults.obsKeys`, `totalCounts`, `outlierQuantiles['fields']`, `pulled` and `computed`'s keys naming a column the file no longer holds: a launch listed a column that is not there, the totals were read from nothing, and a second apply wrote the computed column again beside its renamed self. The golden's `apply.chains` "renamed" pins it | Rewriting `history_applied` (it is the record of what each apply did) |
+| 2026-12-07 | The golden's analyses are written as the page exports them (the docked panel's id `genesPanel`, each settings value its analysis's `exportSettings`), and the fixture test restores every analysis of every golden through the page's own analysis classes | The golden stored the Marker genes panel under `markers` (no panel has that id) and the signature's settings without `view`/`customPageColors`: a page refused five of its analyses, and the packages' tests read a shape no page writes | A schema check of the analysis values |
 | 2026-11-25 | Text is found and read in one place (`textArrayOf`, `frameIndexNode`, `frameRows`, `readText`), a plain or a nullable `string-array` alike; a computed frame is indexed by the object's own index node | anndata 0.13 with pandas 3 writes every index as a `nullable-string-array`, which a reader of an array alone refused ("has no index to name its rows by") | A nullable index presented as a plain array of its values (the mask would be lost in a copy's frame, and the frame's index would be in another encoding than the object's) |
 | 2026-11-25 | A field's position follows the mount, whatever slot its element is in (`fieldsInMountOrder`); the listed order is unchanged | A load ends as superseded, and an outlier job is cancelled, when the field's position changes; with every column of `obs` positioned before every obsm column, each landing of an obs column moved each obsm column, so a column of `X_pca` being read was cancelled when a clustering landed | Positions in the listed order; keeping a moved field's old descriptor (the outlier route names the position) |
 | 2026-11-25 | The first-class matrix is a test a computation, in three spec files over one walks module | The one test that walked every row grew with the matrix to 480 s; a test a row (37 more) moved Playwright's equal-count shards so that Chromium's shard 8 of 10 planned 49 files, over the bounded runner's 48 | One test a fixture; a test a row |
@@ -11753,6 +11799,8 @@ check's obsm column test takes a fast path for the usual record.
 
 | What | Code | Tests |
 | --- | --- | --- |
+| The record's followers, the history's renames | `app/history/exports/anndata-copy.js` (`earlierLabels`, `followLabelings`, `computedRows`); Python `anndata_session/_computed.py` (`earlier_labels`, `follow_labelings`, `computed_rows`); R `R/session-computed.R` (`.computed_earlier_labels`, `.computed_follow`, `.computed_plan_rows`) | `history-anndata-copy` ("the golden chains"), Python `test_the_golden_chains_give_the_shared_rows_and_records`, R "the golden chains give the shared rows and records"; the golden's `apply.chains` |
+| A column renamed in the records | `data/anndata/write/copy.js` (`copyCellucidRecord`), `data/anndata-cellucid-metadata.js` (`writtenObsKeys`); Python `anndata_session/_columns.py` (`rename_column_records`); R `R/session-apply.R` (`.apply_rename_column_records`) | `anndata-copy-contract`, `anndata-cellucid-metadata-contract`; the totalCounts tests in Python and R |
 | Forms and structures | `data/anndata/element-slots.js`, `app/compute/structures.js`; cellucid-python `anndata_session/_computed.py`; cellucid-r `R/session-computed.R` | `element-slots-contract`, `compute-registry-contract`; cellucid-python `test_session_computed.py`; cellucid-r core run |
 | The registry's vocabulary | `app/compute/methods/define-method.js`, `keys.js`, `app/actions/definitions/compute.js`, `utils/format-units.js` (`pythonFloatText`) | `compute-methods-contract`, `compute-registry-contract`, `python-float-text-contract` (fixture from `scripts/generate-format-fixtures.py`) |
 | Keys and columns made of the data | `data/anndata/write/names.js` (`portableNames`, `portableColumnNames`), `app/compute/methods/define-method.js` (`keysAt`), `app/compute/keys.js` (`decideKeys`) | `element-names-contract`, `compute-registry-contract`, `compute-methods-contract`; browser `compute-first-class-trajectory.spec` (the MuData modality) |
@@ -11822,9 +11870,10 @@ in figures.
   (0-based).").
 - **Replay** (`history/replay.js`): a parameter annotated `x-cells` keeps its
   whole step to the dataset it was recorded on; `x-cell` does not. On another
-  dataset `withoutCellsElsewhere(definition, params)` sets every `x-cell`
-  value to null (at any depth, arrays and `oneOf` forms included) and returns
-  the paths it cleared; the step then applies from the earliest cell of its
+  dataset `withoutCellsElsewhere(definition, params, {cellsNamed})` sets every `x-cell`
+  value to null (at any depth, arrays and `oneOf` forms included), keeps an obs name
+  beside it in a `oneOf` where an open cell of that dataset has that name (else sets it
+  to null too), and returns the paths it cleared with how each named its cell; the step then applies from the earliest cell of its
   category, whose field and category the replay maps as any other name. The
   report's entry carries a note (`ReplayEntry.note`, null otherwise), shown
   beside "Applied". On the dataset it was recorded on, the cell is kept. The
@@ -13053,8 +13102,8 @@ switch stays as it is set. A draw that did not happen is no step, so no
   declaration for one.
 - **One example method.** A root, terminal states and a pseudotime are in the
   example the plan and the form are walked with. A labeling made first stays
-  a variant in the registry contract, since a plan has one labeling
-  (`shape.labeling`) and the example's reads every cell together.
+  a variant in the registry contract, and the example's labeling reads every
+  cell together (its role's entry of `shape.labelings` null).
 - **A drift failure names the method and the command** that makes what is
   missing.
 - **A withheld number is found in a text as a number of its own.** Matching
@@ -16155,8 +16204,8 @@ Where `false` is read:
   labeling without an explicit none keeps its parameter byte for byte, so no catalog, tool or version file
   moved;
 - the plan (`resolve.js` `labelingKeyOf`): `false` reads no field and makes none (a labeling made first,
-  such as PAGA's clusters, is not made), and the plan is the plan of no labeling: no read, `shape.labeling`
-  null, one group. The run (`run.js`), the price (`price.js` `readsOf`), the sizing (`sizingValues`) and the
+  such as PAGA's clusters, is not made), and the plan is the plan of no labeling: no read, its role's entry
+  of `shape.labelings` null, one group. The run (`run.js`), the price (`price.js` `readsOf`), the sizing (`sizingValues`) and the
   diagnostics read the plan's input, whose key is null, so they needed no change. What the recipe holds is
   the kernel's: the field it read, as it records any Automatic choice (none for the explicit none: then
   the explicit none and Automatic finding none are one recipe, one result), or `false` as asked (a
@@ -17179,9 +17228,26 @@ expectations unchanged.
   times too small and price the next run of 30 at a third of its time. Palantir's refinements are the same case
   (priced at their most and measured as if every one ran), left as they were: their stated rates and scale row move
   with them.
-- **Labeling agreement is sized by both labelings' codes** (`sizedBy`): the table's rows and columns up to each
-  labeling's last category a cell holds, the record padded to every category the run read. Two labelings of one
-  kernel need no change of the plan this way (`shape.labeling` holds one).
+- **Each labeling is told to the kernel by its input's role** (`shape.labelings`, `{[role]: {key, categories} |
+  null}`), as each embedding is in `shape.embeddings`: `groups`, `labels`, `samples`, `batches`, `reference`. `null`
+  is a labeling read as none (every cell together), and `categories` is `null` for a labeling a step of the same run
+  makes: the run plans its reader again at its turn, and the plan's signature (`planSignature`) holds every labeling,
+  so a forecast step whose labeling's categories changed is not taken by the plan made at its turn. The plan held one
+  labeling (`shape.labeling`), written by each labeling input in turn, so a method that reads two (label agreement's
+  labeling and reference; batch mixing's batches and cell types; condition enrichment's samples and covariate) was told
+  only the last. Labeling agreement now lays its table out over every category of each labeling (a category no cell of
+  the scope holds is a row or column of zeros and matches nothing; the Pancreas validation against scikit-learn and
+  scipy holds bit for bit); its `sizedBy`, its priced sizing and its measured series (`codes`) are gone, and its chain
+  opens with no read. Batch mixing and condition enrichment keep their `sizedBy`: they read the categories present
+  among the scope's cells and the samples' design, which no category count says.
+- **A result made again from its recipe is planned once** (`recipePlans`). One whose labeling would be made again in
+  the same run is refused with why ("it read obs['leiden'] of a result that is no longer here. Compute that result
+  again, then run it again."), as one whose `sizedBy` input would be. Before, such a run met an undefined labeling:
+  PAGA and the dendrogram threw, label purity and propagation refused as "no labels", and QC flags computed every
+  cell together where its recipe said per sample. Planning the reader again at its turn for a recipe's remade
+  labeling (as `runPlans` does) was not taken: it needs the recipe path to split its chain where a labeling is made,
+  which no method needs. `abstractionsMade`, `labelingRead` and `planModality` take a method's first labeling input as
+  the one its graph of groups, its sizes and its modality follow.
 
 #### Batch mixing and condition enrichment: the methods
 
@@ -17192,8 +17258,8 @@ expectations unchanged.
   nearest by shortest paths over a graph of 15 neighbours): the two differ cell by cell by construction. The lines say
   scib's `ilisi_graph`/`clisi_graph` with that difference written beside them; the method's reference row is scib.
 - **Sized by its two labelings' codes** (`kernel.sizedBy`, roles `batch` and `labels`): the program's scratch holds a
-  mass a category, and the scaled indices divide by the categories present, both values of the codes, so the method
-  needs nothing of the plan's one `shape.labeling` (which a second labeling overwrites). A field of fewer than two
+  mass a category, and the scaled indices divide by the categories present, both values of the codes; each labeling is
+  told by its role (`shape.labelings`, `batches` and `labels`). A field of fewer than two
   categories among the cells is refused (`one-batch`, `one-label`), and so is the cell types being the batch field
   (`same-field`).
 - **The condition is one option of kind `categories`** (`{field, categories: [reference, test]}`), required: the
@@ -18363,6 +18429,924 @@ minutes (doublets 5.2 to 5.5), WebKit 10.5 and 12.2 (doublets 8.5 and 9.7), Fire
 | Workflow 3 | `tests/browser/helpers/suo-sample.mjs`, `helpers/private-folder.mjs`, `helpers/drawing-gestures.mjs` (`cutSomeCluster`), `helpers/compute-workflow.mjs` | browser `compute-workflow-refine.spec` (three engines; CI `viewers`, part `suo`) |
 | The scale rows | `tests/browser/helpers/compute-run-measure.mjs` (`watchFrames`, `runMeasured`), `scripts/lib/browser-launch.mjs` | browser `compute-scale.spec` (alone set), `compute-run-measure-contract` |
 | The viewer job's two parts | `.github/workflows/test.yml` (`viewers`, `part: [packages, suo]`) | `browser-workflow-sharding-contract` |
+
+(compute-record-pictures-cards)=
+## Pictures and figure cards: a plot's picture, the data guard by marks, Make for an agent, figures in the chat, kept, exported and shared, the connector's card, the tool list measured
+
+Wave 4's first lane: an agent sees what a person sees. It pictures an analysis's plot or a computed result's
+diagnostic as the page draws it (`analysis.picture`), makes a result's values from its recipe (`compute.make`) and
+exports a plot as a file (`analysis.export`'s formats); the chat shows each picture where a reply names it, as a card
+that keeps the picture's recipe, not its pixels, and draws it again while its state is the one shown; the pictures
+leave the page as pictures (the chat's export, a shared session) and come back with a file; the connector's card shows
+every picture an agent takes; and every plot type draws within the frame rule at Suo's size. It stands on
+{ref}`compute-record-prepare-ui` (the diagnostics), {ref}`compute-record-actions` (Compute's actions and
+reads) and {ref}`compute-record-mounted` (a result made from its recipe). Developer docs
+{doc}`32_agents_in_the_tab` and {doc}`34_decisions_agents` hold the agents' side; workflow 4
+({ref}`compute-record-workflow-agent-atlas`) walks all of it.
+
+### What it does now
+
+#### The picture engine
+
+`app/analysis/plots/plot-picture.js` `pictureOfDrawing(drawing, {width, height, format, signal})` draws a drawing
+(`{plotType, pageData, options}`) into a host of its own, fixed outside the view at the picture's size, through the same
+`PlotlyRenderSlot` and plot type's `render` the plot panel draws with. It waits for what the draw finishes later (the
+point layer's images, `gd._promises`), takes the image and purges. A picture never reads a window's graph: an open
+window, a closed one, a docked panel and a drawing made from a recipe are drawn the one way, so a picture cannot differ
+by where its analysis is shown, and taking one does not touch a plot a person looks at. Pictures wait for each other (a
+module queue): a reply that asks for five builds one Plotly graph at a time.
+
+`plotly-loader.js` `imageOf(graph, {format, width, height, scale})` is the one way a plot's image is taken. It hands
+the thread back before `Plotly.toImage`, takes the plot's SVG, and makes the PNG as Plotly's `svgToImg` does (a canvas
+read back frequently, the SVG drawn whole, a PNG data URL), with the SVG loaded as an image from a data URL in every
+engine (Plotly loads it from a Blob URL outside Safari, which Firefox loads on the page's thread). The plot panel's PNG
+and SVG downloads take their image through it too (`Plotly.downloadImage` is gone), so a picture of a drawing and the
+panel's PNG of it at the same size are the same bytes; the download size is `IMAGE_FILE_SIZE` (1200 × 800) beside it.
+
+Each analysis says what it draws: `figureOf(result)` in `form-based-analysis.js` (its plot type over its data with its
+plot options), `dotplot-ui.js` (`figureOf(result, size)`: the dots sized to the room a gene and a group get at that
+size), `genes-panel-ui.js` (none when no gene passes the filters) and `detailed-analysis-ui.js` (the committed view's
+drawing). The preview and the expanded view draw through it, and `figure(size)` on a shown analysis answers it. Every
+plot type says what one of its marks stands for (`marks: 'cells' | 'groups'` on its definition, `marksOf`), and every
+Compute diagnostic does beside its builder (`DIAGNOSTIC_BUILDERS[id] = {draw, marks}`); the agents' data guard reads
+it. Every heatmap draws with Plotly's SVG `heatmap` (the WebGL probe that chose `heatmapgl` is gone).
+
+#### Every plot type within a frame at Suo's size
+
+A plot type whose draw would hold the page does its heavy part before the draw, and each still draws the picture
+Plotly drew before:
+
+- **The scatter plot's density.** Past the density threshold a page not coloured by a category is drawn as its density
+  with a sample of its points. The grid is the one Plotly's `histogram2dcontour` bins: `plotly-density-bins.js`
+  (`scatterDensitySteps`) ports Plotly 2.27.0's arithmetic operation for operation (`Axes.autoBin` with
+  `Lib.distinctVals`, `Axes.autoTicks`, `Lib.findBin`, the contour's padding by one bin each way). It runs on an
+  analysis worker above 200,000 values (`COMPUTE_SCATTER_DENSITY`) and in slices below, and the same pass gives the
+  pairs' count, x range, the 500-point sample and the trend line's band. The type hands Plotly a ready-made `contour`
+  of that grid (`connectgaps: true`), whose levels and colours Plotly makes as it does for the histogram's. On a log
+  axis the density is of the values' logarithms on a linear axis, each bin's centre handed back as a value (Plotly's
+  own path binned the values against edges written as logarithms and drew nothing).
+- **Categorical pages counted before the draw.** The bar, pie and heatmap plots (`countsCategories` on their
+  definitions) have `PlotFactory.countCategoriesBeforeDraw` count any page whose labels have no kept counts, in slices
+  (`shared/category-counts.js` `categoryCountsSteps`), before `buildTraces`.
+- **A heavy plot draws once.** Plotly finds the room its axes' labels push for after drawing the whole plot, then
+  draws it all again. A heavy type gives a light figure of the same axes (`marginFigure`: the composition bars, one
+  bar a sample at its total; the category heatmap, its cells and colour bar without the values' text);
+  `PlotFactory.settleMargins` draws it off the page and hands the plot the margins it came to.
+- **A figure is built in one task and drawn in the next** (`PlotFactory.render`, the volcano's `render`); an update
+  draws in the task that builds it, since a quick succession of updates builds each from the plot the last one drew.
+- **The dot plot's dots are the point layer's one image.** `point-layer.js` draws markers of their own sizes (Plotly's
+  bubble radius, `plotlyBubbleRadius`) with one outline on axes of a set range; the worker composes each marker
+  (`rasterizeMarkers`). Plotly holds the axes, the colour bar and the hover texts, and finds a dot at its own radius.
+  The rows are named by the y axis's own ticks (`tickmode: 'array'`, `ticklabeloverflow: 'allow'`, the margin each
+  name's room, set off by an outline tick of 6 px in no colour), where 69 annotations stood.
+- **Every category axis says its type** (`category`, `multicategory` for the composition bars under conditions): an
+  axis whose names are all numbers (Leiden's "0" … "21") was made linear by Plotly's `autotypenumbers`, out of order.
+  The gene heatmap's trees take the places of the axis they are drawn along and follow the heatmap's zoom.
+
+#### `analysis.picture`: a plot's picture for an agent
+
+`analysis.picture` (tool `analysis_picture`, a read, `app/reads/pictures.js`) answers a PNG of a plot drawn from its
+drawing, never photographed from the page. Two kinds of plot are named: an analysis's (`analysis`, `in`: the panel or a
+window by its number), drawn as its window or the panel draws it (`ui.figure(size)`); and a computed result's diagnostic
+(`result`, `diagnostic`, `pick`), drawn as its Computed details draw it (`compute/diagnostics.js` `diagnosticOf`).
+Exactly one of the two is named; the handler refuses otherwise (`bad-target`). The answer is `{png, width, height,
+title, of, marks, notes, stale}`, 800 × 600 by default. The reads stand below the interface: `app/main.js` hands them
+two resolvers (`analysisTarget()`, `diagnosticTarget()`, null while their owner is not on the page: refused
+`unavailable`) and a lazily loaded engine; nothing below imports upward. An analysis whose UI draws no plot (Quick) is
+refused `no-plot` by what its UI is (`figure` absent); one never run `no-result`; one out of date is drawn and said
+`stale` with its reasons. `compute.result` lists the diagnostics a result draws (`diagnostics: [{id, title}]`).
+
+#### The data guard by marks
+
+Under "Agents see names and summaries only", a picture is of the class its marks are: `analysis.picture` is a summary
+read said for its reader (`SAID_FOR_THE_READER`, told `meta.summariesOnly`). A plot whose marks are single cells is
+refused **before it is drawn** (`summaries-only`, naming the read of its numbers by group); a diagnostic's marks are its
+builder's, known before any value of the result is read. An analysis's marks are its plot type's, read from its
+drawing. A picture of groups is sent with its image (`picturesSent` in `toolResultOf`); its `of` names the pages and
+fields it was drawn of, so a picture of groups an agent made by naming cells is refused like any summary of them
+(`SHAPED_INPUTS`), and an earlier picture read before the switch is withheld whole. A count of the cells in bins small
+enough to hold one cell is of cells (a reference mapping's placement grid); a builder whose table is a row a mark of
+such a plot says `rows: 'cells'`, and `compute.result` sends its tables without it (`CELL_TABLES`). Every place that
+says what the switch keeps out (the settings, the first-use notice, what an agent is told and its instructions, a
+turn's Sent line) says it in one set of words (`data-scope.js` `SUMMARIES_ONLY_PICTURES_OUT`,
+`SUMMARIES_ONLY_PICTURED`): pictures that draw single cells are kept out, a picture of a plot of groups is sent.
+
+#### `compute.make` and the export's formats
+
+`compute.make` (tool `compute_make`, effect `outside`) makes a result's values from its recipe where this browser does
+not hold them, through the person's Make path (`computed-data.js` `make`), asked as heavy work with the queue's own
+price of the plans it runs (`run.js` → `ctx.heavy`). It records no step, answers `{result, made, seconds}` and refuses
+a result whose values are here (`already-made`). It declares `opensLinks`: a making of a reference mapping onto a link
+the person has not seen in this tab is asked first (`run.js` `openReference`, {ref}`compute-record-reference-mapping`).
+A picture of a diagnostic whose values are not here says to call it (`not-made`). `analysis.export` gains `format:
+csv | png | svg` and the diagnostic target: an image is drawn by the same engine at `IMAGE_FILE_SIZE` under the name the
+person's buttons give it (`plot-panel.js` `fileName()`, `diagnostics.js` `diagnosticFileName`); a diagnostic's CSV is
+its table (`tableCsv`).
+
+#### Figures in the chat
+
+A picture an agent's tool returns in Cellucid's own chat is a **figure** of the conversation (`app/agent/chat/figures.js`).
+The reply shows it where it writes `![what it shows](figure:f3)` on a line of its own, as a **card**
+(`figure-card.js`): the picture, its caption, one status line and an (i) with the detail. Image Markdown anywhere else
+is shown as the text written; nothing is loaded from outside the page.
+
+- **Ids are the chat's** (`f1`, `f2`, … in the order the pictures came), not the read's: one read serves the chat and
+  the connector, and only the chat numbers pictures. The model is told the id in a line after the result's content
+  (`[Cellucid: this picture is figure f3; …]`), never inside the result's data. A result is a picture when its tool's
+  result schema holds an image and the result carries one; a picture left out (too large, or under the
+  names-and-summaries switch) or a refusal is no figure.
+- **The recipe** is the tool and its parameters with the target the result named filled into what the call left out (a
+  view picture gets its `view`; an analysis picture its `analysis` and `in`; a diagnostic its `result`, `diagnostic`
+  and resolved `pick`), the picture's size as drawn, the step and tracker the history showed, the time, and the hash of
+  each state domain the picture depends on: a view picture the data and every view-state domain; an analysis picture
+  `analysis`; Detailed `analysis`, cells, the active field and filters; a diagnostic `computed`. It is a table
+  (`FIGURE_KINDS`): a new kind of picture is a row.
+- **Equality is per domain, at the part the picture reads.** A per-view domain (active field, filters, colours,
+  visibility, camera) is compared at the picture's own view (`view-list.js` `viewPart`): recolouring View 1 leaves a
+  picture of View 2 live. The analyses are compared at the picture's own analysis, its window or the panel's record
+  (`state/domains/analysis.js` `analysisEntryPart`: its settings and result, not a window's title). The computed results
+  are compared at what the diagnostic's own result's key holds (`computed-value.js` `computedPart`): another result
+  computed or made again leaves it live. A part is hashed as the history hashes values; a picture whose parameters name
+  no target compares the whole domain. A figure taken while the state moved (the whole hashes before and after the call
+  differ on its domains) keeps no state.
+- **Where a card stands** (`figureStanding`): live, "After step 12"; changed, "Of step 12 · changed since" with **Show
+  step 12** (`history.jump`, as the timeline does); "Of a step no longer in this history"; "Of another dataset or
+  tracker"; "Drawn while the view changed". The root step reads "the opening". The step's label is in the tooltip and
+  the (i), so the line never wraps.
+- **Drawing again.** A card draws its picture again only while live, by dispatching its recipe's read through the
+  page's dispatcher as the person's own read: lazily, when it first scrolls into the chat's view (an
+  `IntersectionObserver`), one card after another, after a reload or when the chat shows the conversation again, and
+  when the page's theme changes (pictures are drawn in the page's theme). A diagnostic whose result's values are not here
+  reads "Not made here" with **Make** (`compute.make`, no step), then draws; the card waits for the computed data's
+  mounts (`computed-data.js` `subscribe`, handed to the chat through `initUI` and `initAgents`), asks `compute.list` once
+  per batch of mounts whether its result is made, and draws once it is, whoever made it. Any other failure reads "Could
+  not draw" with Try again.
+- **Opened**, every card in the analysis plots' expanded view (`figure-modal.js` over `analysis/ui/components/modal.js`):
+  moved, resized, closed by Escape or the backdrop, focus back on the card; drawn again at the view's size while live.
+- **Images in memory.** The images of the conversation shown are Blobs behind object URLs (`createFigureStore`), counted
+  in the memory budget under "chat figures", let go when another conversation is shown or the chat closes.
+- **Transcript schema 2** (no migration): a transcript carries `figures: [{id, recipe}]` in order, and a result's image
+  is kept as the line `[Figure f3: a picture, kept as its recipe.]`. A transcript whose figures are out of order, lack a
+  recipe, or that names a figure it does not keep is refused; schema 1 is "another version".
+
+#### Kept, exported, shared
+
+A figure leaves the page as a picture made by one encoder, `figure-image.js` `encodeFigure`: JPEG at quality 0.85
+(`FIGURE_IMAGE`), drawn first onto the background the picture stood on (`figures.js` `figureBackground`: the plots'
+background of the theme it was drawn in), since a plot's paper is transparent and JPEG has none. A JPEG already (one a
+file brought) is carried as it is. Which picture (`createFigurePictures`): the one the page holds, else one drawn again
+while the figure is live; the chat's export also draws a figure of a step still in the history and no longer shown at
+its step, each such step shown once and the step shown before restored after, never while a turn acts on the history.
+
+- **The chat's export** (`export.js`): a conversation whose replies show at least one figure with a picture is a ZIP of
+  stored entries (`formats/zip/writer.js`): `conversation.md` and `figures/fN.jpg`, each written where its reply shows
+  it with its recipe line (`*Figure f3 · `view_picture {...}` · after step 7 (Leiden)*`) or that line with "not drawn:
+  why". Without a picture it stays one `.md`.
+- **The session file**: a chunk kind `figure` (lazy; keys `tracker`, `conversation`, `figure`, `mimeType`; id
+  `figure/<n>/<m>/<figure>`) after the conversations (`KIND_ORDER` ends `chat, figure`). A file that holds
+  conversations carries the pictures of their figures the page can give without showing another step (the share is
+  written inside the history's exclusive save). The channel is `session/session-figures.js`: the chat provides
+  (`provideFigurePictures`), the serializer asks (`figurePicturesOf`). The format stays 4: it refuses unknown kinds,
+  and no file with this kind existed before it.
+- **Checked as untrusted input** in the web app, Python and R alike: a figure chunk's conversation is a chat chunk of
+  its tracker, its figure one of that transcript's `figures`, each once, its `mimeType` `image/jpeg`, its bytes starting
+  as a JPEG's.
+- **Received**: a file's pictures are held in memory for the history they were opened into (`keepReceivedFigures`,
+  memory part "received figures"), never stored; the figure store falls back to them, so a card the recipient cannot
+  draw again shows what the author saw, with its own status line.
+- **The share dialog** says the pictures' count and size with Conversations ticked ("2 figures, 26 KB"), asked of the
+  same pictures the share writes; nothing caps them. **The report** (`state/share.js`) encodes its step pictures with
+  the same encoder.
+- **Python** (`CellucidSession.conversations()`: each conversation's `figures`, id → `(mime type, bytes)`) and **R**
+  (`cellucid_conversations()`: `figures`, id → `list(mime_type, bytes)`) read them; an apply ignores them. The golden
+  gives `conv-1` one figure and its picture (a 4 × 3 JPEG), read in the three repositories.
+
+#### The connector's card
+
+The relay's MCP App (`ui://cellucid/view`, `relay/view-app.js`) is drawn beside three tools' results: `view_picture`,
+`analysis_picture` and `dataset_open` (`VIEW_APP.tools` in `relay-protocol.js`; `mcp-tools.js` and `relay-client.js`
+follow the list). The card shows the picture the tab drew, headed by what it is (a plot's `title`, a view's `label`,
+else the dataset's name), with the step it is after and the picture's notes. **Refresh asks the tool that drew it again
+with the arguments it was called with, at the card's width**: the tool the host's context names (`toolInfo`), else the
+first of the card's tools whose parameters take the arguments (read from the bundled tool list, never copied). A plot's
+picture keeps its asked shape (the call's width and height, else the tool's defaults from the bundled list); a view's
+card asks its own box, 0.62 of its width. A refusal is said, and Refresh asks the same call again.
+
+#### The tool list measured
+
+`scripts/measure-tool-tokens.mjs` measures the tool list as the chat sends it: the tree's provider module
+(`app/agent/providers/`) is called as the chat calls it, with every catalog tool, `ask_person`, the chat's instructions
+and a one-word message, and the request is taken as it leaves; the connector's is the catalog with the relay's status
+tool and its instructions. Characters always; tokens by Anthropic's `count_tokens` for Haiku, Sonnet and Opus 5.5 and
+by OpenAI's input-token count, each tool's own share `count([a, t]) − count([a])` with the list's fixed preamble counted
+once. `--ref` measures any commit, so "before" is the commit before a change whenever it runs; `--against` gives what
+changed. A refused count stops that provider's part, says its status and error type, and the characters are written.
+Never in CI or a test (it spends the owner's keys).
+
+### Decisions and why
+
+| Date | Decision | Why | Not chosen |
+| --- | --- | --- | --- |
+| 2026-12-07 | A picture draws its own graph from the drawing, off the page; it never copies a window's | A window may be closed, docked or another size; one path for every caller is one behaviour, and `Plotly.toImage` lays a graph out on a copy anyway | Reading the shown graph when there is one (two paths, a picture that depends on the window) |
+| 2026-12-07 | The panel's downloads take their image through `imageOf` | A picture and a download of one drawing at one size are the same bytes | `Plotly.downloadImage` beside `toImage` |
+| 2026-12-07 | A diagnostic's `marks` lives beside its builder (`DIAGNOSTIC_BUILDERS[id] = {draw, marks}`) | One builder draws one id that several methods declare; the drift test holds each builder's marks to what it draws | The method's `diagnostics` entry (copies to check) |
+| 2026-12-07 | Pictures in the page's theme; no `theme` option | Every plot type reads its colours from the root's CSS; a picture in another theme needs the theme threaded through the factory and every type, and a global override reaches a preview redrawn meanwhile | A theme option; always-light exports (a follow-up if asked) |
+| 2026-12-07 | Every heatmap is Plotly's SVG `heatmap` | `heatmapgl` drew no category axis and interpolated cells, so a heatmap PNG without values had no names and differed from run to run in one engine | `heatmapgl` for large matrices |
+| 2026-12-07 | The read is drawn, not photographed; its owners are handed in by `main.js` | A drawing is held by every analysis and result whether shown or not, and off the page it gives the panel's pixels; the reads stay below the interface | A photograph of the open window |
+| 2026-12-07 | Refused before drawing, sent by marks after | A plot of cells is refused before any work; `toolResultOf` sends an image under the switch only for `marks: 'groups'` | A check of the image after drawing |
+| 2026-12-07 | `compute.make` priced as heavy work through `computed-data.js` `make({heavy})` | The maker already prices the exact plans it runs | An estimate of its own (a second copy of which recipes a make needs) |
+| 2026-12-07 | No hand list of plotted analyses | An analysis's UI says whether it draws (`figure`) | `PLOTTED_ANALYSIS` with a drift test |
+| 2026-12-08 | Figure ids are the chat's, told in a note after the result (LD 4) | One read serves the chat and the connector; only the chat numbers pictures, and the data stays what a connector receives | Ids from the read |
+| 2026-12-08 | Every card opens the plots' expanded view, drawn again at its size (LD 19 Q1) | A card holds a recipe whose read returns a PNG; the interactive panel would need a second read shape or wiring from the chat into the windows | The plot panel's interactive view for analysis and diagnostic cards |
+| 2026-12-08 | Equality per domain at the part the picture reads (LD 4 Q-A9, LD 19 Q3) | Recolouring another view, another window's change or another result made again must leave a card live | Whole-domain equality (every card "changed since" at any change) |
+| 2026-12-08 | The status line is "After step 12"; the label in the tooltip and the (i) | One short line that never wraps (the compact rule) | "After step 12 · label" |
+| 2026-12-08 | A waiting card redraws on the computed data's mounts, once its own result is made (FW) | Only a mount brings values into the page; values made with no step left a card "Not made here" and its Make refused | Placing every card again on every mount (flicker, refused reads); handing the chat Compute's `statusOf` |
+| 2026-12-08 | Exported and shared pictures are JPEG 0.85 on an opaque background (LD 7 F6, LD 4 Q-A4) | Every engine encodes it; WebKit has no WebP encoder; PNG is 2–4 times larger. No format gives the same bytes in two engines, so tests decode, never compare bytes | PNG; WebP |
+| 2026-12-08 | The pictures go with the conversations as a `figure` chunk; no `figures` scope key (LD 4 Q-A2, LD 21) | A key would change the model's `Scope` in three repositories and add a second checkbox; the dialog says their count and size | A scope key |
+| 2026-12-08 | A share carries held or live pictures only; the export may draw others at their step | A share is written inside the history's exclusive save, which cannot show other steps; the export is a person's click | Drawing every step in a share |
+| 2026-12-08 | Received pictures live in memory only (LD 4 Q-A3) and in the session layer | The serializer (L4) receives them and the chat (L5) reads them; nothing a person keeps in this browser holds a picture | Storing them |
+| 2026-12-08 | The connector's card knows its tool from the host's `toolInfo`, else by the arguments | MCP Apps sends only the arguments in `tool-input`; a refusal carries no data, so a rule on the result's shape fails there | The tab naming its tool in `_meta` |
+| 2026-12-08 | A scatter's density is a `contour` of Plotly's own grid, ported | `histogram2dcontour` sorts every value of each axis on the page's thread, in the draw and again in the image's copy; the browser spec compares grid, levels, ranges and pixels with no tolerance | Sampling before binning; a bin rule of our own (another picture) |
+| 2026-12-08 | The dot plot's dots on the point layer, its rows as ticks | Plotly's per-marker style of 2,760 bubbles and 69 annotations held the draw and the image's copy | A WebGL trace (no second context); keeping the annotations |
+| 2026-12-08 | The PNG from a data-URL SVG in every engine | One way an image is made, cheap in all three; Firefox's Blob-URL SVG load is its slow path | Plotly's engine switch; composing the point layer's bitmap onto the canvas (another resampling) |
+| 2026-12-08 | Every category axis says its type (FW) | Plotly makes an axis of numeric names linear: groups "0" … "21" stood at those numbers, out of order | `autotypenumbers: 'strict'` once (an axis given numbers still linear) |
+| 2026-12-08 | The composition bars at Suo's 69 × 25 are a measured row (owner, LD 21) | What is left is Plotly's one draw of 1,725 bars and a legend that forces a layout an entry; the fix is a Plotly legend patch | Drawing the bars as an image (changes the SVG download) |
+| 2026-12-08 | The tool list is measured, nothing trimmed (W4-Q1) | The owner's word; Compute's ceiling (`tests/compute-tools-budget.test.mjs`) is raised by what each change measures | Trimming the whole list; an A/B |
+
+### Measurements that justify it
+
+**Frames at Suo's size** (800 × 600, made-up Suo-sized data, the longest hold of the page's thread while a picture is
+drawn, alone, one-minute load about 8). Chromium, before → after: scatter 757 → none over 50 ms; composition bars 180 →
+63; dot plot 175 → none; bar plot 75 → none; heatmap 52 → none; the other seven types none before or after. Firefox and
+WebKit: scatter 870–930 → 18–38 ms; volcano (Firefox) 126 → 20–26; dot plot 252 → 51–62 (Firefox) and 254 → 48–67
+(WebKit) with annotations, then under 50 with the rows as ticks; heatmap 48–66 → 37–44 (Firefox) and 42–48 (WebKit).
+Every held type is under 50 ms in Chromium and Firefox cold and warm, and in WebKit warm. The scatter's grid of 561,947
+pairs takes about 200 ms on a worker; the composition bars' light margin figure draws in about 8 ms and the bars then in
+33–38 ms against 71. Firefox's SVG load: Blob URL 138–243 ms, data URL 18–35 ms (WebKit about 10 ms either way); the PNG's
+bytes are unchanged in every engine. Plotly's first draw in a page: an empty plot 51 ms in WebKit, 24 in Firefox, 33 in
+Chromium; the second 5–11 ms.
+
+**The panel's downloads** of every plot type, written before and after in Chromium, Firefox and WebKit: the same bytes,
+the same pixels (Firefox writes a `deBG` chunk with a random id into every canvas PNG) or the same SVG but for Plotly's
+random ids; the one exception the heatmap without values that `heatmapgl` drew differently from run to run. Typing the
+category axes changes no picture whose names are not numbers (bar, box, violin, category and gene heatmaps, composition
+bars: SVG and PNG equal both ways).
+
+**Exported pictures** (`encodeFigure` at 800 wide, S3's four pictures of Suo, five encodes, median, load 7.6–8.8):
+
+| Picture (Suo) | PNG as drawn (C / F / W) | JPEG 0.85 (C / F / W) | Encode (C / F / W) |
+| --- | --- | --- | --- |
+| dot plot, 69 cell types (800 × 533) | 88 / 69 / 80 KB | 22.0 / 24.3 / 35.0 KB | 3.0 / 3 / 8 ms |
+| QC scatter, every cell (800 × 533) | 116 / 105 / 107 KB | 37.1 / 38.7 / 62.0 KB | 3.4 / 3 / 9 ms |
+| the view (800 × 229) | 105 / 89 / 97 KB | 31.7 / 32.0 / 49.3 KB | 1.8 / 2 / 6 ms |
+| violin, every point (800 × 533) | 49 / 31 / 40 KB | 15.1 / 18.1 / 26.6 KB | 2.7 / 3 / 7 ms |
+
+A ten-figure conversation adds about 0.2–0.6 MB to a share; no encode reaches a frame (largest 14 ms, WebKit).
+
+**The tool list** (`scripts/measure-tool-tokens.mjs`; before at wave 3's commit `9e7b066566`, after on the integration
+branch with every wave-4 tool and instruction line and the review's fixes, `94ce0fc1eb`; Anthropic's `count_tokens`, OpenAI's input-token
+count of its provider's default model, `gpt-6.1-sol`). Haiku, Sonnet and Opus 5.5 count every request alike (one
+tokenizer), so one Anthropic column stands for the three.
+
+| | Before | After | Change |
+| --- | --- | --- | --- |
+| Tools in the catalog | 223 | 226 | +3 |
+| The list as MCP JSON, characters | 268,988 | 276,855 | +7,867 |
+| Compute's part (as the ceiling test counts it), characters | 54,559 (34 tools) | 58,351 (36 tools) | +3,792 |
+| Instructions, chat / connector, characters | 14,423 / 14,267 | 15,562 / 15,246 | +1,139 / +979 |
+| **A chat request's fixed part, Anthropic tokens** (tools, `ask_person`, chat instructions, a one-word message) | **97,644** | **101,033** | **+3,389** |
+| The catalog's tools, Anthropic tokens | 92,811 | 95,802 | +2,991 |
+| Compute's part, Anthropic tokens (as a list / by difference) | 21,505 / 21,219 | 22,961 / 22,675 | +1,456 |
+| Instructions, chat / connector, Anthropic tokens | 4,443 / 4,412 | 4,841 / 4,756 | +398 / +344 |
+| The connector's request, Anthropic tokens | 97,325 | 100,660 | +3,335 |
+| A chat request, OpenAI tokens | 50,179 | 52,139 | +1,960 |
+| The catalog's tools / Compute's part (as a list), OpenAI tokens | 46,740 / 11,096 | 48,431 / 11,907 | +1,691 / +811 |
+
+The new tools, Anthropic tokens (characters as MCP JSON): `compute_ingest` 1,052 (2,635), `analysis_picture` 904
+(2,533), `compute_make` 258 (835). Changed: `analysis_export` 521 → 1,139 (1,643 → 3,173 characters: the formats and the
+diagnostic target), `compute_palantir` 1,058 → 1,100 and `compute_dpt` 804 → 846 (the root by name), `compute_price`
+1,021 → 1,068, `analysis_open` 365 → 378, `compute_options` 317 → 322. The list's fixed preamble is 286 tokens and
+`ask_person` 381; the preamble and the tools' own shares add up to the whole list's count exactly, before and after.
+OpenAI counts the new tools 592, 500 and 142 tokens and `analysis_export` 302 → 673. Anthropic counts the tool list
+about twice what OpenAI counts it, and about 2.9 characters make an Anthropic token of it (JSON schemas mostly; the
+estimate of 3.4–3.6 from prose was low).
+
+### Tried and reverted
+
+- **Reading the shown window's graph** for a picture: a second path, and `toImage` draws a copy anyway.
+- **Serialising the drawn host** (`Plotly.Snapshot.toSVG`) instead of `toImage`'s copy: half the picture's main-thread
+  time, but each draw keeps its long task and the picture would differ from the panel's PNG.
+- **A `diagnosticMarks(id)` function** beside `DIAGNOSTIC_BUILDERS`: a second way to read one value.
+- **A hand list of plotted analyses** with a browser drift test: the UIs say it themselves.
+- **Warming Plotly at idle** with small figures of each trace type: the first of them holds 56 ms in WebKit itself; it
+  moves the first draw's cost, it does not divide it.
+- **Placing every waiting card again on every mount**: cards flickered and sent refused reads at each mount.
+- **Byte assertions on encoded pictures across engines**: no encoder gives one byte stream in two engines.
+
+### Known limits and open items
+
+- **The composition bars at Suo's 69 × 25** hold 63 ms in Chromium and 73–79 ms in Firefox and WebKit, inside Plotly's
+  one draw (a measured row the owner accepted; the fix is a Plotly legend patch, upstream or a source build).
+  `analysis-picture.spec` names this one type (`NOT_HELD_AT_SUO`).
+- **WebKit's first picture in a page** holds over 50 ms for the bar plot (85 ms: Plotly's first draw in the page) and
+  the heatmap (60 ms: Plotly's heatmap code first run inside its margin pass); later pictures are under 50 ms. In the
+  known regressions with their causes.
+- A picture is drawn in the page's theme; `Plotly.toImage` rasterises on the page's thread however it is drawn.
+- A picture of the screen (`view.picture` source `screen`) needs its view on screen to draw again.
+- The "taken while the state moved" check compares whole domains: another window's change during the call leaves the
+  figure with no state, never a wrong one.
+- A share made after a reload carries the pictures of live figures and of those a card or the export drew; a figure of
+  a step no longer shown that nothing drew goes as its recipe (the dialog says how many). A recipient's picture of
+  another tracker's figure is not redrawn after the recipient changes the theme.
+- A person's Make in the frame between a mount and a waiting card's look is refused `already-made` and draws all the
+  same.
+- The deployed relay shows the card on `analysis_picture` once the owner deploys the regenerated bundle; whether each
+  host sends `toolInfo` is not checked against a live host.
+- Under summaries-only, `compute.result`'s diagnostic tables are checked by `by` only, not against groups an agent made
+  by naming cells (older; in the known regressions).
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| The picture engine, marks | `app/analysis/plots/plot-picture.js` (`pictureOfDrawing`, `marksOf`), `plotly-loader.js` (`imageOf`, `IMAGE_FILE_SIZE`), each analysis's `figureOf`, `app/compute/diagnostics.js` (`DIAGNOSTIC_BUILDERS`) | `plot-marks-contract`, `compute-diagnostics-contract`, `plot-panel-contract`, `analysis-picture.spec` |
+| Plots at Suo's size | `plots/plotly-density-bins.js` (`scatterDensitySteps`), `plots/types/scatterplot.js`, `shared/category-counts.js`, `plots/plot-factory.js` (`countCategoriesBeforeDraw`, `settleMargins`, `render`), `plots/point-layer.js`, `plots/types/dotplot.js` | `analysis-scatter-density-identity.spec`, `analysis-point-layer-identity.spec`, `analysis-dotplot.spec`, `analysis-plot-tick-anchor.spec`, `analysis-picture.spec` |
+| The reads | `app/reads/pictures.js`, `app/actions/definitions/reads.js` (`analysis.picture`), `app/actions/definitions/analysis.js` (`analysis.export`, `COMPUTED_RESULT`), `app/actions/definitions/compute.js` (`compute.make`), `app/compute/actions.js`, `app/compute/computed-data.js` (`make`), `app/main.js` (the owners handed in) | `analysis-picture-contract`, `analysis-picture.spec`, `compute-history-contract`, `agent-data-guard` |
+| The data guard | `app/agent/bridge/data-guard.js` (`SAID_FOR_THE_READER`, `SHAPED_INPUTS`), `app/agent/bridge/tool-call.js` (`toolResultOf`) | `agent-data-guard` |
+| Figures and cards | `app/agent/chat/figures.js` (`FIGURE_KINDS`, `figureStanding`, `createFigureStore`), `figure-card.js`, `figure-modal.js`, `markdown.js`; the parts `view-list.js` `viewPart`, `state/domains/analysis.js` `analysisEntryPart`, `computed-value.js` `computedPart` | `agent-figures`, `agent-figure-cards.spec` |
+| Kept, exported, shared | `app/agent/chat/figure-image.js` (`encodeFigure`, `createFigurePictures`), `export.js`, `app/session/session-figures.js`, `app/session/history-file.js`, `state/share-dialog.js`, `state/share.js`; Python `session.py` (`conversations`), R `cellucid_conversations()` | `agent-chat-export-safety`, `session-history-file`, `history-golden-fixture`, `agent-figure-cards.spec`, `agent-workflow4.spec`; Python `test_sessions.py`, R `test-sessions.R` |
+| The connector's card | `relay/view-app.js`, `app/agent/bridge/relay-protocol.js` (`VIEW_APP`) | `relay-view-app.spec`, `agent-connect.spec`, `relay-mcp` |
+| The tool list | `scripts/measure-tool-tokens.mjs` | (run by hand); `compute-tools-budget` holds Compute's part to `CEILING` |
+
+(compute-record-reference-mapping)=
+## Reference mapping: the reference and its reader, sources, the projection, the query search, the weights and the vote, the transform, the method
+
+Wave 4's second lane: scanpy's `tl.ingest` in the browser. The cells of the dataset open (the *query*) are projected
+on a second dataset's principal components (the *reference*), labelled by their nearest reference cells with a
+confidence, and placed on the reference's embedding by umap-learn's transform. It needed a second dataset read beside
+the shown one by a reader of its own (the reference and its leases), a method whose inputs come from two datasets
+(sources), PCA that keeps the numbers a projection needs and a projection mode, a query phase of the neighbour search,
+the transform's weights and a label vote, a transform mode of the UMAP layout, and the method that chains them. It
+stands on {ref}`compute-record-prepare` (PCA, its record), {ref}`compute-record-neighbors` (the search),
+{ref}`compute-record-embeddings` (the layout) and {ref}`compute-record-run` (plans, prices, the run's stages). The
+user guide's section is {ref}`compute-ingest`.
+
+### What it does now
+
+#### The reference and its reader
+
+A method that maps the dataset open onto another names that other dataset as `dataset.open` names one: a sample, a
+dataset of My datasets (a file or folder of this computer, a link, a sample, or a dataset a Cellucid server served), a
+link, or a server's address. `app/compute/reference.js` (`createReferences`) resolves the name
+(`resolveDatasetName`) and opens the reference through the page's own function for that kind of name
+(`datasetNaming().readerSourceOf` in `app/ui/modules/dataset-open-action.js`: a sample's
+`LocalDemoDataSource.readerSourceOf`, a link's `readerSourceOfLink`, a served dataset's `servedReaderSource` asked
+of its server by `readerSourceOfServer`, a local file read again through its kept handle or picked). Every one of them
+hands the reader one shape, a *reader source* (`ReaderSource`, `data/anndata-reader-client.js`), so a reference reads
+every format the page reads and is refused in the page's words; there is no second opening path.
+
+The reference is read by a reader of its own (`AnnDataReaderClient.open(…, {reference: {cellSubset}})`) that is the
+page's in nothing: it neither clears nor writes the page's read activity log, never takes the next opening's cell
+subset request, never reads or writes the host link memory, keeps its own request concurrency, never adopts or ends
+the spare worker the page's next opening expects, tells no matrix-share listener, and says nothing in the page's
+opening progress (a whole-read notice becomes one of its own notes). A client is a reference from its first opening
+or never. Its reads, a file its host serves only whole included, count in one Transfers entry of its own, keyed
+`reference:<url>` (`referenceTransferKey`) and labelled "Reference: <title>"; its worker is counted by the memory
+budget under the label `reference` (`connectMemoryWorker(worker, {label})`), against the same allowance as the
+page's readers. Nothing is capped.
+
+A **lease** is one holder's hold on an open reference: a compute form while its row names the reference, a run from
+its plan to its end. It carries the reference's identity (`{id, version, persists}`, by the page's own rule), its
+digest, a frozen description read from metadata only (obs fields, mapping candidates, each slot's stored keys,
+`uns['pca'|'neighbors'|'umap']['params']`), its adapter and reader. Holders of one reference (the same name, cells and
+modality) share one reader; the last release closes it; a holder that stops waiting leaves the opening, and an
+opening no holder waits for stops and closes the reader it had begun. `reference_cells` (a share or a count) opens a
+uniform subsample of the reference; `reference_modality` one modality of a MuData (its launch default when empty). A
+served dataset opens with the launch defaults its server states, a modality asked winning.
+
+Waits on the person while a reference opens (a sign-in, the object of a file holding several, the browser's leave to
+read a kept file) are the asking run's (`claimWaitsOnPerson`): the browser's leave is asked only in the person's own
+run; an agent's run is refused `needs-person`. Firefox and Safari keep no file handle, so a file the person picks for
+a reference (the form's Pick…) is held for the tab (`references.hold`), checked against My datasets (its name, a
+file's size).
+
+#### Sources: a method that reads a reference
+
+A method says it reads a reference in its declaration: the four options of `REFERENCE_OPTIONS` (`reference`, of the
+option kind `dataset`; `reference_kind`, `reference_cells`, `reference_modality`) and inputs of `source:
+'reference'`. Its action follows from that (`readsAnotherDataset`, `methodAction`): it opens links (`opensLinks`)
+and asks about its download at the handler (`confirm: 'large-download'`); nothing names a method.
+
+The plan stage opens the reference (`run.js` `leaseFor`): a link an agent names that the person has not seen in this
+tab is asked about first, before anything is requested; then the lease is acquired with the dispatch's origin and
+held to the dispatch's end. The reference's inputs are planned by a resolver over the reference
+(`resolve.js` `referenceOf(lease)`, over `reference-source.js` `referenceStateOf`: its fields read lazily, its launch
+defaults as its data mapping, its open cells, the page's expression transform), by exactly the rules of an input of
+the dataset open, and merged into the open side's plan: the inputs (each `source: 'reference'`), `shape.reference`,
+the notes and the bytes. The run fills every input through the source it names (`MethodPlan.sources`, `sourceOf`);
+the price reads a pass's facts through its source (`matrixFactsOf`). What the reference lacks (its PCA) is planned on
+the reference as plans with no step of their own (`MethodPlan.inner`), made there first on the run's ticket, stored in
+the reference's computed store under the reference's own recipe key (`<digest>|cells:…|modality:…`), mounted on its
+reader and read as a stored array; no chain link crosses two readers. Those results are kept for the dataset open
+while the holder `mapped:<query id>` names them (a holder of kind `history`, `referenceHolder`), with the reference
+results the history already reads (`refs.js` `referenceResultsOf`). An agent's run is asked about the reference's
+download once the reference is open and its size known (`askReferenceDownload`: its reads and what `inner`
+downloads; a file of this computer downloads nothing). Before the lease opens, a plan is partial (`requires`) and a
+price is refused with its own code (`resolve.js` `PRICED_ONCE_OPEN`), which the method's row reads as no refusal: its
+line says "Priced once open", the sentence behind its (i), and Run stays on; the run prices at its plan. One rule opens
+a reference for a run and for a making alike (`run.js` `openReference`, which `leaseFor` and `make` call): a link the
+person has not seen in this tab is asked about through the dispatcher's `confirmLink`, which asks an agent only.
+
+**The reference's components at Automatic.** The first latent space of the reference (the one named, then the others)
+whose decomposition is found (its maker's loadings: made in the run, computed, or stored under the maker's keys, as
+scanpy's `X_pca` with `varm['PCs']`) is read; where none has one, PCA is made on the reference first (an inner plan:
+highly variable genes, then PCA, priced and kept by its recipe under the reference's identity), whatever latent spaces
+it stores. So every sample can be a reference: their launch latents (`scvi`, `scanvi`) hold no loadings. A latent
+space named that holds none is refused `no-basis`. The method's requires sentence says it: "Computes PCA on the
+reference first when it holds none."
+
+**Made again from its recipe.** A result of a method that reads a reference is made again as any result is (a session
+of recipes opened, a kept result evicted for room, a figure card's Make, an agent's `compute.make`): the making opens
+the reference the recipe names (`reference`, `reference_kind`, `reference_cells`, `reference_modality`) by the run's
+rule, reads the recipe's inputs of the reference with the reference's own resolver (`referenceSide`, one home for a
+run and a making), makes there what the run made there first (a basis the reference lacks, found kept in the
+reference's store or made), computes the result, and lets the reference go. A `compute.make` by an agent declares
+`opensLinks`, so a making onto an unseen link is asked first; the person's own Make and a session's making act for the
+person and are not asked, as their runs are not. Each input of the reference must read where the recipe read it (its
+key, and the reference's identity in `from.file`); otherwise the making is refused ("its reference … is not the
+dataset it read, which has changed since"). The holder a plan reads the reference through travels with the plan
+(`sources.reference.lease`), so what a run makes on the reference first is kept by the plan's own holder in a run and in
+a making alike.
+
+An option of the reference's arrays (`labels`, `embedding`, `reference_pcs`) carries `source: 'reference'` too: the
+option schema checks it against `context.reference`, and its action parameter carries no `x-array`, so a replay never
+maps it as one of the open dataset's arrays.
+
+#### The basis: PCA keeps its means, and projects
+
+PCA's record (`uns['pca']`) keeps `mean` (each selected gene's mean the values were centred by, when centred) and
+`std` (the divisor they were scaled by, when scaled; 1 for a gene that never varies, as `sc.pp.scale` divides it),
+float32 on every gene of the axis, NaN outside the selection. scanpy's record keeps neither. `pca-krylov` gained
+`mode: 'project'`: a stream's cells projected on given components (`basis`, genes × k, a gene the basis lacks a row of
+0), centred by given means, the cells' own or none, scaled by given or own standard deviations, the scores summed in
+ascending selected gene with the same implicit centring `XV − 1(μᵀV)` as the components' own. PCA's own cells
+projected on its own loadings, means and stds are its scores bit for bit. Given numbers that cannot be used (a
+loading or mean that is not finite, a divisor not finite or below 0) end a projection before any traversal, counted
+(`givenUnusable`); a divisor of 0 divides by 1. A projection refuses Pearson residuals and groups.
+
+#### The query search
+
+`neighbor-search` takes `queries`: the latent's last rows are query cells, the rows before them the reference. The
+reference's own search (finite check, locality order, forest, rounds, settle) runs over its rows alone as on a latent
+of those rows; with no queries the program is what it was, byte for byte. The order tree records its splits (four
+integers a reference cell: the two cells a split's plane lies between, and its children's split positions) and where
+each cell lies in the order. Each query row then walks (`query_walk`, `scripts/wasm-numerics/neighbors.c`): it follows
+the recorded splits to its leaf by the same arithmetic the cells were split by (a query equal to a reference cell is on
+that cell's side of every plane), evaluates the leaf, and walks the reference's lists best first (their first
+`max(2k − 1, 29)` columns), keeping the `kappaQuery = max(k, 24)` nearest and expanding a cell while it is within
+`1 + ε` (ε 0.1) of the farthest kept. Ties go to the smaller cell and each query's walk is sequential, so the result
+depends on the latent and the parameters alone. Its recall is measured on 2,000 query rows against `exact_rows`, and
+reported; under the bar (0.95 mean, 0.80 first percentile) the summary says so and the run is not refused. Under
+37,500 query cells (`EXACT_BELOW_QUERIES`, `neighborProgramFor(cells, queries)`), at any reference size,
+`neighbor-exact` searches each query against every reference row instead.
+
+#### The weights and the vote
+
+`numerics/umap-strength.js` is the one home of UMAP's membership strength: the bisection for a cell's scale `σ`
+(`umapSigma`, to within 1e-5 of `log2(k)`, at most 64 evaluations, never under a caller's floor), the target and a
+neighbour's strength in float32. The neighbour graph's `umap` kernel calls it for a cell's own neighbours, and
+`QUERY_WEIGHTS` (`numerics/programs/query-weights.js`) for a transform, in umap-learn's `UMAP.transform` arithmetic: `ρ
+= 0`, the sum from the second neighbour (umap-learn's loop starts at its second column), the floor a thousandth of the
+mean of every distance of the run (float64 sums over fixed row ranges, added in their order), every neighbour weighted
+`exp(−d/σ)`. It writes the weights aligned with the lists and the transform's graph (`indptr`, `indices`, `data`: the
+reference's rows empty, a query row its weights over 0 nearest first), laid over the dead distances.
+
+`LABEL_VOTE` (`numerics/programs/label-vote.js`) carries one labeling a run: each query cell's reference neighbours
+vote, a neighbour of no category not voting. The vote is uniform by default, as scanpy's (`mode()[0]`: the most
+votes, equal counts to the smaller code); `weigh: 'membership'` weighs each vote by its `QUERY_WEIGHTS` weight. The
+confidence is the winner's share of the votes cast (of the weight, weighed), float32. A cell with no vote has code −1
+and confidence NaN.
+
+#### The placement: UMAP's transform
+
+`umap-layout` gained `mode: 'transform'` with `fixed` (the reference's cells, the first rows, their rows of the graph
+empty). `start` holds the reference's embedding alone, as the file stores it, and is not stretched: the reference's
+rows of the output are the start's bytes, and the curve `a`, `b` acts on the scale the embedding was made at. A query
+cell starts at its neighbours' positions weighted by their weights (`init_graph_transform`), or at a neighbour of
+weight exactly 1; a neighbour with no place adds nothing, and a cell with none left has no place. The epochs move query
+cells only: a firing pulls its cell once (the fixed end does not move) and its pushes come from reference cells only,
+at `TRANSFORM_ALPHA` 0.25 (umap-learn's `initial_alpha / 4`), for `TRANSFORM_EPOCHS` 100 at every size. A query cell's
+place is therefore a function of its own entries and the reference; no query cell moves another.
+
+#### The method `ingest`
+
+`compute.ingest` ("Reference mapping", family `reference`; `app/compute/methods/ingest.js`, kernel
+`app/compute/kernels/ingest.js`) chains: the reference's loadings gathered in the query's gene order
+(`rows-gather`, new in `latent-columns.js`); the reference projected (its totals, its loadings in its own order,
+`pca-krylov` `project` centred by its own means); where the query is centred or scaled by the reference's, those
+moments gathered in the query's gene order; the query projected (`center`: `own`, the default, or `given`; `none` for
+a basis of no centring); both stacked (`latent-stack`, new); the search (exact under 37,500 queries, else the walk of
+`querySearchParams` with the run's seed); `query-weights`, `label-vote` and the `umap-layout` transform. It writes the
+label under the reference's key with `<labels>_confidence` beside it (the confidence's key follows its label's,
+whatever number or name the label took: `cell_type_2_confidence`, `cell_type_mapped_confidence`; a set's key may
+follow another output's with an ending, `{follows: 'labels', ending: '_confidence'}` in `define-method.js`), the
+projection as `X_pca`, the placement under the
+reference embedding's key and `uns['ingest']` (the parameters, the reference's public identity, the basis and its
+genes, the search and its recall, the keys carried, and two 64 × 64 grids of the reference's and the query's density
+on the embedding's first two axes). Genes are matched by id (an Ensembl version suffix left out) or by name,
+upper-cased, whichever shares more of the basis (a tie the ids'); a key held twice on either side drops every gene
+under it. Each side's values follow PCA's rule (log1p of counts at the Expression values target, else as stored); the
+reference's are those its record names, else inferred from its matrix (`assumed`, said in a note). Its diagnostics
+are `confidence` (a box of every cell's confidence by label, `marks: 'cells'`) and `placement` (the record's grids as
+shares of each side's cells, a pick between them, `marks: 'cells'` and `rows: 'cells'`: a bin of 4,096 may hold one
+cell and the bins' edges are the cells' extremes, so under names and summaries only its picture is refused and its
+table is left out of `compute.result`'s tables). Refusals: `no-basis`, `no-shared-genes`,
+`pearson`, `no-labels-no-embedding`, `embedding-dims`, `no-cells`; the reference registry and the run refuse an
+unknown or unreachable reference and what needs the person.
+
+#### Held first-class, in the golden, and told to the agents
+
+The first-class matrix (`tests/browser/helpers/compute-first-class.mjs`) gains five rows on a fixture of their own
+(`tests/browser/fixtures/compute-reference-first-class.h5ad`, made by `scripts/generate-reference-fixtures.py`): 400
+cells mapped by scanpy's `tl.ingest` onto 400 other cells of the same planted model (`compute-reference.h5ad`, with
+scanpy's PCA and its loadings, and its UMAP), named by its link. Each element the mapping writes is walked against the
+file's own twin, scanpy's: the labels as a clustering, their confidence as numbers of the cells, the projection as a
+latent space, the placement as an embedding, the record and its placement diagnostic; each taken back and brought
+again, read again after a subsample, reopened from a session with its values and from its recipe alone (which opens the
+reference again), saved as AnnData, read by anndata and applied by cellucid-python and cellucid-r. The golden history's
+branch "Quality" ends with the T and NK cells mapped onto a planted reference under the name `mapped`
+(`cell_type_mapped`, `cell_type_mapped_confidence`, `X_pca_mapped`, `X_umap_mapped`, `ingest_mapped`): under the
+reference's own keys the result would take `X_umap_2` and replace that branch's UMAP there, which its apply rows do not
+model. The agents' instructions say how a reference is named (as Open names a dataset) and what its confidence is.
+
+### Decisions and why
+
+#### The reference
+
+| Date | Decision | Why | Not chosen |
+| --- | --- | --- | --- |
+| 2026-12-07 | One function per kind of name, shared with the page's opening; one `ReaderSource` shape | A reference then reads every format the page reads and is refused in its words; a second opening path would drift | A reference opener of its own |
+| 2026-12-07 | A reference client is the page's in nothing, by one flag fixed at its first opening | The page's opening state (activity, next cells, link memory, spare worker, progress) must not move when a computation reads another dataset; a client that could turn into a reference later could be turned by accident | A flag per call |
+| 2026-12-07 | Its own Transfers key, `reference:<url>` | Keyed by the bare URL it would restart the page's entry of the same file, and the two readers' totals would overwrite each other | The URL |
+| 2026-12-08 | The reference's source maker begins its Transfers entry and keys every whole download (`TransferCounting`, `wholeFileOf`'s `transferKey`) | The download is the first byte read, made while the source is made, and the log counts only into an entry that exists | Beginning the entry after the source is made (it dropped the download's bytes) |
+| 2026-12-08 | A served dataset is a reference: its server asked again (`readerSourceOfServer`), never through the page's connection | The page's `RemoteDataSource` holds one connection and one open store, the page's; a reference read through it would replace or close the page's dataset | Refusing a served dataset |
+| 2026-12-08 | The server's launch defaults are the reference's | A served dataset states which matrix, latent and modality it is read with; without them a reference would read it otherwise than the page does | The file's own `uns['cellucid']` alone |
+| 2026-12-07 | A file picked in Firefox or Safari is held for the tab, checked against My datasets (LD Q-B6) | Those browsers keep no file handle; checking the name and size keeps a pick of the wrong file from being read as the listed one | Keeping nothing (a pick for every run) |
+| 2026-12-07 | `reference_cells` offered, every cell by default; a share never costs more than a larger share (LD Q-B12) | Fewer reference cells read and compute less; the share rule holds by the price's existing share check over the new parts | No share |
+
+#### Sources
+
+| Date | Decision | Why | Not chosen |
+| --- | --- | --- | --- |
+| 2026-12-08 | The reference is a second source, planned by a resolver over it with the same rules | An input of the reference is found, refused and priced as any input; one fill code | A second resolver of its own kind |
+| 2026-12-08 | What a reference lacks is made there as plans with no step (`inner`), kept by recipe under the reference's identity and held by `mapped:<query id>` (LD W4-Q2) | A second mapping onto the same reference reuses its PCA; no step of the dataset open's history is about another dataset; no chain link crosses two readers | A step in the query's history; mapping through a shared latent of the same name |
+| 2026-12-08 | Link confirmation and the download question derived from a `dataset` option, in `methodAction` | Generic: no special case keyed to one method | A method part declared by the method (`opensLinks` on its definition) |
+| 2026-12-08 | `main.js` makes the registry and hands it to `installCompute` | `app/compute/` (layer 2) may not import `app/ui/` (layer 3) | Compute building it |
+| 2026-12-08 | No price before the reference is open, and that is no refusal: "Priced once open", Run on (LD 29 Q2) | The plan opens it; a price that opened references would download for an estimate; a link reference opens only when its method runs, so a refused price must not turn Run off | Opening for a price; reading the missing price as a refusal (Run off for every link) |
+| 2026-12-08 | At Automatic, PCA is made on the reference when no latent space it holds has loadings, whatever latents it stores (LD 29 Q1) | W4-Q2: "its stored loadings when it has them, otherwise a PCA computed on the reference"; every sample stores a latent with no loadings and was refused `no-basis` | Refusing a reference whose latents hold no loadings |
+| 2026-12-08 | A result made again opens its reference by the run's one rule (`openReference`), planned by the run's resolver (`referenceSide`); an agent's making asks about an unseen link (LD 30) | One home for a run and a making; a making that opened no reference planned every input against the dataset open | A making's own opening; never asking an agent's making |
+| 2026-12-08 | A reference that changed since is refused for a making | A result made again must be the same values; running the step again on the new version is a replay, which says the version changed | Making it from the new version |
+
+#### The basis and the projection
+
+| Date | Decision | Why | Not chosen |
+| --- | --- | --- | --- |
+| 2026-12-07 | PCA's record keeps `mean` and `std` (LD Q-B2) | A projection onto the components needs the numbers they were made with, and a reference read again may not give the same ones; they are the program's own moments. PCA's fingerprint moved, and with it scrublet's (its kernel imports `pca-krylov`): kept results of both are made again once | Recomputing the moments at projection time; float64 in the record |
+| 2026-12-07 | `pca-krylov`'s `mode: 'project'`, one program for components and projections | The reference's scores and the query's are the same per-cell sums with the same centring, so the reference projected on its own PCA is its scores bit for bit | A second program kept equal by hand |
+| 2026-12-07 | The query centred by its own means by default; the reference's an option (`center: 'reference'`) (LD 7) | S3: the query's means beat the reference's by 0.0034 at Suo and 0.0028 at Pancreas, against scanpy's seed spread of 0.0003 and 0.0006; the reference's means missed scanpy's lowest of five seeds on both | The reference's means by default (the design note's first proposal) |
+| 2026-12-08 | The reference is projected in every run, never read from its stored `X_pca` (LD 28) | Both sides are one program's arithmetic, so a query that is the reference lands on it to the bit, and the reference's means are that projection's moments; S3's chain projected both sides too (about 1.4 s at Suo for the reference) | Stored scores where the matrix is not read: an input the defaults never read is refused by the method contract |
+| 2026-12-07 | `var['means']` is never read | scanpy's `var['means']` is the gene selection's mean, not PCA's centre | Reading it as the centre |
+| 2026-12-07 | Pearson-residual components refused (LD Q-B8) | Their projection needs the reference's gene totals and θ, which a query does not hold | Residuals of the query's own totals |
+| 2026-12-08 | Genes matched by id or by name, whichever shares more; a key held twice drops its genes | Datasets of one organism name genes by Ensembl id or by symbol; a duplicated key cannot be placed, and keeping the first would be a silent choice | scanpy's rule (the same genes in the same order) |
+
+#### The search
+
+| Date | Decision | Why | Not chosen |
+| --- | --- | --- | --- |
+| 2026-12-07 | One program: `neighbor-search` takes `queries`, a count of trailing rows | The reference's lists, order tree and recall are the self search's own phases; a range would leave rows that are neither | A `query-search` program (a copy of eight phases); a range `[q0, q1)` |
+| 2026-12-07 | The walk starts at the leaf of the order tree a query falls in, by the recorded splits (LD Q-B5) | A query equal to a reference cell reaches its leaf and finds it first at distance 0; no second tree | A tree of its own for the queries (S3's prototype: 0.5 s at Suo) |
+| 2026-12-07 | `max(2k − 1, 29)` columns walked | At k 5, lists of 9 columns gave a mean recall of 0.73 to 0.81 at any breadth (Suo); 29 gave 0.987 / P1 0.80 | `2k − 1` alone |
+| 2026-12-08 | `kappaQuery = max(k, 24)` (LD 7, F3) | The smallest breadth that meets the bar with margin at Suo and Pancreas: κ 15 to 22 keep the first percentile at exactly 0.800; κ 24 is the first at 0.867 | κ 15 (no margin); κ 30 = 2k (the same first percentile, about 0.8 s more) |
+| 2026-12-07 | ε 0.1 | pynndescent's default; ε 0.3 at κ 15 reached 0.989 / 0.867 in 3.5 times the time, and a wider κ buys the same recall for less | ε 0.2 or 0.3 |
+| 2026-12-08 | The exact search under 37,500 query cells, at any reference size (LD 7, F4) | The walk costs the reference's own search and a little a query; the exact search a pair: they cross at a count of queries (Firefox, the slowest engine, at about 37,600 at Suo's reference); one number for every engine because which program runs changes the result | `n_ref · n_query` (S3's 31 M guess); a size of the reference too |
+| 2026-12-07 | Under the recall bar the summary says so; the run is not refused | As the self search | A refusal |
+
+#### The weights and the vote
+
+| Date | Decision | Why | Not chosen |
+| --- | --- | --- | --- |
+| 2026-12-07 | `umap-strength.js` beside `perplexity.js`, called by both graph programs | The self graph and the transform differ only in `ρ`, the first neighbour summed and the floor, each a caller's argument | A copy of the bisection |
+| 2026-12-07 | `σ` from the second neighbour, `ρ = 0`, the floor from every distance | umap-learn's transform arithmetic; the weights are then umap-learn's (below) | Summing every neighbour (another `σ`) |
+| 2026-12-08 | `QUERY_WEIGHTS` writes the transform's graph, its columns laid over the dead distances (LD 13) | It holds every number the graph needs; no further pass and no copy program; 16.8 MB of the 86 MB saved at Suo | A program between the two; a pointer array built on the page |
+| 2026-12-07 | The uniform vote by default (LD Q-B1) | S3: the membership-weighted vote was no better on Suo or Pancreas | Membership by default |
+| 2026-12-08 | Confidence = the winner's share of the vote it won by (LD 13) | What a person reads beside the label; under the uniform vote a share of the `k` neighbours that carry a label (a reference cell with none casts no vote) | A share of membership weight under a uniform vote |
+| 2026-12-08 | One carried labeling a run (LD 27 Q2) | No input kind reads several labelings of one dataset; a second labeling is a second run, which reuses the kept basis | A list of labelings in one run (an open item) |
+
+#### The transform
+
+| Date | Decision | Why | Not chosen |
+| --- | --- | --- | --- |
+| 2026-12-07 | A mode of `umap-layout` (`{mode: 'transform', fixed}`) | One home for UMAP's forces and schedule; every layout and `umap` kernel example kept its digests | A second program copying the epoch loop |
+| 2026-12-07 | No stretch, one pull, pushes from the reference, α / 4 (S3 F2) | umap-learn's transform on all three; the layout kernel used unchanged placed worse than its own start (Suo labels 0.708 at the start, 0.668 after 100 epochs), each of the three a cause | The layout kernel as it is |
+| 2026-12-07 | `start` holds the fixed rows only, `fixed` a parameter checked against it | A start of the wrong length is refused by name rather than read as another split | `fixed` read off the start's length (a full-length start would fix every row) |
+| 2026-12-07 | 100 epochs at every size (LD Q-B4, LD 8) | 100 placed as well as 30 or better at both sizes (Pancreas +0.003 labels, Suo +0.0007), and at Suo better than scanpy's own 30; one count is one less rule | umap-learn's 30 above 10,000 query cells |
+
+#### The method
+
+| Date | Decision | Why | Not chosen |
+| --- | --- | --- | --- |
+| 2026-12-08 | scanpy's keys: the label under the reference's key, `X_pca`, the placement under the reference embedding's key (LD Q-B9); `<labels>_confidence` beside | scanpy and its readers find a mapped result where they expect it; one set of keys, numbered together on a dataset holding any | Keys of Cellucid's own |
+| 2026-12-08 | The confidence's key follows its label's key (LD 30) | `cell_type_2_confidence` beside `cell_type_2` reads as the label's; the second label's number had landed after `_confidence` | Numbering each key alone |
+| 2026-12-07 | The density grids in `uns['ingest']` (LD Q-B11) | The placement's diagnostic reads them from the result alone, and a saved copy keeps them | Computing them when the plot is drawn |
+| 2026-12-08 | The label bar on Pancreas is scanpy's vote over the exact neighbours of its own projection, scanpy's five seeds beside; the placement keeps scanpy's lowest of five seeds (LD 27 Q3) | scanpy's five seeds agree here, and its approximate lists (recall 0.991) differ from the exact ones on one cell, which they label right by chance; ours equals the exact-list vote to the cell | scanpy's lowest seed as the label bar (missed by that one cell) |
+| 2026-12-07 | The exact small case reworded (LD Q-B3) | A query equal to the reference gets the reference's own neighbour vote (itself among its neighbours) and lands within the transform's tolerance of its own place; "every label kept" is not what scanpy does either | Every label kept |
+
+### Measurements that justify it
+
+Every number is from this machine (10 cores, 16 GB, shared with other work); loads are the one-minute average.
+
+**scanpy's ingest, the bar** (S3, scanpy 1.11.5, Suo split by donor into 281,099 reference and 280,848 query cells,
+Pancreas by a hash of the position into 1,848 and 1,848). Suo, one run (load 3.8–10.3, peak 4.89 GiB): accuracy
+0.7109; ingest 82.5 s (projection 3.9 s, neighbours 11.5 s, labels 15.3 s, UMAP transform 47.8 s) after the
+reference's neighbours (35.2 s) and UMAP (171.8 s). Five seeds: Suo 0.7107–0.7110 (spread 0.0003), Pancreas
+0.9096–0.9102 (0.0006). S3's prototype chain: Suo 0.7089 centred by the reference's means and 0.7123 by the query's;
+Pancreas 0.9085 and 0.9113.
+
+**The projection** (BN1, Node, the matrix in memory, 8 members, median of 3, load 6.5–9.2). The Suo query over the
+reference's 4,000 genes and 50 components: shared 345 ms (given centre, by cells), 482 ms (given, by genes), 585 ms
+(own, by cells: two traversals), 620 ms (own, by genes: one); handed 581, 570, 1,074 and 790 ms. One member: 2.2 to
+4.3 s. Reference PCA 13.0 s shared, 16.7 s handed. The reference's own cells projected are its PCA scores bit for bit
+on both transports; the shift between the query's own means and the reference's has norm 1.967. Pancreas: 25 to 50 ms.
+
+**The search** (BN2, Chromium, alone, three runs, k 15, the query's own means). Suo: the reference's own search at k
+29 3.93–4.18 s shared (8 workers), 5.49–5.98 s handed (6 workers); the queries (κ 24) 7.65–7.98 s shared, of which the
+walk 3.93–4.11 s, and 11.08–12.64 s handed; recall 0.9861 mean / 0.867 first percentile (the reference's means 0.9863
+/ 0.867); load 7.3–18.3. κ 30 side by side: 9.13–9.93 s, recall 0.9885 / 0.867. The breadth (Node, recall the data's):
+at k 15 and 29 columns, κ 15 to 22 gave 0.977–0.985 / 0.800, κ 24 0.986 / 0.867, κ 30 0.989 / 0.867. Pancreas: 0.998 /
+0.93 at κ 15–18, 0.998 / 1.0 from κ 20. The exact line, each engine's page, Suo's reference against its query cells
+(medians of 3, walk / exact): 1,000 queries 3,856 / 393 ms (Chromium); 32,000 5,193 / 4,776 (Chromium), 6,447 / 5,509
+(Firefox); 36,000 5,676 / 5,379 and 40,000 5,802 / 6,257 (Firefox); 64,000 5,807 / 8,671 (Chromium). Smaller references
+differ by tens of milliseconds near the line. The exact search of queries runs at 0.5–0.6 ns a pair at Suo's
+reference.
+
+**The weights and the vote** (BN3). The split of `umap-strength.js` moved no byte: 41 of 41 example digests the same,
+and the `umap` kernel's time the same (medians 2,068 and 2,065 ms on Suo-sized lists). Against umap-learn's own
+transform graph (scanpy 1.11.5, umap-learn 0.5.12): Pancreas 24,003 of 27,720 weights the same bits, every one within
+4 float32 steps; Suo 3,367,091 of 4,212,720 the same bits, 96.4 % within one step, the farthest 1.5e-6 absolute: the
+bisection's own tolerance, met a step apart where the distances differ in their last bits. The vote on the same
+neighbours is scanpy's for every cell: Pancreas 1,848 of 1,848 (9 ties), Suo 280,848 of 280,848 (7,147 ties); accuracy
+Pancreas 0.9102, Suo 0.7117 (scanpy's lowest of five seeds 0.7107); membership-weighted 0.9107 and 0.7128. Confidence
+(uniform share): Suo median 0.80, tenth percentile 0.467; Pancreas 0.933 and 0.600. Time at Suo on 8 workers (load
+7.4–7.6): `QUERY_WEIGHTS` 350–411 ms shared, 337–434 ms handed; the uniform vote 11–20 ms and 13–25 ms; arenas 69.7 MB
+and 20.3 MB shared (693 MB and 162 MB handed: each member a copy).
+
+**The transform** (BN4, Node, load 22–34, so the times are upper bounds). Quality by S3's two measures: the label of
+each query cell by its 15 nearest reference cells on the 2-D embedding (`labels`), and the share of its 15 nearest
+in PC space that stay among its 15 nearest on the embedding (`kept`); each against the embedding's own ceiling.
+
+| | Pancreas labels (ceiling 0.9058) | Pancreas kept (ceiling 0.2813) | Suo labels (ceiling 0.8644) |
+| --- | --- | --- | --- |
+| The stored embedding of the query cells | 0.9107 | 0.2844 | 0.8430 |
+| The start (ours equals umap-learn's to 5e-7 and 7e-7) | 0.8837 | 0.2834 | 0.7000 |
+| Ours, 30 epochs (five seeds) | 0.8966 | 0.3032 | 0.7041 |
+| umap-learn, 30 epochs (five seeds) | 0.8944 | 0.3015 | 0.7040 |
+| Ours, 100 epochs (five seeds) | 0.8992 | 0.3082 | 0.7048 |
+| umap-learn, 100 epochs (five seeds) | 0.8994 | 0.3074 | 0.7049 |
+
+Suo's stored UMAP is scANVI's, not one made from these neighbours, so its `kept` (ceiling 0.0088) is noise and only
+its labels are compared. Every seed of ours at 100 epochs is at or above every seed at 30. On the fixture
+`graph-reference.json` the layout kernel used unchanged keeps 0.287 after 30 epochs and 0.304 after 100, under its
+start's 0.311; the transform mode keeps 0.352 and 0.365, umap-learn's layout of every cell 0.365. Time at Suo, 8
+threads: 100 epochs 6.2–6.9 s shared (8.7–9.2 s handed; S3 alone: 3.1–3.3 s shared, 7.8–8.5 s handed), 214.9 million
+firings, 47.3 MB of arena; umap-learn took 106 s for 100 epochs at 4.4 GB.
+
+**The method** (BM1). Pancreas split in two, scanpy's own `seurat` 2,000 genes and ARPACK PCA of 50 components, the
+stored `X_umap` (`scripts/generate-ingest-reference.py`, `tests/fixtures/compute/ingest-reference/`):
+
+| | Ours (the query's means, exact search, the reference projected in the run) | scanpy 1.11.5, five seeds | scanpy's vote over exact lists | The reference's ceiling |
+| --- | --- | --- | --- | --- |
+| Label accuracy | 0.919913 | 0.920455 (every seed) | 0.919913 | — |
+| Neighbourhood kept on the placement | 0.329293 | 0.328824 (every seed) | — | 0.294517 |
+| Labels around each placed cell | 0.911797 | 0.907468 (every seed) | — | 0.899351 |
+
+Centred by the reference's means: accuracy 0.919913. Planned and run as the page runs it, onto a reference storing
+scanpy's components the labels, confidence, projection and placement equal the kernel's on what the plan hands it, to
+the byte; onto a reference with none, gene selection and PCA are made on it first and the labels equal the kernel's
+on the loadings made (accuracy 0.9167 on Cellucid's own components). **The exact case** (a query that is the
+reference: 300 planted cells and Pancreas's first 1,000): each cell's first neighbour in the run's exact search is
+itself at distance 0, every label equals an independent count of its neighbours' votes, and on Pancreas (15
+neighbours, 100 epochs) the median cell moves 0.384 from its own place, under the median distance from a cell to its
+15th neighbour on the embedding (0.692): it lands among its own neighbours (farthest 2.44; 90th percentile 0.68, 99th
+1.12). That is the transform's tolerance the exact case is held to. At Suo, the parts this chain runs: S3's whole
+chain about 28 s shared and 39 s handed in Node (gene selection, PCA, projection, the reference's graph, the search,
+labels, 100 epochs); the browser's whole run at Suo is the scale row's. The agents' tool `compute_ingest` is 2,629
+characters (the Compute tools 58,315 with it).
+
+**A sample as the reference** (the Pancreas pair, end to end): a reference storing scanpy's `X_pca` with
+`varm['PCs']` beside an `X_scVI` reads scanpy's components (the kernel's numbers to the byte); one storing an `X_pca`
+with no loadings and an `X_scVI` has PCA made first (accuracy 0.9167, the kernel's labels on the loadings made).
+
+### Tried and reverted
+
+- **The layout kernel as the transform** (S3's stand-in): it stretched the start, pulled both ends and pushed from
+  every vertex at the full rate, and placed worse than its own start on both datasets. The transform mode takes
+  umap-learn's three rules.
+- **A tree of the queries' own for the start** (S3: 4 trees at κ 15 and 14 columns, 0.942 / 0.667): the columns
+  walked matter more than the start; the order tree already built is the start.
+- **The walk at `2k − 1` columns for every k**: it fails the bar under k 15.
+- **κ = 2k = 30**: the same first percentile as κ 24 at Suo, for about 0.8 s more.
+- **Beginning the reference's Transfers entry after its source is made**: a whole download happens while the source
+  is made, and its bytes were dropped.
+- **Opening a served reference through the page's server connection**: it would replace or close the page's dataset.
+- **Placing the planted exact case "near its own place" with a bound**: a planted embedding is no layout of the cells'
+  projection, so the bound is held on Pancreas's stored UMAP only.
+- **The reference environment `scripts/compute-references.lock` for the ingest generator**: its pynndescent 0.7.0
+  breaks scanpy 1.11.5's `Ingest` (the index's `n_search_trees` unset); the generator runs in the datasets
+  environment (pynndescent 0.6.0, umap-learn 0.5.12).
+- **A first test of the two-neighbour weight** expected the scale search to run out; it converges, at a `σ` about 10⁵
+  times the distance. Only a row of one neighbour runs out.
+
+### Known limits and open items
+
+- **One carried labeling a run.** Carrying several (cell type and its coarse level) takes a run each; the second
+  reuses the kept basis but searches and votes again. The fix is an input kind "a list of labelings", one `codes`
+  array a labeling, one vote a labeling over the same lists.
+- **The reference's colours are not carried** (`carried-colors.js` reads the page's views).
+- **The query's projection streams every gene of its matrix**: the basis's genes are a gather's rows, not a gene
+  selection of the plan. A stream of the shared genes alone is a follow-up, to be measured at Suo.
+- **The walk is about half the search at Suo** (about 4 s of 8 s shared, 14 µs a query, about 1,170 distances each),
+  mostly memory reads scattered over a 56 MB latent and 34 MB of lists. Walking the queries in the order of the leaves
+  they fall in would have neighbouring queries read the same rows; it changes no result, only the time.
+- **The projection's new phases are priced at the rates of their nearest components' analogues** (`centres`,
+  `project`, `projectMean`, `projectFold`): the price is 1.1 to 3.5 times under the times measured until the scale
+  step measures them.
+- **A projection by cells with its own centre reads the matrix twice** (the moments, then the scores); fusing them
+  would hold the unfinished scores in float64 (`n × k`, 112 MB at Suo's reference).
+- **A row with fewer than `k` neighbours** (a reference of fewer cells than `k`) is weighed by what it holds against
+  `log2(k)`; a row of one neighbour weighs it 1. Under `membership`, a cell whose voting neighbours all weigh 0 has no
+  label.
+- **The confidence is the vote's, not the placement's**: a query cell far from every reference cell can win its vote
+  unanimously and is pulled to its neighbours' mean, as in umap-learn.
+- **`TRANSFORM_ALPHA` assumes the reference embedding was made at umap-learn's default rate (1)**: a file records
+  `a` and `b` of a UMAP, not its learning rate.
+- **The rule's breadth is measured at 50 dimensions and on two datasets** (Suo, Pancreas).
+- **A served reference is read while its server runs**: a stopped server fails the opening with the server's own
+  wording.
+- **The transform's epoch rate** stated in the program (76 shared, 110 handed, from the layout's own quiet-machine
+  measurement) stays until the page restates it; at load 22–34 the epoch measured 126–130 and 166–173.
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| The reference and its leases | `app/compute/reference.js`; each kind of name: `app/ui/modules/dataset-open-action.js` (`datasetNaming`), `data/sources/anndata-catalog.js` (`readerSourceOf`), `data/link-source.js` (`readerSourceOfLink`), `data/served-anndata.js` (`servedReaderSource`), `data/remote-source.js` (`readerSourceOfServer`), `data/whole-download.js` (`transferKey`); the reader: `data/anndata-reader-client.js` (`open(…, {reference})`, `referenceTransferKey`), `data/memory-budget.js` (`connectMemoryWorker(…, {label})`) | `compute-reference-contract` |
+| Sources | `app/compute/methods/define-method.js` (`REFERENCE_OPTIONS`, `INPUT_SOURCES`, `readsAnotherDataset`), `app/compute/resolve.js` (`referenceOf`, `decompositionOf`, `inner`), `app/compute/reference-source.js`, `app/compute/run.js` (`leaseFor`, `sourceOf`, `askReferenceDownload`), `app/compute/price.js` (`matrixFactsOf`, `withInner`), `app/actions/definitions/compute.js` (`methodAction`), `app/analysis/options/option-schema.js` (kind `dataset`, `source`) | `compute-resolve-contract`, `compute-run-contract`, `compute-methods-contract`, `analysis-options-schema-contract` |
+| PCA's means and the projection | `numerics/programs/pca-krylov.js` (`mode: 'project'`), `app/compute/kernels/pca.js` (the record's `mean`, `std`) | `compute-validation-pca`, `numerics-pca-groups` |
+| The query search | `numerics/programs/neighbor-search.js` (`queries`, `querySearchParams`, `neighborProgramFor`, `EXACT_BELOW_QUERIES`), `neighbor-exact.js`, `scripts/wasm-numerics/neighbors.c` (`query_walk`; its twin `tests/helpers/neighbors-twin.mjs`) | `numerics-neighbors`, `numerics-graph` |
+| The weights and the vote | `numerics/umap-strength.js`, `numerics/programs/neighbor-weights.js`, `query-weights.js`, `label-vote.js` | `numerics-graph`, `numerics-labels` |
+| The transform | `numerics/programs/umap-layout.js` (`mode: 'transform'`, `TRANSFORM_ALPHA`, `TRANSFORM_EPOCHS`) | `numerics-umap` |
+| Made again, first-class, golden | `app/compute/run.js` (`openReference`, `make`), `app/compute/resolve.js` (`referenceSide`), `app/compute/computed-data.js` (`make`); `scripts/generate-reference-fixtures.py` | `compute-first-class-reference.spec`, `history-golden-fixture`; Python `test_session_computed.py`, R `test-sessions.R` |
+| The method | `app/compute/methods/ingest.js`, `app/compute/kernels/ingest.js` (`sharedGenes`), `numerics/programs/latent-columns.js` (`latent-stack`, `rows-gather`), `app/compute/diagnostics.js` (`confidence`, `placement`), `app/compute/ui/reference-field.js`, `app/compute/ui/family-row.js` (`holdReference`), `app/analysis/ui/components/render-options-form.js` (the `dataset` control); its references against scanpy `scripts/generate-ingest-reference.py` → `tests/fixtures/compute/ingest-reference/` | `compute-validation-ingest`, `compute-diagnostics-contract`, the kernel examples in the determinism spec |
+
+(compute-record-workflow-agent-atlas)=
+## Workflow 4: an agent clusters an atlas and shows it
+
+Wave 4's exit for lane C: the chat's agent runs a standard clustering on its own, shows what it made as figures of its
+reply, and those figures live on as a person keeps, exports, shares, applies and replays the work. It stands on the
+pictures and figure cards (part 32), the session's `figure` chunk and the export (part 32), the connector's card (part
+32) and the three writers' applies.
+
+### What it does now
+
+#### The scripted walk
+
+`tests/browser/agent-workflow4.spec.mjs` opens He (71,650 cells) from the datasets checkout as a host serves it, with
+the device's real cores, and asks the chat "Cluster this atlas from its scVI latent, find each cluster's markers and
+how the clusters connect; show me." The model is the scripted provider, written as a small state machine over the
+turn's own results: neighbors of `scvi`; the graph it made (`obsp['neighbors_2_connectivities']`, read from the
+result's `arrays`) named for UMAP, Leiden and PAGA; the clustering's column (from Leiden's result) as Marker genes'
+Group by and PAGA's groups; PAGA's element (`uns/paga`) as the diagnostic's target; the figure ids from the Cellucid
+notes after each picture. Nothing a result gives is written into the script. Where the device's measured speed makes a
+step heavy work, the spec answers the confirm card as a person does ("This chat"); on this machine's ten cores no
+step of He's chain is priced over ten seconds, on the test device's default four UMAP is (about 25 s), so the spec
+does not count the questions.
+
+The walk holds, in each engine:
+
+1. the nine calls in order, none refused; one step a change (seven: `compute.neighbors`, `compute.umap`,
+   `compute.leiden`, `analysis.markers.set`, `analysis.run`, `compute.paga`, `setting.set`), each the agent's, of the
+   one turn; the graph of every column of the stored latent (its width read from the store); Leiden's clusters, marker
+   rows, PAGA of every cluster with at least one edge;
+2. two cards (`f1` the view, `f2` PAGA's connectivity, drawn of groups), each "After step 7" with its picture drawn;
+3. the person recolors by `cell_type` in Coloring & filtering: the view's card "Of step 7 · changed since", the
+   diagnostic's still "After step 7" (compared at its own result); Show step 7 brings the view's back;
+4. a reload: the transcript kept holds both recipes and no picture (no `data:` URI, no PNG or JPEG signature in
+   base64); the view's card draws again; the diagnostic's draws again or, when it asked before the page had made PAGA
+   again, says "Not made here" and Make draws it;
+5. the export: a ZIP of `conversation.md` (two image lines, no `figure:` address, no `data:`) and `figures/f1.jpg`,
+   `figures/f2.jpg`, each decoded at its recipe's size and not blank;
+6. shared with Conversations, Results Include and Intermediates Include: the file reads back two `figure` chunks
+   (`image/jpeg`); another browser context opens He and the file and shows both pictures. Shared with Results Compute
+   on open: the other context shows both pictures from the file while it computes every result again (the layout
+   shown, the clusters colored by, the PAGA drawn on the view), and the diagnostic's card is "After step 7" once it has;
+7. the AnnData copy (History ⋯ › Save AnnData with this state…) and the Include session applied by cellucid-python to
+   He as anndata reads it (back in its original order) and by cellucid-r to the same cells as a SingleCellExperiment
+   and as a Seurat object (every stored embedding a reduction, the stored graph a graph): `obsp` connectivities and
+   distances (entries by row then column), `obsm['X_umap_2']`, `obs['leiden']` (labels and category order) and
+   `uns['paga']['connectivities']` equal to the copy's in Python, and R's bytes equal to Python's; Python reads the
+   session's two figures (`conversations()[…]['figures']`) and the apply writes every computed row;
+8. the history saved in this browser as Steps only, Garcia (219,731 cells) opened, and the plan replayed there
+   (`history.replay`): every step applied, neighbors of Garcia's own `scvi` (its cells), its UMAP, Leiden, Marker genes,
+   PAGA of its own clusters (as many groups as clusters, edges joining them).
+
+#### The live run
+
+`tests/browser/live-agents/workflow4.spec.mjs` sends the same message to Claude Haiku, Sonnet and Opus 5.5 (never
+Fable), one model a run, the key routed in flight by `live-harness.mjs` (never in the page). It is judged on behaviour:
+the turn ends with no error and a reply; every step of the turn is the agent's; a `compute_neighbors` of `scvi` that
+answered; neighbors, UMAP, Leiden and PAGA results ready; Marker genes run; among the figures the reply names at least
+one of a view and one of a diagnostic, each shown as a card; every figure id named is one the chat gave. A model that
+does not reach the cards fails the run: that is a finding written down, not a run repeated. `openLiveChat` takes the
+dataset's address (`url`), so a live spec opens any dataset.
+
+**The runs (2026-12-08, once each).** Every model ran the chain asked for (neighbors of `scvi`, Leiden, Marker genes,
+PAGA; none computed a UMAP, He storing its own), every step its own, every figure id it named one the chat gave, and
+showed the view as a card; **none pictured a diagnostic** (`analysis_picture` with a result), so each run failed the
+spec's "a diagnostic shown as a card". Haiku 5.5: 14 model calls, $0.025 (it also duplicated the clusters' field and
+renamed its 22 categories with guesses, unasked); Sonnet 5.5: 11 calls, $0.55; Opus 5.5: 16 calls, $1.10. The chat's
+instructions then said "Show the pictures that make your point" and nothing of `analysis_picture` for a computed
+result's plots, nor that a computed graph is followed only when shown or named. A first Haiku run met a defect of the
+spec (it held an embedding computed, which the message does not ask), and the spec now records every finding of its
+one run (soft checks, what the model did printed first).
+
+**After the instruction lines (2026-12-08, once each, Anthropic).** The chat and the connector now say that a computed
+result's plots and an analysis's plot are pictured with `analysis_picture`, and every surface that a method left to
+Automatic reads the data mapping's graph, so an agent names the graph it made (`app/agent/instructions.js`). Run again
+once per model as the verification of those lines ($1.81): every model ran Leiden and PAGA on the graph it computed
+(before: the file's own graph for two of them); Opus 5.5 showed a view, an analysis and a diagnostic card (17 calls,
+$1.17: the spec passes); Haiku 5.5 (13 calls, $0.036) showed the view only, Sonnet 5.5 (12 calls, $0.61) pictured the
+markers analysis and named only a view. That Haiku and Sonnet show no diagnostic card is the wave's finding, written
+down, not retried.
+
+### Decisions and why
+
+- **The script names the graph it made.** A computed graph becomes the data mapping's only when none is mapped or with
+  `show` (`compute/landing.js`); He stores a graph, so UMAP, Leiden and PAGA with no `graph` follow the file's
+  `connectivities`, not the scVI graph the person asked for (the first run of the walk showed it: PAGA's note "The
+  neighbor graph has no distances beside it", Leiden 23 clusters on the stored graph, 22 on the scVI graph). An agent
+  that reads its results names the graph, as the instructions now say.
+- **One test, in order.** Each part stands on the one before it (the reload on the chain, the share on the reload's
+  state, the replay on the history); the whole walk takes about two minutes in Chromium on this machine, so it is one
+  test, not a serial chain of files.
+- **Make after the reload is either path.** The page makes the results its restored state needs (the layout, the
+  clusters, PAGA for its graph on the view) while the card asks for its picture; which comes first is the machine's.
+  Both end "After step 7" with the picture drawn; the walk says which path it took (Firefox and WebKit: "Not made
+  here", then Make).
+- **Make draws when the values are here already.** The page had made PAGA by the time the person clicked Make, so
+  `compute.make` was refused `already-made` and the card read "Could not draw" (the first runs of the walk). Make's end
+  is the values here: the card takes that refusal as done and draws (`figure-card.js`); `agent-figure-cards.spec.mjs`
+  holds it (the result made in Computed first, then the card's Make), failing before and passing after.
+- **`compute_make` is not reached in workflow 4.** The plan had a share computed on open show "As shared · Make to
+  redraw" and the agent make PAGA. The page computes on open every result the state shown needs, and in this chain
+  that is all four, so the card is of its step by itself. `compute_make` and the card's Make stay held by
+  `agent-figure-cards.spec.mjs` (a diagnostic of a result no state needs) and `compute-history-contract`.
+- **The packages' sides compare with each other and with the copy**, as workflow 2 and 3 do: Python against the copy
+  the browser wrote, R's bytes against Python's, so a difference is named by element.
+
+### Measurements that justify it
+
+On this machine (M1 Pro, ten cores, the load another project keeps at 6 to 15), the whole walk, with the packages'
+applies and the replay on Garcia: Chromium 1.7 min (load 6.8–10.7), Firefox 2.3 min (12.5–9.4), WebKit 2.1 min
+(10.3–14.6). He's chain from the question to the reply took about 21 s in Chromium. cellucid-r's apply of the session
+to a SingleCellExperiment or a Seurat object of He: 7.6 to 9.4 s each. The same numbers in every engine: on He 22
+Leiden clusters of the scVI graph, PAGA 22 groups and 159 edges at 0.01; on Garcia 18 clusters, 18 groups, 133 edges.
+Each figure's picture in the share: 50 KB (the view, 930 × 540) and 32 KB (the connectivity, 800 × 600), JPEG.
+
+### Tried and reverted
+
+- **Make refused as `already-made` read as a failure.** The first runs of the walk had the page make PAGA before the
+  person clicked Make; the card read "Could not draw". Make's end is the values here, so the card takes that refusal as
+  done and draws.
+- **A waiting card placed again on every history event only.** It stayed "Not made here" after the page made its
+  values with no step; it now waits on the computed data's mounts ({ref}`compute-record-pictures-cards`).
+
+### Known limits and open items
+
+- Haiku 5.5 and Sonnet 5.5 show no diagnostic card in the live run after the instruction lines (Opus 5.5 does). A
+  stronger line is the review's to propose; any further live run is the owner's word (cost).
+- A model can still leave `graph` unset against the instructions and cluster the file's own graph; the scripted walk
+  names it.
+- On this machine's ten cores no step of He's chain is priced over ten seconds, so the walk's confirm cards are
+  answered where they come and not counted.
+
+### Where the code and tests live
+
+| What | Code | Tests |
+| --- | --- | --- |
+| The scripted walk | `tests/browser/agent-workflow4.spec.mjs` (He, then Garcia), `tests/browser/helpers/datasets-host.mjs` | the spec itself, in three engines |
+| The live run | `tests/browser/live-agents/workflow4.spec.mjs`, `live-harness.mjs` (`openLiveChat`) | run by hand, once per model (`npm run test:live-agents`) |
+| The instruction lines | `app/agent/instructions.js` | `agent-bridge`, `compute-methods-contract` (the methods named) |
+| The card's Make, the mounts | `app/agent/chat/figure-card.js`, `app/compute/computed-data.js` (`subscribe`) | `agent-figure-cards.spec` |
 
 ## Related pages
 

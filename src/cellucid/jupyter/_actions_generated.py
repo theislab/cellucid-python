@@ -363,20 +363,26 @@ class ViewerActions:
     def analysis_export(
         self,
         *,
-        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'correlation'],
         all: bool = False,
-        in_: Literal['panel'] | int = 'panel',
+        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation'] | Omit = OMIT,
+        diagnostic: str | Omit = OMIT,
+        format: Literal['csv', 'png', 'svg'] = 'csv',
+        in_: Literal['panel'] | int | Omit = OMIT,
+        pick: Sequence[Mapping[str, Any]] | Omit = OMIT,
+        result: str | Omit = OMIT,
     ) -> ActionRequest:
         r"""Export an analysis result.
 
-        Write an analysis's whole result table as a CSV file, as its expanded view's CSV button does:
-        differential expression every gene with scanpy's columns (scores, logfoldchanges, pvals,
-        pvals_adj, pct_nz_group, pct_nz_reference, auroc, means, cells); marker genes the shown markers
-        of each group, or with all every gene of every group; the dot plot one row per group and gene;
-        gene signature every cell's score per set and page (per set and group with a Group by field);
-        composition the results per cell type with a test, else the counts; correlation each page's
-        statistics. Refused, saying why, when there is no result or it is out of date (run it again
-        first).
+        Write a file of an analysis, as its buttons do: its whole result table as CSV (its expanded
+        view's CSV button: differential expression every gene with scanpy's columns, scores,
+        logfoldchanges, pvals, pvals_adj, pct_nz_group, pct_nz_reference, auroc, means, cells; marker
+        genes the shown markers of each group, or with all every gene of every group; the dot plot one
+        row per group and gene; gene signature every cell's score per set and page, per set and group
+        with a Group by field; composition the results per cell type with a test, else the counts;
+        correlation each page's statistics), or its plot as PNG or SVG (its plot's buttons). Or a
+        computed result's diagnostic (result, diagnostic, pick), as its Computed details' buttons write
+        it: its table as CSV, its plot as PNG or SVG. Refused, saying why, when there is no result or it
+        is out of date (run it again first).
 
         Action ``analysis.export``. It acts outside the viewer's state and history (a file the person
         receives in the browser, a publication, or what the browser keeps for later visits), which Undo
@@ -384,13 +390,29 @@ class ViewerActions:
 
         Parameters
         ----------
-        analysis : {"markers", "differential", "dotplot", "signature", "composition", "correlation"}
-            An analysis with a Run button.
         all : bool
-            Marker genes only: every gene of every group (the All genes CSV) instead of the shown
+            Marker genes as CSV only: every gene of every group (the All genes CSV) instead of the shown
             markers. Default ``False``.
+        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation"}
+            The analysis: markers (marker genes), differential (differential expression), dotplot,
+            signature (gene signature), composition, quick, detailed, correlation. Optional: left out,
+            the viewer decides.
+        diagnostic : str
+            With result: the diagnostic, by its id as compute_result lists them; the first when left
+            out. Optional: left out, the viewer decides.
+        format : {"csv", "png", "svg"}
+            csv: the table; png, svg: the plot, at the size its download buttons write. Default
+            ``'csv'``.
         in_ : "panel" or int
-            Default ``'panel'``.
+            With analysis: where it is, the panel (when left out) or a window by its number. Optional:
+            left out, the viewer decides.
+        pick : list
+            With result: what to choose above the diagnostic's plot (a metric, a group, a lineage), each
+            by the key and value its picks offer; the plot's own choice for any left out. Optional: left
+            out, the viewer decides.
+        result : str
+            A computed result whose diagnostic is meant, by an element it wrote as slot/key (as
+            compute_result names it). Optional: left out, the viewer decides.
 
         Returns
         -------
@@ -398,7 +420,7 @@ class ViewerActions:
             The request, sent at once (or as soon as the viewer connects). In a notebook widget its
             answer arrives once the cell has finished: collect it in a later cell.
         """
-        return self.act('analysis.export', analysis=analysis, all=all, **{'in': in_})
+        return self.act('analysis.export', all=all, analysis=analysis, diagnostic=diagnostic, format=format, **{'in': in_}, pick=pick, result=result)
 
     def analysis_list(
         self,
@@ -487,7 +509,7 @@ class ViewerActions:
     def analysis_open(
         self,
         *,
-        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation', 'prepare', 'neighbors', 'clustering', 'trajectory', 'scores', 'quality', 'conditions', 'computed'],
+        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation', 'prepare', 'neighbors', 'clustering', 'trajectory', 'scores', 'quality', 'conditions', 'reference', 'computed'],
         window: bool = False,
     ) -> ActionRequest:
         r"""Open an analysis.
@@ -501,12 +523,12 @@ class ViewerActions:
 
         Parameters
         ----------
-        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation", "prepare", "neighbors", "clustering", "trajectory", "scores", "quality", "conditions", "computed"}
+        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation", "prepare", "neighbors", "clustering", "trajectory", "scores", "quality", "conditions", "reference", "computed"}
             The analysis: markers (marker genes), differential (differential expression), dotplot,
             signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute:
             prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), trajectory
-            (trajectory), scores (scores), quality (quality), conditions (conditions), computed (what
-            was computed).
+            (trajectory), scores (scores), quality (quality), conditions (conditions), reference
+            (reference mapping), computed (what was computed).
         window : bool
             Open it in a new floating window. Default ``False``.
 
@@ -551,6 +573,59 @@ class ViewerActions:
             answer arrives once the cell has finished: collect it in a later cell.
         """
         return self.act('analysis.pages.set', analysis=analysis, pages=pages, **{'in': in_})
+
+    def analysis_picture(
+        self,
+        *,
+        analysis: Literal['markers', 'differential', 'dotplot', 'signature', 'composition', 'quick', 'detailed', 'correlation'] | Omit = OMIT,
+        diagnostic: str | Omit = OMIT,
+        height: int = 600,
+        in_: Literal['panel'] | int | Omit = OMIT,
+        pick: Sequence[Mapping[str, Any]] | Omit = OMIT,
+        result: str | Omit = OMIT,
+        width: int = 800,
+    ) -> ActionRequest:
+        r"""Take a picture of a plot.
+
+        A PNG of a plot, drawn from what it shows whether or not its window is open: an analysis's plot
+        as its window or the panel draws it (analysis, in), or a computed result's diagnostic as its
+        Computed details draw it (result, diagnostic, pick). Returned as base64; nothing is downloaded.
+        Its numbers: analysis_result, compute_result.
+
+        Action ``analysis.picture``. It reads only and changes nothing; ``request.result()`` is what it
+        reads.
+
+        Parameters
+        ----------
+        analysis : {"markers", "differential", "dotplot", "signature", "composition", "quick", "detailed", "correlation"}
+            The analysis: markers (marker genes), differential (differential expression), dotplot,
+            signature (gene signature), composition, quick, detailed, correlation. Optional: left out,
+            the viewer decides.
+        diagnostic : str
+            With result: the diagnostic, by its id as compute_result lists them; the first when left
+            out. Optional: left out, the viewer decides.
+        height : int
+            The picture's height in pixels. Default ``600``.
+        in_ : "panel" or int
+            With analysis: where it is, the panel (when left out) or a window by its number. Optional:
+            left out, the viewer decides.
+        pick : list
+            With result: what to choose above the diagnostic's plot (a metric, a group, a lineage), each
+            by the key and value its picks offer; the plot's own choice for any left out. Optional: left
+            out, the viewer decides.
+        result : str
+            A computed result whose diagnostic is meant, by an element it wrote as slot/key (as
+            compute_result names it). Optional: left out, the viewer decides.
+        width : int
+            The picture's width in pixels. Default ``800``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('analysis.picture', analysis=analysis, diagnostic=diagnostic, height=height, **{'in': in_}, pick=pick, result=result, width=width)
 
     def analysis_quick_set(
         self,
@@ -2347,8 +2422,8 @@ class ViewerActions:
             must hold at least this many. Default ``10``.
         root : dict or None
             {field, category}: the earliest cell of that category starts the order; add cell (an
-            original position) to start at one cell. Keys: ``category``, ``cell`` (optional; one cell:
-            its 0-based row or its obs name), ``field``. Default ``None``.
+            original position or its obs name) to start at one cell. Keys: ``category``, ``cell``
+            (optional), ``field``. Default ``None``.
         show : bool
             Show the result in the view in focus once it is computed: color by the new field (a result's
             first, where it writes several), show the new embedding, draw the new graph. If you do
@@ -2687,6 +2762,111 @@ class ViewerActions:
             answer arrives once the cell has finished: collect it in a later cell.
         """
         return self.act('compute.highly-variable-genes', batch_key=batch_key, cells=cells, clip=clip, flavor=flavor, if_exists=if_exists, key_added=key_added, matrix=matrix, max_disp=max_disp, max_mean=max_mean, min_cells=min_cells, min_disp=min_disp, min_mean=min_mean, n_bins=n_bins, n_top_genes=n_top_genes, show=show, span=span, theta=theta)
+
+    def compute_ingest(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        center: Literal['query', 'reference'] = 'query',
+        embedding: Literal[False] | str | None = None,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        labels: Literal[False] | str | None = None,
+        matrix: str | None = None,
+        n_epochs: int | None = None,
+        n_neighbors: int = 15,
+        n_pcs: int | None = None,
+        random_state: int = 0,
+        reference: str | None = None,
+        reference_cells: float | None = None,
+        reference_kind: Literal['any', 'sample', 'my-datasets', 'link'] = 'any',
+        reference_modality: str | None = None,
+        reference_pcs: str | None = None,
+        show: bool = False,
+        weigh: Literal['uniform', 'membership'] = 'uniform',
+    ) -> ActionRequest:
+        r"""Compute reference mapping.
+
+        The cells mapped onto a reference dataset: its labels carried over with their confidence, and a
+        place on its embedding (sc.tl.ingest): obs <labels>, obs <labels>_confidence, obsm X_pca, obsm
+        <embedding>, uns ingest. Computes PCA on the reference first when it holds none.
+
+        Action ``compute.ingest``. It changes the data's meaning (fields, labels, filters, highlights,
+        results), as one step of the viewer's history, which the person can undo; ``request.result()``
+        is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        center : {"query", "reference"}
+            The gene means the cells' values are centred by before they are projected: their own
+            (scanpy's, which takes out a shift between the two datasets), or the reference's, the means
+            of its cells as this run reads them. Default ``'query'``.
+        embedding : false or str or None
+            An obsm key of the reference of 2 or 3 columns (null: its UMAP by name, else its first;
+            false: not placed). Default ``None``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        labels : false or str or None
+            A categorical obs key of the reference (null: its cell types or clusters by name; false:
+            none carried). Default ``None``.
+        matrix : str or None
+            X, raw or layer:<name> (null: the counts, else the mapped matrix). Default ``None``.
+        n_epochs : int or None
+            The placement's epochs (null: 100). Default ``None``.
+        n_neighbors : int
+            How many of its nearest reference cells each cell's label is voted by and its place is taken
+            among: scanpy's 15, the size of the reference's own neighbor graph, by default. Default
+            ``15``.
+        n_pcs : int or None
+            The first components of the reference's basis used (null: every one). Default ``None``.
+        random_state : int
+            The seed of the placement's draws and of the approximate search of a large dataset's nearest
+            reference cells. A smaller dataset is searched exactly, which draws nothing. Default ``0``.
+        reference : str or None
+            the dataset read beside the one open, by the name Open takes: a sample, a dataset of My
+            datasets, or a link. Default ``None``.
+        reference_cells : float or None
+            a share (1 or less) or a count (above 1) of the reference's cells, chosen uniformly; null
+            for every cell. Default ``None``.
+        reference_kind : {"any", "sample", "my-datasets", "link"}
+            Where the reference's name is looked up: anywhere (a sample, then My datasets, then a link),
+            or only there. Default ``'any'``.
+        reference_modality : str or None
+            The modality of a MuData reference that is read: the one its launch defaults open when left
+            empty. Default ``None``.
+        reference_pcs : str or None
+            An obsm latent of the reference whose loadings it stores (null: X_pca, else PCA computed on
+            the reference first and kept). Default ``None``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+        weigh : {"uniform", "membership"}
+            How the nearest reference cells vote for a cell's label: one vote each (scanpy's), or each
+            weighed by how near it is, as the placement weighs it. Default ``'uniform'``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.ingest', cells=cells, center=center, embedding=embedding, if_exists=if_exists, key_added=key_added, labels=labels, matrix=matrix, n_epochs=n_epochs, n_neighbors=n_neighbors, n_pcs=n_pcs, random_state=random_state, reference=reference, reference_cells=reference_cells, reference_kind=reference_kind, reference_modality=reference_modality, reference_pcs=reference_pcs, show=show, weigh=weigh)
 
     def compute_label_agreement(
         self,
@@ -3059,6 +3239,33 @@ class ViewerActions:
         """
         return self.act('compute.list')
 
+    def compute_make(
+        self,
+        *,
+        result: str,
+    ) -> ActionRequest:
+        r"""Make a computed result's values.
+
+        Compute a result's values from its recipe where this browser does not hold them (state
+        not-made), as its Make button does. Records no step; asked as heavy work as a run is.
+
+        Action ``compute.make``. It acts outside the viewer's state and history (a file the person
+        receives in the browser, a publication, or what the browser keeps for later visits), which Undo
+        does not take back, and records no step; ``request.result()`` is its outcome.
+
+        Parameters
+        ----------
+        result : str
+            A computed result, by an element it wrote as slot/key.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.make', result=result)
+
     def compute_neighbors(
         self,
         *,
@@ -3125,7 +3332,7 @@ class ViewerActions:
     def compute_options(
         self,
         *,
-        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment'],
+        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment', 'ingest'],
     ) -> ActionRequest:
         r"""List a method's options.
 
@@ -3137,7 +3344,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment"}
+        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment", "ingest"}
             A method, by its id.
 
         Returns
@@ -3279,8 +3486,8 @@ class ViewerActions:
             any number of cores; another seed gives another result of the same kind. Default ``0``.
         root : dict or None
             {field, category}: the earliest cell of that category starts the order; add cell (an
-            original position) to start at one cell. Keys: ``category``, ``cell`` (optional; one cell:
-            its 0-based row or its obs name), ``field``. Default ``None``.
+            original position or its obs name) to start at one cell. Keys: ``category``, ``cell``
+            (optional), ``field``. Default ``None``.
         show : bool
             Show the result in the view in focus once it is computed: color by the new field (a result's
             first, where it writes several), show the new embedding, draw the new graph. If you do
@@ -3468,7 +3675,7 @@ class ViewerActions:
     def compute_price(
         self,
         *,
-        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment'],
+        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment', 'ingest'],
         cells: str | Mapping[str, Any] = 'all',
         options: Sequence[Mapping[str, Any]] | Omit = OMIT,
     ) -> ActionRequest:
@@ -3482,7 +3689,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment"}
+        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment", "ingest"}
             A method, by its id.
         cells : str or dict
             Keys: ``categories``, ``field``. Default ``'all'``.

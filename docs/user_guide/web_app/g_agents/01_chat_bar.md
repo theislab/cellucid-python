@@ -173,6 +173,19 @@ another agent acted since, it asks:
 - **All steps since**: back to before the turn, everything since kept for
   redo.
 
+**Pictures in a reply.** When the agent takes a picture of a view, an
+analysis's plot or a computed result's plot, the reply can show it as a card.
+Click the picture to open it large (Escape closes it; the Export row downloads
+it as PNG). The line under it says which step it shows: "After step 12" while
+that is what you see, "Of step 12 · changed since" once you change something it
+shows. **Show step 12** takes the history back to it, as the timeline does, and
+nothing is lost. The (i) says what drew it and what it is compared by. A
+conversation keeps its pictures as recipes, so a saved chat stays small; after
+a reload each card draws its picture again while its step is the one shown. A
+plot of a result whose values are not in this browser offers **Make**, and draws
+once they are made, by you or by the page. A whole workflow with figures, from
+asking to sharing: {doc}`../h_analysis/19_tutorial_agent_atlas`.
+
 The provider waits out a busy or rate-limited moment and a dropped
 connection by itself, asks once more for an answer it could not read, and a
 conversation that grows too long for the model is summarized once (you still
@@ -259,8 +272,9 @@ this browser for that turn: your message and the tool results (how many, how
 many characters, how many pictures). The dataset's files stay here, but a
 result can carry part of the data: values of cells, a picture of the plot.
 When the dataset is set to **Agents see names and summaries only** and every
-result of the turn was read under it, Sent says that no result carried values
-of cells or a picture.
+result of the turn was read under it, Sent says so; under it no result carries
+values of cells, and the only pictures sent are of plots whose marks are groups
+(a bar a category, a dot a group and gene).
 
 The first time you open the chat or send a message on a dataset whose notice
 you have not answered, the notice of what agents send appears above the chat
@@ -273,6 +287,8 @@ with the switch ({ref}`agents-what-is-sent`). Nothing waits on it.
 The conversation is kept with the history of the dataset shown, after every
 message (without the providers' reasoning or pictures). So:
 
+- its pictures are kept as recipes, never as images, and drawn again when
+  they show the state shown;
 - it comes back with **Continue** and with a saved state; another dataset or
   tracker shows its own latest conversation (or a new one);
 - a turn still running when you open another dataset stops and is kept with
@@ -284,7 +300,10 @@ message (without the providers' reasoning or pictures). So:
   (also when the reload came between two calls, while the agent was to
   answer);
 - **State › Session › Share…** includes the conversations only when you tick
-  **Conversations** (off by default; never with **Current state**), and
+  **Conversations** (off by default; never with **Current state**), with the
+  pictures of their figures this page holds or can draw (the dialog says how
+  many and their size; who opens the file sees them, and they are not kept
+  after a reload), and
   **My datasets › Export…** carries the saved states you tick whole,
   conversations included ({doc}`../m_state_history/index`). A conversation
   can be private: keep such a file to yourself;
@@ -298,7 +317,11 @@ message (without the providers' reasoning or pictures). So:
   browser (it names what the sender's browser sent).
 
 **Export** writes the conversation as Markdown, with raw HTML escaped and
-script links left as text.
+script links left as text. When its replies show pictures, it is a ZIP of the
+Markdown (`conversation.md`) and the pictures (`figures/f1.jpg`, …), each
+placed where its reply shows it with a line saying what drew it; a picture of a
+step no longer shown is drawn at that step, and one that cannot be drawn is
+written as that line with why.
 
 ---
 

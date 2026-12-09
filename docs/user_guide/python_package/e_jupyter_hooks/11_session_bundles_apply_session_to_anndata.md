@@ -166,7 +166,7 @@ element, `kind` `computed`, named `slot/key`, before every other row:
 | QC metrics | `adata.obs['total_counts']`, `n_genes_by_counts`, `pct_counts_mt`, … and `adata.var['n_cells_by_counts']`, `mean_counts`, … |
 | QC flags | `adata.obs['outlier']`, `adata.obs['mt_outlier']` (booleans; the nullable `boolean` dtype where a cell has none) and `adata.uns['outlier_thresholds']` |
 | A gene selection | `adata.var['highly_variable']` with the flavor's statistics (`means`, `binomial_deviance`, …) and `adata.uns['hvg']` |
-| PCA | `adata.obsm['X_pca']`, `adata.varm['PCs']` and `adata.uns['pca']` |
+| PCA | `adata.obsm['X_pca']`, `adata.varm['PCs']` and `adata.uns['pca']` (with each gene's `mean` and, scaled, `std`, `float32`, NaN outside the selection) |
 | Leiden clusters | `adata.obs['leiden']`, a categorical; each resolution of a ladder its own column (`leiden_r0.5`); a sub-clustering `adata.obs['leiden_R']` (a later refinement written over it with `overwrite=True`) |
 | A dendrogram | `adata.uns['dendrogram_<groups>']` as `sc.tl.dendrogram` writes it, which `sc.pl.dotplot(..., dendrogram=True)` reads, only while the grouping column has the categories it was computed on (as PAGA; an apply that changes the column removes the one an earlier apply wrote) |
 | A gene score | `adata.obs['<list name>']` (`float32`) and `adata.uns['<list name>']`, its record (an empty list of genes written as text) |
@@ -177,6 +177,7 @@ element, `kind` `computed`, named `slot/key`, before every other row:
 | Label propagation | `adata.obs['<labels>_propagated']` (a categorical, in the colors it was shown in) and `adata.obs['<labels>_propagated_confidence']` (`float32`) |
 | Labeling agreement | `adata.obs['<labels>_vs_<reference>_agreement']` (the nullable `boolean` dtype) and `adata.uns['<labels>_vs_<reference>_agreement']` (`ari`, `nmi`, the matching, the contingency table) |
 | Batch mixing | `adata.obs['<batch>_lisi']` and, with cell types, `adata.obs['<labels>_lisi']` (`float32`) |
+| Reference mapping | `adata.obs['<labels>']` (a categorical of the reference's categories) and `adata.obs['<labels>_confidence']` (`float32`), `adata.obsm['X_pca']` (the cells' projection on the reference's components), `adata.obsm['<embedding>']` (their place on the reference's embedding, `float32`) and `adata.uns['ingest']`, its record (two density grids as two-dimensional arrays) |
 | Condition enrichment | `adata.obs['<condition>_enrichment_logfc']`, `adata.obs['<condition>_enrichment_significant']` (with samples; the nullable `boolean` dtype where a cell is in no tested neighborhood), `adata.uns['<condition>_enrichment']` (miloR's columns of each neighborhood) and `adata.uns['<condition>_enrichment_index']`, the index cells' `obs_names` |
 | A UMAP | `adata.obsm['X_umap']`, `float32` |
 | A t-SNE | `adata.obsm['X_tsne']` and `adata.uns['tsne']`, with its own neighbors `adata.obsp['tsne_neighbors_distances']`, `adata.obsp['tsne_neighbors_connectivities']` and `adata.uns['tsne_neighbors']` |
@@ -196,7 +197,7 @@ plan = session.apply(adata, dry_run=True)
 plan.table[plan.table.kind == "computed"][["name", "cells", "status", "note"]]
 session.apply(adata, dry_run=False)
 sc.pl.embedding(adata, basis="X_umap", color="leiden")   # scanpy reads them as its own
-cellucid.computed_applied(adata)   # each result written: its id, method, recipe and keys
+cellucid.computed_applied(adata)   # each result written: its id, method, recipe, keys and follows
 ```
 
 Every method's elements are held to the shared golden history, which has a
@@ -302,7 +303,12 @@ and results are presentation.").
 ### 1) Labels → renamed `adata.obs` columns and categories
 
 - `column-renamed`: an obs column the session renamed is renamed, keeping its
-  place. A gene's display name is reported, never applied.
+  place, and so is every record of `uns['cellucid']` that names it (the
+  launch defaults' `obsKeys`, `totalCounts`, `outlierQuantiles['fields']`,
+  `pulled` and the keys of `computed`); `history_applied` keeps each record
+  as written. A computed column of the session renamed earlier is
+  `unchanged` under its new name. A gene's display name is reported, never
+  applied.
 - `categories-renamed`: a category of a categorical obs column is renamed in
   place (a text column has its values renamed).
 - `categories-merged`: a category renamed to a label the column already has,
@@ -471,7 +477,11 @@ and `remove` when an earlier apply wrote it and this one replaces or relabels
 its column (a cut's `leiden_R` applied with `overwrite=True` over the
 sub-clustering's takes the sub-clustering's `uns['dendrogram_leiden_R']` off
 the object), so `sc.pl.dotplot(..., dendrogram=True)` never reads a tree of
-other groups. One whose column the apply leaves as it was stays.
+other groups. One whose column the apply leaves as it was stays. The
+object's record of computed results (`uns['cellucid']['computed']`) keeps,
+with each such element, the grouping it was computed on (`follows`), so an
+element an earlier apply wrote is held to it even when the step applied no
+longer shows its result.
 `uns['cellucid']['in_place']`, the web app's record of what saves into a Zarr
 folder in place wrote ({ref}`in-place-saves`), is the record of that one
 folder: the apply drops it from the object it writes, so a copy written with

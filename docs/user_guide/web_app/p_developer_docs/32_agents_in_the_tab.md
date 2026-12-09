@@ -145,7 +145,7 @@ tool result and after any result once they changed (`agent-calls.js`
 
 ## The chat bar (`agent/chat/`)
 
-`initAgentChat({dom, actions, presence})`. One message of the person is one
+`initAgentChat({dom, actions, presence, computed})` (`computed`: the computed data's mounts, which a waiting figure card listens to). One message of the person is one
 turn (`turn-<id>`): every step the agent takes in answer carries the turn,
 the agent's name and the chat as its connection (`{id: <conversation>,
 kind: 'chat'}`). `agent-loop.js` `runAgentTurn` runs model call → tool
@@ -230,18 +230,50 @@ conversation too long.
   the selection changes. The agent reads the cells through the tools, as the
   dataset's switch allows.
 - **Sent line** (`sentOf`): each turn's footer says what left the browser;
-  with the switch on, that values and pictures were kept out, from the marks
+  with the switch on, that values of single cells and pictures that draw them
+  were kept out, and that the pictures it counts are of plots of groups, in
+  the words `data-scope.js` says the switch with everywhere, from the marks
   the tool calls set (not from the switch at send time).
+- **Figures** (`figures.js`, `figure-card.js`, `figure-modal.js`). A picture
+  a tool returns (`view_picture`, `analysis_picture`) is numbered by the
+  conversation (`f1`, `f2`, …) and the model is told its id after the result;
+  the reply shows it with `![what it shows](figure:f3)` on a line of its own,
+  as a card. Image Markdown anywhere else is shown as the text written, and
+  nothing is loaded from outside the page. The conversation keeps a figure as
+  its recipe: the tool and its parameters with the target the result named
+  filled in, the picture's size, the step and tracker shown, and the hash of
+  each state domain the picture depends on (a view: the data and the view's
+  state, a per-view domain at the picture's own view; an analysis: its own
+  window's or the panel's entry of `analysis`; Detailed: `analysis`, cells,
+  active field and filters; a diagnostic: its own result's entry of
+  `computed`; one row of `FIGURE_KINDS` a kind). A card is live while those
+  hashes are the ones shown; only then does it draw the picture again, by
+  dispatching the same read (lazily as it scrolls into view, after a reload,
+  and when the theme changes). Otherwise it says why: changed since (Show
+  step), a step no longer in the history, another dataset or tracker, or
+  drawn while the state moved. A diagnostic whose result's values are not here
+  offers Make (`compute.make`) and draws once a mount brings them, whoever
+  made them. Every card opens in the analysis plots' expanded view. The images
+  of the conversation shown are held in memory and counted under "chat
+  figures". Transcripts are schema 2 (`figures: [{id, recipe}]`). Why:
+  {doc}`34_decisions_agents` and {doc}`40_decisions_compute`
+  (`compute-record-pictures-cards`).
 - **Export** (`export.js`): the chat as Markdown, raw HTML escaped and script
   links left as text (`markdownSafe`); the data marks are stripped for people
-  to read.
+  to read. A conversation whose replies show a figure with a picture is a ZIP:
+  `conversation.md` and `figures/fN.jpg`, each written where its reply shows
+  it with its recipe line, or the recipe line saying why it was not drawn;
+  pictures leave the page through one encoder (`figure-image.js`
+  `encodeFigure`: JPEG 0.85 on the background the picture stood on), and a
+  figure of a step no longer shown is drawn at its step.
 
 ## Conversations and the history (`agent/history-link.js`)
 
 The chat and the history know each other only here. After every message the
 chat keeps its conversation with the tracker shown (`history.setChat(tracker,
 id, transcript)`; `conversation.js` `transcriptOf`: no providers' reasoning,
-each picture replaced by a line saying it was there). Another tracker,
+no pictures: a figure is kept as its recipe, its image as a line saying it
+was there). Another tracker,
 dataset or loaded session shows its latest conversation (or a new one). A
 turn running when the dataset changes stops and is kept where it began,
 unless its own agent opened that dataset (an action of effect `dataset`):
@@ -265,7 +297,10 @@ applied), so a model accepts it again.
   applied again) or everything since.
 
 A session file holds the conversations only when the share or save includes
-them ({doc}`10_sessions_persistence_and_serialization`).
+them, and with them the pictures of their figures the page holds or can draw
+without showing another step, as `figure` chunks
+({doc}`10_sessions_persistence_and_serialization`); a file's pictures are held
+in memory for the history they were opened into, never stored.
 
 (agent-data-guard)=
 ## What agents are sent of the data (`data-scope.js`, `bridge/data-guard.js`)
@@ -288,6 +323,13 @@ agents alike):
 - refuses, before it runs, a read `data-guard.js` classifies as `cells`
   (`CELL_LEVEL_READS`: `cells.values`, and `view.picture`, since the plot
   draws each cell) or does not classify at all, with one sentence;
+- refuses a picture of a plot (`analysis.picture`, a summary read said for its
+  reader) before it is drawn when its marks are single cells: an analysis's
+  marks are its plot type's (`marksOf`), a diagnostic's its builder's
+  (`DIAGNOSTIC_BUILDERS[id].marks`), both known before any value is read; a
+  picture of groups is sent with its image (`picturesSent` in
+  `toolResultOf`), and its `of` names what it was drawn of, so a picture of
+  groups an agent shaped is refused like any summary of them;
 - refuses a value summary over groups an agent shaped by naming cells
   (`SHAPED_INPUTS`; `data-scope.js` `createShapeTracker` follows, from the
   dispatcher's events, groups an agent made with `highlight.cells`, columns it
@@ -424,8 +466,12 @@ holds every route, the connection flow and the security model.
   runs them as connection kind `connector`. Calls of one connection share a
   turn until someone else makes a step or `AGENT_TURN_IDLE_MS` passes.
 - **The view card** (`view-app.js`, `ui://cellucid/view`, MCP Apps): what a
-  host that shows MCP Apps draws beside `view_picture` and `dataset_open`
-  results (Refresh, Open in Cellucid); it reaches nothing but its host.
+  host that shows MCP Apps draws beside the results of `VIEW_APP.tools`
+  (`view_picture`, `analysis_picture`, `dataset_open`). Refresh asks the tool
+  that drew it again with the call's arguments (`ui/notifications/tool-input`)
+  at the card's width; the tool is the one the host's context names
+  (`toolInfo`), else the first card tool whose parameters take the arguments.
+  It reaches nothing but its host.
 - **A question to the person.** When the tab asks the person about a call it
   says so (`asking`); if they have not answered when the call's wait runs out
   (`TAB_CALL_WAIT_MS`, 225 s, under Claude's 240 s), the agent is told the
@@ -462,6 +508,8 @@ holds every route, the connection flow and the security model.
 | `tests/agent-data-guard.test.mjs` | Every action that answers with data is classified; cell-level reads, shaped summaries and single-cell statistics refused or left out under the switch |
 | `tests/agent-presence.test.mjs` | Permissions (`decide`, modes, grants), the confirmer contract, cards made moot, the activity line, Stop while a card waits |
 | `tests/agent-chat.test.mjs`, `tests/agent-providers.test.mjs` | Conversations, the context rule, budgets, keys, export; providers on recorded API shapes (no network) |
+| `tests/agent-figures.test.mjs`, `tests/agent-chat-export-safety.test.mjs`, `tests/browser/agent-figure-cards.spec.mjs` | Figure ids, recipes and equality per domain, transcript schema 2; the export's ZIP; the cards walked (live, changed since, Show step, Make, a reload, the expanded view) |
+| `tests/analysis-picture-contract.test.mjs`, `tests/browser/analysis-picture.spec.mjs`, `tests/browser/agent-workflow4.spec.mjs` | `analysis.picture` and the export's formats; every plot type pictured, at Suo's size within a frame; workflow 4 from asking to sharing, applied and replayed |
 | `tests/agent-relay-client.test.mjs`, `tests/agent-connect.test.mjs`, `tests/agent-calls.test.mjs` | The relay's tab end, the Connect panel, the shared call engine |
 | `tests/relay-oauth.test.mjs`, `tests/relay-mcp.test.mjs`, `tests/relay-bundle-contract.test.mjs` | The Worker on an in-memory Workers runtime; the bundle is current |
 | `tests/browser/agent-chat.spec.mjs`, `agent-chat-features.spec.mjs`, `agent-chat-escaping.spec.mjs`, `agent-chat-interrupted.spec.mjs`, `agent-card-moot.spec.mjs`, `agent-connect.spec.mjs` | The chat bar and the connector on a page, with a scripted model and a played relay |

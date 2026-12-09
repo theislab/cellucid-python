@@ -89,10 +89,12 @@ reported as not applied, with how to get its values.
   apply renames counts as itself); otherwise it is not applied, with why:
   the grouping is a computed column this apply does not write, the object
   has no such column, or its categories are others (merged, added, dropped,
-  reordered, another column under the key). One the object holds from its
-  result already is held to the same rule (against the object's own column
-  where the grouping is not applied): the apply that changes its column
-  takes it off the object, with the same why. A modality's own (PAGA by a
+  reordered, another column under the key). One the object holds already
+  is held to the same rule (against the object's own column where the
+  grouping is not applied), whether or not the step mounts its result: the
+  record keeps each such element's labeling with its result, and the apply
+  that changes its column takes it off the object, with the same why. A
+  modality's own (PAGA by a
   modality's grouping, as ``sc.tl.paga(mdata['rna'], groups='cell_type')``
   writes it into the modality) is by the modality's column, which an apply
   never relabels.
@@ -102,9 +104,11 @@ reported as not applied, with how to get its values.
   categorical's missing value), NaN, a masked value, no edge. An element of
   the genes holds a value for every gene of its axis.
 - **The record.** ``uns['cellucid']['computed']`` (JSON text: a list of the
-  history model's ``AppliedComputed``, ``{id, method, recipe, keys}``) names
-  each result the object holds elements of, with the recipe that says how
-  they were made (:func:`computed_applied` reads it).
+  history model's ``AppliedComputed``, ``{id, method, recipe, keys,
+  follows}``) names each result the object holds elements of, with the
+  recipe that says how they were made, and the labeling each element by a
+  labeling's categories was computed by (:func:`computed_applied` reads
+  it).
 
 The web app's "Save AnnData with this state…" plans the same rows
 (``app/history/exports/anndata-copy.js``) and cellucid-r's
@@ -216,7 +220,10 @@ def computed_applied(adata: Any) -> list[dict[str, Any]]:
     its inputs, the cells, the seed and the keys) and ``keys``, the elements
     of it the object holds, each as ``slot/key`` (``obs/leiden``,
     ``obsm/X_umap``, ``raw.var/highly_variable``), a modality's as
-    ``<modality>:slot/key`` (``rna:obsm/X_pca``). Written by
+    ``<modality>:slot/key`` (``rna:obsm/X_pca``), and ``follows``: of those,
+    each element by the categories of a labeling (a graph of groups, each
+    group's size) with that labeling, ``{key, groups, categories}``, what
+    every later apply holds it to. Written by
     :func:`~cellucid.apply_cellucid_session_to_anndata` and by the web app's
     "Save AnnData with this state…"; an object without the record has none.
 
@@ -716,24 +723,33 @@ class _Decided:
 
 @dataclass(frozen=True)
 class DecidedResult:
-    """One result a step mounts and its elements as :func:`decide_computed` decides them."""
+    """One result a step mounts and its elements as :func:`decide_computed` decides them; or, ``result`` None, the
+    elements of no result of the step that the ``follows`` rule takes off the object (:func:`follow_labelings`)."""
 
-    result: Mapping[str, Any]
+    result: Mapping[str, Any] | None
     entries: list[_Decided]
 
 
 def _decide(
     element: Mapping[str, Any], result: Mapping[str, Any], adata: Any, *, owner: Mapping[str, str], has_values: bool, overwrite: bool,
+    renamed: Mapping[str, str],
 ) -> _Decided:
     """An element's status on its own: why it is not applied (no place for
     it, a key held in another letter case or held of the object's own, an
     earlier apply's without ``overwrite``, its values not in the file), or
-    written, replaced, already there."""
+    written, replaced, already there. A column of the result that the step
+    renames (``renamed``), which the object holds under its new name from
+    that result already (an earlier apply renamed it, and its record with
+    it), is there already."""
     slot, key, modality = element["slot"], element["key"], element.get("modality")
     place = _place(adata, slot, key, modality)
     if isinstance(place, str):
         return _Decided(element, None, "not-applied", place)
     held = place.held_key(key)
+    if held is None and slot == "obs" and modality is None and key in renamed:
+        now = renamed[key]
+        if owner.get(element_name("obs", now, None)) == result["id"] and place.held_key(now) == now:
+            return _Decided(element, place, "unchanged", None)
     if held is not None and held != key:
         return _Decided(element, place, "not-applied", folded_element_note(slot, key, modality, held))
     if held is None and modality is not None and slot in ("obs", "obsm"):
@@ -815,13 +831,15 @@ def decide_computed(
     carried: Mapping[str, CarriedResult],
     *,
     overwrite: bool,
+    renamed: Mapping[str, str],
 ) -> list[DecidedResult]:
     """Each element of every computed result a step mounts, in the value's
     order, with its status and note decided on its own, then by the ``with``
     rule over its result's, and the value it is written as when it is
     written or replaced (made once; a session's defect is refused here,
-    before anything is written). The ``follows`` rule needs the labels plan,
-    and is decided after it (:func:`follow_labelings`), the rows last
+    before anything is written). ``renamed``: the obs columns the step
+    renames, each to its new name. The ``follows`` rule needs the labels
+    plan, and is decided after it (:func:`follow_labelings`), the rows last
     (:func:`computed_rows`)."""
     results = value.get("results", []) if isinstance(value, Mapping) else []
     owner = {name: entry["id"] for entry in computed_applied(adata) for name in entry["keys"]}
@@ -830,7 +848,8 @@ def decide_computed(
         held_result = carried.get(result["id"])
         has_values = held_result is not None and held_result.elements is not None
         decided = [
-            _decide(element, result, adata, owner=owner, has_values=has_values, overwrite=overwrite) for element in result["elements"]
+            _decide(element, result, adata, owner=owner, has_values=has_values, overwrite=overwrite, renamed=renamed)
+            for element in result["elements"]
         ]
         _apply_with_rule(decided)
         for entry in decided:
@@ -912,7 +931,38 @@ def unaligned_note(key: str, groups: str, recorded: list[str], categories: list[
 _FOLLOWED_STATUSES = ("write", "replace", "unchanged")
 
 
-def follow_labelings(decided: list[DecidedResult], adata: Any, obs: pd.DataFrame, labels: Any) -> None:
+def element_of_name(name: str) -> tuple[str, str, str | None] | None:
+    """The element a name stands for (:func:`element_name`'s ``slot/key``, a modality's ``<modality>:slot/key``) as
+    ``(slot, key, modality)``: a ``:`` after the first ``/`` is the key's own. None for a name that is no element."""
+    slash, colon = name.find("/"), name.find(":")
+    modality = name[:colon] if 0 <= colon < slash else None
+    rest = name if modality is None else name[colon + 1:]
+    slot, sep, key = rest.partition("/")
+    if not sep or not key or not slot:
+        return None
+    return slot, key, modality
+
+
+def earlier_labels(earlier: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """By the obs column the object holds now, each label an earlier apply gave a category and the category it was
+    before any apply renamed it: the renames earlier applies recorded (``Provenance.renamed``, oldest first), each
+    column followed through the applies that renamed it. A category renamed counts as itself
+    (:func:`follow_labelings`), whatever step renamed it."""
+    by_column: dict[str, dict[str, str]] = {}
+    for entry in earlier:
+        if entry["kind"] == "column":
+            moved = by_column.pop(entry["from"], None)
+            if moved is not None:
+                by_column[entry["to"]] = moved
+        elif entry["kind"] == "category":
+            labels = by_column.setdefault(entry["column"], {})
+            labels[entry["to"]] = labels.get(entry["from"], entry["from"])
+    return by_column
+
+
+def follow_labelings(
+    decided: list[DecidedResult], adata: Any, obs: pd.DataFrame, labels: Any, earlier: list[dict[str, Any]],
+) -> DecidedResult | None:
     """The ``follows`` rule: an element by the categories of the labeling
     its result read (a structure whose ``follows`` is ``labeling``: a graph
     of groups, each group's size) is written only where that column, as
@@ -923,45 +973,42 @@ def follow_labelings(decided: list[DecidedResult], adata: Any, obs: pd.DataFrame
     applied, with why: the grouping is a computed column this apply does not
     write, the object has no such column, or its categories are others
     (merged, added, dropped, reordered, another column under the key). One
-    the object holds from its result already (``unchanged``) is held to the
-    same rule against the column as the apply leaves it (the object's own,
-    where the grouping is not applied): the apply that replaces or relabels
-    that column takes it off the object (``remove``), with the same why. A
+    the object holds already is held to the same rule against the column as
+    the apply leaves it (the object's own, where the grouping is not
+    applied), whether or not the step mounts its result: one of a result the
+    step mounts (``unchanged``) by the labeling the result records, and every
+    other the object's record lists (``uns['cellucid']['computed']``, each
+    entry's ``follows``: a result the step no longer mounts, or one held
+    under a key another result of the step is not applied to) by the
+    labeling the record keeps. The apply that replaces or relabels that
+    column takes it off the object (``remove``), with the same why. A
     modality's own element is by its modality's column, which an apply never
     relabels: held to its categories as computed or stored.
 
     ``obs``: the global ``obs`` with the computed columns of the plan
-    written; ``labels``: the labels plan over it (``._labels._plan_labels``).
+    written; ``labels``: the labels plan over it (``._labels._plan_labels``);
+    ``earlier``: the renames earlier applies recorded, oldest first. Returns the elements the record lists that no result of the step decides
+    and that no longer follow their grouping, each to ``remove``, or None.
     """
     from ._labels import _labels_of, label_text
 
     entries = [entry for each in decided for entry in each.entries]
     before = {new: old for old, new in labels.rename.items()}
     relabeled = {plan.name: plan.values for plan in labels.replaced}
-    for entry in entries:
-        element = entry.element
-        if _structure(element["structure"])["follows"] != "labeling" or entry.status not in _FOLLOWED_STATUSES:
-            continue
-        held_already = entry.status == "unchanged"
-        about = element.get("about")
-        groups = about.get("groups") if isinstance(about, Mapping) else None
-        categories = about.get("categories") if isinstance(about, Mapping) else None
-        modality = element.get("modality")
-        if not isinstance(groups, str) or not isinstance(categories, list):
-            raise ValueError(
-                f"This session's {element_words(element['slot'], element['key'], modality)} is by the categories of a labeling, "
-                "and does not say which (its about's groups and categories)."
-            )
+    restored = earlier_labels(earlier)
+
+    def unfollowed_note(key: str, groups: str, categories: list[Any], modality: str | None, held_already: bool) -> str | None:
+        """Why an element by ``groups``' ``categories`` does not follow the column as this apply leaves it, or None."""
         column = element_words("obs", groups, modality)
         grouping = next(
             (other for other in entries
              if other.element["slot"] == "obs" and other.element["key"] == groups and other.element.get("modality") == modality),
             None,
         )
-        note: str | None = None
         if not held_already and grouping is not None and grouping.status == "not-applied":
-            note = grouping_not_applied_note(column)
-        elif modality is not None:
+            return grouping_not_applied_note(column)
+        recorded = [str(category) for category in categories]
+        if modality is not None:
             # A modality's obs is never relabeled by an apply: its column, as this apply writes it or as stored, holds
             # the categories recorded, in order.
             if grouping is not None and grouping.status in ("write", "replace"):
@@ -969,43 +1016,79 @@ def follow_labelings(decided: list[DecidedResult], adata: Any, obs: pd.DataFrame
             elif groups in adata.mod[modality].obs.columns:
                 held_column = adata.mod[modality].obs[groups]
             else:
-                held_column = None
-            if held_column is None:
-                note = grouping_absent_note(column)
-            else:
-                held = _labels_of(held_column)
-                recorded = [str(category) for category in categories]
-                note = unaligned_note(element["key"], groups, recorded, None if held is None else [label_text(category) for category in held])
-        else:
-            # The column under the key once the apply's renames are made: renamed to it, or kept under it.
-            source = before.get(groups)
-            if source is None and groups not in labels.rename and groups in obs.columns:
-                source = groups
-            if source is None:
-                note = grouping_absent_note(column)
-            else:
-                held = _labels_of(obs[source])
-                recorded = [str(category) for category in categories]
-                if held is None:
-                    note = unaligned_note(element["key"], groups, recorded, None)
-                else:
-                    # A category an earlier apply of the session renamed is the one it was renamed from.
-                    earlier = labels.restored.get(source, {})
-                    shown = [earlier.get(label_text(category), label_text(category)) for category in held]
-                    # A category renamed counts as itself; categories merged by the apply are fewer, and say so.
-                    after = _labels_of(relabeled[source]) if source in relabeled else None
-                    if after is not None and len(after) != len(shown):
-                        shown = [label_text(category) for category in after]
-                    note = unaligned_note(element["key"], groups, recorded, shown)
+                return grouping_absent_note(column)
+            held = _labels_of(held_column)
+            return unaligned_note(key, groups, recorded, None if held is None else [label_text(category) for category in held])
+        # The column under the key once the apply's renames are made: renamed to it, or kept under it.
+        source = before.get(groups)
+        if source is None and groups not in labels.rename and groups in obs.columns:
+            source = groups
+        if source is None:
+            return grouping_absent_note(column)
+        held = _labels_of(obs[source])
+        if held is None:
+            return unaligned_note(key, groups, recorded, None)
+        # A category an earlier apply renamed is the one it was renamed from.
+        before_renames = restored.get(source, {})
+        shown = [before_renames.get(label_text(category), label_text(category)) for category in held]
+        # A category renamed counts as itself; categories merged by the apply are fewer, and say so.
+        after = _labels_of(relabeled[source]) if source in relabeled else None
+        if after is not None and len(after) != len(shown):
+            shown = [label_text(category) for category in after]
+        return unaligned_note(key, groups, recorded, shown)
+
+    # The elements a result of the step holds to its labeling here: the record's labeling of them is not asked.
+    examined: set[str] = set()
+    for entry in entries:
+        element = entry.element
+        if _structure(element["structure"])["follows"] != "labeling" or entry.status not in _FOLLOWED_STATUSES:
+            continue
+        modality = element.get("modality")
+        examined.add(element_name(element["slot"], element["key"], modality))
+        about = element.get("about")
+        groups = about.get("groups") if isinstance(about, Mapping) else None
+        categories = about.get("categories") if isinstance(about, Mapping) else None
+        if not isinstance(groups, str) or not isinstance(categories, list):
+            raise ValueError(
+                f"This session's {element_words(element['slot'], element['key'], modality)} is by the categories of a labeling, "
+                "and does not say which (its about's groups and categories)."
+            )
+        held_already = entry.status == "unchanged"
+        note = unfollowed_note(element["key"], groups, categories, modality, held_already)
         if note is not None:
             entry.status = "remove" if held_already else "not-applied"
             entry.note = note
+    # Every other element the object's record lists by a labeling, by the labeling the record keeps with it.
+    by_name = {element_name(entry.element["slot"], entry.element["key"], entry.element.get("modality")): entry for entry in entries}
+    held_followers: list[_Decided] = []
+    for applied in computed_applied(adata):
+        for follower in applied["follows"]:
+            other = by_name.get(follower["key"])
+            if follower["key"] in examined or (other is not None and other.status != "not-applied"):
+                continue
+            ref = element_of_name(follower["key"])
+            if ref is None:
+                continue
+            slot, key, modality = ref
+            place = _place(adata, slot, key, modality)
+            if isinstance(place, str) or place.held_key(key) != key:
+                continue
+            note = unfollowed_note(key, follower["groups"], follower["categories"], modality, True)
+            if note is not None:
+                held_followers.append(_Decided({"slot": slot, "key": key, "modality": modality}, place, "remove", note))
+    return DecidedResult(result=None, entries=held_followers) if held_followers else None
 
 
-def computed_rows(decided: list[DecidedResult], adata: Any) -> _ComputedPlan:
+def computed_rows(decided: list[DecidedResult], adata: Any, rename: Mapping[str, str]) -> _ComputedPlan:
     """The rows of a decided plan, the elements it writes and takes off the
     object, and what the object's record of computed results becomes: each
-    earlier entry with the keys it still holds, then what this apply wrote."""
+    earlier entry with the keys it still holds, then what this apply wrote.
+    Each entry's ``follows`` keeps the labeling of every element of it the
+    object holds by one (a structure whose ``follows`` is ``labeling``), as
+    the element's result records it: what a later apply holds the element
+    to, whether or not its step mounts the result (:func:`follow_labelings`).
+    An obs column the apply renames (``rename``, each to its new name) is
+    named by its new name in the record, as the object holds it."""
     earlier = computed_applied(adata)
     rows: list[dict[str, Any]] = []
     writes: list[_ComputedWrite] = []
@@ -1013,22 +1096,37 @@ def computed_rows(decided: list[DecidedResult], adata: Any) -> _ComputedPlan:
     wrote: dict[str, dict[str, Any]] = {}
     for each in decided:
         result = each.result
-        scope = result["recipe"].get("scope") if isinstance(result.get("recipe"), Mapping) else None
+        recipe = result.get("recipe") if result is not None else None
+        scope = recipe.get("scope") if isinstance(recipe, Mapping) else None
         scoped = scope.get("n") if isinstance(scope, Mapping) else None
         for entry in each.entries:
             element = entry.element
             slot, key, modality = element["slot"], element["key"], element.get("modality")
             name = element_name(slot, key, modality)
             # The cells its result was computed on, for an element on an axis (a value a cell or a gene).
-            on_axis = _structure(element["structure"])["axis"] is not None
+            on_axis = "structure" in element and _structure(element["structure"])["axis"] is not None
             rows.append(_row(name, scoped if on_axis and isinstance(scoped, int) and not isinstance(scoped, bool) else None, entry.status, entry.note))
             if entry.status == "remove":
                 removes.append(_ComputedWrite(slot=slot, key=key, modality=modality, value=None))
             if entry.status not in ("write", "replace"):
                 continue
+            assert result is not None
             writes.append(_ComputedWrite(slot=slot, key=key, modality=modality, value=entry.value))
-            wrote.setdefault(result["id"], {"method": result["method"], "recipe": result["recipe"], "keys": []})["keys"].append(name)
-    if not wrote and not removes:
+            applied = wrote.setdefault(result["id"], {"method": result["method"], "recipe": result["recipe"], "keys": [], "follows": []})
+            applied["keys"].append(name)
+            if _structure(element["structure"])["follows"] == "labeling":
+                about = element["about"]
+                applied["follows"].append({"key": name, "groups": about["groups"], "categories": [str(category) for category in about["categories"]]})
+
+    def renamed_key(name: str) -> str:
+        """A key as the object holds it once the apply's renames are made."""
+        ref = element_of_name(name)
+        if ref is None or ref[0] != "obs" or ref[2] is not None or ref[1] not in rename:
+            return name
+        return element_name("obs", rename[ref[1]], None)
+
+    renames = any(renamed_key(name) != name for applied in earlier for name in applied["keys"])
+    if not wrote and not removes and not renames:
         return _ComputedPlan(rows=rows, writes=writes, removes=removes, record=None)
     # The record: each earlier result with the keys it still holds, then what this apply wrote.
     taken = {name for applied in wrote.values() for name in applied["keys"]}
@@ -1036,12 +1134,15 @@ def computed_rows(decided: list[DecidedResult], adata: Any) -> _ComputedPlan:
     entries: list[dict[str, Any]] = []
     for applied in earlier:
         kept = [name for name in applied["keys"] if name not in taken]
+        follows = [follower for follower in applied["follows"] if follower["key"] not in taken]
         again = wrote.pop(applied["id"], None)
         if again is not None:
-            entries.append({"id": applied["id"], "method": again["method"], "recipe": again["recipe"], "keys": [*kept, *again["keys"]]})
+            entries.append({"id": applied["id"], "method": again["method"], "recipe": again["recipe"],
+                            "keys": [*kept, *again["keys"]], "follows": [*follows, *again["follows"]]})
         elif kept:
-            entries.append({**applied, "keys": kept})
+            entries.append({**applied, "keys": kept, "follows": follows})
     entries.extend({"id": result_id, **applied} for result_id, applied in wrote.items())
+    entries = [{**applied, "keys": [renamed_key(name) for name in applied["keys"]]} for applied in entries]
     for index, applied in enumerate(entries):
         _rules.check_record("AppliedComputed", applied, f"computed[{index}]")
     record = json.dumps(entries, ensure_ascii=False, allow_nan=False, separators=(",", ":"))

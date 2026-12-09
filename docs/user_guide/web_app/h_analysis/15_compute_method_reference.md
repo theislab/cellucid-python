@@ -11,7 +11,7 @@ first when one is missing, the keys it writes, the numbers its result answers, w
 same, where its results differ from what it stands for, and what to cite. What each method is for,
 and how to read its result, is {doc}`14_compute_methods`.
 
-Compute offers 26 methods. Each is one action (`compute.<method>`): the same thing whether a
+Compute offers 27 methods. Each is one action (`compute.<method>`): the same thing whether a
 person runs it from the Analysis panel, an agent calls its tool, or a Python or R viewer calls its
 method, and one step of the history either way ({doc}`../p_developer_docs/30_action_reference`).
 
@@ -43,6 +43,7 @@ method, and one step of the history either way ({doc}`../p_developer_docs/30_act
 | Quality | {ref}`Label purity <compute-reference-label-purity>` | `np.bincount` | `compute.label-purity` |
 | Quality | {ref}`Batch mixing <compute-reference-batch-mixing>` | `scib.metrics.ilisi_graph` | `compute.batch-mixing` |
 | Conditions | {ref}`Enrichment <compute-reference-condition-enrichment>` | `miloR::testNhoods` | `compute.condition-enrichment` |
+| Reference mapping | {ref}`Reference mapping <compute-reference-ingest>` | `sc.tl.ingest` | `compute.ingest` |
 
 (compute-reference-shared)=
 ## Options every method has
@@ -457,6 +458,7 @@ sc.pp.pca(adata, n_comps=50, mask_var="highly_variable", random_state=0)
 - Each component's sign makes its largest loading positive, as scikit-learn does since 1.5.
 - The number of components follows the data (one fewer than the cells and than the genes) where scanpy refuses.
 - varm['PCs'] is float32, and 0 for a gene outside the selection.
+- uns['pca'] also keeps each gene's mean the values were centred by (mean) and, when scaled, the standard deviation they were divided by (std; 1 for a gene that never varies, as pp.scale keeps it), float32 and NaN outside the selection, so other cells can be projected onto the components; scanpy's record keeps neither.
 - Pearson residuals are of each cell's total over every gene of the matrix, not over the selected genes, and are never stored as a dense matrix.
 - The values are not scaled unless asked, and scaling never clips (scanpy's max_value is not offered).
 - The result is the same in every browser and on any number of cores.
@@ -1283,7 +1285,7 @@ A diffusion pseudotime from a root cell. It stands for `sc.tl.dpt`. As an action
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `root` | Root | Chosen before a run | `{field, category}` (the category's earliest cell), with `cell` (an original position) for one cell | Shown | The cell the pseudotime starts from. Choose a category (the start of the process, such as a progenitor type) and its earliest cell is found: the end of the first diffusion component inside it facing away from the other cells. Or pick a cell on the plot or name it; the category travels with it, so the step replays on another dataset from that category's earliest cell. |
+| `root` | Root | Chosen before a run | `{field, category}` (the category's earliest cell), with `cell` (an original position, or the cell's obs name) for one cell | Shown | The cell the pseudotime starts from. Choose a category (the start of the process, such as a progenitor type) and its earliest cell is found: the end of the first diffusion component inside it facing away from the other cells. Or pick a cell on the plot or name it; the category travels with it, so the step replays on another dataset from that category's earliest cell. |
 | `n_dcs` | Diffusion components | 10 | A whole number, at least 2 | Shown | How many components of the diffusion map the distances are taken over, the first of them. More components follow finer structure and weigh the slow ones the same; the diffusion map must hold at least this many. |
 | `diffmap` | Diffusion map | The newest diffusion map, else the file's own, else computed first | A computed result as `slot/key`, or nothing | More options | The diffusion map the root is found on and the distances are taken over. Left to Automatic, the newest diffusion map computed; else the X_diffmap and diffmap_evals the file stores; else a diffusion map is computed first with its defaults, of the same cells and graph. |
 | `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
@@ -1415,7 +1417,7 @@ A pseudotime from a root, with the probability of each fate and the entropy of t
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `root` | Root | Chosen before a run | `{field, category}` (the category's earliest cell), with `cell` (an original position) for one cell | Shown | The cell the pseudotime starts from (Palantir's early cell). Choose a category (the start of the process, such as a progenitor type) and its earliest cell is found: the end of the first diffusion component inside it facing away from the other cells. Or pick a cell on the plot or name it; the category travels with it, so the step replays on another dataset from that category's earliest cell. |
+| `root` | Root | Chosen before a run | `{field, category}` (the category's earliest cell), with `cell` (an original position, or the cell's obs name) for one cell | Shown | The cell the pseudotime starts from (Palantir's early cell). Choose a category (the start of the process, such as a progenitor type) and its earliest cell is found: the end of the first diffusion component inside it facing away from the other cells. Or pick a cell on the plot or name it; the category travels with it, so the step replays on another dataset from that category's earliest cell. |
 | `terminal_states` | Terminal states | Found automatically | `{field, categories}`, or nothing | Shown | Where the process ends. Left to Automatic, the terminal states are the waypoints a walk along the pseudotime ends in most, and each fate is named by its cell's category in the root's field; when fewer than two stand out, name them. Named, each category is one terminal state, its cell at an end of a diffusion component as Palantir's find_terminal_states takes it (else its cell latest in the pseudotime), and its fate is named by it. |
 | `num_waypoints` | Waypoints | 1200 | A whole number, at least 3 | More options | How many cells are sampled to stand for every part of the data: the pseudotime is refined by each waypoint's view of it, and the fates are walks among them. More follow finer structure and take longer; the shortest paths from each are the longest part of the run. |
 | `knn` | Neighbors | 30 | A whole number, at least 3 | More options | How many neighbors a cell has in the graph its distances are measured along, the cell itself counted (Palantir's knn); the waypoints' chain takes as many. A diffusion map made first for it takes the same. |
@@ -2150,3 +2152,128 @@ res <- miloR::testNhoods(milo, design = ~ condition, design.df = design, reduced
 
 - Dann, E., Henderson, N. C., Teichmann, S. A., Morgan, M. D. & Marioni, J. C. Differential abundance testing on single-cell data using k-nearest neighbor graphs. Nat. Biotechnol. 40, 245-253 (2022). [doi:10.1038/s41587-021-01033-z](https://doi.org/10.1038/s41587-021-01033-z)
 - Lun, A. T. L., Chen, Y. & Smyth, G. K. It's DE-licious: a recipe for differential expression analyses of RNA-seq experiments using quasi-likelihood methods in edgeR. Methods Mol. Biol. 1418, 391-416 (2016). [doi:10.1007/978-1-4939-3578-9_19](https://doi.org/10.1007/978-1-4939-3578-9_19)
+
+## Reference mapping
+
+(compute-reference-ingest)=
+### Reference mapping
+
+The cells mapped onto a reference dataset: its labels carried over with their confidence, and a place on its embedding. It stands for `sc.tl.ingest`. As an action it is `compute.ingest`: the agent tool `compute_ingest`, `viewer.compute_ingest()` in Python and `cellucid_compute_ingest()` in R. Computes PCA on the reference first when it holds none.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `reference` | Reference | Not chosen: a reference is needed | A dataset by its name: a sample's, a dataset of My datasets, or a link | Shown | The dataset read beside the open one: a sample, a dataset of My datasets, or a link. It is read in this tab and never shown; a link this tab has not seen is confirmed first. |
+| `reference_kind` | Look the reference up in | Anywhere | `any` (Anywhere), `sample` (Samples), `my-datasets` (My datasets), `link` (Links) | More options | Where the reference's name is looked up: anywhere (a sample, then My datasets, then a link), or only there. |
+| `reference_cells` | Reference cells | Every cell | A number, more than 0, or nothing | More options | How many of the reference's cells are read: a share (1 or less) or a count, chosen uniformly. Fewer cells read and compute less. |
+| `reference_modality` | Reference modality | The reference's own | Text, or nothing | More options | The modality of a MuData reference that is read: the one its launch defaults open when left empty. |
+| `labels` | Labels carried | The reference's cell types, else its clusters | A categorical `obs` key, `false` (None: no labels carried over: the cells are placed only), or nothing | Shown | The categorical field of the reference whose labels the cells are given, each the label most of its nearest reference cells carry. Left to Automatic, the reference's cell types, else its clusters, by name. |
+| `embedding` | Placed on | The reference's UMAP, else its first embedding | An `obsm` key of 2 or 3 columns, `false` (None: the cells are not placed: labels and the projection only), or nothing | Shown | The embedding of the reference the cells are placed on, among their nearest reference cells, by umap-learn's transform; the reference's own cells keep their places. Left to Automatic, its UMAP, else its first embedding of 2 or 3 columns. |
+| `reference_pcs` | Reference components | Its principal components, else computed first | An `obsm` key, or nothing | More options | The principal components of the reference the cells are projected on. Left to Automatic, the ones it stores (X_pca with its loadings); with none, they are computed on the reference first and kept with it, so a second mapping onto it reuses them. |
+| `n_pcs` | Components used | Every component | A whole number, at least 1, or nothing | More options | Project and compare the cells on the first components of the reference only. Left blank, every component of its basis. |
+| `n_neighbors` | Neighbors | 15 | A whole number, at least 1 | Shown | How many of its nearest reference cells each cell's label is voted by and its place is taken among: scanpy's 15, the size of the reference's own neighbor graph, by default. |
+| `center` | Centred by | The cells' own means | `query` (The cells' own means), `reference` (The reference's means) | More options | The gene means the cells' values are centred by before they are projected: their own (scanpy's, which takes out a shift between the two datasets), or the reference's, the means of its cells as this run reads them. |
+| `weigh` | Vote | One vote a neighbor | `uniform` (One vote a neighbor), `membership` (Weighed by nearness) | More options | How the nearest reference cells vote for a cell's label: one vote each (scanpy's), or each weighed by how near it is, as the placement weighs it. |
+| `n_epochs` | Epochs | 100 at every size | A whole number, at least 1, or nothing | More options | How many epochs the placement moves the cells for, the reference's cells held where they are. Left blank, 100 at every size. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of the placement's draws and of the approximate search of a large dataset's nearest reference cells. A smaller dataset is searched exactly, which draws nothing. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Expression values of the reference: the one Automatic reads.
+- Latent space of the reference (`obsm`): named by `reference_pcs`; when the dataset has none, PCA are computed first (its `latent`).
+- Labeling of the reference (`obs`): named by `labels`.
+- Embedding of the reference (`obsm`): named by `embedding`.
+
+**Writes**
+
+With no name given: obs <labels>, obs <labels>_confidence, obsm X_pca, obsm <embedding>, uns ingest.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `labels` | `obs['<labels>']` | `obs.labels` | Yes | A labeling of the reference is carried |
+| `confidence` | `obs['labels_confidence']` | `obs.numbers` | Yes | A labeling of the reference is carried |
+| `projection` | `obsm['X_pca']` | `obsm.latent` | Yes | Always |
+| `placement` | `obsm['<embedding>']` | `obsm.embedding` | Yes | The cells are placed on an embedding |
+| `record` | `uns['ingest']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells mapped | integer |
+| `references` | Reference cells | integer |
+| `components` | Components | integer |
+| `basis_genes` | Genes of the components | integer |
+| `shared` | Of them in the cells' genes | integer |
+| `left_out` | Of them left out | integer |
+| `assumed` | The reference's values inferred | boolean |
+| `exact` | Exact search | boolean |
+| `k` | Neighbors | integer |
+| `recall_mean` | Search recall, mean | number |
+| `recall_p01` | Search recall, 1st percentile | number |
+| `recall_under_bar` | Recall under the bar | boolean |
+| `unplaced` | Cells with no projection | integer |
+| `labelled` | Cells labelled | integer, for some options |
+| `unlabelled` | Cells no labelled neighbor reached | integer, for some options |
+| `tied` | Votes tied | integer, for some options |
+| `confidence_mean` | Mean confidence | number, for some options |
+| `share_under_half` | Share of cells under 0.5 confidence | number, for some options |
+| `epochs` | Epochs | integer, for some options |
+| `placed` | Cells placed | integer, for some options |
+| `placement_non_finite` | Cells not placed | integer, for some options |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Confidence by label (`boxplot`)
+- Where the cells land (`gene-heatmap`)
+
+**What a result records beside its options:** the reference's id, the reference's version, embedding columns, components' key, components made, genes matched by, values of the cells, values of the reference, the reference's values inferred, scaled, means centred by, divisors scaled by, exact search, curve a, curve b, total normalized to, cells' totals, the reference's cells' totals.
+
+**The scanpy line** that asks for the same, with every option at its default:
+
+On counts:
+
+```python
+# adata_ref: "the reference" as AnnData
+sc.pp.normalize_total(adata_ref, target_sum=10000)
+sc.pp.log1p(adata_ref)
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+shared = adata_ref.var_names.intersection(adata.var_names)
+adata_ref, adata = adata_ref[:, shared].copy(), adata[:, shared].copy()
+sc.pp.pca(adata_ref, n_comps=50, random_state=0)
+sc.pp.neighbors(adata_ref, n_neighbors=15, random_state=0)
+sc.tl.umap(adata_ref, random_state=0)
+sc.tl.ingest(adata, adata_ref, obs="clusters", embedding_method="umap")
+```
+
+On a matrix that is not counts:
+
+```python
+# adata_ref: "the reference" as AnnData
+shared = adata_ref.var_names.intersection(adata.var_names)
+adata_ref, adata = adata_ref[:, shared].copy(), adata[:, shared].copy()
+sc.pp.pca(adata_ref, n_comps=50, random_state=0)
+sc.pp.neighbors(adata_ref, n_neighbors=15, random_state=0)
+sc.tl.umap(adata_ref, random_state=0)
+sc.tl.ingest(adata, adata_ref, obs="clusters", embedding_method="umap")
+```
+
+**Where it differs from scanpy**
+
+- The genes of the two datasets are matched by id (a version suffix left out) or by name, upper-cased, whichever shares more of the components' genes; scanpy needs the two datasets to hold the same genes in the same order. A component gene the cells lack has its part of each projection left out.
+- The reference's components are those it stores, else computed on it first and kept with it; scanpy needs the reference to hold them and a neighbor graph.
+- The reference's coordinates are the projection of its matrix in the run, centred by its own means, by the same arithmetic as the cells' (the same as its stored X_pca where that was made of the same values); scanpy reads its stored X_pca. Centred by the reference's means, those are the means of that projection.
+- Each cell has a confidence: the share of its nearest labelled reference cells that carry its label. scanpy gives none.
+- The vote can be weighed by nearness; scanpy's is one vote a neighbor. A tie goes to the category listed first, as scanpy's does.
+- A large dataset's nearest reference cells are found by Cellucid's own search (its recall is reported), a smaller one's exactly; scanpy searches with pynndescent's index of the reference.
+- The placement runs 100 epochs at every size, on the embedding the reference stores; umap-learn runs 100 epochs to 10,000 cells and 30 above, and scanpy places on the reference's own UMAP. Each epoch moves every cell from the positions the epoch before left: the result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Wolf, F. A., Angerer, P. & Theis, F. J. SCANPY: large-scale single-cell gene expression data analysis. Genome Biol. 19, 15 (2018). [doi:10.1186/s13059-017-1382-0](https://doi.org/10.1186/s13059-017-1382-0)
+- McInnes, L., Healy, J. & Melville, J. UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction. Preprint at arXiv (2018). [doi:10.48550/arXiv.1802.03426](https://doi.org/10.48550/arXiv.1802.03426)
+- Dong, W., Charikar, M. & Li, K. Efficient k-nearest neighbor graph construction for generic similarity measures. In Proc. 20th International Conference on World Wide Web 577-586 (2011). [doi:10.1145/1963405.1963487](https://doi.org/10.1145/1963405.1963487)

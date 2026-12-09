@@ -35,7 +35,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
-from _web_root import assert_shared_file, web_file
+from _web_root import assert_shared_file, exported_by_web
 
 import cellucid
 from cellucid import (
@@ -76,6 +76,8 @@ EXPECTED_JSON = FIXTURES / "history_golden.expected.json"
 GOLDEN_STATE = FIXTURES / "history_golden_state.cellucid-session"
 #: The golden session's SHA-256, which names the file in a session, a plan and an apply record.
 GOLDEN_SHA256 = hashlib.sha256(GOLDEN.read_bytes()).hexdigest()
+#: The chunk kinds in the order the web app's writer puts them, as the golden holds them.
+GOLDEN_KIND_ORDER = files.kind_order(files.unframe(GOLDEN.read_bytes())[0])
 EXPECTED = json.loads(EXPECTED_JSON.read_text(encoding="utf-8"))
 T1, T2, T3 = (tracker["id"] for tracker in EXPECTED["trackers"])
 
@@ -180,7 +182,7 @@ def test_the_web_apps_current_state_only_reads_as_one_state(golden: CellucidSess
 
 def _markers_payload(value: dict[str, Any]) -> Any:
     """The docked Marker genes result of an ``analysis`` value, decoded."""
-    return decode_analysis_result(value["docked"]["modes"]["markers"]["result"]["payload"])
+    return decode_analysis_result(value["docked"]["modes"]["genesPanel"]["result"]["payload"])
 
 
 def _same_decoded(a: Any, b: Any) -> bool:
@@ -276,6 +278,12 @@ def test_every_tracker_reads_as_expected(golden: CellucidSession, index: int) ->
     assert [{"id": entry.id, "op": entry.op, "label": entry.label, "purged": entry.purged} for entry in tracker.journal] == expected["journal"]
     assert tracker.stale() == expected["stale"]
     assert [entry["conversation"] for entry in golden.conversations(tracker)] == expected["conversations"]
+    # The figures' pictures the file carries, as the web app wrote them.
+    assert [
+        {"conversation": entry["conversation"], "figure": figure, "mime_type": mime_type, "bytes": len(data),
+         "bytes_sha256": hashlib.sha256(data).hexdigest()}
+        for entry in golden.conversations(tracker) for figure, (mime_type, data) in entry["figures"].items()
+    ] == expected["figures"]
 
 
 def test_a_step_is_out_of_date_as_the_web_app_read_it_when_it_wrote_the_file(golden: CellucidSession) -> None:
@@ -1636,6 +1644,25 @@ def _second_steps(steps: list[dict[str, Any]]) -> dict[str, Any]:
     return next(step for step in steps if step["id"] == "s1")
 
 
+def _figure_entry(manifest: dict[str, Any]) -> dict[str, Any]:
+    return next(entry for entry in manifest["chunks"] if entry["kind"] == "figure")
+
+
+def _second_figure_picture(manifest: dict[str, Any], chunks: list[bytes]) -> None:
+    index = manifest["chunks"].index(_figure_entry(manifest))
+    manifest["chunks"].append({**manifest["chunks"][index], "id": "figure/0/0/again"})
+    chunks.append(chunks[index])
+
+
+def _figure_not_an_image(manifest: dict[str, Any], chunks: list[bytes]) -> None:
+    index = manifest["chunks"].index(_figure_entry(manifest))
+    manifest["chunks"][index], chunks[index] = files.store(manifest["chunks"][index], b"\x89PNG\r\n\x1a\n", "none")
+
+
+def _figure_of_another_figure(manifest: dict[str, Any], chunks: list[bytes]) -> None:
+    _figure_entry(manifest)["figure"] = "f2"
+
+
 DAMAGES = [
     pytest.param(_cut_gzip_stream, 'the chunk "values/eager/0" is a gzip stream that ends early.', id="cut-gzip"),
     pytest.param(_flip_chunk_byte, 'the chunk "values/eager/0"', id="flipped-byte"),
@@ -1644,7 +1671,21 @@ DAMAGES = [
     pytest.param(_drop_value, "a step refers to a value the file does not hold.", id="missing-value"),
     pytest.param(_extra_array, "it holds an array nothing refers to.", id="unreferenced-array"),
     pytest.param(lambda manifest, chunks: manifest["chunks"].append({**manifest["chunks"][-1], "kind": "picture", "hash": "a" * 64}),
-                 "kind must be one of steps, parts, array, values, journal, chat.", id="picture-chunk"),
+                 f"kind must be one of {', '.join(GOLDEN_KIND_ORDER)}.", id="picture-chunk"),
+    pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("conversation", "conv-9"),
+                 'its chunk "figure/0/0/f1" is a figure of a conversation it does not hold.', id="figure-without-its-chat"),
+    pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("tracker", manifest["trackers"][1]["id"]),
+                 'its chunk "figure/0/0/f1" is a figure of a conversation it does not hold.', id="figure-of-another-tracker"),
+    pytest.param(_figure_of_another_figure, 'its chunk "figure/0/0/f1" is of figure f2, which its conversation does not keep.',
+                 id="figure-not-in-transcript"),
+    pytest.param(_second_figure_picture, "it holds the picture of figure f1 of a conversation twice.", id="figure-twice"),
+    pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("figure", "figure-1"),
+                 "figure must be a figure id (f1, f2, …).", id="figure-id"),
+    pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("mimeType", "image/png"),
+                 "mimeType must be one of image/jpeg.", id="figure-type"),
+    pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("priority", "eager"),
+                 ": a figure is read last.", id="figure-eager"),
+    pytest.param(_figure_not_an_image, 'its chunk "figure/0/0/f1" is not an image of type image/jpeg.', id="figure-not-an-image"),
     pytest.param(_step_edit(lambda steps: _second_steps(steps).__setitem__("picture", None)), 'has an unknown field "picture"', id="picture-field"),
     pytest.param(_step_edit(lambda steps: _second_steps(steps).__setitem__("v", None)),
                  "records the version of its action's parameters (v)", id="no-version"),
@@ -1689,7 +1730,7 @@ DAMAGES = [
     pytest.param(lambda manifest, chunks: manifest["chunks"][0].__setitem__("storedBytes", manifest["chunks"][0]["storedBytes"] + 1),
                  "is framed as", id="stored-bytes"),
     pytest.param(lambda manifest, chunks: manifest["chunks"].insert(0, manifest["chunks"].pop()),
-                 'its chunk "steps/0/0" is out of order (eager before lazy; steps, parts, array, values, journal, chat).', id="order"),
+                 'its chunk "steps/0/0" is out of order (eager before lazy; steps, parts, array, values, journal, chat, figure).', id="order"),
     pytest.param(lambda manifest, chunks: manifest["requires"].__setitem__("obs", ["z", "a"]), "must be sorted and without duplicates.", id="requires"),
     pytest.param(lambda manifest, chunks: manifest.pop("chrome"), "missing: chrome", id="chrome-missing"),
     pytest.param(lambda manifest, chunks: manifest.__setitem__("chrome", []), "its page chrome must be exactly {pressed}.", id="chrome-not-record"),
@@ -1861,25 +1902,17 @@ def test_pull_of_a_session_file_writes_the_state_it_shows(golden: CellucidSessio
 # The format's closed sets are the web app's
 # =============================================================================
 
-def _web_source(relative: str) -> str:
-    return web_file(f"assets/js/{relative}").read_text(encoding="utf-8")
-
-
 def test_the_readers_constants_are_the_web_apps() -> None:
-    """The chunk kinds and their keys are the session README's (the format-4
-    contract), the typed arrays the value codec's; every record's keys are the
-    history model's, which ``test_history_model.py`` compares with the web
-    app's."""
+    """The chunk kinds and the keys of each are the golden's, which the web
+    app wrote with a chunk of every kind; the typed arrays and the format's
+    version are what the value codec and the bundle format export. Every
+    record's keys are the history model's, which ``test_history_model.py``
+    compares with the web app's."""
     from cellucid import session as reader
 
-    readme = _web_source("app/session/README.md")
-    kinds = set(re.findall(r"^\| `[a-z]+/[^`]*` \| `([a-z]+)` \|", readme, re.M))
-    assert kinds == set(reader._CHUNK_KEYS_BY_KIND)
-    assert "`id`, `kind`, `priority`, `codec`, `storedBytes`,\n`uncompressedBytes`" in readme
-    assert {"id", "kind", "priority", "codec", "storedBytes", "uncompressedBytes"} == reader._CHUNK_BASE_KEYS
-    parts = _web_source("app/history/value-parts.js")
-    types = re.search(r"ARRAY_TYPES = Object\.freeze\(Object\.fromEntries\(\[(.*?)\]\.map", parts, re.S)
-    assert types is not None
-    assert set(re.findall(r"\b([A-Z][A-Za-z0-9]*Array)\b", types.group(1))) == set(reader._ARRAY_TYPES)
-    format_js = _web_source("app/session/bundle/format.js")
-    assert f"export const SESSION_FORMAT_VERSION = {reader.SESSION_FORMAT_VERSION};" in format_js
+    manifest, _ = files.unframe(GOLDEN.read_bytes())
+    assert set(GOLDEN_KIND_ORDER or ()) == set(reader._CHUNK_KEYS_BY_KIND)
+    assert [entry["id"] for entry in manifest["chunks"] if set(entry) != reader._CHUNK_KEYS_BY_KIND[entry["kind"]]] == []
+    assert set.intersection(*(set(entry) for entry in manifest["chunks"])) == reader._CHUNK_BASE_KEYS
+    assert set(exported_by_web("app/history/value-parts.js", "ARRAY_TYPES")["ARRAY_TYPES"]) == set(reader._ARRAY_TYPES)
+    assert exported_by_web("app/session/bundle/format.js", "SESSION_FORMAT_VERSION")["SESSION_FORMAT_VERSION"] == reader.SESSION_FORMAT_VERSION

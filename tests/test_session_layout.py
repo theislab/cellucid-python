@@ -20,10 +20,13 @@ from typing import Any
 
 import _session_files as files
 import pytest
+from _web_root import exported_by_web
 
 from cellucid import read_session
 from cellucid.session import _KIND_ORDER, MAX_VALUE_TEXT
 
+#: The golden session the web app's generator writes (``scripts/generate-history-golden.mjs``).
+GOLDEN = Path(__file__).parent / "fixtures" / "history_golden" / "history_golden.cellucid-session"
 GENES = [f"GENE{index:04d}" for index in range(120)]
 OTHER_GENES = [f"OTHER{index:04d}" for index in range(120)]
 
@@ -363,16 +366,19 @@ def test_lazy_before_eager_is_out_of_order(tmp_path: Path) -> None:
         chunks.insert(index - 1, chunks.pop(index))
 
     message = _refused(_rewrite(_write(tmp_path / "a.cellucid-session"), swap, tmp_path / "swap.cellucid-session"))
-    assert 'its chunk "' in message and "is out of order (eager before lazy; steps, parts, array, values, journal, chat)." in message
+    assert 'its chunk "' in message and "is out of order (eager before lazy; " in message
+
+
+def test_the_kind_order_is_the_one_the_web_app_writes() -> None:
+    """The golden session, written by the web app, holds a chunk of every kind
+    in the order its writer puts them; this reader's order is that order."""
+    manifest, _ = files.unframe(GOLDEN.read_bytes())
+    assert files.kind_order(manifest) == list(_KIND_ORDER)
 
 
 def test_the_layout_constants_are_the_web_apps() -> None:
-    """The kind order and the longest value are ``history-file.js``'s and ``value-parts.js``'s."""
-    from test_sessions import _web_source
-
-    writer = _web_source("app/session/history-file.js")
-    assert "const KIND_ORDER = Object.freeze(['steps', 'parts', 'array', 'values', 'journal', 'chat']);" in writer
-    assert _KIND_ORDER == ("steps", "parts", "array", "values", "journal", "chat")
-    assert "export const MAX_VALUE_TEXT = 2 ** 29 - 24;" in _web_source("app/history/value-parts.js")
-    assert "export const PART_MIN_CHARS = 512;" in _web_source("app/history/value-parts.js")
-    assert files.PART_MIN_CHARS == 512
+    """The longest value and the size from which a sub-value is a part are the
+    values ``value-parts.js`` exports."""
+    web = exported_by_web("app/history/value-parts.js", "MAX_VALUE_TEXT", "PART_MIN_CHARS")
+    assert web["MAX_VALUE_TEXT"] == MAX_VALUE_TEXT
+    assert web["PART_MIN_CHARS"] == files.PART_MIN_CHARS

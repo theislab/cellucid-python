@@ -130,7 +130,8 @@ is written out in `app/session/README.md` ("The file"); every record is
 Every chunk record has exactly `id`, `kind`, `priority` (`eager` or `lazy`),
 `codec` (`gzip`, or `none` for a chunk stored as it is), `storedBytes`,
 `uncompressedBytes`, and its kind's own keys: `tracker` (steps, journal);
-`digest`, `encoding` (array); `tracker`, `conversation` (chat).
+`digest`, `encoding` (array); `tracker`, `conversation` (chat); `tracker`,
+`conversation`, `figure`, `mimeType` (figure).
 
 ### Chunks
 
@@ -142,6 +143,7 @@ Every chunk record has exactly `id`, `kind`, `priority` (`eager` or `lazy`),
 | `values/<priority>/<k>` | `values` | eager: the values the active head shows; lazy: every other value a step or a journal entry refers to | `{<hash>: <skeleton>}` |
 | `journal/<n>` | `journal` | lazy | The n-th tracker's journal (Recently deleted and changed); written only when the save includes it |
 | `chat/<n>/<m>` | `chat` | lazy | One conversation of the n-th tracker, JSON ([Conversations](#conversations)); written only when the save includes conversations |
+| `figure/<n>/<m>/<figure>` | `figure` | lazy | The picture of one figure of that conversation: the encoded image's bytes (`image/jpeg`) ([Figures' pictures](#figures-pictures)); written with the conversations |
 
 Every eager chunk comes before any lazy one, and within each priority the kinds
 come in the order of the table (`KIND_ORDER` in `history-file.js`). `steps`,
@@ -156,8 +158,10 @@ or a part only the lazy chunks hold is read with them still a skeleton, and
 given joined by `readRest` (`params`). Rejected before success: an unknown kind
 or key, a missing or duplicate chunk, a chunk out of that order, no eager
 `values` chunk (or any `values` chunk in a file of steps only), a steps,
-journal or chat chunk no tracker names (or another tracker's), an array stored
-twice, a chunk that inflates to another size than declared, a value, part or
+journal or chat chunk no tracker names (or another tracker's), a figure chunk
+whose conversation is not a chat chunk of its tracker, of a figure its
+transcript does not keep, held twice or whose bytes do not start as its
+image type's, an array stored twice, a chunk that inflates to another size than declared, a value, part or
 array nothing refers to, a step that refers to a value the file lacks, and
 bytes after the last chunk.
 
@@ -177,10 +181,12 @@ A `chat` chunk holds one conversation the chat bar kept with the tracker
 (`history.setChat`; the tracker's `chats` list `[conversation id,
 transcript]`, `model.js`). The transcript is the chat's conversation as
 `app/agent/chat/conversation.js` `transcriptOf` writes it: `{schema, id,
-createdAt, updatedAt, summary, messages, received?}` (`schema` is
-`TRANSCRIPT_SCHEMA`, 1; a transcript of another schema is refused when
-continued; `received`, when present, the distinct turn ids the conversation
-brought from a save or a share), each message one of
+createdAt, updatedAt, summary, messages, figures, received?}` (`schema` is
+`TRANSCRIPT_SCHEMA`, 2; a transcript of another schema is refused when
+continued; `figures` the pictures its agent's tools returned, `[{id,
+recipe}]` in order, `f1`, `f2`, …, each kept as its recipe:
+`app/agent/chat/figures.js`; `received`, when present, the distinct turn ids
+the conversation brought from a save or a share), each message one of
 
 - `{role: 'user', text, turn, at, context?, attached?}` (one per message the
   person sent; `turn` names every step the agent took in answer; `context`
@@ -191,13 +197,15 @@ brought from a save or a share), each message one of
   the providers' reasoning parts, which are opaque and bound to the
   conversation);
 - `{role: 'tool', turn, results: [{id, name, title, content, isError,
-  step}]}` (`step` the history step a change made, `{id, label}`, or null;
-  each picture a tool returned replaced by a line saying it was there);
+  step, figure?}]}` (`step` the history step a change made, `{id, label}`, or
+  null; each picture a tool returned replaced by a line saying it was there,
+  `figure` the id it was numbered as);
 - `{role: 'note', turn, kind, text, otherCalls?}` (`stopped`, `error`,
   `refusal`, `limit`, `empty`, `summary`, `saved`: what the chat told the
   person, never sent to a model).
 
-No key, provider credential or picture is ever in it. A conversation loaded
+No key, provider credential or picture is ever in it: a figure is its
+recipe. A conversation loaded
 from a file continues as a conversation of its own (`conversationFrom`); one
 kept mid-turn has its calls with no result answered with what became of them
 (`closeInterrupted`). A save or a share writes each conversation through
@@ -208,7 +216,45 @@ theirs offers no choices (`ask.js` `pendingQuestion`), since either would act
 again on what the history it came with already holds; the autosave keeps
 `received` as it is, and turns sent after the opening are the page's own. With `chats: false` the chunks are left out, and so is
 what the turns say of them (`conversation`, `message`). Python and R read the
-chunk as JSON and do not interpret it.
+chunk as JSON and do not interpret it. Times other than exact map the
+transcript's own times and each figure's recipe's `at` as the records' are.
+
+### Figures' pictures
+
+A file that holds conversations carries, beside each, the picture of each of
+its figures the page can give without showing another step
+(`app/session/session-figures.js` `figurePicturesOf`, given by the chat):
+the picture the page holds (the one the tool returned, one a card drew again,
+one a file brought), else one drawn again by its read while the figure is
+live (every state domain it depends on as when it was drawn). Any other
+travels as its recipe alone. One `figure` chunk is one picture, encoded as
+every picture that leaves the page is (`app/agent/chat/figure-image.js`
+`encodeFigure`): a JPEG at quality 0.85 drawn on the colour it stood on (the
+plots' background of the theme it was drawn in), since a plot's paper is
+transparent and JPEG has none. Every engine encodes it (WebKit encodes no
+WebP); its bytes differ by engine, as every format's do, and a picture is not
+a result. A chunk is gzip'd only where that saves a sixteenth, as any chunk;
+a JPEG is then stored as it is.
+
+The file is refused, in the web app, Python and R alike, when a figure
+chunk's conversation is not a chat chunk of its tracker, its figure is not
+one of that transcript's `figures`, a figure is pictured twice, its
+`mimeType` is not `image/jpeg`, or its bytes do not start as a JPEG's. The
+session format stays 4: the format refuses unknown kinds, and no file with
+this kind existed before it.
+
+Opened, a file's pictures are held in memory for the history it was opened
+into (`keepReceivedFigures`, counted in the memory budget as `received
+figures`): a card shows one where the recipient cannot draw its figure again,
+and draws its own where it can. They are never stored: a reload keeps the
+conversations and not their pictures, and they go when another dataset's
+history is shown. The share dialog says how many figures go and the size of
+their pictures; nothing caps them. `results: 'recompute'` and the
+intermediates leave them as they are: a picture is what its author saw.
+Python (`CellucidSession.conversations`, each conversation's `figures`: id →
+`(mime type, bytes)`) and R (`cellucid_conversations()`, `figures`: id →
+`list(mime_type, bytes)`, raw) read them as they are; applying a session
+ignores them.
 
 ### Arrays
 

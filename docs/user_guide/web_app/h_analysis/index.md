@@ -51,9 +51,10 @@ they appear in the panel. The panel groups its rows by what they ask about:
 ## Compute: calculating new data
 
 The analyses above answer a question with a table or a plot. **Compute**
-calculates new data and adds it to the dataset, as scanpy does, in seven
+calculates new data and adds it to the dataset, as scanpy does, in
 families: Prepare (from a count matrix to a latent space), Neighbors and
-embeddings, Clustering, Trajectory, Scores, Quality and Conditions;
+embeddings, Clustering, Trajectory, Scores, Quality, Conditions and Reference
+mapping (the cells mapped onto a reference dataset);
 {doc}`14_compute_methods` lists each method, what it stands for (in scanpy,
 Palantir, scikit-learn, scib or miloR) and what it adds. What it adds is colored by, filtered, shown in views and analyzed
 like the data the file stores, and a raw count matrix with no embedding is
@@ -64,6 +65,7 @@ where it starts.
 - From a raw 10x file to named clusters, step by step: {doc}`16_tutorial_counts_to_clusters`
 - A trajectory on the Pancreas sample, from a root to the genes along each lineage: {doc}`17_tutorial_trajectory_pancreas`
 - Refining an atlas at full size on Suo, sub-clustering by drawing on the plot, checking doublets and saving into the folder: {doc}`18_tutorial_refine_atlas`
+- An agent clusters the He atlas from its scVI latent, finds markers and PAGA, and shows them as figures you can reopen, export, share and replay: {doc}`19_tutorial_agent_atlas`
 
 ---
 

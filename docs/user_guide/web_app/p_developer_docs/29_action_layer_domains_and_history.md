@@ -184,7 +184,9 @@ sample parameters of the round-trip tests (`exampleOf`). Supported keywords:
   on: a replay on another dataset sets it to null (`replay.js`
   `withoutCellsElsewhere`; the step then starts from the earliest cell of the
   category, which the replay maps as any category) and the report's entry
-  says so in its `note`. On its own dataset the cell is kept. The agent tools
+  says so in its `note`. The obs name a `oneOf` holds beside it is kept
+  where an open cell of the other dataset has that name, and set to null
+  where none has it, said as a name. On its own dataset the cell is kept. The agent tools
   say it in words; Python takes a 0-based row or an obs name, R a 1-based
   position or a cell name. It is refused on anything else and beside
   `x-cells` or `x-values`.

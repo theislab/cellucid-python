@@ -96,7 +96,12 @@ compared with one shared expected plan (``history_golden.expected.json``,
   (``COLORS_NOTE``). The web app's copy writes the same (``colorChanges``).
 - **Computed results** written are recorded in
   ``uns['cellucid']['computed']`` (JSON text: a list of the model's
-  ``AppliedComputed``, :func:`._computed.computed_applied`). A key of the
+  ``AppliedComputed``, :func:`._computed.computed_applied`), each element
+  by a labeling with that labeling. A column the apply renames is named by
+  its new name in every record of ``uns['cellucid']`` that names columns
+  (the launch defaults' ``obsKeys``, ``totalCounts``' ``field``,
+  ``outlierQuantiles``' ``fields`` and ``pulled`` by column, ``computed``'s
+  keys); ``history_applied`` is the log of each apply, kept as written. A key of the
   session's data mapping, or a column its state uses, that the session's own
   computed results present is the session's own: it is not asked of the
   object before the apply writes it. The Marker genes results written are
@@ -107,7 +112,8 @@ compared with one shared expected plan (``history_golden.expected.json``,
   writes drops it from the object (its elements are the object's own once
   it is written anywhere). The row status ``remove`` is planned here only
   for an element by a grouping an earlier apply wrote whose column this
-  apply replaces or relabels (above).
+  apply replaces or relabels (above), whether or not the step mounts its
+  result.
 - **The dataset** is the session's: its id (``datasetId``) must be the one
   the object declares (``uns['cellucid']['id']``), or the one it was shown
   under when the viewer was given another (``dataset_id=``; a viewer's
@@ -153,7 +159,7 @@ from ..history import DOMAIN_NAMES, Step, Tracker
 from ..session import CellucidSession, package_version
 from ._cells import known_cells
 from ._colors import COLORS_NOTE, focused_column_recolors, focused_recolors, plan_column_colors
-from ._columns import write_columns
+from ._columns import rename_column_records, write_columns
 from ._computed import (
     COMPUTED_DOMAIN,
     COMPUTED_KEY,
@@ -794,6 +800,16 @@ def _session_bytes(session: CellucidSession) -> bytes:
     return data
 
 
+def renamed_columns(overlays: Mapping[str, Any]) -> dict[str, str]:
+    """The obs columns a step's field overlays rename, each to its new name."""
+    entries = overlays.get("renamedFields")
+    return {
+        entry["key"]: entry["name"] for entry in (entries if isinstance(entries, list) else [])
+        if isinstance(entry, Mapping) and entry.get("source") == "obs" and isinstance(entry.get("key"), str)
+        and isinstance(entry.get("name"), str) and entry["name"] != entry["key"]
+    }
+
+
 def _plan(
     session: CellucidSession,
     adata: Any,
@@ -854,23 +870,28 @@ def _plan(
     _require_session_fields(shown, requires, mapping, chosen.id)
 
     applied = history_applied(adata)
+    # The columns earlier applies wrote, by the name each has now (a later apply's renames followed), and the step of each.
     owners: dict[str, str] = {}
     for record in applied:
+        for entry in record["renamed"]:
+            if entry["kind"] == "column" and entry["from"] in owners:
+                owners[entry["to"]] = owners.pop(entry["from"])
         for column in record["columns"]:
             owners[column] = record["step"]
     earlier_renames = [entry for record in applied for entry in record["renamed"]]
 
     known = known_cells(saved_on=saved_on, cells_value=raw[CELLS_DOMAIN], shown=shown, n_obs=n_obs, step=chosen.id)
+    overlays = _require_exact_keys(raw[FIELD_OVERLAYS_DOMAIN], OVERLAY_KEYS, label="field-overlays value")
     # The computed elements first: everything after is planned against the object with their obs columns written.
-    decided = decide_computed(raw.get(COMPUTED_DOMAIN), adata, session.computed, overwrite=overwrite)
+    decided = decide_computed(raw.get(COMPUTED_DOMAIN), adata, session.computed, overwrite=overwrite, renamed=renamed_columns(overlays))
     computed_obs = computed_obs_columns(decided)
     planned = adata if not computed_obs else _WithObs(adata, computed_obs)
-    overlays = _require_exact_keys(raw[FIELD_OVERLAYS_DOMAIN], OVERLAY_KEYS, label="field-overlays value")
     modality_columns = set(map(str, shown.obs.columns)) - set(map(str, adata.obs.columns))
     labels = _plan_labels(overlays, planned.obs, modality_columns=modality_columns, earlier=earlier_renames)
-    # An element by a labeling's categories is held to the column as the labels plan leaves it.
-    follow_labelings(decided, adata, planned.obs, labels)
-    computed = computed_rows(decided, adata)
+    # An element by a labeling's categories is held to the column as the labels plan leaves it, the object's record's
+    # too (``followers``: those of no result the step decides).
+    followers = follow_labelings(decided, adata, planned.obs, labels, earlier_renames)
+    computed = computed_rows(decided if followers is None else [*decided, followers], adata, labels.rename)
     # The data mapping at the step: the matrix a Marker genes result of the mapped matrix read, and its genes' names.
     at_step = plain.get("mapping")
     step_mapping: Mapping[str, Any] = at_step if isinstance(at_step, Mapping) else fingerprint["dataMapping"]
@@ -1195,6 +1216,8 @@ def _write(plan: ApplyPlan) -> ApplyReport:
     existing = uns.get("cellucid")
     record = copy.deepcopy(dict(existing)) if isinstance(existing, Mapping) else {}
     record.pop(IN_PLACE_KEY, None)
+    # The records that name obs columns name each column the apply renames by its new name, as the object holds it.
+    rename_column_records(record, writes.rename)
     if writes.gene_sets:
         sets = dict(record.get(GENE_SETS_KEY) or {})
         sets.update(writes.gene_sets)
@@ -1454,7 +1477,7 @@ def session_columns(session: Any, adata: Any, *, shown_as: str | None) -> tuple[
     known = known_cells(saved_on=saved_on, cells_value=raw[CELLS_DOMAIN], shown=shown, n_obs=int(adata.n_obs), step=chosen.id)
     mapping = {key: value for key, value in found.dataset_fingerprint["dataMapping"].items() if key != MODALITY_KEY}
     overlays = _require_exact_keys(raw[FIELD_OVERLAYS_DOMAIN], OVERLAY_KEYS, label="field-overlays value")
-    decided = decide_computed(raw.get(COMPUTED_DOMAIN), adata, found.computed, overwrite=False)
+    decided = decide_computed(raw.get(COMPUTED_DOMAIN), adata, found.computed, overwrite=False, renamed=renamed_columns(overlays))
     candidates = [
         *_plan_highlights(raw[HIGHLIGHTS_DOMAIN], n_obs=int(adata.n_obs), index=adata.obs_names, known=known),
         *_plan_user_fields(overlays["userFields"], _with_computed(shown, decided, adata), mapping=mapping, known=known,

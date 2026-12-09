@@ -259,6 +259,34 @@ def unframe(data: bytes) -> tuple[dict[str, Any], list[bytes]]:
     return manifest, chunks
 
 
+def kind_order(manifest: dict[str, Any]) -> list[str] | None:
+    """The order of chunk kinds a file was written in, as its chunks show it.
+
+    Within a priority the writer puts the chunks kind by kind, so each kind
+    a priority holds comes after the one before it there. ``None`` where the
+    file does not settle the whole order (two kinds never side by side in
+    one priority), or contradicts itself.
+    """
+    after: dict[str, set[str]] = {}
+    for priority in ("eager", "lazy"):
+        held = list(dict.fromkeys(entry["kind"] for entry in manifest["chunks"] if entry["priority"] == priority))
+        for kind in held:
+            after.setdefault(kind, set())
+        for earlier, later in zip(held, held[1:], strict=False):
+            after[earlier].add(later)
+    order: list[str] = []
+    waiting = {kind: sum(kind in later for later in after.values()) for kind in after}
+    while waiting:
+        first = [kind for kind, count in waiting.items() if count == 0]
+        if len(first) != 1:
+            return None
+        order.append(first[0])
+        del waiting[first[0]]
+        for later in after[first[0]]:
+            waiting[later] -= 1
+    return order
+
+
 def stored(payload: bytes) -> bytes:
     return gzip.compress(payload, mtime=0)
 

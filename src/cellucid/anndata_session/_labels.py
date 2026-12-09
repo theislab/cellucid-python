@@ -209,15 +209,12 @@ class _Labels:
     """The labels of a step as they apply to one object's ``obs``: the plan's
     rows (in their order), the columns renamed (old name to new), the
     categorical or text columns rebuilt with renamed categories (by their
-    name before any rename), the renames an apply records, and (``restored``)
-    by the column the object holds, each label an earlier apply of the
-    session gave a category and the category it was."""
+    name before any rename), and the renames an apply records."""
 
     rows: list[dict[str, Any]]
     rename: dict[str, str]
     replaced: list[_ColumnPlan]
     renamed: list[dict[str, Any]]
-    restored: dict[str, dict[str, str]]
 
 
 def _row(kind: str, name: str, status: str, **extra: Any) -> dict[str, Any]:
@@ -241,7 +238,6 @@ def _plan_labels(
     rows: list[dict[str, Any]] = []
     rename: dict[str, str] = {}
     renamed: list[dict[str, Any]] = []
-    restored: dict[str, dict[str, str]] = {}
 
     # Columns: every applicable rename at once (two swapped names apply).
     applicable = [entry for entry in renamed_fields
@@ -316,7 +312,6 @@ def _plan_labels(
             }))
         elif has_to and (after, label_text(category), label_text(name)) in earlier_categories:
             rows.append(_row(kind, label_text(name), "unchanged", **{"column": after, "from": [label_text(category)]}))
-            restored.setdefault(before, {})[label_text(name)] = label_text(category)
         else:
             rows.append(_row(kind, label_text(name), "not-applied", **{
                 "column": after, "from": [label_text(category)], "note": no_category_note(after, category),
@@ -336,4 +331,4 @@ def _plan_labels(
 
     for entry in deleted_fields:
         rows.append(_row("field-deleted", entry["key"], "not-applied", note=DELETION_NOTE))
-    return _Labels(rows=rows, rename=rename, replaced=replaced, renamed=renamed, restored=restored)
+    return _Labels(rows=rows, rename=rename, replaced=replaced, renamed=renamed)

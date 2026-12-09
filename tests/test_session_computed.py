@@ -37,6 +37,7 @@ Marker genes results the viewer showed. These tests hold the apply to:
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import math
@@ -566,6 +567,68 @@ def test_the_follows_rule_and_the_eigenvalues_with_rule_give_the_shared_rows(gol
                 assert key not in getattr(report.adata, slot), (entry["name"], row["name"])
 
 
+def _seeded(seed: dict[str, Any]) -> dict[str, Any]:
+    """What a chain's object holds of its own in ``uns['cellucid']``: the quantiles float32, as written."""
+    quantiles = seed["outlierQuantiles"]
+    fields = {name: np.asarray(values, dtype=np.float32) for name, values in quantiles["fields"].items()}
+    return {**copy.deepcopy(seed), "outlierQuantiles": {**quantiles, "fields": fields}}
+
+
+@pytest.mark.core
+def test_the_golden_chains_give_the_shared_rows_and_records(golden: CellucidSession) -> None:
+    """``apply.chains``: tips applied one after another to a fresh object. "held": a step that no longer mounts PAGA's
+    result and merges two of its groups takes its elements off the object, by the labeling the record keeps with them.
+    "renamed": every record of ``uns['cellucid']`` that names a column names it by its new name, and the computed
+    column renamed is there already the second time. The rows and records are the web app's and cellucid-r's."""
+    chains = EXPECTED["apply"]["chains"]
+    assert [chain["name"] for chain in chains] == ["held", "renamed"]
+    for chain in chains:
+        adata = golden_adata()
+        if chain["seed"] is not None:
+            adata.uns["cellucid"] = _seeded(chain["seed"])
+        for entry in chain["steps"]:
+            where = f"{chain['name']}, {entry['name']}"
+            plan = golden.apply(adata, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"])
+            assert (plan.tracker, plan.branch, plan.step) == (entry["expect"]["tracker"], entry["expect"]["branch"], entry["expect"]["step"]), where
+            assert [row for row in _rows(plan) if row["kind"] in ("computed", "column-renamed")] == entry["rows"], where
+            report = plan.apply()
+            assert report.applied is entry["applied"], where
+            adata = report.adata
+        assert computed_applied(adata) == chain["computed"], chain["name"]
+        for row in chain["steps"][-1]["rows"]:
+            slot, _, key = row["name"].partition("/")
+            if row["status"] == "remove":
+                assert key not in getattr(adata, slot), (chain["name"], row["name"])
+        if chain["cellucid"] is None:
+            continue
+        record = adata.uns["cellucid"]
+        want = chain["cellucid"]
+        assert list(record["defaults"]["obsKeys"]) == want["defaults"]["obsKeys"]
+        quantiles = record["outlierQuantiles"]
+        assert (quantiles["latentKey"], quantiles["minPoints"]) == (want["outlierQuantiles"]["latentKey"], want["outlierQuantiles"]["minPoints"])
+        assert list(quantiles["fields"]) == list(want["outlierQuantiles"]["fields"])
+        for name, values in want["outlierQuantiles"]["fields"].items():
+            assert quantiles["fields"][name].dtype == np.float32 and quantiles["fields"][name].tolist() == values, name
+        assert record["pulled"] == want["pulled"]
+
+
+@pytest.mark.core
+def test_a_column_renamed_is_renamed_in_its_total_counts_record() -> None:
+    """``totalCounts``' field names the column of each cell's total: an AnnData's, and a MuData's by modality."""
+    from cellucid.anndata_session._columns import rename_column_records
+
+    record: dict[str, Any] = {"totalCounts": {"field": "n_counts", "over": "all genes"}, "defaults": {"obsKeys": np.asarray(["n_counts", "x"], dtype=object)}}
+    rename_column_records(record, {"n_counts": "library_size"})
+    assert record["totalCounts"] == {"field": "library_size", "over": "all genes"}
+    assert record["defaults"]["obsKeys"] == ["library_size", "x"]
+    modal: dict[str, Any] = {"totalCounts": {"rna": {"field": "rna:total_counts", "over": "stored genes"}, "adt": {"field": "nCount_ADT", "over": "all genes"}}}
+    rename_column_records(modal, {"rna:total_counts": "rna:depth"})
+    assert modal["totalCounts"] == {"rna": {"field": "rna:depth", "over": "stored genes"}, "adt": {"field": "nCount_ADT", "over": "all genes"}}
+    untouched = {"totalCounts": {"field": "n_counts", "over": "all genes"}}
+    rename_column_records(untouched, {"other": "renamed"})
+    assert untouched == {"totalCounts": {"field": "n_counts", "over": "all genes"}}
+
+
 @pytest.mark.core
 def test_a_cell_and_cells_are_written_as_the_shared_cell_references_say() -> None:
     """``computed_cell_refs.json``: a result's cell is its row on the object, from 0 (scanpy's ``iroot``), its cells the
@@ -602,7 +665,7 @@ def _cell_refs_stored(*, mudata: bool) -> Any:
         return what
 
     root = ad.AnnData(obs=pd.DataFrame({ORIGINAL_POSITION_COLUMN: rows.astype(np.uint32)}, index=pd.Index(names[rows])))
-    record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2", *(["rna:uns/iroot_2"] if mudata else [])]}]
+    record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2", *(["rna:uns/iroot_2"] if mudata else [])], "follows": []}]
     priority = {"seed": np.int64(CELL_REFS["seed"]), "specVersion": np.int64(1), "nObs": np.int64(CELL_REFS["n"]), "levels": prefix_levels(CELL_REFS["n"])}
     if not mudata:
         holding(root).uns["cellucid"] = {"priority": priority, "computed": json.dumps(record)}
@@ -686,6 +749,9 @@ def test_scanpy_reads_what_the_apply_wrote(golden: CellucidSession) -> None:
         frame = sc.get.rank_genes_groups_df(adata, group=group, key=key)
         assert frame["names"].tolist() == want["names"]["$records"]["fields"][0]["values"]
     assert computed_on.obsm["X_pca"].shape[1] == computed_on.varm["PCs"].shape[1] == len(computed_on.uns["pca"]["variance"])
+    # PCA's record keeps the means it centred each gene by, NaN for a gene outside its selection.
+    assert computed_on.uns["pca"]["mean"].shape == (computed_on.n_vars,)
+    assert np.isfinite(computed_on.uns["pca"]["mean"][computed_on.var["highly_variable"].to_numpy()]).all()
     sc.pp.neighbors(computed_on, use_rep="X_pca")
     assert computed_on.var["highly_variable"].dtype == bool
     # scanpy's plots of the embeddings and their densities, on the keys and records the apply wrote.
@@ -803,6 +869,40 @@ def test_scanpy_reads_the_quality_checks_the_apply_wrote(golden: CellucidSession
     assert len(index) > 0 and set(index) <= set(computed_on.obs_names)
     sc.pl.embedding(computed_on, basis="umap_2", color=[score, *numbers, propagated], show=False)
     sc.pl.violin(computed_on, keys=[keys["batch-mixing"][0]], groupby="cell_type", show=False)
+    plt.close("all")
+
+
+@pytest.mark.skipif(importlib.util.find_spec("scanpy") is None, reason="scanpy is not installed in this environment")
+def test_scanpy_reads_the_reference_mapping_the_apply_wrote(golden: CellucidSession) -> None:
+    """The tip of "Quality" applied, its last step the T and NK cells mapped onto a reference: the labels carried are a
+    categorical of the reference's cell types on the cells mapped, their confidence float32 shares, the projection and
+    the placement arrays of those cells that scanpy's plots draw, and the record scanpy's plain values, the two density
+    grids of the placement 64 by 64."""
+    import scanpy as sc
+
+    plt = pytest.importorskip("matplotlib.pyplot")
+    adata = golden_adata()
+    for name in BRANCHES:
+        golden.apply(adata, branch=name, dry_run=False, overwrite=OVERWRITE[name])
+    mapping = next(result for result in COMPUTED["record"] if result["method"] == "ingest")
+    labels, confidence, projection, placement, record = (name.partition("/")[2] for name in mapping["keys"])
+    mapped = adata.obs[labels].notna()
+    assert mapped.sum() == len(COMPUTED["scope"]["cells"])
+    computed_on = adata[mapped].copy()
+    assert computed_on.obs[labels].cat.categories.tolist() == COMPUTED["elements"][f"obs/{labels}"]["categories"]
+    assert computed_on.obs[confidence].dtype == np.float32 and computed_on.obs[confidence].between(0, 1).all()
+    assert adata.obs.loc[~mapped, confidence].isna().all()
+    assert computed_on.obsm[projection].shape == (computed_on.n_obs, mapping["recipe"]["params"]["n_pcs"])
+    assert computed_on.obsm[placement].shape == (computed_on.n_obs, 2) and np.isfinite(computed_on.obsm[placement]).all()
+    written = adata.uns[record]
+    assert dict(written["labels"]) == {labels: "cell_type"} and written["embedding"]["key"] == placement
+    # Each density grid a matrix of 64 rows of the second axis's bins, row by row as the session holds it.
+    for side in ("reference", "query"):
+        grid = COMPUTED["elements"][f"uns/{record}"]["value"]["density"][side]
+        assert np.asarray(written["density"][side]).shape == tuple(grid["shape"]) == (64, 64), side
+        assert np.asarray(written["density"][side]).ravel().tolist() == grid["values"], side
+    sc.pl.embedding(computed_on, basis=placement, color=[labels, confidence], show=False)
+    sc.pl.violin(computed_on, keys=[confidence], groupby=labels, show=False)
     plt.close("all")
 
 

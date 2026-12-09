@@ -232,3 +232,50 @@ def write_columns(
             target.uns.pop(key, None)
         else:
             target.uns[key] = value
+
+
+def rename_column_records(record: dict[str, Any], rename: Mapping[str, str]) -> None:
+    """The records of ``uns['cellucid']`` (``record``) that name obs columns,
+    with each column ``rename`` renames (old name to new) named by its new
+    name, so the object's records name each column as the object holds it:
+    the launch defaults' ``obsKeys`` (each in its place), each
+    ``totalCounts`` record's ``field`` (an AnnData's one, a MuData's by
+    modality), and the columns ``outlierQuantiles['fields']`` and ``pulled``
+    keep a record of (each under its new name, its value as it is). The
+    apply writes ``computed`` with the new names; ``history_applied`` is the
+    log of each apply, what it wrote and what it renamed, kept as written. A
+    record that names no renamed column is left as it is."""
+    if not rename:
+        return
+
+    def named(name: Any) -> bool:
+        return isinstance(name, str) and name in rename
+
+    def by_column(value: Any) -> Any:
+        """A mapping by column name, each column under its new name, in its place."""
+        if not isinstance(value, Mapping) or not any(named(key) for key in value):
+            return value
+        return {rename.get(key, key): item for key, item in value.items()}
+
+    def with_field(value: Any) -> Any:
+        """A ``{field, over}`` record with its field renamed."""
+        if not isinstance(value, Mapping) or not named(value.get("field")):
+            return value
+        return {**value, "field": rename[value["field"]]}
+
+    defaults = record.get("defaults")
+    if isinstance(defaults, Mapping):
+        keys = defaults.get("obsKeys")
+        texts = [keys] if isinstance(keys, str) else list(keys) if isinstance(keys, (list, tuple, np.ndarray)) else None
+        if texts is not None and any(named(name) for name in texts):
+            renamed = [rename.get(name, name) for name in texts]
+            record["defaults"] = {**defaults, "obsKeys": renamed[0] if isinstance(keys, str) else renamed}
+    quantiles = record.get("outlierQuantiles")
+    if isinstance(quantiles, Mapping) and "fields" in quantiles:
+        record["outlierQuantiles"] = {**quantiles, "fields": by_column(quantiles["fields"])}
+    if "pulled" in record:
+        record["pulled"] = by_column(record["pulled"])
+    totals = record.get("totalCounts")
+    if isinstance(totals, Mapping):
+        # An AnnData's `{field, over}`, or a MuData's such record by modality.
+        record["totalCounts"] = with_field(totals) if "field" in totals else {modality: with_field(each) for modality, each in totals.items()}

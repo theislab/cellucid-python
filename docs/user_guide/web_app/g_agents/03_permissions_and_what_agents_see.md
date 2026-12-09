@@ -139,8 +139,14 @@ saved states and My datasets know it) in this browser, in every tab
 (`cellucid:agent-data`); a dataset nothing names keeps it for this page only,
 as does a browser that keeps no site data. With it on, for every agent:
 
-- a read of single cells' values, and **a picture of the plot**, is refused
-  before it runs (a picture counts as cell-level: the plot draws each cell);
+- a read of single cells' values, and **a picture of a view**, is refused
+  before it runs (a view draws each cell); a **picture of an analysis's plot or
+  a computed result's plot** is refused before it is drawn when its marks are
+  single cells (a scatter of cells, a histogram of every cell's counts, the
+  grid of where a reference mapping's cells land, whose table is left out of
+  the result's tables too) and
+  sent when they are groups or genes (a bar a category, a dot a group and gene,
+  a point a gene), as is any summary of them;
 - a minimum, a maximum and a median, a median absolute deviation and the
   thresholds placed from it (QC flags' tables), and the quantile columns of an
   analysis's table are left out of results, each said in a note: each is one
@@ -174,10 +180,11 @@ as does a browser that keeps no site data. With it on, for every agent:
   its size and counts (the report asked for as text holds what the agent's
   reads of the history hold, never a picture);
 - switched on during a chat, earlier results that could hold values of
-  cells, and earlier pictures, are withheld when the conversation is sent
-  again;
-- the turn's **Sent** line says that no result carried values of cells or a
-  picture ({doc}`01_chat_bar`).
+  cells, and earlier pictures (a plot's picture too, whatever its marks), are
+  withheld when the conversation is sent again;
+- the turn's **Sent** line counts the pictures sent (a plot of groups is one)
+  and says the dataset was set to names and summaries only
+  ({doc}`01_chat_bar`).
 
 A refusal tells the agent, in one sentence, what was not done and to work
 from names, counts and summaries of groups the dataset or you define.

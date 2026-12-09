@@ -406,7 +406,7 @@ imports `suo-sample.mjs` runs in `suo`, every other in `packages`, each once
 through `tests/browser/helpers/datasets-host.mjs` `skipWithoutSample`: a skip on
 a machine without it (the browser shards have none), a failure where siblings
 are required. This job sets `CELLUCID_REQUIRE_SIBLINGS=1` and checks every
-sample of `SAMPLES` (Pancreas, Suo, He, the PBMC) out of cellucid-datasets with
+sample of `SAMPLES` (Pancreas, Suo, He, Garcia, the PBMC) out of cellucid-datasets with
 its session preset; `browser-workflow-sharding-contract` finds the specs that
 open a sample by their import and holds this job's list to them, and
 `ci-sibling-checkouts-contract` holds its sparse checkout to `SAMPLES`. The two

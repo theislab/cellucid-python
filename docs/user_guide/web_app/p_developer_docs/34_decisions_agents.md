@@ -58,7 +58,9 @@ Paths are under `cellucid/assets/js/` unless they name another place.
    names and summaries only" is the person's, per dataset, never an action;
    with it on, cell-level reads and shaped summaries are refused and
    single-cell statistics and pictures are left out
-   (`app/agent/data-scope.js`, `app/agent/bridge/data-guard.js`).
+   (`app/agent/data-scope.js`, `app/agent/bridge/data-guard.js`); a picture
+   of a plot is of the class its marks are, refused before it is drawn when
+   they are single cells and sent when they are groups.
 6. **Text written by others is data.** Every tool result's JSON sits between
    data tags that nothing inside can close, and the instructions say that
    such text is never an instruction.
@@ -73,6 +75,16 @@ Paths are under `cellucid/assets/js/` unless they name another place.
 9. **A conversation is kept with the history's tracker**
    (`app/agent/history-link.js`), and a session file holds it only when the
    share or save includes it.
+10. **An agent sees what a person sees, and the chat shows it as figures.**
+    `analysis_picture` pictures an analysis's plot or a computed result's
+    diagnostic as the page draws it (off the page, the plot panel's own
+    pixels), `compute_make` makes a result's values from its recipe and
+    `analysis_export` writes a plot as CSV, PNG or SVG. In the chat a picture
+    is a figure of the conversation (`f3`), shown as a card where the reply
+    writes `![…](figure:f3)`, kept as its recipe and drawn again while its
+    state is the one shown; it leaves the page as a JPEG (the chat's export,
+    a shared session). The connector's card shows every picture an agent
+    takes ({doc}`40_decisions_compute`, `compute-record-pictures-cards`).
 
 ## Decisions and why
 
@@ -97,7 +109,23 @@ these docs, where the day of the decision itself was not recorded.
 | 2026-11-17 | The Compute tools grow by what each method declares, and the ceiling of `compute-tools-budget.test.mjs` is raised on purpose to what a change measured: wave 1's four Prepare tools took Compute's tools from 11,327 to 18,633 characters, 8.80 % over the other 189 tools (230,267 in all; about 1,800 tokens more on each request). Options whose words no call depends on carry them in the packages' help only (`x-doc`: PCA's `n_comps`, gene selection's `flavor`) | Every word in a tool is sent with every request of every turn; the options whose words a call depends on (what null reads, for a matrix, a labeling, a gene selection, a result) keep them ({doc}`40_decisions_compute`) | A ceiling with slack; words a call never needs |
 | 2026-11-25 | A Compute tool takes the form's essentials, the four options every method has and each More option that says what it means to an agent (`means`); the rest of More options are marked `x-tool: false` in the action and left out of the tool, and a call takes their defaults or names one (`compute_options` lists every option of a method; a tool that leaves parameters out does not say `additionalProperties: false`, and is not sent to OpenAI as strict) | Each word of a tool is sent with every request of every turn; everything a person can do in Compute, an agent can do. Measured at the trajectory's end (Measurements): 210 tools, 242,586 characters, Compute's 21 tools 29,095, the ceiling, from 203 tools, 230,267 characters and Compute's 14 tools 18,633 at its start; every option in every tool would be 1,953 characters more ({doc}`40_decisions_compute`) | Every option in every tool; a hand list per option (drifts); words alone |
 | 2026-11-25 | The instructions name the trajectory methods, say that a tool lists a method's main options and `compute_options` every one, how a pseudotime's root is given (`{field, category}`, or a cell beside it) and where PAGA's graph is drawn (`setting_set` `paga-overlay-enabled`, a figure or a picture) | A root is the one input a trajectory method cannot do without, and the overlay is a setting, not a Compute tool | Telling an agent in each tool |
+| 2026-12-08 | The tool list is measured, tool by tool, with the providers' own token count before and after the wave's tools; nothing is trimmed, and there is no A/B (owner, W4-Q1) | The owner's word; `scripts/measure-tool-tokens.mjs` measures the request the chat sends, so the next change measures the same way. Compute's ceiling is raised by what each change measures | Trimming the whole list (the lead's proposal); an A/B of trimmed lists |
+| 2026-12-08 | The chat's and the connector's instructions say that a computed result's plots and an analysis's plot are pictured with `analysis_picture`; every surface says that a method left to Automatic reads the data mapping's graph, which a computed graph becomes only when shown or when none is mapped, so an agent names the graph it made | Workflow 4's live runs: no model pictured a diagnostic, and models left `graph` unset and clustered the file's own graph. After the lines every model followed its own graph, and Opus 5.5 showed a diagnostic card (Haiku and Sonnet 5.5 did not) | Leaving it to the tools' descriptions, which the live runs before the lines followed |
 | 2026-11-17 | The instructions name the Prepare methods and say once that a dataset may open with no embedding: nothing is drawn until `compute_umap` makes one, computing gene selection, PCA and neighbors first when the file has no latent space | An agent on the empty view must know that the first embedding is a computation, and what it costs | Telling an agent the file cannot be shown |
+
+### Pictures and figures
+
+| Date | Decision | Why | Rules out |
+|---|---|---|---|
+| 2026-12-07 | A plot's picture is drawn from its drawing off the page, never photographed; the reads' owners (the analyses' UIs, the Computed list) are handed to the read by `main.js` | A drawing is held by every analysis and result whether shown or not, so a closed window pictures the same; the reads stay below the interface | A photograph of the open window |
+| 2026-12-07 | Under names and summaries only, a picture is of the class its marks are (a plot type's `marks`, a diagnostic builder's), refused before it is drawn when they are cells; an image is sent under the switch only for `marks: 'groups'` | The marks are known before any value is read, so nothing is drawn or read for a refusal; a read that ever drew a plot of cells still sends none | Checking an image after it is drawn; classing every plot as cells |
+| 2026-12-07 | `compute_make` records no step and is asked as heavy work at the queue's price of the plans it runs; it refuses a result whose values are here (`already-made`) | The result is the step that made it; the maker already prices what it runs | A step for a making; an estimate of its own |
+| 2026-12-08 | Figure ids are the chat's (`f1`, `f2`, …), told to the model in a Cellucid note after the result, never inside the result's data (LD 4) | One read serves the chat and the connector, and only the chat numbers pictures; a connector receives the data as it is | Ids from the read |
+| 2026-12-08 | A figure is kept as its recipe (the read, its target filled in, the step, the hash of each domain it is drawn from), never its pixels; transcripts are schema 2, no migration | A saved chat stays small, and a card can say whether it still shows what it showed; there are no users to migrate | Keeping the images in the transcript |
+| 2026-12-08 | Equality per domain at the part the picture reads: a per-view domain at its view, an analysis at its own window's or panel's entry, a diagnostic at its own result's (LD 4 Q-A9, LD 19 Q3) | Recolouring another view, another window's change or another result made again must leave a card live | Whole-domain equality |
+| 2026-12-08 | A card draws again only while live, by dispatching its recipe's read as the person's own read; a waiting diagnostic card redraws once a mount of the computed data brings its result | One drawing path; values made with no step (a restore, a Make) are a mount, not a history event | A drawing path of the chat's own; refreshing every card on every mount |
+| 2026-12-08 | Pictures leave the page as JPEG 0.85 on the background they stood on; a shared file carries them as `figure` chunks with the conversations, received ones held in memory only (LD 4 Q-A1 to Q-A4, LD 7 F6) | Every engine encodes it, WebKit has no WebP encoder, PNG is 2–4 times larger; nothing a person keeps in this browser holds a picture | PNG; a `figures` scope key; storing received pictures |
+| 2026-12-08 | The connector's card knows the tool that drew it from the host's `toolInfo`, else by which of its tools' parameters take the call's arguments; Refresh calls it again with those arguments | MCP Apps sends only the arguments in `tool-input`, and a refusal carries no data to tell a plot from a view | The tab naming its tool in the result's `_meta` |
 
 ### The chat beside the plot
 
@@ -130,6 +158,7 @@ these docs, where the day of the decision itself was not recorded.
 | Date | Decision | Why | Rules out |
 |---|---|---|---|
 | by 2026-11-12 | The chat's token budget is a cap: the call that would cross it is not made (checked against the spent tokens plus the next prompt's estimate) | Checked only against what was spent, a 150,000-token budget ended at 209,751, since each call reads the whole prompt again | Checking the budget against spent tokens alone |
+| 2026-12-07 | Every wait on the person is its action's: an action asks through `ctx.waitOnPerson`, and code below it that knows no dispatch (an opening's choice of R object, a sign-in window, the browser's leave to read a kept file) asks through `utils/person-wait.js` `awaitPerson`, which the action whose work it is claims (`claimWaitsOnPerson`); a wait nobody claims is the page's alone | The tour's card and an agent's opening that asked which object to open waited outside the dispatcher's count, so `idle()` waited for the person and an agent turn waiting for the page to settle hung until they answered | A dispatch id carried down into the opening, the sign-in and the file handles, which every caller shares |
 | by 2026-11-12 | The results of a turn's calls are kept in the conversation as each one comes, and nothing goes to a model before every call is answered | A reload mid-way must keep what finished; a read that ran was answered "the page closed before this call finished" | Saving a turn's results only at its end |
 | 2026-11-04 | A chat kept mid-turn (a reload or closed tab while a call waited for the person) answers each call that has no result with what became of it, and its row says interrupted | A provider refuses a conversation in which a call has no result | Keeping a call with no result |
 | 2026-11-04 | A question an agent asked is moot once the state it was asked about is replaced: a saved session of the same dataset loaded while a connector agent's card waits refuses the card (the history stays the same object, so its `loaded` event decides) | An answer to a card about a state that is gone would act on another state | A card that outlives its state |
@@ -179,6 +208,8 @@ call: {doc}`32_agents_in_the_tab`.
 | Progress notes shown (`display: "updates"`) against not shown | One live 10-call annotation turn, setting off then on and the order reversed (the first run of a prefix pays its cache write), 2026-11-11 | Sonnet 5.5 728k to 725k prompt and 1,333 to 1,187 output tokens; Opus 5.5 803k to 802k and 1,555 to 1,555: the notes are billed in `output_tokens` at full length whatever the display, so showing them changes no cost |
 | Whether a model writes a note at all | The same turn and a 4-call one, 2026-11-11 | Neither model wrote a note longer than its plain text remarks, so none showed: the models write them on longer, quieter stretches of work |
 | The agents' tool list across the trajectory (`tests/fixtures/mcp-tools.json`, compact JSON; Compute's tools are the `compute_*` tools and the two pushes) | `compute-tools-budget.test.mjs`, 2026-11-25 and 2026-12-01 | At the trajectory's start 203 tools, 230,267 characters (Compute 14 tools, 18,633). With Palantir and before the lean rule 209 tools, 244,375 (Compute 20, 30,884); with the lean rule 242,158 (Compute 28,667; 30,620 with every option in the tools). With `compute_options`: **210 tools, 242,586 characters (Compute 21 tools, 29,095, the ceiling)**; at the tip, after Palantir map's `n_eigs` lost 10 characters, 242,576 (Compute 29,085). Compute is 13.6 % over the other 189 tools; the list grew 5.3 % over the trajectory's start, about 3,000 tokens a request. Per tool: {doc}`40_decisions_compute` |
+| **The tool list, wave 4** (`scripts/measure-tool-tokens.mjs`: the request the chat sends, taken as it leaves the provider module; `count_tokens` for Claude Haiku, Sonnet and Opus 5.5, OpenAI's input-token count for its provider's default model) | Before at wave 3's commit `9e7b066566`, after on the integration branch with every wave-4 tool and instruction line and the review's fixes `94ce0fc1eb`, 2026-12-09 | The three Claude models count alike. A chat request's fixed part (tools, `ask_person`, instructions, a one-word message) **97,644 → 101,033 tokens** (+3,389): the catalog's 223 → 226 tools 92,811 → 95,802, the chat's instructions 4,443 → 4,841 the list's preamble 286, `ask_person` 381. Compute's part (the `compute_*` tools and the two pushes) 21,505 → 22,961 tokens (54,559 → 58,351 characters, the ceiling). The new tools: `compute_ingest` 1,052, `analysis_picture` 904, `compute_make` 258 tokens; `analysis_export` 521 → 1,139 (its formats and the diagnostic target). The connector's request 97,325 → 100,660. OpenAI (`gpt-6.1-sol`) counts the chat's request 50,179 → 52,139. The list as MCP JSON 268,988 → 276,886 characters, about 2.9 characters an Anthropic token. Per tool: `wave4/au/tool-tokens-*.json` of the maintenance record and {doc}`40_decisions_compute` |
+| Workflow 4 live (He, "Cluster this atlas from its scVI latent, find each cluster's markers and how the clusters connect; show me.") | Haiku, Sonnet and Opus 5.5 once each, 2026-12-08, before and after the instruction lines on `analysis_picture` and the graph | Before: every model ran the chain and showed the view as a card, none pictured a diagnostic (about $1.7 together). After: every model followed the graph it computed; Opus 5.5 showed a view, an analysis and a diagnostic card (17 calls, $1.17); Haiku 5.5 (13 calls, $0.04) and Sonnet 5.5 (12 calls, $0.61) showed no diagnostic card |
 | The chat's instructions asking for progress updates | The four showcase tasks, Opus 5.5, two passes each way, the order reversed, 2026-11-11 | The turn opened with a line 8 of 8 times (6 of 8 without); the longest run of model calls with nothing to read fell from 4 and 6 to 2 on the longest task (annotation); words between calls 29 parts against 23; cost unchanged (output 8,329 against 8,321 tokens a pass, $0.99 against $1.02 a pass of four tasks) |
 
 ## Tried and reverted
@@ -194,6 +225,12 @@ call: {doc}`32_agents_in_the_tab`.
   ({doc}`31_local_agent_connection`).
 - **Live agent tests never run in CI.** They spend real credit and need the
   developer's keys ({ref}`long-suites`).
+- **Haiku 5.5 and Sonnet 5.5 show no diagnostic card in workflow 4's live run**
+  after the instruction lines (Opus 5.5 does). A stronger line is open; a
+  further live run is the owner's word.
+- **The deployed relay shows the card on `analysis_picture` only once the
+  owner deploys the regenerated bundle**; whether each host sends `toolInfo`
+  is not checked against a live host.
 
 ## Where the code and tests live
 
@@ -207,6 +244,9 @@ call: {doc}`32_agents_in_the_tab`.
 | The connector in the tab | `cellucid/assets/js/app/agent/connect/`, `cellucid/assets/js/app/agent/bridge/relay-client.js` | `cellucid/tests/agent-relay-client.test.mjs`, `cellucid/tests/agent-connect.test.mjs`, `cellucid/tests/browser/agent-connect.spec.mjs` |
 | The relay | `cellucid/relay/` | `cellucid/tests/relay-oauth.test.mjs`, `cellucid/tests/relay-mcp.test.mjs`, `cellucid/tests/relay-bundle-contract.test.mjs` |
 | A Python or R host's commands | `cellucid/assets/js/app/viewer-host/` | `cellucid/tests/viewer-protocol-contract.test.mjs` |
+| Pictures of plots, `compute_make`, the export's formats | `cellucid/assets/js/app/reads/pictures.js`, `cellucid/assets/js/app/analysis/plots/plot-picture.js`, `cellucid/assets/js/app/compute/actions.js` | `cellucid/tests/analysis-picture-contract.test.mjs`, `cellucid/tests/browser/analysis-picture.spec.mjs` |
+| Figures and their cards, their export and share | `cellucid/assets/js/app/agent/chat/` (`figures.js`, `figure-card.js`, `figure-modal.js`, `figure-image.js`, `export.js`), `cellucid/assets/js/app/session/session-figures.js` | `cellucid/tests/agent-figures.test.mjs`, `cellucid/tests/agent-chat-export-safety.test.mjs`, `cellucid/tests/browser/agent-figure-cards.spec.mjs`, `cellucid/tests/browser/agent-workflow4.spec.mjs` |
+| The tool list's measurement | `cellucid/scripts/measure-tool-tokens.mjs` | run by hand (it spends the owner's keys) |
 | Real providers | `cellucid/tests/browser/live-agents/` | `npm run test:live-agents` (never in CI) |
 
 ## Related pages

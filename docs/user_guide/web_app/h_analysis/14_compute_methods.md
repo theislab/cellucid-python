@@ -28,8 +28,9 @@ of each cell, a graph of the clusters, the genes that change along a process,
 a score of each cell for a gene list or the cell cycle, each cell's doublet
 score, how much of each cell's neighborhood a layout keeps, how cleanly a
 labeling's categories keep together, a labeling carried to the cells with no
-label, two labelings compared, how well the batches mix, and where the cells
-of one condition are more than another's.
+label, two labelings compared, how well the batches mix, where the cells
+of one condition are more than another's, and the cells mapped onto a
+reference dataset, with its labels and a place on its embedding.
 What it adds is data like
 any the file stores. You color and filter by a computed column, show a
 computed embedding in a view, draw a computed graph’s edges, run Marker genes
@@ -78,6 +79,7 @@ result saved into the folder it was opened from.
 | Quality | {ref}`Label purity <compute-label-purity>` | NumPy's sums of the graph by category | Each cell's share of its neighbors' weight of its own category: `obs['<labels>_purity']` |
 | Quality | {ref}`Batch mixing <compute-batch-mixing>` | scib's `ilisi_graph` and `clisi_graph` | Each cell's local inverse Simpson index of a batch field and of cell types: `obs['<batch>_lisi']`, `obs['<labels>_lisi']`, from neighbors of its own (`batch_mixing_neighbors`) |
 | Conditions | {ref}`Condition enrichment <compute-condition-enrichment>` | miloR's `testNhoods` (Milo) | Each cell's change and call across samples of two conditions: `obs['<condition>_enrichment_logfc']`, `obs['<condition>_enrichment_significant']`, `uns['<condition>_enrichment']`, `uns['<condition>_enrichment_index']`, from neighbors of its own (`condition_enrichment_neighbors`) |
+| Reference mapping | {ref}`Reference mapping <compute-ingest>` | `sc.tl.ingest` | The cells mapped onto a reference dataset: its labels carried over with each cell's confidence, the cells' projection on its components and their place on its embedding: `obs['<labels>']`, `obs['<labels>_confidence']`, `obsm['X_pca']`, `obsm['<embedding>']`, `uns['ingest']` |
 
 **A method computes what it needs first.** UMAP, ForceAtlas2, Leiden
 clusters and a diffusion map are computed from a neighbor graph, and t-SNE
@@ -95,7 +97,9 @@ selection, label purity and label propagation a neighbor graph; layout
 quality, batch mixing and condition enrichment neighbors of their own
 (`layout_quality_neighbors` at its Neighbors, `batch_mixing_neighbors` three
 times its perplexity, `condition_enrichment_neighbors` at Milo's 30), kept and
-read again as t-SNE's are. Run a step yourself only to choose its options (the flavor of the
+read again as t-SNE's are; reference mapping a gene selection and PCA on the
+reference, when it stores no components, kept with the reference and never a
+step of the dataset open's history ({ref}`compute-ingest`). Run a step yourself only to choose its options (the flavor of the
 gene selection, the number of components, the latent space neighbors compare
 cells in). Some things are never computed first, because only you can say
 them: a pseudotime's **root** ({ref}`compute-root`); for gene trends, a
@@ -103,8 +107,8 @@ pseudotime where the dataset has none; a gene score's list; the field that
 says which sample each cell was captured in, for doublets and condition
 enrichment; the labeling label propagation carries and the two labeling
 agreement compares; the labeling label purity judges, where the dataset has
-no categorical field; batch mixing's batch field; and condition enrichment's
-condition (the row says `Needs a root`, `Needs a pseudotime`, `Needs a gene
+no categorical field; batch mixing's batch field; condition enrichment's
+condition; and the dataset reference mapping maps onto (the row says `Needs a root`, `Needs a pseudotime`, `Needs a gene
 list`, `Needs a sample field`, `Needs a labeling`, `Needs a reference`,
 `Needs a batch field` or `Needs a condition`).
 
@@ -126,7 +130,7 @@ something about it should be known before building on it.
 
 Compute is the last section of the Analysis panel. It has **one row a family
 of methods** (Prepare, Neighbors and embeddings, Clustering, Trajectory,
-Scores, Quality, Conditions) and a
+Scores, Quality, Conditions, Reference mapping) and a
 last row, **Computed**, that lists what was computed. One row of the panel is open at a
 time, as for the analyses.
 
@@ -147,7 +151,7 @@ An open family row shows, top to bottom:
    map; Clustering offers Leiden, Dendrogram, Propagation and Agreement;
    Trajectory offers DPT, PAGA, Palantir and Gene trends; Scores offers Gene
    score and Cell cycle; Quality offers Doublets, Layout quality, Label purity
-   and Batch mixing; Conditions has one, Enrichment).
+   and Batch mixing; Conditions and Reference mapping have one each).
 2. **Normalized to** (*10,000* or *Median*), when the method at its options
    scales each cell’s counts to a common total: gene selection by seurat or
    cell_ranger, PCA on log-normalised values. It is the session’s
@@ -199,7 +203,8 @@ An open family row shows, top to bottom:
      captured in (or **One sample**), which nothing is guessed for. Run is off
      until they are given. So do the other fields only you can name: label
      propagation's and labeling agreement's labelings (`Needs a labeling`,
-     `Needs a reference`), label purity's where the dataset has no
+     `Needs a reference`), the dataset reference mapping maps onto (`Needs a
+     reference`), label purity's where the dataset has no
      categorical field to find (`Needs a labeling`), batch mixing's batch field (`Needs a batch
      field`), and condition enrichment's condition and its two categories
      (`Needs a condition`) and its sample field (or **No samples**).
@@ -277,6 +282,9 @@ its time follows what the host took.
 
 (compute-full-size)=
 ### How long a method takes at full size
+
+% AU, wave 4: the Reference mapping row (Suo split by donor, Chromium, alone) and its sentence at the end of the
+% Reference mapping section come from BA1's scale row; they are placed when BA1 reports.
 
 On the largest sample dataset (Suo, 561,947 cells, 25 samples, 69 cell
 types), in Chrome on the reference machine (an Apple M1 Pro laptop, 10 cores,
@@ -447,6 +455,14 @@ every sidebar width, its axes whole; a plot of every cell (half a million
 of them) draws without holding the page, and a result that lands or goes
 out of date beside open details leaves their plot as it is.
 
+An agent sees the same plot: `analysis_picture` with the result's name (and the
+plot's id, and a pick above it) answers a picture of it drawn as the details
+draw it, open or not; `analysis_export` writes its table as CSV or its plot as
+PNG or SVG, the files the details' buttons write. `compute_result` lists each
+result's plots by id. Under "Agents see names and summaries only" a plot of
+single cells is refused before it is drawn, and a plot of groups is sent
+({doc}`../g_agents/03_permissions_and_what_agents_see`).
+
 | Method | Plot | What it shows |
 |---|---|---|
 | QC metrics | Counts and genes per cell | A histogram of `log1p_total_counts` or `log1p_n_genes_by_counts` (**Metric**): a second peak low down is the empty and broken droplets. |
@@ -472,6 +488,8 @@ out of date beside open details leaves their plot as it is.
 | Label purity | Purity by category | Each category's purity as a box: which categories are clean, which mixed with others. |
 | Batch mixing | Batch mixing by cell type | With cell types: each type's iLISI and cLISI as boxes: where a type is mixed across batches, and where it keeps apart from the others. |
 | Condition enrichment | Neighborhoods by change, the significant apart | With samples: a histogram of the neighborhoods' log fold changes, the significant ones apart; its table the neighborhoods by spatial FDR. |
+| Reference mapping | Confidence by label | Each label's confidence as a box, the least confident label first: which labels the reference gives firmly. Cells no labelled neighbor reached are counted in the table. |
+| Reference mapping | Where the cells land | The mapped cells' density on the embedding's first two axes, each bin's share of them, or the reference's (**Cells**) on the same scale: where the dataset open has more, or none, of a reference type. Its table is every bin holding a cell of either, both shares beside it. |
 
 **Expand** opens the plot large, with its numbers beside it, and saves it as
 PNG or SVG, or its numbers as CSV (each cell as every CSV of the app writes
@@ -541,7 +559,9 @@ details:
 - **Run again**: the same method with the same options, on the data as it is
   now. It replaces the result under its name. A result **not made yet** has
   **Make** here instead: it computes the values from the result's own recipe
-  and records no step.
+  and records no step. An agent asks for the same with `compute_make`: priced
+  and asked as heavy work as a run is, refused when the values are already
+  here.
 - **Remove**: takes the result out of the dataset. When other results were
   computed from it, a dialog lists them and removes them with it. Undo brings
   a removal back; what the file stores is never removed. An analysis set to a
@@ -612,6 +632,10 @@ where they expect it. A method writes its keys in one of two forms:
   mixing by each field (`sample_lisi`, `cell_type_lisi`) and condition
   enrichment by its condition field (`sex_enrichment_logfc`,
   `sex_enrichment_significant`, `sex_enrichment`, `sex_enrichment_index`).
+  Reference mapping writes under the reference's own keys, as scanpy's
+  ingest does: the label under the reference's (`cell_type`, with
+  `cell_type_confidence`), the placement under the reference embedding's
+  (`X_umap`), with `X_pca` and `ingest`.
   A name the data gives that a store cannot hold (a column `louvain:0.5`, a
   category `NK/T`) is written under its portable form (`louvain_0.5_sizes`,
   `gene_trends_NK_T`), and the step's notes say which.
@@ -761,9 +785,15 @@ an agent must know: what a result is computed from, UMAP's start); the rest
 (a seed, a solver's tuning) keep their defaults unless the call names one,
 and `compute_options` lists every option of a method with its default and the
 values it takes. An agent gives a pseudotime's root as a category of a field
-(its earliest cell), or one cell beside it. It sees the same price you do and
-reads a result's numbers and its plots’ tables (gene trends: one table a
-lineage); a long run asks you first, like any heavy work. On a dataset set to "Agents see names and summaries only", a
+(its earliest cell), or one cell by its obs name (`cell`), as **By name** does;
+a name no open cell has is refused with the nearest names. It sees the same
+price you do and reads a result's numbers and its plots’ tables (gene trends:
+one table a lineage); a long run asks you first, like any heavy work. It sees
+a result's plots too: `analysis_picture` with the result's name answers a
+picture of a plot drawn as the details draw it, open or not, and
+`analysis_export` writes a plot's table as CSV or the plot as PNG or SVG.
+`compute_make` makes the values of a result not made here, priced and asked as
+heavy work as a run is. On a dataset set to "Agents see names and summaries only", a
 number that is one cell's own value is left out of what agents are sent,
 each named in a note: QC metrics' medians, the 1st percentile of neighbors'
 recall, QC flags' medians, deviations and thresholds, a pseudotime's root
@@ -1090,7 +1120,10 @@ gene its loading on each.
 
 **What it writes.** `obsm['X_pca']` (the cells’ coordinates), `varm['PCs']`
 (the genes’ loadings, 0 for a gene outside the selection) and `uns['pca']`
-(the variance and variance ratio of each component, and its parameters),
+(the variance and variance ratio of each component, its parameters, and
+each selected gene's mean when centred and standard deviation when scaled,
+NaN for every other gene: what another dataset's cells are projected on the
+components with, {ref}`compute-ingest`),
 scanpy’s keys; with a name `K`, all three are `K`. It becomes the data
 mapping’s latent space when the mapping names none (or with **Use as latent
 space**), and it is a matrix of components the views can show at any two or
@@ -2055,7 +2088,9 @@ with the reason, as is a category none of whose cells the run is computed on.
 picked or named cell, the cell. Replayed on the dataset it was recorded on,
 it starts from the same cell. Replayed on another dataset, a cell's position
 there is another cell, so the step starts from the **earliest cell of the
-same category** instead, and the replay report says so beside **Applied**
+same category** instead; a cell named by its obs name is kept where a cell
+there has that name, and is left out the same way where none has it. The
+replay report says what was left out beside **Applied**
 (the category is mapped like any category, with **Use instead** where its
 name differs). A session shared with **Steps only** leaves a root's cell out
 and keeps its category for the same reason.
@@ -2941,6 +2976,199 @@ On the largest sample dataset (Suo, 561,947 cells), in Chrome on the reference m
 **Cite.** Dann et al. (2022) for Milo, Lun, Chen & Smyth (2016) for the
 quasi-likelihood test; the full references are in the
 {ref}`method reference <compute-reference-condition-enrichment>`.
+
+(compute-ingest)=
+## Reference mapping
+
+**What it computes.** The cells of the dataset open mapped onto another
+dataset, the **reference**, as scanpy's `tl.ingest` maps them: an annotated
+atlas, an earlier experiment, the healthy half of a study. Each cell is
+projected on the reference's principal components; its **label** is the one
+most of its 15 nearest reference cells carry, with the share of those
+carrying a label that carry it as its **confidence**; and it is **placed** on the reference's
+embedding among those cells, by umap-learn's transform, the reference's own
+cells held where they are. The reference is read beside the dataset open, in
+this tab, and never shown: the views, the history's dataset and the address
+stay those of the dataset open.
+
+**Naming the reference.** **Reference** takes a name as Open data does: a
+sample (`Garcia`, or a word of its name), a dataset of My datasets by its
+name ({ref}`my-datasets`), a link to a dataset (a file or folder a host
+serves, an accession, a CELLxGENE address), or the address of a Cellucid
+server (`cellucid serve`, `serve_anndata()`, R's `cellucid_serve()`), which
+must be running. A name is looked up among the samples, then My datasets,
+then as a link; **Look the reference up in** (under More options) keeps it to
+one of them, where a name matches a sample and a dataset of yours alike. A
+name that matches several datasets, or none, is refused with the names there
+are. The line under the box says what the name opens:
+
+- *A sample* or *a dataset of My datasets* opens as soon as it is named
+  (`A sample: opening…`, then `Open · 1,848 cells`, its name behind the
+  line's (i), where a line that does not open says why), and the
+  form's options of the reference (**Labels carried**, **Placed on**,
+  **Reference components**) list what it holds.
+- *A link* is opened when the method runs (`A link: opened when it runs`):
+  its options say `Automatic: when open`, the status line says `Priced once
+  open` and **Run** stays on: the run prices it once the reference is open. When an agent names a link you have not typed, pasted or opened in this
+  tab, you are asked first, before anything is requested.
+- *A file or folder of this computer* in My datasets: Chrome and Edge read
+  it again through what the browser kept of it. Where the browser wants your
+  leave first, and always in Firefox and Safari, which keep nothing of a
+  file, the line says `Pick it to read it here` and **Pick…** asks you for
+  it. The file picked is held for the tab, checked to be the one My datasets
+  lists (its name, and a file's size). An agent's run cannot ask the browser
+  for that leave: it is refused, and asks you to pick the file.
+- A served dataset is read in place, with the launch defaults its server
+  states.
+
+**What a run reads.** Of the reference: its expression matrix (each of its
+cells is projected again in the run, below), the loadings of its principal
+components and their record, the labeling it carries, the embedding it
+places on, and its gene names. **Reference cells** (More options) reads a
+share (1 or less) or a count of its cells, chosen uniformly: fewer cells read
+and compute less, never more. **Reference modality** reads one modality of a
+MuData reference (its launch default when empty). Of the dataset open: its
+matrix (**Matrix**). Once the reference is open the status line prices
+both, the reference's reads and what is computed on it first included; an
+agent's run then asks before it downloads the reference's part, with its
+size (a file of this computer downloads nothing). Its reads are counted apart
+from the dataset open's (the console's `[cellucid:transfer]` lines name them
+`Reference: <name>`), and the memory its reader holds is counted with the
+page's.
+
+**The basis.** The cells are projected on the reference's own principal
+components: **Reference components** (More options), Automatic, takes the
+first latent space the reference holds whose loadings are found (scanpy's
+`X_pca` with `varm['PCs']`, or components computed on it before). A reference
+whose latent spaces hold no loadings, as every sample's (scVI's, scANVI's)
+do not, has them computed first, whatever latent spaces it stores: a
+gene selection and PCA with their defaults, on the reference, priced with the
+run, then **kept in this browser under the reference's identity**, so a
+second mapping onto the same reference (the same cells and modality) reuses
+them. **Components used** projects on the first components only. The
+reference's own coordinates are those of its matrix projected in the run by
+the same arithmetic as the cells' (so a dataset mapped onto itself projects
+onto its own cells exactly), not its stored `X_pca`; where those were made of the same
+values, they are the same.
+
+**The genes.** The two datasets' genes are matched by id (`var_names`, an
+Ensembl id's version suffix `.12` left out) or by name, upper-cased,
+whichever shares more of the components' genes. A component gene the cells
+lack has its part of each projection left out, and the result's notes count
+them; a name held by two genes on either side drops every gene under it.
+None shared is refused.
+
+**Centring and values.** **Centred by** (More options) is the cells' own
+gene means by default, as scanpy's: it takes out a shift between the two
+datasets (a batch, a protocol). *The reference's means* centres the cells by
+the means of the reference's cells as this run reads them. A basis made
+without centring centres neither. Each side is projected from values as PCA
+reads them: counts log-normalised to the Expression values target
+({ref}`compute-reading-the-matrix`), anything else as stored. The reference's
+values are those its PCA's record names; where it names none they are
+inferred from its matrix (log-normalised counts where it holds counts), and
+a note says so. Components of Pearson residuals are refused: their projection
+needs the reference's own gene totals and theta.
+
+**Options that matter.**
+
+- **Reference** (required; until it is named the row says `Needs a
+  reference` and Run is off).
+- **Labels carried** (Automatic: the reference's cell types, else its
+  clusters, by name), or *None* to place the cells only.
+- **Placed on** (Automatic: the reference's UMAP, else its first embedding of
+  2 or 3 columns), or *None* for the labels and the projection only. With
+  neither, nothing would be carried, and the run is refused.
+- **Neighbors** (15, scanpy's): how many nearest reference cells vote for a
+  cell's label and place it.
+- Under More options: **Vote**: *One vote a neighbor* (scanpy's), or
+  *Weighed by nearness*, each vote weighed as the placement weighs that
+  neighbor; **Epochs** (100 at every size); **Centred by**; **Reference
+  components**, **Components used**, **Reference cells**, **Reference
+  modality**, **Look the reference up in**, the **Matrix** and the **Seed**.
+
+**What it writes.** As scanpy writes them: the label under the reference's
+own key (`obs['cell_type']`, a categorical of the reference's categories),
+its confidence beside it (`obs['cell_type_confidence']`, single precision),
+the cells' projection as `obsm['X_pca']` (their coordinates on the
+reference's components), the placement under the reference embedding's own
+key (`obsm['X_umap']`), and `uns['ingest']`: the parameters, the reference's
+identity (its id and version), the basis and the
+genes shared, the search, and two 64 × 64 grids of the reference's and the
+cells' density on the embedding. They are one set: a dataset that holds any
+of these keys (as most do, `X_pca` and `X_umap`) gets every one with the next
+number (`cell_type_2`, `cell_type_2_confidence`, `X_umap_2`, `ingest_2`), and
+a name gives every key a suffix (`garcia`: `cell_type_garcia`,
+`cell_type_garcia_confidence`, `X_umap_garcia`): the confidence always
+follows its label's key. The placement is an
+embedding like any: shown in a view, colored by the label, the reference's
+categories in their order. A step records the reference as named, with its
+identity, so two references are two results; a replay opens it again by its
+name.
+
+**Reading its numbers.** *Cells mapped*, *reference cells*, the
+*components*, the *genes of the components*, *of them in the cells' genes*
+and *left out*, whether the search was *exact* (under 37,500 cells) and,
+where it was not, its *recall* (the share of the true nearest reference cells
+it found, mean and 1st percentile, with a note under 0.95 or 0.8), *cells
+labelled*, *cells no labelled neighbor reached*, *votes tied*, the *mean
+confidence* and the *share of cells under 0.5 confidence*, and the cells
+*placed*.
+
+**Reading the confidence.** A cell's confidence is the share of its nearest
+labelled reference cells that carry its label (of 15: 1 is all of them, 0.8
+twelve), or under *Weighed by nearness* that share of their weight. It is low
+where reference types meet, and for cells of a type the reference lacks,
+which take the nearest type it has. It says nothing of how far a cell lies
+from the reference: a cell far from every reference cell can win its vote
+unanimously. Filter by it, or color by it on the placement, before trusting
+a label. A tie goes to the category listed first, as scanpy's.
+
+**Its plots** ({ref}`compute-diagnostics`). **Confidence by label** is each
+label's confidence as a box, the least confident label first; cells with no
+label are counted in its table. **Where the cells land** is the density of the
+mapped cells on the embedding's first two axes, each bin as its share of
+them, and with **Cells** the reference's, on the same scale: a region of the
+reference with no mapped cells is a type the dataset open lacks, and a region
+whose share is larger among the mapped cells than among the reference's is a
+type the dataset open holds more of.
+
+**How it differs from scanpy, and why.** On Pancreas split in two halves, one
+mapped onto the other with scanpy's own components of the reference, its
+labels are scanpy's vote over the exact nearest neighbors cell for cell
+(accuracy 0.9199; scanpy's approximate search, the same on each of five seeds,
+labels one more cell right, 0.9205), and its placement keeps more of each
+cell's neighborhood than scanpy's (0.3293 against 0.3288) and labels more of the placed cells by their
+neighbors on the embedding (0.912 against 0.907). On Suo split by donor
+(281,099 reference cells, 280,848 mapped), its search and vote label 0.712
+of the cells right, where scanpy's lowest of five seeds is 0.711. A dataset mapped onto itself
+finds each cell first, at distance 0, and on Pancreas its median cell moves
+0.38 from its own place, under the median distance (0.69) to its 15th
+neighbor on the embedding: among its own neighbors. It differs where it
+must:
+
+- *The genes are matched* by id or by name; scanpy needs the two datasets
+  to hold the same genes in the same order.
+- *The components are computed first and kept* where the reference stores
+  none; scanpy needs the reference to hold them and a neighbor graph.
+- *The reference's coordinates are its matrix projected in the run*, where
+  scanpy reads its stored `X_pca`.
+- *Each cell has a confidence*; scanpy gives none.
+- *The vote can be weighed by nearness*; scanpy's is one vote a neighbor.
+- *A larger dataset's nearest reference cells are found by Cellucid's own
+  search* (the reference's own neighbor lists walked from where each cell
+  falls, pynndescent's query by its behaviour; its recall reported), a
+  dataset under 37,500 cells exactly; scanpy searches with pynndescent's
+  index of the reference.
+- *The placement runs 100 epochs at every size* on the embedding the
+  reference stores; umap-learn runs 100 up to 10,000 cells and 30 above (at
+  Suo, 100 placed the cells better than 30).
+- The result is the same in every browser and on any number of cores.
+
+**Cite.** Wolf, Angerer & Theis (2018) for scanpy's ingest, McInnes, Healy &
+Melville (2018) for the placement, Dong, Charikar & Li (2011) for the search
+of a larger dataset; the full references are in the
+{ref}`method reference <compute-reference-ingest>`.
 
 ---
 

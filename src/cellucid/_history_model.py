@@ -85,6 +85,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('method', 'method', {'type': 'text', 'nullable': False}, False),
         ('recipe', 'recipe', {'type': 'object', 'nullable': False}, False),
         ('keys', 'keys', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
+        ('follows', 'follows', {'type': 'array', 'item': {'type': 'record', 'name': 'FollowedLabeling', 'nullable': False}, 'nullable': False}, False),
     ),
     'ApplyPlan': (
         ('session_sha256', 'session_sha256', {'type': 'hash', 'nullable': False}, False),
@@ -210,6 +211,11 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('normalize', 'normalize', {'type': 'boolean', 'nullable': False}, False),
         ('log1p', 'log1p', {'type': 'boolean', 'nullable': False}, False),
         ('target', 'target', {'type': 'record', 'name': 'ExpressionTarget', 'nullable': False}, False),
+    ),
+    'FollowedLabeling': (
+        ('key', 'key', {'type': 'text', 'nullable': False}, False),
+        ('groups', 'groups', {'type': 'text', 'nullable': False}, False),
+        ('categories', 'categories', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
     ),
     'Group': (
         ('id', 'id', {'type': 'id', 'kind': 'group', 'nullable': False}, False),
@@ -515,6 +521,7 @@ DESCRIPTIONS: Final[_Mapping[str, str]] = {
     'DomainValues': 'The value hash of each state domain a step changed (or, for the root, of every domain).',
     'ExpressionTarget': "The total normalized values scale each cell to: fixed, 10,000; or the median of the cells' totals, a number taken when chosen and kept (a state put back onto another subsample keeps it).",
     'ExpressionValues': "The expression values the genes were shown and analyzed in at a step (its `expression` value: the Data mapping's Expression values): the transform asked, which never changes the values an object stores.",
+    'FollowedLabeling': 'The labeling an element of a computed result is by (its structure follows a labeling): the obs column and its categories, in order, as computed.',
     'Group': 'A named folder over consecutive steps of one branch (metadata only): each of its steps names it (Step.group).',
     'History': 'Every tracker of the open dataset.',
     'JournalEntry': 'One structural edit of the history, undoable from Recently deleted or the toast.',
@@ -625,6 +632,8 @@ class AppliedComputed:
     """Everything its values depend on: the method, its parameters, its inputs, the cells, the seed and the keys."""
     keys: tuple[str, ...]
     """The elements of it the object holds, each as slot/key (obs/leiden, obsm/X_umap, raw.var/highly_variable), <modality>:slot/key for a modality's (rna:obsm/X_pca)."""
+    follows: tuple[FollowedLabeling, ...]
+    """Of those, each element by the categories of the labeling its result read (a graph of groups, each group's size), with that labeling: what every later apply holds it to, whether or not its step mounts the result."""
 
 
 @dataclass(frozen=True)
@@ -873,6 +882,18 @@ class ExpressionValues:
     """Then ln(1 + x) (scanpy's log1p); both false: the values as stored."""
     target: ExpressionTarget
     """The total each cell is scaled to, held while normalize is off."""
+
+
+@dataclass(frozen=True)
+class FollowedLabeling:
+    """The labeling an element of a computed result is by (its structure follows a labeling): the obs column and its categories, in order, as computed."""
+
+    key: str
+    """The element, as AppliedComputed's keys name it (uns/paga, rna:uns/paga)."""
+    groups: str
+    """The obs column it was computed by (of the element's modality for a modality's)."""
+    categories: tuple[str, ...]
+    """That column's categories, in order, as computed."""
 
 
 @dataclass(frozen=True)

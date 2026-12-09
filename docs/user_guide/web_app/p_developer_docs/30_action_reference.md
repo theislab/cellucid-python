@@ -12,7 +12,7 @@ catalog is `assets/js/app/actions/definitions/` in the `cellucid` repository
 (`app/actions/README.md` there); this page is generated from it. How the action layer, the
 state domains and the history work is {doc}`29_action_layer_domains_and_history`.
 
-The catalog holds 223 actions: 132 that change the state or open a dataset, 3 that stop work under way, 37 that move or edit the history, 13 that act outside the state (a file written, a publication, what this browser keeps), and 38 reads.
+The catalog holds 226 actions: 133 that change the state or open a dataset, 3 that stop work under way, 37 that move or edit the history, 14 that act outside the state (a file written, a publication, what this browser keeps), and 39 reads.
 Parameters name things, never positions: a field as `{source, key}` (`obs` for a column of
 the cells, `var` for a gene), a category by its label, a gene by its name, a highlight page
 by its name, a view as `"live"` or `"View N"`, and cells by their original position (the
@@ -4503,7 +4503,7 @@ Pseudocode: `analysis_set("markers", {})`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"`, `"prepare"`, `"neighbors"`, `"clustering"`, `"trajectory"`, `"scores"`, `"quality"`, `"conditions"`, `"computed"` | yes | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), trajectory (trajectory), scores (scores), quality (quality), conditions (conditions), computed (what was computed). |
+| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"`, `"prepare"`, `"neighbors"`, `"clustering"`, `"trajectory"`, `"scores"`, `"quality"`, `"conditions"`, `"reference"`, `"computed"` | yes | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. Or a row of Compute: prepare (prepare), neighbors (neighbors and embeddings), clustering (clustering), trajectory (trajectory), scores (scores), quality (quality), conditions (conditions), reference (reference mapping), computed (what was computed). |
 | `window` | boolean | no | Open it in a new floating window. Default `false`. |
 
 Example:
@@ -4540,6 +4540,42 @@ Example:
 Timeline label: Chose no pages for Marker genes
 
 Pseudocode: `analysis_pages("markers", [])`
+
+### `analysis.picture`
+
+**Take a picture of a plot.** A PNG of a plot, drawn from what it shows whether or not its window is open: an analysis's plot as its window or the panel draws it (analysis, in), or a computed result's diagnostic as its Computed details draw it (result, diagnostic, pick). Returned as base64; nothing is downloaded. Its numbers: analysis_result, compute_result.
+
+- Agent tool: `analysis_picture`
+- Effect: `read`: it reads, changes nothing and records no step
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"` | no | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. |
+| `in` | `"panel"` or integer | no | With analysis: where it is, the panel (when left out) or a window by its number. |
+| `result` | string (a key of `slot/key`) | no | A computed result whose diagnostic is meant, by an element it wrote as slot/key (as compute_result names it). |
+| `diagnostic` | string | no | With result: the diagnostic, by its id as compute_result lists them; the first when left out. Not empty. |
+| `pick` | list of object (`key`, `value`) | no | With result: what to choose above the diagnostic's plot (a metric, a group, a lineage), each by the key and value its picks offer; the plot's own choice for any left out. Each once. |
+| `width` | integer | no | The picture's width in pixels. At least 100, at most 20000. Default `800`. |
+| `height` | integer | no | The picture's height in pixels. At least 100, at most 20000. Default `600`. |
+
+Example:
+
+```json
+{"analysis":"composition"}
+```
+
+It returns:
+
+| Field | Type | Notes |
+|---|---|---|
+| `png` | string | The image, base64-encoded PNG bytes (an agent receives it as an image). |
+| `width` | integer | The image's width in pixels. |
+| `height` | integer | The image's height in pixels. |
+| `title` | string | The plot's own title: the analysis's, or the diagnostic's. |
+| `of` | object (`kind`, `analysis`, `in`, `pages`, `fields`, `label`) or object (`kind`, `result`, `method`, `diagnostic`, `pick`, `fields`, `label`) |  |
+| `marks` | one of `"cells"`, `"groups"` | What one mark of the plot stands for: a single cell (a point, a box's whisker end) or a summary of a group or a gene. |
+| `notes` | list of string | The size it was drawn at, why its result is out of date, what the diagnostic says of itself, the other picks it offers. |
+| `stale` | boolean | The result drawn is out of date (the notes say why). |
 
 ### `analysis.quick.set`
 
@@ -4829,7 +4865,7 @@ Pseudocode: `place_analysis_window(1, left=0, top=0, width=1, height=1)`
 
 ### `analysis.export`
 
-**Export an analysis result.** Write an analysis's whole result table as a CSV file, as its expanded view's CSV button does: differential expression every gene with scanpy's columns (scores, logfoldchanges, pvals, pvals_adj, pct_nz_group, pct_nz_reference, auroc, means, cells); marker genes the shown markers of each group, or with all every gene of every group; the dot plot one row per group and gene; gene signature every cell's score per set and page (per set and group with a Group by field); composition the results per cell type with a test, else the counts; correlation each page's statistics. Refused, saying why, when there is no result or it is out of date (run it again first).
+**Export an analysis result.** Write a file of an analysis, as its buttons do: its whole result table as CSV (its expanded view's CSV button: differential expression every gene with scanpy's columns, scores, logfoldchanges, pvals, pvals_adj, pct_nz_group, pct_nz_reference, auroc, means, cells; marker genes the shown markers of each group, or with all every gene of every group; the dot plot one row per group and gene; gene signature every cell's score per set and page, per set and group with a Group by field; composition the results per cell type with a test, else the counts; correlation each page's statistics), or its plot as PNG or SVG (its plot's buttons). Or a computed result's diagnostic (result, diagnostic, pick), as its Computed details' buttons write it: its table as CSV, its plot as PNG or SVG. Refused, saying why, when there is no result or it is out of date (run it again first).
 
 - Agent tool: `analysis_export`
 - Effect: `outside`: it acts outside the dataset's state and history (writes a file the person receives, publishes, or keeps or removes something in this browser for later visits), which the history cannot take back, and records no step
@@ -4837,27 +4873,33 @@ Pseudocode: `place_analysis_window(1, left=0, top=0, width=1, height=1)`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"correlation"` | yes | An analysis with a Run button. |
-| `in` | `"panel"` or integer | no | Default `"panel"`. |
-| `all` | boolean | no | Marker genes only: every gene of every group (the All genes CSV) instead of the shown markers. Default `false`. |
+| `analysis` | one of `"markers"`, `"differential"`, `"dotplot"`, `"signature"`, `"composition"`, `"quick"`, `"detailed"`, `"correlation"` | no | The analysis: markers (marker genes), differential (differential expression), dotplot, signature (gene signature), composition, quick, detailed, correlation. |
+| `in` | `"panel"` or integer | no | With analysis: where it is, the panel (when left out) or a window by its number. |
+| `result` | string (a key of `slot/key`) | no | A computed result whose diagnostic is meant, by an element it wrote as slot/key (as compute_result names it). |
+| `diagnostic` | string | no | With result: the diagnostic, by its id as compute_result lists them; the first when left out. Not empty. |
+| `pick` | list of object (`key`, `value`) | no | With result: what to choose above the diagnostic's plot (a metric, a group, a lineage), each by the key and value its picks offer; the plot's own choice for any left out. Each once. |
+| `format` | one of `"csv"`, `"png"`, `"svg"` | no | csv: the table; png, svg: the plot, at the size its download buttons write. Default `"csv"`. |
+| `all` | boolean | no | Marker genes as CSV only: every gene of every group (the All genes CSV) instead of the shown markers. Default `false`. |
 
 Example:
 
 ```json
-{"analysis":"markers"}
+{"analysis":"differential"}
 ```
 
 It returns:
 
 | Field | Type | Notes |
 |---|---|---|
-| `analysis` | string | The analysis exported. |
+| `analysis` | string or null | The analysis exported (null for a diagnostic). |
+| `result` | string or null | The computed result whose diagnostic was exported (null for an analysis). |
+| `format` | one of `"csv"`, `"png"`, `"svg"` |  |
 | `file` | string | The file written. |
 | `bytes` | integer | At least 0. |
 
-Timeline label: Exported the marker genes result as CSV
+Timeline label: Exported the differential expression result as CSV
 
-Pseudocode: `export_analysis("markers")`
+Pseudocode: `export_analysis("differential")`
 
 ### `cells.export`
 
@@ -5129,7 +5171,7 @@ Pseudocode: `compute_diffmap()`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `root` | object (`field`, `category`, `cell`) or null | no | {field, category}: the earliest cell of that category starts the order; add cell (an original position) to start at one cell. Default `null`. |
+| `root` | object (`field`, `category`, `cell`) or null | no | {field, category}: the earliest cell of that category starts the order; add cell (an original position or its obs name) to start at one cell. Default `null`. |
 | `n_dcs` | integer | no | How many components of the diffusion map the distances are taken over, the first of them. More components follow finer structure and weigh the slow ones the same; the diffusion map must hold at least this many. At least 2. Default `10`. |
 | `diffmap` | string (a key of `slot/key`) or null | no | A diffusion map as obsm/&lt;key> (null: the newest computed, else the file's X_diffmap, else one computed first). Default `null`. |
 | `graph` | string (a key of `obsp`) or null | no | The obsp graph (null: the mapped one). Not empty. Default `null`. |
@@ -5289,6 +5331,50 @@ Example:
 Timeline label: Selected genes by the Automatic flavor
 
 Pseudocode: `compute_highly_variable_genes()`
+
+### `compute.ingest`
+
+**Compute reference mapping.** The cells mapped onto a reference dataset: its labels carried over with their confidence, and a place on its embedding (sc.tl.ingest): obs <labels>, obs <labels>_confidence, obsm X_pca, obsm <embedding>, uns ingest. Computes PCA on the reference first when it holds none.
+
+- Agent tool: `compute_ingest`
+- Effect: `state`: it changes what the data says (fields, labels, filters, highlights, results)
+- Changes: Computed data (`computed`), Data mapping (`mapping`), Views (`views`), Active field (`active-field`), Filters (`filters`), Colors (`colors`), Highlights (`highlights`), Camera (`camera`)
+- Depends on: Open cells (`cells`), Computed data (`computed`), Data mapping (`mapping`), Expression values (`expression`), Fields and labels (`field-overlays`), Highlights (`highlights`), Filters (`filters`), Hidden cells (`visibility`), Views (`views`)
+- Asks the person first when an agent takes it: it downloads a lot (`large-download`)
+- Asks the person first when an agent names a link, an accession or a server they have not seen in this tab, before anything of it is requested (`unseen-link`)
+- Its result is prepared by long work that holds no state: other actions and the history go on meanwhile, and its step is recorded when the work ends
+- Run again on a stale step (the State panel) brings its result up to date
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `reference` | string or null | no | the dataset read beside the one open, by the name Open takes: a sample, a dataset of My datasets, or a link. Not empty. Default `null`. |
+| `reference_kind` | one of `"any"`, `"sample"`, `"my-datasets"`, `"link"` | no | Where the reference's name is looked up: anywhere (a sample, then My datasets, then a link), or only there. Default `"any"`. |
+| `reference_cells` | number or null | no | a share (1 or less) or a count (above 1) of the reference's cells, chosen uniformly; null for every cell. More than 0. Default `null`. |
+| `reference_modality` | string or null | no | The modality of a MuData reference that is read: the one its launch defaults open when left empty. Not empty. Default `null`. |
+| `labels` | `false` or string or null | no | A categorical obs key of the reference (null: its cell types or clusters by name; false: none carried). Default `null`. |
+| `embedding` | `false` or string or null | no | An obsm key of the reference of 2 or 3 columns (null: its UMAP by name, else its first; false: not placed). Default `null`. |
+| `reference_pcs` | string or null | no | An obsm latent of the reference whose loadings it stores (null: X_pca, else PCA computed on the reference first and kept). Not empty. Default `null`. |
+| `n_pcs` | integer or null | no | The first components of the reference's basis used (null: every one). At least 1. Default `null`. |
+| `n_neighbors` | integer | no | How many of its nearest reference cells each cell's label is voted by and its place is taken among: scanpy's 15, the size of the reference's own neighbor graph, by default. At least 1. Default `15`. |
+| `center` | one of `"query"`, `"reference"` | no | The gene means the cells' values are centred by before they are projected: their own (scanpy's, which takes out a shift between the two datasets), or the reference's, the means of its cells as this run reads them. Default `"query"`. |
+| `weigh` | one of `"uniform"`, `"membership"` | no | How the nearest reference cells vote for a cell's label: one vote each (scanpy's), or each weighed by how near it is, as the placement weighs it. Default `"uniform"`. |
+| `n_epochs` | integer or null | no | The placement's epochs (null: 100). At least 1. Default `null`. |
+| `matrix` | string or null | no | X, raw or layer:&lt;name> (null: the counts, else the mapped matrix). Default `null`. |
+| `random_state` | integer | no | The seed of the placement's draws and of the approximate search of a large dataset's nearest reference cells. A smaller dataset is searched exactly, which draws nothing. At least 0, at most 4294967295. Default `0`. |
+| `cells` | string or object (`field`, `categories`) | no | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. Default `"all"`. |
+| `key_added` | string or null | no | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Not empty. Default `null`. |
+| `if_exists` | one of `"replace"`, `"keep"` | no | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). Default `"replace"`. |
+| `show` | boolean | no | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. Default `false`. |
+
+Example:
+
+```json
+{}
+```
+
+Timeline label: Mapped onto a reference
+
+Pseudocode: `compute_ingest()`
 
 ### `compute.label-agreement`
 
@@ -5475,6 +5561,37 @@ It returns:
 | `results` | list of object (`result`, `method`, `keys`, `cells`, `state`, `stale`, `stale_reasons`) |  |
 | `queue` | list of object (`run`, `method`, `state`, `progress`, `remaining_ms`) | The computations under way, the running one first. |
 
+### `compute.make`
+
+**Make a computed result's values.** Compute a result's values from its recipe where this browser does not hold them (state not-made), as its Make button does. Records no step; asked as heavy work as a run is.
+
+- Agent tool: `compute_make`
+- Effect: `outside`: it acts outside the dataset's state and history (writes a file the person receives, publishes, or keeps or removes something in this browser for later visits), which the history cannot take back, and records no step
+- Asks the person first when an agent takes it: it downloads a lot (`large-download`)
+- Asks the person first when an agent names a link, an accession or a server they have not seen in this tab, before anything of it is requested (`unseen-link`)
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `result` | string (a key of `slot/key`) | yes | A computed result, by an element it wrote as slot/key. |
+
+Example:
+
+```json
+{"result":"obs/leiden"}
+```
+
+It returns:
+
+| Field | Type | Notes |
+|---|---|---|
+| `result` | string |  |
+| `made` | `true` |  |
+| `seconds` | number | How long making it took. At least 0. |
+
+Timeline label: Made the values of obs/leiden
+
+Pseudocode: `compute_make("obs/leiden")`
+
 ### `compute.neighbors`
 
 **Compute neighbors.** The k-nearest-neighbor graph of a latent space, with the recall of its search (sc.pp.neighbors): obsp distances and connectivities, uns neighbors. Computes PCA first when there is no latent space.
@@ -5516,7 +5633,7 @@ Pseudocode: `compute_neighbors()`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dendrogram"`, `"label-propagation"`, `"label-agreement"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"score-genes"`, `"score-genes-cell-cycle"`, `"scrublet"`, `"layout-quality"`, `"label-purity"`, `"batch-mixing"`, `"condition-enrichment"` | yes | A method, by its id. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dendrogram"`, `"label-propagation"`, `"label-agreement"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"score-genes"`, `"score-genes-cell-cycle"`, `"scrublet"`, `"layout-quality"`, `"label-purity"`, `"batch-mixing"`, `"condition-enrichment"`, `"ingest"` | yes | A method, by its id. |
 
 Example:
 
@@ -5528,7 +5645,7 @@ It returns:
 
 | Field | Type | Notes |
 |---|---|---|
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dendrogram"`, `"label-propagation"`, `"label-agreement"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"score-genes"`, `"score-genes-cell-cycle"`, `"scrublet"`, `"layout-quality"`, `"label-purity"`, `"batch-mixing"`, `"condition-enrichment"` | A method, by its id. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dendrogram"`, `"label-propagation"`, `"label-agreement"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"score-genes"`, `"score-genes-cell-cycle"`, `"scrublet"`, `"layout-quality"`, `"label-purity"`, `"batch-mixing"`, `"condition-enrichment"`, `"ingest"` | A method, by its id. |
 | `options` | list of object (`key`, `label`, `kind`, `takes`, `values`, `min`, `above`, `max`, `default`, `default_text`, `help`, `in_tool`, `shared`) | In the form's order, the options every method has last. |
 
 ### `compute.paga`
@@ -5575,7 +5692,7 @@ Pseudocode: `compute_paga()`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `root` | object (`field`, `category`, `cell`) or null | no | {field, category}: the earliest cell of that category starts the order; add cell (an original position) to start at one cell. Default `null`. |
+| `root` | object (`field`, `category`, `cell`) or null | no | {field, category}: the earliest cell of that category starts the order; add cell (an original position or its obs name) to start at one cell. Default `null`. |
 | `terminal_states` | object (`field`, `categories`) or null | no | {field, categories}: one terminal state a category, its cell at a diffusion component's end (null: found from the waypoints' chain). Default `null`. |
 | `num_waypoints` | integer | no | How many cells are sampled to stand for every part of the data: the pseudotime is refined by each waypoint's view of it, and the fates are walks among them. More follow finer structure and take longer; the shortest paths from each are the longest part of the run. At least 3. Default `1200`. |
 | `knn` | integer | no | The cell itself counted; also of diffusion maps made first. At least 3. Default `30`. |
@@ -5680,7 +5797,7 @@ Pseudocode: `compute_pca()`
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dendrogram"`, `"label-propagation"`, `"label-agreement"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"score-genes"`, `"score-genes-cell-cycle"`, `"scrublet"`, `"layout-quality"`, `"label-purity"`, `"batch-mixing"`, `"condition-enrichment"` | yes | A method, by its id. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dendrogram"`, `"label-propagation"`, `"label-agreement"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"score-genes"`, `"score-genes-cell-cycle"`, `"scrublet"`, `"layout-quality"`, `"label-purity"`, `"batch-mixing"`, `"condition-enrichment"`, `"ingest"` | yes | A method, by its id. |
 | `cells` | string or object (`field`, `categories`) | no | Default `"all"`. |
 | `options` | list of object (`option`, `value`) | no | The method's options that are not at their default, each by its name and value. |
 
@@ -5825,12 +5942,13 @@ It returns:
 | Field | Type | Notes |
 |---|---|---|
 | `result` | string |  |
-| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dendrogram"`, `"label-propagation"`, `"label-agreement"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"score-genes"`, `"score-genes-cell-cycle"`, `"scrublet"`, `"layout-quality"`, `"label-purity"`, `"batch-mixing"`, `"condition-enrichment"`, `"pushed"` | Its method, by its id; pushed for an embedding or a graph a notebook pushed. |
+| `method` | one of `"qc-metrics"`, `"qc-flags"`, `"highly-variable-genes"`, `"pca"`, `"neighbors"`, `"umap"`, `"tsne"`, `"draw-graph"`, `"embedding-density"`, `"diffmap"`, `"palantir-diffmap"`, `"leiden"`, `"dendrogram"`, `"label-propagation"`, `"label-agreement"`, `"dpt"`, `"paga"`, `"palantir"`, `"gene-trends"`, `"score-genes"`, `"score-genes-cell-cycle"`, `"scrublet"`, `"layout-quality"`, `"label-purity"`, `"batch-mixing"`, `"condition-enrichment"`, `"ingest"`, `"pushed"` | Its method, by its id; pushed for an embedding or a graph a notebook pushed. |
 | `state` | one of `"ready"`, `"not-made"`, `"out-of-date"`, `"values-changed"`, `"input-changed"` | ready; not-made (its values are computed when first needed); out-of-date (an input it recorded changed since); values-changed (other code made it again with other values); input-changed (a result it was computed from is one of the last two). |
 | `recipe` | list of object (`name`, `value`) | What it was computed from, a row each: the method's parameters as they were resolved, its inputs, its cells, its seed. |
 | `elements` | list of object (`slot`, `key`, `modality`, `axis`, `final`, `encoding`, `shape`, `categories`, `cells_without_value`, `entries`) |  |
-| `summary` | object (`cells`, `genes`, `median_total`, `median_genes`, `zero_cells`, `mt_genes`, `ribo_genes`, `hb_genes`, `counts`, `non_finite`, `outliers`, `mt_outliers`, `flagged_total`, `flagged_genes`, `flagged_top`, `groups`, `no_deviation`, `candidates`, `selected`, `asked`, `tied`, `batches`, `batches_left_out`, `cells_no_batch`, `clipped`, `merged_bins`, `distinct_totals`, `components`, `rank`, `explained`, `first`, `elbow`, `left_out`, `variance_ratio`, `edges`, `recall_mean`, `recall_p01`, `under_bar`, `exact`, `epochs`, `dimensions`, `start_parts`, `start_kept`, `start_residual`, `start_products`, `start_groups`, `start_ungrouped`, `start_laid_out`, `iterations`, `perplexity`, `kl`, `kept_share`, `perplexity_lowered`, `cells_few_neighbors`, `cells_tied_nearest`, `grid_boxes`, `grid_remade`, `kl_iterations`, `kl_by_iteration`, `movement`, `movement_iterations`, `movement_by_iteration`, `without`, `singular`, `nodes`, `unmade`, `segments`, `isolated`, `eigenvalue_2`, `gap`, `residual`, `products`, `multiscale_components`, `eigenvalue_1`, `clusters`, `modularity`, `largest`, `smallest`, `edgeless`, `kept`, `n_pcs`, `height`, `labelled`, `filled`, `unreached`, `relabelled`, `steps`, `converged`, `ari`, `nmi`, `matched_cells`, `agreeing`, `pairs`, `labels_alone`, `reference_alone`, `root_cell`, `reached`, `tree_edges`, `ungrouped`, `distances`, `start_cell`, `waypoints`, `outside`, `terminal_states`, `unreached_terminals`, `latest_terminals`, `no_fate`, `renamed_fates`, `bandwidth`, `lineages`, `bins`, `binned`, `weighted`, `missing`, `controls`, `constant`, `unscored`, `s_genes`, `g2m_genes`, `ctrl_size`, `s_controls`, `g2m_controls`, `g1`, `s`, `g2m`, `scored`, `samples`, `samples_left_out`, `no_threshold`, `simulated`, `predicted`, `predicted_share`, `unplaced`, `share`, `torn`, `crushed`, `compared_cells`, `compared_unplaced`, `compared_share`, `compared_torn`, `compared_crushed`, `alone`, `mean`, `boundary`, `cells_lisi`, `median_ilisi`, `scaled_ilisi`, `labels`, `median_clisi`, `scaled_clisi`, `cells_no_entropy`, `nhoods`, `mean_size`, `cells_counted`, `tested`, `test_samples`, `reference_samples`, `design_columns`, `nhoods_up`, `nhoods_down`, `cells_significant`, `cells_up`, `cells_down`, `reference_cells`, `test_cells`) | The numbers its method answers. |
+| `summary` | object (`cells`, `genes`, `median_total`, `median_genes`, `zero_cells`, `mt_genes`, `ribo_genes`, `hb_genes`, `counts`, `non_finite`, `outliers`, `mt_outliers`, `flagged_total`, `flagged_genes`, `flagged_top`, `groups`, `no_deviation`, `candidates`, `selected`, `asked`, `tied`, `batches`, `batches_left_out`, `cells_no_batch`, `clipped`, `merged_bins`, `distinct_totals`, `components`, `rank`, `explained`, `first`, `elbow`, `left_out`, `variance_ratio`, `edges`, `recall_mean`, `recall_p01`, `under_bar`, `exact`, `epochs`, `dimensions`, `start_parts`, `start_kept`, `start_residual`, `start_products`, `start_groups`, `start_ungrouped`, `start_laid_out`, `iterations`, `perplexity`, `kl`, `kept_share`, `perplexity_lowered`, `cells_few_neighbors`, `cells_tied_nearest`, `grid_boxes`, `grid_remade`, `kl_iterations`, `kl_by_iteration`, `movement`, `movement_iterations`, `movement_by_iteration`, `without`, `singular`, `nodes`, `unmade`, `segments`, `isolated`, `eigenvalue_2`, `gap`, `residual`, `products`, `multiscale_components`, `eigenvalue_1`, `clusters`, `modularity`, `largest`, `smallest`, `edgeless`, `kept`, `n_pcs`, `height`, `labelled`, `filled`, `unreached`, `relabelled`, `steps`, `converged`, `ari`, `nmi`, `matched_cells`, `agreeing`, `pairs`, `labels_alone`, `reference_alone`, `root_cell`, `reached`, `tree_edges`, `ungrouped`, `distances`, `start_cell`, `waypoints`, `outside`, `terminal_states`, `unreached_terminals`, `latest_terminals`, `no_fate`, `renamed_fates`, `bandwidth`, `lineages`, `bins`, `binned`, `weighted`, `missing`, `controls`, `constant`, `unscored`, `s_genes`, `g2m_genes`, `ctrl_size`, `s_controls`, `g2m_controls`, `g1`, `s`, `g2m`, `scored`, `samples`, `samples_left_out`, `no_threshold`, `simulated`, `predicted`, `predicted_share`, `unplaced`, `share`, `torn`, `crushed`, `compared_cells`, `compared_unplaced`, `compared_share`, `compared_torn`, `compared_crushed`, `alone`, `mean`, `boundary`, `cells_lisi`, `median_ilisi`, `scaled_ilisi`, `labels`, `median_clisi`, `scaled_clisi`, `cells_no_entropy`, `nhoods`, `mean_size`, `cells_counted`, `tested`, `test_samples`, `reference_samples`, `design_columns`, `nhoods_up`, `nhoods_down`, `cells_significant`, `cells_up`, `cells_down`, `reference_cells`, `test_cells`, `references`, `basis_genes`, `shared`, `assumed`, `k`, `recall_under_bar`, `unlabelled`, `confidence_mean`, `share_under_half`, `placed`, `placement_non_finite`) | The numbers its method answers. |
 | `genes` | null or object (`names`, `of`) | The genes it ranks first (a gene selection; with component, a component's), at most top, or null for a result that ranks none or is not made. |
+| `diagnostics` | list of object (`id`, `title`) | The plots its Computed details draw, by the id analysis_picture and analysis_export name them by. |
 | `tables` | list of object (`id`, `page`, `columns`, `rows`, `of`) | The numbers of each of its diagnostics that has a table, at most top rows each in the table's order; none for a result that is not made. |
 | `by` | list of object (`column`, `columns`, `rows`, `of`) | With by: a table a column of the cells it wrote, a row a category of that field among its cells (most cells, or the highest mean, first; cells in none last), at most top rows; none for a result that is not made. |
 | `notes` | list of string | What to know before relying on it. |

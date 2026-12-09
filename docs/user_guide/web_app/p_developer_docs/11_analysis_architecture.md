@@ -293,6 +293,31 @@ Plots are managed via:
   offers a pane only while it holds something (`ui/components/modal.js`
   `offerPanes`): an analysis leaves a pane with nothing to say empty, with no
   placeholder sentence, and the view does not offer it
+- one picture engine (`app/analysis/plots/plot-picture.js`):
+  `pictureOfDrawing(drawing, {width, height, format, signal})` draws a drawing
+  (`{plotType, pageData, options}`) through the same render slot and plot type
+  the panel draws with, in a host of its own outside the view, waits for what
+  the draw finishes later (the point layer's images), takes the image
+  (`plotly-loader.js` `imageOf`, which the panel's PNG and SVG use too) and
+  purges; pictures are drawn one at a time. An image of a plot is made from its
+  SVG loaded through a data URL, in every engine. Each analysis says what it
+  draws with `figureOf(result)` (the dot plot's at a size: its dots sized to the
+  picture), and `figure(size)` on a shown analysis answers its drawing. Each
+  plot type says what one of its marks stands for (`marks`: `'cells'` or
+  `'groups'`, `marksOf`), as each Compute diagnostic does
+  (`DIAGNOSTIC_BUILDERS[id].marks`), which the agents' data guard reads
+- a plot type whose draw would hold the page does its heavy part before the
+  draw: the scatter plot's density grid on an analysis worker or in slices
+  (`plotly-density-bins.js`, Plotly's own binning ported), a categorical plot's
+  counts in slices (`countsCategories`), a heavy plot's margins from a light
+  figure of the same axes (`marginFigure`: the composition bars, the category
+  heatmap), so Plotly draws once. A figure is built in one task and drawn in the
+  next (`PlotFactory.render`, the volcano's `render`). The dot plot's dots are
+  the point layer's one image and its rows the y axis's ticks. Every axis a plot
+  draws categories on says its type (`category`), so groups named by numbers
+  keep their order. Each draws the picture Plotly drew before; the browser
+  specs `analysis-scatter-density-identity` and `analysis-point-layer-identity`
+  compare the two
 - one result line under Run for every analysis
   (`app/analysis/ui/components/result-line.js`, owned by `base-analysis-ui.js`
   `_getResultLine`): an analysis says its result through

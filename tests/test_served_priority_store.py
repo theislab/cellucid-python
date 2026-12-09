@@ -380,11 +380,11 @@ def test_a_cell_uns_names_by_its_row_is_served_at_that_cell_s_row(tmp_path: Path
         data: Any = md.MuData({"all": ad.AnnData(X=adata.X, obs=pd.DataFrame(index=adata.obs_names), var=adata.var.set_axis([f"a{j}" for j in range(adata.n_vars)])), "rna": modality})
         data.obs = data.obs.join(adata.obs[["cell_type"]])
         data.uns.update({key: value for key, value in adata.uns.items() if key != "cellucid"})
-        record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2", "rna:uns/iroot"]}]
+        record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2", "rna:uns/iroot"], "follows": []}]
         data.uns["cellucid"] = {"id": "served", "name": "Served", "computed": json.dumps(record)}
     else:
         data = adata
-        record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2"]}]
+        record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2"], "follows": []}]
         data.uns["cellucid"] = {**data.uns["cellucid"], "computed": json.dumps(record)}
     if source.endswith("file"):
         path = tmp_path / ("given.h5mu" if mudata else "given.h5ad")

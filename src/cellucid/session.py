@@ -6,7 +6,8 @@ A session file holds a dataset's history: its trackers, each a tree of steps
 branches, with groups, notes, bookmarks, turns and the journal of the
 history's own edits; the value of every state domain each step left behind;
 and, when the person chose to include them, the conversations kept with a
-tracker. No picture of a step is ever stored. Every record is the history model's
+tracker, with the pictures of their figures. No picture of a step is ever
+stored. Every record is the history model's
 (``history_model.schema.json``, the web app's ``app/history/model.js``; read
 as :mod:`cellucid.history`). It is the web app's
 ``app/session/history-file.js`` written down; the framing is
@@ -68,6 +69,13 @@ the kinds in this order:
 - ``journal`` (``journal/<n>``, lazy): one tracker's ``JournalEntry``
   records, their steps' params as skeletons.
 - ``chat`` (``chat/<n>/<m>``, lazy): one conversation's transcript.
+- ``figure`` (``figure/<n>/<m>/<figure>``, lazy; ``tracker``, ``conversation``,
+  ``figure``, ``mimeType``): the picture of one figure of a conversation the
+  file holds (an id among its transcript's ``figures``), as the encoded
+  image's bytes (``image/jpeg``). A conversation keeps its figures as their
+  recipes; a file that holds conversations carries the pictures the web app
+  could give beside them. Reading keeps them as they are
+  (:meth:`CellucidSession.conversations`); applying ignores them.
 
 ``steps``, ``parts`` and ``values`` are JSON cut into pieces of about 16 MiB
 of text (one list or map in several chunks). Each chunk is stored gzip'd
@@ -94,7 +102,9 @@ digest, every value against its hash once joined, every record against the
 history model and every tree whole (one root, branches that are lines from
 their fork step to their tip, unique names, the head on the active branch's
 path), what the share left out is absent, the values the active head shows
-are in the eager chunks with every part and array they name, and a value,
+are in the eager chunks with every part and array they name, a figure's picture
+is of a conversation the file holds and one of its figures, once, and starts
+as its image type does, and a value,
 part or array nothing refers to, one a step needs that the file lacks, and
 trailing bytes are refused, each with a sentence that says what is wrong. A file of another
 session format is refused with the web app's own sentence, and a file written
@@ -214,9 +224,15 @@ _CHUNK_KEYS_BY_KIND = {
     "values": _CHUNK_BASE_KEYS,
     "journal": _CHUNK_BASE_KEYS | {"tracker"},
     "chat": _CHUNK_BASE_KEYS | {"tracker", "conversation"},
+    "figure": _CHUNK_BASE_KEYS | {"tracker", "conversation", "figure", "mimeType"},
 }
 #: The kinds in the order a file holds them within a priority (``KIND_ORDER``).
-_KIND_ORDER = ("steps", "parts", "array", "values", "journal", "chat")
+_KIND_ORDER = ("steps", "parts", "array", "values", "journal", "chat", "figure")
+#: The image types a figure's picture is carried as, each with the bytes its
+#: encoding starts with (``FIGURE_IMAGE_TYPES`` in ``history-file.js``).
+FIGURE_IMAGE_TYPES = {"image/jpeg": b"\xff\xd8\xff"}
+#: A figure's id in its conversation (f1, f2, …).
+_FIGURE_ID_RE = re.compile(r"f[1-9][0-9]*\Z")
 _ARRAY_ENCODINGS = ("raw", "cell-set")
 _FINGERPRINT_KEYS = ("datasetId", "name", "cellCount", "varCount", "cellOrder", "dataMapping")
 _CELL_ORDER_KEYS = frozenset({"embedding", "dimension", "digest"})
@@ -1081,14 +1097,19 @@ def _check_chunk_record(entry: Any, index: int) -> None:
         raise _damaged(f"{label} uncompressedBytes must be a byte count.")
     if entry["codec"] == "none" and entry["storedBytes"] != entry["uncompressedBytes"]:
         raise _damaged(f"{label} is stored as it is, at another size.")
-    if kind in ("steps", "chat", "journal"):
+    if kind in ("steps", "chat", "journal", "figure"):
         _require_text(entry["tracker"], f"{label} tracker")
     if kind == "steps" and entry["priority"] != "eager":
         raise _damaged(f"{label}: steps are read first.")
-    if kind in ("chat", "journal") and entry["priority"] != "lazy":
+    if kind in ("chat", "journal", "figure") and entry["priority"] != "lazy":
         raise _damaged(f"{label}: a {kind} is read last.")
-    if kind == "chat":
+    if kind in ("chat", "figure"):
         _require_text(entry["conversation"], f"{label} conversation")
+    if kind == "figure":
+        if not isinstance(entry["figure"], str) or _FIGURE_ID_RE.match(entry["figure"]) is None:
+            raise _damaged(f"{label} figure must be a figure id (f1, f2, …).")
+        if entry["mimeType"] not in FIGURE_IMAGE_TYPES:
+            raise _damaged(f"{label} mimeType must be one of {', '.join(FIGURE_IMAGE_TYPES)}.")
     if kind == "array":
         try:
             type_name, _ = _parse_array_digest(entry["digest"])
@@ -1318,6 +1339,18 @@ def _check_manifest(manifest: Any) -> _Header:
     for entry in chunks:
         if entry["kind"] in ("steps", "chat", "journal") and entry["id"] not in named:
             raise _damaged(f'its chunk "{entry["id"]}" belongs to no tracker.')
+    # A figure's picture belongs to a conversation the file holds, once.
+    held = {(entry["tracker"], entry["conversation"]) for entry in chunks if entry["kind"] == "chat"}
+    pictured: set[tuple[str, str, str]] = set()
+    for entry in chunks:
+        if entry["kind"] != "figure":
+            continue
+        if (entry["tracker"], entry["conversation"]) not in held:
+            raise _damaged(f'its chunk "{entry["id"]}" is a figure of a conversation it does not hold.')
+        key = (entry["tracker"], entry["conversation"], entry["figure"])
+        if key in pictured:
+            raise _damaged(f"it holds the picture of figure {entry['figure']} of a conversation twice.")
+        pictured.add(key)
     _check_computed(manifest["computed"], chunks)
     return _Header(fingerprint=fingerprint, source=source, requires=requires, cells=cells, genes=genes)
 
@@ -1357,6 +1390,8 @@ class _Contents:
     values: dict[str, Any]
     #: The computed results the values name, by id, with the values the file carries of them.
     computed: dict[str, CarriedResult]
+    #: The figures' pictures the file carries, by (tracker, conversation): figure id to ``(mime type, bytes)``.
+    figures: dict[tuple[str, str], dict[str, tuple[str, bytes]]]
     sha256: str
 
 
@@ -1385,6 +1420,8 @@ class _Reading:
         self.step_chunks: dict[str, list[Any]] = {record["id"]: [] for record in manifest["trackers"]}
         self.journal_chunks: dict[str, Any] = {}
         self.chats: dict[str, dict[str, Any]] = {}
+        #: The figures' pictures by (tracker, conversation), each figure id to ``(mime type, bytes)``, in the file's order.
+        self.figures: dict[tuple[str, str], dict[str, tuple[str, bytes]]] = {}
         #: While the eager values are joined, a part or an array only the lazy chunks hold is refused.
         self.eager_only = False
         self.joiner = _PartJoiner(self.skeleton_of, self.array_of)
@@ -1469,9 +1506,25 @@ class _Reading:
             names = self.take_map(self.value_skeletons, _parse_json(payload, "its values"), "its values")
             if meta["priority"] == "eager":
                 self.eager_hashes.extend(names)
-        else:
+        elif kind == "chat":
             label = f'the conversation "{meta["conversation"]}"'
-            self.chats[meta["id"]] = {"conversation": meta["conversation"], "transcript": _require_json(_parse_json(payload, label), label)}
+            self.chats[meta["id"]] = {
+                "tracker": meta["tracker"], "conversation": meta["conversation"], "transcript": _require_json(_parse_json(payload, label), label),
+            }
+        else:
+            self.take_figure(meta, payload)
+
+    def take_figure(self, meta: dict[str, Any], payload: bytes) -> None:
+        """A figure's picture, checked against its conversation (read by now: every chat comes before the figures)."""
+        chat = next(chat for chat in self.chats.values() if chat["tracker"] == meta["tracker"] and chat["conversation"] == meta["conversation"])
+        transcript = chat["transcript"]
+        figures = transcript.get("figures") if isinstance(transcript, dict) else None
+        label = f'its chunk "{meta["id"]}"'
+        if not isinstance(figures, list) or not any(isinstance(entry, dict) and entry.get("id") == meta["figure"] for entry in figures):
+            raise _damaged(f"{label} is of figure {meta['figure']}, which its conversation does not keep.")
+        if not payload.startswith(FIGURE_IMAGE_TYPES[meta["mimeType"]]):
+            raise _damaged(f"{label} is not an image of type {meta['mimeType']}.")
+        self.figures.setdefault((meta["tracker"], meta["conversation"]), {})[meta["figure"]] = (meta["mimeType"], bytes(payload))
 
     def join_values(self, hashes: Any, label: str) -> None:
         """Join each value and check it against its hash (a part's name is never trusted)."""
@@ -1697,6 +1750,7 @@ def _read_contents(path: Path) -> _Contents:
         trackers=trackers,
         values=reading.values,
         computed=computed,
+        figures=reading.figures,
         sha256=digest.hexdigest(),
     )
 
@@ -1906,10 +1960,30 @@ class CellucidSession:
     def conversations(self, tracker: str | Tracker | None = None) -> list[dict[str, Any]]:
         """The conversations kept with a tracker (its name, id, the tracker,
         or ``None``: the one shown), in its order: ``{"conversation": id,
-        "transcript": JSON}`` each. A file holds them only when the person
-        chose to include them."""
+        "transcript": JSON, "figures": {figure id: (mime type, bytes)}}``
+        each. A file holds them only when the person chose to include them.
+
+        ``figures`` holds the pictures the file carries of the conversation's
+        figures (a transcript keeps each figure as its recipe, in its
+        ``figures``), as the encoded images the web app wrote
+        (``"image/jpeg"``), in the file's order; a figure the web app could
+        not draw when it wrote the file has none. Applying a session ignores
+        them: a picture changes no data.
+
+        Examples
+        --------
+        >>> for conversation in session.conversations():
+        ...     for figure, (mime_type, data) in conversation["figures"].items():
+        ...         Path(f"{figure}.jpg").write_bytes(data)
+        """
         found = tracker if isinstance(tracker, Tracker) else self.tracker(tracker)
-        return [{"conversation": conversation, "transcript": copy.deepcopy(transcript)} for conversation, transcript in found.chats]
+        return [
+            {
+                "conversation": conversation, "transcript": copy.deepcopy(transcript),
+                "figures": dict(self._contents.figures.get((found.id, conversation), {})),
+            }
+            for conversation, transcript in found.chats
+        ]
 
     def _value(self, value_hash: str) -> Any:
         """One value as the file holds it (typed arrays as :class:`_Array`)."""
