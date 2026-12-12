@@ -150,7 +150,9 @@ desktop, ChatGPT), every picture an agent takes, of your view
 (`view_picture`) or of a plot (`analysis_picture`: an analysis's plot or a
 computed result's plot), and a dataset opened (`dataset_open`) come with a
 card (`ui://cellucid/view`): the picture, headed by the plot's title or the
-dataset's name, the step it was taken after, **Refresh** (the same plot or
+dataset's name, the step it was taken after, named as the chat's figure cards
+name it (under names and summaries only, without the numbers the switch
+withholds), **Refresh** (the same plot or
 view, as the agent asked for it, as it is now) and **Open in Cellucid** (the
 dataset's public link, or Cellucid when it has none). The card is one page
 with nothing to fetch; no dataset byte reaches it or the relay. The card

@@ -180,6 +180,7 @@ from ._computed import (
     write_computed,
 )
 from ._fields import _plan_user_fields
+from ._groupings import column_names_after, rename_groupings
 from ._highlights import _plan_highlights, column_part, unique_column
 from ._labels import _plan_labels
 from ._mudata import MuDataSessionView
@@ -635,7 +636,15 @@ def history_applied(adata: Any) -> list[dict[str, Any]]:
 
 
 def _same_column(existing: pd.Series, planned: pd.Series) -> bool:
-    return bool(existing.reset_index(drop=True).equals(planned.reset_index(drop=True)))
+    """Whether the object's column holds the planned one. Numbers are the
+    same at any width of one kind (``_history_rules.same_numbers``): an R
+    object holds every float as a double, so what an R apply wrote of a
+    float32 value reads back as that value, and the web app's and
+    cellucid-r's applies compare it so too."""
+    held, want = existing.reset_index(drop=True), planned.reset_index(drop=True)
+    if isinstance(held.dtype, np.dtype) and isinstance(want.dtype, np.dtype) and {held.dtype.kind, want.dtype.kind} <= set("fiu"):
+        return _rules.same_numbers(held.to_numpy(), want.to_numpy())
+    return bool(held.equals(want))
 
 
 # ---------------------------------------------------------------------------
@@ -688,6 +697,9 @@ class _Writes:
     #: ``uns`` key, and what ``uns['cellucid']['analyses']`` becomes (None: as it is).
     analyses: dict[str, dict[str, Any]]
     analyses_record: str | None
+    #: Each name a record may give a column that names another column once the apply is made, to that name
+    #: (:func:`._groupings.column_names_after`): what scanpy's records are renamed by.
+    grouping_names: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -891,7 +903,9 @@ def _plan(
     # An element by a labeling's categories is held to the column as the labels plan leaves it, the object's record's
     # too (``followers``: those of no result the step decides).
     followers = follow_labelings(decided, adata, planned.obs, labels, earlier_renames)
-    computed = computed_rows(decided if followers is None else [*decided, followers], adata, labels.rename)
+    # The name each column a record names has once the apply is made: what scanpy's records are held to.
+    names = column_names_after([str(name) for name in planned.obs.columns], labels.rename, earlier_renames)
+    computed = computed_rows(decided if followers is None else [*decided, followers], adata, names)
     # The data mapping at the step: the matrix a Marker genes result of the mapped matrix read, and its genes' names.
     at_step = plain.get("mapping")
     step_mapping: Mapping[str, Any] = at_step if isinstance(at_step, Mapping) else fingerprint["dataMapping"]
@@ -900,6 +914,7 @@ def _plan(
         plain.get(ANALYSIS_DOMAIN), adata, overwrite=overwrite, matrix=step_mapping.get("expression") or "X",
         taken=[write.key for write in computed.writes if write.slot == "uns" and write.modality is None],
         id_of=partial(_gene_ids, adata, step_mapping),
+        names=names,
     )
     present_after = (set(map(str, planned.obs.columns)) - set(labels.rename)) | set(labels.rename.values())
 
@@ -978,7 +993,7 @@ def _plan(
         columns=columns, replaced=labels.replaced, rename=labels.rename, gene_sets=gene_sets, renamed=labels.renamed,
         gene_set_columns=gene_set_columns, recolor=column_colors.recolor, computed=computed.writes, computed_removes=computed.removes,
         computed_record=computed.record,
-        analyses=analyses.uns, analyses_record=analyses.record,
+        analyses=analyses.uns, analyses_record=analyses.record, grouping_names=names,
     )
     object.__setattr__(plan, _CONTEXT, _PlanContext(
         session=session, adata=adata, tracker=tracker, branch=branch, step=step, overwrite=overwrite, shown_as=shown_as,
@@ -1232,6 +1247,9 @@ def _write(plan: ApplyPlan) -> ApplyReport:
     write_computed(target, writes.computed)
     remove_computed(target, writes.computed_removes)
     write_columns(target, writes.columns, replace=writes.replaced, rename=writes.rename, recolor=writes.recolor)
+    # scanpy's records that name a column name it as the object holds it now, the object's own among them; those it
+    # keys by the column under the key of its new name. The Marker genes records written below name it so already.
+    rename_groupings(target.uns, writes.grouping_names)
     # The gene sets' columns, where a computed column of the same gene axis goes: a new one after the frame's
     # columns, a replaced one in its place.
     gene_set_columns = writes.gene_set_columns
@@ -1314,7 +1332,11 @@ def apply_cellucid_session_to_anndata(
     ``uns['<groups>_sizes']``) only where the grouping column, as the apply
     leaves it, holds the categories they were computed by, in order, a
     category the session renames counting as itself), ``column-renamed`` (an obs
-    column renamed in place), ``categories-renamed`` and
+    column renamed in place, with its colors and scanpy's records that name
+    it: a Marker genes record's ``params['groupby']``, a dendrogram's
+    ``groupby`` and key, PAGA's ``groups`` and sizes' key, an embedding
+    density's ``covariate``, the doublet scores' ``batched_by``; a record of
+    any other structure is left as it is), ``categories-renamed`` and
     ``categories-merged`` (a category renamed, or renamed into one the column
     has: the two become one), ``field-deleted`` (recorded, never applied:
     the column stays), ``user-field`` (a column per field the session made: a

@@ -11,7 +11,7 @@ first when one is missing, the keys it writes, the numbers its result answers, w
 same, where its results differ from what it stands for, and what to cite. What each method is for,
 and how to read its result, is {doc}`14_compute_methods`.
 
-Compute offers 27 methods. Each is one action (`compute.<method>`): the same thing whether a
+Compute offers 28 methods. Each is one action (`compute.<method>`): the same thing whether a
 person runs it from the Analysis panel, an agent calls its tool, or a Python or R viewer calls its
 method, and one step of the history either way ({doc}`../p_developer_docs/30_action_reference`).
 
@@ -19,6 +19,7 @@ method, and one step of the history either way ({doc}`../p_developer_docs/30_act
 |---|---|---|---|
 | Prepare | {ref}`QC metrics <compute-reference-qc-metrics>` | `sc.pp.calculate_qc_metrics` | `compute.qc-metrics` |
 | Prepare | {ref}`QC flags <compute-reference-qc-flags>` | `Single-cell best practices, quality control` | `compute.qc-flags` |
+| Prepare | {ref}`Size factors <compute-reference-normalize-total>` | `sc.pp.normalize_total` | `compute.normalize-total` |
 | Prepare | {ref}`Gene selection <compute-reference-highly-variable-genes>` | `scry::devianceFeatureSelection` on counts, `sc.pp.highly_variable_genes` on a matrix that is not counts | `compute.highly-variable-genes` |
 | Prepare | {ref}`PCA <compute-reference-pca>` | `sc.pp.pca` | `compute.pca` |
 | Neighbors and embeddings | {ref}`Neighbors <compute-reference-neighbors>` | `sc.pp.neighbors` | `compute.neighbors` |
@@ -265,6 +266,67 @@ adata.obs["mt_outlier"] = is_outlier(np.log(fraction) - np.log1p(-fraction), 3, 
 - Germain, P.-L., Sonrel, A. & Robinson, M. D. pipeComp, a general framework for the evaluation of computational pipelines, reveals performant single cell RNA-seq preprocessing tools. Genome Biol. 21, 227 (2020). [doi:10.1186/s13059-020-02136-7](https://doi.org/10.1186/s13059-020-02136-7)
 - Heumos, L. et al. Best practices for single-cell analysis across modalities. Nat. Rev. Genet. 24, 550-572 (2023). [doi:10.1038/s41576-023-00586-w](https://doi.org/10.1038/s41576-023-00586-w)
 
+(compute-reference-normalize-total)=
+### Size factors
+
+Each cell's size factor: its total count over the Expression values target. It stands for `sc.pp.normalize_total`. As an action it is `compute.normalize-total`: the agent tool `compute_normalize_total`, `viewer.compute_normalize_total()` in Python and `cellucid_compute_normalize_total()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `exclude_highly_expressed` | Leave out highly expressed genes | Off | On or off | Shown | Leave out of each cell's total the genes that hold more than a share of some cell's counts, so a few very highly expressed genes do not set the factors (Weinreb et al., 2018). The genes left out are counted in the result. |
+| `max_fraction` | Share of a cell | 0.05 | A number, at least 0, at most 1 | More options | A gene is highly expressed, and left out, when its count in at least one cell is more than this share of that cell's total over every gene. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+
+It also takes the options every method has ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+
+**Writes**
+
+With no name given: obs size_factor.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `size_factor` | `obs['size_factor']` | `obs.numbers` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `zero_cells` | Cells with no counts | integer |
+| `excluded_genes` | Highly expressed genes left out | integer, for some options |
+| `counts` | Read counts | boolean |
+| `non_finite` | Values left out | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Size factor of each cell (`histogram`)
+
+**What a result records beside its options:** values, normalized to.
+
+**The scanpy line** that asks for the same, with every option at its default:
+
+```python
+sc.pp.normalize_total(adata, target_sum=10000, key_added="size_factor")
+```
+
+**Where it differs from scanpy**
+
+- The target is the Expression values target (10,000, or the median of the cells' totals it took), the total every method that normalizes and the values shown share; scanpy's target_sum=None is a median of its own, over the totals after the genes left out where it leaves some out, and over the cells with a count on a dense matrix only.
+- Each cell's total is a float64 sum of the matrix read, ascending gene, a value that is not a number left out (and counted); scanpy sums in the matrix's type, where such a value makes the total not a number.
+- A gene is highly expressed by its count against each cell's float64 total; scanpy compares against a float32 total on a sparse matrix.
+- The factor is written as a field only: the matrix is never rewritten, where scanpy normalizes X in place.
+- A cell outside the cells it is computed on has no value.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Wolf, F. A., Angerer, P. & Theis, F. J. SCANPY: large-scale single-cell gene expression data analysis. Genome Biol. 19, 15 (2018). [doi:10.1186/s13059-017-1382-0](https://doi.org/10.1186/s13059-017-1382-0)
+- Weinreb, C., Wolock, S. & Klein, A. M. SPRING: a kinetic interface for visualizing high dimensional single-cell expression data. Bioinformatics 34, 1246-1248 (2018). [doi:10.1093/bioinformatics/btx792](https://doi.org/10.1093/bioinformatics/btx792)
+
 (compute-reference-highly-variable-genes)=
 ### Gene selection
 
@@ -273,7 +335,7 @@ The genes that vary most across the cells, by binomial deviance, Pearson residua
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
 | `flavor` | Flavor | Automatic | `auto` (Automatic), `deviance` (Binomial deviance), when the data allows it, `pearson_residuals` (Pearson residuals), when the data allows it, `seurat_v3` (seurat_v3), when the data allows it, `seurat` (seurat), `cell_ranger` (cell_ranger) | Shown | How a gene's variation is measured. Automatic: the binomial deviance of the counts (Single-cell Best Practices), or seurat's dispersion on a matrix that holds no counts or when cut-offs select. Pearson residuals and seurat_v3 model the counts too; seurat and cell_ranger read normalised values. |
-| `n_top_genes` | Genes | seurat, cell_ranger: by cut-offs; others 4,000 | A whole number, at least 1, or nothing | Shown | How many genes are selected: exactly this many, the most variable first. Left blank, seurat and cell_ranger select by the cut-offs of mean and dispersion instead, as scanpy does; the other flavors only rank, and take 4,000. |
+| `n_top_genes` | Genes | 4,000, or by cut-offs | A whole number, at least 1, or nothing | Shown | How many genes are selected: exactly this many, the most variable first. Left blank, seurat and cell_ranger select by the cut-offs of mean and dispersion instead, as scanpy does; the other flavors only rank, and take 4,000. |
 | `min_cells` | Least cells of a gene | 20 | A whole number, at least 0 | More options | A gene with counts in fewer cells is not selected, as Single-cell Best Practices filters genes before it selects; its statistics are still written. 0 lets every gene in. |
 | `batch_key` | Batches | Every cell one batch | A categorical `obs` key, or nothing | More options | A categorical field whose batches are each measured apart and then combined, so genes that differ between batches are not taken for variable ones. Left to None, every cell is one batch. |
 | `n_bins` | Bins of the mean | 20 | A whole number, at least 1 | More options | seurat normalises a gene's dispersion within the genes of a similar mean, in this many bins of equal width; cell_ranger bins by percentiles and does not read it. |
@@ -283,7 +345,7 @@ The genes that vary most across the cells, by binomial deviance, Pearson residua
 | `max_disp` | Most dispersion | None | A number, or nothing | Shown | Selecting by cut-offs, a gene's normalised dispersion must be below this. Left blank, there is no upper cut-off. |
 | `span` | Loess span | 0.3 | A number, more than 0, at most 1 | More options | The share of the genes each local fit of the log variance on the log mean takes in, for seurat_v3's trend. |
 | `theta` | Overdispersion | 100 | A number, more than 0 | More options | The overdispersion of the negative binomial the Pearson residuals are of: larger is closer to a Poisson. 100 is scanpy's and Lause et al.'s choice. |
-| `clip` | Clip residuals at | The square root of each batch's cells | A number, at least 0, or nothing | More options | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, each batch its own. |
+| `clip` | Clip residuals at | Square root of the cells | A number, at least 0, or nothing | More options | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, each batch its own. |
 | `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
 
 It also takes the options every method has ({ref}`compute-reference-shared`).
@@ -393,7 +455,7 @@ Principal components of the selected genes' log-normalised values. It stands for
 | `zero_center` | Centre each gene | On | On or off | More options | Take each gene's mean out before the components are computed, as principal components are defined. Off, the components are of the values as they are (scanpy's truncated SVD), which keeps the first component close to the mean. |
 | `scale` | Scale each gene | Off | On or off | More options | Divide each gene by its standard deviation, so every gene weighs the same whatever its spread. Off by default, as Single-cell Best Practices advises: scaling lifts genes that only vary by noise. A gene that never varies is left as it is. |
 | `theta` | Overdispersion | 100 | A number, at least 0 | More options | The overdispersion of the negative binomial the Pearson residuals are of: larger is closer to a Poisson. 100 is scanpy's and Lause et al.'s choice. |
-| `clip` | Clip residuals at | The square root of the cells | A number, at least 0, or nothing | More options | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, as scanpy clips them. |
+| `clip` | Clip residuals at | Square root of the cells | A number, at least 0, or nothing | More options | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, as scanpy clips them. |
 | `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
@@ -595,8 +657,9 @@ sc.tl.umap(adata, min_dist=0.5, spread=1, n_components=2, maxiter=300, alpha=1, 
 **Where it differs from scanpy**
 
 - The layout starts from the principal components of the latent space the graph was made from unless another start is asked, not from a spectral layout of the graph (scanpy's default, init_pos="spectral").
-- A spectral start lays each connected part of the graph out on its own and places it where the latent's principal components put its cells, at their size (along an axis the latent has no component for, about its centre and as deep as the part's widest axis); umap-learn places the parts by a spectral layout of their centres. Its eigenvectors are computed by Cellucid's own block solver with a fixed number of products, not by ARPACK, and no noise is added to them.
+- A spectral start lays each connected part of the graph out on its own and places it where the latent's principal components put its cells, at their size (along an axis the latent has no component for, by its columns or by the directions its cells spread along, about its centre and as deep as the part's widest axis); umap-learn places the parts by a spectral layout of their centres. Its eigenvectors are computed by Cellucid's own block solver with a fixed number of products, not by ARPACK, and no noise is added to them.
 - A PAGA start in 3 dimensions lays the groups out in 3 dimensions from PAGA's connectivities (scanpy's PAGA start is 2-dimensional), and one from a PAGA that was never laid out lays its groups out first, where scanpy needs sc.pl.paga to have laid them out; the draws that spread a group's cells are Cellucid's, and a cell of no group starts at the middle of the groups.
+- A PCA start in more dimensions than the latent's cells spread along (its rank: spatial coordinates stored as x, y and 0) is refused, as one of more dimensions than the latent has columns is; umap-learn adds noise of 0.0001 to its start, which spreads such a layout along the missing axis by chance.
 - It runs 300 epochs at every size unless told otherwise; umap-learn runs 500 for small datasets and 200 for large ones.
 - Each epoch moves every cell from the positions the epoch before left, and a cell is pushed by exactly the number of negative samples: the result is the same in every browser and on any number of cores, where umap-learn's depends on the order its threads run in.
 - A layout in 3 dimensions is written as X_umap_3d, so it never replaces the one in 2; scanpy writes both as X_umap.
@@ -620,7 +683,7 @@ A t-SNE of a latent space in 2 dimensions. It stands for `sc.tl.tsne`. As an act
 | `early_exaggeration_iter` | Early iterations | 250 | A whole number, at least 0 | More options | How many first iterations run with the early exaggeration (openTSNE's early_exaggeration_iter). |
 | `n_iter` | Iterations | 500 | A whole number, at least 0 | More options | How many iterations run after the early ones (openTSNE's n_iter). More take longer in proportion; the divergence by iteration shows whether the layout still moved. |
 | `exaggeration` | Exaggeration | 1 | A number, more than 0 | More options | How much more strongly neighbors pull after the early iterations. 1 is t-SNE; values over 1 draw broader, more connected structure, nearer a UMAP. |
-| `learning_rate` | Learning rate | The cells over the exaggeration, in each phase | A number, more than 0, or nothing | More options | How far each iteration moves the cells. Left to Automatic, the number of cells over the exaggeration in force: the cells over 12 in the early iterations, then the cells, so a large dataset converges in the same iterations as a small one. |
+| `learning_rate` | Learning rate | Cells ÷ exaggeration | A number, more than 0, or nothing | More options | How far each iteration moves the cells. Left to Automatic, the number of cells over the exaggeration in force: the cells over 12 in the early iterations, then the cells, so a large dataset converges in the same iterations as a small one. |
 | `graph` | Neighbors | Its own neighbors, computed first | An `obsp` key, or nothing | More options | The neighbors whose distances the affinities are computed from. Left to Automatic, its own (tsne_neighbors, three times the perplexity, of the latent space below), computed first and reused while they fit. A graph named here is read as it is: one of fewer neighbors than three times the perplexity holds the cells less far. |
 | `use_rep` | Latent space | The mapped latent space, else the best ranked | An `obsm` key, or nothing | More options | The obsm array its own neighbors are computed in, and whose principal components the layout starts from. Left to Automatic, the latent space the data mapping names, else the best one by name. |
 | `n_pcs` | Columns used | All columns | A whole number, at least 1, or nothing | More options | Compare cells in the first columns of the latent space only, where its own neighbors are computed. Left blank, every column is used. |
@@ -2162,15 +2225,15 @@ The cells mapped onto a reference dataset: its labels carried over with their co
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `reference` | Reference | Not chosen: a reference is needed | A dataset by its name: a sample's, a dataset of My datasets, or a link | Shown | The dataset read beside the open one: a sample, a dataset of My datasets, or a link. It is read in this tab and never shown; a link this tab has not seen is confirmed first. |
+| `reference` | Reference | None chosen yet | A dataset by its name: a sample's, a dataset of My datasets, or a link | Shown | The dataset read beside the open one: a sample, a dataset of My datasets, or a link. It is read in this tab and never shown; a link this tab has not seen is confirmed first. |
 | `reference_kind` | Look the reference up in | Anywhere | `any` (Anywhere), `sample` (Samples), `my-datasets` (My datasets), `link` (Links) | More options | Where the reference's name is looked up: anywhere (a sample, then My datasets, then a link), or only there. |
 | `reference_cells` | Reference cells | Every cell | A number, more than 0, or nothing | More options | How many of the reference's cells are read: a share (1 or less) or a count, chosen uniformly. Fewer cells read and compute less. |
 | `reference_modality` | Reference modality | The reference's own | Text, or nothing | More options | The modality of a MuData reference that is read: the one its launch defaults open when left empty. |
-| `labels` | Labels carried | The reference's cell types, else its clusters | A categorical `obs` key, `false` (None: no labels carried over: the cells are placed only), or nothing | Shown | The categorical field of the reference whose labels the cells are given, each the label most of its nearest reference cells carry. Left to Automatic, the reference's cell types, else its clusters, by name. |
+| `labels` | Labels carried | The reference's cell types, else its clusters | A list of distinct categorical keys of `obs`, `false` (None: no labels carried over: the cells are placed only), or nothing | Shown | The categorical fields of the reference whose labels the cells are given, each the label most of its nearest reference cells carry. Several (cell types and their coarse level) are carried by one search of the nearest cells, each voted on its own. Left to Automatic, the reference's cell types, else its clusters, by name. |
 | `embedding` | Placed on | The reference's UMAP, else its first embedding | An `obsm` key of 2 or 3 columns, `false` (None: the cells are not placed: labels and the projection only), or nothing | Shown | The embedding of the reference the cells are placed on, among their nearest reference cells, by umap-learn's transform; the reference's own cells keep their places. Left to Automatic, its UMAP, else its first embedding of 2 or 3 columns. |
 | `reference_pcs` | Reference components | Its principal components, else computed first | An `obsm` key, or nothing | More options | The principal components of the reference the cells are projected on. Left to Automatic, the ones it stores (X_pca with its loadings); with none, they are computed on the reference first and kept with it, so a second mapping onto it reuses them. |
 | `n_pcs` | Components used | Every component | A whole number, at least 1, or nothing | More options | Project and compare the cells on the first components of the reference only. Left blank, every component of its basis. |
-| `n_neighbors` | Neighbors | 15 | A whole number, at least 1 | Shown | How many of its nearest reference cells each cell's label is voted by and its place is taken among: scanpy's 15, the size of the reference's own neighbor graph, by default. |
+| `n_neighbors` | Neighbors | Reference's, else 15 | A whole number, at least 1, or nothing | Shown | How many of its nearest reference cells each cell's label is voted by and its place is taken among. Left to Automatic, the n_neighbors the reference's graph records, else 15, as scanpy's ingest takes them. |
 | `center` | Centred by | The cells' own means | `query` (The cells' own means), `reference` (The reference's means) | More options | The gene means the cells' values are centred by before they are projected: their own (scanpy's, which takes out a shift between the two datasets), or the reference's, the means of its cells as this run reads them. |
 | `weigh` | Vote | One vote a neighbor | `uniform` (One vote a neighbor), `membership` (Weighed by nearness) | More options | How the nearest reference cells vote for a cell's label: one vote each (scanpy's), or each weighed by how near it is, as the placement weighs it. |
 | `n_epochs` | Epochs | 100 at every size | A whole number, at least 1, or nothing | More options | How many epochs the placement moves the cells for, the reference's cells held where they are. Left blank, 100 at every size. |
@@ -2184,7 +2247,7 @@ It also takes the options every method has ({ref}`compute-reference-shared`).
 - Expression values: named by `matrix`.
 - Expression values of the reference: the one Automatic reads.
 - Latent space of the reference (`obsm`): named by `reference_pcs`; when the dataset has none, PCA are computed first (its `latent`).
-- Labeling of the reference (`obs`): named by `labels`.
+- Labelings of the reference (`obs`): named by `labels`.
 - Embedding of the reference (`obsm`): named by `embedding`.
 
 **Writes**
@@ -2193,8 +2256,8 @@ With no name given: obs <labels>, obs <labels>_confidence, obsm X_pca, obsm <emb
 
 | Element | Key with no name given | Structure | Asked for | Written |
 |---|---|---|---|---|
-| `labels` | `obs['<labels>']` | `obs.labels` | Yes | A labeling of the reference is carried |
-| `confidence` | `obs['labels_confidence']` | `obs.numbers` | Yes | A labeling of the reference is carried |
+| `labels.<i>` | `obs['<labels>']` | `obs.labels` | Yes | For each value of `labels` its recipe resolves |
+| `confidence.<i>` | `obs['undefined_confidence']` | `obs.numbers` | Yes | For each value of `labels` its recipe resolves |
 | `projection` | `obsm['X_pca']` | `obsm.latent` | Yes | Always |
 | `placement` | `obsm['<embedding>']` | `obsm.embedding` | Yes | The cells are placed on an embedding |
 | `record` | `uns['ingest']` | `uns.record` | Yes | Always |
@@ -2216,11 +2279,11 @@ With no name given: obs <labels>, obs <labels>_confidence, obsm X_pca, obsm <emb
 | `recall_p01` | Search recall, 1st percentile | number |
 | `recall_under_bar` | Recall under the bar | boolean |
 | `unplaced` | Cells with no projection | integer |
-| `labelled` | Cells labelled | integer, for some options |
-| `unlabelled` | Cells no labelled neighbor reached | integer, for some options |
-| `tied` | Votes tied | integer, for some options |
-| `confidence_mean` | Mean confidence | number, for some options |
-| `share_under_half` | Share of cells under 0.5 confidence | number, for some options |
+| `voted` | Cells labelled, by labeling | list of numbers, for some options |
+| `unlabelled` | Cells no labelled neighbor reached, by labeling | list of numbers, for some options |
+| `votes_tied` | Votes tied, by labeling | list of numbers, for some options |
+| `confidence_mean` | Mean confidence, by labeling | list of numbers, for some options |
+| `share_under_half` | Share of cells under 0.5 confidence, by labeling | list of numbers, for some options |
 | `epochs` | Epochs | integer, for some options |
 | `placed` | Cells placed | integer, for some options |
 | `placement_non_finite` | Cells not placed | integer, for some options |

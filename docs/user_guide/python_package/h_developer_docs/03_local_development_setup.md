@@ -64,7 +64,9 @@ What this does:
 - installs developer tooling (`pytest`, `pytest-cov`, `ruff`, `mypy`, `pre-commit`),
 - installs documentation tooling (Sphinx + MyST),
 - installs `mudata` through the `dev` extra, which brings the `mudata` extra
-  with it: the MuData tests need it (CI installs `.[dev]`).
+  with it: the MuData tests need it (CI installs `.[dev]`),
+- installs scanpy (with its `paga` extra, for igraph): the round-trip tests run
+  scanpy's own calls on what the package writes.
 
 ---
 

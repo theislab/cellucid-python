@@ -277,7 +277,7 @@ write one copy of the arrays of a computation. On a page that is not
 isolated the same computations run on buffers handed between the workers,
 with the same results, more slowly and with more memory
 ({doc}`../../web_app/p_developer_docs/39_decisions_cross_origin_isolation`,
-{doc}`../../web_app/p_developer_docs/40_decisions_compute`).
+{doc}`../../web_app/p_developer_docs/40_decisions_compute/05_engine_and_worker_gang`).
 
 ## Notebook-specific security notes
 

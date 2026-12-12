@@ -109,7 +109,9 @@ def _require_category_primitive(value: Any, *, label: str) -> str | bool | int |
 
 def _category_identity(value: Any) -> tuple[str, Any]:
     """A category label's identity as JavaScript tells labels apart: ``1``
-    and ``"1"`` differ, ``1`` and ``1.0`` do not."""
+    and ``"1"`` differ, ``1`` and ``1.0`` do not. It checks a session's own
+    lists, as the viewer's validator does; an apply names a column's
+    category by its label's text (``_history_rules.category_label_text``)."""
     if isinstance(value, bool | np.bool_):
         return ("boolean", bool(value))
     if isinstance(value, str):

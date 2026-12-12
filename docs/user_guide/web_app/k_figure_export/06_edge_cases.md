@@ -190,6 +190,7 @@ The blockers, and what each one wants you to do:
 |---|---|
 | **Connectivity overlay not exported** | Same reasoning for the neighbor-graph edges. Turn `Show connectivity edges` off. |
 | **_<Mode>_ render mode not exported** | The active render mode has no figure renderer. Switch back to `Points`. |
+| **Density ink cannot be drawn as vector circles** | The view is drawn in the `Density ink` shader quality and the SVG strategy is **Full vector** or **Optimized vector**, which write each cell as a circle. Choose **Hybrid** or **PNG**, which draw the ink as the screen does, or another shader quality. |
 | **Velocity overlay state unavailable** (whether the vector field is shown cannot be read, so whether to draw its arrows) / **PAGA overlay state unavailable** (the same for the PAGA graph) / **Active render mode unavailable** / **Active viewer background unavailable** | The exporter could not read the state it needs in order to reproduce the view faithfully, so it refuses rather than guessing. Reload before exporting. |
 
 This is a different mechanism from the **Never exported** line in the Labels &
@@ -274,6 +275,23 @@ If you need the exported points to match the on-screen appearance:
 - export **PNG** or **Hybrid SVG**,
 - ensure the current environment exposes WebGL2 before exporting.
 
+### Density ink: PNG and Hybrid only
+
+In the `Density ink` shader quality the cells are not dots: their ink is added
+up into a density and inked against the view's typical density
+({doc}`../c_core_interactions/03_render_modes_points_vs_volumetric_smoke`).
+**PNG** and the **Hybrid** SVG draw it with the screen's own passes, in the
+screen's order, with the same `Ink strength` and `Mix`. On a `White` or
+`Black` background with no grid, a figure at the view's size is the view's
+pixels; on a grid, studio or look background the ink is drawn over the
+background the figure draws. A larger figure looks the same, because the ink
+follows the typical density of what it shows.
+
+**Full vector** and **Optimized vector** have no circle that is a density, so
+the export is blocked (above). With **Emphasize selection** on, the cells that
+are not selected are inked in the gray beneath the selected ones, since the
+ink has no per-cell transparency to fade them.
+
 ### Atmospheric fog and 3D lighting in vector exports
 
 **Atmospheric fog** is a depth cue, not decoration: it fades and thins points
@@ -335,7 +353,9 @@ grid over the plot, as scVelo's `velocity_embedding_grid` draws them.
   shows, for every panel whose embedding it is bound to, from the cells the
   panel shows (its filters and hidden categories) with a vector, carried
   through the panel's own camera onto the plot. A panel showing another
-  embedding draws none, as on screen.
+  embedding draws none, as on screen, and so does one where the overlay
+  stopped because its rendering failed (the switch stays on and its line says
+  why).
 - **How each arrow is made.** The plot is covered by a grid of 40 nodes along
   its longer side. Each node takes the Gaussian-weighted mean of nearby cells'
   vectors (a width of half a grid step), divided by the larger of 1 and the

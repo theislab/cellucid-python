@@ -147,12 +147,15 @@ changes a number. The operations are:
   values or more over all pages);
 - order statistics (`COMPUTE_ORDER_STATISTICS`): the median and quartiles of
   Quick Insights and the median of signature scores, for 500,000 finite values
-  or more.
+  or more. A Compute run's summary takes the medians its kernel names
+  (`kernel.medians`, batch mixing's iLISI and cLISI) by `COMPUTE_MEDIAN`, one
+  selection a worker, before the summary (`compute/order-statistics.js`).
 - the Genes panel's hierarchical clustering (`COMPUTE_PAIRWISE_DISTANCES` in
   row blocks across the pool, then `COMPUTE_AGGLOMERATION` in one worker,
   `numerics/hierarchy.js`, the one module the Compute dendrogram uses too:
   scipy's linkage and leaf order, pandas' Pearson), always in the workers.
-  The dot plot's own group order calls the same module on the page's thread.
+  The dot plot's own group order, without a dendrogram, is clustered by the same
+  engine (`genes-panel/clustering-engine.js` `clusterMatrix`), in the workers too.
   Either takes for its groups the order and tree of the field's dendrogram when it
   has one whose leaves are its groups (`shared/dendrogram-order.js`);
 - per-cell CSV files (`COMPUTE_CSV_EXPORT`, `operations/csv-export.js`): each

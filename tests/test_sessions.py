@@ -58,6 +58,7 @@ from cellucid.anndata_session._apply import (
     name_hashes,
 )
 from cellucid.anndata_session._colors import COLORS_NOTE
+from cellucid.anndata_session._groupings import RENAMED_COLUMN_NOTE
 from cellucid.history import NOTE_COLUMNS, STEP_COLUMNS, Diff
 from cellucid.session import (
     SESSION_SIGNATURE,
@@ -543,6 +544,16 @@ def test_applying_again_is_a_no_op_and_dry_run_false_applies_at_once(golden: Cel
     assert not again.applied and again.provenance is None
     assert {row.status for row in again.plan.rows} == {"unchanged", "not-applied"}
     assert len(history_applied(adata)) == 1
+    # An R object holds every float as a double: the score and the Marker genes statistics
+    # read back at that width hold the same values.
+    adata.obs["score"] = adata.obs["score"].astype(np.float64)
+    record = adata.uns["rank_genes_groups"]
+    for name, item in list(record.items()):
+        if isinstance(item, np.ndarray) and item.dtype.names:
+            record[name] = item.astype([(field, "<f8" if item.dtype[field].kind == "f" else item.dtype[field]) for field in item.dtype.names])
+    wide = apply_cellucid_session_to_anndata(adata, golden, dry_run=True)
+    assert {row.name: row.status for row in wide.rows if row.name in ("score", "uns/rank_genes_groups")} == {
+        "score": "unchanged", "uns/rank_genes_groups": "unchanged"}
 
 
 def test_keep_session_keeps_the_file_to_rebuild_the_history(golden: CellucidSession, tmp_path: Path) -> None:
@@ -750,20 +761,21 @@ def test_labels_rename_columns_and_categories_in_place(tmp_path: Path) -> None:
     adata = _small()
     plan = read_session(_write(tmp_path, {"set": {"field-overlays": overlays}})).apply(adata)
     assert [(row.kind, row.name, row.column, list(row.from_), row.status, row.note) for row in plan.rows] == [
-        ("column-renamed", "cluster", None, ["leiden"], "write", None),
+        ("column-renamed", "cluster", None, ["leiden"], "write", RENAMED_COLUMN_NOTE),
         ("column-renamed", "x", None, ["absent"], "not-applied", 'The object has no obs column "absent".'),
         ("column-renamed", "Gene one", None, ["G1"], "not-applied", "A gene's display name is recorded, never applied to the object."),
         ("categories-renamed", "B cell", "cell_type", ["B"], "write", None),
         ("categories-merged", "T", "cell_type", ["NK"], "write", None),
         ("categories-renamed", "y", "label", ["x1"], "write", None),
         ("categories-renamed", "one", "count", ["1"], "not-applied", 'The obs column "count" holds numbers, not categories.'),
-        # leiden holds "1" (text), not the number 1: labels told apart as JavaScript tells them.
-        ("categories-renamed", "One", "cluster", ["1"], "not-applied", 'The obs column "cluster" has no category "1".'),
+        # leiden holds "1" (text): the session's number 1 names it, a category being named by its label's text.
+        ("categories-renamed", "One", "cluster", ["1"], "write", None),
         ("field-deleted", "label", None, [], "not-applied", "A deletion is recorded, never applied to the object: the column stays."),
     ]
-    assert [row.cells for row in plan.rows if row.kind.startswith("categories-") and row.status == "write"] == [2, 1, 3]
+    assert [row.cells for row in plan.rows if row.kind.startswith("categories-") and row.status == "write"] == [2, 1, 3, 2]
     plan.apply()
     assert list(adata.obs.columns) == ["cell_type", "cluster", "label", "count"]
+    assert adata.obs["cluster"].tolist() == ["0", "One", "2", "0", "One", "2"]
     assert adata.obs["cell_type"].cat.categories.tolist() == ["B cell", "T"]
     assert adata.obs["cell_type"].tolist() == ["B cell", "T", "T", "T", "B cell", "T"]
     assert adata.obs["label"].tolist() == ["x0", "y", "x0", "y", "x0", "y"]

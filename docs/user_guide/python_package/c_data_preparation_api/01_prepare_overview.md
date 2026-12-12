@@ -13,12 +13,13 @@ MuData instead: {doc}`12_prepare_from_anndata_or_mudata`.
 
 | You pass | It is stored as |
 |---|---|
-| `data=adata` | every component below that `adata` holds: `obs`, `X` with `var`, `obsm`, `obsp['connectivities']`, `uns['cellucid']` |
+| `data=adata` | every component below that `adata` holds: `obs`, `X` with `var`, `obsm`, `obsp['connectivities']` with its record `uns['neighbors']`, `uns['cellucid']` |
 | `embeddings={"X_umap": ..., "X_pca": ...}` | `obsm[key]`, float32, every column |
 | `obs=` (a DataFrame) | `obs`; repeated text becomes categorical |
 | `var=` (a DataFrame) | `var` |
 | `gene_expression=` (sparse or dense) | `X`, gene-major (CSC when sparse), float32 |
 | `connectivities=` | `obsp['connectivities']`, symmetric CSR float32 |
+| `neighbors=adata.uns["neighbors"]` | `uns['neighbors']`, scanpy's record of the graph (`params` as given): scanpy's graph tools read the graph through it |
 | `vector_fields={"velocity": {"X_umap": ...}}` | `obsm['velocity_umap']` (`<field>_<basis>` for `X_<basis>`, scVelo's name) |
 | `dataset_id`, `dataset_name`, citation, source, launch defaults | `uns['cellucid']` (and `uns['title']`) |
 
@@ -112,6 +113,7 @@ writes. Everything else is optional:
 | `obs` | Cells are named `"0"` … `"n - 1"`; no metadata fields. |
 | `var`, `gene_expression` | No `X`; gene search is unavailable. `var` without `gene_expression` is refused. |
 | `connectivities` | No neighbor graph. |
+| `neighbors` | No `uns['neighbors']`: scanpy's `tl.umap`, `tl.diffmap` and `Neighbors` find no graph; the viewer takes the graph's latent space by its own rule. |
 | `vector_fields` | No velocity overlay. |
 | `dataset_description`, `citation_text`/`citation_url`, `source_name`/`source_url` | Not shown. |
 | `embedding_defaults`, `latent_key`, `obs_keys`, `var_gene_id_column`, `vector_field_default`, `normalize_embeddings`, `centroid_min_points` | The viewer's own choice; nothing is written to `uns['cellucid']['defaults']`. Without `latent_key` no outlier quantiles are stored, and the outlier filter waits for a latent space chosen in the viewer. |

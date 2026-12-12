@@ -199,7 +199,8 @@ GPU specifically, that is the tool — not the headline FPS.
   `min(2,000,000, cells ÷ 8)` points,
   a smaller window, a smaller point size, or turning antialiasing off. Shader
   quality did not change frame time measurably on the hardware measured, in 2D
-  or 3D. The reasons are in
+  or 3D, except `Density ink`, which costs a few milliseconds more a frame
+  (leave it if frames are slow). The reasons are in
   {doc}`02_performance_considerations_what_gets_slow_and_why`.
 
 Related docs:

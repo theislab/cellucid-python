@@ -65,14 +65,21 @@ the same way.
 |---|---|---|
 | `Cells(obj)`, `obj[[]]` (`meta.data`) | `colnames(sce)`, `colData(sce)` | the cells and their obs fields |
 | `Idents(obj)` | | the obs field `active_ident` |
-| `Embeddings(obj, "<r>")` for every reduction | `reducedDim(sce, "<name>")` | the embedding `X_<name>` (`X_umap`; scater's `PCA`, `UMAP`, `TSNE` are `X_pca`, `X_umap`, `X_tsne`; a name already `X_<name>`, as zellkonverter writes them, is itself; any other name keeps its case; two read as one key, the first) |
+| `Embeddings(obj, "<r>")` for every reduction | `reducedDim(sce, "<name>")` | the embedding `X_<name>` (`X_umap`; scater's `PCA`, `UMAP`, `TSNE` are `X_pca`, `X_umap`, `X_tsne`; a name already `X_<name>`, as zellkonverter writes them, is itself; any other name keeps its case; two read as one key, the first); a `LinearEmbeddingMatrix` (what anndataR makes of `X_pca` with its loadings) is read as its sample factors, and a `data.frame` of numbers (anndataR's reading of an obsm data frame) as a table of its columns |
 | the default assay's `data` layer (else `counts`) | `logcounts` (else `counts`) | the expression matrix `X`; the other is a layer |
 | `meta.features` / the Assay5 feature table, `VariableFeatures()` | `rowData(sce)`, row names | the gene table; `highly_variable` marks the variable features |
 | other assays (`ADT`, `peaks`, `SCT`) | `altExps(sce)` | modalities ({doc}`19_multimodal_mudata`), the default assay first |
 | `obj@graphs` (`RNA_snn`, `RNA_nn`) | `colPairs(sce)` (weights: the first metadata column, as `colPair(sce, asSparse = TRUE)` reads them) | neighbor graphs; the default assay's `RNA_snn` opens (its unit diagonal is no edge); the directed `RNA_nn` is listed, and refused as not symmetric if chosen |
 | Visium and FOV images | | the cells' positions as the embedding `spatial` |
 | `obj@misc$cellucid` | `metadata(sce)$cellucid` | what the dataset says about itself (`uns['cellucid']`) |
+| every other entry of `obj@misc` | every other entry of `metadata(sce)` | the `uns` entry of that name: scanpy's records (`neighbors`, `pca`, `paga`, `rank_genes_groups`), a column's colors (`<column>_colors`), what `cellucid_apply_session()` wrote there; one `uns` cannot hold (a function, a factor) is left out and named |
+| the `feature.loadings` of a reduction an apply wrote; a gene table it wrote in `misc` | the `rotation` (or the feature loadings) of a reducedDim an apply wrote; a matrix column of `rowData` | the gene arrays of `varm` (`PCs`, `gene_trends_<lineage>`) |
+| with several assays, a column `<key>_<assay>` (but `nCount_`, `nFeature_`) | with altExps, a column `<key>_<experiment>` | that modality's own field `<key>` |
 | `obj@project.name` | | the dataset's title (unless `SeuratProject`) |
+
+So an object a session was applied to with `cellucid_apply_session()`, saved
+with `saveRDS()` and opened here, shows every result where the session showed
+it ({doc}`../../r_package/d_viewing_loading/06_hooks_selection_and_sessions`).
 
 Seurat v5 objects with split layers (`counts.1`, `data.ctrl`, made by
 `split()` or `merge()`) are joined as `JoinLayers()` would. Factors keep
@@ -80,8 +87,8 @@ their level order and `NA` stays missing; logical and integer columns with
 `NA` stay nullable.
 
 **Left out**, and never downloaded twice: `scale.data` (dense, the variable
-genes only), `commands`, `tools`, `neighbors`, feature loadings, JackStraw
-results and fitted models. The file still has to be read past them once, but
+genes only), `commands`, `tools`, `neighbors`, the feature loadings of a reduction no
+`cellucid_apply_session()` wrote, JackStraw results and fitted models. The file still has to be read past them once, but
 nothing of them is kept, not even a Seurat v5 `scale.data` layer, whose name
 R writes only after its values.
 Each one that holds something is listed in the Dataset box's Details under

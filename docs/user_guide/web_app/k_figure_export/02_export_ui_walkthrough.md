@@ -82,18 +82,21 @@ expecting to see them side by side.
 **Preview** is a lightweight, export-style approximation:
 
 - It is meant to help you confirm **layout and framing** (especially cropping).
-- It is intentionally **downsampled and debounced** so the UI stays responsive on large datasets.
+- It is intentionally **downsampled and debounced** so the UI stays responsive on large datasets, and it rests while the camera moves.
+- It is drawn at your screen's own pixels, and it follows the view: a PAGA graph or a vector field turned on, off or recolored is drawn again. So that a small picture still shows it, a PAGA graph's lines are never thinner than one pixel there; the file keeps the exact widths.
 - It supports **colorblindness simulation** (Normal / Deuteranopia / Protanopia / Tritanopia) to help you catch problematic palettes.
 
 **Export** is the real thing:
 
 - It renders from the current view buffers and camera matrices.
 - It applies your chosen format and strategy (SVG full/optimized/hybrid or PNG).
-- SVG has no preselected strategy. You must explicitly choose **Full vector**,
-  **Optimized vector**, or **Hybrid**; Cellucid never changes that choice.
+- An SVG is **Full vector** until you choose **Optimized vector** or
+  **Hybrid**; Cellucid never changes your choice.
 - **Export blocked** lists an exact missing requirement, such as WebGL2/camera
   matrices for PNG or Hybrid, a visible connectivity layer that the current
-  exporter does not include, or a render mode other than **Points** (figure
+  exporter does not include, the `Density ink` shader quality in an SVG of
+  vector circles (choose **Hybrid** or PNG), or a render mode other than
+  **Points** (figure
   export draws the point layer only, so a volumetric smoke view would export as
   a different image, not a degraded one). When the only blocker is the
   connectivity edges, the dialog unblocks it in one step: **Turn off edges and

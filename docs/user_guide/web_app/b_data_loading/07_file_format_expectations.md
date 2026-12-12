@@ -141,6 +141,7 @@ a folder ({doc}`14_open_from_link`).
     {
       "id": "pancreas",
       "path": "pancreas.zarr/",
+      "version": "db0e09c368af41e57f66b8ee6a9489d6f77b227aea2e54e839a0e320ea5867b0",
       "session": {
         "path": "pancreas.cellucid-session",
         "bytes": 3422,
@@ -165,6 +166,17 @@ a folder ({doc}`14_open_from_link`).
   `.zarr.zip`, an `.h5mu`, a Seurat `.rds`, …). Each part is written in canonical URL encoding (as
   `encodeURIComponent` writes it, e.g. `cell%20atlas.h5ad`), without `.`, `..`,
   a query or a fragment, and the path stays below the folder.
+- `version` (optional, on a store folder only): what names the store's
+  **content**, a trimmed nonempty text that two different contents never
+  share (Cellucid's own catalog writes each store's digest, made by the build
+  that wrote the store). A folder on a web host has no version of its own: its
+  host's validators say when one file was written, not what the folder holds.
+  So only under the version its catalog names is what is read and computed of
+  the store kept in this browser for a later visit (a reference mapping's
+  principal components made on it, the parts read of it), and what is kept of
+  another version is removed when this one opens. Without it the store is read
+  anew at each opening. A file names no version here: its host or its provider
+  names its version.
 - `session` (optional): the dataset's **default view**, a published
   `.cellucid-session` file — a session file of the view passed through the
   publish step, which keeps one tracker of one root (no step, no cells to

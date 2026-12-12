@@ -16,7 +16,10 @@
 //   query       Extra launch parameters, merged into the URL.
 //   keepWelcome Leave the first-run overlay up (default: dismiss it).
 //   steps       Ordered actions. See `applyStep` in `capture.mjs` for the
-//               vocabulary; `{ run: page => ... }` is the escape hatch.
+//               vocabulary; `{ act: type, params }` dispatches one action
+//               and waits for the page to be idle, `{ computed: method }`
+//               waits for a ready Compute result, and
+//               `{ run: page => ... }` is the escape hatch.
 //   shot        { mode: 'window' }
 //               { mode: 'element', selector, padding }
 //               { mode: 'region', selectors: [...], padding }
@@ -737,6 +740,13 @@ export const SCENARIOS = Object.freeze([
   // screen, at or under the 720 px width where the sidebar becomes a
   // full-screen sheet. The only scenarios with their own viewport.
   ...buildPhoneScenarios(),
+
+  // Compute: the tutorials from counts, along a trajectory and refining an
+  // atlas, the methods page, the PAGA graph overlay and its figure. Separate
+  // builder because these are the only scenarios that compute: each reaches
+  // its state through the action layer, on the PBMC, Pancreas and Suo
+  // samples, and opens a folder of this computer for the save into it.
+  ...buildComputeScenarios(),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -830,6 +840,65 @@ function buildFilteringScenarios() {
       await input.dispatchEvent('change');
       await page.waitForTimeout(500);
     },
+  });
+
+  /**
+   * A window in Density ink, on Suo (561,947 cells, so the ink has crowds
+   * to add up) shown in 2D on its UMAP: the field colored, the theme set,
+   * the Shader quality chosen, then the strength and the mix as asked, each
+   * read back where it shows, with the Visualization panel's Render mode,
+   * Shader quality and the ink's rows at the top of the sidebar.
+   */
+  const densityInk = ({ field, theme = 'light', mix = null, strength = null, ...scenario }) => ({
+    topic: 'web_app',
+    dataset: 'suo',
+    ...(theme === 'dark' ? { theme } : {}),
+    steps: [
+      {
+        run: page => page.waitForFunction(
+          () => document.documentElement.dataset.startupPhase === 'ready'
+            && document.querySelector('#filter-count')?.textContent?.includes('Showing all 561,947 cells') === true,
+          undefined,
+          { timeout: 300_000 }
+        ),
+      },
+      { act: 'view.embedding.set', params: { view: 'View 1', embedding: { key: 'X_umap_2d', columns: [0, 1] } } },
+      { act: 'color.by', params: { field } },
+      // A gene's zeros in gray beneath the ink, so the mix is of the cells
+      // that express it, and its colors spanned over the counts most of them
+      // have (1 to 12; a few cells reach 77), so the crowds hold low and high
+      // cells together and the two mixes differ.
+      ...(field.source === 'var' ? [
+        { act: 'color.continuous.zero-gray', params: { field, enabled: true } },
+        { act: 'color.continuous.rescale', params: { field, enabled: true } },
+        { act: 'color.continuous.range', params: { field, min: 1, max: 12 } },
+      ] : []),
+      READS_SETTLED,
+      onlySections('#visualization-section'),
+      ...(theme === 'dark' ? [
+        { waitForStable: '#theme-select' },
+        { select: '#theme-select', value: 'dark' },
+        { run: page => page.waitForFunction(() => document.documentElement.dataset.theme === 'dark') },
+        ] : []),
+      { waitForStable: '#hp-shader-quality' },
+      { select: '#hp-shader-quality', value: 'ink' },
+      { waitFor: '#ink-controls:not([hidden])' },
+      ...(strength === null ? [] : [
+        setRange('#hp-ink-strength', strength.position),
+        { run: page => page.locator('#hp-ink-strength').blur() },
+        { waitForText: '#hp-ink-strength-display', text: strength.reads },
+      ]),
+      ...(mix === null ? [] : [
+        { waitFor: '#ink-mix-row:not([hidden])' },
+        { select: '#hp-ink-mix', value: mix },
+      ]),
+      { run: page => page.locator('#render-mode').evaluate(select => select.closest('.control-block').scrollIntoView({ block: 'start' })) },
+      VIEWER_SETTLED,
+      NOTIFICATIONS_DRAINED,
+    ],
+    shot: { mode: 'window' },
+    settle: { attempts: 30, gapMs: 300 },
+    ...scenario,
   });
 
   const MIN_SLIDER = '#legend .legend-filter input[type="range"]';
@@ -1585,6 +1654,72 @@ function buildFilteringScenarios() {
       settle: { attempts: 40, gapMs: 250 },
     },
 
+    // Density ink: the fifth Shader quality. The Ink strength row shows under
+    // it while it is chosen, and the Mix row too while the view is colored by
+    // a continuous field; strength and mix are the viewer's, one for every
+    // view, so each look is its own window.
+    densityInk({
+      id: 'core-window-density-ink',
+      name: 'window-density-ink',
+      describes:
+        'The whole window in Density ink: the Suo atlas in 2D, colored by '
+        + 'cell type, drawn as ink that adds up where cells crowd, each '
+        + 'type\'s ink its color, and the sidebar showing Shader quality at '
+        + 'Density ink with the Ink strength slider at 1.00× below it.',
+      field: { source: 'obs', key: 'cell_type' },
+    }),
+    densityInk({
+      id: 'core-window-density-ink-dark',
+      name: 'window-density-ink-dark',
+      describes:
+        'The same window in the dark theme: the cell types\' ink glows '
+        + 'where the cells crowd on the dark background, and the sidebar '
+        + 'shows Shader quality at Density ink with Ink strength at 1.00×.',
+      field: { source: 'obs', key: 'cell_type' },
+      theme: 'dark',
+    }),
+    densityInk({
+      id: 'core-window-density-ink-mix-values',
+      name: 'window-density-ink-mix-values',
+      describes:
+        'Density ink on the gene GATA1 (Gray for zero on, colors spanned '
+        + 'over 1 to 12) with Mix at Values: where cells overlap their '
+        + 'expression is averaged and the average colored, so every color is '
+        + 'on the viridis map; the sidebar shows Ink strength and the Mix '
+        + 'select at Values.',
+      field: { source: 'var', key: 'GATA1' },
+      mix: 'values',
+    }),
+    densityInk({
+      id: 'core-window-density-ink-mix-colors',
+      name: 'window-density-ink-mix-colors',
+      describes:
+        'The same GATA1 view with Mix at Colors: the cells\' own colors '
+        + 'are mixed where they overlap, so where purple and yellow cells '
+        + 'crowd the ink is a gray-green no cell has; the sidebar shows the '
+        + 'Mix select at Colors.',
+      field: { source: 'var', key: 'GATA1' },
+      mix: 'colors',
+    }),
+    densityInk({
+      id: 'core-window-density-ink-strength-low',
+      name: 'window-density-ink-strength-low',
+      describes:
+        'Density ink on cell type with Ink strength at its lowest, 0.25×: '
+        + 'the ink is pale and only the most crowded places are dark.',
+      field: { source: 'obs', key: 'cell_type' },
+      strength: { position: 0, reads: '0.25×' },
+    }),
+    densityInk({
+      id: 'core-window-density-ink-strength-high',
+      name: 'window-density-ink-strength-high',
+      describes:
+        'Density ink on cell type with Ink strength at its highest, 4.00×: '
+        + 'every cell is darker and the crowds saturate.',
+      field: { source: 'obs', key: 'cell_type' },
+      strength: { position: 100, reads: '4.00×' },
+    }),
+
     // ------------------------------------------------------------- orientation
     {
       id: 'orientation-window-map',
@@ -1678,12 +1813,6 @@ function buildAnnotationAndSessionScenarios() {
   const HISTORY_READY = {
     run: page => page.waitForFunction(() => window._cellucidHistories?.current()?.active != null),
   };
-  const takeSteps = steps => ({
-    run: page => page.evaluate(async list => {
-      const { getActions } = await import('/assets/js/app/actions/index.js');
-      for (const [type, params] of list) await getActions().dispatch(type, params);
-    }, steps),
-  });
   const HISTORY_MOVE = move => ({
     run: page => page.evaluate(async how => {
       await window._cellucidHistories.current()[how]();
@@ -1739,11 +1868,11 @@ function buildAnnotationAndSessionScenarios() {
   const HISTORY_AT_TOP = {
     run: page => page.evaluate(() => document.querySelector('#history-block').scrollIntoView({ block: 'start' })),
   };
-  const FIRST_STEPS = takeSteps([
-    ['filter.category.visibility', { field: CELL_TYPE, categories: ['Ductal'], visible: false }],
-    ['filter.category.cell-count', { field: CELL_TYPE, category: 'Beta', count: 300, seed: 0 }],
-    ['color.by', { field: { source: 'obs', key: 'clusters_coarse' } }],
-  ]);
+  const FIRST_STEPS = [
+    { act: 'filter.category.visibility', params: { field: CELL_TYPE, categories: ['Ductal'], visible: false } },
+    { act: 'filter.category.cell-count', params: { field: CELL_TYPE, category: 'Beta', count: 300, seed: 0 } },
+    { act: 'color.by', params: { field: { source: 'obs', key: 'clusters_coarse' } } },
+  ];
   const CA = '#community-annotation-section';
   const PANEL = '#community-annotation-controls';
   const MODAL = '.community-annotation-dialog:not(.community-annotation-details-dialog) .community-annotation-modal';
@@ -2314,7 +2443,7 @@ function buildAnnotationAndSessionScenarios() {
         + 'switch, the branch shown and the graph of the steps taken so far, '
         + 'the step shown marked.',
       dataset: 'pancreas',
-      steps: [...STATE_OPEN, FIRST_STEPS, STEP_ROWS(4), SHOW_STATE],
+      steps: [...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4), SHOW_STATE],
       shot: { mode: 'element', selector: '#state-section', padding: 8 },
     },
 
@@ -2350,7 +2479,7 @@ function buildAnnotationAndSessionScenarios() {
         + 'Branch here, Compare… and More….',
       dataset: 'pancreas',
       steps: [
-        ...STATE_OPEN, FIRST_STEPS, STEP_ROWS(4),
+        ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4),
         // A click only selects a row; a double-click shows its step, and its
         // › button opens the details under it.
         { run: page => page.dblclick('#history-graph .hg-row[data-key="s:s2"] .hg-line') },
@@ -2375,9 +2504,9 @@ function buildAnnotationAndSessionScenarios() {
         + 'Branch 1 leaves it.',
       dataset: 'pancreas',
       steps: [
-        ...STATE_OPEN, FIRST_STEPS, STEP_ROWS(4),
+        ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4),
         HISTORY_MOVE('undo'), HISTORY_MOVE('undo'),
-        takeSteps([['filter.category.visibility', { field: CELL_TYPE, categories: ['Alpha'], visible: false }]]),
+        { act: 'filter.category.visibility', params: { field: CELL_TYPE, categories: ['Alpha'], visible: false } },
         // The branch picker opens from the branch button beside the
         // recording switch.
         { click: '#history-branch-btn' },
@@ -2402,7 +2531,7 @@ function buildAnnotationAndSessionScenarios() {
         + 'tracker…, Show the state at… and Clear history, keep the state….',
       dataset: 'pancreas',
       steps: [
-        ...STATE_OPEN, FIRST_STEPS, STEP_ROWS(4), HISTORY_AT_TOP,
+        ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4), HISTORY_AT_TOP,
         { click: '#history-menu-btn' },
         { waitFor: '#history-menu:not([hidden])' },
       ],
@@ -2419,7 +2548,7 @@ function buildAnnotationAndSessionScenarios() {
         + 'changed.',
       dataset: 'pancreas',
       steps: [
-        ...STATE_OPEN, FIRST_STEPS, STEP_ROWS(4),
+        ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4),
         { click: '#history-menu-btn' },
         { click: '#history-menu [data-history-command="diff"]' },
         { waitForText: '#history-diff-status', text: 'of the state' },
@@ -2442,7 +2571,7 @@ function buildAnnotationAndSessionScenarios() {
         + 'file, Open a session file… and Replay a session file here….',
       dataset: 'pancreas',
       steps: [
-        ...STATE_OPEN, FIRST_STEPS, STEP_ROWS(4),
+        ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4),
         { run: async page => {
           await page.evaluate(async () => {
             const saved = window._cellucidHistories.savedStates;
@@ -2475,7 +2604,7 @@ function buildAnnotationAndSessionScenarios() {
         + 'the steps of the history with the newest ticked, and Open report.',
       dataset: 'pancreas',
       steps: [
-        ...STATE_OPEN, FIRST_STEPS, STEP_ROWS(4),
+        ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4),
         { click: '#history-menu-btn' },
         { click: '#history-menu [data-history-command="report"]' },
         { waitFor: '#history-report-dialog[open]' },
@@ -2495,7 +2624,7 @@ function buildAnnotationAndSessionScenarios() {
         + 'Start fresh.',
       dataset: 'pancreas',
       steps: [
-        ...STATE_OPEN, FIRST_STEPS, STEP_ROWS(4),
+        ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4),
         { run: async page => {
           await page.evaluate(async () => {
             const saved = window._cellucidHistories.savedStates;
@@ -6932,6 +7061,33 @@ function buildViewAndExportScenarios() {
       ],
       shot: { mode: 'window' },
     },
+    {
+      id: 'export-blocked-density-ink',
+      topic: 'figure_export',
+      name: 'read-export-blocked-density-ink',
+      describes:
+        'The Export blocked dialog over a view in Density ink with the '
+        + 'download set to SVG in Full vector: "Density ink cannot be drawn '
+        + 'as vector circles" with its reason (choose Hybrid or PNG, or '
+        + 'another shader quality), and the Back button.',
+      dataset: 'pancreas',
+      steps: [
+        ...EXPORT_PANEL,
+        onlySections('#visualization-section'),
+        { waitForStable: '#hp-shader-quality' },
+        { select: '#hp-shader-quality', value: 'ink' },
+        { waitFor: '#ink-controls:not([hidden])' },
+        VIEWER_SETTLED,
+        NOTIFICATIONS_DRAINED,
+        onlySections('#figure-export-section'),
+        openExportGroup('Download'),
+        { run: page => page.getByLabel('Download format').selectOption('svg') },
+        { run: page => page.getByLabel('SVG point strategy').selectOption('full-vector') },
+        { click: '#figure-export-btn' },
+        { waitFor: '.figure-export-warning' },
+      ],
+      shot: { mode: 'window' },
+    },
 
     // -------------------------------------------------------------- benchmark
     // The live readout is hidden for the reason `benchmark-panel-controls`
@@ -7152,6 +7308,1011 @@ function buildPhoneScenarios() {
         SIDEBAR_SETTLED,
       ],
       shot: { mode: 'window' },
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Compute: the figures of the tutorials and the method pages of
+// `h_analysis` (16, 17, 18, 14, 02), the PAGA graph overlay
+// (`c_core_interactions/09`), its figure (`k_figure_export/06`), the obsm
+// columns of the field menu (`d_fields_coloring_legends/01`) and the median
+// of the expression values (`b_data_loading/13`).
+//
+// Three datasets of the sample catalog: the 10k PBMC sample (a raw Cell
+// Ranger file, so the tutorial from counts starts at its empty view),
+// Pancreas (the trajectory) and Suo (the refined atlas). A state the
+// picture does not show being done is reached through the action layer
+// (`{ act }`: the steps a person's controls take, each recorded) and its
+// results waited for (`{ computed }`); what the picture shows being done
+// (a row opened, a diagnostic opened, the armed pick, the drawn cut, the
+// Save dialog) is done with the pointer.
+// ---------------------------------------------------------------------------
+
+/**
+ * One of the web repository's runner-free browser-test helpers
+ * (`tests/browser/helpers/<name>`), which the browser specs share: imported
+ * when a scenario that needs it runs.
+ *
+ * @param {string} name
+ */
+async function webHelper(name) {
+  const { dirname, join, resolve } = await import('node:path');
+  const { fileURLToPath, pathToFileURL } = await import('node:url');
+  const here = dirname(fileURLToPath(import.meta.url));
+  const web = process.env.CELLUCID_WEB_ROOT ?? resolve(here, '..', '..', '..', '..', 'cellucid');
+  return import(pathToFileURL(join(web, 'tests', 'browser', 'helpers', name)).href);
+}
+
+/** The page side of a folder opened from this computer (`private-folder-page.mjs`). */
+const privateFolder = () => webHelper('private-folder-page.mjs');
+
+/** A store of the sample catalog on this machine, by its folder or file name. */
+async function sampleStorePath(name) {
+  const { dirname, join, resolve } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const here = dirname(fileURLToPath(import.meta.url));
+  const datasets = process.env.CELLUCID_DATASETS_ROOT
+    ?? resolve(here, '..', '..', '..', '..', 'cellucid-datasets');
+  return join(datasets, 'anndata', name);
+}
+
+/**
+ * In the page: where the cells of each category of the field the view is
+ * colored by are drawn, found by the viewer's own pick on a grid of `step`
+ * CSS pixels over the canvas (`{name: [{x, y}]}`), as the browser specs'
+ * drawing helpers find them.
+ */
+function placesOfCategories(step) {
+  const viewer = window._cellucidViewer;
+  const state = window._cellucidState;
+  const field = state.getActiveField();
+  const canvas = document.getElementById('glcanvas');
+  const box = canvas.getBoundingClientRect();
+  const places = {};
+  for (let y = Math.ceil(box.top) + 20; y < box.bottom - 20; y += step) {
+    for (let x = Math.ceil(box.left) + 20; x < box.right - 20; x += step) {
+      const record = viewer.pickCellRecordAtScreen(x, y);
+      if (record === null || document.elementFromPoint(x, y) !== canvas) continue;
+      const name = String(field.categories[field.codes[record.cellIndex]]);
+      (places[name] ??= []).push({ x, y });
+    }
+  }
+  return places;
+}
+
+/** @returns {Array<Object>} */
+function buildComputeScenarios() {
+  const PBMC = Object.freeze({ id: 'pbmc10k', name: '10k PBMCs, healthy donor (10x Genomics)', cells: 11_769 });
+  const PANCREAS = Object.freeze({ id: 'pancreas', name: 'Pancreatic endocrinogenesis (scVelo)', cells: 3_696 });
+  const SUO = Object.freeze({ id: 'suo', name: 'Developing human immune system (Suo)', cells: 561_947 });
+
+  /** One action through the page's registry (`{ act }` in capture.mjs). */
+  const act = (type, params = {}) => ({ act: type, params });
+
+  /**
+   * The dataset open: startup ended on it, every cell open (a device that
+   * opened a share of them is raised to every cell, as Subsampling's Cells
+   * to open does), its history begun and its reads settled.
+   */
+  const opened = dataset => ({
+    run: async page => {
+      await page.waitForFunction(
+        name => document.documentElement.dataset.startupPhase === 'ready'
+          && document.getElementById('dataset-name')?.textContent === name
+          && window._cellucidHistories?.current()?.active != null,
+        dataset.name,
+        { timeout: 300_000 }
+      );
+      if (await page.evaluate(() => window._cellucidState.pointCount) !== dataset.cells) {
+        await page.evaluate(() => window._cellucidActions.dispatch('cells.open', { mode: 'all' }));
+      }
+      await page.waitForFunction(
+        cells => window._cellucidState.pointCount === cells,
+        dataset.cells,
+        { timeout: 300_000 }
+      );
+      await page.evaluate(async () => {
+        await window._cellucidState.whenGenesListed();
+        await window._cellucidActions.idle();
+        await window._cellucidHistories.current().idle();
+      });
+      await waitForReadsSettled(page);
+    },
+  });
+
+  /** Nothing left to draw, read or say: the viewer at rest, the reads settled, every notification gone. */
+  const AT_REST = [VIEWER_SETTLED, READS_SETTLED, NOTIFICATIONS_DRAINED];
+
+  /** The view shows an embedding of the dataset in 2D, as the Shows picker sets it. */
+  const show2d = key => act('view.embedding.set', { view: 'View 1', embedding: { key, columns: [0, 1] } });
+  const colorBy = key => act('color.by', { field: { source: 'obs', key } });
+
+  /** A row of the Analysis panel opened by a click on its header, as a person opens it. */
+  const openRow = family => ({
+    run: async page => {
+      const header = page.locator(`#analysis-header-${family}`);
+      await header.scrollIntoViewIfNeeded();
+      if (await header.getAttribute('aria-expanded') !== 'true') await header.click();
+      await page.locator(`#analysis-panel-${family}`).waitFor({ state: 'visible' });
+    },
+  });
+
+  /** A combobox of a row's form set by its accessible name, then held to the value it was given. */
+  const chooseIn = (family, label, value) => ({
+    run: async page => {
+      const select = page.locator(`#analysis-panel-${family}`).getByRole('combobox', { name: label, exact: true });
+      await select.selectOption(value);
+      await page.waitForFunction(
+        ([element, expected]) => element.value === expected,
+        [await select.elementHandle(), value]
+      );
+    },
+  });
+
+  /** A row's status line once it says `text` (a price is asked as the form changes). */
+  const statusSays = (family, pattern) => ({
+    run: page => page.waitForFunction(
+      ([id, source]) => new RegExp(source).test(document.querySelector(`#analysis-panel-${id} .compute-status`)?.textContent ?? ''),
+      [family, pattern.source],
+      { timeout: 60_000 }
+    ),
+  });
+
+  /** The Computed row's entry of `result` (`slot/key`). */
+  const RESULT = result => `#analysis-panel-computed .compute-result[data-result="${result}"]`;
+
+  /**
+   * The crop of an open result's plot: its header (the name, what it is,
+   * its state), its buttons and notes, and the diagnostic with Expand under
+   * it. The tables below the plot (Numbers, Written as, Computed from) are
+   * not its subject and would run past the window.
+   */
+  const RESULT_PLOT = result => ({
+    mode: 'region',
+    selectors: [`${RESULT(result)} .compute-result-header`, `${RESULT(result)} .compute-diagnostic`],
+    padding: 6,
+  });
+
+  /** Where the pointer rests when a picture shows no pointer: the foot of the sidebar, over nothing that answers a hover. */
+  const moveAway = page => page.mouse.move(150, page.viewportSize().height - 5);
+
+  /**
+   * A result of the Computed list opened by a click on its header, as a
+   * person opens it, and its diagnostic drawn.
+   */
+  const openResult = result => ({
+    run: async page => {
+      const header = page.locator(`${RESULT(result)} .compute-result-header`);
+      await header.scrollIntoViewIfNeeded();
+      if (await header.getAttribute('aria-expanded') !== 'true') await header.click();
+      await page.locator(`${RESULT(result)} .compute-diagnostic .js-plotly-plot`).waitFor({ state: 'visible', timeout: 120_000 });
+      // The pointer off the plot the opened details moved under it: over a plot, Plotly draws its tool bar.
+      await moveAway(page);
+    },
+  });
+
+  /** A pick of an open result's diagnostic (its Plot, a Metric, a Lineage) chosen by its label, then drawn again. */
+  const pickInResult = (result, label, option) => ({
+    run: async page => {
+      await page.locator(`${RESULT(result)} .compute-diagnostic-controls`).getByLabel(label, { exact: true }).selectOption({ label: option });
+      await page.locator(`${RESULT(result)} .compute-diagnostic .js-plotly-plot`).waitFor({ state: 'visible' });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    },
+  });
+
+  /** An open result's diagnostic shown large (Expand), the expanded view drawn. */
+  const expandResult = result => ({
+    run: async page => {
+      await page.locator(`${RESULT(result)} .compute-diagnostic-expand`).click();
+      await page.locator('.analysis-modal .js-plotly-plot').first().waitFor({ state: 'visible', timeout: 60_000 });
+    },
+  });
+
+  /** A pick of the expanded view (Lineage, Order) chosen by its label. */
+  const pickInExpanded = (label, option) => ({
+    run: async page => {
+      await page.locator('.analysis-modal').getByLabel(label, { exact: true }).selectOption({ label: option });
+      await page.locator('.analysis-modal .js-plotly-plot').first().waitFor({ state: 'visible' });
+    },
+  });
+
+  /** The Computed row open, its first result at hand: the Analysis panel alone open in the sidebar. */
+  const COMPUTED_OPEN = [onlySections('#page-analysis-section'), openRow('computed')];
+
+  /** The PBMC sample open on its empty view: a raw Cell Ranger file, counts and no embedding. */
+  const PBMC_OPEN = [opened(PBMC), { waitFor: '#empty-view' }];
+  /** QC metrics and QC flags, on every cell. */
+  const PBMC_QC = [act('compute.qc-metrics'), act('compute.qc-flags')];
+  /** The flagged cells hidden, as the tutorial hides them: `true` unticked in the legend of each flag. */
+  const PBMC_FLAGGED_HIDDEN = ['outlier', 'mt_outlier'].map(key => act('filter.category.visibility', {
+    field: { source: 'obs', key }, categories: ['true'], visible: false,
+  }));
+  /** The tutorial's chain on the visible cells: gene selection (the deviance), PCA, a UMAP (the first view), Leiden shown. */
+  const PBMC_CLUSTERED = [
+    ...PBMC_QC,
+    ...PBMC_FLAGGED_HIDDEN,
+    act('compute.highly-variable-genes', { cells: 'visible' }),
+    act('compute.pca', { cells: 'visible' }),
+    act('compute.umap', { cells: 'visible' }),
+    act('compute.leiden', { cells: 'visible', show: true }),
+  ];
+  /**
+   * The populations of the tutorial's table and the genes that name them,
+   * in the order a person reads the markers.
+   */
+  const PBMC_POPULATIONS = Object.freeze([
+    ['T cells', ['CD3E', 'CD3D', 'IL7R']],
+    ['B cells', ['MS4A1', 'CD79A']],
+    ['CD14 monocytes', ['CD14', 'LYZ']],
+    ['FCGR3A monocytes', ['FCGR3A', 'MS4A7']],
+    ['NK cells', ['NKG7', 'GNLY']],
+    ['Dendritic cells', ['FCER1A', 'CST3']],
+  ]);
+  /**
+   * Each population's cluster renamed after it, as a person names them from
+   * the Marker genes result. A cluster's match to a population is how high
+   * its top genes hold that population's markers, all of them (a marker
+   * shared by two populations, CST3 of monocytes and dendritic cells, does
+   * not name a cluster alone); the best matches are named first, each
+   * cluster and each population once.
+   */
+  const PBMC_NAMED = {
+    run: async page => {
+      const TOP = 20;
+      const answered = await page.evaluate(top => window._cellucidActions.dispatch('analysis.result', { analysis: 'markers', top }).then(made => made.outcome), TOP);
+      const [groupAt, geneAt] = ['group', 'gene'].map(name => answered.columns.indexOf(name));
+      const ranked = new Map();
+      for (const row of answered.rows) {
+        const group = String(row[groupAt]);
+        if (!ranked.has(group)) ranked.set(group, []);
+        ranked.get(group).push(String(row[geneAt]));
+      }
+      const matches = [];
+      for (const [group, genes] of ranked) {
+        for (const [population, markers] of PBMC_POPULATIONS) {
+          const match = markers.reduce((sum, gene) => sum + (genes.includes(gene) ? TOP - genes.indexOf(gene) : 0), 0) / markers.length;
+          if (match > 0) matches.push({ group, population, match });
+        }
+      }
+      matches.sort((one, other) => other.match - one.match);
+      const [namedGroups, namedPopulations] = [new Set(), new Set()];
+      for (const { group, population } of matches) {
+        if (namedGroups.has(group) || namedPopulations.has(population)) continue;
+        namedGroups.add(group);
+        namedPopulations.add(population);
+        await page.evaluate(([category, name]) => window._cellucidActions.dispatch('category.rename', {
+          field: { source: 'obs', key: 'leiden' }, category, name,
+        }), [group, population]);
+      }
+      const missing = PBMC_POPULATIONS.map(([population]) => population).filter(population => !namedPopulations.has(population));
+      if (missing.length > 0) throw new Error(`No cluster's top genes hold the markers of ${missing.join(', ')}.`);
+      await page.evaluate(async () => {
+        await window._cellucidActions.idle();
+        await window._cellucidHistories.current().idle();
+      });
+    },
+  };
+
+  /** Pancreas open, shown in 2D on the UMAP its velocity was projected on, colored by the clusters. */
+  const PANCREAS_2D = [opened(PANCREAS), show2d('X_umap'), colorBy('clusters')];
+  const ROOT = Object.freeze({ field: 'clusters', category: 'Ductal' });
+  const ENDOCRINE = Object.freeze(['Alpha', 'Beta', 'Delta', 'Epsilon']);
+  /** DPT from the Ductal root, shown (the view colored by it) as the row's Show when done does. */
+  const PANCREAS_DPT = act('compute.dpt', { root: ROOT, show: true });
+  const PANCREAS_PALANTIR = act('compute.palantir', { root: ROOT, terminal_states: { field: 'clusters', categories: [...ENDOCRINE] } });
+  /** PAGA of the clusters, shown: the PAGA graph drawn over the view, as the row's Show when done does. */
+  const PANCREAS_PAGA = act('compute.paga', { groups: 'clusters', show: true });
+  /** Gene trends along Palantir's pseudotime (the newest computed), every gene of the sample followed. */
+  const PANCREAS_TRENDS = act('compute.gene-trends', { use_mask: false });
+  /** The sidebar at its narrowest, where the Trajectory row's forms are laid out to fit. */
+  const NARROWEST = act('layout.sidebar.width', { width: 280 });
+  /** The Trajectory row on a method, opened alone in the Analysis panel. */
+  const trajectoryOn = method => [
+    onlySections('#page-analysis-section'),
+    openRow('trajectory'),
+    chooseIn('trajectory', 'Method', method),
+  ];
+  /** The Root of the Trajectory row's form named: the earliest Ductal cell of `clusters`. */
+  const ROOT_NAMED = [
+    chooseIn('trajectory', 'Root: field', 'clusters'),
+    chooseIn('trajectory', 'Root: category', 'Ductal'),
+    { waitForText: '#analysis-panel-trajectory [data-option="root"] .options-cell-state', text: 'Earliest cell' },
+  ];
+  /** The Visualization panel alone open, scrolled to the PAGA graph block. */
+  const PAGA_BLOCK = [
+    onlySections('#visualization-section'),
+    { waitFor: '#paga-overlay-controls:not([hidden])' },
+    { scrollIntoView: '#paga-overlay-controls' },
+  ];
+  /** The PAGA graph drawn at the tutorial's threshold. */
+  const PAGA_AT_TENTH = act('setting.set', { setting: 'paga-overlay-threshold', value: 0.1 });
+
+  /** Suo open, shown in 2D on its UMAP, colored by the cell types. */
+  const SUO_2D = [opened(SUO), show2d('X_umap_2d'), colorBy('cell_type')];
+  /** The cell type the tutorial's cut parts: one that a line across its long axis splits cleanly. */
+  const CUT_TYPE = 'Primitive erythrocyte';
+  /**
+   * Draw on the plot: the Clustering row's drawing mode on and Cut chosen,
+   * then a line drawn with the pointer across the long axis of `CUT_TYPE`.
+   */
+  const DRAW_THE_CUT = [
+    onlySections('#page-analysis-section'),
+    openRow('clustering'),
+    {
+      run: async page => {
+        const region = page.locator('#analysis-panel-clustering');
+        const toggle = region.getByRole('button', { name: 'Draw on the plot', exact: true });
+        if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
+        await page.waitForFunction(element => element.getAttribute('aria-pressed') === 'true', await toggle.elementHandle());
+        const cut = region.locator('.compute-draw-tools').getByRole('button', { name: 'Cut', exact: true });
+        if (await cut.getAttribute('aria-pressed') === 'false') await cut.click();
+      },
+    },
+    VIEWER_SETTLED,
+  ];
+  /**
+   * The line drawn with the pointer across `CUT_TYPE`, and let go
+   * (`release`), or held down at its end: the plot draws a stroke only
+   * while it is under way.
+   */
+  const drawCutLine = ({ release }) => ({
+    run: async page => {
+      const places = await page.evaluate(placesOfCategories, 6);
+      const points = places[CUT_TYPE];
+      if (points === undefined) throw new Error(`${CUT_TYPE} is drawn nowhere on the canvas.`);
+      const { from, to } = (await webHelper('cut-line.mjs')).lineAcross(points);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 30 });
+      if (release) await page.mouse.up();
+    },
+  });
+
+  /**
+   * A box of 2 × `half` CSS pixels around a cell of the plot, for a crop
+   * named by a selector (`#capture-cell-box`): the subject of the image is a
+   * mark the viewer draws, which no element of the page holds. Placed where
+   * the viewer's own pick finds `cell` (its open position), so it follows
+   * the cell wherever the camera put it.
+   */
+  const boxAroundCell = (cellOf, half) => ({
+    run: async page => {
+      const cell = await cellOf(page);
+      const at = await page.evaluate(wanted => {
+        const viewer = window._cellucidViewer;
+        const canvas = document.getElementById('glcanvas');
+        const box = canvas.getBoundingClientRect();
+        let [x, y, count] = [0, 0, 0];
+        for (let atY = Math.ceil(box.top) + 4; atY < box.bottom - 4; atY += 2) {
+          for (let atX = Math.ceil(box.left) + 4; atX < box.right - 4; atX += 2) {
+            if (viewer.pickCellRecordAtScreen(atX, atY)?.cellIndex !== wanted) continue;
+            x += atX;
+            y += atY;
+            count += 1;
+          }
+        }
+        return count === 0 ? null : { x: x / count, y: y / count };
+      }, cell);
+      if (at === null) throw new Error(`Cell ${cell} is drawn nowhere on the canvas.`);
+      await page.evaluate(([point, size]) => {
+        const box = document.createElement('div');
+        box.id = 'capture-cell-box';
+        box.setAttribute('aria-hidden', 'true');
+        box.style.cssText = `position:fixed;pointer-events:none;left:${point.x - size}px;top:${point.y - size}px;width:${2 * size}px;height:${2 * size}px`;
+        document.body.append(box);
+      }, [at, half]);
+    },
+  });
+  /** The open position of the root a DPT result names. */
+  const dptRootCell = page => page.evaluate(async () => {
+    const made = await window._cellucidActions.dispatch('compute.result', { result: 'obs/dpt_pseudotime' });
+    return window._cellucidState.cellIdentity.openPositionsOf([made.outcome.summary.root_cell])[0];
+  });
+
+  return [
+    // ------------------------------------------- 16: from counts to clusters
+    {
+      id: 'compute-empty-view',
+      topic: 'analysis',
+      name: 'compute-empty-view',
+      describes:
+        'The 10k PBMC sample just opened, a raw Cell Ranger file with no '
+        + 'embedding: in the view the line No embedding yet with its Compute '
+        + 'one button and (i), and the sidebar as it opens, its history at Opened.',
+      dataset: PBMC.id,
+      steps: [...PBMC_OPEN, ...AT_REST],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'compute-qc-metrics-counts-against-genes',
+      topic: 'analysis',
+      name: 'compute-qc-metrics-counts-against-genes',
+      describes:
+        'A QC metrics result opened in Computed on the 10k PBMC sample: its '
+        + 'numbers, and its plot Total counts against genes, each cell colored '
+        + 'by its mitochondrial share, with Expand below it.',
+      dataset: PBMC.id,
+      steps: [
+        ...PBMC_OPEN, act('compute.qc-metrics'), ...COMPUTED_OPEN, openResult('obs/total_counts'),
+        pickInResult('obs/total_counts', 'Plot', 'Total counts against genes'), ...AT_REST,
+      ],
+      shot: RESULT_PLOT('obs/total_counts'),
+    },
+    {
+      id: 'compute-qc-flags-thresholds',
+      topic: 'analysis',
+      name: 'compute-qc-flags-thresholds',
+      describes:
+        'A QC flags result opened in Computed on the 10k PBMC sample: the plot '
+        + 'Thresholds per sample, the histogram of log1p_total_counts with its '
+        + 'lower and upper bounds dashed, and the Metric and Group picks above it.',
+      dataset: PBMC.id,
+      steps: [
+        ...PBMC_OPEN, ...PBMC_QC, ...COMPUTED_OPEN, openResult('obs/outlier'),
+        pickInResult('obs/outlier', 'Metric', 'log1p_total_counts'), ...AT_REST,
+      ],
+      shot: RESULT_PLOT('obs/outlier'),
+    },
+    {
+      id: 'tutorial-pbmc-outliers-hidden',
+      topic: 'analysis',
+      name: 'tutorial-pbmc-outliers-hidden',
+      describes:
+        'The Coloring and filtering panel on the 10k PBMC sample colored by the '
+        + 'field outlier: its legend with true unticked and false ticked, and '
+        + 'the count of the cells left visible.',
+      dataset: PBMC.id,
+      steps: [
+        ...PBMC_OPEN, ...PBMC_QC, ...PBMC_FLAGGED_HIDDEN, colorBy('outlier'),
+        onlySections('#coloring-filtering-section'),
+        { waitFor: '#legend' },
+        ...AT_REST,
+      ],
+      shot: { mode: 'element', selector: '#coloring-filtering-section', padding: 6 },
+    },
+    {
+      id: 'compute-gene-selection-deviance',
+      topic: 'analysis',
+      name: 'compute-gene-selection-deviance',
+      describes:
+        'A gene selection result opened in Computed on the 10k PBMC sample: '
+        + 'the plot Deviance of each gene, every gene\'s binomial deviance '
+        + 'against its rank, the 4,000 selected apart from the rest and the cut dashed.',
+      dataset: PBMC.id,
+      steps: [
+        ...PBMC_OPEN, ...PBMC_QC, ...PBMC_FLAGGED_HIDDEN,
+        act('compute.highly-variable-genes', { cells: 'visible' }),
+        ...COMPUTED_OPEN, openResult('var/highly_variable'), ...AT_REST,
+      ],
+      shot: RESULT_PLOT('var/highly_variable'),
+    },
+    {
+      id: 'compute-pca-variance',
+      topic: 'analysis',
+      name: 'compute-pca-variance',
+      describes:
+        'A PCA result opened in Computed on the 10k PBMC sample: the plot '
+        + 'Variance by component, a bar for each of the 50 components with the '
+        + 'cumulative share as a line, the elbow marked.',
+      dataset: PBMC.id,
+      steps: [
+        ...PBMC_OPEN, ...PBMC_QC, ...PBMC_FLAGGED_HIDDEN,
+        act('compute.highly-variable-genes', { cells: 'visible' }),
+        act('compute.pca', { cells: 'visible' }),
+        ...COMPUTED_OPEN, openResult('obsm/X_pca'), ...AT_REST,
+      ],
+      shot: RESULT_PLOT('obsm/X_pca'),
+    },
+    {
+      id: 'compute-prepare-row-pca',
+      topic: 'analysis',
+      name: 'compute-prepare-row-pca',
+      describes:
+        'The Prepare row open on PCA on the 10k PBMC sample: the Method select, '
+        + 'Normalized to with 10,000 and Median, the Components and '
+        + 'Only the selected genes options, the status line with its time, and Run.',
+      dataset: PBMC.id,
+      steps: [
+        ...PBMC_OPEN, ...PBMC_QC,
+        onlySections('#page-analysis-section'),
+        openRow('prepare'),
+        chooseIn('prepare', 'Method', 'pca'),
+        statusSays('prepare', /about/),
+        ...AT_REST,
+      ],
+      shot: { mode: 'element', selector: '.analysis-mode[data-mode="prepare"]', padding: 6 },
+    },
+    {
+      id: 'tutorial-pbmc-umap-leiden',
+      topic: 'analysis',
+      name: 'tutorial-pbmc-umap-leiden',
+      describes:
+        'The 10k PBMC sample\'s computed UMAP in the view, colored by its '
+        + 'Leiden clusters, with the legend of the clusters in the sidebar.',
+      dataset: PBMC.id,
+      steps: [
+        ...PBMC_OPEN, ...PBMC_CLUSTERED,
+        onlySections('#coloring-filtering-section'),
+        { waitFor: '#legend' },
+        ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'tutorial-pbmc-markers-named',
+      topic: 'analysis',
+      name: 'tutorial-pbmc-markers-named',
+      describes:
+        'The Marker genes result of the leiden field on the 10k PBMC sample, '
+        + 'in the Analysis panel, and the view colored by leiden with each '
+        + 'cluster\'s name drawn at it: T cells, B cells, CD14 monocytes, FCGR3A '
+        + 'monocytes, NK cells and Dendritic cells renamed, the rest numbered.',
+      dataset: PBMC.id,
+      steps: [
+        ...PBMC_OPEN, ...PBMC_CLUSTERED,
+        act('expression.transform.set', { normalize: true, log1p: true }),
+        onlySections('#page-analysis-section'),
+        openRow('genesPanel'),
+        {
+          run: async page => {
+            const panel = page.locator('#analysis-panel-genesPanel');
+            await panel.getByRole('combobox', { name: 'Group by', exact: true }).selectOption('leiden');
+            const run = panel.getByRole('button', { name: 'Run marker genes' });
+            await run.waitFor({ state: 'visible' });
+            await page.waitForFunction(element => !element.disabled, await run.elementHandle());
+            await run.click();
+            await panel.locator('.analysis-result-header').waitFor({ state: 'visible', timeout: 600_000 });
+          },
+        },
+        PBMC_NAMED,
+        // The names drawn at the clusters in the view: the legend is in another panel than the result.
+        act('setting.set', { setting: 'toggle-centroid-labels', value: true }),
+        ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'data-mapping-expression-values-median',
+      topic: 'data_loading',
+      name: 'data-mapping-expression-values-median',
+      describes:
+        'Session, Data mapping, Expression values on the 10k PBMC sample: '
+        + 'Normalize to library size on, Normalized to set To the median with '
+        + 'the median it was taken as and the cells it was taken over under it, '
+        + 'Log transform on, and the line saying where each cell\'s total comes from.',
+      dataset: PBMC.id,
+      steps: [
+        ...PBMC_OPEN, act('compute.qc-metrics'),
+        act('expression.transform.set', { normalize: true, log1p: true }),
+        onlySections('#session-section'),
+        expandSessionSection('#data-mapping-toggle'),
+        {
+          run: async page => {
+            const section = page.locator('.data-mapping-expression-values');
+            const header = section.locator('.disclosure-header').first();
+            if (await header.getAttribute('aria-expanded') !== 'true') await header.click();
+            await section.getByRole('button', { name: 'To the median', exact: true }).click();
+            await page.waitForFunction(() => /^Median /.test(document.querySelector('.expression-values-median')?.textContent ?? ''));
+          },
+        },
+        { scrollIntoView: '.data-mapping-expression-values' },
+        ...AT_REST,
+      ],
+      shot: { mode: 'element', selector: '.data-mapping-expression-values', padding: 6 },
+    },
+
+    // ------------------------------------- 17 and 14: the trajectory, Pancreas
+    {
+      id: 'compute-rows-trajectory',
+      topic: 'analysis',
+      name: 'compute-rows-trajectory',
+      describes:
+        'The Compute group of the Analysis panel on the Pancreas sample, each '
+        + 'row collapsed with its (i): Prepare, Neighbors and embeddings, '
+        + 'Clustering, Trajectory, Scores, Quality, Conditions, Reference '
+        + 'mapping and Computed.',
+      dataset: PANCREAS.id,
+      steps: [opened(PANCREAS), onlySections('#page-analysis-section'), ...AT_REST],
+      shot: { mode: 'element', selector: '.analysis-mode-section:has(#analysis-header-prepare)', padding: 6 },
+    },
+    {
+      id: 'compute-trajectory-root-ductal',
+      topic: 'analysis',
+      name: 'compute-trajectory-root-ductal',
+      describes:
+        'The Trajectory row open on DPT on the Pancreas sample at the narrowest '
+        + 'sidebar: Root with the word Earliest cell, its field clusters and its '
+        + 'category Ductal, Pick on the plot and By name under them, and the '
+        + 'status line Needs diffusion map above Run.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, NARROWEST, ...trajectoryOn('dpt'), ...ROOT_NAMED,
+        statusSays('trajectory', /^Needs diffusion map/),
+        ...AT_REST,
+      ],
+      shot: { mode: 'element', selector: '.analysis-mode[data-mode="trajectory"]', padding: 6 },
+    },
+    {
+      id: 'compute-trajectory-pick-armed',
+      topic: 'analysis',
+      name: 'compute-trajectory-pick-armed',
+      describes:
+        'The pick armed: the pointer a crosshair over the Pancreas UMAP, and the '
+        + 'Root control of the Trajectory row saying Click a cell · Esc.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, ...trajectoryOn('dpt'), ...ROOT_NAMED, ...AT_REST,
+        { run: page => page.locator('#analysis-panel-trajectory [data-option="root"]').getByRole('button', { name: 'Pick on the plot' }).click() },
+        { waitForText: '#analysis-panel-trajectory [data-option="root"] .options-cell-state', text: 'Click a cell · Esc' },
+      ],
+      shot: { mode: 'window' },
+      cursor: { on: '#glcanvas', at: 'center', dx: 120, dy: -60, state: 'hover' },
+    },
+    {
+      id: 'compute-trajectory-root-marker',
+      topic: 'analysis',
+      name: 'compute-trajectory-root-marker',
+      describes:
+        'The root marker: a ring around the root cell, the earliest Ductal cell, '
+        + 'among the Ductal cells of the Pancreas UMAP colored by clusters.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, PANCREAS_DPT, colorBy('clusters'), ...COMPUTED_OPEN,
+        openResult('obs/dpt_pseudotime'), ...AT_REST,
+        boxAroundCell(dptRootCell, 70),
+      ],
+      shot: { mode: 'element', selector: '#capture-cell-box' },
+    },
+    {
+      id: 'compute-trajectory-palantir-terminal-states',
+      topic: 'analysis',
+      name: 'compute-trajectory-palantir-terminal-states',
+      describes:
+        'Palantir\'s form in the Trajectory row on the Pancreas sample at the '
+        + 'narrowest sidebar: Root the earliest Ductal cell of clusters, and '
+        + 'Terminal states by categories of clusters with Alpha, Beta, Delta and '
+        + 'Epsilon ticked in its open list.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, NARROWEST, ...trajectoryOn('palantir'), ...ROOT_NAMED,
+        chooseIn('trajectory', 'Terminal states', 'categories'),
+        chooseIn('trajectory', 'Terminal states: field', 'clusters'),
+        {
+          run: async page => {
+            await page.locator('#analysis-panel-trajectory [data-option="terminal_states"] .group-picker-toggle').click();
+            for (const end of ENDOCRINE) await page.getByRole('checkbox', { name: new RegExp(`^${end}\\b`) }).check();
+          },
+        },
+        statusSays('trajectory', /^Needs Palantir map/),
+        ...AT_REST,
+      ],
+      // The categories' list stays open over the form, its four ends ticked: the closed picker says only "4 of 8".
+      shot: { mode: 'region', selectors: ['.analysis-mode[data-mode="trajectory"]', '.group-picker-panel:popover-open'], padding: 6 },
+    },
+    // The trajectory's diagnostics, each expanded: one image each, since five
+    // open results with their tables run to several windows' height. The
+    // fifth, the gene trends on the Beta lineage, is
+    // `tutorial-pancreas-gene-trends`.
+    ...[
+      ['eigenvalues', 'the diffusion map\'s Eigenvalues by component, the largest gap marked', [act('compute.diffmap')], 'obsm/X_diffmap', null],
+      ['pseudotime', 'DPT\'s Pseudotime by group, a box of each cluster\'s pseudotimes from the Ductal root', [PANCREAS_DPT], 'obs/dpt_pseudotime', null],
+      ['fates', 'Palantir\'s Fates by group, each cluster\'s mean probability of reaching Alpha, Beta, Delta and Epsilon', [PANCREAS_PALANTIR], 'obs/palantir_pseudotime', 'Fates by group'],
+      ['paga', 'PAGA\'s Connectivity of the groups, the clusters against each other', [PANCREAS_PAGA], 'uns/paga', null],
+    ].map(([part, shows, run, result, plot]) => ({
+      id: `compute-trajectory-diagnostics-${part}`,
+      topic: 'analysis',
+      name: `compute-trajectory-diagnostics-${part}`,
+      describes: `A diagnostic of the Pancreas sample's trajectory expanded: ${shows}.`,
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, ...run, ...COMPUTED_OPEN, openResult(result),
+        ...(plot === null ? [] : [pickInResult(result, 'Plot', plot)]),
+        expandResult(result),
+        ...AT_REST,
+      ],
+      shot: { mode: 'element', selector: '.analysis-modal-content', padding: 8 },
+    })),
+    {
+      id: 'tutorial-pancreas-dpt',
+      topic: 'analysis',
+      name: 'tutorial-pancreas-dpt',
+      describes:
+        'The Pancreas 2D UMAP colored by dpt_pseudotime, the root cell ringed, '
+        + 'and the DPT result opened in Computed with its plot Pseudotime by group.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, PANCREAS_DPT, ...COMPUTED_OPEN, openResult('obs/dpt_pseudotime'),
+        { scrollIntoView: `${RESULT('obs/dpt_pseudotime')} .compute-diagnostic` },
+        ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'tutorial-pancreas-palantir',
+      topic: 'analysis',
+      name: 'tutorial-pancreas-palantir',
+      describes:
+        'Three views of the Pancreas 2D UMAP side by side: colored by '
+        + 'palantir_pseudotime, by palantir_entropy, and by '
+        + 'palantir_fate_probabilities[Beta].',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, PANCREAS_PALANTIR,
+        colorBy('palantir_pseudotime'), act('view.keep'),
+        act('view.focus', { view: 'View 1' }),
+        colorBy('palantir_entropy'), act('view.keep'),
+        act('view.focus', { view: 'View 1' }),
+        colorBy('palantir_fate_probabilities[Beta]'),
+        act('view.layout.set', { layout: 'grid' }),
+        ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'tutorial-pancreas-paga',
+      topic: 'analysis',
+      name: 'tutorial-pancreas-paga',
+      describes:
+        'The Pancreas 2D UMAP colored by clusters with the PAGA graph at '
+        + 'threshold 0.1 over it, and the PAGA graph block of the Visualization '
+        + 'panel with its line 8 groups · 10 of 14 edges.',
+      dataset: PANCREAS.id,
+      steps: [...PANCREAS_2D, PANCREAS_PAGA, PAGA_AT_TENTH, ...PAGA_BLOCK, ...AT_REST],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'tutorial-pancreas-gene-trends',
+      topic: 'analysis',
+      name: 'tutorial-pancreas-gene-trends',
+      describes:
+        'The gene trends result\'s diagnostic expanded on the Beta lineage of '
+        + 'the Pancreas sample: every gene\'s trend along Palantir\'s pseudotime '
+        + 'as a heat map, the genes ordered by their peak.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, PANCREAS_PALANTIR, PANCREAS_TRENDS, ...COMPUTED_OPEN,
+        openResult('varm/gene_trends_Alpha'),
+        expandResult('varm/gene_trends_Alpha'),
+        pickInExpanded('Lineage', 'Beta'),
+        pickInExpanded('Order', 'By peak'),
+        ...AT_REST,
+      ],
+      shot: { mode: 'element', selector: '.analysis-modal-content', padding: 8 },
+    },
+    {
+      id: 'tutorial-pancreas-velocity',
+      topic: 'analysis',
+      name: 'tutorial-pancreas-velocity',
+      describes:
+        'The Pancreas 2D UMAP colored by dpt_pseudotime with the velocity '
+        + 'overlay on, the flow running from the ductal cells to the endocrine types.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, PANCREAS_DPT,
+        act('setting.set', { setting: 'velocity-overlay-enabled', value: true }),
+        onlySections('#visualization-section'),
+        { waitFor: '#velocity-overlay-settings:not([hidden])' },
+        { scrollIntoView: '#velocity-overlay-controls' },
+        ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'fields-obsm-columns',
+      topic: 'analysis',
+      name: 'fields-obsm-columns',
+      describes:
+        'The Continuous obs menu open on the Pancreas sample after Palantir, '
+        + 'scrolled to its end: the last columns of obsm[\'DM_EigenVectors\'], the '
+        + 'heading obsm[\'DM_EigenVectors_multiscaled\'] over its columns, and the '
+        + 'heading obsm[\'palantir_fate_probabilities\'] over its four.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, PANCREAS_PALANTIR,
+        onlySections('#coloring-filtering-section'),
+        // A native select's open list is drawn by the operating system, out of
+        // the page a screenshot takes; the base appearance draws the same
+        // options and headings in the page's top layer instead.
+        {
+          run: async page => {
+            // The page draws the select's arrow itself: the base appearance's own icon would be a second one.
+            await page.addStyleTag({ content: '#continuous-field, #continuous-field::picker(select) { appearance: base-select; } #continuous-field::picker-icon { display: none; }' });
+            await page.locator('#continuous-field').click();
+            await page.waitForFunction(() => document.querySelector('#continuous-field')?.matches(':open') === true);
+            // The list scrolled to its end, where Palantir's elements stand,
+            // each heading over its columns. The open list is
+            // a pseudo-element no selector names: a box over the options it
+            // shows (those a point at their middle finds) is the crop's anchor.
+            await page.locator('#continuous-field option').last().evaluate(option => option.scrollIntoView({ block: 'end' }));
+            await page.evaluate(() => {
+              const boxes = [...document.querySelectorAll('#continuous-field option')]
+                .map(option => [option, option.getBoundingClientRect()])
+                .filter(([option, box]) => box.height > 0 && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === option)
+                .map(([, box]) => box);
+              const [top, bottom] = [Math.min(...boxes.map(box => box.top)), Math.max(...boxes.map(box => box.bottom))];
+              const [left, right] = [Math.min(...boxes.map(box => box.left)), Math.max(...boxes.map(box => box.right))];
+              const box = document.createElement('div');
+              box.id = 'capture-picker-box';
+              box.setAttribute('aria-hidden', 'true');
+              box.style.cssText = `position:fixed;pointer-events:none;left:${left}px;top:${Math.max(0, top)}px;width:${right - left}px;height:${Math.min(window.innerHeight, bottom) - Math.max(0, top)}px`;
+              document.body.append(box);
+            });
+          },
+        },
+        ...AT_REST,
+      ],
+      shot: { mode: 'region', selectors: ['#continuous-field', '#capture-picker-box'], padding: 6 },
+    },
+
+    // ------------------------------------------- 09: the PAGA graph overlay
+    ...['light', 'dark'].map(theme => ({
+      id: `paga-overlay-block-${theme}`,
+      topic: 'web_app',
+      name: `paga-overlay-block-${theme}`,
+      describes:
+        `The PAGA graph block of the Visualization panel in the ${theme} theme: `
+        + 'Show PAGA graph on, Edges Above threshold, Edge threshold 0.10, Node '
+        + 'size, Edge width and Opacity, and the status line under them.',
+      dataset: PANCREAS.id,
+      theme,
+      steps: [
+        ...PANCREAS_2D,
+        act('layout.theme.set', { theme }),
+        { run: page => page.waitForFunction(expected => document.documentElement.dataset.theme === expected, theme) },
+        PANCREAS_PAGA, PAGA_AT_TENTH, ...PAGA_BLOCK, ...AT_REST,
+      ],
+      shot: { mode: 'element', selector: '#paga-overlay-controls', padding: 6 },
+    })),
+    {
+      id: 'paga-overlay-tree-hollow',
+      topic: 'web_app',
+      name: 'paga-overlay-tree-hollow',
+      describes:
+        'The Pancreas UMAP with the PAGA graph\'s Edges set to Tree, and the '
+        + 'Alpha and Beta clusters hidden by their legend, their nodes drawn hollow.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, PANCREAS_PAGA,
+        act('setting.set', { setting: 'paga-overlay-edges', value: 'tree' }),
+        act('filter.category.visibility', { field: { source: 'obs', key: 'clusters' }, categories: ['Alpha', 'Beta'], visible: false }),
+        ...PAGA_BLOCK, ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'paga-overlay-3d-grid',
+      topic: 'web_app',
+      name: 'paga-overlay-3d-grid',
+      describes:
+        'Two views side by side, each drawing the PAGA graph of the clusters '
+        + 'with one set of settings: the Pancreas UMAP in 3D, and the diffusion '
+        + 'map in 3D (its components 2, 3 and 4 as the view names them), in focus.',
+      dataset: PANCREAS.id,
+      steps: [
+        opened(PANCREAS), colorBy('clusters'),
+        act('view.embedding.set', { view: 'View 1', embedding: { key: 'X_umap_3d', columns: [0, 1, 2] } }),
+        PANCREAS_PAGA,
+        act('view.keep'),
+        // Shown, a diffusion map is enabled in the data mapping and the view in
+        // focus (3D) shows its components 1 to 3, as the row's Show when done does.
+        act('compute.diffmap', { show: true }),
+        act('view.layout.set', { layout: 'grid' }),
+        ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'figure-paga-graph',
+      topic: 'figure_export',
+      name: 'figure-paga-graph',
+      describes:
+        'The Figure export panel\'s preview of the Pancreas UMAP colored by '
+        + 'clusters with the PAGA graph at threshold 0.1, and its row in the legend.',
+      dataset: PANCREAS.id,
+      steps: [
+        ...PANCREAS_2D, PANCREAS_PAGA, PAGA_AT_TENTH,
+        // A wide sidebar draws the preview at a size where the graph's nodes and edges read.
+        act('layout.sidebar.width', { width: 560 }),
+        onlySections('#figure-export-section'),
+        { waitFor: '#figure-export-btn' },
+        {
+          run: async page => {
+            const header = page.locator('#figure-export-section .figure-export-accordion .disclosure-header', { hasText: 'Framing' });
+            if (await header.getAttribute('aria-expanded') !== 'true') await header.click();
+            await page.check('#figure-export-preview-enabled');
+            await page.locator('.figure-export-preview').waitFor({ state: 'visible' });
+          },
+        },
+        { scrollIntoView: '.figure-export-preview-box' },
+        ...AT_REST,
+      ],
+      shot: { mode: 'element', selector: '.figure-export-preview-box', padding: 6 },
+      settle: { attempts: 30, gapMs: 300 },
+    },
+
+    // ----------------------------------------------- 18: the refined atlas, Suo
+    {
+      id: 'tutorial-suo-cut-line',
+      topic: 'analysis',
+      name: 'tutorial-suo-cut-line',
+      describes:
+        'Suo\'s 2D UMAP colored by cell_type, a line being drawn across the long '
+        + `axis of ${CUT_TYPE} (the pointer still down at its end), and the `
+        + 'Clustering row with Draw on the plot on, Cut chosen, the line saying '
+        + 'Draw a line across a cluster.',
+      dataset: SUO.id,
+      steps: [...SUO_2D, ...DRAW_THE_CUT, ...AT_REST, drawCutLine({ release: false }), ...AT_REST],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'tutorial-suo-leiden-r',
+      topic: 'analysis',
+      name: 'tutorial-suo-leiden-r',
+      describes:
+        `Suo's 2D UMAP colored by leiden_R after the cut: ${CUT_TYPE}'s `
+        + 'clusters in new colors, and the line Split at resolution followed by '
+        + 'the resolution found.',
+      dataset: SUO.id,
+      steps: [
+        ...SUO_2D, ...DRAW_THE_CUT, ...AT_REST, drawCutLine({ release: true }),
+        { waitForText: '#analysis-panel-clustering .compute-draw-status', text: 'Split at resolution' },
+        { computed: 'leiden' },
+        { run: moveAway },
+        ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'tutorial-suo-doublets',
+      topic: 'analysis',
+      name: 'tutorial-suo-doublets',
+      describes:
+        'The Doublets result on Suo, its diagnostic expanded: Doublet scores by '
+        + 'sample, the observed and simulated scores of the sample its Sample '
+        + 'pick names with its threshold dashed, and the table of every sample '
+        + 'with its rates.',
+      dataset: SUO.id,
+      steps: [
+        opened(SUO), act('compute.scrublet', { batch_key: 'sample_ID' }),
+        ...COMPUTED_OPEN, openResult('obs/doublet_score'), expandResult('obs/doublet_score'),
+        ...AT_REST,
+      ],
+      shot: { mode: 'element', selector: '.analysis-modal-content', padding: 8 },
+    },
+    {
+      id: 'tutorial-suo-save-into-folder',
+      topic: 'analysis',
+      name: 'tutorial-suo-save-into-folder',
+      describes:
+        'The question Save into suo.zarr? over Suo opened from its folder, its '
+        + 'Adds group open, listing what the cut and the doublets wrote, and the '
+        + 'button Save into the folder.',
+      // Started on the small sample; Suo is then opened from its folder.
+      dataset: PANCREAS.id,
+      setup: async ({ page }) => (await privateFolder()).answerFolderPicker(page, 'suo.zarr'),
+      steps: [
+        opened(PANCREAS),
+        { run: async page => (await privateFolder()).writeFolder(page, await sampleStorePath('suo.zarr'), 'suo.zarr') },
+        { click: '#user-data-open-btn' },
+        { click: '#user-data-folder-item' },
+        opened(SUO),
+        act('compute.leiden', { restrict_to: { field: 'cell_type', categories: [CUT_TYPE] } }),
+        act('compute.scrublet', { batch_key: 'sample_ID' }),
+        ...AT_REST,
+        {
+          run: async page => {
+            await page.locator('#state-section').evaluate(section => { section.open = true; });
+            await page.locator('#history-menu-btn').click();
+            await page.getByRole('menuitem', { name: 'Save AnnData with this state…' }).click();
+            await page.locator('dialog.save-anndata-dialog[open]').getByRole('button', { name: 'Save', exact: true }).click();
+            const question = page.locator('dialog.save-anndata-dialog[open]');
+            await question.locator('.confirm-dialog-title', { hasText: 'Save into suo.zarr?' }).waitFor();
+            await question.locator('.save-anndata-group', { hasText: /^Adds \d+/ }).locator('summary').click();
+          },
+        },
+      ],
+      shot: { mode: 'element', selector: 'dialog.save-anndata-dialog[open]', padding: 0 },
     },
   ];
 }

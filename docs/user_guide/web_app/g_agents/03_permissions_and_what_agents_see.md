@@ -168,7 +168,10 @@ as does a browser that keeps no site data. With it on, for every agent:
   refused: a highlight group an agent made from a list of cells, a column it
   pushed, and the fields and pages made from them; a computation whose cells,
   clusters, root's field or terminal states' field is such a group is refused
-  too. Groups from the dataset's
+  too, and so are the numbers and the plots of a computed result whose groups
+  or cells are such a group. Clusters computed on such a group count as one,
+  and so does what is computed from them; a page an agent made stays one under
+  its old name after it is renamed or deleted. Groups from the dataset's
   categories and groups you made stay summarizable. These marks are kept for
   the page only: they are not saved in a session or a saved state, so a
   history loaded later starts with none;

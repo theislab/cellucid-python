@@ -21,6 +21,7 @@ The written contract is §5 of
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
@@ -41,6 +42,7 @@ from scipy import sparse
 from cellucid import prepare, restore_original_order
 from cellucid._anndata_files import AnnDataContents
 from cellucid._launch_defaults import launch_defaults
+from cellucid.anndata_session._groupings import RENAMED_COLUMN_NOTE
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 
@@ -48,6 +50,15 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 # =============================================================================
 # AnnData
 # =============================================================================
+
+#: Scanpy's record of the graph, as ``sc.pp.neighbors(use_rep="X_pca")`` writes it.
+SCANPY_RECORD = {
+    "connectivities_key": "connectivities",
+    "distances_key": "distances",
+    "params": {"n_neighbors": 15, "method": "umap", "random_state": 0, "metric": "euclidean", "use_rep": "X_pca"},
+}
+#: The record ``prepare()`` writes of it: the key of the graph written, the params as they are, no distances.
+WRITTEN_RECORD = {"connectivities_key": "connectivities", "params": SCANPY_RECORD["params"]}
 
 
 def _adata() -> ad.AnnData:
@@ -73,6 +84,7 @@ def _adata() -> ad.AnnData:
     adata.obsm["protein_table"] = pd.DataFrame({"CD3": rng.normal(size=n)}, index=adata.obs_names)
     adata.obsp["connectivities"] = graph
     adata.obsp["distances"] = graph
+    adata.uns["neighbors"] = {**SCANPY_RECORD, "params": dict(SCANPY_RECORD["params"])}
     adata.layers["counts"] = counts
     # Scanpy's colors of cell_type (its categories B, T).
     adata.uns["cell_type_colors"] = np.asarray(["#1f77b4", "#ff7f0e"], dtype=object)
@@ -115,6 +127,7 @@ def test_data_writes_what_the_same_components_write_byte_for_byte(tmp_path: Path
         var=adata.var,
         gene_expression=adata.X,
         connectivities=adata.obsp["connectivities"],
+        neighbors=adata.uns["neighbors"],
         embedding_defaults={"2d": "X_umap"},
         latent_key="X_pca",
         obs_keys=["cell_type"],
@@ -152,6 +165,7 @@ def test_data_takes_every_component_it_holds_and_leaves_out_what_a_cellucid_read
     # The table of numbers is written as one: its column a field of the cells by its name.
     assert written.obsm["protein_table"].columns.tolist() == ["CD3"]
     assert list(written.obsp) == ["connectivities"]
+    assert written.uns["neighbors"] == WRITTEN_RECORD
     assert list(written.layers) == []
     assert written.obs_names.tolist() == adata.obs_names.tolist()
     assert written.var_names.tolist() == adata.var_names.tolist()
@@ -183,6 +197,116 @@ def test_an_explicit_argument_replaces_one_component(tmp_path: Path) -> None:
     assert written.uns["title"] == "Renamed"
     assert written.uns["cellucid"]["id"] == "toy-anndata"
     assert dict(written.uns["cellucid"]["defaults"]["embedding2d"])["key"] == "X_pca"
+
+
+def _record(uns: Any) -> Any:
+    """``uns['neighbors']`` as plain values (arrays as lists), None without one."""
+    from cellucid.prepare_data._data import native
+
+    return native(uns["neighbors"]) if "neighbors" in uns else None
+
+
+@pytest.mark.core
+def test_data_keeps_scanpys_record_of_the_graph_it_writes_and_says_nothing_it_was_not_told(
+    tmp_path: Path, capsys: Any
+) -> None:
+    """``uns['neighbors']``, the record Scanpy's graph tools and the viewer read
+    the graph through, goes with the graph written: found by the graph it
+    names (a keyed record too), its params as they are, no distances."""
+    def written(adata: ad.AnnData, name: str, **arguments: Any) -> Any:
+        return _record(ad.read_h5ad(prepare(tmp_path / f"{name}.h5ad", format="h5ad", data=adata, **arguments)).uns)
+
+    adata = _adata()
+    # A keyed record (sc.pp.neighbors(key_added="small")) of a graph prepare() does not write is named, not written.
+    adata.obsp["small_connectivities"] = adata.obsp["connectivities"]
+    adata.uns["small"] = {"connectivities_key": "small_connectivities", "params": {"n_neighbors": 5}}
+    assert written(adata, "kept") == WRITTEN_RECORD
+    said = capsys.readouterr().out
+    assert "uns['small'] (of obsp['small_connectivities']) not written" in said
+    # The record of the graph written under another key is its record.
+    keyed = _adata()
+    keyed.uns["pca15"] = keyed.uns.pop("neighbors")
+    assert written(keyed, "keyed") == WRITTEN_RECORD
+    # An older Scanpy's record names no key and holds its params as arrays: kept as it is.
+    older = _adata()
+    older.uns["neighbors"] = {"params": {"method": np.asarray(["umap"], dtype=object), "n_neighbors": np.asarray([15])}}
+    assert written(older, "older") == {"connectivities_key": "connectivities", "params": {"method": ["umap"], "n_neighbors": [15]}}
+    # What no AnnData stores, and parts of no Scanpy record, are left out and named.
+    odd = _adata()
+    odd.uns["neighbors"] = {**SCANPY_RECORD, "rp_forest": {"x": object()}, "params": {**SCANPY_RECORD["params"], "seen": object()}}
+    assert written(odd, "odd") == WRITTEN_RECORD
+    said = capsys.readouterr().out
+    assert "uns['neighbors']['params']['seen']" in said and "uns['neighbors']['rp_forest']" in said
+    # With no record, none is written: nothing says how the graph was made.
+    bare = _adata()
+    del bare.uns["neighbors"]
+    assert written(bare, "bare") is None
+    # A graph given in place of the data's goes without the data's record, or with its own.
+    assert written(_adata(), "replaced", connectivities=adata.obsp["connectivities"]) is None
+    record = {"params": {"use_rep": "X_umap", "n_neighbors": 3}}
+    assert written(_adata(), "given", connectivities=adata.obsp["connectivities"], neighbors=record) == {
+        "connectivities_key": "connectivities", **record
+    }
+
+
+def test_a_neighbors_record_given_is_checked(tmp_path: Path) -> None:
+    adata = _adata()
+    graph = adata.obsp["connectivities"]
+    for arguments, error, message in [
+        ({"neighbors": SCANPY_RECORD}, ValueError, r"neighbors is the record of how connectivities was made, and no connectivities"),
+        ({"neighbors": ["params"], "connectivities": graph}, TypeError, r"neighbors must be a mapping, Scanpy's neighbors record"),
+        ({"neighbors": {"params": 15}, "connectivities": graph}, TypeError, r"neighbors\['params'\] must be a mapping"),
+        ({"neighbors": {"params": {"random_state": None}}, "connectivities": graph}, ValueError, r"neighbors\['params'\]\['random_state'\] cannot be written"),
+        ({"neighbors": {"rp_forest": {}}, "connectivities": graph}, ValueError, r"neighbors\['rp_forest'\] cannot be written"),
+    ]:
+        with pytest.raises(error, match=message):
+            prepare(
+                tmp_path / "refused.h5ad", format="h5ad", dataset_id="t", dataset_name="T",
+                embeddings={"X_umap": adata.obsm["X_umap"]}, **arguments,
+            )
+        assert not (tmp_path / "refused.h5ad").exists()
+
+
+@pytest.mark.skipif(importlib.util.find_spec("scanpy") is None, reason="scanpy is not installed in this environment")
+@pytest.mark.parametrize(("output", "zarr_format"), [("data.h5ad", None), ("data.zarr", 2), ("data.zarr", 3)])
+def test_scanpys_graph_tools_run_on_a_prepared_file(tmp_path: Path, output: str, zarr_format: int | None) -> None:
+    """A graph made by ``sc.pp.neighbors`` reaches Scanpy's readers of it in
+    the prepared file: ``tl.umap``, ``tl.diffmap`` and ``Neighbors`` read it
+    through its record. Without a record they find no graph, as in the
+    source."""
+    import scanpy as sc
+
+    rng = np.random.default_rng(3)
+    source = ad.AnnData(X=rng.poisson(1.0, (120, 30)).astype(np.float32))
+    source.obsm["X_scvi"] = rng.normal(size=(120, 8)).astype(np.float32)
+    sc.pp.neighbors(source, use_rep="X_scvi", n_neighbors=10, random_state=0)
+    kind = output.split(".", 1)[1]
+
+    def prepared(adata: ad.AnnData, name: str) -> ad.AnnData:
+        path = prepare(tmp_path / name, format=kind, zarr_format=zarr_format, data=adata, dataset_id="g", dataset_name="G")
+        return ad.read_h5ad(path) if kind == "h5ad" else ad.read_zarr(path)
+
+    file = prepared(source, output)
+    assert file.uns["neighbors"]["params"]["use_rep"] == "X_scvi"
+    sc.tl.umap(file, random_state=0)
+    sc.tl.diffmap(file)
+    assert file.obsm["X_umap"].shape == (120, 2)
+    assert file.obsm["X_diffmap"].shape[0] == 120
+    assert sc.Neighbors(file).connectivities.shape == (120, 120)
+    del source.uns["neighbors"]
+    bare = prepared(source, f"bare.{kind}")
+    assert "neighbors" not in bare.uns
+
+    def refusal(run: Any, adata: ad.AnnData) -> str:
+        with pytest.raises((KeyError, ValueError)) as refused:
+            run(adata.copy())
+        return f"{refused.type.__name__}: {refused.value}"
+
+    for run in (sc.tl.umap, sc.tl.diffmap):
+        assert refusal(run, bare) == refusal(run, source)
+    # Neighbors finds no graph in either.
+    assert sc.Neighbors(bare).connectivities is None
+    assert sc.Neighbors(source).connectivities is None
 
 
 def _colors(uns: Any) -> dict[str, list[str]]:
@@ -404,6 +528,7 @@ def _mudata(*, prot_cells: int = 40, order: tuple[str, ...] = ("prot", "rna")) -
     rna.obsm["X_umap"] = rng.normal(size=(n, 2))
     rna.obsm["X_pca"] = rng.normal(size=(n, 6))
     rna.obsp["connectivities"] = graph
+    rna.uns["neighbors"] = {**SCANPY_RECORD, "params": {**SCANPY_RECORD["params"], "use_rep": "X_pca"}}
     measured = names[n - prot_cells :][::-1]
     prot = ad.AnnData(
         X=rng.normal(size=(prot_cells, 4)).astype(np.float32),
@@ -509,8 +634,8 @@ def test_each_modality_is_a_cellucid_ready_anndata_under_a_mudata_root(
     for modality in ("prot", "rna"):
         group = root["mod"][modality]
         assert group.attrs["encoding-type"] == "anndata"
-        # A modality's uns holds Scanpy's colors of its own columns, nothing else.
-        assert sorted(group["uns"].keys()) == ([] if modality == "prot" else ["leiden_colors"])
+        # A modality's uns holds Scanpy's colors of its own columns and the record of its graph, nothing else.
+        assert sorted(group["uns"].keys()) == ([] if modality == "prot" else ["leiden_colors", "neighbors"])
         assert root["obsmap"][modality].dtype == np.uint32
     assert root["mod"]["rna"]["X"].attrs["encoding-type"] == "csc_matrix"
     assert root["mod"]["prot"]["X"].dtype == np.float32
@@ -526,6 +651,20 @@ def test_each_modality_is_a_cellucid_ready_anndata_under_a_mudata_root(
     assert _colors(written.uns) == {"sample_colors": ["#aa0000", "#00aa00"]}
     assert _colors(written.mod["rna"].uns) == {"leiden_colors": ["#0000aa", "#00aaaa", "#aa00aa"]}
     assert _colors(written.mod["prot"].uns) == {}
+    assert _record(written.mod["rna"].uns) == WRITTEN_RECORD
+    assert _record(written.uns) is None
+
+
+@pytest.mark.parametrize(("name", "output_format", "zarr_format"), MUDATA_OUTPUTS[:2])
+def test_a_mudatas_shared_graph_keeps_its_record(
+    tmp_path: Path, name: str, output_format: str, zarr_format: int | None
+) -> None:
+    mdata = _mudata()
+    mdata.obsp["connectivities"] = mdata.mod["rna"].obsp["connectivities"]
+    mdata.uns["neighbors"] = {"connectivities_key": "connectivities", "params": {"use_rep": "X_wnn_umap", "n_neighbors": 7}}
+    written = _stored_mudata(_write_mudata(tmp_path, name, output_format, zarr_format, mdata))
+    assert _record(written.uns) == {"connectivities_key": "connectivities", "params": {"use_rep": "X_wnn_umap", "n_neighbors": 7}}
+    assert _record(written.mod["rna"].uns) == WRITTEN_RECORD
 
 
 def test_obs_colors_names_a_modality_column_by_its_viewer_name(tmp_path: Path) -> None:
@@ -938,7 +1077,7 @@ def test_a_session_applies_to_a_mudata_as_the_viewer_showed_it(tmp_path: Path) -
     )
     plan = apply_cellucid_session_to_anndata(mdata, path)
     rows = {(row.kind, row.name): (row.status, row.note) for row in plan.rows}
-    assert rows[("column-renamed", "donor")] == ("write", None)
+    assert rows[("column-renamed", "donor")] == ("write", RENAMED_COLUMN_NOTE)
     assert rows[("column-renamed", "cluster")] == (
         "not-applied", '"rna:leiden" is a column of a MuData modality; labels apply to the global obs.'
     )
@@ -1098,6 +1237,8 @@ def test_one_modality_is_written_as_an_anndata_with_the_roots_cells(tmp_path: Pa
     assert {"X_wnn_umap", "X_umap", "X_pca"} <= set(back.obsm)
     np.testing.assert_allclose(back.obsm["X_umap"], mdata.mod["rna"].obsm["X_umap"][rows], rtol=1e-6)
     assert "connectivities" in back.obsp
+    # The modality's graph is written, and so its record.
+    assert _record(back.uns) == WRITTEN_RECORD
     assert back.uns["cellucid"]["id"] == "toy-citeseq"
 
 

@@ -25,10 +25,13 @@ from __future__ import annotations
 
 import json
 import math
+import numbers
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
+
+import numpy as np
 
 from . import _history_model as model
 from .session_codecs import MAX_SAFE_INTEGER
@@ -98,6 +101,56 @@ def name_problem(kind: str, text: str) -> str | None:
     if pattern is not None and pattern.fullmatch(name_key(name)):
         return f'A {kind} cannot be called "{name}": that is the form of a {kind} id. Choose another name.'
     return None
+
+
+# ---------------------------------------------------------------------------
+# Category labels
+
+
+def category_label_text(value: Any) -> str:
+    """A category label's text: how an apply names a category of a column
+    (the model's ``x-categoryLabels``, the web app's ``categoryLabelText``).
+
+    A rename, a merge or a recolor names the category whose label reads the
+    same, whether the column holds it as text, a number or a flag. Text is
+    itself; a flag is ``true`` or ``false``; an integer of an integer type is
+    its decimal digits; any other number is JavaScript's ``Number::toString``
+    of the double (``0.1``, ``1e-7``, ``1e+21``, ``2`` for ``2.0``), as the
+    viewer shows it. A label of no such type (a pandas category of another
+    kind, which the viewer does not read) is its ``str()``.
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool | np.bool_):
+        return "true" if value else "false"
+    if isinstance(value, numbers.Integral):
+        return str(int(value))
+    if isinstance(value, numbers.Real):
+        number = float(value)
+        if math.isnan(number):
+            return "NaN"
+        if math.isinf(number):
+            return "Infinity" if number > 0 else "-Infinity"
+        # The session reader imports these rules: its JSON number writer is read here, when a label is named.
+        from .session import _js_number
+
+        return _js_number(number)
+    return str(value)
+
+
+# ---------------------------------------------------------------------------
+# The same numbers
+
+
+def same_numbers(a: np.ndarray, b: np.ndarray) -> bool:
+    """Whether two arrays of numbers hold the same numbers (the model's
+    ``x-sameNumbers``, the web app's ``sameNumbers``): of one kind, at any
+    width, value for value. Floats (NaN as NaN) are one kind, integers of any
+    width and sign another; a float and an integer are never the same."""
+    kinds = {np.dtype(a.dtype).kind, np.dtype(b.dtype).kind}
+    if a.shape != b.shape or not (kinds <= {"f"} or kinds <= {"i", "u"}):
+        return False
+    return bool(np.array_equal(a, b, equal_nan="f" in kinds))
 
 
 def quoted_list(items: Sequence[str]) -> str:

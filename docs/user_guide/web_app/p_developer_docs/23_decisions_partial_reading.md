@@ -752,7 +752,7 @@ origin-private file system and **one record in the catalog of kept data**
 store, a file downloaded whole, each journal of a file's downloaded parts,
 each run of a gene index, each computed result (`data/kept/computed-store.js`;
 what a result is and why is the compute decision record's,
-{doc}`40_decisions_compute`). Every question about what is kept is answered
+{doc}`40_decisions_compute/08_computed_store`). Every question about what is kept is answered
 from the records, so none opens a file per kept thing and none costs more as
 more is kept:
 
@@ -795,7 +795,7 @@ array of its entries, and its blob's page-check table
 holds; the catalog's own rows are the catalog's, and no record counts them.
 
 Two more stores hold what computed results stand on
-({doc}`40_decisions_compute`):
+({doc}`40_decisions_compute/08_computed_store`):
 
 - `scopes` (key the file and the scope's digest): the cells a scope names,
   kept while a kept result computed on it, or a holder, names the scope. It
@@ -968,7 +968,7 @@ It is shared byte for byte with Python and R:
 | 2026-11-11 | an obs column of 64-bit integers holding values past 2^53 is read exactly as text in every reader and format and listed as a categorical field, saying why in one line (owner decision); a column of 64-bit integers that are all safe stays numbers (float64) | such values are identifiers, never measurements, and no number holds them exactly | reading identifiers as rounded numbers |
 | — | stored outlier quantiles are accepted for a category of any size; under a subsample, stored ones describe the whole dataset and are gathered for the open cells | above 2^24 placed cells float32 no longer tells neighboring ranks apart, and recovering a rank with `round(q * n)` refused quantiles the rule wrote correctly: from about 17M cells in one category every opening read and ranked the whole latent space | a size above which quantiles are refused |
 | 2026-11-13 | the gene index's code fingerprint follows the reader's methods through `this` (`scripts/kept-code-fingerprints.mjs`, `compositionEdges`), so `reader/row-pointers.js`, whose pointers a kept run is written with, is covered; the reader's own core is left out (it plans how a matrix is read) | after the reader was divided into modules composed onto one class, the closure followed imports only and missed the module of the row pointers, so a change to how they are made would have kept stale runs | a fingerprint that follows imports only |
-| 2026-11-17 | a cell's row read for an analysis or a cell export is its canonical entries (`sparseRowFrom` calls `numerics/pass/entries.js` `canonicalInto`): no stored zero, duplicates summed in float32 in stored order | one rule for a cell's row, a gene's column (`sparseColumnOf`) and a computation's matrix pass ({doc}`40_decisions_compute`, "The matrix pass"); a row held stored zeros a column did not | rows read as stored |
+| 2026-11-17 | a cell's row read for an analysis or a cell export is its canonical entries (`sparseRowFrom` calls `numerics/pass/entries.js` `canonicalInto`): no stored zero, duplicates summed in float32 in stored order | one rule for a cell's row, a gene's column (`sparseColumnOf`) and a computation's matrix pass ({doc}`40_decisions_compute/07_matrix_pass`, "The matrix pass"); a row held stored zeros a column did not | rows read as stored |
 
 ### Cell subsets and analyses
 
@@ -1023,7 +1023,7 @@ It is shared byte for byte with Python and R:
 | Date | Decision | Why | Rules out |
 | --- | --- | --- | --- |
 | 2026-10-26 | data with no cell embedding is refused, not shown with a computed one: a 10x matrix, a Loom file, a Seurat object, a MatrixMarket folder; the refusal says how to compute one in Python and in R, or to pass coordinates already at hand (`data/anndata/views/refusal.js`). Replaced on 2026-11-17 (next row) | Cellucid computed none; `prepare()` and `cellucid_prepare()` wrote one that exists and refused data without one | computing an embedding in the viewer |
-| 2026-11-17 | data with no cell embedding opens: every view and transcoder presents it with an empty `obsm`, the app shows an empty view that points to Compute, and `views/refusal.js` keeps only where an embedding of that input is kept (`embeddingHintOf`, computed with the opening). The MatrixMarket map is built as for any folder: its lists and tables read whole and, of a matrix larger than them, only its size line, where the refusal read the tables' first lines before the lists ({doc}`40_decisions_compute`, "Opening a file with no embedding") | Compute computes the embedding (owner, 2026-11-16: "A file with no embedding opens everywhere"); an opening with no embedding reads exactly what its refusal had read | a refusal by format; an early table probe |
+| 2026-11-17 | data with no cell embedding opens: every view and transcoder presents it with an empty `obsm`, the app shows an empty view that points to Compute, and `views/refusal.js` keeps only where an embedding of that input is kept (`embeddingHintOf`, computed with the opening). The MatrixMarket map is built as for any folder: its lists and tables read whole and, of a matrix larger than them, only its size line, where the refusal read the tables' first lines before the lists ({doc}`40_decisions_compute/15_prepare_methods`, "Opening a file with no embedding") | Compute computes the embedding (owner, 2026-11-16: "A file with no embedding opens everywhere"); an opening with no embedding reads exactly what its refusal had read | a refusal by format; an early table probe |
 | 2026-10-26 | a Cell Ranger `outs/` folder shows the folder's own analysis (UMAP, t-SNE and PCA projections, clusterings) as embeddings and obs columns (`views/tenx-outs.js`) | the matrix alone has no embedding | — |
 | 2026-10-26 | h5Seurat (SeuratDisk's own HDF5 layout of a Seurat object) is recognized and refused with what to do (`views/h5seurat.js`) | SeuratDisk has been unmaintained since 2023, and an `.rds` of the same object opens directly | — |
 | 2026-11-01 | when a file holds several single-cell objects the person picks one (`transcode/session.js`) | — | choosing for the person |

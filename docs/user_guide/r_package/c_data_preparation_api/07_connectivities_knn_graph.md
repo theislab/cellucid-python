@@ -42,6 +42,20 @@ graph <- (knn + Matrix::t(knn)) / 2
 Avoid `pmax(knn, t(knn))` on large sparse matrices: `Matrix` turns it into a
 dense matrix, which for 100,000 cells needs tens of gigabytes.
 
+## The graph's record
+
+`neighbors` is scanpy's record of how the graph was made, a named list
+`list(connectivities_key = , params = list(use_rep = , n_neighbors = , method = , metric = , ...))`.
+It is written as `uns['neighbors']`, the record scanpy's `tl.umap`,
+`tl.diffmap`, `tl.paga`, `tl.draw_graph` and `Neighbors` read the graph
+through; without it they find no graph. `params` are written as given (a
+vector of length one as a single value; an integer stays an integer), and
+`distances_key` is left out with the distances. With `data =`, the record is
+the object's own: `metadata(x)$neighbors` (where zellkonverter carries an
+AnnData's `uns`) or Seurat's `misc$neighbors`, or another entry there whose
+`connectivities_key` names the graph written. With none, no record is
+written: nothing then says how the graph was made.
+
 ## How it is stored
 
 `obsp['connectivities']` is an AnnData `csr_matrix` of shape cells x cells:

@@ -23,11 +23,11 @@ Start with the web app user guide landing page: {doc}`../index`.
 | Add or change an action, a piece of state, undo/redo or the history | {doc}`29_action_layer_domains_and_history` | {doc}`10_sessions_persistence_and_serialization` → {doc}`16_extension_point_add_ui_module` |
 | Work on sessions (share/load) | {doc}`10_sessions_persistence_and_serialization` | {doc}`29_action_layer_domains_and_history` → {doc}`13_debugging_playbook` |
 | Work on agents (chat bar, permissions, data guard, the relay, `cellucid mcp`) | {doc}`32_agents_in_the_tab` | {doc}`31_local_agent_connection` → {doc}`30_action_reference` |
-| Add or change a Compute method (neighbors, UMAP, Leiden, and what follows them) | {doc}`17_extension_point_add_analysis_mode` ("Add a Compute method") | {doc}`40_decisions_compute` → {doc}`../h_analysis/14_compute_methods` |
+| Add or change a Compute method (neighbors, UMAP, Leiden, and what follows them) | {doc}`17_extension_point_add_analysis_mode` ("Add a Compute method") | {doc}`40_decisions_compute/index` → {doc}`../h_analysis/14_compute_methods` |
 | Work on figure export | {doc}`12_figure_export_architecture` | {doc}`18_extension_point_add_export_renderer` |
 | Understand loading sources (local/remote/GitHub/Jupyter) | {doc}`09_data_loading_pipeline_and_caching` | {doc}`../b_data_loading/index` (user-facing view) |
 | Change how data is read, priced, kept or drawn (bytes, link, share, gene sample) | {doc}`20_read_path_architecture` | {doc}`19_subsampling_specification` → {doc}`09_data_loading_pipeline_and_caching` |
-| Find out why a subsystem is built the way it is (decisions, measurements, what was reverted) | [the decision records](#decision-records), {doc}`21_decisions_decoders_and_codecs` to {doc}`28_decisions_rendering_layers` and {doc}`33_decisions_actions_domains_and_history` to {doc}`40_decisions_compute` | the reference page of the subsystem |
+| Find out why a subsystem is built the way it is (decisions, measurements, what was reverted) | [the decision records](#decision-records), {doc}`21_decisions_decoders_and_codecs` to {doc}`28_decisions_rendering_layers` and {doc}`33_decisions_actions_domains_and_history` to {doc}`40_decisions_compute/index` | the reference page of the subsystem |
 | Run the tests, or write one that holds on every runner | {doc}`14_testing_ci_and_release_process` | {doc}`38_decisions_testing_and_hosted_runners` |
 
 ---
@@ -107,7 +107,7 @@ Update a record in the same change as the code it describes.
 | Analysis | {doc}`11_analysis_architecture` | {doc}`37_decisions_analysis` |
 | Testing, hosted runners, the build and the code cache | {doc}`14_testing_ci_and_release_process`, {doc}`03_build_run_and_deployment` | {doc}`38_decisions_testing_and_hosted_runners` |
 | Cross-origin isolation (the headers a host may send, the code cache under an embedder policy, what a page that is not isolated is still bound by) | {doc}`03_build_run_and_deployment`, {doc}`14_testing_ci_and_release_process` | {doc}`39_decisions_cross_origin_isolation` |
-| Compute (the methods and their registry, the numeric kernels and the neighbor search, kernel programs and the worker pool on both transports, the computed store, the reader's mounted view, a computation as an action, the `computed` state domain, the run, the queue and the price, the Compute rows and the Computed list, the history's arrays in storage and the pushes, how results travel in sessions, a saved AnnData, Python and R, the page's frames during a run) | {doc}`17_extension_point_add_analysis_mode` ("Add a Compute method"), {doc}`20_read_path_architecture`, {doc}`29_action_layer_domains_and_history` | {doc}`40_decisions_compute` |
+| Compute, one page a subsystem: the methods and the registry; the scale budgets and the acceptance walks; the numeric library and the kernels; the neighbor search; the engine and the worker gang on both transports; the page's frames during a run; the matrix pass; the computed store and the history's arrays in storage; the reader's mounted view and what a computation reads; a computing step as an action and the `computed` domain; the run, the queue, the price and the landing; the Compute rows, the forms and the diagnostics; how results travel; writing into the opened Zarr folder; Prepare; the trajectory's methods and the trajectory on the page; t-SNE, ForceAtlas2 and the density; clustering and scores; quality and the graph tools; pictures and figure cards; reference mapping | {doc}`17_extension_point_add_analysis_mode` ("Add a Compute method"), {doc}`20_read_path_architecture`, {doc}`29_action_layer_domains_and_history` | {doc}`40_decisions_compute/index` |
 
 ```{toctree}
 :maxdepth: 1
@@ -115,4 +115,5 @@ Update a record in the same change as the code it describes.
 :glob:
 
 [0-9]*
+40_decisions_compute/index
 ```

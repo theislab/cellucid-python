@@ -38,6 +38,8 @@ name.zarr/
   uns/                                  dict
     title                               string
     cellucid/                           dict: the dataset's description
+    neighbors/                          dict: Scanpy's record of the graph (only with
+                                        its record: neighbors, or the object's)
     <column>_colors                     string-array: Scanpy's colors of a categorical
                                         obs column (from obs_colors, or the object's)
 ```
@@ -270,7 +272,9 @@ both axes of the graph, the order of a MuData modality's rows — is the shared
 specification's {ref}`priority order <priority-order>`, and the store equals
 Python's element for element (`tests/testthat/test-cross-writer.R`).
 
-A reader of the store (anndataR, zellkonverter, Python's anndata) sees the
+To read a store back into R with anndataR, write it with `zarr_format = 3`:
+anndataR (1.2.3) leaves out the byte-shuffled arrays of Zarr format 2, the
+default. A reader of the store (anndataR, Python's anndata) sees the
 cells in the stored order; `cellucid_restore_original_order()` puts a
 `data.frame`, Seurat object (every assay, reduction, graph, neighbor index
 and its identities) or SingleCellExperiment read from it back in the order
@@ -310,7 +314,7 @@ name.zarr/
     <modality>                          bool (n_cells, 1): the cells the modality measured
   obsp/connectivities/                  the shared neighbor graph
   varm/  varp/                          empty
-  uns/                                  title and cellucid (as in an AnnData; defaults may name modality)
+  uns/                                  title, cellucid (as in an AnnData; defaults may name modality) and the graph's record
                                         (the cells, and each modality's rows, in priority order)
   obsmap/<modality>                     uint32 per cell: its 1-based row in the modality, 0 if not measured
   varmap/<modality>                     uint32 per var row: its 1-based row in the modality, else 0

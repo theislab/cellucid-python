@@ -29,6 +29,7 @@ cellucid.prepare("pbmc_cellucid.h5ad", format="h5ad", data=adata,
 | every numeric `obsm` array | `embeddings`, each under its own key |
 | `obsm['<field>_<basis>']` as wide as `obsm['X_<basis>']` | `vector_fields` (`velocity_umap` is `velocity` over `X_umap`) |
 | `obsp['connectivities']` | `connectivities` |
+| `uns['neighbors']`, or the `uns` entry whose `connectivities_key` names the graph written | `neighbors`: written as `uns['neighbors']`, its `params` as they are; none when no entry names the graph, and a record of a graph not written is named |
 | `uns['cellucid']` | `dataset_id`, `dataset_name`, `dataset_description`, the citation and source, and the launch defaults (`embedding_defaults`, `latent_key`, `obs_keys`, `var_gene_id_column`, `vector_field_default`, `normalize_embeddings`, `centroid_min_points`) |
 
 Colors that cannot color the column written (not a list of text, fewer
@@ -78,9 +79,9 @@ cellucid.prepare("citeseq_cellucid.h5mu", format="h5mu", data=mdata,
 
 | The MuData holds | Written as |
 |---|---|
-| `mdata.obs`, `mdata.obsm`, `mdata.obsp['connectivities']`, `mdata.uns['cellucid']` | the root: the cells, the shared embeddings and vector fields, the shared graph, the identity and launch defaults (as for an AnnData) |
+| `mdata.obs`, `mdata.obsm`, `mdata.obsp['connectivities']` with its record in `mdata.uns`, `mdata.uns['cellucid']` | the root: the cells, the shared embeddings and vector fields, the shared graph and its record, the identity and launch defaults (as for an AnnData) |
 | `mdata.uns['<column>_colors']`, a modality's `uns['<column>_colors']` | the colors of the root's columns at the root, of a modality's own columns in its `mod/<name>/uns` (`obs_colors` names them `<name>:<column>`) |
-| each modality's matrix the viewer opens it with (as for an AnnData: `raw.X` with `raw.var` when `raw` holds more genes than `X` or `X` is scaled, else `X`; without `X`, `raw` or a layer), `obs`, numeric `obsm` arrays, `obsp['connectivities']` | `mod/<name>`, a Cellucid-ready AnnData: gene-major `X`, every array laid out for the browser; a modality written from `raw` makes the root `var` and its `varmap` follow `raw`'s genes |
+| each modality's matrix the viewer opens it with (as for an AnnData: `raw.X` with `raw.var` when `raw` holds more genes than `X` or `X` is scaled, else `X`; without `X`, `raw` or a layer), `obs`, numeric `obsm` arrays, `obsp['connectivities']` with its record in the modality's `uns` | `mod/<name>`, a Cellucid-ready AnnData: gene-major `X`, every array laid out for the browser; a modality written from `raw` makes the root `var` and its `varmap` follow `raw`'s genes |
 | `mdata.obsmap`, `mdata.varmap`, the per-modality masks in `mdata.obsm` | as mudata keeps them: which cells and features each modality has |
 | `mdata.mod` order | `mod-order` |
 

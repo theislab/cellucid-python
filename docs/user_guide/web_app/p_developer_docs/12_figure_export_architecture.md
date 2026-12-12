@@ -60,7 +60,13 @@ SVG export supports multiple modes to balance fidelity vs scalability:
   - Best for huge datasets while keeping labels/legends editable.
 
 Large dataset safety:
-- The module prompts for an explicit choice on large datasets to avoid freezing the browser.
+- An SVG opens on Full vector at any size, and the app never changes the choice: on a large dataset the person picks
+  Optimized vector or Hybrid ({doc}`36_decisions_figure_export`).
+
+In the density ink (the shader quality `ink`) only Hybrid draws the points:
+Full vector and Optimized vector have no circle that is a summed density, and
+the export is blocked before rendering (`app/exports/figure/ink-fidelity.js`;
+"Density ink in a figure" below).
 
 ---
 
@@ -130,6 +136,31 @@ samples). `figure-export.spec.mjs` compares the two descriptions before the
 two rasters, and attaches both with the differing pixels when either
 differs (the one difference seen so far, on hosted macOS Firefox, is an open
 item of {doc}`28_decisions_rendering_layers`).
+
+### Density ink in a figure
+
+A view in the density ink is drawn by the screen's own passes, not a copy of
+them ({doc}`28_decisions_rendering_layers`, "Density ink"; the decisions in
+{doc}`36_decisions_figure_export`):
+
+- the engine's snapshot carries the view's ink as `renderState.ink`
+  (`figure-export-engine.js`): the strength, the mix (`inkMixOf` of the view's
+  coloring and the person's mix), whether no field colors the cells, the
+  level's two sizes, and for the mix of values the color map and a copy of
+  each cell's position on it; the payload contract checks it key by key, and
+  it is null in every other look;
+- the point pass (`rasterizePointsWebgl`, in the worker or on the page) picks
+  `INK_VS` / `INK_FS` (`pickShaderSources('ink')`) and draws inside an
+  `InkPass` (`drawInkPass`): the cells packed in the pane's `drawnSequence`
+  with their layer bytes, at `inkPassWeights`' weights, the positions on unit
+  6 (`INK_POINT_UNITS`), then the screen's resolve;
+- where nothing lies beneath the points (an opaque background and no reference
+  layer) the pass takes the figure's paper (`pointPassPaper`, the `paper`
+  option): it clears to it and resolves over it in GL, as the screen resolves
+  over its clear color, so a figure of a pane at its size is the pane's bytes;
+  otherwise it is drawn over transparent and composited like every pass;
+- the centroids are drawn with the screen's centroid program, since the ink's
+  point program draws no opaque disc.
 
 The PNG exporter also embeds metadata via UTF-8 PNG `iTXt` chunks:
 - `Software`, `Website`, `Creation Time`, `Dataset`, `Dataset ID`, `Color Field`,

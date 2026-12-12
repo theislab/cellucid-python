@@ -58,7 +58,8 @@ Hard constraints:
     one WebGL2 transaction: bounded position + color batches → R32F density
     splat atlas (eight trilinear corners per cell) and RGBA32F color splat
     atlas (one texel per cell) → logarithmic GPU maximum reduction of the
-    density → normalized RGBA8 atlas → RGBA8 3D texture with mipmaps. Red is
+    density (`ReductionChain('max')`, `rendering/density/reduce.js`, the fold
+    the density ink sums with) → normalized RGBA8 atlas → RGBA8 3D texture with mipmaps. Red is
     the normalized density; green, blue, and alpha are the cells' mean display
     color premultiplied by that density, so filtering and mipmapping average
     color by the cells that produced it (`density-shaders.js`).
@@ -116,7 +117,9 @@ Hard constraints:
     `EXT_float_blend`, `MAX_3D_TEXTURE_SIZE` ≥ 128 and `MAX_TEXTURE_SIZE` ≥
     1536. These are checked once per context, up front and without allocating,
     by `detectSmokeSupport()` (`rendering/smoke-cloud/smoke-capabilities.js`,
-    exposed as `viewer.getSmokeSupport()`); every build entry point refuses with
+    exposed as `viewer.getSmokeSupport()`), which asks the float-accumulation
+    check the density ink shares (`rendering/density/float-accumulation.js`)
+    and then its own texture limits; every build entry point refuses with
     a `SmokeUnsupportedError` whose message is user-facing and whose `detail`
     names the missing capability. Choosing smoke on such a device, or restoring
     a session saved in smoke, keeps Points and shows that message. There is no
@@ -124,7 +127,8 @@ Hard constraints:
     every float32 texture smoke uses is NEAREST and read with `texelFetch`.
   - Per-build framebuffers, vertex arrays, staging buffers, atlases, and
     reduction textures are deleted on success and failure, and every touched
-    GL binding/capability is restored. Programs plus the corner/quad buffers
+    GL binding/capability is restored (`capturePipelineState` /
+    `restorePipelineState`, `rendering/density/pipeline-state.js`). Programs plus the corner/quad buffers
     are cached per context, disposed with `SmokeRenderer`, and invalidated on
     context loss; a restored context gets a new `SmokeRenderer` with the same
     settings, and the volume is built again from its source.
@@ -133,6 +137,45 @@ Hard constraints:
     console duration starts after the input checks and measures command
     submission.
     Neither duration is a GPU-completion measurement.
+
+- **Density ink** (the shader quality `ink`)
+  - Backend: `InkLook` (`rendering/high-perf/ink-look.js`) inside
+    `HighPerfRenderer`, over `InkPass` (`rendering/ink/ink-pass.js`), which the
+    figure export's rasterizer draws through too. The decisions and the
+    numbers are in {doc}`28_decisions_rendering_layers`, "Density ink".
+  - **Three passes a pane.** (1) The point passes, unchanged in order and
+    weight per pass (`ink/ink-weights.js`: `(cells / drawn) / s²`, so every
+    level of detail deposits the same ink), draw with `INK_VS` / `INK_FS` into
+    two float32 targets, ONE, ONE, no depth test, no sort: RGBA32F
+    `(Σ w·sample, Σ w)` of the colored cells, RG32F `Σ w` of the cells beneath
+    and of the cells not read. (2) The pane's typical density: one texel per
+    8 × 8 block (`INK_BLOCK_FS`), then `ReductionChain('sum')` folding 4 × 4 at
+    a time to one texel (six passes at 2880 × 2000), never read back. (3) The
+    resolve (`INK_RESOLVE_FS`): `k = strength · −ln(1 − 0.85) / W_typ`, each
+    layer `1 − exp(−k·W)`, composited unread, beneath, colored, premultiplied
+    over the frame.
+  - **Targets** are made on entering the look at the drawing buffer's size and
+    deleted on leaving it: 24 bytes a pixel plus the blocks and the levels
+    (138 MB at 2880 × 2000), counted in the renderer's GPU total, refused with
+    their bytes named where the GPU cannot hold them. A pane is one
+    `beginPane` / `endPane` with its own scissor and its own typical density,
+    so the panes of a layout share the targets. The ink's point program reads
+    its samplers on units 4 to 6 (`INK_POINT_UNITS`); units 0 to 3 are the
+    passes'. A lost context drops everything; the viewer restores the
+    strength, mix and colorings and the targets are made again.
+  - **Requires** `EXT_color_buffer_float` and `EXT_float_blend`
+    (`missingFloatAccumulation`, `rendering/density/float-accumulation.js`).
+    Entering the look without them refuses, naming the extension, and the
+    quality stays as it was. Half floats are not offered: their sums are wrong
+    past 512.
+  - **Cost** grows with the pixels (the full-pane passes) and with overdraw
+    (float blending of every fragment): measured at Suo, every cell drawn, 2 to
+    4 ms more a frame in 2-D and 0.4 to 2 ms in 3-D than `full`; at 10M with
+    every point drawn 25.7 ms against 14.0. The benchmark's pass profiler names
+    `ink-reduce` and `ink-resolve`; the point draw stays `points`.
+  - **Determinism.** The sums are float32 in the one draw order the renderer
+    and the export share, reduced in a tree fixed by the size: a frame drawn
+    twice is the same bytes, and a figure equals the pane.
 
 - **Connectivity edges**
   - Backend: `rendering/connectivity-edge-layer.js` (which edges a pane shows:
@@ -475,7 +518,7 @@ cell priority and the highlight are validated against the viewer's
 layoutKey)` from no layout is the first layout of these cells: it loads the
 renderer with what was kept, as a new dataset's `loadData` does;
 `clearPositions()` goes back. Measured on 561,947 cells: 11.27 MB of GPU
-stores to 4 bytes, and no frame drawn at rest ({doc}`40_decisions_compute`,
+stores to 4 bytes, and no frame drawn at rest ({doc}`40_decisions_compute/15_prepare_methods`,
 "Opening a file with no embedding").
 
 #### Level of detail and culling turn on when they are needed
@@ -900,10 +943,12 @@ The mechanism of each, the numbers and what was rejected are in
   (`HP_FS_SCULPTED`, `HP_FS_SCULPTED_NO_DEPTH`), `enterOpaquePointBlending` and
   `SAMPLE_ALPHA_TO_COVERAGE` in a multisampled 3D pass, undone by
   `restorePointDrawBaseline(..., true)`
-  (`tests/browser/sculpted-point-pass-state.spec.mjs`). One list names the qualities
-  (`cellucid/assets/js/rendering/shader-quality.js`: `SHADER_QUALITIES`,
+  (`tests/browser/sculpted-point-pass-state.spec.mjs`). One list names the five
+  qualities (`cellucid/assets/js/rendering/shader-quality.js`: `SHADER_QUALITIES`,
   `SHADER_QUALITY_TRAITS`), and one table their highlight styles
-  (`HIGHLIGHT_STYLES_BY_QUALITY` in `high-perf-shaders.js`).
+  (`HIGHLIGHT_STYLES_BY_QUALITY` in `high-perf-shaders.js`). The fifth, `ink`, is
+  no shading of a sprite but a density ("Density ink" above): its trait `ink`
+  is what the renderer, the controls and the figure export read.
 - **Antialiasing is a live user setting** (`#hp-antialias`), not a context attribute:
   `scene-msaa-target.js` resolves a multisampled renderbuffer by a blit each frame. The
   stored preference is `auto` (the default, and what an absent key means), `on` or

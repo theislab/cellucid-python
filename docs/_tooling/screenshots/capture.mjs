@@ -634,6 +634,8 @@ async function applyStep(page, step) {
       [selector, 'openSection' in step]
     );
   }
+  if ('act' in step) return dispatchAction(page, step.act, step.params ?? {});
+  if ('computed' in step) return waitForComputed(page, step.computed);
   if ('clock' in step) {
     // The page's held clock (`installHoldableClock`).
     if (step.clock === 'hold') return page.evaluate(() => window.__captureClock.hold());
@@ -656,6 +658,67 @@ async function applyStep(page, step) {
     return page.waitForTimeout(step.wait);
   }
   throw new Error(`Unrecognized step: ${JSON.stringify(step)}`);
+}
+
+/**
+ * One action dispatched through the page's own registry
+ * (`window._cellucidActions`, which the application sets for tools and the
+ * browser specs: on a page that runs the bundle, importing the module by its
+ * path gives a second registry that knows nothing of this page), once the
+ * history of the dataset shown has begun, so the step is recorded as a
+ * person's would be. It returns when what the action set under way is done
+ * and recorded: the dispatcher idle, every run it asked of Compute ended,
+ * the history idle. A refusal fails the capture with its code, so an image
+ * never shows a state an action was refused.
+ *
+ * @param {import('playwright').Page} page
+ * @param {string} type
+ * @param {Object} params
+ */
+async function dispatchAction(page, type, params) {
+  await page.waitForFunction(
+    () => window._cellucidActions != null && window._cellucidHistories?.current()?.active != null,
+    undefined,
+    { timeout: 120_000 }
+  );
+  const refused = await page.evaluate(async ([actionType, actionParams]) => {
+    try {
+      await window._cellucidActions.dispatch(actionType, actionParams);
+    } catch (error) {
+      if (error?.name === 'ActionRefused') return { code: error.code ?? null, message: error.message };
+      throw error;
+    }
+    await window._cellucidActions.idle();
+    await window._cellucidCompute?.queue.whenIdle();
+    await window._cellucidHistories.current()?.idle();
+    return null;
+  }, [type, params]);
+  if (refused !== null) {
+    throw new Error(`${type} was refused (${refused.code}): ${refused.message}`);
+  }
+}
+
+/**
+ * Wait until Compute holds a ready result of `method` (its id in the
+ * method registry: `pca`, `dpt`) and the page has finished what it set
+ * under way: no run on the queue, every dispatch done, the history idle. A
+ * result that a person's Run, a gesture or a chain made is waited for here,
+ * as a result an `act` step made is by its own step.
+ *
+ * @param {import('playwright').Page} page
+ * @param {string} method
+ */
+async function waitForComputed(page, method) {
+  await page.waitForFunction(
+    id => window._cellucidCompute?.results().some(row => row.method === id && row.state === 'ready') === true,
+    method,
+    { timeout: 900_000, polling: 250 }
+  );
+  await page.evaluate(async () => {
+    await window._cellucidCompute.queue.whenIdle();
+    await window._cellucidActions.idle();
+    await window._cellucidHistories.current()?.idle();
+  });
 }
 
 function clipFromRects(rects, padding, selectors, viewport) {
@@ -960,7 +1023,13 @@ async function paint(page, scenario, clip) {
     // only says where the pointer is.
     await page.mouse.move(point.x, point.y);
     if (state === 'press') await page.mouse.down();
-    cursor = { x: point.x, y: point.y, state };
+    // Drawn in the shape the page gives the pointer there: an arrow, or the
+    // crosshair of a pick or a stroke armed over the plot.
+    const shape = await page.evaluate(
+      ({ x, y }) => (getComputedStyle(document.elementFromPoint(x, y) ?? document.body).cursor === 'crosshair' ? 'crosshair' : 'arrow'),
+      point
+    );
+    cursor = { x: point.x, y: point.y, state, shape };
   }
 
   if (cursor === null && rings.length === 0) {
@@ -987,28 +1056,32 @@ async function paint(page, scenario, clip) {
  *
  * The pointer is drawn with its tip on a control, and the arrow extends
  * 22x32 CSS px down and to the right of the tip (a press adds a 30 px ring
- * centered on it). A control at the edge of its crop — a button at the bottom
- * of a panel — would leave half an arrow in the picture. The crop is still
+ * centered on it; a crosshair is 25 px across, centered on the point). A
+ * control at the edge of its crop — a button at the bottom of a panel —
+ * would leave half an arrow in the picture. The crop is still
  * named by its selectors; only the pointer can widen it, and never past the
  * viewport.
  *
  * @param {{x: number, y: number, width: number, height: number}} clip
- * @param {{x: number, y: number, state: string}|null} cursor
+ * @param {{x: number, y: number, state: string, shape: string}|null} cursor
  * @param {{width: number, height: number}} viewport
  */
 function clipWithPointer(clip, cursor, viewport) {
   if (cursor === null) return clip;
   const margin = 4;
   const ring = cursor.state === 'press' ? 15 : 0;
-  const left = Math.max(0, Math.min(clip.x, Math.floor(cursor.x - ring - margin)));
-  const top = Math.max(0, Math.min(clip.y, Math.floor(cursor.y - ring - margin)));
+  // The crosshair is centered on the point, 25 px across.
+  const before = Math.max(ring, cursor.shape === 'crosshair' ? 13 : 0);
+  const after = { x: Math.max(cursor.shape === 'crosshair' ? 13 : 22, ring), y: Math.max(cursor.shape === 'crosshair' ? 13 : 32, ring) };
+  const left = Math.max(0, Math.min(clip.x, Math.floor(cursor.x - before - margin)));
+  const top = Math.max(0, Math.min(clip.y, Math.floor(cursor.y - before - margin)));
   const right = Math.min(
     viewport.width,
-    Math.max(clip.x + clip.width, Math.ceil(cursor.x + Math.max(22, ring) + margin))
+    Math.max(clip.x + clip.width, Math.ceil(cursor.x + after.x + margin))
   );
   const bottom = Math.min(
     viewport.height,
-    Math.max(clip.y + clip.height, Math.ceil(cursor.y + Math.max(32, ring) + margin))
+    Math.max(clip.y + clip.height, Math.ceil(cursor.y + after.y + margin))
   );
   return { x: left, y: top, width: right - left, height: bottom - top };
 }

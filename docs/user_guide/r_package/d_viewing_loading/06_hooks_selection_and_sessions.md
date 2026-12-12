@@ -329,13 +329,25 @@ label) and `presentation` -- with its `status`:
 | `not-applied` | Not written; `note` says why (a column the person made, an earlier apply's column without `overwrite`, a deletion, presentation) |
 
 `cellucid_apply_plan(plan)`, or `dry_run = FALSE`, writes the plan all at
-once: labels renamed in place, each user-defined field and highlight group a
+once: labels renamed in place (a renamed column's colors and scanpy's records
+that name it -- a Marker genes record's `params$groupby`, a dendrogram's
+`groupby` and its name `dendrogram_<column>`, PAGA's `groups` and
+`<column>_sizes`, an embedding density's `covariate`, the doublet scores'
+`batched_by` -- name it by its new name; a record of any other structure is
+left as it is), each user-defined field and highlight group a
 column of the cell metadata (Seurat `meta.data`, `colData`), the gene sets in
 `cellucid$gene_sets` (origin `"session"`) and, each set written or replaced,
 one `TRUE`/`FALSE` column of the feature metadata (below). R copies on change: the object
 passed in is not changed, and the one returned carries the attribute
-`"cellucid_apply_report"`, `list(plan, applied, provenance)`. A plan whose
+`"cellucid_apply_report"`, `list(plan, applied, provenance)`. The report's
+`plan` keeps the plan's rows, not the object it was made on, and each apply
+replaces the report of the one before, so an object weighs what it holds
+whatever applies it took. `cellucid_apply_plan()` refuses a report's plan: make
+one with `dry_run = TRUE` to apply again. A plan whose
 object changed since it was made is refused: make it again.
+
+A category is named by its label as the viewer shows it: a session's `"2"`
+renames a factor level `2`, and its `"true"` a logical column's `TRUE`.
 
 - **Applying again changes nothing.** The same step applied twice gives
   every row `unchanged` or `not-applied`, and `applied` is `FALSE`.
@@ -345,13 +357,20 @@ object changed since it was made is refused: make it again.
   at the step differs from the tracker's opening (filters, colors, views,
   the camera, analyses, the expression values) is one `presentation` row:
   how the data was shown, not the data.
-- **What Compute made is written where the viewer reads it.** A session names
+- **What Compute made is written where R keeps that kind of data, and the web
+  app reads it back from there**: save the object with `saveRDS()`, open the
+  `.rds` in the browser (or with `cellucid_view("object.rds")`), and every
+  element below is where the session showed it
+  ({doc}`../../web_app/b_data_loading/17_open_r_objects`). `cellucid_view(object)`
+  and `cellucid_prepare()` write a Cellucid-ready AnnData of the object
+  instead: its cell and gene columns, its reductions, one neighbor graph with
+  its record, and the columns' colors; the other records and the gene tables
+  stay in the object. A session names
   the results of the computations its dataset was shown with and carries
   their values when it was saved with them (the Share dialog's **Results**,
   and **Intermediates** for a neighbor graph or a PCA). Each element is one
   `computed` row, named `slot/key`, written by its structure, from one table
-  shared with the web app and cellucid-python (no method is computed in R),
-  where `cellucid_view()` reads that kind of data:
+  shared with the web app and cellucid-python (no method is computed in R):
 
   | Element | Seurat | SingleCellExperiment |
   |---|---|---|
@@ -387,8 +406,7 @@ object changed since it was made is refused: make it again.
   object holds, each with its recipe; `session$computed` what the file
   carries. The rules are cellucid-python's
   ({doc}`../../python_package/e_jupyter_hooks/11_session_bundles_apply_session_to_anndata`).
-- **A trajectory is written where R keeps that kind of data**, so
-  `cellucid_view()` shows the object again as the session showed it:
+- **A trajectory is written by the same rule**:
 
   | Result | Seurat | SingleCellExperiment |
   |---|---|---|
@@ -399,16 +417,17 @@ object changed since it was made is refused: make it again.
   | Eigenvalues `diffmap_evals`, `DM_EigenValues` | `misc` | `metadata(x)` |
   | Root `iroot` | `misc$iroot`: the root's row among the cells, **counted from 0** (scanpy's value) | `metadata(x)$iroot` |
   | Waypoints `palantir_waypoints` | `misc`: cell names | `metadata(x)` |
-  | PAGA `paga`, `<groups>_sizes` | `misc`; `connectivities` and `connectivities_tree` as `dgCMatrix` | `metadata(x)` |
+  | PAGA `paga`, `<groups>_sizes` | `misc`; `connectivities` and `connectivities_tree` as `dgRMatrix` (scanpy keeps them by row) | `metadata(x)` |
   | Dendrogram `dendrogram_<groups>` | `misc` | `metadata(x)` |
 
-  `iroot` is 0-based because it is scanpy's: an AnnData written from the
-  object with `cellucid_prepare()` keeps it as it is (its rows are the
-  object's). In R, the root cell is `colnames(x)[metadata(x)$iroot + 1]`.
+  `iroot` is 0-based because it is scanpy's. In R, the root cell is
+  `colnames(x)[metadata(x)$iroot + 1]`. An array of one value inside a record
+  keeps its dimension (`array(x, 1)`), so it is told from a single value.
   A PAGA graph is by the categories of its grouping column: it is written
   only where that column, as the apply leaves the object, still has those
   categories in order (a category renamed in the session counts as itself,
-  whether this apply renamed it or an earlier apply of the same session did).
+  whether this apply renamed it or an earlier apply of the same session did;
+  a column renamed takes it along, under its new name).
   When the grouping was not applied, the object has no such column, or two
   categories were merged, the rows for `paga` and its sizes are
   `"not-applied"` and say why ("…; Compute it again on the column as it is
@@ -538,6 +557,16 @@ object changed since it was made is refused: make it again.
   file) finds the object's one `scanvi` as `X_scanvi`, and `scanvi` absent.
   cellucid-python applies the same session to the file itself, under the
   same keys.
+- **An object anndataR made from an AnnData applies.** cellucid-r itself
+  reads no AnnData into an R object; Bioconductor's anndataR does
+  (`anndataR::read_h5ad("atlas.h5ad", as = "SingleCellExperiment")` or
+  `as = "Seurat"`). Its `LinearEmbeddingMatrix` reduced dimension (`X_pca`
+  with its loadings) and the JSON text an AnnData keeps Cellucid's records as
+  are read as what they say, by the apply, `cellucid_prepare()` and
+  `cellucid_view()`. Two limits are anndataR's own (1.2.3): it leaves out the
+  byte-shuffled arrays of a Zarr format 2 store, so give it an `.h5ad` or Zarr
+  format 3; and it reads a Marker genes record's tables as plain lists, which
+  scanpy no longer reads as its record once the object is written out again.
 
 A step's state knows the cells the viewer had open then: a cell outside them
 is `NA` in a highlight column and in a field's, never "not selected". A

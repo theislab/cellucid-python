@@ -32,7 +32,7 @@ cellucid_prepare("cite.zarr", "zarr", data = cite,
 | --- | --- |
 | `obs`, `obsm`, `obsp/connectivities`, `uns['cellucid']` | the cells: shared by every modality |
 | `obsm/<modality>` | which cells each modality measured (mudata's masks) |
-| `mod/<name>` | each modality: gene-major `X` and its `var` |
+| `mod/<name>` | each modality: gene-major `X`, its `var`, and its own cell columns: one the object keeps as `<key>_<modality>` (as `cellucid_apply_session()` names a modality's result, `total_counts_rna`) is that modality's `obs['<key>']`. Seurat's `nCount_<assay>` and `nFeature_<assay>` stay columns of the cells |
 | `obsmap/<name>` | each cell's row in the modality, `0` where it was not measured |
 | `mod` attribute `mod-order` | the modality order |
 

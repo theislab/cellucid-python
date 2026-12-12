@@ -43,6 +43,7 @@ cellucid_prepare(
   var = NULL,
   gene_expression = NULL,
   connectivities = NULL,
+  neighbors = NULL,
   vector_fields = NULL,
   modalities = NULL,
   gene_identifiers = NULL,

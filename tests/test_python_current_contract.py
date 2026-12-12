@@ -186,6 +186,27 @@ def test_ci_checks_out_every_sibling_the_tests_compare_with() -> None:
     assert left_out == [], "paths the tests read of the web app that its sparse checkout leaves out"
 
 
+def test_ci_asks_r_in_one_cell_and_requires_it_there() -> None:
+    """The tests that ask cellucid-r (tests/_r_package.py) run in one cell of
+    the matrix, which installs R, pkgload and cellucid-r's imports from its
+    checkout before the suite runs, and requires R there (a missing R fails
+    instead of skipping)."""
+    workflow, _ = _workflow_steps("test.yml")
+    job = workflow["jobs"]["test"]
+    with_r = [cell for cell in job["strategy"]["matrix"]["include"] if cell.get("r") is True]
+    assert len(with_r) == 1, with_r
+    assert job["env"]["CELLUCID_REQUIRE_R"] == "${{ matrix.r && '1' || '' }}"
+    steps = job["steps"]
+    at = {str(step.get("uses", step.get("run", ""))).split("@")[0]: index for index, step in enumerate(steps)}
+    setup, dependencies = steps[at["r-lib/actions/setup-r"]], steps[at["r-lib/actions/setup-r-dependencies"]]
+    assert setup["if"] == dependencies["if"] == "matrix.r"
+    checkout = next(index for index, step in enumerate(steps) if step.get("with", {}).get("repository") == "theislab/cellucid-r")
+    assert checkout < at["r-lib/actions/setup-r"] < at["r-lib/actions/setup-r-dependencies"] < at["python -m pytest"]
+    assert dependencies["with"]["working-directory"] == steps[checkout]["with"]["path"]
+    assert dependencies["with"]["dependencies"] == '"hard"'
+    assert "any::pkgload" in dependencies["with"]["extra-packages"].split()
+
+
 def test_the_release_validator_accepts_only_the_tag_of_this_version() -> None:
     pyproject = (REPOSITORY_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     version_match = re.search(

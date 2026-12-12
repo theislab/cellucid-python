@@ -20,7 +20,7 @@
 
 The analyses of this panel answer a question with a table or a plot. **Compute
 is different: it calculates new data and adds it to the dataset**, as scanpy
-does: quality numbers of each cell, a gene selection, principal components, a
+does: quality numbers of each cell, each cell's size factor, a gene selection, principal components, a
 neighbor graph, an embedding (UMAP, t-SNE, ForceAtlas2), the density of cells
 in an embedding, a column of clusters (or of sub-clusters, or one a
 resolution), a tree of the clusters, a pseudotime with the fates
@@ -55,6 +55,7 @@ result saved into the folder it was opened from.
 |---|---|---|---|
 | Prepare | {ref}`QC metrics <compute-qc-metrics>` | `sc.pp.calculate_qc_metrics` | Each cell’s and each gene’s quality numbers: `obs['total_counts']`, `obs['n_genes_by_counts']`, `obs['pct_counts_mt']`, …, `var['n_cells_by_counts']`, … |
 | Prepare | {ref}`QC flags <compute-qc-flags>` | Single-cell Best Practices’ `is_outlier` | Outlier flags: `obs['outlier']`, `obs['mt_outlier']`, `uns['outlier_thresholds']` |
+| Prepare | {ref}`Size factors <compute-normalize-total>` | `sc.pp.normalize_total`'s `norm_factor` (`key_added`) | Each cell's size factor: `obs['size_factor']` |
 | Prepare | {ref}`Gene selection <compute-highly-variable-genes>` | `sc.pp.highly_variable_genes` (and scry’s deviance) | `var['highly_variable']` with the flavor’s statistics, `uns['hvg']` |
 | Prepare | {ref}`PCA <compute-pca>` | `sc.pp.pca` | A latent space: `obsm['X_pca']`, `varm['PCs']`, `uns['pca']` |
 | Neighbors and embeddings | {ref}`Neighbors <compute-neighbors>` | `sc.pp.neighbors` | The neighbor graph: `obsp['distances']`, `obsp['connectivities']`, `uns['neighbors']` |
@@ -146,15 +147,15 @@ the status line with its (i) above **Run**.
 An open family row shows, top to bottom:
 
 1. **Method**, when its family has more than one (Prepare offers QC metrics,
-   QC flags, Gene selection and PCA; Neighbors and embeddings offers
+   QC flags, Size factors, Gene selection and PCA; Neighbors and embeddings offers
    Neighbors, UMAP, t-SNE, ForceAtlas2, Density, Diffusion map and Palantir
    map; Clustering offers Leiden, Dendrogram, Propagation and Agreement;
    Trajectory offers DPT, PAGA, Palantir and Gene trends; Scores offers Gene
    score and Cell cycle; Quality offers Doublets, Layout quality, Label purity
    and Batch mixing; Conditions and Reference mapping have one each).
 2. **Normalized to** (*10,000* or *Median*), when the method at its options
-   scales each cell’s counts to a common total: gene selection by seurat or
-   cell_ranger, PCA on log-normalised values. It is the session’s
+   scales each cell’s counts to a common total: size factors, gene selection
+   by seurat or cell_ranger, PCA on log-normalised values. It is the session’s
    **Expression values** target ({ref}`compute-reading-the-matrix`), not an
    option of the method, so it is shown once, above the options.
 3. **The options that matter most**, then **More options** for the rest.
@@ -192,9 +193,12 @@ An open family row shows, top to bottom:
      keeps of it already is not counted).
    - `11,769 cells · computed already`: the result is kept in this browser;
      Run shows it.
-   - `11,769 cells · up to about 9 s`: the data decide how much of the work
-     a run does (label propagation stops once its labels settle), so the
-     price is of the most it can do; the run's numbers say what it did.
+   - `11,769 cells · up to 9 s`: the data decide how much of the work
+     a run does (label propagation stops once its labels settle, Palantir
+     once its refinements do, doublets choose each sample's genes as they
+     go), so the price is of the most it can do; the
+     run's numbers say what it did, and while the page stays open the same
+     result made again is priced at the work that run did.
    - `Needs a root`: the method starts from a root and none is chosen yet
      (DPT, Palantir). No price is asked until one is, and Run is off with
      the same words ({ref}`compute-root`).
@@ -218,8 +222,11 @@ An open family row shows, top to bottom:
    - `Cannot run as set`: Run would be refused (no latent space to read and
      none can be computed, a name the file stores). Run is off until the form
      changes.
-   - `May not fit in this browser`: a price is never a refusal; Run stays
-     yours to press.
+   - `May not fit in this browser`: the most memory the run holds, its
+     computation and the data read for it together, is more than this page
+     may use; the (i) says how much, and the most cells that would fit where
+     they take less time than the whole run. A
+     price is never a refusal; Run stays yours to press.
    - `Could not price this run`: something the price reads could not be read
      (a matrix whose first values did not come back); the sentence is behind
      the (i), Run stays, and the next change of the form prices it again.
@@ -237,8 +244,9 @@ An open family row shows, top to bottom:
    one for each thing computed first). Undo takes it back.
 
 **While it runs** the status line says so instead: `Leiden · 42% · ~5 s`,
-and **Cancel** stands beside Run. The line's (i) lists the run's
-steps and which one is running. A second run waits its turn and says where
+and **Cancel** stands beside Run. The line says the time left in its
+largest unit; the line's (i) lists the run's steps, which one is running
+and what it is doing, and the time left in full. A second run waits its turn and says where
 it stands: `Queued, 2nd · UMAP`. One computation runs at a time, on every
 core. A run that fails says so on the line (`Neighbors failed`), with the
 reason behind the (i).
@@ -283,9 +291,6 @@ its time follows what the host took.
 (compute-full-size)=
 ### How long a method takes at full size
 
-% AU, wave 4: the Reference mapping row (Suo split by donor, Chromium, alone) and its sentence at the end of the
-% Reference mapping section come from BA1's scale row; they are placed when BA1 reports.
-
 On the largest sample dataset (Suo, 561,947 cells, 25 samples, 69 cell
 types), in Chrome on the reference machine (an Apple M1 Pro laptop, 10 cores,
 16 GB) with nothing else running, from Run to the result shown (seconds, the
@@ -314,6 +319,7 @@ the app's own tests; on another computer they scale with its speed and cores.
 | Label purity | 1.5 |
 | Batch mixing: its neighbors, then the indices | 19, then 5.4 |
 | Condition enrichment: its neighbors, then the test | 7.2, then 6.4 |
+| Reference mapping (280,848 cells onto 281,099 of other donors, the reference's gene selection and PCA made first) | 34 |
 | Saving a graph, a layout and a column into the folder | 4.3 |
 
 The cell cycle has no row: Suo holds too few of its lists' genes. Firefox and
@@ -379,8 +385,8 @@ drawn line is never in a figure or a picture.
 (compute-reading-the-matrix)=
 ## Reading the expression matrix
 
-QC metrics, gene selection and PCA read the expression matrix itself, every
-gene of every cell they are computed on. The analyses read it gene by gene;
+QC metrics, size factors, gene selection and PCA read the expression matrix
+itself, every gene of every cell they are computed on. The analyses read it gene by gene;
 these methods read it whole, in **passes**, and never write a copy of it:
 what they add are columns, arrays and records, as scanpy’s functions do when
 they are told not to change `X`.
@@ -468,6 +474,7 @@ single cells is refused before it is drawn, and a plot of groups is sent
 | QC metrics | Counts and genes per cell | A histogram of `log1p_total_counts` or `log1p_n_genes_by_counts` (**Metric**): a second peak low down is the empty and broken droplets. |
 | QC metrics | Total counts against genes | Each cell, its total counts against its genes, colored by its mitochondrial share when that family was asked: cells with few counts, few genes and a high share are dying. |
 | QC flags | Thresholds per sample | A histogram of one metric (**Metric**) in one sample (**Group**, with how many cells it flags), its lower and upper bounds dashed. |
+| Size factors | Size factor of each cell | A histogram of the factors: how unevenly the cells were sequenced. |
 | Gene selection | The flavor’s statistic against the mean | Each gene, selected apart from the rest: seurat’s and cell_ranger’s normalised dispersion (their cut-offs dashed when they select by them), seurat_v3’s variance, Pearson residuals’ residual variance, or the deviance against its rank (the last gene selected dashed). |
 | PCA | Variance by component | Each component’s share of the variance, with the cumulative share on its own axis, the **elbow** where it flattens and, for each result computed from the components (a neighbor graph, a UMAP that starts from them), the components it read, named by its method (**neighbors**). |
 | t-SNE | KL divergence by iteration | The divergence every 50 iterations, the exaggerated ones first: whether the last iterations still lowered it. |
@@ -606,8 +613,8 @@ graph), its dimensions, who pushed it and where it is written.
 **The keys are scanpy’s**, so scanpy, scVelo and CellRank read a saved result
 where they expect it. A method writes its keys in one of two forms:
 
-- **One name** (neighbors, UMAP, t-SNE, ForceAtlas2, the density, Leiden,
-  PCA, label purity, label propagation): the result is written
+- **One name** (size factors, neighbors, UMAP, t-SNE, ForceAtlas2, the
+  density, Leiden, PCA, label purity, label propagation): the result is written
   under its name, scanpy’s `key_added`. Left blank it is the usual one
   (`leiden`, `X_umap`; PCA’s `X_pca` with `varm['PCs']` and `uns['pca']`;
   the density's is made of its embedding and groups, `umap_density_clusters`,
@@ -731,8 +738,8 @@ Cellucid computed in `uns['cellucid']['computed']`
 ({ref}`history-save-anndata`). A trajectory is written as scanpy and Palantir
 keep it: `uns['iroot']` is the root's row in the saved file, counted from 0,
 so `sc.tl.dpt(adata)` reads it (scanpy also asks for `uns['neighbors']`, the
-record of the graph, which a neighbors run writes; the *In scanpy* lines add it
-where a file has none); `uns['palantir_waypoints']` holds the
+record of the graph, which a neighbors run writes and `prepare()` keeps from
+its source; the *In scanpy* lines add it where a file has none); `uns['palantir_waypoints']` holds the
 waypoints' cell names; Palantir's fates are a data frame in `obsm` and each
 lineage's gene trends a data frame in `varm`, their columns named;
 `uns['<condition>_enrichment_index']` holds condition enrichment's index
@@ -743,7 +750,8 @@ dendrogram are written only where their groups' column, as the copy leaves
 it, still holds the categories they were computed on, in order (a category
 you renamed counts as itself): after a merge of two clusters, or another
 column under that key, the copy leaves them out and says why
-(`sc.pl.dotplot(..., dendrogram=True)` reads a dendrogram written). A gene-axis element (a gene selection, PCA’s loadings) holds a
+(`sc.pl.dotplot(..., dendrogram=True)` reads a dendrogram written). A column
+you renamed takes them along: the records are written by its new name. A gene-axis element (a gene selection, PCA’s loadings) holds a
 value for every gene of its axis; a column of the cells holds no value for a
 cell it was not computed on. A result that is **not made yet** is left out of
 the copy, which says so: **Make** it first.
@@ -1003,6 +1011,53 @@ QC flags’ **Thresholds per sample**: one metric’s histogram in one sample,
 with the bounds a cell is flagged outside dashed.
 ```
 
+(compute-normalize-total)=
+## Size factors
+
+**What it computes.** Each cell's size factor, as scanpy's
+`pp.normalize_total` keeps it under `key_added`: the cell's total count
+divided by the total every cell is normalized to, the **Expression
+values** target ({ref}`compute-reading-the-matrix`: 10,000, or the median of
+the cells' totals it froze). A cell's counts divided by its factor are its
+normalized values. Color by it to see which cells were sequenced deeper, or
+hand it to a model that takes size factors. **The matrix is never
+rewritten**: the factors are a field of their own.
+
+**Options that matter.**
+
+- **Leave out highly expressed genes** (off): a gene that holds more than a
+  share of some cell's total is left out of every cell's total, so a few very
+  highly expressed genes do not set the factors (Weinreb et al., 2018). Under
+  More options, **Share of a cell** (0.05) is that share.
+- Under More options: the **Matrix** read; left to Automatic, the counts.
+
+**What it writes.** `obs['size_factor']` (float32; no value for a cell
+outside the cells computed on). A new Expression values target puts the
+result out of date, since the target is part of its recipe.
+
+**Reading its numbers.** *Cells*, *cells with no counts* (their factor is
+0), *highly expressed genes left out*, whether the matrix *read counts*, and
+*values left out* (not numbers). The diagnostic **Size factor of each cell**
+is their histogram, with their median and MAD in its table.
+
+**How it differs, and why.**
+
+- *The target is the Expression values target*, the total every method that
+  normalizes and the values shown share; scanpy's `target_sum=None` takes a
+  median of its own (over the totals after the genes left out, and over the
+  cells with a count on a dense matrix only).
+- *A value that is not a number is left out of a total and counted*, where
+  scanpy's total becomes not a number.
+- *The totals are float64*; scanpy compares a gene's count against a float32
+  total on a sparse matrix, so a gene within float32 rounding of the share can
+  differ.
+- *Only the factors are written*, where scanpy also normalizes the matrix in
+  place.
+
+**Cite.** Wolf, Angerer & Theis (2018), and Weinreb, Wolock & Klein (2018)
+when highly expressed genes are left out; the full references are in the
+{ref}`method reference <compute-reference-normalize-total>`.
+
 (compute-highly-variable-genes)=
 ## Gene selection
 
@@ -1261,7 +1316,10 @@ mean little.
   graph was made from, one a dimension. A layout of more dimensions than that
   latent has columns (3D from a graph made from 2 columns) is refused before
   anything runs, as umap-learn and scanpy refuse it: start from Spectral or
-  PAGA, or make the graph from more columns. The latent space a graph was made
+  PAGA, or make the graph from more columns. So is one of more dimensions than
+  the cells spread along in that latent (spatial coordinates stored as x, y
+  and 0 spread along 2 of their 3 columns), once the run has read it, since the
+  layout would stay flat; the refusal says how many directions there are. The latent space a graph was made
   from is the one its neighbors computation read: of a graph computed here,
   its recipe's; of a graph the file stores, the one its neighbors record names
   (`uns['neighbors']['params']`: `use_rep` and `n_pcs`; `X_pca` where it names
@@ -1273,9 +1331,10 @@ mean little.
   on its own and placed where its cells' principal components put it, at
   their size; a part too small for a spectral layout, and a cell with no
   edge, keep their principal components. A layout of more dimensions than the
-  latent has columns takes the graph's eigenvectors along every axis: along an
-  axis the latent has none for, each part lies about the latent's centre, as
-  deep as it is wide along its widest axis. On the largest sample dataset (Suo,
+  latent has columns, or than its cells spread along, takes the graph's
+  eigenvectors along every axis: along an axis the latent has none for, each
+  part lies about the latent's centre, as deep as it is wide along its widest
+  axis. On the largest sample dataset (Suo,
   561,947 cells) it added about 5 s to a UMAP of about 28 s, and its layout
   kept each cell's neighbors as well, but the cell types ended up arranged
   less faithfully to the latent space. That is why PCA stays the default.
@@ -1387,7 +1446,8 @@ distances between them mean little.
 **Where it starts.** From the latent's first two principal components,
 scaled to a spread of 0.0001 (openTSNE's start, and Kobak and Berens'). A
 latent space of one column has no two principal components and is refused, as
-openTSNE and scanpy refuse it.
+openTSNE and scanpy refuse it; so is one whose cells spread along a single
+direction, whatever its columns.
 
 **Its numbers and details.** The result says the cells placed, the
 iterations, the perplexity used, the final KL divergence (estimated as
@@ -1502,8 +1562,8 @@ view can show it.
 - A cell whose start holds a value that is not a number gets no position, and
   pushes and pulls no other.
 
-On the largest sample dataset (Suo, 561,947 cells) a layout takes about 67 s
-in 2D and 76 s in 3D on the reference machine (8 workers), the page responsive
+On the largest sample dataset (Suo, 561,947 cells) a layout takes about 68 s
+in 2D and 142 s in 3D on the reference machine (8 workers), the page responsive
 throughout.
 
 **Cite.** Jacomy et al. (2014), Barnes & Hut (1986); with a spectral start Belkin & Niyogi (2003),
@@ -2664,7 +2724,7 @@ calls agreeing on 99.7% to 99.9% of cells). It differs where it must:
   distance is Euclidean, scanpy's default) are not offered.
 - The result is the same in every browser and on any number of cores.
 
-On the largest sample dataset (Suo, 561,947 cells), in Chrome on the reference machine, doublets of its 25 samples take about 3 minutes (194 s), counting at most 1.05 GiB, and about 5 minutes on a page whose workers do not share memory with it ({ref}`compute-full-size`).
+On the largest sample dataset (Suo, 561,947 cells), in Chrome on the reference machine, doublets of its 25 samples take about 3 minutes (194 s), counting at most 1.05 GiB, and about 5 minutes on a page whose workers do not share memory with it ({ref}`compute-full-size`). Before a run has chosen each sample's genes, its price is the most it can take, read and hold (`up to about …`); run again with the same options, it is priced at the genes that run chose.
 
 **Cite.** Wolock, Lopez & Klein (2019); the full reference is in the
 {ref}`method reference <compute-reference-scrublet>`.
@@ -2984,7 +3044,7 @@ quasi-likelihood test; the full references are in the
 dataset, the **reference**, as scanpy's `tl.ingest` maps them: an annotated
 atlas, an earlier experiment, the healthy half of a study. Each cell is
 projected on the reference's principal components; its **label** is the one
-most of its 15 nearest reference cells carry, with the share of those
+most of its nearest reference cells carry, with the share of those
 carrying a label that carry it as its **confidence**; and it is **placed** on the reference's
 embedding among those cells, by umap-learn's transform, the reference's own
 cells held where they are. The reference is read beside the dataset open, in
@@ -3075,21 +3135,28 @@ needs the reference's own gene totals and theta.
 - **Reference** (required; until it is named the row says `Needs a
   reference` and Run is off).
 - **Labels carried** (Automatic: the reference's cell types, else its
-  clusters, by name), or *None* to place the cells only.
+  clusters, by name), or *None* to place the cells only. *Several…* carries
+  more than one labeling (cell types at two levels, say), each picked with
+  its button: one search finds the neighbors, and each labeling is voted on
+  its own by those neighbors and weights, as a run that carried it alone
+  would vote it.
 - **Placed on** (Automatic: the reference's UMAP, else its first embedding of
   2 or 3 columns), or *None* for the labels and the projection only. With
   neither, nothing would be carried, and the run is refused.
-- **Neighbors** (15, scanpy's): how many nearest reference cells vote for a
-  cell's label and place it.
+- **Neighbors** (`Reference's, else 15`): how many nearest reference cells
+  vote for a cell's label and place it. Left to Automatic, the number the
+  reference's own neighbor graph was made with, where its record
+  (`uns['neighbors']`) names one, else 15, as scanpy's ingest takes it.
 - Under More options: **Vote**: *One vote a neighbor* (scanpy's), or
   *Weighed by nearness*, each vote weighed as the placement weighs that
   neighbor; **Epochs** (100 at every size); **Centred by**; **Reference
   components**, **Components used**, **Reference cells**, **Reference
   modality**, **Look the reference up in**, the **Matrix** and the **Seed**.
 
-**What it writes.** As scanpy writes them: the label under the reference's
-own key (`obs['cell_type']`, a categorical of the reference's categories),
-its confidence beside it (`obs['cell_type_confidence']`, single precision),
+**What it writes.** As scanpy writes them: each labeling carried under the
+reference's own key (`obs['cell_type']`, a categorical of the reference's
+categories), its confidence beside it (`obs['cell_type_confidence']`, single
+precision),
 the cells' projection as `obsm['X_pca']` (their coordinates on the
 reference's components), the placement under the reference embedding's own
 key (`obsm['X_umap']`), and `uns['ingest']`: the parameters, the reference's
@@ -3108,12 +3175,12 @@ name.
 
 **Reading its numbers.** *Cells mapped*, *reference cells*, the
 *components*, the *genes of the components*, *of them in the cells' genes*
-and *left out*, whether the search was *exact* (under 37,500 cells) and,
+and *left out*, whether the search was *exact* (under 33,500 cells) and,
 where it was not, its *recall* (the share of the true nearest reference cells
-it found, mean and 1st percentile, with a note under 0.95 or 0.8), *cells
-labelled*, *cells no labelled neighbor reached*, *votes tied*, the *mean
-confidence* and the *share of cells under 0.5 confidence*, and the cells
-*placed*.
+it found, mean and 1st percentile, with a note under 0.95 or 0.8), and, a value
+for each labeling carried in its order, *cells labelled*, *cells no labelled
+neighbor reached*, *votes tied*, the *mean confidence* and the *share of
+cells under 0.5 confidence*; and the cells *placed*.
 
 **Reading the confidence.** A cell's confidence is the share of its nearest
 labelled reference cells that carry its label (of 15: 1 is all of them, 0.8
@@ -3125,7 +3192,8 @@ unanimously. Filter by it, or color by it on the placement, before trusting
 a label. A tie goes to the category listed first, as scanpy's.
 
 **Its plots** ({ref}`compute-diagnostics`). **Confidence by label** is each
-label's confidence as a box, the least confident label first; cells with no
+label's confidence as a box, the least confident label first, of the
+labeling its **Labels** pick shows where the run carried several; cells with no
 label are counted in its table. **Where the cells land** is the density of the
 mapped cells on the embedding's first two axes, each bin as its share of
 them, and with **Cells** the reference's, on the same scale: a region of the
@@ -3137,9 +3205,10 @@ type the dataset open holds more of.
 mapped onto the other with scanpy's own components of the reference, its
 labels are scanpy's vote over the exact nearest neighbors cell for cell
 (accuracy 0.9199; scanpy's approximate search, the same on each of five seeds,
-labels one more cell right, 0.9205), and its placement keeps more of each
-cell's neighborhood than scanpy's (0.3293 against 0.3288) and labels more of the placed cells by their
-neighbors on the embedding (0.912 against 0.907). On Suo split by donor
+labels one more cell right, 0.9205), and its placement keeps as much of each
+cell's neighborhood as scanpy's (0.3292; scanpy's five seeds 0.3261 to 0.3294)
+and labels more of the placed cells by their neighbors on the embedding
+(0.911; scanpy's 0.904 to 0.910). On Suo split by donor
 (281,099 reference cells, 280,848 mapped), its search and vote label 0.712
 of the cells right, where scanpy's lowest of five seeds is 0.711. A dataset mapped onto itself
 finds each cell first, at distance 0, and on Pancreas its median cell moves
@@ -3158,7 +3227,7 @@ must:
 - *A larger dataset's nearest reference cells are found by Cellucid's own
   search* (the reference's own neighbor lists walked from where each cell
   falls, pynndescent's query by its behaviour; its recall reported), a
-  dataset under 37,500 cells exactly; scanpy searches with pynndescent's
+  dataset under 33,500 cells exactly; scanpy searches with pynndescent's
   index of the reference.
 - *The placement runs 100 epochs at every size* on the embedding the
   reference stores; umap-learn runs 100 up to 10,000 cells and 30 above (at

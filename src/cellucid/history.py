@@ -271,10 +271,10 @@ def _describe_field_overlays(a: Any, b: Any) -> list[str]:
     for key, entry in categories_b.items():
         was = categories_a.get(key)
         if was is None or was["name"] != entry["name"]:
-            lines.append(f'{entry["field"]}: "{_js_text(entry["category"])}" shown as "{_js_text(entry["name"])}"')
+            lines.append(f'{entry["field"]}: "{_rules.category_label_text(entry["category"])}" shown as "{_rules.category_label_text(entry["name"])}"')
     for key, entry in categories_a.items():
         if key not in categories_b:
-            lines.append(f'{entry["field"]}: "{_js_text(entry["category"])}" shown under its own name')
+            lines.append(f'{entry["field"]}: "{_rules.category_label_text(entry["category"])}" shown under its own name')
     deleted_a = {f"{entry['source']}:{entry['key']}": entry for entry in a["deletedFields"]}
     deleted_b = {f"{entry['source']}:{entry['key']}": entry for entry in b["deletedFields"]}
     for key, entry in deleted_b.items():
@@ -290,15 +290,6 @@ def _describe_field_overlays(a: Any, b: Any) -> list[str]:
         if not _same_value(before, after):
             lines.extend(_describe_user_field(before, after))
     return lines
-
-
-def _js_text(value: Any) -> str:
-    """A label as JavaScript writes it in a template (``1`` stays ``1``, ``True`` is ``true``)."""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    return str(value)
 
 
 def _describe_gene_sets(a: Any, b: Any) -> list[str]:

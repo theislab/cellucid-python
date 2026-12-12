@@ -35,12 +35,12 @@ from typing import Any
 import pandas as pd
 
 from .._category_colors import default_category_color
+from .._history_rules import category_label_text
 from .._plural import plural
 from .._scanpy_colors import colors_key, text_colors
 from ._columns import _next_colors
-from ._labels import absent_column_note, label_text
+from ._labels import absent_column_note
 from ._primitives import (
-    _category_identity,
     _refuse,
     _require_category_primitive,
     _require_list,
@@ -53,8 +53,9 @@ from ._records import _ColumnPlan
 _HEX_COLOR = re.compile(r"#[0-9a-f]{6}")
 
 #: Recolored categories of one user field, by ``(source, field id)``: each
-#: category's identity (``_category_identity``) to its ``#rrggbb``.
-Recolors = dict[tuple[str, str], dict[tuple[str, Any], str]]
+#: category's label text (``category_label_text``: a category is named by
+#: its label's text, whatever type the column holds it as) to its ``#rrggbb``.
+Recolors = dict[tuple[str, str], dict[str, str]]
 
 #: The colors row's note when a field's colors went with its column.
 COLORS_NOTE = (
@@ -63,9 +64,9 @@ COLORS_NOTE = (
 )
 
 
-def _focused_entries(colors: Any, views: Any) -> list[tuple[str, str, str | None, dict[tuple[str, Any], str]]]:
+def _focused_entries(colors: Any, views: Any) -> list[tuple[str, str, str | None, dict[str, str]]]:
     """Each field the view in focus recolors categories of, in the value's
-    order: ``(source, key, user id or None, {category identity: #rrggbb})``
+    order: ``(source, key, user id or None, {category label text: #rrggbb})``
     (``key`` None for a user field)."""
     if colors is None:
         return []
@@ -80,7 +81,7 @@ def _focused_entries(colors: Any, views: Any) -> list[tuple[str, str, str | None
     if focus >= len(per_view):
         raise _refuse("colors value", f"holds {len(per_view)} {plural(len(per_view), 'view')}, and the view in focus is view {focus}.")
     entries = _require_list(per_view[focus], label=f"colors value views[{focus}]")
-    out: list[tuple[str, str, str | None, dict[tuple[str, Any], str]]] = []
+    out: list[tuple[str, str, str | None, dict[str, str]]] = []
     for position, raw in enumerate(entries):
         label = f"colors value views[{focus}][{position}]"
         entry = _require_record(raw, label=label)
@@ -95,7 +96,7 @@ def _focused_entries(colors: Any, views: Any) -> list[tuple[str, str, str | None
             raise _refuse(f"{label}.field.key", "must be a non-empty text.")
         if "colors" not in entry:
             continue
-        recolored: dict[tuple[str, Any], str] = {}
+        recolored: dict[str, str] = {}
         for index, item in enumerate(_require_list(entry["colors"], label=f"{label}.colors")):
             pair = _require_record(item, label=f"{label}.colors[{index}]")
             if set(pair) != {"category", "color"}:
@@ -104,7 +105,7 @@ def _focused_entries(colors: Any, views: Any) -> list[tuple[str, str, str | None
             color = pair["color"]
             if not isinstance(color, str) or not _HEX_COLOR.fullmatch(color):
                 raise _refuse(f"{label}.colors[{index}].color", "must be one #rrggbb color.")
-            recolored[_category_identity(category)] = color
+            recolored[category_label_text(category)] = color
         out.append((source, key if isinstance(key, str) and user is None else "", user, recolored))
     return out
 
@@ -119,7 +120,7 @@ def focused_recolors(colors: Any, views: Any) -> Recolors:
             if user is not None}
 
 
-def focused_column_recolors(colors: Any, views: Any) -> dict[str, dict[tuple[str, Any], str]]:
+def focused_column_recolors(colors: Any, views: Any) -> dict[str, dict[str, str]]:
     """The categories of the dataset's obs columns recolored in the view in
     focus, by the column's key as the dataset names it (a column renamed in
     the session keeps its key), in the value's order. A gene's colors (a
@@ -129,13 +130,13 @@ def focused_column_recolors(colors: Any, views: Any) -> dict[str, dict[tuple[str
 
 
 def shown_category_colors(categories: list[Any], palette: tuple[str, ...] | None,
-                          recolored: dict[tuple[str, Any], str] | None) -> tuple[str, ...]:
+                          recolored: dict[str, str] | None) -> tuple[str, ...]:
     """The colors a categorical user field's categories are shown in, one
     ``#rrggbb`` a category in its order: the view in focus's recolors, else
     its ``palette``, else Cellucid's own colors by position."""
     given = recolored or {}
     return tuple(
-        given.get(_category_identity(category))
+        given.get(category_label_text(category))
         or (palette[index] if palette is not None else default_category_color(index))
         for index, category in enumerate(categories)
     )
@@ -199,7 +200,7 @@ class ColumnColors:
 
 
 def plan_column_colors(
-    recolored: Mapping[str, Mapping[tuple[str, Any], str]],
+    recolored: Mapping[str, Mapping[str, str]],
     target: Any,
     *,
     replaced: Sequence[_ColumnPlan],
@@ -246,13 +247,13 @@ def plan_column_colors(
         categories = list(relabeled.values.cat.categories) if relabeled is not None else list(column.cat.categories)
         sources = relabeled.sources if relabeled is not None and relabeled.sources is not None else tuple(range(count))
         palette = opening_palette(target.uns.get(colors_key(before)), count)
-        identities = [_category_identity(category) for category in categories]
+        identities = [category_label_text(category) for category in categories]
         shown = tuple(
             given.get(identity) or (palette[source] if palette is not None else default_category_color(source))
             for identity, source in zip(identities, sources, strict=True)
         )
         present = set(identities)
-        missing = [label_text(identity[1]) for identity in given if identity not in present]
+        missing = [identity for identity in given if identity not in present]
         if len(missing) == len(given):
             rows.append(row(after, "not-applied", missing_categories_note(after, missing)))
             continue

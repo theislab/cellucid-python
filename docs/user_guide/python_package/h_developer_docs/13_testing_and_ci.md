@@ -23,14 +23,22 @@ lazy arrays;
 `test_history_words.py`, the methods text and pseudocode rules the golden
 branches do not reach, string for string with cellucid-r;
 `test_history_model.py`, the generated model against
-`history_model.schema.json`), the local MCP server (`test_mcp.py`: the
+`history_model.schema.json`), what is written read back
+(`test_anndata_round_trip.py`: the cases of the shared table
+`fixtures/anndata_round_trip.json` this package drives, cellucid's apply of
+each entry of a golden session and `prepare()` of each input, written as
+`.h5ad`, Zarr v2 and v3 and `.h5mu`, and read by anndata, mudata, zarr-python
+and scanpy; {ref}`what every writer guarantees <anndata-round-trip>`), the local MCP server (`test_mcp.py`: the
 shared `mcp_tools.json` and `local_agents.json`, the agent
 messages of the viewer channel, a viewer's publication and loopback endpoint
 and its refusals, and `cellucid mcp` over stdio against a fake page:
 initialize, lists, calls, errors, cancellation, elicitation, a list that never changes, a
 viewer stopping), vector fields, cache and path confinement, documentation, cross-platform repository
-paths, and release artifacts. The MuData tests need `mudata`, which the `dev`
-extra brings with it (they are skipped without it). On Python 3.11 pip
+paths, and release artifacts. `CELLUCID_ROUND_TRIP_TIER` (`core`, `full`, the
+default, or `heavy`) chooses which round-trip cases run; `pytest -m core` runs
+the core case. The MuData tests need `mudata`, and the round-trip tests
+`scanpy`, which the `dev` extra brings with it (the MuData tests are skipped
+without mudata). On Python 3.11 pip
 installs mudata 0.3 (mudata 0.4 needs Python 3.12); `tests/conftest.py` sets its
 `pull_on_update=False`, so every MuData the suite builds or reads keeps each
 modality's columns in the modality, as mudata 0.4 does.
@@ -92,8 +100,8 @@ python -m pytest
 ```
 
 After a change, run the core tests first: the tests marked `core` cover each
-part of the package once (334 tests, about 21 s). The full run remains the
-check before a change is done.
+part of the package once, in about half a minute on an idle machine. The full
+run remains the check before a change is done.
 
 ```bash
 python -m pytest -m core
@@ -152,11 +160,14 @@ Current workflows:
 
 - `docs-check.yml`: builds Sphinx docs with warnings as errors
   (`sphinx-build -W --keep-going`) on PRs and pushes to `main`
-- `test.yml`: installs `.[dev]` (which brings `mudata`), checks out cellucid-r and
+- `test.yml`: installs `.[dev]` (which brings `mudata` and `scanpy`), checks out cellucid-r and
   the web app's code beside this repository, and runs the complete pytest suite
   (the cross-repository tests required, `CELLUCID_REQUIRE_SIBLINGS=1`), Ruff,
   mypy, and distribution checks on Python 3.11–3.14 on Ubuntu, and on 3.11,
-  3.12 and 3.14 on macOS and on Windows
+  3.12 and 3.14 on macOS and on Windows. The Ubuntu job on Python 3.13 also
+  installs R: the tests that compare with cellucid-r by asking R load its
+  checkout (`tests/_r_package.py`, through pkgload), and skip in the other jobs
+  and wherever no Rscript has pkgload
 - `pypi-publish.yml`: runs when a GitHub Release is published (and on
   nothing else); proves the release and tag provenance, validates source and
   docs, normalizes the source distribution, installs both

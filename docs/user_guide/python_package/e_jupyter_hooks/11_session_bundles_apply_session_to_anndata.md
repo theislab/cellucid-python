@@ -165,6 +165,7 @@ element, `kind` `computed`, named `slot/key`, before every other row:
 |---|---|
 | QC metrics | `adata.obs['total_counts']`, `n_genes_by_counts`, `pct_counts_mt`, … and `adata.var['n_cells_by_counts']`, `mean_counts`, … |
 | QC flags | `adata.obs['outlier']`, `adata.obs['mt_outlier']` (booleans; the nullable `boolean` dtype where a cell has none) and `adata.uns['outlier_thresholds']` |
+| Size factors | `adata.obs['size_factor']` (`float32`), as `sc.pp.normalize_total(key_added=...)` keeps them |
 | A gene selection | `adata.var['highly_variable']` with the flavor's statistics (`means`, `binomial_deviance`, …) and `adata.uns['hvg']` |
 | PCA | `adata.obsm['X_pca']`, `adata.varm['PCs']` and `adata.uns['pca']` (with each gene's `mean` and, scaled, `std`, `float32`, NaN outside the selection) |
 | Leiden clusters | `adata.obs['leiden']`, a categorical; each resolution of a ladder its own column (`leiden_r0.5`); a sub-clustering `adata.obs['leiden_R']` (a later refinement written over it with `overwrite=True`) |
@@ -177,7 +178,7 @@ element, `kind` `computed`, named `slot/key`, before every other row:
 | Label propagation | `adata.obs['<labels>_propagated']` (a categorical, in the colors it was shown in) and `adata.obs['<labels>_propagated_confidence']` (`float32`) |
 | Labeling agreement | `adata.obs['<labels>_vs_<reference>_agreement']` (the nullable `boolean` dtype) and `adata.uns['<labels>_vs_<reference>_agreement']` (`ari`, `nmi`, the matching, the contingency table) |
 | Batch mixing | `adata.obs['<batch>_lisi']` and, with cell types, `adata.obs['<labels>_lisi']` (`float32`) |
-| Reference mapping | `adata.obs['<labels>']` (a categorical of the reference's categories) and `adata.obs['<labels>_confidence']` (`float32`), `adata.obsm['X_pca']` (the cells' projection on the reference's components), `adata.obsm['<embedding>']` (their place on the reference's embedding, `float32`) and `adata.uns['ingest']`, its record (two density grids as two-dimensional arrays) |
+| Reference mapping | for each labeling carried, `adata.obs['<labels>']` (a categorical of the reference's categories) and `adata.obs['<labels>_confidence']` (`float32`), `adata.obsm['X_pca']` (the cells' projection on the reference's components), `adata.obsm['<embedding>']` (their place on the reference's embedding, `float32`) and `adata.uns['ingest']`, its record (two density grids as two-dimensional arrays) |
 | Condition enrichment | `adata.obs['<condition>_enrichment_logfc']`, `adata.obs['<condition>_enrichment_significant']` (with samples; the nullable `boolean` dtype where a cell is in no tested neighborhood), `adata.uns['<condition>_enrichment']` (miloR's columns of each neighborhood) and `adata.uns['<condition>_enrichment_index']`, the index cells' `obs_names` |
 | A UMAP | `adata.obsm['X_umap']`, `float32` |
 | A t-SNE | `adata.obsm['X_tsne']` and `adata.uns['tsne']`, with its own neighbors `adata.obsp['tsne_neighbors_distances']`, `adata.obsp['tsne_neighbors_connectivities']` and `adata.uns['tsne_neighbors']` |
@@ -205,7 +206,9 @@ branch of each family; its "Quality" branch holds doublets by sample (one
 sample left with no threshold), layout quality of two layouts and of one
 carried as its recipe, label purity, propagation, agreement, batch mixing and
 condition enrichment with its index cells, applied as the web app's copy
-writes them.
+writes them. What an apply writes is then written to a file, read back, and
+used by scanpy's own calls on each element
+({ref}`what every writer guarantees <anndata-round-trip>`).
 
 - **Written by structure, never by method.** The package reads one table it
   shares with the web app and cellucid-r (`computed_structures.json`): where
@@ -306,11 +309,23 @@ and results are presentation.").
   place, and so is every record of `uns['cellucid']` that names it (the
   launch defaults' `obsKeys`, `totalCounts`, `outlierQuantiles['fields']`,
   `pulled` and the keys of `computed`); `history_applied` keeps each record
-  as written. A computed column of the session renamed earlier is
-  `unchanged` under its new name. A gene's display name is reported, never
-  applied.
+  as written. scanpy's records that name it name it by its new name too, the
+  object's own among them: a Marker genes record's `params['groupby']`, a
+  dendrogram's `groupby` and its key (`uns['dendrogram_<column>']` moves to
+  the new name), PAGA's `groups` and its groups' sizes
+  (`uns['<column>_sizes']` moves), an embedding density's `covariate`, the
+  doublet scores' `batched_by`; so scanpy's plots read them on the renamed
+  column. A record of any other structure is left as it is, and the row's
+  note says so. A computed element by the column's groups (PAGA, a
+  dendrogram) follows it. A Marker genes result the session grouped by a
+  column an earlier apply renamed names the column as the object holds it. A
+  computed column of the session renamed earlier is `unchanged` under its new
+  name. A gene's display name is reported, never applied.
 - `categories-renamed`: a category of a categorical obs column is renamed in
-  place (a text column has its values renamed).
+  place (a text column has its values renamed). A category is named by its
+  label as the viewer shows it, whatever type the column holds it as: the
+  session's `"2"` is an integer category `2`, its `"true"` a boolean one. A
+  relabeled column's categories are written as text, so an `.h5ad` holds them.
 - `categories-merged`: a category renamed to a label the column already has,
   or to the label another rename gives: the two become one category.
 - `field-deleted`: a field deleted in the session is reported, never applied

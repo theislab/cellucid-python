@@ -98,6 +98,7 @@ cellucid_prepare(
   var = NULL,
   gene_expression = NULL,
   connectivities = NULL,
+  neighbors = NULL,
   vector_fields = NULL,
   modalities = NULL,
   gene_identifiers = NULL,
@@ -135,6 +136,7 @@ It returns, invisibly, the absolute path of the written store.
 | `var` | no | `data.frame` of gene metadata, one row per gene; needs `gene_expression`. | `var`, every column |
 | `gene_expression` | no | Cells x genes matrix, sparse (`Matrix`) or dense. | `X`, float32 (float64 for integer counts above 2^24), gene-major |
 | `connectivities` | no | Cells x cells neighbor graph, exactly symmetric; its diagonal is left out. | `obsp['connectivities']`, float32 CSR |
+| `neighbors` | no | Scanpy's record of how `connectivities` was made, a named list (`connectivities_key`, `params`); needs `connectivities`. From `data`, the object's own (`metadata(x)$neighbors`, Seurat `misc$neighbors`). | `uns['neighbors']`, `params` as given |
 | `vector_fields` | no | Per-cell vectors bound to an embedding `X_<basis>`, as many columns as it: `list(velocity = list(X_umap = v2))`. | `obsm['<field>_<basis>']` (`velocity_umap`) |
 | `modalities` | no | The modalities of `data` to write, in this order (default: all, the Seurat active assay or the main experiment first); one name writes a plain AnnData. | `mod/<name>`, `mod-order` |
 | `gene_identifiers` | no | The genes to store, in this order (default: all). | narrows `X` and `var` |

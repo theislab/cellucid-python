@@ -94,8 +94,8 @@ The Pancreas UMAP colored by diffusion pseudotime, its root ringed.
 ```
 
 The same in scanpy, from the same root, as the result's **In scanpy** lines
-say it (the first line gives scanpy the record of the graph, which this sample
-stores without one):
+say it (the first line gives scanpy a record of the graph where the file has
+none; this sample stores one, so it changes nothing here):
 
 ```python
 adata.uns.setdefault("neighbors", {"connectivities_key": "connectivities", "distances_key": "distances", "params": {"method": "umap", "n_neighbors": int(adata.obsp["connectivities"].nnz / adata.n_obs)}})
@@ -131,8 +131,9 @@ as before (`clusters`, **Ductal**). Under **Terminal states**, choose the field
 `clusters` and the categories **Alpha**, **Beta**, **Delta** and **Epsilon**:
 the four ends of the process. (Left to Automatic, Palantir's rule finds too few
 ends on this sample to tell fates apart; the result would say so.) The
-line says `Needs Palantir map · about …`: Palantir's diffusion maps are
-computed first, from the sample's PCA. Press **Run**.
+line says `Needs Palantir map · up to …`: Palantir's diffusion maps are
+computed first, from the sample's PCA, and the time is of the most refinements
+the run can make. Press **Run**.
 
 ```{figure} ../../../_static/screenshots/analysis/compute-trajectory-palantir-terminal-states.svg
 :alt: Placeholder for a screenshot of Palantir's form on the Pancreas sample with Root Ductal and Terminal states Alpha, Beta, Delta and Epsilon of clusters.
@@ -274,8 +275,6 @@ elsewhere:
   ```python
   # the PAGA graph, at the places uns['paga'] holds
   sc.pl.paga(adata, pos=adata.uns["paga"]["pos"], threshold=0.1, show=False)
-  # this sample stores its graph without scanpy's record of it, which tl.dpt asks for
-  adata.uns.setdefault("neighbors", {"connectivities_key": "connectivities", "distances_key": "distances", "params": {"method": "umap", "n_neighbors": int(adata.obsp["connectivities"].nnz / adata.n_obs)}})
   # DPT from the written uns['iroot'] and obsm['X_diffmap']
   sc.tl.dpt(adata, n_dcs=10)
   ```

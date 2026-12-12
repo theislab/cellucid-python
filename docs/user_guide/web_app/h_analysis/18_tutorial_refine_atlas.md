@@ -21,7 +21,8 @@ This is the refining workflow of an atlas: a cell type that holds more than
 one population is split by Leiden restricted to its cells, the samples are
 checked for doublets, and both are written into the dataset under scanpy's
 keys (`obs['leiden_R']`, `obs['doublet_score']`, `obs['predicted_doublet']`,
-`uns['scrublet']`), so that scanpy and R read the folder as their own. Every
+`uns['scrublet']`), so that scanpy reads the folder as its own and a Seurat
+object can take the same results (step 5). Every
 step is one step of the history you can undo, and the same steps on the same
 folder give the same results in every browser.
 
@@ -123,7 +124,8 @@ A doublet is two cells read as one. Doublets form within a capture, so each
 sample is scored on its own. In **Compute › Quality**, choose **Doublets**.
 The line says `Needs a sample field`: a sample field is never guessed.
 Choose `sample_ID` under **Sample field** (the fields named like samples are
-listed first). The line now prices the run, `about …`; press **Run**.
+listed first). The line now prices the run, `up to …`: until the run
+has chosen each sample's genes, the most it can take; press **Run**.
 
 Each of the 25 samples is scored on its own: its genes selected, its
 principal components found, doublets simulated from pairs of its cells, and
@@ -214,17 +216,39 @@ showed, and `uns['leiden_R']` is scanpy's record of its parameters.
 writes it.
 
 In R, `cellucid_view("suo.zarr")` shows the folder in the viewer, as it is
-now. On a Seurat object (or a SingleCellExperiment) of Suo's cells in their
-source order, each of the file's embeddings a reduction named as cellucid-r
-writes its key (`X_umap_2d` as `umap_2d`, the latent `scanvi` as `scanvi`),
-the session shared before the save writes the same columns, computing
-nothing:
+now. To work on the result in Seurat there are two ways, by what you have:
+
+**You have a Seurat object of these cells.** Write the results onto it with
+the session shared before the save. cellucid-r reads the session, not the
+folder, writes the same columns and computes nothing. The object (or a
+SingleCellExperiment) holds Suo's cells in their source order, each of the
+file's embeddings a reduction named as cellucid-r writes its key (`X_umap_2d`
+as `umap_2d`, the latent `scanvi` as `scanvi`):
 
 ```r
 library(cellucid)
 seurat <- cellucid_apply_session(seurat, "suo-refine.cellucid-session", dry_run = FALSE)
 head(seurat[[c("leiden_R", "doublet_score", "predicted_doublet")]])
 ```
+
+**You have only the saved atlas.** Neither Seurat nor cellucid-r turns an
+AnnData into a Seurat object; Bioconductor's
+[anndataR](https://bioconductor.org/packages/anndataR) does. Give it an
+`.h5ad`, written from the `adata` read above: of a Zarr format 2 folder
+Cellucid wrote, such as this one, anndataR (1.2.3) leaves out every array
+stored byte-shuffled, the cells' columns and embeddings among them.
+
+```python
+adata.write_h5ad("suo-refined.h5ad")
+```
+
+```r
+seurat <- anndataR::read_h5ad("suo-refined.h5ad", as = "Seurat")
+head(seurat[[c("leiden_R", "doublet_score", "predicted_doublet")]])
+```
+
+anndataR keeps the AnnData's own names for the embeddings (`X_umap_2d`); the
+graph is the Seurat graph `RNA_connectivities`.
 
 Python's `cellucid.apply_cellucid_session_to_anndata(adata, "suo-refine.cellucid-session", dry_run=False)`
 writes them onto your own AnnData the same way (left to its default, either

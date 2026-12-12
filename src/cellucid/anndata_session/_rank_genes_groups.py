@@ -264,7 +264,9 @@ def unwritable_note(result: Mapping[str, Any], id_of: Callable[[str], str]) -> s
     return None
 
 
-def rank_genes_groups_of(result: Mapping[str, Any], *, matrix: str, id_of: Callable[[str], str]) -> dict[str, Any]:
+def rank_genes_groups_of(
+    result: Mapping[str, Any], *, matrix: str, id_of: Callable[[str], str], groupby: str | None = None,
+) -> dict[str, Any]:
     """The record ``uns['rank_genes_groups']`` of a Marker genes result
     (``rankGenesGroupsOf``), of a result :func:`unwritable_note` takes.
 
@@ -277,6 +279,11 @@ def rank_genes_groups_of(result: Mapping[str, Any], *, matrix: str, id_of: Calla
     id_of : Callable
         A gene's ``var`` index name from the name the result holds (the
         name the data mapping shows).
+    groupby : str, optional
+        The ``obs`` column the result grouped by as the object written
+        names it (a column the same apply renames, or an earlier one did:
+        :func:`._groupings.column_names_after`); the result's own
+        ``groupBy`` by default.
 
     Raises
     ------
@@ -292,7 +299,7 @@ def rank_genes_groups_of(result: Mapping[str, Any], *, matrix: str, id_of: Calla
         raise ValueError(f"A Marker genes result corrected with {metadata.get('correction')!r} has no scanpy name.")
     reference = next((group for group in stats["groups"] if group.get("reference") is True), None)
     params: dict[str, Any] = {
-        "groupby": metadata["groupBy"],
+        "groupby": metadata["groupBy"] if groupby is None else groupby,
         "reference": "rest" if reference is None else str(reference["groupName"]),
         "method": method,
         "use_raw": matrix == "raw",
@@ -340,12 +347,15 @@ def _same_array(held: Any, planned: np.ndarray) -> bool:
 
 
 def _same_values(held: np.ndarray, planned: np.ndarray) -> bool:
-    """One column the same: text equal as text, numbers of one kind equal (NaN as NaN)."""
+    """One column the same: text equal as text, numbers equal at any width of
+    one kind (``_history_rules.same_numbers``; NaN as NaN): an R object holds
+    every float as a double, so what an R apply wrote of a float32 score
+    reads back as that score."""
     if planned.dtype.kind in ("U", "O", "S"):
         return held.dtype.kind in ("U", "O", "S") and [str(value) for value in held] == [str(value) for value in planned]
-    if held.dtype.kind != planned.dtype.kind or held.dtype.itemsize != planned.dtype.itemsize:
-        return False
-    return bool(np.array_equal(held, planned, equal_nan=planned.dtype.kind == "f"))
+    if {held.dtype.kind, planned.dtype.kind} <= set("fiu"):
+        return _rules.same_numbers(held, planned)
+    return held.dtype.kind == planned.dtype.kind and bool(np.array_equal(held, planned))
 
 
 def same_record(held: Any, planned: Mapping[str, Any]) -> bool:
@@ -442,6 +452,7 @@ def plan_analyses(
     matrix: str,
     taken: list[str],
     id_of: Callable[[str], Callable[[str], str]],
+    names: Mapping[str, str] | None = None,
 ) -> _AnalysesPlan:
     """One ``analysis-result`` row a Marker genes result of a step's
     ``analysis`` value, and the records an apply writes for them.
@@ -449,8 +460,14 @@ def plan_analyses(
     ``matrix`` is the matrix the step's data mapping reads (what a result of
     the mapped matrix read); ``taken`` the root ``uns`` keys the rest of the
     apply writes; ``id_of(matrix)`` a gene's ``var`` index name from its
-    name in a result of that matrix.
+    name in a result of that matrix; ``names`` the name each column a record
+    names has once the apply is made (:func:`._groupings.column_names_after`):
+    a record names the column it grouped by so, and one the object holds is
+    compared as the apply leaves it.
     """
+    from ._groupings import renamed_grouping
+
+    names = {} if names is None else names
     earlier = analyses_applied(adata)
     listed = {entry["key"]: entry for entry in earlier}
     own = {_folded(str(key)) for key in adata.uns if str(key) not in listed}
@@ -490,7 +507,8 @@ def plan_analyses(
         if unwritable is not None:
             rows.append(row(RANK_GENES_GROUPS_KEY, "not-applied", unwritable, cells))
             continue
-        record = rank_genes_groups_of(result, matrix=read, id_of=gene_id)
+        grouped = str(result["metadata"]["groupBy"])
+        record = rank_genes_groups_of(result, matrix=read, id_of=gene_id, groupby=names.get(grouped, grouped))
         key = next_key()
         opened = envelope["provenance"]["cells"]
         provenance = {
@@ -501,7 +519,7 @@ def plan_analyses(
         computed_on = None if cells == n_obs else computed_on_note(cells, n_obs, gene_sample)
         if key not in listed:
             status, note = "write", computed_on
-        elif same_record(adata.uns.get(key), record):
+        elif same_record(renamed_grouping(adata.uns.get(key), names), record):
             rows.append(row(key, "unchanged", computed_on, cells))
             continue
         elif overwrite:

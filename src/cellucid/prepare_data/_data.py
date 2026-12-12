@@ -23,8 +23,18 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from ..data_mapping import default_graph, is_numeric_frame, vector_field_keys
+from ..data_mapping import DEFAULT_GRAPH_KEY, default_graph, is_numeric_frame, vector_field_keys
 from ._totals import NAMED_OVER, OVER_SOURCE_PANEL
+
+#: The ``uns`` key of Scanpy's record of ``obsp['connectivities']``
+#: (``sc.pp.neighbors``), under which ``prepare()`` writes the record of the
+#: graph it writes as ``obsp['connectivities']``.
+NEIGHBORS_RECORD = "neighbors"
+
+#: The parts of a neighbors record ``prepare()`` reads: the graph's key,
+#: rewritten to the one it writes; the distances' key, left out with the
+#: distances (``prepare()`` writes one graph); and how the graph was made.
+_RECORD_PARTS = ("connectivities_key", "distances_key", "params")
 
 #: The launch defaults ``uns['cellucid']['defaults']`` may hold, by the
 #: ``prepare()`` argument each one fills. ``knn`` and ``expression`` are not
@@ -142,6 +152,112 @@ def cellucid_record(uns: Mapping[str, Any], *, what: str) -> dict[str, Any]:
     return filled
 
 
+def _recorded_graph(key: str, record: Any) -> str | None:
+    """The ``obsp`` key of the graph the ``uns[key]`` entry is Scanpy's
+    neighbors record of: its ``connectivities_key``; ``connectivities`` for
+    ``uns['neighbors']`` naming none (Scanpy's rule, and what a file of a
+    Scanpy that stored no key holds); None for an entry that is no record."""
+    if not isinstance(record, Mapping):
+        return None
+    named = native(record.get("connectivities_key"))
+    if isinstance(named, str):
+        return named
+    return DEFAULT_GRAPH_KEY if key == NEIGHBORS_RECORD and "connectivities_key" not in record else None
+
+
+def graph_record(uns: Mapping[str, Any], graph: str | None, *, where: str) -> tuple[Mapping[str, Any] | None, str | None]:
+    """Scanpy's neighbors record of the graph ``obsp[graph]`` in ``uns``, and a note.
+
+    The record is the entry whose ``connectivities_key`` names ``graph``:
+    ``uns['neighbors']`` (``sc.pp.neighbors``) or a keyed one
+    (``key_added=``), ``uns['neighbors']`` first when both name it. None when
+    no entry names ``graph`` (or there is no graph): nothing then says how
+    the graph was made, and ``prepare()`` writes no record. The note names
+    the records of graphs not written (``where``: how ``uns`` is named).
+    """
+    records = {str(key): _recorded_graph(str(key), value) for key, value in uns.items()}
+    records = {key: named for key, named in records.items() if named is not None}
+    chosen = None
+    if graph is not None:
+        naming = [key for key, named in records.items() if named == graph]
+        chosen = NEIGHBORS_RECORD if NEIGHBORS_RECORD in naming else (naming[0] if naming else None)
+    others = [key for key in records if key != chosen]
+    note = None
+    if others:
+        named = ", ".join(f"{where}[{key!r}] (of obsp[{records[key]!r}])" for key in others)
+        note = f"{named} not written: the neighbors record of a graph prepare() does not write (it writes one graph, and its record)."
+    return (None if chosen is None else uns[chosen]), note
+
+
+def _uns_values(value: Any, label: str, unwritable: list[str]) -> Any:
+    """``value`` as the store writes an ``uns`` entry: mappings, arrays of
+    numbers, booleans or text, and single texts, numbers and booleans, each
+    as it is (a one-element array stays an array). What no AnnData encoding
+    the store writes holds (None, an object) is left out and its ``label``
+    added to ``unwritable``."""
+    if isinstance(value, Mapping):
+        written = {}
+        for key, item in value.items():
+            converted = _uns_values(item, f"{label}[{str(key)!r}]", unwritable)
+            if converted is not None:
+                written[str(key)] = converted
+        return written
+    if isinstance(value, list | tuple | np.ndarray):
+        try:
+            array = np.asarray(value)
+        except ValueError:  # ragged: no array holds it
+            array = np.asarray([], dtype=np.void)
+        if array.dtype.kind in "biuf":
+            return np.ascontiguousarray(array)
+        # numpy turns a list of texts and numbers into texts: only texts are an array of text.
+        items = array.ravel().tolist() if isinstance(value, np.ndarray) else list(value)
+        if array.dtype.kind in "UO" and all(isinstance(item, str | np.str_) for item in items):
+            return array.astype(str).astype(object)
+    elif isinstance(value, bytes | np.bytes_):
+        return bytes(value).decode()
+    elif isinstance(value, np.generic | str | bool | int | float) and not isinstance(value, np.void):
+        item = native(value)
+        if isinstance(item, str | bool | int | float):
+            return item
+    unwritable.append(label)
+    return None
+
+
+def neighbors_record(record: object, *, label: str, explicit: bool) -> tuple[dict[str, Any], str | None]:
+    """The neighbors record ``prepare()`` writes as ``uns['neighbors']`` for
+    the graph it writes as ``obsp['connectivities']``, and a note.
+
+    ``record`` is Scanpy's (``sc.pp.neighbors``' ``uns['neighbors']``) as
+    its source holds it. ``connectivities_key`` names the graph as written;
+    ``params`` (``use_rep``, ``n_neighbors``, ``method``, ``metric`` and the
+    rest) are written as the source has them, and a record without them is
+    written without them: nothing is added that the source did not say.
+    ``distances_key`` is left out, as the distances are (one graph is
+    written). An entry no AnnData encoding holds (None, an object) and parts
+    of no Scanpy record are left out and named in the note; given
+    ``explicit``-ly (``neighbors=``), such an entry is refused instead.
+    """
+    if not isinstance(record, Mapping):
+        raise TypeError(f"{label} must be a mapping, Scanpy's neighbors record (uns['neighbors']); got {type(record).__name__}.")
+    written: dict[str, Any] = {"connectivities_key": DEFAULT_GRAPH_KEY}
+    unwritable: list[str] = []
+    if "params" in record:
+        params = record["params"]
+        if not isinstance(params, Mapping):
+            raise TypeError(f"{label}['params'] must be a mapping, got {type(params).__name__}.")
+        written["params"] = _uns_values(params, f"{label}['params']", unwritable)
+    other = [str(key) for key in record if str(key) not in _RECORD_PARTS]
+    if explicit and (unwritable or other):
+        what = unwritable[0] if unwritable else f"{label}[{other[0]!r}]"
+        raise ValueError(
+            f"{what} cannot be written: a neighbors record holds connectivities_key, distances_key and params, "
+            "and params hold texts, numbers, booleans, arrays of them and mappings."
+        )
+    left = [*unwritable, *(f"{label}[{key!r}]" for key in other)]
+    note = None if not left else f"{left} not written: no part of Scanpy's neighbors record the file holds, or no value an AnnData stores."
+    return written, note
+
+
 def is_cell_array(value: object) -> bool:
     """A per-cell numeric array an ``obsm`` key can hold: 1-D or 2-D numbers (not a table)."""
     if isinstance(value, pd.DataFrame):
@@ -253,7 +369,8 @@ def anndata_components(adata: Any, notes: list[tuple[str, str]] | None = None) -
     AnnData with (:func:`default_expression_of`): ``raw`` when it holds more
     genes than ``X`` or ``X`` is scaled, else ``X``; without ``X``, ``raw``
     or a layer; ``obsm`` gives the embeddings, tables and vector fields
-    (:func:`split_obsm`); ``obsp['connectivities']`` the neighbor graph;
+    (:func:`split_obsm`); ``obsp['connectivities']`` the neighbor graph,
+    with Scanpy's record of it (:func:`graph_record`);
     ``uns['cellucid']`` the identity and launch defaults. What is not written
     goes in ``notes``, by the component it would have been part of (shown
     when that component comes from ``adata``), as cellucid-r names what it
@@ -309,5 +426,23 @@ def anndata_components(adata: Any, notes: list[tuple[str, str]] | None = None) -
         notes.append(("connectivities", f"obsp {other} not read (prepare() writes one graph, obsp[{graph!r}], as obsp['connectivities'], the viewer's neighbor graph)." if graph is not None else f"obsp {other} not read (no undirected neighbor graph: prepare() writes obsp['connectivities'] or a Seurat '<assay>_snn' graph)."))
     if graph is not None:
         components["connectivities"] = adata.obsp[graph]
+    components.update(graph_record_components(adata.uns, graph, where="uns", notes=notes))
     components.update(cellucid_record(adata.uns, what="data"))
     return components
+
+
+def graph_record_components(
+    uns: Mapping[str, Any], graph: str | None, *, where: str, notes: list[tuple[str, str]] | None
+) -> dict[str, Any]:
+    """The ``neighbors`` component of the graph ``obsp[graph]`` an object
+    gives (:func:`graph_record`), as :func:`neighbors_record` writes it;
+    empty when no record names the graph. Notes go under ``neighbors``."""
+    record, note = graph_record(uns, graph, where=where)
+    if note is not None and notes is not None:
+        notes.append(("neighbors", note))
+    if record is None:
+        return {}
+    written, note = neighbors_record(record, label=f"{where}[{NEIGHBORS_RECORD!r}]", explicit=False)
+    if note is not None and notes is not None:
+        notes.append(("neighbors", note))
+    return {"neighbors": written}

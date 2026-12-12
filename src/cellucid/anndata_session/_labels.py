@@ -33,6 +33,8 @@ import numpy as np
 import pandas as pd
 
 from .._exact_integers import as_exact_text, holds_unsafe_integers
+from .._history_rules import category_label_text
+from ._groupings import RENAMED_COLUMN_NOTE
 from ._primitives import (
     _category_identity,
     _require_bool,
@@ -117,12 +119,15 @@ def no_category_note(column: str, category: Any) -> str:
 
 
 def label_text(value: Any) -> str:
-    """A category label as text, as JavaScript writes it (``1``, ``1.5``, ``true``)."""
-    if isinstance(value, bool | np.bool_):
-        return "true" if value else "false"
-    if isinstance(value, float | np.floating) and float(value).is_integer():
-        return str(int(value))
-    return str(value)
+    """A category label's text, which names it: a rename, a merge or a recolor
+    names the category whose label reads the same, whatever type the column
+    holds it as (``1``, ``1.5``, ``true``; ``_history_rules.category_label_text``)."""
+    return category_label_text(value)
+
+
+def _missing(value: Any) -> bool:
+    """Whether a value of a column is missing (None, NaN, pandas' NA): no category."""
+    return value is None or bool(pd.isna(value))
 
 
 def _absent_column(column: str, obs: pd.DataFrame, modality_columns: set[str]) -> str | None:
@@ -137,40 +142,40 @@ def _absent_column(column: str, obs: pd.DataFrame, modality_columns: set[str]) -
 def _renamed_categorical(column: pd.Series, renames: list[tuple[Any, Any]]) -> tuple[pd.Series, tuple[int, ...]]:
     """A categorical column with categories renamed (merged where two read
     alike, in the place of the first), and for each category after the place
-    of the first category before it was made from (its colors follow it)."""
-    categories = list(column.cat.categories)
-    labels = list(categories)
+    of the first category before it was made from (its colors follow it).
+    Its categories are text: a category is named by its label's text."""
+    texts = [label_text(value) for value in column.cat.categories]
+    labels = list(texts)
     for category, name in renames:
-        identity = _category_identity(category)
-        for index, value in enumerate(categories):
-            if _category_identity(value) == identity:
-                labels[index] = name
-    merged: list[Any] = []
+        text = label_text(category)
+        for index, value in enumerate(texts):
+            if value == text:
+                labels[index] = label_text(name)
+    merged: list[str] = []
     first: list[int] = []
-    position: dict[tuple[str, Any], int] = {}
+    position: dict[str, int] = {}
     remap = np.empty(len(labels) + 1, dtype=np.int64)
     remap[-1] = -1
     for index, label in enumerate(labels):
-        identity = _category_identity(label)
-        if identity not in position:
-            position[identity] = len(merged)
+        if label not in position:
+            position[label] = len(merged)
             merged.append(label)
             first.append(index)
-        remap[index] = position[identity]
+        remap[index] = position[label]
     codes = remap[column.cat.codes.to_numpy().astype(np.int64)]
     values = pd.Categorical.from_codes(codes, categories=pd.Index(merged, dtype=object), ordered=bool(column.cat.ordered))
     return pd.Series(values, index=column.index), tuple(first)
 
 
 def _renamed_text(column: pd.Series, renames: list[tuple[Any, Any]]) -> pd.Series:
-    """A text column with the values each rename names replaced."""
+    """A text column with the values each rename names (by their label's text)
+    replaced by the new label's text."""
     out = column.copy()
-    values = column.to_numpy(dtype=object)
+    texts = [None if _missing(value) else label_text(value) for value in column.to_numpy(dtype=object)]
     for category, name in renames:
-        identity = _category_identity(category)
-        hits = np.fromiter((_category_identity(value) == identity for value in values), dtype=bool, count=values.size)
-        # A column of pandas' text dtype holds text only.
-        out[hits] = str(name) if isinstance(column.dtype, pd.StringDtype) else name
+        text = label_text(category)
+        hits = np.fromiter((value == text for value in texts), dtype=bool, count=len(texts))
+        out[hits] = label_text(name)
     return out
 
 
@@ -198,10 +203,9 @@ def _labels_of(column: pd.Series) -> list[Any] | None:
 
 
 def _count(column: pd.Series, category: Any) -> int:
-    identity = _category_identity(category)
+    text = label_text(category)
     values = _shown_column(column).to_numpy(dtype=object)
-    return int(sum(1 for value in values if value is not None and not (isinstance(value, float) and np.isnan(value))
-                   and _category_identity(value) == identity))
+    return int(sum(1 for value in values if not _missing(value) and label_text(value) == text))
 
 
 @dataclass(frozen=True)
@@ -260,7 +264,7 @@ def _plan_labels(
             targets.add(name)
             rename[key] = name
             renamed.append({"kind": "column", "column": None, "from": key, "to": name})
-            rows.append(_row("column-renamed", name, "write", **{"from": [key]}))
+            rows.append(_row("column-renamed", name, "write", **{"from": [key], "note": RENAMED_COLUMN_NOTE}))
         elif name in present and (key, name) in earlier_columns:
             rows.append(_row("column-renamed", name, "unchanged", **{"from": [key]}))
         else:
@@ -269,10 +273,10 @@ def _plan_labels(
     # Categories, in the column each is in once the columns are renamed.
     earlier_names = {old: new for old, new in earlier_columns}
     by_column: dict[str, list[tuple[Any, Any]]] = {}
-    targets_of: dict[str, list[tuple[str, Any]]] = {}
+    targets_of: dict[str, list[str]] = {}
     for entry in renamed_categories:
         if entry["source"] == "obs":
-            targets_of.setdefault(entry["field"], []).append(_category_identity(entry["name"]))
+            targets_of.setdefault(entry["field"], []).append(label_text(entry["name"]))
     for entry in renamed_categories:
         field, category, name = entry["field"], entry["category"], entry["name"]
         if entry["source"] == "var":
@@ -295,14 +299,15 @@ def _plan_labels(
                 "column": after, "from": [label_text(category)], "note": numbers_note(after),
             }))
             continue
-        identities = [_category_identity(item) for item in labels]
-        has_from = _category_identity(category) in identities
-        has_to = _category_identity(name) in identities
-        shared = targets_of[field].count(_category_identity(name)) > 1
+        # A category is named by its label's text, whatever type the column holds it as.
+        texts = [label_text(item) for item in labels]
+        has_from = label_text(category) in texts
+        has_to = label_text(name) in texts
+        shared = targets_of[field].count(label_text(name)) > 1
         # Into a category the column holds beside it, or the same as another
         # rename of the column: two categories become one. Once applied, the
         # source is gone and only the shared target tells.
-        merged = shared or (has_from and has_to and _category_identity(category) != _category_identity(name))
+        merged = shared or (has_from and has_to and label_text(category) != label_text(name))
         kind = "categories-merged" if merged else "categories-renamed"
         if has_from:
             by_column.setdefault(before, []).append((category, name))

@@ -175,7 +175,7 @@ layout. The UMAP is the first embedding of this dataset, so it becomes the
 view.
 
 Then open **Compute › Clustering**, set **Cells** to **Visible cells** and press
-**Run**. **Leiden clusters** at resolution 1 divides the visible cells into
+**Run**. **Leiden**, at resolution 1, divides the visible cells into
 clusters, and the view is colored by them (`obs['leiden']`). How many depends
 on the resolution and the seed, not on the browser: the populations below are
 what they hold.

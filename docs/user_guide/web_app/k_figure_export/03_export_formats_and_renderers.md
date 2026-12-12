@@ -76,6 +76,12 @@ SVG export is a vector-first path designed for editability.
   - **Optimized vector**: fewer SVG circles (density-preserving reduction)
   - **Hybrid**: points are rasterized into an embedded PNG `<image>` (annotations remain vector)
 
+In the `Density ink` shader quality only **Hybrid** (and PNG) can draw the
+points: the ink is a density summed over the cells, not one circle per cell,
+so **Full vector** and **Optimized vector** are blocked with `Density ink
+cannot be drawn as vector circles` and no file is written
+({doc}`06_edge_cases`).
+
 ### Fonts in SVG
 
 SVG exports reference a font family (Arial/Helvetica/Times). They do not pre-convert text to paths.
@@ -173,7 +179,9 @@ PNG export produces a high-DPI raster image that is easy to paste into slides, m
   absent, **Export blocked** names the missing requirement and no file is
   created.
 - Every format additionally requires the **Points** render mode; a volumetric
-  smoke view is blocked rather than exported as a point cloud.
+  smoke view is blocked rather than exported as a point cloud. A view in the
+  `Density ink` shader quality is drawn by PNG and Hybrid with the screen's own
+  passes, so the figure shows the ink the view shows.
 - Diagnose unexpected output from the embedded metadata, exact export settings,
   and any `[FigureExport]` console error. Changing browsers is not an export
   strategy.

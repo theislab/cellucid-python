@@ -625,7 +625,9 @@ split layers are joined in one pass, and X is laid out by gene
 (`csc_matrix`, `byFeature`: buckets of consecutive genes of at most 4 M
 entries, dealt in one pass and laid out one at a time), so a gene is one
 contiguous read as in a Cellucid-ready AnnData; the other layers keep the
-form they arrived in. Every per-cell array is written with its cells in
+form they arrived in. An R object's `misc` or `metadata(x)` entries, loadings and
+gene tables become `uns` and `varm`, by the homes cellucid-r writes them to
+({ref}`compute-record-round-trip`, An R object read whole). Every per-cell array is written with its cells in
 priority order under seed 0 (`transcode/priority.js`): `obs` with
 `cellucid_original_position`, `obsm`, both axes of `obsp`, every layer's
 rows (`majorInOrder`, bounded like `byFeature`), each gene's rows ascending
@@ -1205,7 +1207,7 @@ Every kept thing is stamped with the code fingerprint of its kind
 (converted stores, gene indexes, files downloaded whole, the downloaded
 parts of files, computed results: the layout of a kept result, and beside it
 one fingerprint for each method's kernel, so a fix to one kernel makes that
-method's results again and no other's; {doc}`40_decisions_compute`), written
+method's results again and no other's; {doc}`40_decisions_compute/08_computed_store`), written
 by the build into
 `transcode/kept-code-fingerprints.js` (`scripts/kept-code-fingerprints.mjs`
 names each kind's entry modules; comments and layout do not count). A kind

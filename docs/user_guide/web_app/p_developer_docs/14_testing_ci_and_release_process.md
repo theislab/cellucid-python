@@ -338,13 +338,13 @@ elsewhere):
 
 | Variable | Default | Read by | When the sibling is absent |
 |---|---|---|---|
-| `CELLUCID_PYTHON_ROOT` | `../cellucid-python` | `scripts/sync-shared-files.mjs`, the generators and `tests/shared-files-contract.test.mjs` (cellucid-python's copy of every shared file, {ref}`shared-files`), `tests/notebook-widget-requests-contract.test.mjs` (the Python widget copy), the Python viewer specs (`viewer-channel`, `viewer-history`, `viewer-round-trip`, `mcp-local`, `notebook-widget-jupyterlab`: the source they run, named by `PYTHONPATH`), `tests/anndata-copy-cross-language.test.mjs` (the package that reads the web app's copies) | the copies are named and skipped (`t.diagnostic`); a failure under `CELLUCID_REQUIRE_SIBLINGS=1` |
-| `CELLUCID_R_ROOT` | `../cellucid-r` | `scripts/sync-shared-files.mjs`, the generators and `tests/shared-files-contract.test.mjs` (cellucid-r's copy of every shared file), `tests/notebook-widget-requests-contract.test.mjs` (the R widget copy), `tests/browser/notebook-widget-jupyterlab.spec.mjs` (the R package source), `scripts/efficiency-floor/served.R` | the copies are named and skipped; a failure under `CELLUCID_REQUIRE_SIBLINGS=1` |
+| `CELLUCID_PYTHON_ROOT` | `../cellucid-python` | `scripts/sync-shared-files.mjs`, the generators and `tests/shared-files-contract.test.mjs` (cellucid-python's copy of every shared file, {ref}`shared-files`), `tests/notebook-widget-requests-contract.test.mjs` (the Python widget copy), the Python viewer specs (`viewer-channel`, `viewer-history`, `viewer-round-trip`, `mcp-local`, `notebook-widget-jupyterlab`: the source they run, named by `PYTHONPATH`), `tests/anndata-round-trip-cross-language.test.mjs` (the package that reads the web app's copies) | the copies are named and skipped (`t.diagnostic`); a failure under `CELLUCID_REQUIRE_SIBLINGS=1` |
+| `CELLUCID_R_ROOT` | `../cellucid-r` | `scripts/sync-shared-files.mjs`, the generators and `tests/shared-files-contract.test.mjs` (cellucid-r's copy of every shared file), `tests/notebook-widget-requests-contract.test.mjs` (the R widget copy), `tests/browser/notebook-widget-jupyterlab.spec.mjs` (the R package source), `tests/anndata-round-trip-cross-language.test.mjs` (the package that writes and reads the matrix's files), `scripts/efficiency-floor/served.R` | the copies are named and skipped; a failure under `CELLUCID_REQUIRE_SIBLINGS=1` |
 | `CELLUCID_ANNOTATION_ROOT` | `../cellucid-annotation` | `scripts/shared-files.mjs` and `tests/shared-files-contract.test.mjs`: the community-annotation contract corpus, whose home is that repository (`tests/fixtures/contract-corpus.json` there; held here as `tests/fixtures/community-annotation-contract-corpus.json`) | the copy is named and skipped; a failure under `CELLUCID_REQUIRE_SIBLINGS=1` |
 | `CELLUCID_REQUIRE_SIBLINGS` | unset | `scripts/shared-files.mjs` (`siblingsRequired()`; `absentSibling(present, what)`, which fails where siblings are required and otherwise says the contract may go without; `skipAbsentSibling(t, present, what)`, which then skips the running test; `pythonDocsRoot()`, the documentation tree), and the packages' test helpers: `1` makes a sibling repository (or what a contract reads of it) that is not there a failure where it would be a skip | — (each repository's CI sets it; in this one the Node job) |
 | `CELLUCID_DATASETS_ROOT` | `../cellucid-datasets` | `tests/session-preset-control-inventory-contract.test.mjs`: the starting views the sample catalog advertises (`anndata/datasets.json`), read the way the viewer reads them, held to the control inventory, `tests/state-record-added-keys.test.mjs`, and the validation tests that read a dataset folder as the app reads it (`tests/helpers/dataset-folder.mjs`: the folders a test may read are `DATASET_FOLDERS`, which the Node job's sparse checkout holds, compared by `tests/ci-sibling-checkouts-contract.test.mjs`) | skipped when the sibling, or the folder, is not checked out (through `skipAbsentSibling`), a failure under `CELLUCID_REQUIRE_SIBLINGS=1`; a directory named by the variable that is not a `cellucid-datasets` checkout fails |
 | `CELLUCID_PYTHON_DOCS` | `../cellucid-python/docs` | `pythonDocsRoot()` (`scripts/shared-files.mjs`), which `tests/info-tips-contract.test.mjs` (every info tip's link resolves to a heading of these docs), `tests/citation-contract.test.mjs`, `tests/analysis-options-schema-contract.test.mjs`, `tests/action-reference-contract.test.mjs`, `tests/keyboard-shortcut-table-contract.test.mjs`, `tests/category-palette-color-vision-contract.test.mjs`, `tests/seo-head-contract.test.mjs`, `tests/shared-files-contract.test.mjs` and the generators of the action and shortcut reference pages call | the documentation checks skip, saying so; a failure under `CELLUCID_REQUIRE_SIBLINGS=1` |
-| `CELLUCID_PYTHON` | none | the Python viewer specs (`viewer-channel`, `viewer-history`, `viewer-round-trip`, `mcp-local`, `notebook-widget-jupyterlab`) through `viewerInterpreter()` (`tests/browser/helpers/viewer-interpreters.mjs`): an interpreter with cellucid's dependencies (JupyterLab and anywidget too for `notebook-widget-jupyterlab`); the package itself comes from `CELLUCID_PYTHON_ROOT`, never an installed copy. `tests/anndata-copy-cross-language.test.mjs` uses it, or the workspace's environment, or `python3`, if it has anndata, mudata and zarr | the spec skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1` |
+| `CELLUCID_PYTHON` | none | the Python viewer specs (`viewer-channel`, `viewer-history`, `viewer-round-trip`, `mcp-local`, `notebook-widget-jupyterlab`) through `viewerInterpreter()` (`tests/browser/helpers/viewer-interpreters.mjs`): an interpreter with cellucid's dependencies (JupyterLab and anywidget too for `notebook-widget-jupyterlab`); the package itself comes from `CELLUCID_PYTHON_ROOT`, never an installed copy. `tests/anndata-round-trip-cross-language.test.mjs` uses it, or the workspace's environment, or `python3`, if it has anndata, mudata and zarr | the spec skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1` |
 | `CELLUCID_RSCRIPT` | none | `tests/browser/r-viewer-channel.spec.mjs` and `tests/browser/r-viewer-history.spec.mjs`, through `viewerInterpreter()`: an `Rscript` whose library has the package (installed from the checkout in CI) and its dependencies | the spec skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1` |
 | `CELLUCID_REQUIRE_VIEWERS` | unset | `tests/browser/helpers/viewer-interpreters.mjs` and `tests/helpers/anndata-copy-python.mjs`: `1` makes an interpreter that is not named, or a Python that cannot run the copy checks, a failure where it would be a skip | — (only the CI job `viewers` sets it) |
 | `CELLUCID_R` | none | `tests/browser/notebook-widget-jupyterlab.spec.mjs`, R part: an R with IRkernel, cellucid-r's dependencies and pkgload | that test skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1`, through `viewerInterpreter()` (the `viewers` job names the `R` it installed) |
@@ -361,7 +361,7 @@ shared files (`scripts/shared-files.mjs`), so a new shared file cannot pass on
 a whole checkout and fail on every CI job. What a contract reads of a sibling
 and does not find is a failure there (`absentSibling()`), never a skip, so a
 path left out of a list is a red job. Only
-`tests/anndata-copy-cross-language.test.mjs` reads more (a whole package and a
+`tests/anndata-round-trip-cross-language.test.mjs` reads more (a whole package and a
 Python with its dependencies); it runs in the `viewers` job, never in the Node
 job.
 
@@ -393,16 +393,20 @@ Pancreas part reads its copy with scanpy, `scripts/check-scanpy-reads-copy.py`),
 scanpy, `check-scanpy-reads-copy.py --scrublet`), `compute-long-day`,
 `obsm-column-fields`, `anndata-in-place`, `compute-gestures`,
 `analysis-signature-run` and `compute-quality` (lane B's methods on He, PBMC
-and Pancreas), and the two contract tests of Python and R reading the web
-app's copies and the folders a save into them wrote. The part `suo` runs the
-specs that open Suo at full size through `tests/browser/helpers/suo-sample.mjs`
-(561,947 cells; a walk of the gestures, doublets of every sample and a save of
-the whole compute for many minutes on a runner's few cores): `compute-scale`,
-`compute-never-blocking`, `compute-clustering-suo` and
-`compute-workflow-refine` (workflow 3: the cut, doublets by sample, the save
-into the folder, scanpy's plots and both packages' applies). A spec that
-imports `suo-sample.mjs` runs in `suo`, every other in `packages`, each once
-(`browser-workflow-sharding-contract` holds the rule). Such a spec opens its sample
+and Pancreas), then the contract tests that read the web app's files with
+Python and R, and the round-trip matrix's cases across the three repositories
+(below). The part `suo` runs the tests that open Suo at full size (561,947
+cells; a walk of the gestures, doublets of every sample and a save of the whole
+compute for many minutes on a runner's few cores): those of `compute-scale`,
+`compute-never-blocking`, `compute-clustering-suo`, `compute-workflow-refine`
+(workflow 3: the cut, doublets by sample, the save into the folder, scanpy's
+plots and both packages' applies) and `analysis-picture`'s pictures of Suo. Each
+such test carries the tag `@suo` (`scripts/test-suites.mjs` `SUO_TAG`), and
+Suo's opener (`tests/browser/helpers/suo-sample.mjs`) fails a test that opens
+Suo without it. Both parts run the same spec files, one browser run each: `suo`
+with `--grep @suo`, `packages` with `--grep-invert @suo`, so every test runs in
+exactly one part (`browser-workflow-sharding-contract` reads the workflow as
+YAML and holds it). A spec of either part opens its sample
 through `tests/browser/helpers/datasets-host.mjs` `skipWithoutSample`: a skip on
 a machine without it (the browser shards have none), a failure where siblings
 are required. This job sets `CELLUCID_REQUIRE_SIBLINGS=1` and checks every
@@ -411,10 +415,27 @@ its session preset; `browser-workflow-sharding-contract` finds the specs that
 open a sample by their import and holds this job's list to them, and
 `ci-sibling-checkouts-contract` holds its sparse checkout to `SAMPLES`. The two
 specs whose every test is timed (`compute-scale`, `compute-never-blocking`)
-are in the list and run none of their tests there. Then
-`tests/anndata-copy-cross-language.test.mjs`. Its step takes at most 60 minutes
-and the job 90: the PBMC walk, the long day and the obsm columns had run in no
-CI job before, so their times there are not yet known.
+are in the list and run none of their tests there. The specs' step takes at most
+60 minutes and the job 90: the PBMC walk, the long day and the obsm columns had
+run in no CI job before, so their times there are not yet known.
+
+After the specs, `packages` runs `tests/anndata-round-trip-cross-language.test.mjs`
+with `CELLUCID_ROUND_TRIP_TIER=full`, and `suo` runs
+`tests/anndata-round-trip-heavy.test.mjs` with `CELLUCID_ROUND_TRIP_TIER=heavy`,
+each at most 45 minutes. The first runs every case of the round-trip matrix that
+Python or R writes or reads, what a save into a folder leaves read by both
+among them; the second copies Suo's store and saves into it. The matrix's
+writers are the web app's copy, its save into a folder, its `.h5ad` of the
+highlighted cells, and each package's apply and prepare
+({ref}`compute-record-round-trip`).
+
+cellucid-python's own tests that compare with cellucid-r
+(`test_r_python_parity_contract.py`, the R tutorials' calls, the server's
+preflight) ask R: `tests/_r_package.py` `evaluated_by_r` loads the cellucid-r
+checkout with `pkgload::load_all` and evaluates in its namespace (its exports,
+`formals()`, its internal values, its request routing). Without an Rscript that
+has pkgload they skip; one cell of cellucid-python's test matrix installs R for
+them.
 
 (shared-files)=
 ### Shared files: one home, copies compared byte for byte
@@ -818,7 +839,10 @@ opens, `browser.newContext` included). Why, and what it replaced, is in
   - `gangWorkers` (null: not lowered): the most workers a kernel program
     runs on, as the page's frames taught: a frame the page waited for with
     its thread free and nothing of its own being drawn
-    (`app/worker-pool/frame-watch.js`), and `kernelRuns` (null: none
+    (`app/worker-pool/frame-watch.js`); `workerStartMs` (null: none measured):
+    what starting a worker of the pool took on this machine (held, a page's first
+    start is priced as the engine states one, a later one by the page's own latest;
+    `compute-scale.spec.mjs` sets it to `'measured'`); and `kernelRuns` (null: none
     measured): the runs of a kernel program's phase on a number of workers
     (`'<program>.<phase>@<workers>'`, each `[calls, count, ms]`: the calls and
     the count its work states and the milliseconds it took; a phase quicker
@@ -830,7 +854,7 @@ opens, `browser.newContext` included). Why, and what it replaced, is in
     PBMC measured) and the engine's stated parts a run and a call, whatever the
     runner's frames and speed were. `compute-scale.spec.mjs` sets both to
     `'measured'`: it is held to one machine's budgets and is no part of a
-    hosted runner's suite ({doc}`40_decisions_compute`).
+    hosted runner's suite ({doc}`40_decisions_compute/02_budgets_and_acceptance`).
 
 `held-machine.spec.mjs` proves the holds in every engine; what it asserts and
 the runs that made the link and the decoding rate held:

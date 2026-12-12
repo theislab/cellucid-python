@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 
 import pytest
-from _web_root import sibling_file
+from _r_package import evaluated_by_r
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DOCS = REPOSITORY_ROOT / "docs" / "user_guide"
@@ -121,7 +121,6 @@ def test_every_r_call_in_the_tutorials_is_documented() -> None:
 
 
 def test_every_r_call_in_the_tutorials_is_exported_by_cellucid_r() -> None:
-    namespace = sibling_file("cellucid-r", "NAMESPACE").read_text(encoding="utf-8")
-    exported = set(re.findall(r"^export\((\w+)\)", namespace, re.MULTILINE))
+    exported = set(evaluated_by_r("getNamespaceExports('cellucid')"))
     for notebook, name in _r_calls():
         assert name in exported, f"{notebook}: {name}() is not exported by cellucid-r"

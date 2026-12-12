@@ -114,7 +114,9 @@ that device.
 - **Volumetric smoke** needs float blending (`EXT_float_blend`), which Safari
   on iPhone and iPad and many Android browsers do not offer. There, choosing
   smoke shows “Volumetric smoke isn't available on this device: …” and the view
-  stays in Points; everything else works.
+  stays in Points; everything else works. The `Density ink` shader quality
+  needs the same float blending: there, choosing it shows **Renderer setting
+  unavailable**, naming the missing extension, and the look stays as it was.
 - On a phone-sized screen (720 px wide or less) the plot comes first: the
   sidebar waits as a bar at the foot of the screen with the dataset's name.
   Tap it, or swipe it up, to open the sidebar over the whole screen; tap **✕**
@@ -355,8 +357,10 @@ can load it after reloading.
 - If using smoke: reduce render resolution and ray quality, then grid density; or set animation speed to 0 (`Still`) so a still view is not redrawn.
 
 Lowering `Shader quality` is a reasonable-sounding move that does **not** help:
-the three qualities measured the same at every point size tested. It changes how
-points look, not how fast they draw. See
+`Full`, `Light` and `Ultra-light` measured the same at every point size tested.
+It changes how points look, not how fast they draw. The one quality with a cost
+of its own is `Density ink`, which adds a few milliseconds a frame: leave it for
+another look if frames are slow. See
 {doc}`../n_benchmarking_performance/02_performance_considerations_what_gets_slow_and_why`.
 
 ---

@@ -2771,10 +2771,10 @@ class ViewerActions:
         embedding: Literal[False] | str | None = None,
         if_exists: Literal['replace', 'keep'] = 'replace',
         key_added: str | None = None,
-        labels: Literal[False] | str | None = None,
+        labels: Literal[False] | Sequence[str] | None = None,
         matrix: str | None = None,
         n_epochs: int | None = None,
-        n_neighbors: int = 15,
+        n_neighbors: int | None = None,
         n_pcs: int | None = None,
         random_state: int = 0,
         reference: str | None = None,
@@ -2819,17 +2819,16 @@ class ViewerActions:
             file stores is never replaced: the usual name then gets a number, every key of the result
             together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
             Default ``None``.
-        labels : false or str or None
-            A categorical obs key of the reference (null: its cell types or clusters by name; false:
-            none carried). Default ``None``.
+        labels : false or list or None
+            Categorical obs keys of the reference (null: its cell types or clusters by name; false: none
+            carried). Default ``None``.
         matrix : str or None
             X, raw or layer:<name> (null: the counts, else the mapped matrix). Default ``None``.
         n_epochs : int or None
             The placement's epochs (null: 100). Default ``None``.
-        n_neighbors : int
-            How many of its nearest reference cells each cell's label is voted by and its place is taken
-            among: scanpy's 15, the size of the reference's own neighbor graph, by default. Default
-            ``15``.
+        n_neighbors : int or None
+            Reference cells a cell is mapped by (null: the n_neighbors the reference's graph records,
+            else 15). Default ``None``.
         n_pcs : int or None
             The first components of the reference's basis used (null: every one). Default ``None``.
         random_state : int
@@ -3329,10 +3328,70 @@ class ViewerActions:
         """
         return self.act('compute.neighbors', cells=cells, if_exists=if_exists, key_added=key_added, n_neighbors=n_neighbors, n_pcs=n_pcs, random_state=random_state, show=show, use_rep=use_rep)
 
+    def compute_normalize_total(
+        self,
+        *,
+        cells: str | Mapping[str, Any] = 'all',
+        exclude_highly_expressed: bool = False,
+        if_exists: Literal['replace', 'keep'] = 'replace',
+        key_added: str | None = None,
+        matrix: str | None = None,
+        max_fraction: float = 0.05,
+        show: bool = False,
+    ) -> ActionRequest:
+        r"""Compute size factors.
+
+        Each cell's size factor: its total count over the Expression values target
+        (sc.pp.normalize_total): obs size_factor.
+
+        Action ``compute.normalize-total``. It changes the data's meaning (fields, labels, filters,
+        highlights, results), as one step of the viewer's history, which the person can undo;
+        ``request.result()`` is its outcome and ``request.step`` the step.
+
+        Parameters
+        ----------
+        cells : str or dict
+            The cells it is computed on: every open cell, the cells the view in focus shows, a highlight
+            page, or some categories of a field. The other cells get no value: a missing label, no
+            position, no edge. Keys: ``categories``, ``field``. Default ``'all'``.
+        exclude_highly_expressed : bool
+            Leave out of each cell's total the genes that hold more than max_fraction of some cell's
+            total. Default ``False``.
+        if_exists : {"replace", "keep"}
+            What happens when an earlier computed result has the name. Replace it: the earlier one
+            leaves with this step, and Undo brings it back. Keep both: this one gets the next free
+            number (leiden_2). Default ``'replace'``.
+        key_added : str or None
+            The name the result is written under. For a method scanpy names with key_added (neighbors,
+            Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics,
+            QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the
+            file stores is never replaced: the usual name then gets a number, every key of the result
+            together (leiden_2, total_counts_2), and a name you typed is refused with one that is free.
+            Default ``None``.
+        matrix : str or None
+            X, raw or layer:<name> (null: the counts, else the mapped matrix). Default ``None``.
+        max_fraction : float
+            A gene is highly expressed, and left out, when its count in at least one cell is more than
+            this share of that cell's total over every gene. Default ``0.05``.
+        show : bool
+            Show the result in the view in focus once it is computed: color by the new field (a result's
+            first, where it writes several), show the new embedding, draw the new graph. If you do
+            something else in the view meanwhile, the result is added without being shown, and its
+            notification and its row in Computed offer Show. Without it the result is added to the
+            dataset and nothing shown changes. Default ``False``.
+
+        Returns
+        -------
+        ActionRequest
+            The request, sent at once (or as soon as the viewer connects). In a notebook widget its
+            answer arrives once the cell has finished: collect it in a later cell.
+        """
+        return self.act('compute.normalize-total', cells=cells, exclude_highly_expressed=exclude_highly_expressed, if_exists=if_exists, key_added=key_added, matrix=matrix, max_fraction=max_fraction, show=show)
+
     def compute_options(
         self,
         *,
-        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment', 'ingest'],
+        method: Literal['qc-metrics', 'qc-flags', 'normalize-total', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment', 'ingest'],
     ) -> ActionRequest:
         r"""List a method's options.
 
@@ -3344,7 +3403,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment", "ingest"}
+        method : {"qc-metrics", "qc-flags", "normalize-total", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment", "ingest"}
             A method, by its id.
 
         Returns
@@ -3675,7 +3734,7 @@ class ViewerActions:
     def compute_price(
         self,
         *,
-        method: Literal['qc-metrics', 'qc-flags', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment', 'ingest'],
+        method: Literal['qc-metrics', 'qc-flags', 'normalize-total', 'highly-variable-genes', 'pca', 'neighbors', 'umap', 'tsne', 'draw-graph', 'embedding-density', 'diffmap', 'palantir-diffmap', 'leiden', 'dendrogram', 'label-propagation', 'label-agreement', 'dpt', 'paga', 'palantir', 'gene-trends', 'score-genes', 'score-genes-cell-cycle', 'scrublet', 'layout-quality', 'label-purity', 'batch-mixing', 'condition-enrichment', 'ingest'],
         cells: str | Mapping[str, Any] = 'all',
         options: Sequence[Mapping[str, Any]] | Omit = OMIT,
     ) -> ActionRequest:
@@ -3689,7 +3748,7 @@ class ViewerActions:
 
         Parameters
         ----------
-        method : {"qc-metrics", "qc-flags", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment", "ingest"}
+        method : {"qc-metrics", "qc-flags", "normalize-total", "highly-variable-genes", "pca", "neighbors", "umap", "tsne", "draw-graph", "embedding-density", "diffmap", "palantir-diffmap", "leiden", "dendrogram", "label-propagation", "label-agreement", "dpt", "paga", "palantir", "gene-trends", "score-genes", "score-genes-cell-cycle", "scrublet", "layout-quality", "label-purity", "batch-mixing", "condition-enrichment", "ingest"}
             A method, by its id.
         cells : str or dict
             Keys: ``categories``, ``field``. Default ``'all'``.
@@ -6046,6 +6105,7 @@ class ViewerActions:
         *,
         file: str | Omit = OMIT,
         in_place: bool | Omit = OMIT,
+        overwrite: bool | Omit = OMIT,
     ) -> ActionRequest:
         r"""Save AnnData with this state.
 
@@ -6071,6 +6131,13 @@ class ViewerActions:
             saying why, where that is not possible (another browser than Chrome or Edge, a file or a
             link, a folder not opened with Open…). False when left out. Optional: left out, the viewer
             decides.
+        overwrite : bool
+            In a new file, replace what an earlier apply or copy wrote with other values (a computed
+            element of another result, a field, a gene set or a Marker genes result), as Python's and
+            R's apply take overwrite; such a change is left out, saying so, without it. A save into the
+            folder replaces what earlier saves into it wrote whatever this says. Left out: true for a
+            person's own Save (what is shown is what is saved), else false. Optional: left out, the
+            viewer decides.
 
         Returns
         -------
@@ -6078,7 +6145,7 @@ class ViewerActions:
             The request, sent at once (or as soon as the viewer connects). In a notebook widget its
             answer arrives once the cell has finished: collect it in a later cell.
         """
-        return self.act('history.anndata.save', file=file, in_place=in_place)
+        return self.act('history.anndata.save', file=file, in_place=in_place, overwrite=overwrite)
 
     def history_bookmark_set(
         self,

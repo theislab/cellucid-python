@@ -209,7 +209,7 @@ The rows, in domain order:
 
 | `kind` | What it is |
 |---|---|
-| `column-renamed` | an obs column renamed in place; a gene's display name is recorded, never applied |
+| `column-renamed` | an obs column renamed in place, with its colors and scanpy's records that name it (marker genes, dendrogram, PAGA, embedding density, doublet scores); a gene's display name is recorded, never applied |
 | `categories-renamed` / `categories-merged` | a category renamed, or renamed into one the column has: the two become one |
 | `field-deleted` | a deletion, recorded and never applied: the column stays |
 | `user-field` | one column per field the session made, named by its key: a categorical as `category` (no category: missing), a column a notebook pushed as `float32` (no value: `NaN`), a continuous copy of another field copied from that obs column, obsm column or gene (under the session's data mapping; a computed one as the apply writes it), in the type the viewer holds it (`float64` for an integer type wider than 16 bits, else `float32`); a field deleted in the session is not applied |
@@ -515,8 +515,9 @@ were computed on.
 A highlight or user-defined field column whose name the object already uses
 is never replaced when Cellucid did not write it: its row is `not-applied`
 and says so, and the rest applies. A column an earlier apply wrote is
-`unchanged` when it holds the same values, and is replaced only with
-`overwrite=True`. Gene sets follow the same rule.
+`unchanged` when it holds the same values (a number held at another width
+is the same number: an R object holds every float as a double), and is
+replaced only with `overwrite=True`. Gene sets follow the same rule.
 
 ### Backed AnnData
 

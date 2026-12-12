@@ -38,11 +38,11 @@ Marker genes results the viewer showed. These tests hold the apply to:
 from __future__ import annotations
 
 import copy
-import importlib.util
 import json
 import math
 import re
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +53,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
+from _golden_elements import assert_element, assert_rank_genes_groups
 from _web_root import assert_shared_file
 
 import cellucid
@@ -159,52 +160,6 @@ def _rows(plan: ApplyPlan) -> list[dict[str, Any]]:
 # =============================================================================
 
 
-def _element(obj: Any, name: str) -> Any:
-    """The element ``[<modality>:]slot/key`` of an object (a modality's in ``mod``, the raw matrix's in ``raw``)."""
-    modality, _, path = name.rpartition(":")
-    slot, _, key = path.partition("/")
-    owner = obj.mod[modality] if modality else obj
-    if slot.startswith("raw."):
-        owner, slot = owner.raw, slot.removeprefix("raw.")
-    holder = getattr(owner, slot)
-    return holder[key]
-
-
-def _same_number(have: Any, want: Any) -> bool:
-    if want is None:
-        return have is None or have is pd.NA or (isinstance(have, float) and math.isnan(have))
-    return bool(have == want)
-
-
-def _assert_record(have: Any, want: Any, where: str) -> None:
-    """A record as scanpy keeps it: its arrays (``{shape, values}``, NaN as null) as numpy arrays of the type the session
-    carries, a sparse matrix (``{$sparse, shape, indptr, indices, data}``) as scipy's."""
-    if isinstance(want, dict) and "$sparse" in want:
-        assert sp.issparse(have) and have.format == want["$sparse"] and list(have.shape) == want["shape"], where
-        assert have.indptr.tolist() == want["indptr"] and have.indices.tolist() == want["indices"], where
-        assert all(_same_number(float(value), expected) for value, expected in zip(have.data, want["data"], strict=True)), where
-        return
-    if isinstance(want, dict) and set(want) == {"shape", "values"}:
-        assert isinstance(have, np.ndarray) and list(have.shape) == want["shape"], where
-        flat = have.reshape(-1).tolist()
-        assert all(_same_number(value, expected) for value, expected in zip(flat, want["values"], strict=True)), where
-        return
-    if isinstance(want, dict):
-        assert isinstance(have, dict) and sorted(have) == sorted(want), where
-        for key, item in want.items():
-            _assert_record(have[key], item, f"{where}.{key}")
-        return
-    if isinstance(want, list):
-        assert len(have) == len(want), where
-        # A list of nothing is text, as the web app's copy writes it (anndata would write an empty list as float64).
-        if not want:
-            assert np.asarray(have).dtype.kind in "OUT", where
-        for index, item in enumerate(want):
-            _assert_record(have[index], item, f"{where}[{index}]")
-        return
-    assert have == want, where
-
-
 def _assert_record_types(have: Any, value: Any, parts: dict[str, np.ndarray], where: str) -> None:
     """Each array of a written record (``{"$part", "shape"}`` in its value) has its part's dtype."""
     if isinstance(value, dict) and isinstance(value.get("$part"), str):
@@ -219,48 +174,10 @@ def _assert_record_types(have: Any, value: Any, parts: dict[str, np.ndarray], wh
             _assert_record_types(have[index], item, parts, f"{where}[{index}]")
 
 
-def _assert_element(obj: Any, name: str, want: dict[str, Any], *, relabel: dict[str, str] | None = None) -> None:
-    """The element ``name`` of ``obj`` holds what the shared expected values say, on the object's rows."""
-    have = _element(obj, name)
-    if "categories" in want:
-        assert isinstance(have.dtype, pd.CategoricalDtype) and not have.cat.ordered, name
-        assert have.cat.categories.tolist() == [(relabel or {}).get(category, category) for category in want["categories"]], name
-        assert have.cat.codes.tolist() == want["codes"], name
-    elif "encoding" in want:
-        # Whole numbers or booleans with rows outside: pandas' nullable dtype, those rows masked.
-        assert str(have.dtype) == ("boolean" if want["encoding"] == "nullable-boolean" else str(have.dtype)), name
-        assert isinstance(have.dtype, pd.api.extensions.ExtensionDtype), name
-        assert [None if value is pd.NA else value for value in have.tolist()] == want["values"], name
-    elif "dtype" in want:
-        assert str(have.dtype) == want["dtype"], name
-        assert all(_same_number(value, expected) for value, expected in zip(have.tolist(), want["values"], strict=True)), name
-    elif "rows" in want and isinstance(want["rows"], list):
-        if "columns" in want:
-            # A table: a data frame indexed by the object's names on its axis, its columns named.
-            assert isinstance(have, pd.DataFrame) and have.columns.tolist() == want["columns"], name
-            have = have.to_numpy()
-        assert isinstance(have, np.ndarray) and list(have.shape) == want["shape"], name
-        for row, expected in zip(have, want["rows"], strict=True):
-            if expected is None:
-                assert np.isnan(row).all(), name
-            else:
-                assert row.tolist() == expected, name
-    elif "nnz" in want:
-        assert sp.issparse(have) and have.format == "csr" and have.dtype == np.float32, name
-        assert list(have.shape) == want["shape"] and have.nnz == want["nnz"], name
-        assert have.indptr.tolist() == want["indptr"], name
-        assert int(have.indices.astype(np.int64).sum()) == want["index_sum"], name
-        assert float(have.data.astype(np.float64).sum()) == pytest.approx(want["data_sum"], rel=1e-6), name
-        for cell, row in want["rows"].items():
-            start, end = have.indptr[int(cell)], have.indptr[int(cell) + 1]
-            assert have.indices[start:end].tolist() == row["indices"] and [float(value) for value in have.data[start:end]] == row["data"], name
-    else:
-        _assert_record(have, want["value"], name)
-
 
 def _assert_elements(obj: Any, elements: dict[str, dict[str, Any]], *, relabel: dict[str, dict[str, str]] | None = None) -> None:
     for name, want in elements.items():
-        _assert_element(obj, name, want, relabel=(relabel or {}).get(name))
+        assert_element(obj, name, want, relabel=(relabel or {}).get(name))
 
 
 #: The golden's Computed branch renames the first cluster of its clustering; the Trajectory branch another.
@@ -398,42 +315,16 @@ def _assert_records_typed(adata: ad.AnnData, golden: CellucidSession, names: set
                 _assert_record_types(adata.uns[element.key], element.literals["value"], element.parts, element.key)
 
 
-def _codec_record(value: Any) -> Any:
-    """A record of ``apply.analyses`` as an object holds it: ``$records`` a record array, ``$frame`` a data frame."""
-    if isinstance(value, dict) and "$records" in value:
-        fields = value["$records"]["fields"]
-        return [(field["name"], field["values"]) for field in fields]
-    if isinstance(value, dict) and "$frame" in value:
-        frame = value["$frame"]
-        return pd.DataFrame({column["name"]: column["values"] for column in frame["columns"]}, index=pd.Index(frame["index"]))
-    return value
 
 
-def _assert_rank_genes_groups(held: Any, want: dict[str, Any], where: str) -> None:
-    """A record ``uns['rank_genes_groups']`` as scanpy keeps it, and as the shared expected values say."""
-    # anndata reads a dict back with its keys sorted.
-    assert isinstance(held, dict) and sorted(held) == sorted(want), where
-    assert held["params"] == want["params"], where
-    widths = {"scores": "<f4", "logfoldchanges": "<f4", "pvals": "<f8", "pvals_adj": "<f8"}
-    for key in ("names", "scores", "logfoldchanges", "pvals", "pvals_adj"):
-        array = np.asarray(held[key])
-        fields = _codec_record(want[key])
-        assert array.dtype.names == tuple(name for name, _ in fields), f"{where}.{key}"
-        for name, values in fields:
-            column = array[name]
-            if key == "names":
-                # Fixed-width text as written; anndata reads text fields back as objects.
-                assert column.dtype.kind in ("U", "O") and [str(item) for item in column] == values, f"{where}.{key}.{name}"
-            else:
-                assert column.dtype == np.dtype(widths[key]), f"{where}.{key}.{name}"
-                assert all(_same_number(float(have), value) for have, value in zip(column, values, strict=True)), f"{where}.{key}.{name}"
-    for key in ("pts", "pts_rest"):
-        if key not in want:
-            continue
-        frame, expected = held[key], _codec_record(want[key])
-        assert isinstance(frame, pd.DataFrame) and frame.index.tolist() == expected.index.tolist(), f"{where}.{key}"
-        assert frame.columns.tolist() == expected.columns.tolist() and (frame.dtypes == np.float64).all(), f"{where}.{key}"
-        assert np.array_equal(frame.to_numpy(), expected.to_numpy(dtype=np.float64)), f"{where}.{key}"
+def _on_fresh(record: Mapping[str, Any]) -> dict[str, Any]:
+    """A record of ``apply.analyses`` (as the golden's apply sequence leaves it) as applies that rename no column write
+    it on the golden object (its step alone, or ``BRANCHES``' tips): its ``params.groupby`` the column's name before
+    the sequence renamed it."""
+    before = {row["name"]: row["from"][0] for entry in EXPECTED["apply"]["sequence"] for row in entry["rows"]
+              if row["kind"] == "column-renamed" and row["status"] == "write"}
+    params = record["params"]
+    return {**record, "params": {**params, "groupby": before.get(params["groupby"], params["groupby"])}}
 
 
 @pytest.mark.core
@@ -447,7 +338,7 @@ def test_the_marker_genes_results_are_written_as_scanpys_rank_genes_groups(golde
     ]
     assert rows[-1].note == ANALYSIS_NOTE == EXPECTED["apply"]["analysis_note"]
     for key, want in EXPECTED["apply"]["analyses"].items():
-        _assert_rank_genes_groups(adata.uns[key], want, key)
+        assert_rank_genes_groups(adata.uns[key], _on_fresh(want), key)
         assert np.asarray(adata.uns[key]["names"]).dtype[0].kind == "U"
     # What wrote them, and the cells each was computed on: every cell of the object.
     provenance = {"cells": adata.n_obs, "scope": None, "gene_sample": False}
@@ -578,14 +469,18 @@ def _seeded(seed: dict[str, Any]) -> dict[str, Any]:
 def test_the_golden_chains_give_the_shared_rows_and_records(golden: CellucidSession) -> None:
     """``apply.chains``: tips applied one after another to a fresh object. "held": a step that no longer mounts PAGA's
     result and merges two of its groups takes its elements off the object, by the labeling the record keeps with them.
-    "renamed": every record of ``uns['cellucid']`` that names a column names it by its new name, and the computed
-    column renamed is there already the second time. The rows and records are the web app's and cellucid-r's."""
+    "renamed": every record of ``uns['cellucid']`` that names a column names it by its new name, so do scanpy's records
+    of the object's own (one keyed by the column under the key of its new name, one of no structure scanpy has as it
+    was), and the computed column renamed is there already the second time. "followed": PAGA and its sizes follow the
+    clustering renamed. The rows and records are the web app's and cellucid-r's."""
     chains = EXPECTED["apply"]["chains"]
-    assert [chain["name"] for chain in chains] == ["held", "renamed"]
+    assert [chain["name"] for chain in chains] == ["held", "renamed", "followed"]
     for chain in chains:
         adata = golden_adata()
         if chain["seed"] is not None:
             adata.uns["cellucid"] = _seeded(chain["seed"])
+        for key, value in (chain["seed_uns"] or {}).items():
+            adata.uns[key] = _as_read(value)
         for entry in chain["steps"]:
             where = f"{chain['name']}, {entry['name']}"
             plan = golden.apply(adata, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"])
@@ -595,6 +490,15 @@ def test_the_golden_chains_give_the_shared_rows_and_records(golden: CellucidSess
             assert report.applied is entry["applied"], where
             adata = report.adata
         assert computed_applied(adata) == chain["computed"], chain["name"]
+        for key, members in chain["uns"].items():
+            assert key in adata.uns, (chain["name"], key)
+            for path, value in members.items():
+                held = adata.uns[key]
+                for member in path.split("/") if path else []:
+                    held = held[member]
+                assert (held.tolist() if isinstance(held, np.ndarray) else held) == value, (chain["name"], key, path)
+        for key in chain["uns_absent"]:
+            assert key not in adata.uns, (chain["name"], key)
         for row in chain["steps"][-1]["rows"]:
             slot, _, key = row["name"].partition("/")
             if row["status"] == "remove":
@@ -610,6 +514,15 @@ def test_the_golden_chains_give_the_shared_rows_and_records(golden: CellucidSess
         for name, values in want["outlierQuantiles"]["fields"].items():
             assert quantiles["fields"][name].dtype == np.float32 and quantiles["fields"][name].tolist() == values, name
         assert record["pulled"] == want["pulled"]
+
+
+def _as_read(value: Any) -> Any:
+    """A plain ``uns`` value as anndata reads it back: a list an array (text as objects), a mapping a dict."""
+    if isinstance(value, Mapping):
+        return {key: _as_read(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return np.asarray(value, dtype=object if all(isinstance(item, str) for item in value) else np.float64)
+    return value
 
 
 @pytest.mark.core
@@ -702,16 +615,16 @@ def test_a_cell_is_the_one_structure_uns_holds_as_one_number() -> None:
     assert scalars == {name for name, entry in structures["structures"].items() if entry["slot"] == "uns" and entry["form"] == "cell"} == {"uns.cell"}
 
 
-@pytest.mark.parametrize("text", [None, "string"], ids=["plain text", "pandas' own strings"])
-def test_the_applied_object_writes_and_reads_back_with_anndata(golden: CellucidSession, tmp_path: Path, text: str | None) -> None:
+def test_the_applied_object_with_pandas_strings_writes_and_reads_back_with_anndata(golden: CellucidSession, tmp_path: Path) -> None:
+    """Names held as pandas' own strings (as anndata reads a nullable-string-array, which it writes of every index
+    with pandas 3): every branch tip applied, written and read back. The round-trip matrix
+    (``test_anndata_round_trip.py``) holds the object of plain text to the golden through every writer."""
     adata = golden_adata()
-    if text is not None:
-        # As anndata reads a nullable-string-array, which it writes of every index with pandas 3.
-        adata.obs_names = pd.Index(adata.obs_names, dtype=text)
-        adata.var_names = pd.Index(adata.var_names, dtype=text)
+    adata.obs_names = pd.Index(adata.obs_names, dtype="string")
+    adata.var_names = pd.Index(adata.var_names, dtype="string")
     for name in BRANCHES:
         golden.apply(adata, branch=name, dry_run=False, overwrite=OVERWRITE[name])
-    with ad.settings.override(allow_write_nullable_strings=text is not None):
+    with ad.settings.override(allow_write_nullable_strings=True):
         adata.write_h5ad(tmp_path / "applied.h5ad")
         adata.write_zarr(tmp_path / "applied.zarr")
     for read in (ad.read_h5ad(tmp_path / "applied.h5ad"), ad.read_zarr(tmp_path / "applied.zarr")):
@@ -723,14 +636,13 @@ def test_the_applied_object_writes_and_reads_back_with_anndata(golden: CellucidS
                 names = read.obs_names if key in read.obsm else read.var_names
                 assert table.index.equals(names) and table.index.dtype == names.dtype, key
         for key, want in EXPECTED["apply"]["analyses"].items():
-            _assert_rank_genes_groups(read.uns[key], want, key)
+            assert_rank_genes_groups(read.uns[key], _on_fresh(want), key)
             assert same_record(read.uns[key], adata.uns[key])
         # Read back, the steps are already there: nothing to write.
         for name in BRANCHES:
             assert not golden.apply(read, branch=name, dry_run=False).applied
 
 
-@pytest.mark.skipif(importlib.util.find_spec("scanpy") is None, reason="scanpy is not installed in this environment")
 def test_scanpy_reads_what_the_apply_wrote(golden: CellucidSession) -> None:
     import scanpy as sc
 
@@ -779,7 +691,6 @@ def test_scanpy_reads_what_the_apply_wrote(golden: CellucidSession) -> None:
     plt.close("all")
 
 
-@pytest.mark.skipif(importlib.util.find_spec("scanpy") is None, reason="scanpy is not installed in this environment")
 def test_scanpy_reads_the_clusterings_and_scores_the_apply_wrote(golden: CellucidSession) -> None:
     """The tip of "Clustering" applied: scanpy's dot plot orders leiden_R by the dendrogram the apply wrote without
     computing one (``dendrogram=True``), and its plots read the sub-clustering, the ladder's rungs, the cell cycle's
@@ -822,7 +733,6 @@ def test_scanpy_reads_the_clusterings_and_scores_the_apply_wrote(golden: Celluci
     plt.close("all")
 
 
-@pytest.mark.skipif(importlib.util.find_spec("scanpy") is None, reason="scanpy is not installed in this environment")
 def test_scanpy_reads_the_quality_checks_the_apply_wrote(golden: CellucidSession) -> None:
     """The tip of "Quality" applied: scanpy's score distribution reads the doublets' record by sample, the sample
     whose scores found no threshold drawn with none and its cells left uncalled; its plots read every quality
@@ -872,7 +782,6 @@ def test_scanpy_reads_the_quality_checks_the_apply_wrote(golden: CellucidSession
     plt.close("all")
 
 
-@pytest.mark.skipif(importlib.util.find_spec("scanpy") is None, reason="scanpy is not installed in this environment")
 def test_scanpy_reads_the_reference_mapping_the_apply_wrote(golden: CellucidSession) -> None:
     """The tip of "Quality" applied, its last step the T and NK cells mapped onto a reference: the labels carried are a
     categorical of the reference's cell types on the cells mapped, their confidence float32 shares, the projection and
@@ -944,17 +853,6 @@ def test_a_modalitys_graph_of_groups_is_held_to_the_modalitys_own_column() -> No
             mdata.mod["rna"].obs["cell_type"] = pd.Categorical.from_codes(column["codes"], categories=column["categories"])
         plan = session.apply(mdata)
         assert [row for row in _rows(plan) if row["kind"] == "computed"] == case["rows"], case["name"]
-
-
-def test_the_applied_mudata_writes_and_reads_back_with_mudata(tmp_path: Path) -> None:
-    session = read_session(MUDATA_GOLDEN)
-    mdata = golden_mudata()
-    session.apply(mdata, dry_run=False)
-    mdata.write_h5mu(tmp_path / "applied.h5mu")
-    read = md.read_h5mu(tmp_path / "applied.h5mu")
-    elements = MUDATA_EXPECTED["computed"]["elements"]
-    _assert_elements(read, {name: {key: value for key, value in want.items() if key != "modality"} for name, want in elements.items()})
-    assert not session.apply(read, dry_run=False).applied
 
 
 @pytest.mark.core
@@ -1462,8 +1360,9 @@ def _paga(groups: str, categories: list[str], *, modality: str | None = None) ->
     about = {"encoding": "dict", "groups": groups, "categories": categories}
     k = len(categories)
     graph = {"slot": "uns", "key": "paga", "modality": modality, "structure": "uns.abstraction", "about": about,
-             "literals": {"form": "value", "value": {"groups": groups, "pos": {"$part": "pos", "shape": [k, 2]}}},
-             "parts": {"pos": files.typed("Float32Array", np.arange(2 * k))}}
+             "literals": {"form": "value", "value": {"groups": groups, "pos": {"$part": "pos", "shape": [k, 2]},
+                                                     "connectivities": {"$part": "connectivities", "shape": [k, k]}}},
+             "parts": {"pos": files.typed("Float32Array", np.arange(2 * k)), "connectivities": files.typed("Float64Array", np.ones(k * k))}}
     sizes = {"slot": "uns", "key": f"{groups}_sizes", "modality": modality, "structure": "uns.sizes",
              "about": {"encoding": "array", "groups": groups, "categories": categories},
              "literals": {"form": "value", "value": {"$part": "values", "shape": [k]}},
@@ -1626,9 +1525,17 @@ def test_a_graph_of_groups_is_written_only_where_its_grouping_holds_its_categori
     # Other categories, or the same in another order.
     assert rows(["y", "x"]) == stale(["y", "x"], ["x", "y"])
     assert rows(["x", "y", "z"]) == stale(["x", "y", "z"], ["x", "y"])
-    # The column renamed away by the apply, or not there at all.
+    # The column renamed by the apply takes them along: written, scanpy's record naming it by its new name, the sizes
+    # under the key of that name, and the record of computed results naming both so.
     away = files.overlays(renamed_fields=[{"source": "obs", "key": "batch", "name": "donor"}])
-    assert rows(["x", "y"], away) == unapplied("Computed by the groups of obs['batch'], which this object does not have.")
+    assert rows(["x", "y"], away) == applied
+    renamed = _small()
+    _paga_session(tmp_path, "batch", ["x", "y"], name="renamed.cellucid-session", view={"field-overlays": away}).apply(renamed, dry_run=False)
+    assert renamed.uns["paga"]["groups"] == "donor" and "batch_sizes" not in renamed.uns and renamed.uns["donor_sizes"].tolist() == [3.0, 3.0]
+    [entry] = computed_applied(renamed)
+    assert entry["keys"] == ["uns/paga", "uns/donor_sizes"]
+    assert [(follower["key"], follower["groups"]) for follower in entry["follows"]] == [("uns/paga", "donor"), ("uns/donor_sizes", "donor")]
+    # Not there at all.
     none = _small()
     none.obs = none.obs.drop(columns=["batch"])
     assert rows(["x", "y"], adata=none) == unapplied("Computed by the groups of obs['batch'], which this object does not have.")
@@ -1684,6 +1591,8 @@ def test_a_graph_of_groups_that_does_not_say_its_grouping_is_the_sessions_defect
         ("tests/fixtures/computed_folded_row.json", "tests/fixtures/computed-folded-row.json"),
         ("tests/fixtures/history_golden/history_golden_mudata.cellucid-session", "tests/fixtures/history-golden-mudata.cellucid-session"),
         ("tests/fixtures/history_golden/history_golden_mudata.expected.json", "tests/fixtures/history-golden-mudata.expected.json"),
+        ("tests/fixtures/history_golden/history_golden_categoricals.cellucid-session", "tests/fixtures/history-golden-categoricals.cellucid-session"),
+        ("tests/fixtures/history_golden/history_golden_categoricals.expected.json", "tests/fixtures/history-golden-categoricals.expected.json"),
     ],
 )
 def test_the_shared_files_are_the_web_apps_byte_for_byte(ours: str, theirs: str) -> None:
@@ -1693,7 +1602,7 @@ def test_the_shared_files_are_the_web_apps_byte_for_byte(ours: str, theirs: str)
 @pytest.mark.core
 def test_every_structure_a_method_writes_has_a_writer() -> None:
     document = computed_structures()
-    assert document["schema"] == 3
+    assert document["schema"] == 4
     for name, structure in document["structures"].items():
         assert (structure["form"], structure["axis"]) in _WRITERS, (
             f"{name}: cellucid.anndata_session._computed writes no {structure['form']} on {structure['axis']}"

@@ -283,6 +283,18 @@ When no group has a gene left, the list says how many genes were tested and offe
 **Relax filters**, which sets Direction to Both and the four thresholds to their
 loosest.
 
+**scanpy's `tl.filter_rank_genes_groups`** is these filters, against the rest:
+**Min % expressing in group** 25 is its `min_in_group_fraction=0.25`, **Max % in
+reference** 50 its `max_out_group_fraction=0.5`, **Min \|log2FC\|** 1 its
+`min_fold_change=1`, with Direction Up (Both is its `compare_abs=True`) and Max
+adjusted p 1, since scanpy's filter reads no p-value. Two differences: a value on
+a threshold passes here (`≥`, `≤`) where scanpy needs it strictly beyond (`>`,
+`<`), and Up asks for a score above 0 beside the fold change, where scanpy reads
+the fold change alone. Against a group, scanpy measures the fraction outside the
+group over every other cell, not the reference group. No filtered record is saved:
+scanpy keeps the genes it drops as missing names, which anndata cannot write to a
+file.
+
 ### Excluded and selected genes
 
 These decide which genes are **tested**, so changing them marks the result stale:

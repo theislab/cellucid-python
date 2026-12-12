@@ -254,6 +254,12 @@ in about half a minute on an idle machine. The tests marked `core` say what they
 python -m pytest -m core
 ```
 
+`tests/test_anndata_round_trip.py` writes every kind of result into an AnnData
+or a MuData and reads each back with anndata, mudata and scanpy (the `dev`
+extra installs scanpy). `pytest -m core` runs its core case;
+`CELLUCID_ROUND_TRIP_TIER` (`core`, `full`, the default, or `heavy`) chooses
+which cases a full run takes.
+
 Useful variants:
 
 ```bash

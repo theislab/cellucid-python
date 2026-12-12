@@ -166,7 +166,9 @@ written, each with its recipe
 
 ### 1) Labels → renamed `adata.obs` columns and categories
 
-- An obs column renamed in the session is renamed, keeping its place.
+- An obs column renamed in the session is renamed, keeping its place, and
+  scanpy's records that name it (marker genes, a dendrogram, PAGA, an
+  embedding density, doublet scores) name it by its new name.
 - A category renamed in a categorical (or text) obs column is renamed; two
   categories renamed to one label become one.
 - A gene's display name and a field deleted in the session are recorded as

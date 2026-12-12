@@ -22,6 +22,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from _web_root import SYNC_SHARED_FILES, assert_shared_file, rendered_by_web
 
@@ -134,6 +135,40 @@ def test_names_are_compared_as_the_web_app_compares_them() -> None:
     # The white space set is the schema's, code point for code point.
     schema = json.loads(_schema_text())
     assert [f"U+{code:04X}" for code in model.NAME_WHITE_SPACE] == schema["x-names"]["whiteSpace"]
+
+
+def test_a_category_is_named_by_its_labels_text_as_the_schema_writes_it() -> None:
+    # The schema's examples are the web app's labels and their text: each reads the same here.
+    examples = json.loads(_schema_text())["x-categoryLabels"]["examples"]
+    assert examples
+    for value, text in examples:
+        assert rules.category_label_text(value) == text
+    # A column's own types name a category the same way: a numpy flag, a 64-bit integer, a float32.
+    assert rules.category_label_text(np.bool_(True)) == "true"
+    assert rules.category_label_text(np.int64(2)) == rules.category_label_text(2.0) == "2"
+    assert rules.category_label_text(np.int64(2**53 + 1)) == "9007199254740993"
+    assert rules.category_label_text(np.float32(0.1)) == "0.10000000149011612"
+
+
+def test_two_lists_of_numbers_are_the_same_as_the_schemas_examples_say() -> None:
+    # The schema's examples: one rule for floats and integers at any width, the web app's; a column and a record's
+    # field compare by it alike.
+    import pandas as pd
+
+    from cellucid.anndata_session._apply import _same_column
+    from cellucid.anndata_session._rank_genes_groups import _same_values
+
+    def array(side: dict[str, Any]) -> np.ndarray:
+        return np.array([np.nan if value == "NaN" else value for value in side["values"]], dtype=side["dtype"])
+
+    examples = json.loads(_schema_text())["x-sameNumbers"]["examples"]
+    assert examples
+    for first, second, same in examples:
+        for a, b in ((array(first), array(second)), (array(second), array(first))):
+            said = f"{a.dtype} {a.tolist()} and {b.dtype} {b.tolist()}"
+            assert rules.same_numbers(a, b) is same, said
+            assert _same_values(a, b) is same, said
+            assert _same_column(pd.Series(a), pd.Series(b)) is same, said
 
 
 def test_the_constants_are_the_schemas() -> None:

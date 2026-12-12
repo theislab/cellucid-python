@@ -124,7 +124,7 @@ by the same rules as `apply_cellucid_session_to_anndata()` in Python and
 
 | In the state | In the new file |
 |---|---|
-| A renamed field or category | The obs column or category renamed in place |
+| A renamed field or category | The obs column or category renamed in place. scanpy's records that name a renamed column name it by its new name, the dataset's own among them: marker genes, a dendrogram, PAGA, an embedding density, doublet scores. A record of any other kind is left as it is. A category is named by its label as you see it, whether the column stores it as text, a number or true/false |
 | A field you made (labels, a copy, a pushed column) | One obs column, named by the field's key; a field of categories also keeps the colors it is shown in, `uns['<key>_colors']` (Scanpy's place for a column's colors): in the view in focus, the colors you or an agent gave its categories, the rest as it opens (a field made from highlight pages in its pages' colors, any other in Cellucid's own); a column without categories has none there |
 | The colors of a column renamed or relabeled | Carried with it: to the new name, and a merged category keeps its first category's color ({ref}`the full rule <apply-column-colors>`) |
 | A column of the dataset you or an agent recolored, in the view in focus | Its colors, `uns['<column>_colors']`, as it is shown: the categories recolored in their new colors, the rest as the column opens (the file's colors for it, else Cellucid's own), under the column's and categories' names after the save's renames; the plan's `column-colors` row says `write`, `unchanged`, or why not (a column that is not categorical, a modality's column, none of its categories there) |
@@ -165,7 +165,13 @@ A few things to know:
   file Cellucid prepared keeps its priority order, so put the cells back in
   their original order after reading it (below).
 - **A copy of a copy.** What the file holds already is not written again. A
-  save that adds nothing says *nothing new applied* and adds no record.
+  save that adds nothing says *nothing new applied* and adds no record. Open
+  a copy, then the session that made it, and make one of its results again:
+  the new values are shown in the place of the copy's, under the same key,
+  and your next save writes them. Made again on the copy alone, with no step
+  of the state naming that result, it is a new result under a new key
+  (`leiden_2`), saved beside the copy's. Data the file holds of its own,
+  which no save or apply wrote, is never replaced.
 
 **Where the file goes.** When the browser offers a save dialog (Chrome and
 Edge do), you choose the name; it starts as "<dataset> with this
@@ -215,7 +221,9 @@ cellucid.history_applied(adata)[-1]["package"]   # 'web'
 
 Agents, Python and R save a copy with the action `history.anndata.save`
 (`viewer.history_anndata_save(file=...)` in Python,
-`cellucid_history_anndata_save()` in R). An agent asks you first: it writes a
+`cellucid_history_anndata_save()` in R). Their copy replaces a result an
+earlier copy or apply wrote only with `overwrite` true, as the packages' own
+apply does. An agent asks you first: it writes a
 file ({doc}`../g_agents/03_permissions_and_what_agents_see`).
 
 (history-save-anndata-in-place)=
@@ -239,7 +247,9 @@ program rewrites it, it is the folder's own
 save **adds**, **replaces** (what an earlier save into the folder wrote),
 **removes**, what it **leaves to a copy** and what it does not save, each
 group's names behind a click. **Save into the folder** writes it; Cancel
-writes nothing. What is left to a copy is a change to the folder's own
+writes nothing. When something is left to a copy, **Save a copy instead**
+stands beside them: it saves the copy in that click and leaves the folder as
+it is. What is left to a copy is a change to the folder's own
 columns: a renamed column, a relabeled or merged category of one, new colors
 over the folder's own `uns['<column>_colors']`. A copy (**As a new file**)
 writes those. A column Cellucid wrote, renamed since, is left to a copy too.
@@ -274,8 +284,13 @@ read it before; one that replaces leaves each element whole or absent. A
 journal at the folder's root (`.cellucid-in-place.json`) lets the next save
 finish an interrupted one first, which the dialog says (`Its last save did
 not finish; this one does.`); if finishing it changed what the page had read,
-it asks you to open the folder again. One save into a folder runs at a time,
-across tabs.
+it asks you to open the folder again. If another program changed the folder
+since, the interrupted save is not finished and nothing is written: the
+failure card says so and offers **Remove the record**, which removes the
+journal alone; the next save then writes into the folder as it is. **Cancel**
+stops a save until its last write makes the elements part of the dataset;
+after that the save finishes and is said done. One save into a folder runs at
+a time, across tabs.
 
 Agents, Python and R save into the folder with `history.anndata.save` and
 `in_place: true`; left out, a copy is saved. The Python and R packages

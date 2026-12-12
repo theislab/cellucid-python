@@ -43,6 +43,7 @@ names itself.
 | `varp`, `layers` | Present and empty. |
 | `uns['title']` | The dataset name, so tools that read a file's title (every CELLxGENE file carries one) show it too. |
 | `uns['cellucid']` | The dataset's description and launch defaults (§2). |
+| `uns['neighbors']` | Scanpy's record of how `obsp['connectivities']` was made, as `sc.pp.neighbors` writes it, when the source has one: `connectivities_key` (`'connectivities'`) and `params` (`use_rep`, `n_neighbors`, `method`, `metric`, `random_state`, ...) as the source has them. Scanpy's `tl.umap`, `tl.diffmap`, `tl.paga`, `tl.draw_graph` and `Neighbors` read the graph through it, and find no graph without it; the viewer reads `params['use_rep']` (else scanpy's `X_pca`) as the latent space the graph was made from. The writers take the record of the graph they write (`prepare(neighbors=)`, `cellucid_prepare(neighbors =)`; from an object, the entry of its `uns` -- a Seurat object's `misc`, `metadata(x)` of a SingleCellExperiment -- whose `connectivities_key` names that graph, `uns['neighbors']` first, one with no key naming `connectivities` as scanpy reads it), point `connectivities_key` at the graph as written, keep `params` value for value (an older scanpy's one-element arrays stay arrays; R holds no single value apart from a vector of one, so `cellucid_prepare()` writes a vector of one as a single value) and add none, and leave out `distances_key`, as they leave out the distances (one graph is written). A record of a graph not written (a keyed `uns['<key>']` of `obsp['<key>_connectivities']`) is not written, and named. When the source has no record, **none is written**: a record states how the graph was made, which nothing then says; a record of the graph's key alone would let `tl.diffmap` and `Neighbors` read it while `tl.umap` fails on its missing `params`, and would tell the viewer nothing (it then takes the graph's latent space by its own rule, the mapped latent space). An entry no AnnData encoding holds is left out, saying so, or refused when given as `neighbors=`. A graph given in place of the source's goes without the source's record. |
 | `uns['<column>_colors']` | Scanpy's colors of a categorical obs column, when the source has them: a one-dimensional text array, one color a category in the column's category order (at least as many as its categories; Scanpy and the viewer use the first ones). The writers keep a source's colors for every categorical column they write (`prepare(obs_colors=)`, `cellucid_prepare(obs_colors =)`; from an object, the colors it holds: an AnnData's or a MuData's `uns`, a Seurat object's `misc`, `metadata(x)` of a SingleCellExperiment) and write none for a column not written; colors that cannot color the written column (not text, fewer than its categories, one of the first not a hex color, a column not written as a categorical) are left out, saying why. The viewer opens the column in them when each of the first ones is a hex color (`#rrggbb`, `#rgb`, `#rrggbbaa`), as Scanpy writes them; otherwise in Cellucid's colors, so the writers write no other. |
 
 Element names that become paths in a store — obs and var column names, obsm
@@ -613,7 +614,10 @@ and as proportions alike. Strings and one-byte values (`|b1`, `|i1`) are not
 shuffled either.
 
 Zarr format 2 shuffles with numcodecs' `shuffle` filter (a format 2 filter is
-any numcodecs codec). Zarr format 3 has no shuffle codec of its own:
+any numcodecs codec). Python's zarr and the web app read it; R's anndataR
+(1.2.3, through Rarr 2.0.1) does not, and leaves out each array stored so,
+with the whole `obs` when one is a column of it. For anndataR, write an
+`.h5ad` or Zarr format 3. Zarr format 3 has no shuffle codec of its own:
 `numcodecs.shuffle` is outside its specification, so another Zarr
 implementation need not read it. A format 3 array is shuffled by the
 specification's `blosc` codec instead: Blosc byte-shuffles each block of a
@@ -820,6 +824,20 @@ interrupted or failed write never leaves a half-written file where a viewer
 would open it. An existing output is replaced only with `force=True` (R:
 `force = TRUE`), and a folder that is not a Zarr store is never replaced.
 
+(anndata-round-trip)=
+**What every writer guarantees.** `prepare()`, `cellucid_prepare()`, the
+browser copy, a save into the folder, the applies of cellucid-python and
+cellucid-r and the highlighted cells' `.h5ad` are held to one table of cases,
+the same file in the three repositories (`anndata_round_trip.json` in the two
+packages). A case says what is opened (each format the web app reads), what is
+written into it and who reads the result: the web app, anndata, mudata,
+zarr-python, scanpy, SingleCellExperiment, Seurat and anndataR. Each element
+written must come back equal in values, type and order, and scanpy and Seurat
+must run the calls that use it, not only open the file. A computed element, an
+input format or a method with no case fails the tests. Where another tool
+cannot read what is written (anndataR and the shuffle filter, §3), the table
+names the tool, its version and the limit.
+
 (browser-copy-profile)=
 ### The browser copy
 
@@ -868,7 +886,14 @@ stores it:
 history's `expected.apply.sequence`, rows and `var_columns`, in the three
 test suites), applied to the step shown:
 
-- `obs`: obs columns and categories the history renamed, renamed in place;
+- `obs`: obs columns and categories the history renamed, renamed in place.
+  A category is named by its label's text, as the viewer shows it and a
+  session records it, whether the column holds it as text, a number or a
+  flag: the session's `"2"` names an integer category `2`, `true` a boolean
+  one (the history model's `x-categoryLabels` holds the rule and its
+  examples; the three writers follow it). Two categories whose labels read
+  alike are one name, and a relabeled column's categories are written as
+  text;
   one column per user-defined field (by its key) and one boolean column per
   highlight group of every page (`cellucid_highlight__<page>__<group>`,
   nullable). A cell the viewer did not open (a subsample's other cells) is
@@ -901,6 +926,13 @@ test suites), applied to the step shown:
   `pulled`, and the keys of `computed`. `history_applied` keeps each apply's
   record as it was written; a later record's `renamed` names a column
   again.
+- scanpy's records at the root of `uns` that name a column the history
+  renamed name it by its new name, the file's own among them: a Marker genes
+  record's `params['groupby']`, a dendrogram's `groupby` and its key
+  (`dendrogram_<column>`), PAGA's `groups` and `<column>_sizes`, an embedding
+  density's `covariate`, the doublet scores' `batched_by`. A record is known
+  by what it holds, not by its key; one of any other structure is left as it
+  is, and the row's note says so.
 - `uns['rank_genes_groups']` (then `rank_genes_groups_2`, …): each Marker
   genes result the state shows, as scanpy keeps it
   ({ref}`Marker genes results in a file <marker-genes-in-a-file>`), and `uns['cellucid']['analyses']`, a record
@@ -949,7 +981,8 @@ into the folder as it is:
   journal `.cellucid-in-place.json` at the store's root (a dot-file, which
   no Zarr reader takes for a node) lets the next save finish an interrupted
   one where the folder is as that save left it (a folder another program
-  changed since is refused, the journal left for the person to remove);
+  changed since is refused, and the failure offers to remove the journal, so
+  the next save writes into the folder as it is);
   while it is there the Save dialog says so, and the folder is read as it
   is.
 - **Records.** `uns['cellucid']`'s `computed`, `analyses`, `gene_sets` and
@@ -964,11 +997,14 @@ object it writes.
 (computed-results-in-a-file)=
 **Computed results** are written by structure, never by method: the three
 writers read one table (`computed_structures.json`, the web app's
-`app/compute/structures.js`, schema 3) that says where each kind of computed
+`app/compute/structures.js`, schema 4) that says where each kind of computed
 element is (its slot, the form it takes there, and its axis), how it is
 encoded, what a cell outside the cells it was computed on holds, what a gene
-the method did not use holds, and whether its values follow the categories of
-a grouping (`follows`).
+the method did not use holds, whether its values follow the categories of
+a grouping (`follows`), where it is kept in a Seurat, SingleCellExperiment or
+SummarizedExperiment object (`r`) and the scanpy and Seurat calls that read it
+(`consumers`). Its `groupings` say which of scanpy's records name an obs
+column, and so follow a rename.
 
 | Structure | Where | Stored as | A cell outside the cells computed on, or a gene not used |
 |---|---|---|---|
@@ -1014,6 +1050,14 @@ computed element of that kind carries `labeling: {key, categories}` in its
 `literals`. A session names a cell by its original position; the writers
 place it as the object's row (`uns.cell`) or name (`uns.cells`).
 
+cellucid-r writes each element to its home in the R object (the table's `r`:
+a record to `misc` or `metadata(x)`, PCA's loadings to the reduction's
+`feature.loadings` or the reducedDim's `rotation`, a gene table to `misc` or a
+matrix column of `rowData`;
+{doc}`the whole list <../../r_package/d_viewing_loading/06_hooks_selection_and_sessions>`),
+and the web app reads an `.rds` back from the same homes, so each element is
+presented under the AnnData key it was written from.
+
 The keys are scanpy's (`leiden`, `leiden_R`, `X_umap`, `connectivities`,
 `distances`, `neighbors`, `total_counts`, `highly_variable`, `X_pca`, `PCs`,
 `pca`, `X_diffmap`, `diffmap_evals`, `dpt_pseudotime`, `iroot`, `paga`,
@@ -1022,7 +1066,8 @@ The keys are scanpy's (`leiden`, `leiden_R`, `X_umap`, `connectivities`,
 `DM_EigenVectors_multiscaled`, `DM_EigenValues`, `palantir_pseudotime`,
 `palantir_entropy`, `palantir_fate_probabilities`, `palantir_waypoints`,
 `gene_trends_<lineage>`), so scanpy, scVelo, CellRank and Palantir read the
-result where they expect it. Where no package writes a key, the key names
+result where they expect it. Size factors, which `sc.pp.normalize_total` keeps
+under any `key_added`, are `size_factor`. Where no package writes a key, the key names
 what the result is of, as scanpy names what is of a basis: `<basis>_quality`
 (`umap_quality` of `X_umap`), `<labels>_purity`, `<labels>_propagated`,
 `<labels>_vs_<reference>_agreement`, `<field>_lisi`,
@@ -1032,9 +1077,17 @@ file already holds is never taken: a result computed on a file that stores
 takes the number together (`total_counts_2`, `n_genes_by_counts_2`, …). A key that Cellucid did not write
 is never replaced by an apply; one an earlier apply wrote from another
 result is replaced only with `overwrite`; one the data holds from the same
-result already is left as it is (`unchanged`). A computed column renamed,
-relabeled or recolored in the session is written with those changes, as a
-stored column is.
+result already is left as it is (`unchanged`). The browser's copy plans the
+same way: a person's **Save AnnData with this state…** replaces what an
+earlier apply or copy wrote (what is shown is what is saved), and
+`history.anndata.save` takes `overwrite` as the packages do. Opened again,
+a file holds what an apply or a copy wrote of a result as that result's (its
+`uns['cellucid']['computed']` entry): a result the session makes again under
+that key is shown in its place, never under a new number. What the file
+holds of its own -- `prepare()`'s `obs['total_counts']` among it -- no
+result is shown over, so a run that would write it takes the next number. A
+computed column renamed, relabeled or recolored in the session is written
+with those changes, as a stored column is.
 
 (marker-genes-in-a-file)=
 **Marker genes results** are written as scanpy keeps one, by the three
@@ -1097,13 +1150,13 @@ writes the Zarr forms from a multi-assay object
 | `.h5mu` user block | 512 bytes before the HDF5 signature, starting `MuData (format-version=0.1.0;creator=cellucid;...)` as mudata writes it. |
 | `obs` | The cells, one row each, unique names: the global `obs`. A column mudata copies from a modality (`<name>:<column>`) is not stored again; the viewer shows each modality's own columns under that name, missing where the modality did not measure the cell. |
 | `obsm` | The shared embeddings and vector fields, laid out as an AnnData's (§1); and mudata's per-modality masks: `obsm/<name>`, boolean `(n_cells, 1)`, which cells the modality measured (the viewer shows them as `<name>:measured`). A MuData may hold no embedding, at the root or in any modality: the masks are then all its `obsm` holds, and the viewer opens it with nothing drawn (§1). |
-| `obsp/connectivities` | The shared neighbor graph, as in an AnnData (§1). |
+| `obsp/connectivities` | The shared neighbor graph, with its record `uns['neighbors']`, as in an AnnData (§1). |
 | `uns['title']`, `uns['cellucid']` | At the root only, as in an AnnData (§2); `defaults` may name the `modality` the viewer opens on. |
 | `uns['<column>_colors']` | The global obs columns' colors at the root, a modality's own columns' in `mod/<name>/uns` (where Scanpy run on the modality keeps them; the viewer reads `<name>:<column>`'s there), as in an AnnData (§1). |
 | `var` | Every modality's feature names, in `mod-order`: mudata's global `var` (index only). |
 | `varm`, `varp` | Present and empty. |
 | `obsmap/<name>`, `varmap/<name>` | For every modality: `uint32`, one entry per global cell (feature), the 1-based row of the modality that holds it, `0` where the modality has none. |
-| `mod` | The attribute `mod-order` lists the modalities; each `mod/<name>` is a Cellucid-ready AnnData (§1, §3) without `uns['cellucid']` and `uns['title']`: gene-major `X` (required), its `var` and `obs` (with its columns' colors in its `uns`), its own embeddings in `obsm` (shown as `<name>:<key>`) and `obsp/connectivities`. |
+| `mod` | The attribute `mod-order` lists the modalities; each `mod/<name>` is a Cellucid-ready AnnData (§1, §3) without `uns['cellucid']` and `uns['title']`: gene-major `X` (required), its `var` and `obs` (with its columns' colors in its `uns`), its own embeddings in `obsm` (shown as `<name>:<key>`) and `obsp/connectivities` (with its record, `uns['neighbors']` in the modality's `uns`, §1). |
 
 Modality names follow the element-name rule of §1. Cell names are unique
 across the MuData and within every modality: MuData places a modality's cells
@@ -1117,6 +1170,9 @@ cell.
 `prepare()` writes the modalities one after the other and converts each
 modality's matrix only while it is written, so its memory beyond the MuData
 itself is one modality's converted matrix.
+
+A MuData is held to the same table of cases as an AnnData (§4), each
+modality's elements read back in that modality.
 
 ## Next
 

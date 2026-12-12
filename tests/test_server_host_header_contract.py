@@ -22,7 +22,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
-from _web_root import sibling_file
+from _r_package import evaluated_by_r
 from anndata import AnnData
 
 from cellucid._server_base import (
@@ -212,8 +212,14 @@ def test_a_preflight_advertises_only_the_methods_the_server_answers() -> None:
 
     assert b"\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n" in preflight
     assert post_status == 405
-    r_server = sibling_file("cellucid-r", "R/viewer-server.R")
-    assert '`Access-Control-Allow-Methods` = "GET, HEAD, OPTIONS"' in r_server.read_text(encoding="utf-8")
+    # R's server answers the same request the same way.
+    r = evaluated_by_r(
+        "local({ request <- list(REQUEST_METHOD = 'OPTIONS', HTTP_ORIGIN = 'http://127.0.0.1:1',"
+        " PATH_INFO = '/_cellucid/datasets'); posted <- modifyList(request, list(REQUEST_METHOD = 'POST'));"
+        " list(options = .route(NULL, request)$status, post = .route(NULL, posted)$status,"
+        " methods = .cors_headers(request)[['Access-Control-Allow-Methods']]) })"
+    )
+    assert r == {"options": [204], "post": [405], "methods": ["GET, HEAD, OPTIONS"]}
 
 
 @pytest.mark.parametrize(

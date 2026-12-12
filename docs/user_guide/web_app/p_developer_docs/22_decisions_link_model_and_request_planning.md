@@ -86,7 +86,8 @@ these records, where the day of the decision itself was not recorded.
    of requests saw nothing faster, and one odd request (a stall) moves
    neither.
    - `latencyMs`: the shortest of the latest requests whose time was mostly
-     a round trip (their transfer at most half their time). Used for
+     a round trip (their transfer, at their share of the bandwidth known, at
+     most half their time and at most the round trip known). Used for
      shaping (merge gaps, request sizes).
    - `loadedLatencyMs`: the median of the latest requests' time less their
      transfer at their share of the bandwidth, counting only requests that
@@ -107,10 +108,12 @@ these records, where the day of the decision itself was not recorded.
      their bytes' transfer, over every end of the stretch, kept once the
      stretch ends. A page's reads are not counted (an opening's bursts are
      timed by whatever else the reader thread does as they come). A pass is
-     priced at no less a request ({doc}`40_decisions_compute`, the matrix
+     priced at no less a request ({doc}`40_decisions_compute/07_matrix_pass`, the matrix
      pass).
    - `bytesPerMs`: the fastest of the latest deliveries, per request or over
-     a stretch of requests continuously in flight. A delivery bounded by its
+     a stretch of requests continuously in flight (its latest requests, or the
+     whole stretch where those ended within a round trip: many requests that
+     share a connection end together). A delivery bounded by its
      round trip (under `TRANSFER_BOUND`, three round trips: small reads, a
      subsample's kept rows) can raise it, never lower it (BBR's
      application-limited samples).
@@ -156,7 +159,7 @@ these records, where the day of the decision itself was not recorded.
    than five on an HTTP/1.1 host), so a read a view waits for always finds a
    connection. A matrix pass is such work: over HTTP/1.1 it keeps five
    requests under way for its whole length, over HTTP/2 as many as the search
-   found to pay (48 under way at a 30 ms answer time; {doc}`40_decisions_compute`).
+   found to pay (48 under way at a 30 ms answer time; {doc}`40_decisions_compute/07_matrix_pass`).
    An `http:` host is HTTP/1.1 from its first request (`watchProtocol`): no
    browser asks for an `http:` address over HTTP/2 or HTTP/3, which are
    negotiated over TLS or run over QUIC. A burst's test of multiplexing holds
@@ -878,6 +881,7 @@ internet (Colab, a JupyterHub).
 
 | Date | Decision | Why | Rules out |
 |---|---|---|---|
+| 2026-12-10 | A request that shares the link with more bytes than one round trip carries never measures the round trip, however long it took; a stretch of requests that end together within a round trip measures the bandwidth whole | When the bandwidth falls during large reads, each took over twice its transfer at the old bandwidth and was counted as a round trip; a window of them replaced the round trip, and against the longer one no read was long enough to lower the bandwidth. Simulated: 50 ms and 10 MB/s falling to 2 MB/s settled at 3,050 ms and 9 MB/s, now 54 ms and 2.0 to 2.6 MB/s. Measured at Suo on a server of this machine: graph reads of 580 to 833 KB, six at once, put a round trip of 2.2 ms at 21 to 24 ms, and a module score of 2.5 s was priced at 23 to 26 s | Pricing a host on this machine at the shortest round trip of the whole visit (it leaves remote hosts wrong); a longer window (only later) |
 | — | Nothing asks where a file is; every shape follows the measured link, starting from the source's prior | One code path for a disk, `cellucid serve`, a kernel and the internet | Per-host or per-provider tuning tables |
 | — | A single `Range` header and `cache: 'no-store'` on every range request | CORS-safelisted (no preflight some CDNs refuse); Chromium lets one request per URL through its cache at a time, so ranges of one file asked for together went out one round trip after another (Measurements) | Conditional headers on reads; the HTTP cache for ranges |
 | — | 16 KiB remote metadata blocks, 512 KiB first head (`HEAD_BYTES`) | anndata keeps each element's header, B-tree node and heap within a few KiB beside its data, so larger blocks fetched mostly data; the head of a Cellucid-ready `.h5ad` holds all of its opening | Larger blocks (fetch mostly data); a smaller head |

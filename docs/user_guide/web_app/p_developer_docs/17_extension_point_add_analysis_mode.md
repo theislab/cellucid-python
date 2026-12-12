@@ -230,7 +230,7 @@ analysis mode: it has no UI factory and no result panel. A method is declared
 once, and its form, its action (so its agent tool, its Python method and its
 R function), its kept results, its page of the docs and its place in the data
 guard follow from the declaration. Why Compute is built this way is
-{doc}`40_decisions_compute`.
+{doc}`40_decisions_compute/index`.
 
 A method is these places, in this order:
 
@@ -251,7 +251,7 @@ A method is these places, in this order:
    runs a long piece of work in steps; `numerics/engine/README.md`, rule 9),
    and says what each unit reads of a stream's block (`reads`); a sum over
    owned parts folds (`Fold`) rather than sharing
-   ({doc}`40_decisions_compute`, the engine).
+   ({doc}`40_decisions_compute/05_engine_and_worker_gang`, the engine).
 2. **Its numbers**: `app/compute/kernels/<id>.js`, an object with `programs`,
    `resolve(params, shape)` (every value the result depends on: this is the
    result's recipe; an `auto` choice is resolved here into the choice taken),
@@ -340,7 +340,7 @@ A method is these places, in this order:
    (`unused`), what landing does with it, the structure it is written with
    (`with`) and the labeling its values follow (`follows`); `checkStructure`
    holds the rules; then `node scripts/sync-shared-files.mjs`: the packages
-   read the table as `computed-structures.json`, schema 3, with each
+   read the table as `computed-structures.json`, schema 4, with each
    structure's form and axis); a form no slot takes yet is a row of
    `element-slots.js` `forms`, of `structures.js` `FORM_ENCODINGS`, its kept
    form in `data/kept/computed-format.js` and its node in

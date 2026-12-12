@@ -48,8 +48,9 @@ def _is_exempt(relative: str) -> bool:
 # same defect. A section page is named by its folder or its extension
 # (`../e_filtering/index`, `index.md`): every folder has one, so `index` alone
 # names no page, and it is an ordinary word in data docs (a pandas index, a
-# result's index cells).
-_SEGMENT = r"(?:[a-z]_[a-z0-9_]+|\.\.|[a-z][a-z0-9_]*)"
+# result's index cells). A folder may itself be numbered like a page, when a
+# page grew into a folder of pages (`40_decisions_compute/05_engine_and_worker_gang`).
+_SEGMENT = r"(?:[a-z]_[a-z0-9_]+|\d\d_[a-z0-9_]+|\.\.|[a-z][a-z0-9_]*)"
 _EXTENSION = r"(?:\.(?:md|ipynb))"
 _NUMBERED = rf"(?:{_SEGMENT}/)*\d\d_[a-z0-9_]+{_EXTENSION}?"
 _SECTION = rf"(?:(?:{_SEGMENT}/)+index{_EXTENSION}?|index{_EXTENSION})"
@@ -131,6 +132,8 @@ def test_the_contract_detects_a_bare_reference() -> None:
         "../../python_package/index.md",
         "a_orientation/04_ui_glossary_terminology",
         "k_sessions_sharing/index",  # dead: still a defect, still caught
+        "40_decisions_compute/05_engine_and_worker_gang",
+        "../40_decisions_compute/index.md",
     ):
         assert DOC_SHAPED.match(page_name), page_name
 

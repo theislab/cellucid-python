@@ -66,6 +66,7 @@ prepare(
     var=None,
     gene_expression=None,
     connectivities=None,
+    neighbors=None,
     vector_fields=None,
     modalities=None,
     gene_identifiers=None,

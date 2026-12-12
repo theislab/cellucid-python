@@ -1,9 +1,9 @@
-# Decision record: rendering layers, the gene-sample look and levels of detail
+# Decision record: rendering layers, the gene-sample look, levels of detail and density ink
 
 This page answers: **"Why does a gene read for a sample of the open cells look
 the way it does, why is the gray for 0 an option taken from the theme, how do the alpha
-layers and levels of detail fit together, and how are rendering timings
-taken?"** It records decisions, their evidence and what was replaced. The
+layers and levels of detail fit together, how does density ink decide how
+dark a crowded place is, and how are rendering timings taken?"** It records decisions, their evidence and what was replaced. The
 rules of the renderer (buffers, passes, culling, frame cost) are in
 {doc}`07_rendering_pipeline_webgl_and_performance_notes`; this page holds what the
 code does beyond a rule, the reasons and the numbers. Update this page in the same
@@ -13,8 +13,8 @@ change as the code it describes.
 
 **Audience**
 - Developers changing point colors, layers, sizes,
-  levels of detail, picking, figure export or smoke, or measuring the
-  renderer.
+  levels of detail, picking, figure export, smoke or the density ink, or
+  measuring the renderer.
 
 **Time**
 - 10 minutes.
@@ -515,7 +515,120 @@ points, in their priority's order. Beside the velocity overlay (priority 30):
   what is drawn (the plans compared by view and plan; a cell marked again):
   unlisted, the PAGA controls' `null` after every Compute landing cost a
   redraw of every cell (about 250 ms at Suo) with no graph shown
-  ({doc}`40_decisions_compute`, the trajectory on the page).
+  ({doc}`40_decisions_compute/17_trajectory_on_the_page`, the trajectory on the page).
+
+### Density ink
+
+The fifth shader quality, `ink` (`rendering/shader-quality.js`; its trait
+`ink: true` with fog and fog opacity, no sphere), draws no cell over another:
+each cell adds ink, and a place is inked by how dense it is against the
+view's typical density. Its code is in `rendering/density/` (what it
+shares with the smoke), `rendering/ink/` (the passes the screen and the
+figure export both draw, `README.md`) and `rendering/high-perf/ink-look.js`
+(the look in the renderer).
+
+1. **Accumulate.** The renderer's point passes (`_drawPoints`: the cells not
+   read, the cells beneath, the colored cells, as in every look) draw with the
+   ink's point program (`INK_VS` / `INK_FS`, `ink/ink-shaders.js`) into two
+   float32 targets the size of the drawing buffer, blended ONE, ONE, with no
+   depth test and no sort: an RGBA32F target holding `(Σ w·sample, Σ w)` of
+   the colored cells and an RG32F target holding `Σ w` of the cells beneath
+   and of the cells not read. The layer is the color's alpha byte, as in every
+   look (`CELL_LAYER_GLSL`, `density/layer-glsl.js`). The sample is the cell's
+   color in linear light, or, for the mix of values, its position on the color
+   map, read from an R32F linear texture (`u_valueTex`). A cell deposits the
+   pass's weight (`u_inkWeight`) times fog's opacity times its disc's coverage
+   (`discCoverage`, the rim chunk `POINT_RIM_GLSL` every disc shader shares in
+   `rendering/point-sprite.js`); a hidden cell adds nothing. A sprite whose
+   disc is under one pixel's area (π d²/4 < 1) is drawn as one whole pixel
+   carrying its true area.
+2. **The weights** (`ink/ink-weights.js`, `inkPassWeights`). A level of detail
+   that draws `drawn` of a view's `cells` points, each `s` times a cell's size,
+   deposits `(cells / drawn) / s²` a point, so every level holds the same mass
+   of ink. While some cells are not read, the read cells (drawn larger,
+   `readCellSizeMultiplier`) stand for every cell and deposit
+   `(cells / readDrawn) / s_read²`; the cells not read keep the level's weight;
+   the resolve takes the read share `read / cells`.
+3. **The typical density.** `INK_BLOCK_FS` writes one texel `(S, S·ln(S/n))`
+   for each block of `INK_BLOCK` × `INK_BLOCK` (8 × 8) pixels of the pane,
+   `S` the block's ink over its `n` pixels in the pane, the read cells' ink
+   counted at the read share; `ReductionChain('sum')` (`density/reduce.js`)
+   folds that `REDUCTION_FOLD` × `REDUCTION_FOLD` (4 × 4) texels at a time down
+   to one texel, in a tree fixed by the size: six passes at 2880 × 2000. The
+   typical density is `W_typ = exp(Σ S ln(S/n) / Σ S)`, the geometric mean of
+   the blocks' densities weighted by their ink: the density of the block the
+   typical cell lies in. Nothing is read back to JavaScript.
+4. **The resolve** (`INK_RESOLVE_FS`, over the pane, premultiplied,
+   ONE, ONE_MINUS_SRC_ALPHA, into the frame's own framebuffer):
+   `k = strength · −ln(1 − TYPICAL_INK) / W_typ`, `TYPICAL_INK` 0.85, so the
+   typical block is inked to 0.85 at strength 1; each layer is inked
+   `1 − exp(−k·W)` of its own ink and composited bottom up: the cells not read
+   in `unreadCellColor`, the cells beneath in `zeroCellColor`, the colored
+   cells in their weighted mean color (linear light, encoded back) or the color
+   map at their mean position (`colorMapAt`: the map's stops as an RGBA32F
+   texture, linear between stops as `data/palettes.js` samples them). A view no
+   field colors is inked in `neutralInkColor` (`read-cell-layer.js`: a neutral
+   gray of L\* 15 on a background lighter than L\* 50, of 92 on a darker one).
+5. **The look in the renderer** (`InkLook`). Entering the look asks
+   `missingFloatAccumulation` (`density/float-accumulation.js`) first and
+   refuses in words naming the missing extension, leaving the quality the
+   person had; it links the ink's point program the first time (a session that
+   never uses the look compiles nothing for it), and makes the passes and the
+   targets at the drawing buffer's size, made again only when that size
+   changes. Leaving deletes them and every view's positions. The renderer
+   counts their bytes in its GPU total (`reportAllocations`; `InkLook` says
+   when a values texture or a color map it made in a frame changed them). A
+   lost context drops them and the viewer restores the ink's strength, mix and
+   colorings with its other graphics settings. The ink's point program reads
+   its samplers on units 4 to 6 (`INK_POINT_UNITS`), clear of units 0 to 3,
+   which the ink's own passes bind. Each pane is one `beginPane` / `endPane`
+   with its own scissor and its own typical density, so the panes of a layout
+   share one pair of targets; a pane whose draw fails is cancelled
+   (`InkPass.cancel`).
+6. **What colors a view.** The state records what colored each colors array
+   as it writes it (`per-cell-array-ownership.js`: `recordInkColoring`,
+   `inkColoringOf`; published with the colors by `publishInkColoring`): no
+   field, a categorical field, or a continuous field with its color map's
+   stops and a reader of each cell's position on the map (`ink/ink-coloring.js`).
+   The positions are written by the rule that writes the colors
+   (`continuous-colors.js`: `continuousPositionRule`, `writeContinuousPositions`)
+   and read only when the ink draws values, one float a cell on the GPU then.
+   `inkMixOf` gives the person's mix for a continuous coloring of the view's
+   cells, and the mix of colors for any other.
+7. **Highlights, picking and the orbit anchor.** The highlight renderer draws
+   after the resolve in `HIGHLIGHT_STYLES_BY_QUALITY.ink`, `light`'s flat
+   circle held still, so a selection never redraws the ink. Picking is the
+   same CPU projection at the drawn size as in every look: the front-most cell
+   under the pointer. The orbit anchor draws the flat compass (`sphere:
+   false`).
+8. **The controls** (`index.html`, `app/ui/modules/render-controls.js`). The
+   option `ink` reads "Density ink". Under the quality select, `#ink-controls`
+   is shown only while the quality the viewer accepted has the trait `ink`:
+   `#hp-ink-strength` (positions 0 to 100, strength `2^((p − 50) / 25)`,
+   `inkStrengthAt`; its readout `1.00×` through `defineControlReadout`, which
+   `settings.list` and the history read) and `#hp-ink-mix` (`values` |
+   `colors`) in `#ink-mix-row`, shown only while the focused view's coloring
+   is continuous, read again on the state's `visibility:changed`. Both are
+   settings by markup: sessions, `setting.set` and `settings.list` reach them
+   with no new action, and no shared file names them. The info tips are
+   `shader-quality` and `density-ink`.
+9. **Figures and `view.picture`** draw the ink through the same `InkPass`, in
+   the export's worker or on the page; vector SVG is blocked in this look
+   ({doc}`36_decisions_figure_export`, "Points, color and the layers of the
+   viewer").
+10. **Shared with the smoke** (`rendering/density/`, `README.md`): the
+    float-accumulation check (the smoke's `detectSmokeSupport` asks it, then
+    checks its own texture limits), a cell's layer in GLSL, the fold of a
+    texture to one texel (the maximum for the smoke's normalisation, the sums
+    for the ink), the full-pane triangle and the GL state a pass borrows
+    (`capturePipelineState` / `restorePipelineState`). The splat and the
+    resolve are each their own.
+11. **The benchmark's pass profiler** (`app/ui/modules/benchmark/pass-profiler.js`)
+    names the ink's passes `ink-reduce` (the block pass and its fold) and
+    `ink-resolve`; the ink's point draw is `points`, comparable with every
+    other look's. The fold is one program the smoke and the ink share, so a
+    program with only its uniform (`SHARED_PROGRAM_UNIFORMS`) counts in the
+    pass of the program drawn before it: `smoke-build` or `ink-reduce`.
 
 ## Decisions and why
 
@@ -604,7 +717,7 @@ where the day of the decision itself was not recorded.
 | by 2026-11-12 | Every vertex shader pins its attributes, one of them to location 0 | With the locations left to the linker, attribute 0 was whichever input it chose, and a program drew without it whenever no earlier pass had left location 0 enabled (the instanced connectivity edges did once the default background stopped drawing the grid first); Firefox on desktop OpenGL then emulates the attribute for every vertex and warns | Locations chosen by the linker |
 | by 2026-11-12 | The field of view applies 45 degrees to the presented area's shorter side, and a pane of a kept view takes its own field of view the same way | It was 45 degrees vertically on every screen, so on a phone held upright a camera framed to the data's height cut the data off at both sides | A vertical field of view fixed on every screen |
 | 2026-11-11 | The rows of the grid for a pane count are chosen by the largest shorter pane side; each pane's own field of view follows its own shape | A 390 px phone laid three panes of about 120 px in one row. A kept view cropped the Pancreas 2-D UMAP when two views side by side made portrait panes under the presented area's landscape field of view | Always side by side; one field of view for every pane |
-| 2026-11-17 | A live view with no layout loads the renderer with no point; the per-cell arrays are kept in the viewer and given to the renderer with the first layout (`updatePositions` from no layout is `loadData`). One gate, the live layout key (`liveShowsLayout`) | A file with no embedding has nothing to draw: drawing it at zeros or at random would be a picture of nothing. The viewer already published `layoutKey: null` for the scene with no dataset, so that scene is now the no-layout scene with no cells, and the renderer keeps one path ({doc}`40_decisions_compute`, "Opening a file with no embedding") | Cells drawn at made-up positions; a second flag beside the layout key |
+| 2026-11-17 | A live view with no layout loads the renderer with no point; the per-cell arrays are kept in the viewer and given to the renderer with the first layout (`updatePositions` from no layout is `loadData`). One gate, the live layout key (`liveShowsLayout`) | A file with no embedding has nothing to draw: drawing it at zeros or at random would be a picture of nothing. The viewer already published `layoutKey: null` for the scene with no dataset, so that scene is now the no-layout scene with no cells, and the renderer keeps one path ({doc}`40_decisions_compute/15_prepare_methods`, "Opening a file with no embedding") | Cells drawn at made-up positions; a second flag beside the layout key |
 
 ### Velocity overlay, shader quality and the analyzers
 
@@ -617,6 +730,38 @@ where the day of the decision itself was not recorded.
 | by 2026-11-12 | Shader quality is a look choice, not a speed control: no tooltip says it reduces GPU work, and the bottleneck analyzer prints no `Shader overhead:` line | Full, Light and Ultra-light are within noise at every point size, term by term, because about 95% of rasterized fragments are killed by the depth test before the fragment shader runs (depth writes are on and submission order is uncorrelated with depth). A 1D or 2D view draws without depth, so every overlapping fragment is shaded and blended; any frame-time difference quoted for it is scoped to 2-D views and names the machine. The tooltip had said lowering it "reduces GPU work for smoother interaction", and the analyzer printed a delta of full minus ultralight; both were removed. Point size is the real control (per-sprite rasterization) | Presenting quality as a speed lever |
 | by 2026-11-12 | The bottleneck analyzer draws through the renderer's public `render()`, and its contract is checked against the renderer's; its level-of-detail sweep orders levels by points drawn | `pointSizeMax` was added to the contract and the analysis hung for the person's Analyze performance. The sweep ordered levels by index (level 0 is the smallest sample), so a frame that did not follow the point count scored about 10,000 and was named "Vertex Processing" on every run, smooth or not | A private draw path for the analyzer; levels ordered by index |
 | 2026-12-04 | One projection for every gesture on the plot (`selection-gesture-queries.js` `ProjectedCells`): the lasso, a stroke's band and the cells near a point read a pane's drawn cells projected once under the camera of the press, bucketed in 4 px screen tiles, each cell's position kept beside the tile order; the pane capture is one method (`HighlightTools.capturePaneAt`) | The lasso computed the same positions again for every triangle it was near; the stroke would have been a third copy of the capture. The lasso's answers are the same bit for bit (same float64 arithmetic) and its moves about three times cheaper at Suo (a 120-vertex lasso 14.6 → 4.8 ms); a cut's band over every Suo cell costs about 13 ms in slices of at most 8 ms | A projection per gesture; a per-cell array of positions filled in the counting pass (twice the memory at its peak) |
+
+
+### Density ink: the look and its controls
+
+The owner approved the look from review sheets of Suo, Pancreas and PBMC 10k
+in light and dark ("ink seems nice"), and chose its two controls; the numbers
+are under "Measurements that justify it".
+
+| Date | Decision | Why | Rules out |
+|---|---|---|---|
+| 2026-12-09 | The ink is summed into float32 targets (RGBA32F for the colored cells, RG32F for the cells beneath and not read), which needs `EXT_color_buffer_float` and `EXT_float_blend`, as the smoke does | Half floats were measured wrong for it in Chromium, Firefox and WebKit: a half-float sum stops taking small additions from 512 and saturates at 2,048 (a fixture whose densest pixel holds 18,578 read 2,048, 43 levels off once resolved), and on a fixture of Suo's density (densest pixel 637) 42,197 of 135,692 inked pixels differed from float32, by up to 10 levels. Firefox offers no half-float color buffer at all. Float32 sums repeat byte for byte, on the page, an OffscreenCanvas and a worker | Half-float targets; half floats where the engine offers them and float32 elsewhere |
+| 2026-12-09 | `k = strength · −ln(1 − 0.85) / W_typ`: the typical cell's place is inked to 0.85 at strength 1, whatever the zoom, point size or dataset | A fixed `k` fits one zoom: framed on Suo's NK cells the typical pixel went from 95% to 98% ink and the outskirts saturated. A `k` from the densest pixel (`3 / max`) let the densest 0.1% set it and left the typical cell at 48% ink; from the 95th percentile it was still pale and needs the pane sorted and read back. The typical density is one texel reduced on the GPU, and along a zoom path it moved from 27.5 to 7.5 while the typical cell stayed at 0.85. 0.75 read pale and 0.9 heavy, in light and dark | A fixed `k`; `k` from the maximum or a percentile |
+| 2026-12-09 | The typical density is taken over blocks of 8 × 8 pixels, not per pixel | A coarse level of detail draws fewer, larger points, which makes the field lumpier: per pixel the typical density rose 22% at the 86,658-point level Suo draws at rest and 43% at 35,496 points, so the ink paled whenever the camera moved; over 8 × 8 blocks it moved 1.8% and 5.4%, in the same number of passes. 16 × 16 blocks moved 0.4% but are coarser than a small cluster at a device pixel ratio of 1 | The per-pixel statistic; 16 × 16 blocks |
+| 2026-12-09 | Each level of detail deposits every cell's ink once: a point deposits `(cells / drawn) / s²`, and a sprite under one pixel's area deposits its true area | The ink then holds one mass at every level (Suo, within 0.15% from 1,000 to 561,947 points). The rasterizer draws no sprite under one pixel, so without the true area a level of sub-pixel sprites deposited `s²` times too little: at 10,000,000 synthetic cells the level drawn lost 21% of the mass (5.25 against 6.61 million) | A weight that ignores the sprite's true area |
+| 2026-12-09 | While some cells are not read, the read cells' ink stands for every cell and is counted at the read share in the typical density | The colors then cover the whole cloud, and the statistic counts every cell once: with 70% of Suo's cells not read, `k` was 0.100 without the share (the read cells counted twice) against 0.240 with it | Drawing only the read cells' share of the colors |
+| 2026-12-09 | Colors are mixed in linear light and encoded back once resolved | Mixed as display values, two groups that overlap meet in a color darker than either (the review sheets' sRGB panel); in linear light red and green over each other give yellow, not brown | Mixing display values |
+| 2026-12-09 (owner) | A continuous field mixes its **values** by default: each cell deposits its position on the color map and the resolve draws the map at the mean position. **Mix: Values \| Colors** lets the person mix the cells' colors instead; a categorical field always mixes colors | The mean of two colors of a map can lie off the map (viridis's purple and yellow mean a gray-green no cell has), which the legend cannot read back. The owner chose values ("values") and then asked for the choice ("maybe it should be an option. color or values?"). The control is spelled "Colors", as every label of the app spells it | Colors only; values only; a categorical field mixed by its codes |
+| 2026-12-09 | The cells with no value and the cells not read are their own layers beneath the colored ink, in the colors every look gives them | Mixed into the mean, the gray of the cells with no value would gray every color where they mingle | One mixed layer |
+| 2026-12-09 | A view no field colors is inked in a neutral gray of the theme: L\* 15 on a light background, 92 on a dark one (`neutralInkColor`) | The gray 211 those cells carry is the fill of a dot drawn whole; as ink it is too pale to read, the typical cell inked to 85% of a light gray. Dark on light and light on dark, as text is, the two lightnesses read against the light theme's near-white and the dark theme's near-black | The cells' own gray |
+| 2026-12-09 | No special case for a dark background | On black, dark palette colors (navy, dark green, brown) fade where the cells are sparse and bright ones read well; the strength control covers taste. Shown to the owner in the dark sheets | A higher typical ink on dark (0.92); a palette for dark backgrounds |
+| 2026-12-09 | One control beside the look, **Ink strength**, from ×0.25 to ×4 on a logarithmic slider, ×1 in the middle (`2^((p − 50) / 25)`); it and **Mix** show only in the look, Mix only for a continuous field | A linear scale would spend three quarters of the track above ×1; on a log slider equal movements make equally noticeable changes either way. A control that means nothing for the view is not shown | A linear ×0.5 to ×2; controls always shown |
+| 2026-12-09 | The two controls are settings by markup (`hp-ink-strength`, `hp-ink-mix`), with no new action | Sessions, `setting.set`, `settings.list` and the history reach every sidebar input with an id; the action catalog, the agents' tool list, the history model and the golden history name no setting id, so no shared file changed. The published sample presets record the whole settings inventory, so they were captured again | A new action for the look |
+| 2026-12-09 | The option reads "Density ink"; that overlapping cells add up is said in its (i) | No control's text carries an explanation (the compact interface); the longer "Density ink (overlaps add up)" also wrapped its history step to three lines | An explanation in the option |
+| 2026-12-09 | The Mix row follows the state's `visibility:changed` | Every way a view's coloring changes (a field chosen, a kept view focused, a dataset opened, Load State, a host's command) reaches the page as that event, after the view's colors and coloring are published | A listener on the viewer, which would also wake the camera, cell-info and figure listeners for nothing |
+| 2026-12-09 | The ink's targets are made on entering the look and deleted on leaving it, and its point program is linked the first time the look is entered | 24 bytes a drawing-buffer pixel is paid only by the look that uses it; a session that never uses the look compiles nothing for it | Targets or programs made with the renderer |
+| 2026-12-09 | The antialiased rim of a disc is one GLSL chunk (`point-sprite.js` `POINT_RIM_GLSL`), which every disc shader and the ink include | The ink's sprite edge is then the points' edge | A copy of the rim in the ink's shader |
+| 2026-12-09 | The looks are listed once (`SHADER_QUALITIES`): the scenario driver (`scripts/render-scenarios.mjs --quality`) reads the list, and the Node tests of the render controls share one harness (`tests/helpers/render-controls-harness.mjs`) | The driver held a copy of four looks, and three tests each a copy of the controls' inventory, one already missing a look | A copy a script and a test |
+| 2026-12-09 | Highlights are drawn over the ink in `light`'s flat ring, held still | A look with no lighting takes the flat ring; a still ring costs nothing while the view is idle and never makes the ink redraw | The pulsing torus |
+| 2026-12-09 | The smoke and the ink share the float-accumulation check, a cell's layer in GLSL, the fold of a texture to one texel, the full-pane triangle and the GL state capture (`rendering/density/`), not the splat or the resolve | The smoke splats each cell at one texel into a 3-D voxel atlas, normalises by its maximum and ray-marches; the ink splats screen-space sprites with coverage and composites in 2-D: their geometry and output differ. The smoke's pixels did not change (a maximum is exact in any tree, and the triangle covers the fragments the quad did) | One splat for both |
+| 2026-12-09 | The benchmark's pass profiler counts a program several passes share in the pass of the program drawn before it | The shared fold carried the smoke build's signature (`u_inputSize`), so every ink frame counted a smoke build | Naming a pass by a uniform two passes share |
+| 2026-12-09 | In a summing look, `point-near-camera-solid` hides the subject while it counts the near cell's pixels, and shows it again for the pick | The spec counts pixels whose red stands well above green and blue; the ink adds the subject's blue to the near cell's red, so no pixel was red although the cell was drawn whole at the cap. The size, share and pick it asserts are unchanged | A colour census that a summing look cannot pass |
+| 2026-12-09 | A figure in the look is drawn by the screen's passes; vector SVG is blocked | {doc}`36_decisions_figure_export`, "Points, color and the layers of the viewer" | — |
 
 ## Measurements that justify it
 
@@ -760,6 +905,103 @@ where the day of the decision itself was not recorded.
   | The no-depth point shaders against a discarding twin | They were compared within one rounding step per channel, after hosted macOS Firefox drew one pixel of Light differently once it gained a rim; since 2026-11-12 they are compared exactly (record 38) | The tolerance of `point-shader-no-depth-parity.spec.mjs` |
   | Antialiasing on a flat view | Orbiting a 1,000,000-cell 2-D view, the GPU timer total went from 11.6 to 25.5 ms a frame with `full` (2.2 times) and from 9.9 to 17.5 ms with `ultralight` (`scripts/render-scenarios.mjs --antialias`), against 20 to 35% in 3-D, where depth testing rejects most fragments first | `AUTOMATIC_ANTIALIAS_CELL_LIMIT_FLAT` |
 
+- **Density ink** (2026-12-09, one Apple M1 Pro; Chromium 158 on ANGLE Metal,
+  Firefox 159 and WebKit 27.2, Playwright's builds; every browser run alone in
+  a heavy-job slot, the timings with no other heavy job and a one-minute load
+  of 3.0 to 7.5). The capability, precision, cost and level-of-detail numbers
+  were measured on the design's prototype of the passes, before the build; the
+  shipped passes are those passes and were not timed again.
+
+  - **Capability.** `EXT_color_buffer_float` and `EXT_float_blend` in every
+    engine, headed and headless, on the page, an OffscreenCanvas and a worker;
+    `EXT_color_buffer_half_float` not in Firefox. Every float32 format
+    rendered, blended and read 5,000 additions of 0.3, 0.7 and 1 (one a
+    channel) as 1,500, 3,500 and 5,000; the half-float formats stopped at 512,
+    1,024 and 2,048, where a half float's spacing (0.5, 1 and 2) passes the
+    weight added: small additions stop landing from 512, and additions of 1 at
+    2,048.
+  - **Precision** (pixels that differ in the resolved 8-bit image, on a sparse,
+    a Suo-like and a dense fixture: 433,072, 135,692 and 25,486 inked pixels):
+
+    | | Chromium (GPU) | Chromium (SwiftShader) | Firefox | WebKit |
+    |---|---|---|---|---|
+    | The same draw twice | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+    | The draw order reversed | 0 / 1 / 0 (by 1) | 0 / 0 / 0 | 2 / 1 / 0 (by 1) | 0 / 1 / 0 (by 1) |
+    | The page against an OffscreenCanvas and a worker | 0 | 0 | 0 | 0 |
+    | Half floats instead of float32 | 73,210 (by up to 2) / 42,197 (10) / 12,646 (43) | 22,197 / 18,038 (3) / 9,268 | as Chromium on the GPU | as Chromium on the GPU |
+
+    The densest pixel read 135, 637 and 18,578 in float32 against 134, 621 and
+    2,048 in half floats. The order matters only in the last bit, so the screen
+    and a figure draw one order.
+  - **Cost of a frame** (frame start to a one-pixel read-back once the frame is
+    drawn, median of 90 frames after 30; Suo with every one of its 561,947
+    cells drawn, 1440 × 1000 CSS pixels; the 10,000,000-cell cloud synthetic):
+
+    | Case (ms) | `full` | `ink` | More |
+    |---|---|---|---|
+    | Suo, 2-D, device pixel ratio 1 | 4.8 | 6.7 | 1.9 |
+    | Suo, 2-D, device pixel ratio 2 (median of three runs) | 6.5 | 10.7 | 4.2 |
+    | Suo, 3-D, device pixel ratio 1 | 6.8 | 7.2 | 0.4 |
+    | Suo, 3-D, device pixel ratio 2 (median of three runs) | 9.5 | 11.5 | 2.0 |
+    | 10M, level of detail on (3,848,325 points drawn), ratio 2 | 11.6 | 13.1 | 1.5 |
+    | 10M, every point, ratio 2 | 14.0 | 25.7 | 11.7 |
+
+    The reduction to the typical density is about 1 to 2 ms of it (a fixed
+    `k` against the typical rule, Suo 2-D at ratio 2). The page's own part of
+    a frame was 1.3 to 1.7 ms at Suo in both looks. The ink's extra cost is the
+    full-pane work (two float targets cleared and written, the reduction, the
+    resolve), which grows with the pixels, plus the float blending of every
+    fragment, which grows with overdraw and dominates at 10M with every point
+    drawn. In 3-D `full` already pays a depth test and a multisample resolve,
+    so the ink's margin is smaller. A 60 Hz frame (16.7 ms) holds for every
+    Suo case and for 10M with the level of detail on; with every point drawn at
+    10M it does not. GPU timer queries were not used for the totals: on ANGLE
+    Metal their per-pass sums exceeded 16.7 ms while the page drew 60 frames a
+    second, so they are relative only.
+  - **The typical density along a camera path** (Suo, 2-D; the prototype took
+    it per pixel): the whole view at a fill of 0.2, 0.4, 0.6, 0.8 and 1.0 gave
+    `W_typ` 27.5, 9.4, 8.8, 8.4 and 8.4, and the five largest groups framed one
+    by one (Mid erythroid, Iron recycling macrophage, LYVE1+ macrophage,
+    Monocytes, NK) 7.6, 10.7, 9.5, 7.5 and 11.8, with `k` from 0.069 to 0.254.
+    At their default views Pancreas gave 2.29 (`k` 0.83), Suo 8.59 (0.22) in
+    2-D and 10.2 (0.19) in 3-D, PBMC 10k 12.9 (0.15) and 15.0 (0.13). On
+    Suo's whole view the rules gave `k` 0.076 (from the maximum), 0.153 (the
+    95th percentile) and 0.161, 0.221 and 0.268 (the typical rule at 0.75,
+    0.85 and 0.9). Over 8 × 8 blocks Suo's typical rule at 0.85 gives `k`
+    0.248 against 0.223 per pixel: slightly stronger ink.
+  - **Levels of detail** (Suo 2-D, ratio 1, forced levels):
+
+    | Points drawn | Size `s` | Weight | Ink mass | `W_typ` per pixel | 4 × 4 blocks | 8 × 8 | 16 × 16 |
+    |---|---|---|---|---|---|---|---|
+    | 1,000 | 2.13 | 124.3 | 1,676,912 | 106.3 | 49.4 | 23.7 | 12.0 |
+    | 5,956 | 2.13 | 20.9 | 1,673,081 | 23.2 | 14.0 | 9.95 | 7.89 |
+    | 35,496 | 1.60 | 6.22 | 1,675,257 | 12.1 | 9.08 | 8.06 | 7.30 |
+    | 86,658 (the level at rest) | 1.31 | 3.78 | 1,676,632 | 10.3 | 8.38 | 7.79 | 7.21 |
+    | 211,565 | 1.13 | 2.10 | 1,677,522 | 9.19 | 8.06 | 7.69 | 7.19 |
+    | 561,947 (every cell) | 1 | 1 | 1,677,648 | 8.49 | 7.90 | 7.65 | 7.18 |
+
+    At 10M (sprites under a pixel) the level of 3,848,325 points (`s` 1.122,
+    weight 2.06) held 5,246,038 against 6,605,570 with every point drawn: 79.4%,
+    `1 / s²`, before sprites under a pixel deposited their true area. The
+    shipped weights hold the mass at every forced level and at the automatic
+    one, in the live view and a kept one, to 1e-12 relative
+    (`tests/ink-look-contract.test.mjs`, 60,000 cells).
+  - **Memory.** 24 bytes a drawing-buffer pixel for the two targets, plus the
+    blocks and the reduction's levels: about 35 MB at 1440 × 1000, 138 MB at
+    2880 × 2000 and 354 MB at 5120 × 2880. In the app (Chromium, Pancreas, a
+    1440 × 900 window at ratio 1) the renderer counted 0.06 MB of GPU memory
+    in `full`, 29.9 MB in `ink`, 0.014 MB more once a gene was inked by values
+    (3,696 floats and the map's stops), and every ink byte freed back in
+    `full`.
+  - **Exactness of the shipped passes.** `tests/browser/ink-passes.spec.mjs`
+    draws a seeded cloud (sprites of 0.5 to 14 px, three layers, two panes,
+    both mixes) and finds it the same bytes twice and equal, byte for byte, to
+    a float64 reference of the passes, in Chromium, Firefox and WebKit.
+    `tests/browser/figure-export.spec.mjs` finds a figure of a pane at the
+    pane's size equal to the pane, with no tolerance, in the three engines, in
+    the worker and on the page, for a categorical field, a continuous field's
+    values and its colors.
+
 ## Tried and reverted
 
 - **Pacing every ambient frame by a GPU fence's latency** (2026-11-07). A fence measures latency, not occupancy, so it held back GPUs that keep up: smoke on Metal went from 60 to 45 fps. Replaced by pacing on the page's own lateness, confirmed by the fence only when a frame is due.
@@ -823,6 +1065,18 @@ where the day of the decision itself was not recorded.
   slow). Every report and every such call now names the opening it belongs to.
 - **A rule that added the spread and the poll interval** to the cheapest sample: see the
   2026-11-01 rows.
+
+- **Density ink: what its prototype and its build tried and dropped**
+  (2026-12-09). Half-float targets (the first plan; measured wrong, above). A
+  fixed `k`, and `k` from the densest pixel or the 95th percentile (above).
+  The typical density per pixel (it paled the ink at every coarse level). A
+  deposit that ignored a sprite's true area under one pixel (a level of
+  sub-pixel sprites lost 21% of its ink). The typical density counting the
+  read cells in full while some cells were not read (`k` 0.100 against 0.240).
+  Mixing in display values. The mean of colors as the only mix of a
+  continuous field (built first; the owner chose values, then the choice of
+  both). The option text "Density ink (overlaps add up)". The benchmark's pass
+  profiler naming the shared fold by the smoke build's uniform.
 
 ## Known limits and open items
 
@@ -897,6 +1151,33 @@ where the day of the decision itself was not recorded.
   identity). Re-check the legend note text, the layer colors and the rank
   rule against the code before relying on this page for them.
 
+- **Density ink is relative to the view.** Its darkness compares places
+  within one pane: each pane's typical place is inked to 0.85 at strength 1,
+  so a sparse dataset and a dense one look alike, and the ink is no density
+  estimate to compare across views.
+- **Density ink on a dark background**: dark palette colors fade where the
+  cells are sparse (no special case, by decision).
+- **Density ink at 10,000,000 cells with every point drawn** took 25.7 ms a
+  frame on the machine measured (13.1 ms with the level of detail on): the
+  float blending of every fragment grows with overdraw.
+- **Density ink's memory**, 24 bytes a drawing-buffer pixel while the look is
+  on (354 MB at 5120 × 2880), is counted and freed when the look is left, and
+  a device that cannot hold it refuses the look naming the bytes.
+- **Density ink and the draw order.** Float32 sums are exact only for one
+  order: drawn in reverse, up to 2 pixels moved by 1 level. The screen and a
+  figure draw the one order the look has; a second order would need its own
+  proof.
+- **The Mix row follows `visibility:changed`.** A future path that changes a
+  view's ink coloring without that event would leave the row as it was until
+  the next field change; the viewer's `setInkColoring` announces nothing
+  itself. A coloring published for another number of cells than the view's
+  mixes colors until the view's own is published.
+- **Density ink was timed on its prototype**, in Chromium only; the shipped
+  passes and Safari on real hardware are not timed yet.
+- **Density ink's history step**, "Shader quality: set to Density ink", wraps
+  to two lines in the history list, as most settings steps do: the list's
+  label column is about 140 px beside the time.
+
 ## Where the code and tests live
 
 | Concern | Module(s) | Tests |
@@ -922,12 +1203,16 @@ where the day of the decision itself was not recorded.
 | The frame loop and its pacing | `cellucid/assets/js/rendering/viewer.js`, `cellucid/assets/js/rendering/frame-phases.js`, `cellucid/assets/js/rendering/ambient-frame-pacing.js`, `cellucid/assets/js/rendering/pulse-layer-cache.js` | `cellucid/tests/frame-phases-contract.test.mjs`, `cellucid/tests/browser/frustum-culling-parity.spec.mjs` |
 | Overlays: the PAGA graph, the cell marker, their shared programs | `cellucid/assets/js/rendering/overlays/paga/`, `cellucid/assets/js/rendering/overlays/cell-marker/`, `cellucid/assets/js/rendering/overlays/shared/` (`disc-program.js`, `instanced-batches.js`), `cellucid/assets/js/rendering/cell-pick-gesture.js` | `cellucid/tests/paga-plan-contract.test.mjs`, `cellucid/tests/paga-overlay-contract.test.mjs`, `cellucid/tests/cell-pick-contract.test.mjs`, `cellucid/tests/browser/paga-overlay.spec.mjs`, `cellucid/tests/browser/compute-cell-pick.spec.mjs` |
 | Shader quality, fog, point-size curve | `cellucid/assets/js/rendering/shader-quality.js`, `cellucid/assets/js/rendering/shaders/fog-shaders.js`, `cellucid/assets/js/rendering/point-size-scale.js`, `cellucid/assets/js/rendering/shaders/high-perf-shaders.js` | `cellucid/tests/vertex-attribute-location-contract.test.mjs`, `cellucid/tests/high-perf-hidden-point-rejection-contract.test.mjs`, `cellucid/tests/browser/point-shader-no-depth-parity.spec.mjs`, `cellucid/tests/browser/sculpted-point-pass-state.spec.mjs` |
-
+| Density ink: the passes, the rule, the weights, the coloring and the mix | `cellucid/assets/js/rendering/ink/` (`ink-shaders.js`, `ink-pass.js`, `ink-weights.js`, `ink-coloring.js`), `cellucid/assets/js/rendering/high-perf/ink-look.js`, `cellucid/assets/js/rendering/read-cell-layer.js` (`neutralInkColor`), `cellucid/assets/js/app/state/managers/per-cell-array-ownership.js` (`recordInkColoring`, `inkColoringOf`, `publishInkColoring`), `cellucid/assets/js/app/state/managers/continuous-colors.js` (`writeContinuousPositions`) | `cellucid/tests/ink-k-rule-contract.test.mjs` (against `cellucid/tests/helpers/ink-reference.mjs`), `cellucid/tests/ink-look-contract.test.mjs`, `cellucid/tests/browser/ink-passes.spec.mjs`, `cellucid/tests/browser/ink-look.spec.mjs` |
+| What a density pass shares (float accumulation, the fold to one texel, the full-pane triangle, a cell's layer in GLSL, the GL state it borrows) | `cellucid/assets/js/rendering/density/` | `cellucid/tests/ink-k-rule-contract.test.mjs`, `cellucid/tests/smoke-transaction.test.mjs`, `cellucid/tests/benchmark-render-probes-contract.test.mjs`, `cellucid/tests/browser/ink-passes.spec.mjs`, the smoke specs |
+| Density ink's controls (the option, Ink strength, Mix) | `cellucid/index.html` (`#hp-shader-quality`, `#ink-controls`), `cellucid/assets/js/app/ui/modules/render-controls.js` (`inkStrengthAt`, `syncInkControls`), `cellucid/assets/js/app/ui/components/info-tips.js` (`shader-quality`, `density-ink`) | `cellucid/tests/render-controls-exact-contract.test.mjs`, `cellucid/tests/session-renderer-control-publication-contract.test.mjs`, `cellucid/tests/browser/ink-look.spec.mjs` |
+| The pass profiler's passes | `cellucid/assets/js/app/ui/modules/benchmark/pass-profiler.js` (`PASS_SIGNATURES`, `SHARED_PROGRAM_UNIFORMS`) | `cellucid/tests/benchmark-render-probes-contract.test.mjs` |
 ## Related pages
 
 - {doc}`07_rendering_pipeline_webgl_and_performance_notes` (the renderer:
   passes, culling, frame cost, footguns)
-- {doc}`12_figure_export_architecture`
+- {doc}`12_figure_export_architecture` and {doc}`36_decisions_figure_export`
+  (density ink in a figure)
 - {doc}`19_subsampling_specification` (the uniform rank behind levels of
   detail) and {doc}`20_read_path_architecture`
 - {doc}`23_decisions_partial_reading` (the gene sample and its size)
@@ -936,3 +1221,5 @@ where the day of the decision itself was not recorded.
 - {doc}`01_codebase_map_and_entry_points`
 - {doc}`../d_fields_coloring_legends/03_color_by_behavior` (what a user sees:
   the gray for 0, the fade, the legend note)
+- {doc}`../c_core_interactions/03_render_modes_points_vs_volumetric_smoke`
+  (what a user sees of density ink and its controls)

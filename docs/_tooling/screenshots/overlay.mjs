@@ -36,7 +36,7 @@ export const OVERLAY_ROOT_ID = 'cellucid-docs-capture-overlay';
  *
  * @param {{
  *   rootId: string,
- *   cursor: {x: number, y: number, state: 'hover'|'press'}|null,
+ *   cursor: {x: number, y: number, state: 'hover'|'press', shape: 'arrow'|'crosshair'}|null,
  *   rings: Array<{x: number, y: number, width: number, height: number,
  *                 label: string|null}>,
  * }} plan
@@ -106,7 +106,27 @@ export function paintOverlay(plan) {
     }
   }
 
-  if (plan.cursor !== null) {
+  if (plan.cursor !== null && plan.cursor.shape === 'crosshair') {
+    // The pointer the page gives the point (`cursor: crosshair`, a pick or a
+    // stroke armed over the plot), drawn as it is shown: a cross centered on
+    // the point, white with a dark outline like the arrow.
+    const SIZE = 25;
+    const holder = document.createElement('div');
+    holder.style.cssText = [
+      'position:absolute',
+      `left:${plan.cursor.x - SIZE / 2}px`,
+      `top:${plan.cursor.y - SIZE / 2}px`,
+      `width:${SIZE}px`,
+      `height:${SIZE}px`,
+      'filter:drop-shadow(0 1px 2px rgba(0,0,0,0.55))',
+    ].join(';');
+    holder.innerHTML =
+      `<svg width="${SIZE}" height="${SIZE}" viewBox="0 0 25 25" ` +
+      'xmlns="http://www.w3.org/2000/svg">' +
+      '<path d="M12.5 1 V24 M1 12.5 H24" stroke="#141414" stroke-width="4" stroke-linecap="square"/>' +
+      '<path d="M12.5 2 V23 M2 12.5 H23" stroke="#ffffff" stroke-width="1.6"/></svg>';
+    root.appendChild(holder);
+  } else if (plan.cursor !== null) {
     // viewBox units are the classic arrow outline; the hotspot is (1,1), so the
     // glyph is offset by the same fraction of its rendered size to put the tip
     // exactly on the requested point.

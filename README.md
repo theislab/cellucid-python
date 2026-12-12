@@ -17,7 +17,7 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
   synthetic benchmark measures what your own GPU sustains
 - **AnnData-first workflow** for the Scanpy ecosystem (`.h5ad` and Zarr), plus MuData (`.h5mu`, MuData Zarr), Loom, 10x Cell Ranger `.h5` and `outs/`, MatrixMarket folders and R objects (`.rds`, `.rda`), read by the browser itself
 - **Cellucid-ready AnnData** (`prepare()`): one standard `.h5ad`, `.zarr` or `.zarr.zip`, laid out for fast browser reads, that you can host locally, on GitHub, on any web host, or behind a server
-- **Genes + metadata overlays** optimized for interactive querying
+- **Genes + metadata overlays** optimized for interactive querying, and Density ink, a look in which overlapping cells add up instead of covering one another
 - **Connectivity + dynamics**: KNN edges and animated vector fields (RNA velocity / drift)
 - **Collaboration**: community annotation voting with optional GitHub sync
 - **Publication export**: SVG (vector) and high-DPI PNG figures
@@ -56,7 +56,8 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
   neighbor graph, a trajectory, under scanpy's and Palantir's keys) and its Marker genes results (as
   scanpy's `rank_genes_groups`), and writes them onto an AnnData or MuData on
   `plan.apply()`, recorded in
-  `uns['cellucid']['history_applied']`
+  `uns['cellucid']['history_applied']`. What is written is tested by writing it
+  to a file, reading it back and running scanpy's own calls on it
 - **Local agents**: `cellucid mcp` (`pip install 'cellucid[mcp]'`) lets Claude
   Code, Claude Desktop or Cursor work in a viewer on your computer (a
   notebook's, a script's, R's, or one it opens with `--open`) with the web
@@ -135,7 +136,9 @@ in, the web app's exports, re-analyzing a selection, subsampled views:
 To share or host a dataset, write a Cellucid-ready AnnData once. It is still a
 standard AnnData, with the expression matrix gene-major, the cells in priority
 order (so a subsample is the first rows of every array; `restore_original_order()`
-puts a file read with anndata back in the order given) and the dataset's name,
+puts a file read with anndata back in the order given), the neighbor graph in
+`obsp['connectivities']` with scanpy's record of it in `uns['neighbors']` when
+the source has one, and the dataset's name,
 citation and launch defaults in `uns['cellucid']`, so the browser reads one
 gene with one round trip and the file names itself (on a 562k-cell dataset
 over a simulated 80 ms link: opened in 0.25 s, the first gene in 0.09 s; see

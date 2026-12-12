@@ -77,6 +77,11 @@ dev = [
     # gate alike, so the dev extra brings the mudata extra with it.
     "cellucid[mudata]",
     "cellucid[mcp]",
+    # The round-trip matrix's scanpy reader (tests/round_trip_dump.py) runs
+    # the scanpy calls the structure table names for each element written;
+    # pl.paga draws through igraph, which scanpy's own paga extra brings.
+    # 1.11.5 is the last release for Python 3.11; 1.12 needs 3.12.
+    "scanpy[paga]>=1.11.5,<1.13",
     "pytest>=7.0",
     # The workflow contracts read the workflows as data.
     "pyyaml>=6.0",

@@ -119,7 +119,7 @@ to disk or read again, never what can be opened or shown.
   arrays of its value pool that are shown, the head's, a paused draft's or
   read by work under way, each buffer once; the arrays of earlier steps are
   a share, below), a chain of kernel programs while a computation runs
-  (`'compute'`, {doc}`40_decisions_compute`), and,
+  (`'compute'`, {doc}`40_decisions_compute/05_engine_and_worker_gang`), and,
   where the browser measures the page
   (`measureUserAgentSpecificMemory`: cross-origin isolated pages of Chromium
   only, {doc}`39_decisions_cross_origin_isolation`), what

@@ -172,9 +172,11 @@ Any static host works (GitHub Pages, Netlify, S3+CloudFront, Cloudflare Pages, n
      `service-worker.js` (a root file, since a service worker controls only
      pages below its folder) once it has loaded, with its build id
      (`?build=`) and the content version of `service-worker.js` itself
-     (`&v=`, written into the boot script by the generator), and names the
-     files it loaded once the startup
-     files' preloads have settled (`renderPageBoot`; a file still arriving is
+     (`&v=`, written into the boot script by the generator). Once the startup
+     files' preloads have settled it names the files it loads, each as it
+     finishes loading (`renderPageBoot`: a buffered `PerformanceObserver` of
+     resource entries, so a file loaded later, such as a worker script, is
+     named too; a file still arriving is
      in neither the resource timing nor the HTTP cache, so the worker would
      fetch it twice). The worker keeps every
      same-origin file under `assets/` whose address names its bytes (a `?v=`

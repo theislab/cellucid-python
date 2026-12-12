@@ -43,7 +43,7 @@ Paths are under `cellucid/assets/js/`.
    `n × n` array by row slab, `placedGraphLines` a graph placed on other
    rows than its own, in its own rows: a MuData modality's graph on the
    store's cells, and a computed graph (mounted from the computed store,
-   {doc}`40_decisions_compute`) on the file's cells. Either names the stored
+   {doc}`40_decisions_compute/09_mounted_view_and_reads`) on the file's cells. Either names the stored
    graph and its two row maps (`graphPlacement`), so the readers below work
    on it as on a stored graph.
 2. **A subsample's graph is its induced subgraph, read in stored order**
@@ -73,7 +73,7 @@ Paths are under `cellucid/assets/js/`.
    weights, and two finishers read it: `strengthsOf` makes the drawn edges
    of the next item, and `symmetricCsrInto` writes the graph in rows for a
    computation (`reader/compute-reads.js` `fillGraph`;
-   {doc}`40_decisions_compute`). There is one check, so a graph the page draws is the graph a
+   {doc}`40_decisions_compute/09_mounted_view_and_reads`). There is one check, so a graph the page draws is the graph a
    computation reads, and a matrix one refuses the other refuses with the
    same words.
 4. **What leaves the worker is the forward adjacency** (`ConnectivityEdges`):
@@ -107,7 +107,7 @@ Paths are under `cellucid/assets/js/`.
    details are on page 07. The screen-space quad of a line is one GLSL
    chunk, `LINE_QUAD_GLSL` (`rendering/shaders/edge-grid-shaders.js`), which
    the connectivity program and the PAGA graph's edge program include
-   ({doc}`40_decisions_compute`, the trajectory on the page). Making it a
+   ({doc}`40_decisions_compute/17_trajectory_on_the_page`, the trajectory on the page). Making it a
    chunk changed no pixel of the connectivity edges: the same 3-D graph of
    20,000 edges, drawn from the same records with the vertex shader before
    and after, gave identical pixels at line widths 1 and 2.5 in Chromium,

@@ -142,8 +142,9 @@ host (Google Drive and OneDrive read one byte of it beside the request that
 finds the file; Figshare reads its first 512 KiB again there), and only what no earlier opening
 read is downloaded. A store folder on a web host keeps its files the same
 way only when its files are named by their content (Hugging Face; GitHub,
-read at the commit that last changed the folder); a folder on a plain
-host is read anew at each opening. A file on this machine or served from a
+read at the commit that last changed the folder; a dataset catalog that
+names the store's `version`, as the sample datasets' does); any other
+folder on a plain host is read anew at each opening. A file on this machine or served from a
 notebook (`cellucid serve`, a widget) keeps no downloaded parts: it costs
 no download. Before anything kept is used, every opening
 asks the source for the file's version; what is kept of another version is

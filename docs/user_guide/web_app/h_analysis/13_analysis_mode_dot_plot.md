@@ -145,7 +145,8 @@ from), added, removed or reordered, the groups are ordered as without one, and
 the line turns amber, its **(i)** saying why: compute the dendrogram again on
 the field as it is now. Without a dendrogram, the groups are clustered by the
 plotted genes' mean profiles (correlation distance, average linkage, scipy's
-leaf order).
+leaf order), on the analysis workers, so thousands of groups leave the page
+responsive.
 
 When the file holds `dendrogram_cell_type` and you compute another of
 `cell_type` (`dendrogram_cell_type_2`, since a file's own key is never

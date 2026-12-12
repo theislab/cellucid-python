@@ -13,10 +13,11 @@ install.packages(c("testthat", "jsonlite", "httpuv", "later", "curl", "Matrix", 
 testthat::test_local()
 ```
 
-The core run tests each part of the package once (eight files, listed in
+The core run tests each part of the package once (nine files, listed in
 `tools/test-core.R`: preparing from the objects people hold, the viewer
-channel, the served store, sessions, the data-mapping and subsampling
-fixtures, the generated actions, and the comment-history check). Run it after
+channel, the served store, sessions, the core round-trip cases, the
+data-mapping and subsampling fixtures, the generated actions, and the
+comment-history check). Run it after
 every change; `testthat::test_local()` is the full run:
 
 ```sh
@@ -31,10 +32,10 @@ R CMD build .
 R CMD check --as-cran cellucid_<version>.tar.gz
 ```
 
-`Matrix`, `SeuratObject` and the Bioconductor packages (`SingleCellExperiment`,
-`SummarizedExperiment`, `S4Vectors`, `DelayedArray`) are `Suggests`
-dependencies; the tests that need one skip without it, so install them to run
-those tests.
+`Matrix`, `SeuratObject`, `Seurat`, `ggplot2`, `reticulate` and the Bioconductor packages
+(`SingleCellExperiment`, `SummarizedExperiment`, `S4Vectors`, `DelayedArray`, `anndataR`,
+`rhdf5`) are `Suggests` dependencies; the tests that need one skip without it, so install
+them to run those tests.
 
 The MCP tests wait for the server's start and its end on those events alone,
 never on a clock: they are R's start, its package load and its teardown, as
@@ -62,6 +63,30 @@ CELLUCID_ANNDATA_PYTHON=/path/to/venv/bin/python \
 It also writes integer counts above 2^24 and reads them back exactly, as
 float64.
 
+### The round-trip cases
+
+`tests/testthat/test-anndata-round-trip.R` runs the cases of the shared table
+(`fixtures/anndata_round_trip.json`) this package drives: each golden session
+applied entry by entry to a SingleCellExperiment and a Seurat object, every
+plan compared with the golden's and every element found in its home in the
+object, with Seurat's own calls run on the result; and the store
+`cellucid_prepare()` writes read back by anndataR, which makes it a
+SingleCellExperiment and a Seurat object
+({ref}`what every writer guarantees <anndata-round-trip>`).
+`CELLUCID_ROUND_TRIP_TIER` chooses the cases: `core` (what `tools/test-core.R`
+runs), `full` (the default) or `heavy`. The cases read their inputs from the
+web repository's checkout and skip without it, or without Seurat and anndataR.
+A Seurat call that draws a plot is built with `ggplot2`. `RunUMAP` on a graph
+runs through Python's umap-learn, by `reticulate`, in the first of the Pythons
+named by `CELLUCID_UMAP_PYTHON`, `CELLUCID_PYTHON` and `python3` on the `PATH`
+that can `import umap, sklearn, scipy, numpy`. Without one, without
+`reticulate`, and on CRAN (`R CMD check`, where `NOT_CRAN` is not `true`),
+that call is not run: the case checks everything else, then is skipped,
+naming each element whose call was not run. Such a call neither passes nor
+fails, so it neither holds an open mark on that element nor asks for the
+mark to be dropped. With none found while `CELLUCID_UMAP_PYTHON` is set, the
+run fails and names it.
+
 ### The cross-writer check
 
 `tests/testthat/test-cross-writer.R` writes several inputs (every kind of
@@ -87,6 +112,7 @@ Python's `show_anndata()` serve, with the same `CELLUCID_PYTHON`.
 |---|---|
 | `test-prepare.R` | The written store, read back with an independent base-R reader (`helper-store.R`): root and element encodings; `obs` column encodings (categorical, string array, float64 with NaN, bool, nullable boolean and integer); `X` as float32 CSC with int32 indices, stored zeros dropped, float64 for integer counts above 2^24; category-code types at pandas' thresholds; chunk sizes of `X` and the graph; `format` and the `out_path` it requires; `obsm`, vector fields, `obsp`; `uns['cellucid']` with only the defaults that were set, and the outlier quantiles a `latent_key` stores; consolidated metadata; the `.zarr.zip` holding the same bytes with every entry stored; chunk padding and `vlen-utf8` strings; format 3's `blosc` codec on shuffled arrays, each frame (header, block size, blocks, one stream per byte plane, whole copies) the one c-blosc writes; dense gene-major `X`; unique names; `gene_identifiers`; every validation error; the write-then-move and `force` behavior |
 | `test-anndata-interop.R` | Python's anndata reads both outputs without a warning, value for value |
+| `test-anndata-round-trip.R` | The round-trip cases this package drives (above): every plan, every element in its home in a SingleCellExperiment and a Seurat object, Seurat's calls on them, one more apply adding nothing to the object's size, and a prepared store read by anndataR; what anndataR or Seurat cannot read is marked in the table with the tool's version, and a mark that no longer holds fails |
 | `test-cross-writer.R` | The same input written by `cellucid_prepare()` and by Python's `cellucid.prepare()` (through `tests/testthat/python/cross_writer.py`) gives identical stores: every `.zgroup`, `.zattrs` and `.zarray` document (encodings, dtypes, shapes, chunks, codecs, fill values) and every value. Runs with the Python named by `CELLUCID_PYTHON` (else `python3`) when it imports `cellucid`, `anndata` and `zarr`; skipped otherwise and on CRAN |
 | `test-latent-outliers-conformance.R` | The outlier-quantile kernel against the web app's numpy conformance fixture (`fixtures/latent_outlier_conformance.json`, compared with the web repository's file), byte for byte; how each kind of `obs` column is partitioned |
 | `test-transition-drift.R` | `cellucid_transition_drift()` against the conformance fixture shared, byte for byte, with `cellucid-python` (`fixtures/transition_drift_conformance.json`, written by cellucid-python's `scripts/generate_transition_drift_conformance.py` with exact rational arithmetic; the copy compared with cellucid-python's file): exact cases bit for bit, general cases within the forward-error bound the fixture states, each with the matrix dense and sparse; every input form; the drift stored by `cellucid_prepare(vector_fields = )`; every refusal |

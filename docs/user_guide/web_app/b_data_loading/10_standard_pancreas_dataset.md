@@ -43,7 +43,8 @@ The public dataset exposes:
   genes"`): the library size **Data mapping › Expression values** normalizes
   by, read as one column;
 - 3,753 ordered, source-marked, nonconstant genes for on-demand coloring;
-- 33,476 exact weighted connectivity edges;
+- 33,476 exact weighted connectivity edges, with scanpy's record of the graph
+  (`uns['neighbors']`);
 - three UMAP embeddings and the 50-component PCA, which is the dataset's
   latent space (`latentKey`); and
 - one vector field, `velocity` (the `obsm` arrays `velocity_umap_1d`,

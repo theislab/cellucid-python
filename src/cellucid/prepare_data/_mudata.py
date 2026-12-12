@@ -102,6 +102,9 @@ class Modality:
     #: Scanpy's colors of its own obs columns, its ``uns['<column>_colors']``
     #: (``_inputs.written_obs_colors``).
     colors: Mapping[str, np.ndarray] = field(default_factory=dict)
+    #: Scanpy's record of the modality's graph, its ``uns['neighbors']``
+    #: (``_data.graph_record``), as written; empty without one.
+    neighbors: Mapping[str, Any] = field(default_factory=dict)
 
     def stored_matrix(self) -> Any:
         """The modality's X as it is written: gene-major in its written row
@@ -216,7 +219,7 @@ def resolve_modality(mdata: Any, name: str, *, stored: bool = False) -> Modality
     ``obs['cellucid_original_position']`` is each row's original row in it
     (``Modality.given``), composed with the written order.
     """
-    from ._data import default_expression_of
+    from ._data import NEIGHBORS_RECORD, default_expression_of, graph_record_components
 
     modality = mdata.mod[name]
     update = "rebuild them with mdata.update()"
@@ -245,6 +248,10 @@ def resolve_modality(mdata: Any, name: str, *, stored: bool = False) -> Modality
         graph = default_graph(modality.obsp.keys(), modality=name)
         if graph is not None:
             obsp["connectivities"] = resolve_connectivities(modality.obsp[graph], modality.n_obs)
+        notes: list[tuple[str, str]] = []
+        record = graph_record_components(modality.uns, graph, where=f"{where}.uns", notes=notes)
+        for _, note in notes:
+            console_print(note)
     except (TypeError, ValueError) as error:
         raise _modality_error(name, error) from error
     obsmap = _placement(
@@ -283,6 +290,7 @@ def resolve_modality(mdata: Any, name: str, *, stored: bool = False) -> Modality
         matrix=matrix,
         genes_from_raw=expression == "raw",
         given=given,
+        neighbors={NEIGHBORS_RECORD: record["neighbors"]} if record else {},
     )
 
 
@@ -341,7 +349,7 @@ class MuDataLayout:
                     var=modality.var,
                     obsm=modality.obsm,
                     obsp=modality.obsp,
-                    uns=dict(modality.colors),
+                    uns={**modality.neighbors, **modality.colors},
                 )
             )
             del x

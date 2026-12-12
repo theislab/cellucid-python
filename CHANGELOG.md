@@ -13,12 +13,38 @@ Version 0.9.8 is a patch release on 0.9.7. Files prepared, sessions saved
 viewer protocol is still schema 5: use the Python and R packages of this
 release with the web app of this release. The main changes are:
 
+### Highlights
+
+- **Compute, in the browser.** A new section of the Analysis panel takes a raw
+  count matrix to quality control, a gene selection, PCA, neighbors, a UMAP and
+  clusters, and goes on to trajectories, gene scores, doublets, quality checks,
+  a comparison of conditions and mapping onto an annotated reference. Each
+  method follows scanpy (or the package it stands for) in its parameters and
+  the keys it writes, says before it runs what it will cost, and gives the same
+  result in every browser. Nothing is installed or uploaded.
+- **Refine clusters by drawing.** Draw a line across a cluster to split it,
+  from one to another to join them, or slide through a ladder of resolutions.
+- **Density ink.** A new look for crowded maps: overlapping cells add up like
+  ink instead of covering one another, on screen and in figures.
+- **Files with no embedding open**, a raw 10x `.h5` among them, ready to
+  compute one.
+- **Results go back into your data.** Save the state as a new AnnData or, in
+  Chrome and Edge, into the Zarr folder it was opened from, or apply a session
+  to your own object in Python or R. scanpy finds each result where it keeps
+  its own, a renamed column is renamed in scanpy's records too, and an R object
+  saved with its results opens with all of them.
+- **Agents show you what they found.** An agent takes a picture of a view or a
+  plot and shows it as a figure of its reply, kept with the step it is of,
+  exported with the chat and carried by a shared session.
+- **Figures sized as they are printed**: a width in millimeters, text in
+  points, and panels, legends and axes laid out as one figure.
+
 ### Web app
 
 #### Compute
 
 - **Cellucid computes new data in the browser: QC metrics and outlier flags,
-  a gene selection, PCA, neighbors, a UMAP, a t-SNE, a ForceAtlas2 layout,
+  size factors, a gene selection, PCA, neighbors, a UMAP, a t-SNE, a ForceAtlas2 layout,
   the density of cells in an embedding, Leiden clusters (sub-clusters, and a
   ladder of resolutions) and a dendrogram of them, a trajectory: diffusion
   maps, diffusion pseudotime, PAGA, Palantir's pseudotime with each cell's
@@ -63,6 +89,12 @@ release with the web app of this release. The main changes are:
   thresholds in `uns['outlier_thresholds']` and drawn per sample. A
   new threshold never reads the matrix again; QC metrics are computed first
   when there are none. A flag removes nothing: filter on it.
+- **Compute › Prepare: size factors** (`compute.normalize-total`). Each cell's
+  size factor, as scanpy's `pp.normalize_total` keeps it under `key_added`
+  (`obs['size_factor']`): the cell's total count over the Expression values
+  target, if asked without the highly expressed genes
+  (`exclude_highly_expressed`, `max_fraction`). The matrix is never rewritten.
+  Its details draw the factors' histogram.
 - **Compute › Prepare: gene selection, in five flavors.** The binomial
   deviance of the counts by default (as Best Practices advises; scry's
   `devianceFeatureSelection`), Pearson residuals, `seurat_v3`, `seurat` and
@@ -186,7 +218,9 @@ release with the web app of this release. The main changes are:
   on this computer (`Needs neighbors · about 12 s`); the (i) beside it lists
   the steps, the time of each, the memory, what is read from the file and the
   workers, and what is found computed already. A run that may not fit in
-  this browser says so, with the number of cells that would; Run stays yours
+  this browser, counting what is read for it beside the computation's own
+  memory, says so, with the most cells that would where they take less time
+  than the whole run; Run stays yours
   to press. The first estimate of a method on a computer comes from rates
   Cellucid ships with (what each part took on one reference machine, on a
   full set of workers, in the middle of the largest and a mid-sized sample
@@ -401,8 +435,9 @@ release with the web app of this release. The main changes are:
   apply of the same session relabeled).
   Computed results keep data frames, one cell and cells, and the reader
   presents them as anndata does on any object; the shared structure table
-  (`computed_structures.json`) is schema 3, with the form of each structure in
-  its slot and whether it follows a grouping.
+  (`computed_structures.json`) is schema 4: the form of each structure in its
+  slot, whether it follows a grouping, where an R object keeps it, the scanpy
+  and Seurat calls that read it, and which of scanpy's records name a column.
 - **The Leiden and Palantir diffusion map methods are titled Leiden and
   Palantir map**, so their status and queue lines fit the narrowest sidebar
   ("Cancel Leiden").
@@ -430,11 +465,6 @@ release with the web app of this release. The main changes are:
   the steps between, and a read of an output whose workers ended fails with
   them. An output stream's default block is a multiple of the workers that
   write it (about 6 % of Palantir's shortest paths was idle workers).
-- **Fixed: gene trends along a Palantir pseudotime with two or more fates
-  stopped before they finished.**
-- **Fixed: a load of a column of an `obsm` element was cancelled when a
-  computed column of `obs` landed meanwhile** (a field's place in the list
-  now follows when it was mounted, so a landing moves no field).
 - **PAGA by a grouping whose name no store can hold (an `.h5ad`'s
   `louvain:0.5`), and gene trends along a fates frame whose columns no store
   can name, are no longer refused**: a key made of the data takes the name a
@@ -450,24 +480,11 @@ release with the web app of this release. The main changes are:
   modality stores is read by DPT and UMAP's PAGA start, which are then the
   modality's; gene trends along a modality's Palantir pseudotime follow its
   fates.
-- **Fixed: Palantir whose terminal categories hold `/` or `:` computed to its
-  end and then failed to store.** The fates' columns are named as a store
-  holds them (`NK/T` is `NK_T`), and a note says so.
-- **Fixed: DPT from a root whose connected part none of the diffusion
-  components read varies on wrote 0 for every cell of that part**; it is
-  refused in words, offering more components.
 - **Palantir on diffusion maps with no diffusion component, and gene trends
   along a pseudotime of one value only the run could read, are refused in
   the method's words** instead of a program's error.
-- **Fixed: on a file with no embedding, the PAGA switch and the root's Pick
-  on the plot stayed off** after a view showed its first embedding.
 - Palantir's "In Palantir" lines leave out cells with no coordinates, on
   which Palantir's own neighbour search stops.
-- **Fixed: on a Cellucid-ready file (its rows stored in priority order, as
-  every sample is), the diagnostics that group cells by a field put cells in
-  other groups' places**: DPT's and Palantir's *Pseudotime by group*,
-  Palantir's *Fates by group* and QC flags' *Thresholds per sample* (each
-  group's flag count) now draw each group from its own cells.
 - **Show when done colors the view by a result's first column** (Palantir's
   pseudotime, QC metrics' total counts), not by each in turn. A column with
   no value to draw (Palantir's entropy when no terminal state stands out)
@@ -573,7 +590,10 @@ release with the web app of this release. The main changes are:
   frame, a host without cross-origin isolation), a computation's workers pass
   the page only the bytes they wrote for each other, in pieces of at most 1
   MiB, and give nothing back through it; each worker holds only the part of
-  the matrix its own share of the work reads; and PCA sums its cells ×
+  the matrix its own share of the work reads, and of a neighbor graph and of
+  labels read cell by cell only its own cells' rows (t-SNE and label
+  propagation; label propagation counts 3.9 GiB on 8 workers at 561,947
+  cells); and PCA sums its cells ×
   components working block where each part of it lives instead of copying it
   to every worker, in the same bits. PCA on 561,947 cells passes 3.4 GB
   through the page instead of 290 GB, is counted at 4.4 GiB instead of 6.6,
@@ -705,8 +725,9 @@ release with the web app of this release. The main changes are:
 - **A gene selection computed on a dataset whose expression is mapped to
   `raw`** (`raw.var`) travels in a share with its values and is written by
   Save AnnData.
-- **The price counts what the run waits for**: a start of the browser's
-  workers already under way for what is left of it when the run reaches it,
+- **The price counts what the run waits for**: the start of the browser's
+  workers, at what starting them took on this computer, or, when one is
+  already under way, what is left of it when the run reaches it,
   and the run's own stages (planning, claiming its result, recording its step),
   which it left out; storing is priced by the elements stored and their bytes,
   and a result asked to be shown by the elements it shows. A step that takes a
@@ -781,7 +802,8 @@ release with the web app of this release. The main changes are:
   workers, a large computation leaves the page's memory at its high-water mark
   until a later computation reuses it, and a page past the content process's
   2 GB limit pauses for up to about 0.2 s as the browser releases memory: both
-  are the browser's own (developer doc 40 names the report for WebKit). On a
+  are the browser's own (developer doc 40, the page's frames, names the report
+  for WebKit). On a
   page that shares memory every frame of Prepare on the largest sample dataset
   stays under 30 ms in Safari's engine with no test driver attached. In
   Firefox a frame can wait for cores other programs hold.
@@ -807,10 +829,6 @@ release with the web app of this release. The main changes are:
   replaced**: the PAGA is made again first in the same run and read from what
   the run stored. It is refused, with why, only when the groups the PAGA was
   computed by were replaced too.
-- **Fixed: on a MuData whose mapped modality measured some of the cells,
-  neighbors of every cell failed at storing** when the latent space was made
-  first: the PCA made on the modality's cells is read through every cell, and
-  the cells it has no row for are left out and said.
 - **A PAGA the file stores that no longer fits its groups is refused as
   such** ("the file's uns['paga'] cannot be read: …"), not as none computed.
 - **Palantir's price plans its second part as the run does**: where that part
@@ -864,7 +882,7 @@ release with the web app of this release. The main changes are:
   largest θ at which the layout keeps each cell's neighbours as well as
   fa2-modified with the exact repulsion (on Pancreas 0.2593, the bar 0.2590).
   Its details plot the movement of each iteration. On the largest sample
-  dataset about 67 s in 2D and 76 s in 3D.
+  dataset about 68 s in 2D and 142 s in 3D.
 - **Compute › Neighbors and embeddings: Density**
   (`compute.embedding-density`), scanpy's `tl.embedding_density`: the density
   of cells in any obsm embedding of 2 or 3 columns, stored or computed
@@ -902,7 +920,9 @@ release with the web app of this release. The main changes are:
   whatever the latent's width; a PCA start of more dimensions than the latent
   has columns is refused before anything runs, as umap-learn and scanpy refuse
   it, and says what to do instead. A t-SNE of a latent space of one column is
-  refused the same way.
+  refused the same way. So is a start of more dimensions than the cells spread
+  along, whatever the columns (spatial coordinates stored as x, y and 0), once
+  the run has read them; the refusal says how many directions there are.
 - **A record's `None`** (the density's `covariate` over every cell, a QC flags
   record not held per sample, PCA's `mask_var` of every gene) is written as
   anndata's null element by Save AnnData, so `sc.pl.embedding_density` reads
@@ -916,14 +936,6 @@ release with the web app of this release. The main changes are:
   sample handed over 4.2×). The engine's stated parts grow with the gang and
   the partial values a call merges, and a heavy phase states the time its code
   takes to warm up on a fresh gang.
-- **Fixed: a UMAP or ForceAtlas2 of a neighbor graph the file stores with no
-  neighbors record** (every sample dataset's `obsp/connectivities`) starts from
-  the latent space the data mapping names, else the best one by its name, of
-  the graph's own modality, not from `X_pca`. On Suo, Garcia, He and Kanemaru,
-  whose `X_pca` has 2 columns, a PCA or spectral start read those 2 columns,
-  and a 3D layout from a PCA start was refused. A neighbors record still
-  decides where there is one (`use_rep`, `n_pcs`; `X_pca` where it names none,
-  as scanpy writes it).
 - **A computation's price follows its shape**: each phase of a method is
   priced from the runs this browser measured nearest it, placed by what the
   engine and the program state it costs, and never less for a larger shape,
@@ -1117,11 +1129,15 @@ release with the web app of this release. The main changes are:
 - **Compute › Reference mapping** (`compute.ingest`, scanpy's `tl.ingest`):
   the cells of the dataset open projected on a reference dataset's principal
   components, each given the label most of its nearest reference cells carry
-  (15 by default, scanpy's; **Vote**: one vote a neighbor, scanpy's, or
+  (as many as the reference's own neighbor graph was made with, else 15, as
+  scanpy takes them; **Vote**: one vote a neighbor, scanpy's, or
   weighed by nearness), and placed on the reference's embedding by
-  umap-learn's `transform`: the reference's cells stay where they are, each
+  umap-learn's `transform`, with the curve of the very UMAP they are placed on: the reference's cells stay where they are, each
   new cell starts at its neighbors' weighted mean and is moved for 100
-  epochs, pushed by reference cells only. Each label has a confidence, the
+  epochs, pushed by reference cells only. One run carries several labelings
+  (**Labels carried › Several…**: cell types at two levels, say) over one
+  search, each voted as a run carrying it alone would vote it and written
+  under its own key. Each label has a confidence, the
   share of the voting neighbors (those that carry a label) that carry the
   cell's (by weight, when weighed by nearness). Written under scanpy's keys:
   the label under the reference's own key (`obs['cell_type']`) with
@@ -1187,15 +1203,19 @@ release with the web app of this release. The main changes are:
   reason, and one that is no longer the dataset the result read refuses the
   making.
 - **A query's nearest reference cells are found by Cellucid's own search**:
-  every query cell against every reference cell under 37,500 query cells,
+  every query cell against every reference cell under 33,500 query cells,
   else a walk of the reference's own neighbor lists from the leaf of its
   order tree the cell lies in (pynndescent's query), its recall measured on a
   sample of the cells and reported. The weights on them are those of
   umap-learn's `transform`. The result is the same in every browser, on any
   number of cores, over either transport.
 - **A run whose steps the data decide is priced at its most, said "up
-  to"** (label propagation: `up to about 15 s`), and measured at the steps it
-  took.
+  to"** (label propagation, Palantir: `up to about 15 s`), and measured at the
+  steps it took; the same result made again on the page is priced at the steps
+  its earlier run took. A method whose second part is sized by what its first
+  finds (doublets by each sample's genes, Palantir by its waypoints) is priced
+  the same way in time, reads and memory (`up to about 23 min`, `up to
+  4.0 GB`), and again at what its earlier run found.
 - **A labeling option can offer an explicit "none"** as a choice of its own
   (`false`, such as "One sample"), apart from Automatic; an option that needs
   a field asks for one ("Choose…") and refuses to run until a field or that
@@ -1261,22 +1281,18 @@ release with the web app of this release. The main changes are:
 - The time left in a read and the time a step was taken are rounded before
   their unit is chosen: 59.5 s left reads "~1 min", and a step taken 59 min
   40 s ago "1 h".
-- **Fixed: a dendrogram computed on a page could not be stored, and the
-  details and `compute_result` of a gene score failed.**
-- **Fixed: labeling agreement, batch mixing and condition enrichment
-  computed with only the last labeling they read.** Each labeling now reaches
-  the computation by its role, and a planned step is no longer taken by a
-  plan whose first labeling's categories have changed; labeling agreement no
-  longer reads both labelings on the page before it runs.
 - **Making a result again from its recipe when the labeling it read must be
   made again in the same run is refused, with what to compute first.** PAGA
   and the dendrogram failed there with an internal error, and QC flags per
   sample computed every cell together.
-- **Fixed: a PCA that makes its gene selection first could not be priced** on
-  a dataset of more than 4,000 genes stored by genes.
 
 #### Opening and reading data
 
+- **A connection that slows during large reads is no longer taken for one
+  with a longer round trip.** A read of more bytes than a round trip carries
+  no longer measures the round trip, and many reads that end together are
+  measured as one stretch: a simulated host that fell from 10 to 2 MB/s was
+  planned at about 3 s a round trip, and Compute priced a 2.5 s gene score at 26 s.
 - **Fixed: a MuData file with a modality that has no matrix did not open**
   when that modality was the one it opens with, and moving to it took an `X`
   it does not have (mudata 0.4 writes such an `X` as anndata's null element).
@@ -1311,6 +1327,21 @@ release with the web app of this release. The main changes are:
   wherever the dataset is shown, and an entry's `name` names a file that names
   itself nowhere (a raw `.h5`) once it is opened, as it did in the picker (a
   file's own name still wins).
+- **A dataset catalog entry of a Zarr folder may carry `version`**, what names
+  the store's content. A folder on a web host has no version of its own, so it
+  was read anew at each visit; under the version its catalog names, what is
+  read and computed of it is kept in this browser for the next one (the PCA a
+  reference mapping makes on it among them), and dropped once the folder opens
+  under another. The sample catalog names one for each sample's store.
+- **An R object opens whole.** Every entry of a Seurat object's `misc` or a
+  SingleCellExperiment's `metadata(x)` is read as `uns` (a column's colors,
+  scanpy's records: neighbors, PAGA, marker genes), the loadings and the gene
+  tables `cellucid_apply_session()` wrote as `varm`, and a modality's own cell
+  columns (`cell_type_rna`), reductions and records as that modality's. An
+  object a session was applied to in R, saved with `saveRDS()`, opens with each
+  result where the session showed it. Objects anndataR makes from an AnnData
+  open with all their embeddings (a `LinearEmbeddingMatrix` with its loadings,
+  a `data.frame` of numbers).
 
 - **Opening does not get slower as the browser keeps more.** What Cellucid
   keeps in the browser (converted stores, downloads, the downloaded parts of
@@ -1549,7 +1580,9 @@ release with the web app of this release. The main changes are:
   Each records its cells' total counts (`obs['total_counts']`, summed over
   the whole source before any gene was selected: Pancreas's 27,998 genes, the
   atlases' 8,192 integration genes; `uns['cellucid']['totalCounts']`), so
-  normalizing a sample's genes reads one column instead of every gene.
+  normalizing a sample's genes reads one column instead of every gene. Each
+  keeps its source's record of its neighbor graph (`uns['neighbors']`), so
+  scanpy's graph tools run on a sample as on any AnnData.
 - The opening's transfer rate leaves out the time it waits on you (an `.rda`
   asking which object to open, a sign-in): beside the question it fell for as
   long as you read it, and it stayed low after you chose. No rate is shown
@@ -1737,10 +1770,11 @@ release with the web app of this release. The main changes are:
 - **A load cut off by leaving the page is no failure.** Reloading or
   navigating away while a part of the app is still loading no longer shows
   **Cellucid could not load**; the failure is said only if the page stays.
-- **The code cache keeps every startup file.** The page names its startup
-  files once they have arrived and the service worker keeps them all at once,
-  so a second visit finds them in the cache in Firefox too (the worker was
-  ended about a minute after its event, leaving the cache half filled).
+- **The code cache keeps every file the page loads.** The page names each
+  file to the service worker as it finishes loading, those loaded after the
+  start (a worker's script) included, so a second visit finds them in the cache
+  in Firefox too (the worker was ended about a minute after its event, leaving
+  the cache half filled).
 - **With no dataset open, everything that needs the cells' positions** (Keep
   view, figure export, Select mode, Save position and a camera path, Reset
   camera, the dimension keys, a picture or framing of a view, a vector-field
@@ -1752,9 +1786,7 @@ release with the web app of this release. The main changes are:
   `X_diffmap`**, as cellucid-r reads them and writes them back. A reduction an
   R apply wrote under its own key (`DM_EigenVectors`) is read under that key,
   and a reducedDim or Seurat reduction whose column names are a table's (a
-  fate table) as an `obsm` data frame. An object a session was applied to in
-  R, saved with `saveRDS()`, opens: its records of applies and computed
-  results are read as the JSON text an AnnData keeps.
+  fate table) as an `obsm` data frame.
 - Fixed: a gene, a field or a data-mapping read cancelled while another read
   waited for the same work (a priority-ordered file's prefix counts, a
   subsample's row pointers or rows in store order, a 64-bit identifier
@@ -1849,7 +1881,11 @@ release with the web app of this release. The main changes are:
   memory of the save). A key the file holds that Cellucid did not write is
   never replaced; a result that is **not made yet** is left out, and the
   save says so. A session restored onto such a copy finds its computed
-  results in the file.
+  results in the file. A result that session makes again is shown in the
+  place of the copy's, under the same key, and your next save replaces it
+  (made again on the copy alone, it is a new result under a new key);
+  `history.anndata.save` takes `overwrite`, which an agent or a notebook sets
+  for the same.
 - **A starting view holds nothing computed.** Opening a sample dataset never
   starts a computation, and publishing a starting view refuses a capture
   whose view shows a computed array, naming it.
@@ -1966,7 +2002,9 @@ release with the web app of this release. The main changes are:
   format (2 or 3), nothing the folder holds of its own rewritten. The Save
   dialog asks where; a question lists what the save adds, replaces and removes
   (only what an earlier save into the folder wrote) and what it leaves to a
-  copy (renaming, relabeling or recoloring the folder's own columns). Each
+  copy (renaming, relabeling or recoloring the folder's own columns), and then
+  offers **Save a copy instead**. Cancel stops the save until its last write;
+  after it, the save finishes and is said done. Each
   element written is marked twice (its attribute `cellucid-in-place` and
   `uns['cellucid']['in_place']`); the consolidated metadata, written last, is
   the commit, so a save that only adds, stopped anywhere, leaves the folder as
@@ -1990,8 +2028,8 @@ release with the web app of this release. The main changes are:
   this tab opened, never a copy of the same dataset another tab opened since.
   Finishing an interrupted save writes nothing where another program changed
   the folder since (its column lists, its records, what is at a path the save
-  added): the save is refused, saying so, and its journal is left for the
-  person to remove.
+  added): the save is refused, saying so, and its card offers **Remove the
+  record**, after which the next save writes into the folder as it is.
 - **A column a save into the folder wrote, computed again, is what the page
   shows**: refining `leiden_R` again after a save into the folder shows the
   new categories at once, and Undo puts the folder's column back in the lists.
@@ -2025,6 +2063,15 @@ release with the web app of this release. The main changes are:
   launch, the cell totals and a later apply find the column under its new
   name; `history_applied` keeps each apply's record as it was written.
   cellucid-python and cellucid-r apply a session the same way.
+- **scanpy's records follow a column the copy renames**, the file's own among
+  them: marker genes, a dendrogram, PAGA, an embedding density and doublet
+  scores name the column by its new name, so `sc.pl.rank_genes_groups_violin`,
+  `sc.pl.dendrogram` and `sc.pl.paga` read the saved file. They kept the old
+  name, which the file no longer had. A record of any other kind is left as it
+  is, and the save says so.
+- **A copy renames, merges and recolors a category stored as a number or as
+  true/false**, named by its label as you see it. Such a change was left out
+  of the file.
 - **A session file shared with conversations carries the pictures of their
   figures** (a chunk kind of its own, `figure`: a JPEG at quality 0.85 on the
   background the picture was drawn on, of the pictures the page holds or can
@@ -2074,11 +2121,6 @@ release with the web app of this release. The main changes are:
   `embeddings.enabled` may be empty); it reports `no_embedding` instead of
   refusing. A mapping that enables an embedding and names no default is
   refused `no_default`; a default with nothing enabled, `default_not_enabled`.
-- Fixed: Expression values says where each cell's total comes from in one
-  line ("Totals: obs['total_counts']", "Totals: summed (reads ~74 MB, ~20 s)");
-  what the totals cover is its detail.
-- Fixed: "Only genes in: Highly variable" follows the mapped column when a
-  gene selection made again replaces it.
 
 - **A computed embedding, graph or latent space is offered by the Data
   mapping panel at once**, like the file's own arrays. A computed embedding
@@ -2469,6 +2511,44 @@ release with the web app of this release. The main changes are:
   is cleared to** (`#14171a`), so no seam shows at the canvas edge while it
   loads.
 
+#### Density ink
+
+- **Density ink, a new look for the cells.** It is the fifth choice of
+  **Visualization › Shader quality**. No cell is drawn over another: each cell
+  adds ink where it lies and overlapping cells add up, so a crowded place
+  reads dark and a sparse one light, whatever order the cells are drawn in,
+  and where two groups overlap their colors mix (in linear light). How dark a
+  place is follows the view's typical density, so the typical cell is inked
+  alike at any zoom, point size or number of cells, and each view of a layout
+  inks against its own. Cells with no value and cells not read yet are inked
+  beneath the colored cells in the colors every look gives them; filtered
+  cells add nothing; with no field chosen the ink is a neutral gray of the
+  theme. Every level of detail deposits every cell's ink once, so the picture
+  keeps its weight while the camera moves. It needs a browser that can sum
+  into float targets (`EXT_color_buffer_float`, `EXT_float_blend`), as the
+  smoke does; where one cannot, choosing it says which extension is missing
+  and the look stays as it was. While it is on it holds 24 bytes of GPU
+  memory per canvas pixel, freed when another look is chosen.
+- **Ink strength** (0.25× to 4×, logarithmic, 1× by default) scales how deep
+  the ink is, and **Mix** (Values or Colors, shown for a gene or another
+  continuous field) chooses between the color map at the cells' mean value,
+  the default, whose every color is on the legend, and the mean of their
+  colors. Both show only in the look, are saved in sessions and are set by
+  agents with `setting.set` like any other setting.
+- **Figures in density ink.** PNG export, the Hybrid SVG and the agents'
+  picture of a view draw the ink with the screen's own passes; a figure of a
+  view on a plain background, at the view's size, is the view's pixels,
+  drawn in the export's worker or on the page. Full and Optimized vector SVG
+  are blocked for a view in density ink, and the blocker names Hybrid, PNG or
+  another shader quality as the way out.
+- The smoke's density and the density ink build on one set of shared pieces
+  (`rendering/density/`): the float-accumulation check, the reduction to one
+  texel, a cell's layer color, and the GL state a pass borrows. The smoke
+  draws the same pixels.
+- The benchmark's pass profiler names the ink's passes (`ink-reduce`,
+  `ink-resolve`), and counts the reduction the smoke and the ink share as the
+  pass that runs it (`smoke-build` or `ink-reduce`).
+
 #### The history
 
 - **Fixed: the history kept in this browser could lose steps for good**, after
@@ -2489,8 +2569,6 @@ release with the web app of this release. The main changes are:
   scroll into the next move, the same in every browser), and a menu, Open…,
   My datasets and a cut row's full text follow their control through the
   sidebar's own scroll and close only for a person's scroll.
-- Fixed: a Compute run whose data was read again under it says so and asks to
-  run it again, in every case.
 
 - **A computation is a step like any other.** Undo, redo, branch and jump
   across it; the results a state names are put back with everything that
@@ -2689,7 +2767,8 @@ release with the web app of this release. The main changes are:
 - **The guided tour ends where you act.** A change, an undo or a jump made
   while the tour plays (by you or an agent) ends the tour there; its next step
   used to move away from what you just did, and its end jumped back over it. A
-  note or bookmark added meanwhile lets it play on.
+  note or bookmark added meanwhile lets it play on. Escape pressed with Shift,
+  Alt, Ctrl or Command no longer stops it.
 - **A field you made has no original name**: renamed, a copy or a
   group of yours showed `S score *` with **Put name back**, and lost both
   once the session was saved and opened again. It now shows neither, in the
@@ -3094,6 +3173,13 @@ release with the web app of this release. The main changes are:
   outline, with the same hover; its SVG download holds the dots as that
   image. It names its rows with the row axis's own labels, each where it
   stood (within a pixel), every row named at any size it is drawn at.
+- **The dot plot clusters its groups on the analysis workers** (Group order:
+  Dendrogram, where the field has none of its own), so thousands of groups
+  leave the page responsive; 3,000 groups by 300 genes held it for over a
+  second.
+- **Drawing, updating or closing a plot no longer restyles the whole page in
+  Safari**: a plot's toolbar added and removed a style sheet of its own each
+  time, and now shares one.
 - **A PNG of a plot, or a picture of it, no longer holds Firefox**: the
   plot's SVG is loaded as an image from a data URL in every engine, the way
   Plotly loads it in Safari, not from a Blob URL; the PNG's bytes are the
@@ -3334,8 +3420,12 @@ release with the web app of this release. The main changes are:
   the rest of the session is restored. Versions 1 and 2 are no longer
   upgraded, and the five sample starting views are saved with the current
   record.
-- **The preview redraws when Reference grid is turned on or off**, so it
-  always shows the figure the file will hold.
+- **The preview is drawn at the screen's own pixels** (it was 360 × 240
+  stretched over the panel), and rests while the camera moves.
+- **The preview redraws when Reference grid, the PAGA graph or the vector
+  field is turned on, off or changed**, so it always shows the figure the file
+  will hold. A PAGA graph's lines are at least a pixel wide there, so a graph
+  the legend names can be seen; the file keeps their exact widths.
 
 #### Reduced motion
 
@@ -3464,9 +3554,9 @@ release with the web app of this release. The main changes are:
 - **A name starts a sentence as it is written**: "t-SNE computed", not
   "T-SNE" (a first word with a capital after its first letter, such as
   scVelo or mRNA, is left alone).
-- **Agents prepare a dataset**: the four Prepare methods are tools
-  (`compute_qc_metrics`, `compute_qc_flags`, `compute_highly_variable_genes`,
-  `compute_pca`); `compute_result` answers each diagnostic's table, a gene
+- **Agents prepare a dataset**: the five Prepare methods are tools
+  (`compute_qc_metrics`, `compute_qc_flags`, `compute_normalize_total`,
+  `compute_highly_variable_genes`, `compute_pca`); `compute_result` answers each diagnostic's table, a gene
   selection's genes and, with `component`, a PCA component's top genes, and a
   result's modality and axis; `compute_price` answers the passes over the
   matrix, what is kept and held, and which matrix and values a run reads. The
@@ -4081,7 +4171,10 @@ release with the web app of this release. The main changes are:
   search, what differs between two steps, a replay's report), a gene's
   summary, an analysis's result and why it is out of date, and a computed
   result's recipe and scanpy line. A branch or turn the history names after an
-  agent's step is named without them.
+  agent's step is named without them. The numbers and plots of a computed
+  result are refused when its groups or cells are ones an agent made by naming
+  cells, also through clusters computed on such a group and after its page is
+  renamed or deleted.
 - **`compute_result` takes `by`**, a categorical field: each column of the
   cells a result wrote, tabled by that field's categories (a gene score's mean
   and quartiles by cell type; a labeling crossed with it, as `pd.crosstab`).
@@ -4143,7 +4236,9 @@ release with the web app of this release. The main changes are:
 - **The Claude and ChatGPT view card shows every picture an agent takes**: a
   plot's picture (`analysis_picture`) comes with the card too, headed by the
   plot's title, and **Refresh** asks the same picture again (the same plot or
-  view, as the agent asked for it) at the card's width.
+  view, as the agent asked for it) at the card's width. It names the step its
+  picture is after as the chat's figure cards do ("after step 3: …"), and under "names and summaries only" without the
+  numbers the switch withholds.
 - **"Agents see names and summaries only" says the same thing everywhere**:
   a picture that draws single cells is kept out, and a picture of a plot of
   groups is sent (the setting's description, the first-use notice, what an
@@ -4159,18 +4254,18 @@ release with the web app of this release. The main changes are:
   result**: name the reference as you would open it (a sample, a saved
   dataset, or a link the person gave), what a label's confidence is, picture
   a computed result's plots (PAGA's connectivity among them) and an
-  analysis's plot with `analysis_picture` and show the one that makes the
-  result's point beside the view, and name the neighbor graph an agent
+  analysis's plot with `analysis_picture` and show a computed result with the
+  view and one of its own plots, each placed in the reply, and name the neighbor graph an agent
   computed for UMAP, Leiden and PAGA (left to Automatic they read the data
   mapping's graph). A pseudotime's root may name its cell by its obs name.
 - **A question an action asks you is no work the page is busy with**: an
   agent's dataset opening that asks which object of an R file to open, opens
   a sign-in window or asks to read a kept file, a tour start's "Keep your
-  changes first?", and a sign-in asked while Open cells or a history move
-  reads cells again each wait on you as any action's question does; before,
+  changes first?", and a sign-in asked while Open cells, a history move, a
+  computation or an analysis reads the dataset each wait on you as any action's question does; before,
   what waits for the page to be at rest waited for your answer.
-- The tool list holds 226 tools (223 before `analysis_picture`,
-  `compute_make` and `compute_ingest`): a chat request's fixed part grows by
+- The tool list holds 227 tools. With `analysis_picture`,
+  `compute_make` and `compute_ingest` a chat request's fixed part grew by
   about 3,350 tokens to about 101,000 (Anthropic's token count), Compute's
   part by about 1,450 of them, with nothing trimmed.
 
@@ -4444,8 +4539,6 @@ release with the web app of this release. The main changes are:
   the control a person is on.
 - Fixed: a field with no value above 0 offered a log color scale (an error
   when turned on) and could not be duplicated.
-- Fixed: with launch defaults that name the obs columns, a column computed on
-  one modality of a MuData (`rna:total_counts`) is listed beside them.
 - Fixed: the selection bar did not follow the sidebar while no cell was drawn.
 
 - **What the sidebar shows stays in place while something above it changes
@@ -4502,6 +4595,8 @@ release with the web app of this release. The main changes are:
   multi-select list inside it is no longer cut off from it. Closed, it lets
   the page go at once and fades out inert (it stayed a modal for its fade,
   the page unusable and its own buttons in reach after you closed it).
+- The search of a category picker keeps what you type right after opening it;
+  its first letters could be cleared.
 - A link's malformed subsample is said once: "The link's cell subsample was
   left out: "seed" needs "cells" …" (the reason repeated its own "The link's
   subsample:").
@@ -4745,6 +4840,20 @@ release with the web app of this release. The main changes are:
 
 #### Development
 
+- **What is written into an AnnData is held to one table of cases**
+  (`tests/fixtures/anndata-round-trip.json`, written by
+  `scripts/generate-round-trip-cases.mjs`, with a copy in each package). Each
+  case names an input (every format Cellucid opens), a writer (the browser's
+  copy, a save into the folder, the highlighted cells' `.h5ad`, both packages'
+  applies and `prepare`) and its readers (the web app, anndata, mudata,
+  zarr-python, scanpy, SingleCellExperiment, Seurat, anndataR). What must come
+  back is taken from the golden histories, never written by hand, and a new
+  method, structure or input format without a case fails the tests. A new
+  golden history holds what an apply does to categorical columns (ordered,
+  empty and unused categories, numbers, flags, missing values, merges).
+- **The documentation's Compute screenshots are scenarios of its capture
+  tool**, which now reaches a state through the app's actions and waits for a
+  computed result. The pages still show placeholders.
 - **Workflow 3 at full size is a browser test**
   (`compute-workflow-refine.spec.mjs`): on Suo, a cell type cut from the plot,
   doublets by sample, the dataset saved into its own Zarr folder (Chromium) or
@@ -4753,11 +4862,12 @@ release with the web app of this release. The main changes are:
   tutorial, "Refine an atlas at full size".
 - **The scale test holds the clustering, score and quality methods and the
   save into the folder at Suo** (the cell-cycle score aside: Suo's genes hold
-  too few of its lists) to the reference machine's budgets (developer doc 40)
-  on both transports, its price within 2× of its time, its counted
+  too few of its lists) to the reference machine's budgets (developer doc 40,
+  the scale budgets) on both transports, its price within 2× of its time, its counted
   memory within the bars, and the page's main-thread frames (Long Animation
   Frames) under 50 ms; Chromium draws there on the GPU. The methods guide
-  gives each method's time at that size.
+  gives each method's time at that size. The trajectory, t-SNE, ForceAtlas2,
+  the density and Palantir are timed there on handed-over buffers too.
 - **CI's viewer job runs in two parts**, `packages` and `suo` (the specs that
   open Suo at full size), each with its own budget.
 - **An outcome said in words is also said as a key**, which a test or a
@@ -4773,13 +4883,14 @@ release with the web app of this release. The main changes are:
   a `TMPDIR` of its own under the run's folder, which is removed when the run
   ends or is interrupted, and by the next run where a run was killed. A
   stopped run no longer leaves hundreds of megabytes in the system's scratch
-  space.
+  space. A browser run keeps its temporary files the same way, the data
+  WebKit's pages store among them.
 - **The documentation's cross-reference contract no longer reads a bare
   `` `index` `` as a page name**: a section page is named by its folder
   (`../e_filtering/index`) or as a file (`index.md`); a numbered page alone,
   with or without its extension, still is one.
 - **Compute's Prepare in the decision record**: developer doc 40 covers the
-  four Prepare methods, the matrix pass, the engine's streams and resident
+  five Prepare methods, the matrix pass, the engine's streams and resident
   streams, opening a file with no embedding, the median target, diagnostics
   and the agents' Prepare tools; the folder maps and `ARCHITECTURE.md` say
   where each lives.
@@ -4869,7 +4980,8 @@ release with the web app of this release. The main changes are:
   captures once every action asked is done; the History panel spec covers a
   menu open while the panel above it fills in.
 
-- **Compute's decision record** is developer doc 40: the methods and their
+- **Compute's decision record** is developer doc 40, a folder of one page a
+  subsystem with an index that says where to change what: the methods and their
   registry, the kernels and what they were validated against, the neighbor
   search, the engine and the worker gang on shared memory and on handed-over
   buffers, the computed store, the reader's mounted view, a computing step in
@@ -5318,8 +5430,8 @@ release with the web app of this release. The main changes are:
   ForceAtlas2 and the embedding density are validated against. openTSNE 1.0.4
   joins `scripts/compute-references.lock` and `fa2_modified` 0.4
   `scripts/palantir-reference.lock`; neither moved another version.
-- **The full type check covers every module Compute added that is clean**
-  (54 folders and modules); four types that said something untrue are fixed
+- **The full type check covers every module Compute added**
+  (96 folders and modules are checked in full); four types that said something untrue are fixed
   (`parseObsmColumnKey`'s map, a `uns` leaf's view, PAGA's entry triples, a
   graph's slabs, which may be a list).
 - **CI's Node job checks out the Pancreas dataset folder the validation
@@ -5424,8 +5536,20 @@ release with the web app of this release. The main changes are:
   embedding) is read, and an apply checks it by the same digest over
   `adata.obs_names` as stored (an object renamed with
   `obs_names_make_unique()` is refused, and the refusal says so).
+- **`prepare()` keeps scanpy's record of the neighbor graph it writes**, so
+  `sc.tl.umap`, `sc.tl.diffmap`, `sc.tl.paga`, `sc.tl.draw_graph` and
+  `sc.Neighbors` run on a prepared file as on its source. From data, the
+  record of the graph written (`uns['neighbors']`, or the `uns` entry whose
+  `connectivities_key` names it) is written as `uns['neighbors']`, its `params`
+  as the source holds them and `distances_key` left out with the distances. A
+  MuData's shared graph and each modality's keep their own. The new
+  `neighbors=` argument gives the record of a `connectivities=` given. Where
+  the source has no record none is written: no parameter is invented. A record
+  of a graph not written, and a value an AnnData cannot store, are named in a
+  note.
 - **The viewer computes the Prepare methods**: `viewer.compute_qc_metrics()`,
-  `viewer.compute_qc_flags()`, `viewer.compute_highly_variable_genes()` and
+  `viewer.compute_qc_flags()`, `viewer.compute_normalize_total()` (size
+  factors), `viewer.compute_highly_variable_genes()` and
   `viewer.compute_pca()` (generated from the action catalog).
   `viewer.compute_remove()` and `viewer.compute_result()` take a result named
   by a modality's element (`"rna:var/highly_variable"`) or by raw's gene axis
@@ -5447,7 +5571,7 @@ release with the web app of this release. The main changes are:
   columns, PCA's `obsm['X_pca']`, `varm['PCs']` and `uns['pca']` (with each
   selected gene's `mean` and `std`, float32, NaN outside the selection, as the
   web app writes them), each on the object's rows, reading the shared
-  structure table's schema 3 (each element written by the form and axis of
+  structure table (each element written by the form and axis of
   its slot). A result computed on a modality
   of a MuData goes into `mdata.mod[<modality>]`, on that modality's rows; one
   on the raw matrix's genes into `adata.raw.var` / `adata.raw.varm`. An
@@ -5495,9 +5619,10 @@ release with the web app of this release. The main changes are:
   and names. A PAGA graph is also written onto an object an earlier apply of
   the same session relabeled: a category the session renamed counts as itself
   whichever apply renamed it. The shared structure table (`computed_structures.json`) is
-  schema 3: a structure says the form it takes in its slot (a data frame in
-  `obsm`/`varm`, one cell or cells in `uns`) and whether its values follow
-  the categories of a grouping (`follows`); this version reads schema 3 only.
+  schema 4: a structure says the form it takes in its slot (a data frame in
+  `obsm`/`varm`, one cell or cells in `uns`), whether its values follow
+  the categories of a grouping (`follows`), where an R object keeps it and the
+  scanpy and Seurat calls that read it; this version reads schema 4 only.
   The history model's computed element `literals` name a data frame (its
   shape and column names), one cell and cells.
 - **A column of an `obsm` element is a field** (`X_pca[3]`, counted from 0,
@@ -5527,10 +5652,6 @@ release with the web app of this release. The main changes are:
   element of a computed result `uns['cellucid']['computed']` names, with the
   cells, in the root and in each MuData modality; the served store does the
   same when it serves an object or a file in priority order.
-- **Fixed: applying a session in which a person copied a computed column or
-  obsm column** (`dpt_pseudotime_2 (copy)`, `X_diffmap_2[1] (copy)`) refused
-  ("must exist exactly once"); it writes the copy from the computed values,
-  and the pull reads such a copy too.
 - **Fixed: a copy of any continuous column of the cells but the first
   refused the apply.** A copy is found by its name alone: its `sourceIndex`,
   a place in the viewer's list of fields, is no longer compared with the
@@ -5571,7 +5692,7 @@ release with the web app of this release. The main changes are:
   measured rate, so a first run in a fresh browser is priced within a factor
   of two of its time, and a computation's memory is given back when it ends,
   on every transport. No other Python API changes.
-- **The agents' tool list** (`cellucid mcp`) has the four Prepare methods, and
+- **The agents' tool list** (`cellucid mcp`) has the five Prepare methods, and
   its instructions say that a dataset with no embedding opens and how
   `compute_umap` makes one.
 - **`tracker.stale()` and `Step.stale` give what the web app's history read
@@ -6140,6 +6261,23 @@ release with the web app of this release. The main changes are:
   computed column renamed by an earlier apply is `unchanged` when the step is
   applied again. The web app's "Save AnnData with this state…" and
   cellucid-r's `cellucid_apply_session()` do the same.
+- **scanpy's records follow a column an apply renames**, the object's own
+  among them: a Marker genes record's `params['groupby']`, a dendrogram's
+  `groupby` and its key (`dendrogram_<column>`), PAGA's `groups` and
+  `<column>_sizes`, an embedding density's `covariate` and the doublet scores'
+  `batched_by`. `sc.pl.rank_genes_groups_violin`, `sc.pl.dendrogram` and
+  `sc.pl.paga` then read the applied object; they failed on the old name. A
+  Marker genes result grouped by a column an earlier apply renamed names the
+  column as the object holds it. A record of any other structure is left as it
+  is, and the row's note says so.
+- **An apply names a category by its label, as the viewer shows it**: the
+  session's rename, merge or recolor of `"2"` reaches an integer category `2`
+  (it was "not applied"), and a relabeled column's categories are written as
+  text, so an `.h5ad` holds them.
+- A computed element the object holds at another width (an R object keeps
+  every float as a double) is the same values, and `unchanged`.
+- The `dev` extra installs scanpy (with igraph): the tests write what the
+  package writes to a file and run scanpy's own calls on what is read back.
 - **`CellucidSession.conversations()` gives each conversation's
   `figures`**: the pictures of its figures the file carries, figure id to
   `(mime type, bytes)` (a JPEG). A file whose figure picture is not of a

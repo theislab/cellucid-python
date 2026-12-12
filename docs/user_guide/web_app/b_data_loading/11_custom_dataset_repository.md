@@ -133,7 +133,7 @@ The rules are deliberately strict:
 - `schema` is exactly `2`.
 - `default` is an exact dataset id present in `datasets`.
 - `datasets` is a non-empty array of entries holding `id`, `path` and,
-  optionally, `name` and `session`; nothing else. `name` is the dataset's
+  optionally, `name`, `version` and `session`; nothing else. `name` is the dataset's
   name as a person reads it (best its file's own, `uns['cellucid']['name']`):
   the sample picker lists it and the opening card says it before the file is
   read (without it, both show the id until the file's own name is read).
@@ -145,6 +145,10 @@ The rules are deliberately strict:
   names a Zarr store folder (ending in `/`), an `.h5ad`, or a `.zarr.zip` — or
   a file in any other format Cellucid reads, by its own ending (`.h5mu`,
   `.loom`, `.rds`, …).
+- `version`, on a store folder's entry only, names the store's content: change
+  it whenever the store changes (a digest of its files, a commit, a release).
+  What Cellucid reads and computes of a store folder is kept in the browser for
+  a later visit only under the version its catalog names.
 - `session`, when present, names a `.cellucid-session` file with its exact
   `bytes` and lowercase `sha256`.
 

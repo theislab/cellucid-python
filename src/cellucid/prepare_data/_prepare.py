@@ -28,12 +28,15 @@ from .._plural import plural
 from ..data_mapping import EmbeddingKeySpec, column_gene_names, default_modality
 from ..subsample import _require_uint32
 from ._data import (
+    NEIGHBORS_RECORD,
     X_VAR_COMPONENT,
     anndata_components,
     cellucid_record,
     default_expression_of,
+    graph_record_components,
     is_anndata,
     is_cell_array,
+    neighbors_record,
     split_obsm,
 )
 from ._inputs import (
@@ -240,6 +243,7 @@ def prepare(
     var: pd.DataFrame | None = None,
     gene_expression: np.ndarray | sparse.spmatrix | sparse.sparray | None = None,
     connectivities: np.ndarray | sparse.spmatrix | sparse.sparray | None = None,
+    neighbors: Mapping[str, Any] | None = None,
     vector_fields: Mapping[str, Mapping[str, Any]] | None = None,
     modalities: Sequence[str] | None = None,
     gene_identifiers: Sequence[str] | None = None,
@@ -342,7 +346,7 @@ def prepare(
           under its own key, except a ``<field>_<basis>`` array as wide as
           ``X_<basis>``, which is that vector field, and every ``obsm`` data
           frame of numbers (a table, by the ``embeddings`` rule below);
-          ``obsp['connectivities']``;
+          ``obsp['connectivities']`` with Scanpy's record of it (as ``neighbors``);
           and from ``uns['cellucid']`` the identity (``id``, ``name``,
           ``description``, ``citation``, ``source``) and the launch defaults.
           The other matrices (layers, ``raw`` or ``X``), other ``obsp`` matrices, ``obsm`` entries that are
@@ -353,13 +357,13 @@ def prepare(
           out a component ``data`` holds, remove it from a copy first.
         - MuData (modalities over shared cells, ``axis`` 0): the cells'
           ``mdata.obs``, ``mdata.obsm`` (the shared embeddings and vector
-          fields), ``mdata.obsp['connectivities']`` and ``mdata.uns['cellucid']``
+          fields), ``mdata.obsp['connectivities']`` with its record and ``mdata.uns['cellucid']``
           at the root, as above; each modality whole -- the matrix the viewer
           opens it with and its genes (the AnnData rule above: ``raw.X`` with
           ``raw.var`` when ``raw`` holds more genes than ``X`` or ``X`` is
           scaled, the root ``var`` and ``varmap`` then following ``raw``'s
           genes), ``obs``, numeric ``obsm`` arrays and
-          ``obsp['connectivities']`` -- as ``mod/<name>``. Scanpy's colors go with the columns they color:
+          ``obsp['connectivities']`` with its record (in the modality's ``uns``) -- as ``mod/<name>``. Scanpy's colors go with the columns they color:
           the root's in ``mdata.uns``, a modality's own in its ``uns``. Columns and arrays mudata copies to the root
           from a modality (``<name>:<column>``) are not written twice: the
           viewer shows every modality's own under that name. The genes are
@@ -434,6 +438,22 @@ def prepare(
         ``distances``) is refused. From an AnnData ``data=``, the graph the
         viewer's default rule opens with: ``obsp['connectivities']``, else
         Seurat's ``<assay>_snn``.
+    neighbors
+        Scanpy's record of how ``connectivities`` was made, as
+        ``sc.pp.neighbors`` writes it (``adata.uns['neighbors']``, or the
+        ``uns[key_added]`` of a keyed graph), written as
+        ``uns['neighbors']``: Scanpy's ``tl.umap``, ``tl.diffmap``,
+        ``tl.paga``, ``tl.draw_graph`` and ``Neighbors`` read the graph
+        through it, and the viewer reads the latent space the graph was made
+        from (``params['use_rep']``). Its ``connectivities_key`` names
+        ``obsp['connectivities']``; its ``params`` (``use_rep``,
+        ``n_neighbors``, ``method``, ``metric``, ...) are written as given,
+        and none are added; ``distances_key`` is left out, as the distances
+        are. Needs ``connectivities``; a ``connectivities=`` given without
+        it is written with no record (the data's describes the data's
+        graph). From ``data``: the record whose ``connectivities_key`` names
+        the graph written (``uns['neighbors']`` first); without one, no
+        record is written, since nothing then says how the graph was made.
     vector_fields
         ``{field: {embedding key: (n_cells, k) array}}``, one column per
         column of the embedding. Each array is stored as
@@ -582,6 +602,7 @@ def prepare(
         "var": var,
         "gene_expression": gene_expression,
         "connectivities": connectivities,
+        "neighbors": neighbors,
         "vector_fields": vector_fields,
         "gene_identifiers": gene_identifiers,
         "total_counts": total_counts,
@@ -605,6 +626,10 @@ def prepare(
         # A column named here replaces the data's, and what the data said its
         # column covers goes with that column.
         given["total_counts_over"] = None
+    if "connectivities" in given and "neighbors" not in given:
+        # A graph given here replaces the data's, and the data's record of
+        # how its own graph was made does not describe it.
+        given["neighbors"] = None
     if data is not None and not is_mudata(data) and not is_anndata(data):
         raise TypeError(
             f"data must be an anndata.AnnData or a mudata.MuData, got {type(data).__name__}. "
@@ -858,6 +883,7 @@ def _anndata_elements(
     obsp = {} if connectivities is None else {
         "connectivities": resolve_connectivities(connectivities, n_cells)
     }
+    neighbors = _graph_record(arguments, has_graph=bool(obsp))
 
     # Every per-cell element in the file's order (a priority order, or the
     # original one for an object in a stored order), before anything is
@@ -923,8 +949,23 @@ def _anndata_elements(
         var=var_columns,
         obsm=_with_tables(all_obsm, tables),
         obsp=obsp,
-        uns={"title": cellucid["name"], "cellucid": cellucid, **colors},
+        uns={"title": cellucid["name"], "cellucid": cellucid, **neighbors, **colors},
     )
+
+
+def _graph_record(arguments: Mapping[str, Any], *, has_graph: bool) -> dict[str, Any]:
+    """``uns['neighbors']``, Scanpy's record of the graph written, as
+    :func:`._data.neighbors_record` writes it; empty without one. A record
+    with no graph is refused: it describes the graph written."""
+    record = arguments.get("neighbors")
+    if record is None:
+        return {}
+    if not has_graph:
+        raise ValueError(
+            "neighbors is the record of how connectivities was made, and no connectivities was supplied."
+        )
+    written, _ = neighbors_record(record, label="neighbors", explicit=True)
+    return {NEIGHBORS_RECORD: written}
 
 
 def _selected_modalities(data: Any, modalities: object) -> list[str] | None:
@@ -1012,6 +1053,9 @@ def _single_modality_components(mdata: Any, name: str, notes: list[tuple[str, st
     if "connectivities" not in components and "connectivities" in modality.obsp:
         graph = modality.obsp["connectivities"]
         components["connectivities"] = graph if in_order else graph[rows][:, rows]
+        components.update(
+            graph_record_components(modality.uns, "connectivities", where=f"{where}.uns", notes=notes)
+        )
     return components
 
 
@@ -1056,8 +1100,10 @@ def _mudata_root_components(mdata: Any, names: Sequence[str], notes: list[tuple[
     }
     if fields:
         components["vector_fields"] = fields
-    if "connectivities" in mdata.obsp:
-        components["connectivities"] = mdata.obsp["connectivities"]
+    graph = "connectivities" if "connectivities" in mdata.obsp else None
+    if graph is not None:
+        components["connectivities"] = mdata.obsp[graph]
+    components.update(graph_record_components(mdata.uns, graph, where="mdata.uns", notes=notes))
     components.update(cellucid_record(mdata.uns, what="data"))
     return components
 
@@ -1182,6 +1228,7 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
     obsp = {} if connectivities is None else {
         "connectivities": resolve_connectivities(connectivities, n_cells)
     }
+    neighbors = _graph_record(arguments, has_graph=bool(obsp))
     masks = {
         name: np.asarray(mdata.obsm[name], dtype=bool)
         for name in names
@@ -1294,7 +1341,7 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
         obsm=_with_tables(all_obsm, tables),
         masks=masks,
         obsp=obsp,
-        uns={"title": cellucid["name"], "cellucid": cellucid, **colors},
+        uns={"title": cellucid["name"], "cellucid": cellucid, **neighbors, **colors},
         var_index=var_index,
         modalities=tuple(modalities.values()),
     )

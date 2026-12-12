@@ -657,7 +657,7 @@ one factory per domain).
   records the results written into it, `uns['cellucid']['computed']`) is
   not mounted over the file's arrays: it counts as made, every reference by
   key reads the stored array, and the array stays when the state names the
-  result no more ({doc}`40_decisions_compute`). After a settle the history captures again the domains that
+  result no more ({doc}`40_decisions_compute/09_mounted_view_and_reads`). After a settle the history captures again the domains that
   follow a settled one (`DERIVED_DOMAINS`), as after its restore: what the
   owner dropped may have been named by a domain the pass did not put back
   (one switched off, one whose restore failed).
@@ -779,7 +779,13 @@ The history's records are `app/history/model.js`'s
 constructors and a validator; `historyModelDocument()` is what
 `history_model.schema.json`, the Python and R reading model, is generated
 from (`scripts/generate-history-model.mjs`). `app/history/README.md` is the
-full map of the core.
+full map of the core. The document also holds the rules every reader of a
+session follows alike: names (`x-names`) and how a category is named
+(`x-categoryLabels`: by its label's text, `categoryLabelText`, whether the
+column holds it as text, a number or a flag, with examples each package's
+tests read back through its own rule), and when values an apply would write
+are held already (`x-sameNumbers`, `sameNumbers`: numbers of one kind at any
+width, floats or integers, with examples read back the same way).
 
 ### Trackers, branches and steps (`model.js`, `tree.js`)
 

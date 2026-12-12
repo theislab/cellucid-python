@@ -121,7 +121,14 @@ Three things that are commonly assumed to cost per frame, and do not:
   only `Light` avoided a fragment `discard`. Since 0.9.2 every quality draws a
   2D view without one, and on a dense 1,000,000-cell 2D embedding with
   antialiasing on (device pixel ratio 1) the three measured within a few
-  percent of one another (Apple M1 Pro, interleaved runs).
+  percent of one another (Apple M1 Pro, interleaved runs). `Density ink` is
+  the exception: it adds every point into a float image the size of the
+  canvas and resolves it in two more passes, so its cost grows with the
+  canvas's pixels and with how many points overlap. On the same machine, with
+  every one of Suo's 561,947 cells drawn, a frame took 1.9 ms more than
+  `Full` in 2D (4.2 ms more at device pixel ratio 2) and 0.4 to 2.0 ms more
+  in 3D; at 10,000,000 cells with every point drawn, 25.7 ms against 14.0
+  ({doc}`../p_developer_docs/28_decisions_rendering_layers`).
 
 High-leverage knobs:
 - **Make the window smaller** while exploring (fewer pixels) — *usually the biggest immediate win*.

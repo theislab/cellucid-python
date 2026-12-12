@@ -66,6 +66,12 @@ Common blockers and what they mean:
   the point layer only, so the file would show different data from the active
   view. Switch the render mode to **Points** before exporting.
 
+- **“Density ink cannot be drawn as vector circles”**  
+  The view is drawn in the `Density ink` shader quality, a density summed over
+  the cells, and the SVG strategy (**Full vector** or **Optimized vector**)
+  writes each cell as a circle. Choose **Hybrid** or **PNG**, which draw the
+  ink as the screen does, or another shader quality.
+
 - **“Active render mode unavailable”**  
   The render-mode control could not be read, so the mode the viewer is drawing
   with cannot be confirmed. Restore the rendering controls before exporting.

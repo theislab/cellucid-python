@@ -47,7 +47,9 @@ Each store holds its embeddings in `obsm`. The four human atlases each carry a
 1D, 2D, and 3D UMAP computed from one shared neighbor graph (`X_umap_1d`,
 `X_umap_2d`, `X_umap_3d`), the first two components of the unintegrated PCA
 (`X_pca`), and the integrated latent space the graph was built on (`scvi`, or
-`scanvi` for Suo), which is the dataset's `latentKey`; Garcia, He, and Kanemaru
+`scanvi` for Suo), which is the dataset's `latentKey`. The graph is stored with
+scanpy's record of it (`uns['neighbors']`), whose `use_rep` names the latent
+space it was built on. Garcia, He, and Kanemaru
 also carry the 2D UMAP shipped in their source files (`X_umap`). For each of the
 four, the launch defaults are `X_umap_1d`, `X_umap_2d`, and `X_umap_3d`, and
 the starting view opens on the 3D UMAP. Pancreas has its own set; see
@@ -143,6 +145,13 @@ differed anywhere stops instead of publishing, and a second build reproduces
 the store byte for byte. The dataset repository's contract suites re-measure
 every published store against the same store digest and open each one with
 anndata, so a store that changes under the repository fails there too.
+
+The store digest is also the store's `version` in the catalog
+({ref}`dataset-catalog-contract`), written there by the build that records it
+and required there by every rebuild: it names the store's content, so what the
+viewer reads and computes of a sample (the principal components a reference
+mapping makes on it, the parts it read) is kept in the browser for a later
+visit, and is dropped once a rebuilt sample opens under another digest.
 
 The store digest covers the dataset's own files, not its starting view
 ({doc}`../l_sessions_sharing/04_official_sample_states`): the session file's

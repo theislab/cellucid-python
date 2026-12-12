@@ -167,7 +167,7 @@ FRAME_INDEX = "_index"
 
 #: The version of ``computed_structures.json`` this package reads: each
 #: structure with its own ``form`` (a slot takes several) and ``follows``.
-STRUCTURES_SCHEMA = 3
+STRUCTURES_SCHEMA = 4
 
 
 @cache
@@ -182,7 +182,8 @@ def computed_structures() -> dict[str, Any]:
     what landing does with it in the viewer (``lands``), the structure it
     is written with (``with``) and what its values are by besides its rows
     (``follows``: ``labeling``, the categories of the grouping its result
-    read)."""
+    read); and scanpy's records that name an ``obs`` column (``groupings``:
+    what follows a column an apply renames, ``._groupings``)."""
     text = resources.files("cellucid").joinpath("computed_structures.json").read_text(encoding="utf-8")
     document = json.loads(text)
     if not isinstance(document, dict) or document.get("schema") != STRUCTURES_SCHEMA or not isinstance(document.get("structures"), dict):
@@ -969,10 +970,15 @@ def follow_labelings(
     this apply leaves the object, holds exactly the categories the element
     records (its ``about``'s ``groups`` and ``categories``), in order, a
     category the session renames counting as itself: in this apply, or in an
-    earlier one, whose label the column holds now. Otherwise it is not
-    applied, with why: the grouping is a computed column this apply does not
-    write, the object has no such column, or its categories are others
-    (merged, added, dropped, reordered, another column under the key). One
+    earlier one, whose label the column holds now. The column is the one the
+    object holds under the element's key before the apply (or that this
+    apply renames to it, or an earlier one renamed from it); a rename the
+    apply makes takes the element along, and it names the column by its new
+    name (``._groupings``; ``groups`` in the record of computed results,
+    :func:`computed_rows`). Otherwise it is not applied, with why: the
+    grouping is a computed column this apply does not write, the object has
+    no such column, or its categories are others (merged, added, dropped,
+    reordered). One
     the object holds already is held to the same rule against the column as
     the apply leaves it (the object's own, where the grouping is not
     applied), whether or not the step mounts its result: one of a result the
@@ -990,10 +996,13 @@ def follow_labelings(
     ``earlier``: the renames earlier applies recorded, oldest first. Returns the elements the record lists that no result of the step decides
     and that no longer follow their grouping, each to ``remove``, or None.
     """
+    from ._groupings import column_names_after
     from ._labels import _labels_of, label_text
 
     entries = [entry for each in decided for entry in each.entries]
     before = {new: old for old, new in labels.rename.items()}
+    # A name an earlier apply renamed, to the column the object holds by it now.
+    held_as = column_names_after([str(name) for name in obs.columns], {}, earlier)
     relabeled = {plan.name: plan.values for plan in labels.replaced}
     restored = earlier_labels(earlier)
 
@@ -1019,10 +1028,9 @@ def follow_labelings(
                 return grouping_absent_note(column)
             held = _labels_of(held_column)
             return unaligned_note(key, groups, recorded, None if held is None else [label_text(category) for category in held])
-        # The column under the key once the apply's renames are made: renamed to it, or kept under it.
-        source = before.get(groups)
-        if source is None and groups not in labels.rename and groups in obs.columns:
-            source = groups
+        # The column the key names in the object before the apply: held under it, renamed to it by this apply, or
+        # renamed from it by an earlier one. A rename takes the element along with it.
+        source = groups if groups in obs.columns else before.get(groups, held_as.get(groups))
         if source is None:
             return grouping_absent_note(column)
         held = _labels_of(obs[source])
@@ -1079,7 +1087,7 @@ def follow_labelings(
     return DecidedResult(result=None, entries=held_followers) if held_followers else None
 
 
-def computed_rows(decided: list[DecidedResult], adata: Any, rename: Mapping[str, str]) -> _ComputedPlan:
+def computed_rows(decided: list[DecidedResult], adata: Any, names: Mapping[str, str]) -> _ComputedPlan:
     """The rows of a decided plan, the elements it writes and takes off the
     object, and what the object's record of computed results becomes: each
     earlier entry with the keys it still holds, then what this apply wrote.
@@ -1087,8 +1095,12 @@ def computed_rows(decided: list[DecidedResult], adata: Any, rename: Mapping[str,
     object holds by one (a structure whose ``follows`` is ``labeling``), as
     the element's result records it: what a later apply holds the element
     to, whether or not its step mounts the result (:func:`follow_labelings`).
-    An obs column the apply renames (``rename``, each to its new name) is
-    named by its new name in the record, as the object holds it."""
+    A column renamed is named by its name in the object once the apply is
+    made (``names``, :func:`._groupings.column_names_after`), as the object
+    holds it: an ``obs`` column's key, the labeling an element follows
+    (``groups``), and the key scanpy names a record by its column
+    (``dendrogram_<column>``, ``<column>_sizes``), which the apply moves
+    (one moved onto a key another entry lists takes that key off it)."""
     earlier = computed_applied(adata)
     rows: list[dict[str, Any]] = []
     writes: list[_ComputedWrite] = []
@@ -1118,14 +1130,28 @@ def computed_rows(decided: list[DecidedResult], adata: Any, rename: Mapping[str,
                 about = element["about"]
                 applied["follows"].append({"key": name, "groups": about["groups"], "categories": [str(category) for category in about["categories"]]})
 
+    from ._groupings import moved_grouping_key
+
     def renamed_key(name: str) -> str:
         """A key as the object holds it once the apply's renames are made."""
         ref = element_of_name(name)
-        if ref is None or ref[0] != "obs" or ref[2] is not None or ref[1] not in rename:
+        if ref is None or ref[2] is not None:
             return name
-        return element_name("obs", rename[ref[1]], None)
+        slot, key, _ = ref
+        to = names.get(key) if slot == "obs" else moved_grouping_key(key, names) if slot == "uns" else None
+        return name if to is None else element_name(slot, to, None)
 
-    renames = any(renamed_key(name) != name for applied in earlier for name in applied["keys"])
+    def renamed_follower(follower: dict[str, Any]) -> dict[str, Any]:
+        """A labeling an element follows, as the object names it once the apply is made (a modality's never)."""
+        ref = element_of_name(follower["key"])
+        to = names.get(follower["groups"]) if ref is not None and ref[2] is None else None
+        return follower if to is None else {**follower, "groups": to}
+
+    renames = any(
+        any(renamed_key(name) != name for name in applied["keys"])
+        or any(renamed_follower(follower) is not follower for follower in applied["follows"])
+        for applied in earlier
+    )
     if not wrote and not removes and not renames:
         return _ComputedPlan(rows=rows, writes=writes, removes=removes, record=None)
     # The record: each earlier result with the keys it still holds, then what this apply wrote.
@@ -1142,7 +1168,18 @@ def computed_rows(decided: list[DecidedResult], adata: Any, rename: Mapping[str,
         elif kept:
             entries.append({**applied, "keys": kept, "follows": follows})
     entries.extend({"id": result_id, **applied} for result_id, applied in wrote.items())
-    entries = [{**applied, "keys": [renamed_key(name) for name in applied["keys"]]} for applied in entries]
+    # A key moved onto another the record lists replaces it there, as the apply writes it.
+    moved_onto = {renamed_key(name) for applied in entries for name in applied["keys"] if renamed_key(name) != name}
+    renamed_entries = []
+    for applied in entries:
+        kept = [name for name in applied["keys"] if renamed_key(name) != name or name not in moved_onto]
+        if not kept:
+            continue
+        renamed_entries.append({
+            **applied, "keys": [renamed_key(name) for name in kept],
+            "follows": [{**renamed_follower(follower), "key": renamed_key(follower["key"])} for follower in applied["follows"] if follower["key"] in kept],
+        })
+    entries = renamed_entries
     for index, applied in enumerate(entries):
         _rules.check_record("AppliedComputed", applied, f"computed[{index}]")
     record = json.dumps(entries, ensure_ascii=False, allow_nan=False, separators=(",", ":"))

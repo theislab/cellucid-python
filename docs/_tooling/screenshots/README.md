@@ -82,13 +82,18 @@ names the path it looked for. A reader has to recognize the picture as the app
 they are using, and a 120-cell synthetic fixture does not look like single-cell
 data.
 
-Available ids: ``suo``, ``garcia``, ``he``, ``kanemaru``, ``pancreas``.
+Available ids: ``suo``, ``garcia``, ``he``, ``kanemaru``, ``pancreas``,
+``pbmc10k``.
 
 **Prefer ``pancreas`` unless the page is about scale.** 3,696 cells, 3,753
 genes, 1D/2D/3D embeddings, connectivity, vector fields, two genuinely
 continuous observation fields, and eight named cell types. It loads in seconds
 and every analysis mode completes on it. ``suo`` is 562k cells and will make
 every capture slow for no editorial gain.
+
+``pbmc10k`` (11,769 cells, a raw 10x Cell Ranger ``.h5`` with no analysis in it)
+is the dataset of the Compute tutorial: the pages that show an analysis being run
+from raw counts start from it.
 
 ---
 
@@ -127,6 +132,8 @@ and the same object is what regenerates the image a year later.
 | ``{ openSection: sel }`` / ``{ closeSection: sel }`` | set a sidebar accordion, idempotently |
 | ``{ scrollIntoView: sel }`` | scroll the containing scroller |
 | ``{ reload: true }`` | open the same page again in this browser, through startup as the first opening went: the welcome overlay is waited for and closed again, and what waits for it ("Continue where you left off?") follows |
+| ``{ act: type, params }`` | one dispatch through the page's action layer (``window._cellucidActions``), then wait until the actions, the compute queue and the history are idle; a refusal fails the capture with its code. The way to reach a state the picture does not show being done |
+| ``{ computed: method }`` | wait until the Compute list holds a ready result of ``method`` (a run started by a pointer step) |
 | ``{ wait: ms }`` | last resort; recorded in ``captures.json`` as a determinism weakness |
 | ``{ run: async page => {} }`` | raw Playwright escape hatch |
 
@@ -212,6 +219,10 @@ than no arrow, because it shows an interaction state the app never entered.
 ``press`` additionally holds the mouse down, so ``:active`` styling is real, and
 adds a ring at the hotspot — a click is an event, and a still cannot show an
 event without a mark for it.
+
+Over an element whose cursor is ``crosshair`` (the plot while a pick is armed)
+the mark is a crosshair centered on the point instead of the arrow, because that
+is what the person sees there; the screenshot never holds the system cursor.
 
 **Use a cursor when the prose says "click", "drag", "hover", or "open".** Do not
 use one on a pure state or result image; it implies an action that is not being

@@ -256,8 +256,7 @@ conversation too long.
   made them. Every card opens in the analysis plots' expanded view. The images
   of the conversation shown are held in memory and counted under "chat
   figures". Transcripts are schema 2 (`figures: [{id, recipe}]`). Why:
-  {doc}`34_decisions_agents` and {doc}`40_decisions_compute`
-  (`compute-record-pictures-cards`).
+  {doc}`34_decisions_agents` and {ref}`compute-record-pictures-cards`.
 - **Export** (`export.js`): the chat as Markdown, raw HTML escaped and script
   links left as text (`markdownSafe`); the data marks are stripped for people
   to read. A conversation whose replies show a figure with a picture is a ZIP:
@@ -471,6 +470,9 @@ holds every route, the connection flow and the security model.
   that drew it again with the call's arguments (`ui/notifications/tool-input`)
   at the card's width; the tool is the one the host's context names
   (`toolInfo`), else the first card tool whose parameters take the arguments.
+  It says the step its picture is after, named as the chat's figure cards name it
+  ("step 3", "the opening"), with the step's label; under names and summaries only
+  the label is said as the agent is sent it (`data-guard.js` `stepAsSent`).
   It reaches nothing but its host.
 - **A question to the person.** When the tab asks the person about a call it
   says so (`asking`); if they have not answered when the call's wait runs out

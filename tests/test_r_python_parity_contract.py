@@ -16,7 +16,8 @@ import json
 import re
 from pathlib import Path
 
-from _web_root import sibling_file
+import pytest
+from _r_package import evaluated_by_r
 
 import cellucid
 from cellucid.anndata_server import AnnDataServer, serve_anndata
@@ -190,14 +191,21 @@ def _python_names() -> set[str]:
     return names
 
 
+def _catalog_functions() -> set[str]:
+    """The function of each action of the one action catalog, as both packages name it."""
+    catalog = json.loads((Path(cellucid.__file__).parent / "action_catalog.json").read_text(encoding="utf-8"))
+    return {f"cellucid_{action['tool']}" for action in catalog["actions"]}
+
+
 def _r_exports() -> tuple[set[str], set[str]]:
-    """cellucid-r's hand-written exports, and the generated block's."""
-    namespace = sibling_file("cellucid-r", "NAMESPACE").read_text(encoding="utf-8")
-    block = re.search(r"# BEGIN GENERATED ACTION EXPORTS.*?\n(.*?)# END GENERATED ACTION EXPORTS", namespace, re.S)
-    assert block is not None
-    generated = set(re.findall(r"^export\((\w+)\)$", block.group(1), re.M))
-    every = set(re.findall(r"^export\((\w+)\)$", namespace, re.M))
-    return every - generated, generated
+    """What cellucid-r exports, as R has it: the exports that are not an action's function, and the actions'
+    functions (each a function, made from the catalog)."""
+    every = set(evaluated_by_r("getNamespaceExports('cellucid')"))
+    functions = _catalog_functions()
+    made = set(evaluated_by_r(
+        "Filter(function(name) is.function(get(name, envir = asNamespace('cellucid'))), getNamespaceExports('cellucid'))"
+    )) & functions
+    return every - functions, made
 
 
 def test_every_public_name_has_its_r_twin_or_a_stated_reason() -> None:
@@ -223,8 +231,7 @@ def test_the_actions_functions_are_the_same_in_both_packages() -> None:
     # Every action of the catalog has its function in each package; the count
     # is said only by the generated action reference (a hand-kept count on a
     # reference page goes stale whenever an action is added or replaced).
-    catalog = json.loads((Path(cellucid.__file__).parent / "action_catalog.json").read_text(encoding="utf-8"))
-    assert {f"cellucid_{action['tool']}" for action in catalog["actions"]} == generated
+    assert _catalog_functions() == generated
     reference = (
         Path(__file__).resolve().parents[1]
         / "docs/user_guide/r_package/g_api_reference_coverage/01_public_functions_and_classes.md"
@@ -232,16 +239,9 @@ def test_the_actions_functions_are_the_same_in_both_packages() -> None:
     assert re.search(r"action of the viewer, \d+ of them", reference) is None
 
 
-def _r_formals(source: str, name: str) -> list[str]:
-    body = re.search(rf"^{name} <- function\((.*?)\n\) \{{", source, re.S | re.M)
-    assert body is not None, name
-    return re.findall(r"^\s+(\w+)(?: = [^\n]*?)?,?$", body.group(1), re.M)
-
-
 def test_prepare_takes_the_same_arguments_in_both_packages() -> None:
-    r_source = sibling_file("cellucid-r", "R/cellucid_prepare.R").read_text(encoding="utf-8")
     python = list(inspect.signature(prepare).parameters)
-    r = _r_formals(r_source, "cellucid_prepare")
+    r = evaluated_by_r("names(formals(cellucid_prepare))")
     assert python == r
     # The R reference page's signature block is the function's.
     reference = (
@@ -263,32 +263,35 @@ def test_a_served_file_states_the_same_launch_defaults_from_both_packages() -> N
     # show_anndata(), AnnDataServer and the viewer's show take the same names.
     for function in (show_anndata, AnnDataServer.__init__):
         assert set(inspect.signature(function).parameters) - serving - {"self", "height"} == python, function
-    r_source = sibling_file("cellucid-r", "R/viewer-api.R").read_text(encoding="utf-8")
-    listed = re.search(r"^\.view_path_arguments <- c\((.*?)\n\)", r_source, re.S | re.M)
-    assert listed is not None
-    assert python == set(re.findall(r'"(\w+)"', listed.group(1)))
+    # R's viewer takes, beside the served file, the arguments its path names (`.view_path_arguments`).
+    assert python == set(evaluated_by_r(".view_path_arguments"))
 
 
 def test_both_packages_say_the_same_words_when_the_web_app_source_is_unreachable() -> None:
     """Offline start parity: the cached build served, or why not and
     how to get the app, in one text, filled the same way in both packages."""
-    import re
-
     from cellucid import web_cache
 
-    source = sibling_file("cellucid-r", "R/web-cache.R").read_text(encoding="utf-8")
+    pairs = {
+        "WEB_APP_OFFLINE_NOTICE": ".web_app_offline_notice",
+        "WEB_APP_UNAVAILABLE": ".web_app_unavailable",
+        "WEB_APP_NOT_CACHED": ".web_app_not_cached",
+        "WEB_APP_CACHE_UNVERIFIED": ".web_app_cache_unverified",
+    }
+    r = evaluated_by_r(f"list({', '.join(f'{name} = {r_name}' for name, r_name in pairs.items())})")
+    assert r == {name: [getattr(web_cache, name)] for name in pairs}
 
-    def r_template(name: str) -> str:
-        match = re.search(rf"^{re.escape(name)} <- (paste0\((?P<parts>.*?)\n\)|\"(?P<one>[^\"]*)\")", source, re.M | re.S)
-        assert match is not None, name
-        if match.group("one") is not None:
-            return match.group("one")
-        return "".join(re.findall(r'"([^"]*)"', match.group("parts")))
 
-    for python_name, r_name in (
-        ("WEB_APP_OFFLINE_NOTICE", ".web_app_offline_notice"),
-        ("WEB_APP_UNAVAILABLE", ".web_app_unavailable"),
-        ("WEB_APP_NOT_CACHED", ".web_app_not_cached"),
-        ("WEB_APP_CACHE_UNVERIFIED", ".web_app_cache_unverified"),
-    ):
-        assert r_template(r_name) == getattr(web_cache, python_name), python_name
+def test_a_missing_r_is_a_skip_and_a_failure_where_r_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    import _r_package
+
+    monkeypatch.setattr(_r_package, "_rscript", lambda: None)
+    ask = _r_package.evaluated_by_r.__wrapped__
+    monkeypatch.delenv("CELLUCID_REQUIRE_R", raising=False)
+    with pytest.raises(pytest.skip.Exception):
+        ask("1")
+    monkeypatch.setenv("CELLUCID_REQUIRE_R", "1")
+    # Any outcome is caught, so a skip here fails this test rather than skipping it.
+    with pytest.raises(BaseException) as required:
+        ask("1")
+    assert required.type is pytest.fail.Exception

@@ -72,8 +72,11 @@ Its relevant controls are:
   However near the camera comes, every cell is drawn whole and opaque and can
   be picked, on screen and in a figure alike.
 - **Shader quality** `Full (lighting + fog)`, `Sculpted (soft 3D light)`,
-  `Light (circular, no lighting)`, or `Ultra-light (square points)` — a
-  **look** choice: in 3D views `Full`, `Light` and `Ultra-light` measured the
+  `Light (circular, no lighting)`, `Ultra-light (square points)`, or
+  `Density ink` — a **look** choice. `Density ink` is not a dot at all: it
+  adds the cells up into a density, and has its own section below
+  ([Density ink](#density-ink)). Of the four dot looks, in 3D views `Full`, `Light`
+  and `Ultra-light` measured the
   same frame time at every point size tested and `Sculpted` 3–5% above `Full`,
   and in 2D views all four measured within a few percent of one another
   (Apple M1 Pro). In 1D and
@@ -133,6 +136,117 @@ setting, see
 
 For large datasets, begin here and use
 {doc}`../n_benchmarking_performance/03_large_dataset_best_practices`.
+
+## Density ink
+
+`Density ink` is the fifth choice of **Shader quality**, in **Visualization**
+under **Cells** while `Render mode` is `Points`. It shows **where the cells are
+many**. The other looks draw each cell as a dot over the dots drawn before it,
+so in a crowded place you see only the dots drawn last: a pile of a thousand
+cells can look like a pile of fifty, and where two groups overlap you see
+whichever was drawn last. In `Density ink` no cell covers another. Each cell
+adds a little ink where it lies and overlapping cells add up, so a place is
+darker the more cells it holds, and its color is the mix of their colors.
+
+Use it:
+
+- to see how the cells are spread in a crowded embedding: a large dataset, or
+  a 2D UMAP whose clusters overlap, where dots hide one another;
+- to see where two groups meet: where the cells of two categories overlap, the
+  ink takes a color between theirs, not the color of the group drawn last;
+- to see a gene over a dense map: each place shows the color of its cells'
+  mean value (see **Mix** below), not of the cell that happens to be on top.
+
+Choose `Full` or `Light` instead to pick out single cells or a rare population
+of a few cells (a lone cell is a pale touch of ink), and treat the picture as a
+picture: how dark a place is depends on the view, as the next paragraph says.
+It is not a density estimate you can quote.
+
+**How dark is dark.** The ink is relative to what the view shows. Cellucid
+finds how dense the place around a typical cell of the view is (over small
+blocks of the screen, 8 × 8 pixels each) and sets the ink so that this typical
+place is 85% inked at the default strength. Denser places go darker toward
+solid color; sparser places stay lighter. So the picture keeps the same weight
+when you zoom in on one cluster, change the point size or open a larger
+dataset: zoom in and the ink follows the cells you now see. Each view of a
+side-by-side layout inks against its own typical density. The consequence: the
+darkness of two places compares them within one view, not across views or
+datasets.
+
+### Its controls
+
+Two controls appear under `Shader quality` while `Density ink` is chosen, and
+go away with it:
+
+| UI label | Initial value | Meaning |
+|---|---|---|
+| `Ink strength` | 50 / `1.00×` | How deep the ink is, from `0.25×` to `4.00×` on a logarithmic slider: the middle is `1.00×`, where the typical place is 85% inked, and the strength doubles every quarter of the track (`0.50×` at 25, `2.00×` at 75). Below `1.00×` the ink is paler and only the most crowded places are dark; above it every cell is darker and the crowds saturate. The readout is the strength. The (i) beside it explains the look. |
+| `Mix` | `Values` | Shown only while the view is colored by a continuous field (a gene, or a numeric column). `Values` colors a place with the color map at the **mean value** of its cells, so every color you see is on the legend. `Colors` mixes the cells' own colors instead, which can fall between the map's colors: the mean of viridis's purple and yellow is a gray-green no cell has. A categorical field always mixes the colors of its categories (the row is hidden then). |
+
+Colors are mixed in linear light, as light mixes: where a red group and a green
+group overlap the ink is yellow, not a muddy brown.
+
+### What each kind of cell adds
+
+- **Cells colored by the field** make the top layer, in the mix described
+  above.
+- **With no field chosen** the cells are inked in a neutral gray of the
+  background: dark on a light background, light on a dark one.
+- **Cells with no value** (a missing value, or a gene's zeros when
+  `Gray for zero` is on) make their own layer beneath the colored ink, in the
+  same gray the other looks give them, so they do not gray the colors above.
+- **Cells not read yet**, while a gene is read for a sample of the cells, make
+  the bottom layer in the faded color. The cells that were read stand for all
+  the cells, so the colors cover the whole map.
+- **Filtered-out cells** add nothing.
+- **In 3D** nothing hides behind anything: the ink shows how many cells lie
+  along each line of sight. `Atmospheric fog` makes distant cells add less ink;
+  `3D lighting` does not apply.
+- **Highlighted cells** are drawn over the ink, with `Light`'s flat ring, held
+  still. **Clicking** picks the front-most cell under the pointer, as in every
+  look.
+- **Level of detail** draws fewer, larger points; each carries the ink of the
+  cells it stands for, so the picture keeps its weight at every level.
+
+### Saved, set by agents, exported
+
+- A `.cellucid-session` saves the look, `Ink strength` (its slider position)
+  and `Mix`, and restores them. Each change is a step of the history
+  (`Shader quality: set to Density ink`).
+- An agent sets them like any other setting, with `setting.set` on
+  `hp-shader-quality` (value `ink`), `hp-ink-strength` (a slider position from
+  0 to 100) and `hp-ink-mix` (`values` or `colors`), and reads them with
+  `settings.list`, which gives the strength's readout (`2.00×`) beside its
+  position. A picture of the view an agent asks for (`view.picture`) shows the
+  ink.
+- **Figure export** draws the ink as **PNG** or as **Hybrid** SVG, with the
+  screen's own passes, so the figure shows what the view shows (on a `White`
+  background, a figure at the view's size is the view's pixels exactly). A
+  larger figure looks the same, since the ink follows the typical density.
+  **Full vector** and **Optimized vector** SVG write each cell as a circle, and a density is not a set of
+  circles: Export is blocked with `Density ink cannot be drawn as vector
+  circles`, which names Hybrid, PNG or another shader quality as the way out
+  ({doc}`../k_figure_export/06_edge_cases`).
+
+### What it costs, and where it runs
+
+`Density ink` adds every cell's ink into two high-precision (float32) images
+the size of the canvas, which needs the same float blending as the smoke cloud
+(`EXT_color_buffer_float` and `EXT_float_blend`). On a browser without it, as
+Safari on iPhone and iPad and many Android browsers, choosing it shows a notice
+titled **Renderer setting unavailable** that names the missing extension, and
+`Shader quality` stays on the look you had.
+
+While it is on it holds 24 bytes of GPU memory for each pixel of the canvas
+(about 35 MB for a 1440 × 1000 canvas, 138 MB on a screen of device pixel ratio
+2), all freed when you choose another look. It is the one shader quality with
+a real cost in frame time: measured on one Apple M1 Pro with every one of 561,947 cells
+drawn, a 2D frame took about 2 ms more (4 ms more on a screen of device pixel
+ratio 2) and a 3D frame 0.4 to 2 ms more, well inside a 60-frames-a-second
+frame. At 10,000,000 cells it stays inside that frame with `Level of detail
+(LOD)` on; with every point drawn it took about 26 ms a frame against 14 ms
+for `Full`. The numbers are in
+{doc}`../p_developer_docs/28_decisions_rendering_layers`.
 
 ## What the smoke cloud shows
 

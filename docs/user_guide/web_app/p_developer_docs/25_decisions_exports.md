@@ -351,7 +351,7 @@ folder marked it (`uns['cellucid']['in_place']` and the element's
 `cellucid-in-place` attribute), the consolidated metadata the commit, a
 journal that lets the next save finish an interrupted one, and the reader
 adopting the folder afterwards. Its record, decisions and measurements are
-{doc}`40_decisions_compute`'s part on writing in place; the specification's
+{doc}`40_decisions_compute/14_writing_in_place`'s part on writing in place; the specification's
 rows are {ref}`in-place-saves`.
 
 **Kept data removed once.** The shared element layer and an
@@ -365,8 +365,8 @@ version.
 
 | Concern | Module(s) | Tests |
 |---|---|---|
-| A copy of the open dataset | `cellucid/assets/js/data/anndata/write/` (`copy.js`, `gene-major.js`, `element-writer.js`, `layout.js`, `ready-writer.js`, `changes.js`, `names.js`, `acknowledged-sink.js`, `pool-encoder.js`), `cellucid/assets/js/formats/zarr/writer.js`, `cellucid/assets/js/formats/zip/writer.js` | `cellucid/tests/anndata-copy-contract.test.mjs`, `cellucid/tests/anndata-copy-cross-language.test.mjs`, `cellucid/tests/browser/anndata-copy.spec.mjs` |
-| A save into the folder | `cellucid/assets/js/data/anndata/write/in-place.js`, `cellucid/assets/js/formats/zarr/stores/folder-writer.js`, `cellucid/assets/js/formats/zarr/format-v3.js`, `cellucid/assets/js/app/history/exports/anndata-copy.js` (`inPlace`) | `cellucid/tests/anndata-in-place-contract.test.mjs`, `cellucid/tests/anndata-in-place-cross-language.test.mjs`, `cellucid/tests/zarr-writer-v3-contract.test.mjs`, `cellucid/tests/browser/anndata-in-place.spec.mjs` |
+| A copy of the open dataset | `cellucid/assets/js/data/anndata/write/` (`copy.js`, `gene-major.js`, `element-writer.js`, `layout.js`, `ready-writer.js`, `changes.js`, `names.js`, `acknowledged-sink.js`, `pool-encoder.js`), `cellucid/assets/js/formats/zarr/writer.js`, `cellucid/assets/js/formats/zip/writer.js` | `cellucid/tests/anndata-copy-contract.test.mjs`, the round-trip matrix (`cellucid/tests/anndata-round-trip*.test.mjs`, {ref}`compute-record-round-trip`), `cellucid/tests/browser/anndata-copy.spec.mjs` |
+| A save into the folder | `cellucid/assets/js/data/anndata/write/in-place.js`, `cellucid/assets/js/formats/zarr/stores/folder-writer.js`, `cellucid/assets/js/formats/zarr/format-v3.js`, `cellucid/assets/js/app/history/exports/anndata-copy.js` (`inPlace`) | `cellucid/tests/anndata-in-place-contract.test.mjs`, `cellucid/tests/anndata-round-trip-in-place.test.mjs`, `cellucid/tests/anndata-round-trip-cross-language.test.mjs`, `cellucid/tests/zarr-writer-v3-contract.test.mjs`, `cellucid/tests/browser/anndata-in-place.spec.mjs` |
 | Writers, order, spools, price | `cellucid/assets/js/app/exports/cell-exports.js`, `cellucid/assets/js/utils/radix-order.js`, `cellucid/assets/js/formats/hdf5/writer.js` | `cellucid/tests/scale-boundaries-contract.test.mjs`, `cellucid/tests/round-trip-contract.test.mjs` |
 | Buttons, card, Cancel | `cellucid/assets/js/app/ui/modules/cell-exports-ui.js`, `cellucid/assets/js/data/open-cells-work.js` | `cellucid/tests/cell-export-reads.test.mjs`, `cellucid/tests/open-cells-lease-contract.test.mjs`, `cellucid/tests/browser/cell-exports.spec.mjs` |
 | Streamed rows, gathered rows, price, listed names | `cellucid/assets/js/data/anndata/reader/matrix-rows.js` (`readMatrixRows`, `matrixRowsCost`), `cellucid/assets/js/data/anndata/reader/names.js` (`readObsNames`), `cellucid/assets/js/data/anndata/matrix-access.js` (`pipelined`), `cellucid/assets/js/data/base-anndata-adapter.js` (`readMatrixRowsOf`, `getMatrixRowsCostOf`) | `cellucid/tests/cell-export-reads.test.mjs` |

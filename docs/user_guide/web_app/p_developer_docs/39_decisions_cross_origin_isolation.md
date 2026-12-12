@@ -45,7 +45,7 @@ engines" means those three.
    memory for the memory model. What shares memory is Compute: its kernel
    programs run on one arena shared with the pool's workers where the page
    is isolated, and on buffers handed between the workers where it is not,
-   with the same bytes out ({doc}`40_decisions_compute`). The page was made
+   with the same bytes out ({doc}`40_decisions_compute/05_engine_and_worker_gang`). The page was made
    safe for the headers first, so that this code could rely on them where
    they are sent.
 2. **The headers are a host's to send**, three of them on every answer of
