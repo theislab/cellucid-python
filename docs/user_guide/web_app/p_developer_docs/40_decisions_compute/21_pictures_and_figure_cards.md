@@ -99,8 +99,8 @@ Plotly drew before:
 - **Every category axis says its type** (`category`, `multicategory` for the composition bars under conditions): an
   axis whose names are all numbers (Leiden's "0" … "21") was made linear by Plotly's `autotypenumbers`, out of order.
   The gene heatmap's trees take the places of the axis they are drawn along and follow the heatmap's zoom.
-- **A modebar's colors are one style sheet a set of colors, added once and kept** (the vendored Plotly,
-  `cellucidModebarStyle`). Upstream gives each plot's modebar a `<style>` of its own, which every draw and update deletes
+- **A modebar's colors are one style sheet a set of colors, added once and kept** (Cellucid's Plotly,
+  `cellucid/scripts/plotly-patches/modebar-style.mjs`, `cellucidModebarStyle`). Upstream gives each plot's modebar a `<style>` of its own, which every draw and update deletes
   and adds again and every purge deletes; adding or removing a style sheet makes WebKit restyle the whole document. The
   rules are upstream's, scoped by a class in place of the modebar's id, so they still outrank the bundle's own.
 
@@ -348,6 +348,13 @@ diagnostic target), `compute_palantir` 1,058 → 1,100 and `compute_dpt` 804 →
 OpenAI counts the new tools 592, 500 and 142 tokens and `analysis_export` 302 → 673. Anthropic counts the tool list
 about twice what OpenAI counts it, and about 2.9 characters make an Anthropic token of it (JSON schemas mostly; the
 estimate of 3.4–3.6 from prose was low).
+
+**The box plot's picture at Suo in WebKit** (2026-12-12, macOS's `sample` of the content process over the picture,
+1 ms a sample; that run's box plot 347 ms, the thread held 66 ms). Of 225 busy main-thread samples, 59 run the
+picture's script in JavaScriptCore's interpreter (LLInt: Plotly's box module cold, nothing compiled yet), 25 style
+recalculation, 10 layout, 10 the image's load event (the SVG drawn into an image), 10 PNG encoding, 10 rendering
+updates, 10 the driver's inspector messages, 14 network. The task over 50 ms is Plotly's own cold code; the app
+already gives the draw and the image separate tasks.
 
 ### Tried and reverted
 

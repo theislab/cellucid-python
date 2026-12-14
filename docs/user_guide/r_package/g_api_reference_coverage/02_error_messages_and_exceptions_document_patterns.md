@@ -229,6 +229,12 @@ and the call says ahead of time what that changes:
 Gene names from var column 'symbol': 1 gene has no 'symbol' value and uses its var index name. 1 duplicate name was made unique, e.g. 'CD3E' → 'CD3E-1'.
 ```
 
+Each is a message of class `cellucid_note`, and so is each note naming a part of
+an object (`data =`) that is not written. Its fields say what the sentence says,
+as data: `reason` (`"names-made-unique"`, `"names-changed-when-read"`,
+`"no-encoding"`, `"one-matrix"`, …), `elements` and `component`. Read them in a
+script with `withCallingHandlers(cellucid_prepare(...), cellucid_note = function(note) ...)`.
+
 Silence them with `suppressMessages()` once you have checked them.
 
 ## Debugging an error

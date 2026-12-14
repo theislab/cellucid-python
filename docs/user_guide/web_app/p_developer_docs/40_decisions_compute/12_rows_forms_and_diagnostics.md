@@ -286,13 +286,14 @@ move.
   (`paths: [{at, when}]`): the median target in `dataset.summary`, in a transform
   step's outcome, and in a computation's `resolved.target_sum`
   (`define-method.js` `medianTargetSum`: a sum other than 10,000 is a median).
-- **Words said for their reader.** A step's label is said once, for a person,
-  when it is recorded, and every history text is built from it; the median target
-  belongs in that text and must not reach an agent under the switch. What an
-  agent under the switch is told is said again at read time from what the guard
-  lets out, never stored a second way: `data-guard.js` `stepAsSent(definition,
-  step)` (the outcome without what is withheld, the label said again by the
-  action's own `describe`), and `history/describe.js` `trackerAsSent(tracker,
+- **Words said for their reader.** A step's label and sentence are said once,
+  for a person, when it is recorded, and every history text is built from
+  them; the median target belongs in its sentence and must not reach an agent
+  under the switch. What an agent under the switch is told is said again at
+  read time from what the guard lets out, never stored a second way:
+  `data-guard.js` `stepAsSent(definition, step)` (the outcome without what is
+  withheld, the label and the sentence said again by the action's own
+  `describe` and `sentence`), and `history/describe.js` `trackerAsSent(tracker,
   catalog)`, from which every history read for such a reader is built
   (`history.get`, `.step`, `.stale` and the stale reasons that quote a step, also
   in `compute.list` and `compute.result`, `.search`, `.methods`, the report as

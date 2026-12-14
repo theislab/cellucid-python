@@ -16,8 +16,10 @@ files.
 Column names, one scheme (documented in the Python API reference, "Round
 trip"):
 
-- a highlight group: ``<highlight_prefix><group id>``
-  (``cellucid_highlight__highlight_3``), ``bool``;
+- a highlight group: ``<highlight_prefix><page>__<group>``
+  (``cellucid_highlight__QC__Doublets``: its page's name and its label, as
+  every writer names a group, :func:`._highlights.highlight_column`),
+  ``bool``;
 - a categorical or continuous field: ``<field_prefix><key>``;
 - the visible cells (``visibility=True``): ``cellucid_visible``.
 
@@ -55,6 +57,7 @@ from .._contracts import _require_dataset_id
 from .._exact_integers import as_exact_text, holds_unsafe_integers
 from .._plural import plural
 from ._columns import categorical_column, continuous_column, membership_column, write_columns
+from ._highlights import highlight_column
 from ._records import _ColumnPlan
 
 #: The ``uns['cellucid']`` key recording what :func:`pull` wrote.
@@ -380,7 +383,9 @@ def _result_candidates(
         if result.kind == "highlight":
             if not highlights:
                 continue
-            wanted = result.column or f"{highlight_prefix}{result.id}"
+            wanted = result.column or highlight_column(
+                meta["pageName"], meta["pageId"], meta["label"], result.id, prefix=highlight_prefix
+            )
             values = membership_column(
                 n_obs, result.cells, open_cells=open_cells if result.known is None else result.known, index=index
             )
@@ -905,8 +910,12 @@ def pull(
         Also write the fields this notebook pushed (``viewer.push``), which
         ``adata`` holds already.
     highlight_prefix, field_prefix : str
-        Each highlight's column is ``<highlight_prefix><group id>``; each
-        field's ``<field_prefix><key>``.
+        Each highlight's column is ``<highlight_prefix><page>__<group>``
+        (its page's name and its label, each run of characters other than
+        ASCII letters and digits one ``_``: ``cellucid_highlight__QC__Doublets``,
+        the name every Cellucid writer gives it; a second group of the same
+        name ``_2``); each field's ``<field_prefix><key>``. A column of an
+        obs-column CSV keeps the name the file gives it.
     on_conflict : {"error", "replace", "suffix"}
         What a column name that ``adata.obs`` has already does, when no pull
         from the same source (the viewer, or the same file) wrote it: raise
@@ -988,7 +997,12 @@ def pull(
             if (kind == "highlight" and not highlights) or (kind != "highlight" and not fields):
                 continue
             result_id = str(column.metadata.get("group_id") or column.metadata.get("field_id"))
-            wanted = f"{highlight_prefix}{result_id}" if kind == "highlight" else f"{field_prefix}{column.metadata['key']}"
+            metadata = column.metadata
+            wanted = (
+                highlight_column(metadata["page_name"], metadata["page_id"], metadata["label"], result_id, prefix=highlight_prefix)
+                if kind == "highlight"
+                else f"{field_prefix}{metadata['key']}"
+            )
             info = {**column.metadata, "id": result_id, "pulled_from": path.name}
             assert column.values is not None
             candidates.append(_Candidate(key=(path.name, kind, result_id), wanted=wanted, values=column.values, info=info,

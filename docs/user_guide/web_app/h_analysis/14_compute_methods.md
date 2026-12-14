@@ -2724,7 +2724,7 @@ calls agreeing on 99.7% to 99.9% of cells). It differs where it must:
   distance is Euclidean, scanpy's default) are not offered.
 - The result is the same in every browser and on any number of cores.
 
-On the largest sample dataset (Suo, 561,947 cells), in Chrome on the reference machine, doublets of its 25 samples take about 3 minutes (194 s), counting at most 1.05 GiB, and about 5 minutes on a page whose workers do not share memory with it ({ref}`compute-full-size`). Before a run has chosen each sample's genes, its price is the most it can take, read and hold (`up to about …`); run again with the same options, it is priced at the genes that run chose.
+On the largest sample dataset (Suo, 561,947 cells), in Chrome on the reference machine, doublets of its 25 samples take about 3 minutes (194 s), counting at most 1.05 GiB, and about 5 minutes on a page whose workers do not share memory with it ({ref}`compute-full-size`). Before a run has chosen each sample's genes, its price is the most it can read and hold, and the time of the most work it can do at the speed the page expects of this computer (`up to about …`); that work is little more than a run does, so a computer slower than expected, or busy with other work, can take longer than the price. Run again with the same options, it is priced at the genes that run chose.
 
 **Cite.** Wolock, Lopez & Klein (2019); the full reference is in the
 {ref}`method reference <compute-reference-scrublet>`.

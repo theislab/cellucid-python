@@ -120,8 +120,11 @@ every step as a DataFrame, one row per step in step order (parents before
 children), with the columns `cellucid.history.STEP_COLUMNS`: `id`, `branch`,
 `parent`, `kind` (`root`, `action`, `outside` -- a change made outside an
 action -- or `squashed`), `type` (the action), `v` (the version of the
-action's parameters it was recorded with), `label` (what it did, in a
-sentence), `code` (its line of pseudocode, as recorded), `origin` (`user`,
+action's parameters it was recorded with), `label` (what it did, in a few
+words: its history row), `sentence` (what it did in full, as the methods
+paragraph says it: on which cells and fields, with which inputs and
+results; `None` but for an action), `code` (its line of pseudocode, as
+recorded), `origin` (`user`,
 `agent`, `host` -- a Python or R notebook --, `session`, `replay`, `startup`
 or `outside`), `agent`, `model`, `host`, `turn`, `at` (a UTC timestamp),
 `status` (`applied` or `unapplicable`), `stale` (its result no longer matches

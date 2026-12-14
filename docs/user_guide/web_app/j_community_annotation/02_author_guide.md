@@ -1439,7 +1439,7 @@ If you want a ready-to-send message for annotators, adapt this.
 > We’re running a Cellucid community annotation round for **<dataset name>**.
 >
 > - Start here: `<cellucid link>?annotations=<owner/repo>@<branch>`
-> - Please annotate the column: **<fieldKey>** (look for 🗳️ in the field dropdown).
+> - Please annotate the column: **<fieldKey>** (look for “(voting)” after its name in the field dropdown).
 > - Please Publish your work when you’re done so others can see it (PRs must be merged).
 > - Use comments to add evidence (markers, references, rationale).
 > - If you can’t find the repo in the UI, the most common fix is to install the Cellucid GitHub App and then reload repos in the GitHub sync modal.

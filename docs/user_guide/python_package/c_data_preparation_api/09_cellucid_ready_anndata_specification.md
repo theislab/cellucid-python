@@ -896,7 +896,11 @@ test suites), applied to the step shown:
   text;
   one column per user-defined field (by its key) and one boolean column per
   highlight group of every page (`cellucid_highlight__<page>__<group>`,
-  nullable). A cell the viewer did not open (a subsample's other cells) is
+  nullable): the page's name and the group's label, each run of characters
+  other than ASCII letters and digits one `_`, a second group of one name
+  `_2`. Every writer names a group so -- the cell exports and the pulls of
+  both packages too -- and the history model's `x-highlightColumns` holds
+  the rule and its examples. A cell the viewer did not open (a subsample's other cells) is
   missing in a field's column and `<NA>` in a highlight's. A column a person
   made is never replaced.
 - `var` or `raw/var`: one boolean column `cellucid_gene_set__<name>` per gene

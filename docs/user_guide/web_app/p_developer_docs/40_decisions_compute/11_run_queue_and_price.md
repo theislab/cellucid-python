@@ -290,12 +290,22 @@ like every price, is planned in slices of the page's thread of about 12 ms each
 its matrix on every traversal is planned so, beside the reader's fills, before it
 is said not to fit ({ref}`compute-record-engine`).
 
-**A price "up to" is a ceiling.** A run whose work is not known before it runs (an
+**A price "up to" is a ceiling of work.** A run whose work is not known before it runs (an
 iterative method that stops on convergence: label propagation, Palantir's
 refinements; a method in two parts whose second part is sized by what the first
 finds: Doublets' genes, Palantir's waypoints) is priced, the first time the page runs
-its recipe, "up to" its most work (`upTo`). That price is never under the time and is
-held to no factor over it. For a second part sized by its first, the ceiling is in time
+its recipe, "up to" its most work (`upTo`), held to no factor over its time. No run
+does more work, reads more or holds more than that price says. Its time is that work
+at the rates the price reads (measured on this machine, else the stated rates of the
+machine the tests run on), so it is never under the time only while the run goes as
+fast as those rates, with the room the most work leaves over the work done. Palantir's
+counts 24 refinements where its runs at Pancreas and Suo stop after 1. Doublets' leaves
+almost none where the room holds its largest plan, as on shared memory: the ceiling is
+then the run's own plan with every sample at every gene, and both passes of the second
+part read every gene whatever the selection, so only the PCA's width is over the work
+done. At Suo, in Chromium on shared memory, it said up to 226 s for a run of 200.5 s
+(1.13 times); under outside load the same run took 318 s. A machine or a moment about
+13 % slower than the rates runs past it. For a second part sized by its first, the ceiling is in time
 and reads the fewest workers it can open on with no stream held, and in memory every
 worker with every stream held, or the room where that is less; the run keeps the workers
 the room allows, so the price covers it. Its repeat is priced from the second part as the
@@ -485,6 +495,7 @@ uses too). Storing keeps its fit through no fixed part
 | 2026-12-11 | A share's second part, as the run opens it and as a repeat is priced, is bounded by the same part of the dataset's every cell made of the share's selection: its kernel lays the selection out on every cell (`second.make` of a share's read scales each sample's cells), and each length the first part hands it is scaled from the share's declared length to the whole's | Planned on the room alone, a share broke the owner's rule that a smaller share never holds more than a larger one: doublets at 50,000 cells in 25 samples, 6,000 genes kept a sample, 8 cores handed over: a quarter of the cells 3.37 GiB on 3 workers where every cell held 2.51 GiB on 2, and at equal workers a share kept streams every cell's plan did not. Bounded, over 72 rooms and shares, run and repeat price, none holds more | Bounding by every cell at the most the second part can be (a share then ran on the 2 workers that took where every cell opened on 6); naming a second exception to the rule |
 | 2026-12-11 | A ceiling on the status line is "up to 9 s", in the room of "about 9 s"; the (i) says "up to about" of the run and of the step whose time is the ceiling; one function (`timeSaid`) makes a time's kind, its words and its line | "up to about" ran past the narrowest sidebar on 20 lines (`Needs gene selection · up to about 1 min`, 211 of 192 px), and the lay-out spec measured no line (the row it copied was closed); the (i) called the ceiling step "about"; the words were built twice and the kind worked out twice | A shorter title list; a wrap |
 | 2026-12-10 | A run fits where the peak its price says is within the room, and the offer of fewer cells is the most whose peak is (`limitOf`) | The limit was judged on the engine's chain alone while the price's peak added the reader's fills, so an offer could name a scope whose stated peak was over the room: UMAP on 2,000 planted cells in a 575 KB room offered 953 cells at a peak of 888,680 bytes; Leiden on 300 cells at 0.99 of its room offered 291 at 449,130 bytes against 388 KB | The fit on the chain alone, the fills said to be outside the room |
+| 2026-12-12 | A first price "up to" is a ceiling of work, reads and memory; its time is the most work at the rates the price reads, never under the run's time only while the run goes as fast as them, by the room the most work leaves over the work done | Doublets' first price on shared memory is planned at the run's own plan (every sample at every gene), and both passes of its second part read every gene whatever the selection, so only the PCA's width is over the work done: at Suo, Chromium shared, up to 226 s for 200.5 s (1.13 times), 318 s under outside load in a scale run; the stated rates land 0.82 to 1.20 of the time on quiet runs. Palantir's counts 24 refinements against 1 | Stating the time as never under the run's (true only of the work); pricing Doublets' first run as an estimate held to 2 times while keeping its memory and reads as ceilings (a change to the price rule, not taken) |
 
 #### The price of a method in two parts, and a run's own parts
 
@@ -879,6 +890,12 @@ result landed.
   another it is off by that machine's speed, and on one worker a layout is
   priced up to twice over ({ref}`compute-record-numerics`). From the first
   run on, the machine's own rates price it.
+- **The scale gate holds a ceiling's time to at least the run's** (`compute-run-measure.mjs`
+  `timeHeldToPrice`: an "up to" price that did not do its most work holds where its time is not under the run's;
+  {doc}`02_budgets_and_acceptance` states the rule so). A ceiling is of work; its time holds only at the rates the
+  price reads. Doublets' first run on shared memory leaves the room of the PCA's width alone over the work done, so
+  its check rests on the rates' error (above). Changing the rule (an estimate for a run with no room of work, or a
+  margin in the check) is a decision on the price rule, not taken.
 - **Show when done sees only what the history records**: while recording is
   paused, or a domain's recording is off, nothing holds a result back; and
   before the dataset's history records, what the opening does (its starting

@@ -160,11 +160,16 @@ its Householder QR (`pca-krylov.js`); the graph's Chebyshev iteration is
   and `segStart`; its summary is `{segments, largest, isolated}`. Its phases
   are of one unit each, in steps of 2¹⁶ entries and vertices so a stop
   reaches the worker.
-- **`numerics/programs/ordered-graph.js`** (not a program): the graph copied
-  into `graph-order`'s order, each row's columns its neighbours' places, its
+- **`numerics/programs/ordered-graph.js`**: the graph copied into
+  `graph-order`'s order, each row's columns its neighbours' places, its
   weights as stored (the phases `offsets` and `permute`, 64 ranges of rows a
-  unit each; 8 bytes an entry and 4 a vertex). The eigen solver and the
-  shortest paths both read their graph in it.
+  unit each; 8 bytes an entry and 4 a vertex), and each vertex's weight to
+  itself at its row where the graph has them (`rowSelf`, the diagonal a
+  stored graph's reader hands apart), as a step of its own whose outputs
+  (`rowStart`, `column`, `weight`, `rowSelf`) a later step reads linked. The eigen
+  solver and the shortest paths both read their graph so, and the graph as
+  made is let go when the step ends: no later step holds it beside its
+  ordered copy. t-SNE's layout reads its P laid out the same way.
 - `graph-input.js` gains `patternShapeOf` and `patternBuffers`, a program
   that reads which vertices are joined and no weight; `graphShapeOf` and
   `graphBuffers` are those plus the weights.
@@ -176,10 +181,12 @@ graph's normalised operator `A = R(K + S)R` (`K` the weights, `S` each
 cell's weight to itself, which a stored graph's reader hands apart):
 `density` is scanpy's diffusion operator (`compute_transitions` with density
 normalisation, then `transitions_sym`: `r_v = 1/(q_v z_v)`), `symmetric` the
-normalised adjacency `D^{-1/2}KD^{-1/2}`. It reads the graph and
-`graph-order`'s four outputs, linked in a chain, lays the graph out in the
-locality order with each row's scale `r` and the unnormalised trivial vector
-(`z`, or `√d`), and then:
+normalised adjacency `D^{-1/2}KD^{-1/2}`. It reads the graph laid out in the
+locality order (`ordered-graph`'s outputs) and `graph-order`'s four outputs,
+linked in a chain, makes each row's strength, its scale `r` and the
+unnormalised trivial vector (`z`, or `√d`) from the rows in that order (each
+row's sum over its entries in the order the graph holds them, the same terms
+in the same order as over the graph as made), and then:
 
 - per segment of more than `max(smallSegment, 2·block)` rows, the iteration
   (Chebyshev-filtered subspace iteration, Zhou, Saad, Tiago & Chelikowsky
@@ -208,7 +215,7 @@ locality order with each row's scale `r` and the unnormalised trivial vector
   transitions instead (below).
 
 **The method `diffmap`** (Neighbors and embeddings) chains `graph-order` →
-`graph-eigen` (`density`, `k = n_comps`, block `n_comps + 9`, degree 20, 8
+`ordered-graph` → `graph-eigen` (`density`, `k = n_comps`, block `n_comps + 9`, degree 20, 8
 rounds, small segments up to 160 rows), all recorded in the recipe, and
 writes `obsm['X_diffmap']` and `uns['diffmap_evals']` (float64), both
 intermediates. Its summary: `cells`, `components`, `unmade`, `segments`,
@@ -354,15 +361,13 @@ turn with the exact categories.
   `paga`; More options), option `init_paga` (kind `result` of `paga`, shown
   only with `paga`, never made first). Chains: `pca`: [latent-columns] →
   latent-start → umap-layout; `spectral`: [latent-columns] → latent-start →
-  graph-order → graph-eigen (`symmetric`, `segments`, k = dim + 1, block 8,
+  graph-order → ordered-graph → graph-eigen (`symmetric`, `segments`, k = dim + 1, block 8,
   degree 20, 10 rounds, parts of at most 160 rows solved whole) →
   spectral-start → umap-layout; `paga`: paga-start → umap-layout. Recorded:
   `init_pos`; for spectral the solve's block, degree, rounds and small part;
   for PAGA its iterations and threshold. Summary by start: `start_parts`,
   `start_kept`, `start_residual`, `start_products`; `start_groups`,
   `start_ungrouped`, `start_laid_out`. A residual over 10⁻³ is noted.
-  `compute.umap` is at version 2; version 1 upgrades to
-  `init_pos: 'pca', init_paga: null`.
 - A `result` input may be hidden by its option (`resolve.js`
   `HIDEABLE_KINDS`): it is looked for by no one and recorded with no key. A
   result read whose maker writes a graph of groups is read as the parts its
@@ -380,14 +385,15 @@ every vertex's shortest-path distance over a graph of non-negative float32
 lengths (a length of 0 is an edge): a row of `D` (float32, S × n, at scope
 rows), `Infinity` where no path reaches, and the summary
 `{finite, sum, sumSquares}` of the finite values (the standard deviation
-Palantir's waypoint weights are scaled by). Inputs: the graph, `sources`
-(scope rows, repeats allowed), `perm` and `inv` (`graph-order`'s, linked).
+Palantir's waypoint weights are scaled by). Inputs: the graph laid out in the
+locality order (`ordered-graph`'s `rowStart`, `column`, `weight`, linked),
+`inv` (`graph-order`'s, linked) and `sources` (scope rows, repeats allowed).
 `D` is an **output stream** (below): written a block of rows a call, held or
 spilled by the chain, read by later steps as a stream. Phases: `weights` (the
 least positive length, the longest, and how many are no length: a graph
-with any negative, infinite or NaN length is refused in words), `offsets`
-and `permute` (`ordered-graph.js`), `paths` (a call a block of `D`, a unit a
-source), `summary` (the rows' counts and sums folded in row order).
+with any negative, infinite or NaN length is refused in words), `paths` (a
+call a block of `D`, a unit a source), `summary` (the rows' counts and sums
+folded in row order).
 
 **What a distance is, and why the bits do not depend on the order.** A
 distance is the least, over the paths from the source, of the path's float64
@@ -500,7 +506,7 @@ neighbors, the cell itself counted; exact under 5,600 cells, NN-descent
 above, at the parameters `neighbors` records: `kernels/neighbors.js`
 `searchRecipe`, `searchOf`), a copy through `latent-columns` first when a
 step of the same run made the latent; `neighbor-weights` with the `adaptive`
-kernel (`scaleNeighbor = ⌊knn/3⌋`); `graph-order`; `graph-eigen`
+kernel (`scaleNeighbor = ⌊knn/3⌋`); `graph-order`; `ordered-graph`; `graph-eigen`
 (`symmetric`, `vectors: 'right'`, block `n_components + 9`, degree 20, 8
 rounds, small parts up to 160 rows); `multiscale-space`. It writes
 `obsm['DM_EigenVectors']`, `obsm['DM_EigenVectors_multiscaled']` and
@@ -1072,6 +1078,7 @@ planted rows are column 0's two largest, and the test asserts that first.
 | 2026-12-02 | On a sample of one unit a column's sampling rounds are one call (`sample`), the round one function (`pickRound`) both phases call | 150 rounds a column cost a call of the gang each, 578–669 ms of a 3,696-cell run handed over; the same rounds in one call give the same bytes | One phase with a rounds argument (its `writes` and `sends` would differ by the argument); each unit's least distances kept on its member between rounds (a change of the engine's owner, for medium samples) |
 | 2026-12-02 | An example input uses only `+ − ×` | An example the comparison digests must give the same bits in every engine; `Math.sin` and `**` are not fixed to the bit | |
 | 2026-12-09 | `palantir-order`'s `update`, `step` and `correlate` are counted at the most refinements, measured at those a run made (`done.iterations`), and their rates stated so: `update` 13.3 ns (the geometric mean of Pancreas's 21.5 and Suo's 8.2), `step` 27.7 and `correlate` 54.6 (Suo's); handed over 30, 34 and 121, in the proportion the two transports had | Each was measured as 24 refinements where the run made 1, so `update` was stated at 0.54 | |
+| 2026-12-12 | The eigen solve reads the graph laid out by an `ordered-graph` step before it, in the diffusion map, Palantir's maps and the spectral start | `graph-eigen` laid the graph out itself and held the graph as made, which only the ordering read, beside its ordered copy through the whole solve, whole in every member on handed-over buffers. A row's strength and scale sum the same terms in the same order in either layout, so every result is the same bytes (Measurements: the plan at Suo, and the page) | The layout inside `graph-eigen` |
 
 ### Measurements that justify it
 
@@ -1473,6 +1480,26 @@ round): 2.8 ns shared, 3.4 ns handed over. With the terminal states found,
 either transport (the lazy chain's fixed steps), now the largest part of a
 small sample's run.
 
+#### The eigen solve on the graph laid out by its own step
+
+The plan (`planChain`, handed over, Suo's shape on the page's workers) before and after the eigen solve read the graph
+laid out by `ordered-graph` instead of laying it out itself: the diffusion map 5.57 → 4.89 GB on 8 workers (a member's
+arena 0.63 → 0.56 GB: the graph's columns and weights as read, 98 MB, no longer beside the solve's blocks), Palantir
+with its maps 7.85 → 5.69 GB on 8 (the kernel graph, 260 MB a member, let go before the solve).
+
+The page (Suo, Chromium, handed over, alone; before: the wave's last gate, the same engine code; after: load 6.1 to 9.3
+for the trajectory and 6.6 to 9.1 for Palantir):
+
+| Run | Counted before | Counted after | Priced after | Time before (price) | Time after (price) |
+| --- | --- | --- | --- | --- | --- |
+| diffusion map, 8 workers | 5.39 GiB | 4.77 GiB | 4.77 GiB | 19.0 s (22.4) | 19.4 s (22.3) |
+| UMAP from a spectral start, 8 | 3.07 GiB | 2.73 GiB | 2.73 GiB | 10.7 s (12.9) | 10.6 s (13.0) |
+| Palantir with its maps, 8 | 6.96 GiB | 4.93 GiB | 8.14 GiB (at most) | 60.0 s (122.2) | 59.7 s (121.8) |
+
+Every method's examples (83) and every program's (309) give the same bytes before and after, and the same in
+Chromium, Firefox and WebKit on one worker and on eight, on both transports. Palantir's price is its second part
+planned at the waypoints' bound, which this change does not move.
+
 ### Tried and reverted
 
 | What | Why it went |
@@ -1501,8 +1528,8 @@ small sample's run.
 ### Known limits and open items
 
 - The graph is filled twice when it is read from a file: once for
-  `graph-order` (its pattern) and once for `graph-eigen`. A graph a neighbors
-  step of the same run makes is linked to both.
+  `graph-order` (its pattern) and once for `ordered-graph`. A graph a
+  neighbors step of the same run makes is linked to both.
 - The price counts the small segments as `n · smallLimit`: low for a graph
   made of many parts near 160 cells.
 - On handed-over buffers each member holds the whole arena of the graph

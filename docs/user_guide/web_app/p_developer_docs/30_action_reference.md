@@ -492,7 +492,7 @@ It returns:
 | `branch` | string | no | The path to this branch's tip (by its name or id) instead of the path to the step shown; not with all_branches. Not empty. |
 | `all_branches` | boolean | no | Every branch, not only the path to the step shown. Default `false`. |
 | `since` | number | no | Only the steps recorded at or after this time (milliseconds since 1970: a step's "at"), so a second read lists what came since. |
-| `limit` | integer | no | The steps of one page (200 when left out: well under what a tool result carries). At least 1. Default `200`. |
+| `limit` | integer | no | The steps of one page (150 when left out: well under what a tool result carries). At least 1. Default `150`. |
 | `cursor` | string | no | Where the page starts: the next of the last page (its last step's id); the first page when left out. Not empty. |
 | `fields` | list of one of `"params"`, `"notes"`, `"bookmark"` | no | What to add to each step: params (each parameter in words), notes, bookmark. Each once. |
 
@@ -510,7 +510,7 @@ It returns:
 | `trackers` | list of object (`id`, `name`, `active`) |  |
 | `head` | string | The step shown now. |
 | `branches` | list of object (`name`, `tip`, `active`) |  |
-| `steps` | list of object (`id`, `parent`, `kind`, `squash`, `label`, `type`, `v`, `code`, `origin`, `agent`, `host`, `turn`, `at`, `status`, `note`, `touches`, `group`, `shown`, `params`, `notes`, `bookmark`) | One page: root first; parents before children. |
+| `steps` | list of object (`id`, `parent`, `kind`, `squash`, `label`, `sentence`, `type`, `v`, `code`, `origin`, `agent`, `host`, `turn`, `at`, `status`, `note`, `touches`, `group`, `shown`, `params`, `notes`, `bookmark`) | One page: root first; parents before children. |
 | `total` | integer | Steps on every page (the path to the step shown, or every branch). |
 | `next` | string or null | The cursor of the next page; null on the last. |
 
@@ -1142,7 +1142,7 @@ Pseudocode: `history_saved_open("state-1")`
 
 ### `history.search`
 
-**Search the history.** The steps whose label, parameters, notes or bookmark match, filtered by who took them, their kind, the part of the state they changed, notes, bookmarks and flags.
+**Search the history.** The steps whose label, sentence, parameters, notes or bookmark match, filtered by who took them, their kind, the part of the state they changed, notes, bookmarks and flags.
 
 - Agent tool: `history_search`
 - Effect: `read`: it reads, changes nothing and records no step
@@ -1273,7 +1273,7 @@ It returns:
 
 ### `history.step`
 
-**Read a step.** One step in full: its parameters, pseudocode, who took it and when, what it changed and read, its notes and bookmark, and why it is stale.
+**Read a step.** One step in full: its sentence, parameters, pseudocode, who took it and when, what it changed and read, its notes and bookmark, and why it is stale.
 
 - Agent tool: `history_step`
 - Effect: `read`: it reads, changes nothing and records no step
@@ -1302,6 +1302,7 @@ It returns:
 | `type` | string or null |  |
 | `v` | integer or null |  |
 | `label` | string |  |
+| `sentence` | string or null | What it did in full, as the methods text says it: on which cells and fields, with which inputs and results (null but for an action). |
 | `code` | string or null |  |
 | `params` | list of object (`label`, `value`) | Its parameters as the details show them (cells as counts). |
 | `by` | object (`origin`, `agent`, `model`, `host`, `person`, `turn`) | Who acted. |
@@ -1310,6 +1311,7 @@ It returns:
 | `merged` | integer | Changes merged into it (a drag, a gesture). |
 | `ms` | number or null | How long its action took. |
 | `touches` | list of one of `"cells"`, `"computed"`, `"mapping"`, `"expression"`, `"field-overlays"`, `"gene-sets"`, `"views"`, `"active-field"`, `"filters"`, `"colors"`, `"visibility"`, `"highlights"`, `"camera"`, `"camera-path"`, `"settings"`, `"analysis"`, `"layout"` |  |
+| `views` | list of string | The views it changed, when several were open and it changed some of them, not all. |
 | `reads` | list of string | The inputs its result depends on. |
 | `status` | one of `"applied"`, `"unapplicable"` |  |
 | `reason` | string or null |  |
@@ -1692,7 +1694,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"category":"T cells"}
 ```
 
-Timeline label: Deleted the category T cells of cell_type
+Timeline label: Deleted T cells
+
+Methods sentence: Deleted the category T cells of cell_type
 
 Pseudocode: `delete_category("cell_type", "T cells")`
 
@@ -1717,7 +1721,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"category":"T cells","into":"B cells"}
 ```
 
-Timeline label: Merged T cells into B cells in cell_type
+Timeline label: Merged into B cells
+
+Methods sentence: Merged T cells into B cells in cell_type
 
 Pseudocode: `merge_categories("cell_type", "T cells", into="B cells")`
 
@@ -1741,7 +1747,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"category":"T cells","name":"CD4 T cells"}
 ```
 
-Timeline label: Renamed T cells to CD4 T cells in cell_type
+Timeline label: Renamed: CD4 T cells
+
+Methods sentence: Renamed T cells to CD4 T cells in cell_type
 
 Pseudocode: `rename_category("cell_type", "T cells", "CD4 T cells")`
 
@@ -1767,7 +1775,9 @@ Example:
 {"key":"x","field":{"source":"obs","key":"cell_type"},"mapping":[{"category":"T cells","status":"consensus","label":"x","voters":0}],"settings":{"minAnnotators":0,"threshold":-1},"provenance":{"repository":"x","branch":"x","commit":"x","pulledAt":"x"}}
 ```
 
-Timeline label: Built the consensus column x of cell_type
+Timeline label: Built the consensus
+
+Methods sentence: Built the consensus column x of cell_type
 
 Pseudocode: `consensus_column("x", of="cell_type", mapping={"T cells": "x"})`
 
@@ -1796,7 +1806,9 @@ Example:
 {"key":"x","pages":[{"page":"x","label":"T cells"}]}
 ```
 
-Timeline label: Made x from 1 highlight page
+Timeline label: Made column x
+
+Methods sentence: Made x from 1 highlight page
 
 Pseudocode: `field_from_pages("x", {"x": "T cells"})`
 
@@ -1842,7 +1854,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"}}
 ```
 
-Timeline label: Duplicated cell_type as cell_type (copy)
+Timeline label: Duplicated cell_type
+
+Methods sentence: Duplicated cell_type as cell_type (copy)
 
 Pseudocode: `duplicate_field("cell_type")`
 
@@ -1867,7 +1881,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"groups":[{"label":"Progenitor","categories":["Ductal","Ngn3 low EP"]},{"label":"Endocrine","categories":["Alpha","Beta"]}]}
 ```
 
-Timeline label: Grouped cell_type into Progenitor and Endocrine as cell_type (grouped)
+Timeline label: Grouped cell_type
+
+Methods sentence: Grouped cell_type into Progenitor and Endocrine as cell_type (grouped)
 
 Pseudocode: `group_categories("cell_type", {"Progenitor": ["Ductal", "Ngn3 low EP"], "Endocrine": ["Alpha", "Beta"]})`
 
@@ -1890,7 +1906,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"}}
 ```
 
-Timeline label: Deleted cell_type for good
+Timeline label: Purged cell_type
+
+Methods sentence: Deleted cell_type for good
 
 Pseudocode: `purge_field("cell_type")`
 
@@ -1917,7 +1935,9 @@ Example:
 {"key":"x","kind":"categorical","categories":[],"n_obs":0,"cells":[],"values":[]}
 ```
 
-Timeline label: Added the categorical column x
+Timeline label: Added column x
+
+Methods sentence: Added the categorical column x
 
 Pseudocode: `push_column("x", kind="categorical")`
 
@@ -1940,7 +1960,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"name":"x"}
 ```
 
-Timeline label: Renamed cell_type to x
+Timeline label: Renamed: x
+
+Methods sentence: Renamed cell_type to x
 
 Pseudocode: `rename_field("cell_type", "x")`
 
@@ -1985,7 +2007,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"}}
 ```
 
-Timeline label: Restored the original name of cell_type
+Timeline label: Restored the name
+
+Methods sentence: Restored the original name of cell_type
 
 Pseudocode: `revert_field_name("cell_type")`
 
@@ -2011,7 +2035,9 @@ Example:
 {"name":"x","genes":["x"]}
 ```
 
-Timeline label: Kept the gene set x (1 gene)
+Timeline label: Gene set: x
+
+Methods sentence: Kept the gene set x (1 gene)
 
 Pseudocode: `gene_set("x", ["x"])`
 
@@ -2036,7 +2062,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"}}
 ```
 
-Timeline label: Colored by cell_type
+Timeline label: Color: cell_type
+
+Methods sentence: Colored by cell_type
 
 Pseudocode: `color_by("cell_type")`
 
@@ -2061,7 +2089,7 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"category":"T cells","color":"#e41a1c"}
 ```
 
-Timeline label: Colored T cells of cell_type #e41a1c
+Timeline label: Recolored T cells
 
 Pseudocode: `color_category("cell_type", "T cells", "#e41a1c")`
 
@@ -2084,7 +2112,7 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"colormap":"viridis"}
 ```
 
-Timeline label: Drew cell_type in Viridis
+Timeline label: Color map: Viridis
 
 Pseudocode: `colormap("cell_type", "viridis")`
 
@@ -2107,7 +2135,7 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"enabled":false}
 ```
 
-Timeline label: Turned the log color scale off for cell_type
+Timeline label: Log color scale: off
 
 Pseudocode: `log_color_scale("cell_type", False)`
 
@@ -2132,7 +2160,7 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"min":0,"max":0}
 ```
 
-Timeline label: Spanned the colors of cell_type over 0 – 0
+Timeline label: Colors: 0–0
 
 Pseudocode: `color_range("cell_type", 0, 0)`
 
@@ -2156,7 +2184,7 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"enabled":false}
 ```
 
-Timeline label: Turned rescaling to the visible range off for cell_type
+Timeline label: Rescale to range: off
 
 Pseudocode: `rescale_colors("cell_type", False)`
 
@@ -2179,7 +2207,7 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"enabled":false}
 ```
 
-Timeline label: Turned gray for zero off for cell_type
+Timeline label: Gray for zero: off
 
 Pseudocode: `gray_for_zero("cell_type", False)`
 
@@ -2205,7 +2233,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"visible":false}
 ```
 
-Timeline label: Hid every category of cell_type
+Timeline label: Hid all categories
+
+Methods sentence: Hid every category of cell_type
 
 Pseudocode: `hide_all_categories("cell_type")`
 
@@ -2230,7 +2260,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"category":"T cells","count":0}
 ```
 
-Timeline label: Kept 0 cells of T cells in cell_type
+Timeline label: Kept 0 of T cells
+
+Methods sentence: Kept 0 cells of T cells in cell_type
 
 Pseudocode: `keep_cells("cell_type", "T cells", 0)`
 
@@ -2253,7 +2285,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"visible":false}
 ```
 
-Timeline label: Hid the cells of cell_type without a category
+Timeline label: Unlabeled: hidden
+
+Methods sentence: Hid the cells of cell_type without a category
 
 Pseudocode: `hide_missing("cell_type")`
 
@@ -2277,7 +2311,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"categories":["T cells"],"visible":false}
 ```
 
-Timeline label: Hid T cells of cell_type
+Timeline label: Hid T cells
+
+Methods sentence: Hid T cells of cell_type
 
 Pseudocode: `hide_categories("cell_type", ["T cells"])`
 
@@ -2302,7 +2338,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"min":0,"max":0}
 ```
 
-Timeline label: Showed cell_type from 0 to 0
+Timeline label: Range: 0–0
+
+Methods sentence: Showed cell_type from 0 to 0
 
 Pseudocode: `visible_range("cell_type", 0, 0)`
 
@@ -2324,7 +2362,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"}}
 ```
 
-Timeline label: Reset the visible range of cell_type
+Timeline label: Reset the range
+
+Methods sentence: Reset the visible range of cell_type
 
 Pseudocode: `reset_range("cell_type")`
 
@@ -2348,7 +2388,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"kind":"category","enabled":false}
 ```
 
-Timeline label: Turned the category filter of cell_type off
+Timeline label: Category filter: off
+
+Methods sentence: Turned the category filter of cell_type off
 
 Pseudocode: `enable_filter("cell_type", "category", False)`
 
@@ -2373,7 +2415,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"threshold":0}
 ```
 
-Timeline label: Hid outliers of cell_type above 0%
+Timeline label: Outlier cutoff: 0%
+
+Methods sentence: Hid outliers of cell_type above 0%
 
 Pseudocode: `outlier_filter("cell_type", 0)`
 
@@ -2396,7 +2440,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"kind":"category"}
 ```
 
-Timeline label: Removed the category filter of cell_type
+Timeline label: No category filter
+
+Methods sentence: Removed the category filter of cell_type
 
 Pseudocode: `remove_filter("cell_type", "category")`
 
@@ -2450,7 +2496,7 @@ Example:
 {"cells":1}
 ```
 
-Timeline label: Read genes for 1 cell
+Timeline label: Read genes: 1
 
 Pseudocode: `read_genes_for(1)`
 
@@ -2474,7 +2520,9 @@ Example:
 {}
 ```
 
-Timeline label: Expression values: as stored
+Timeline label: Values as stored
+
+Methods sentence: Expression values: as stored
 
 Pseudocode: `set_expression_transform()`
 
@@ -2504,7 +2552,9 @@ Example:
 {}
 ```
 
-Timeline label: Applied the data mapping
+Timeline label: Applied the mapping
+
+Methods sentence: Applied the data mapping
 
 Pseudocode: `set_data_mapping()`
 
@@ -2533,7 +2583,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"categories":["T cells"]}
 ```
 
-Timeline label: Highlighted "T cells" of cell_type
+Timeline label: Highlighted T cells
+
+Methods sentence: Highlighted "T cells" of cell_type
 
 Pseudocode: `highlight_category("cell_type", ["T cells"])`
 
@@ -2559,7 +2611,9 @@ Example:
 {"cells":[0,1,2]}
 ```
 
-Timeline label: Highlighted 3 cells
+Timeline label: Highlight: 3 cells
+
+Methods sentence: Highlighted 3 cells
 
 Pseudocode: `highlight_cells(<3 cells>)`
 
@@ -2579,7 +2633,9 @@ Example:
 {}
 ```
 
-Timeline label: Cleared every highlight
+Timeline label: Cleared all highlights
+
+Methods sentence: Cleared every highlight
 
 Pseudocode: `clear_highlights()`
 
@@ -2602,7 +2658,9 @@ Example:
 {"group":"x"}
 ```
 
-Timeline label: Removed highlight "x"
+Timeline label: Removed x
+
+Methods sentence: Removed highlight "x"
 
 Pseudocode: `remove_highlight("x")`
 
@@ -2626,7 +2684,9 @@ Example:
 {"group":"x","enabled":false}
 ```
 
-Timeline label: Hid highlight "x"
+Timeline label: Hid x
+
+Methods sentence: Hid highlight "x"
 
 Pseudocode: `set_highlight_enabled("x", False)`
 
@@ -2648,7 +2708,9 @@ Example:
 {}
 ```
 
-Timeline label: Cleared highlight page
+Timeline label: Cleared the page
+
+Methods sentence: Cleared highlight page
 
 Pseudocode: `clear_highlight_page()`
 
@@ -2664,7 +2726,7 @@ Pseudocode: `clear_highlight_page()`
 |---|---|---|---|
 | `pages` | list of string | yes | The two pages, by name. At least 2 items, at most 2 items, each once. |
 | `operation` | one of `"intersection"`, `"union"` | yes | Cells in both pages, or in either. |
-| `name` | string | no | The new page's name; omitted, "A ∩ B" or "A ∪ B". Not empty. |
+| `name` | string | no | The new page's name; omitted, "A and B" or "A or B". Not empty. |
 
 Example:
 
@@ -2672,7 +2734,9 @@ Example:
 {"pages":["Page 1","Page 2"],"operation":"intersection"}
 ```
 
-Timeline label: Intersected highlight pages "Page 1" and "Page 2"
+Timeline label: Intersected 2 pages
+
+Methods sentence: Intersected highlight pages "Page 1" and "Page 2"
 
 Pseudocode: `combine_highlight_pages("Page 1", "Page 2", "intersection")`
 
@@ -2695,7 +2759,9 @@ Example:
 {}
 ```
 
-Timeline label: Made highlight page "new"
+Timeline label: Made a page
+
+Methods sentence: Made highlight page "new"
 
 Pseudocode: `create_highlight_page()`
 
@@ -2717,7 +2783,9 @@ Example:
 {"pages":["Page 2"]}
 ```
 
-Timeline label: Deleted highlight page "Page 2"
+Timeline label: Deleted page Page 2
+
+Methods sentence: Deleted highlight page "Page 2"
 
 Pseudocode: `delete_highlight_pages(["Page 2"])`
 
@@ -2741,7 +2809,9 @@ Example:
 {"page":"Page 1","color":"#e41a1c"}
 ```
 
-Timeline label: Recolored highlight page "Page 1" #e41a1c
+Timeline label: Recolored Page 1
+
+Methods sentence: Recolored highlight page "Page 1" #e41a1c
 
 Pseudocode: `set_highlight_page_color("Page 1", "#e41a1c")`
 
@@ -2764,7 +2834,9 @@ Example:
 {"page":"Page 1","name":"Progenitors"}
 ```
 
-Timeline label: Renamed highlight page "Page 1" to "Progenitors"
+Timeline label: Renamed: Progenitors
+
+Methods sentence: Renamed highlight page "Page 1" to "Progenitors"
 
 Pseudocode: `rename_highlight_page("Page 1", "Progenitors")`
 
@@ -2786,7 +2858,9 @@ Example:
 {"page":"Page 1"}
 ```
 
-Timeline label: Showed highlight page "Page 1"
+Timeline label: Showed page Page 1
+
+Methods sentence: Showed highlight page "Page 1"
 
 Pseudocode: `show_highlight_page("Page 1")`
 
@@ -2814,7 +2888,9 @@ Example:
 {"field":{"source":"obs","key":"cell_type"},"min":0,"max":0}
 ```
 
-Timeline label: Highlighted cell_type from 0 to 0
+Timeline label: Highlight: 0–0
+
+Methods sentence: Highlighted cell_type from 0 to 0
 
 Pseudocode: `highlight_range("cell_type", 0, 0)`
 
@@ -2838,7 +2914,9 @@ Example:
 {"linked":false}
 ```
 
-Timeline label: Gave each view its own camera
+Timeline label: Cameras: separate
+
+Methods sentence: Gave each view its own camera
 
 Pseudocode: `link_cameras(False)`
 
@@ -2858,7 +2936,9 @@ Example:
 {}
 ```
 
-Timeline label: Removed every kept view
+Timeline label: Removed kept views
+
+Methods sentence: Removed every kept view
 
 Pseudocode: `clear_views()`
 
@@ -2881,7 +2961,9 @@ Example:
 {"view":"View 1","dimension":1}
 ```
 
-Timeline label: Showed the next 1D embedding in View 1
+Timeline label: Showed the next 1D
+
+Methods sentence: Showed the next 1D embedding in View 1
 
 Pseudocode: `next_embedding("View 1", 1)`
 
@@ -2905,7 +2987,9 @@ Example:
 {"view":"View 1","dimension":1}
 ```
 
-Timeline label: Showed the 1D default in View 1
+Timeline label: Showed 1D default
+
+Methods sentence: Showed the 1D default in View 1
 
 Pseudocode: `show_default_embedding("View 1", 1)`
 
@@ -2929,7 +3013,9 @@ Example:
 {"view":"View 1","embedding":{"key":"X_umap","columns":[0,1]}}
 ```
 
-Timeline label: Showed obsm["X_umap"] [0, 1] in View 1
+Timeline label: Showed obsm["X_umap"] [0, 1]
+
+Methods sentence: Showed obsm["X_umap"] [0, 1] in View 1
 
 Pseudocode: `show_embedding("View 1", "X_umap", [0, 1])`
 
@@ -2998,7 +3084,9 @@ Example:
 {"layout":"grid"}
 ```
 
-Timeline label: Showed the views side by side
+Timeline label: Views: side by side
+
+Methods sentence: Showed the views side by side
 
 Pseudocode: `set_view_layout("grid")`
 
@@ -3190,7 +3278,7 @@ Example:
 {"view":"View 1","mode":"orbit"}
 ```
 
-Timeline label: Navigated View 1 by orbit
+Timeline label: Navigation: orbit
 
 Pseudocode: `set_navigation_mode("View 1", "orbit")`
 
@@ -3212,7 +3300,7 @@ Example:
 {"view":"View 1"}
 ```
 
-Timeline label: Reset the camera of View 1
+Timeline label: Reset the camera
 
 Pseudocode: `reset_camera("View 1")`
 
@@ -3236,7 +3324,7 @@ Example:
 {"view":"View 1","camera":{"navigationMode":"orbit","orbit":{"radius":1,"targetRadius":1,"theta":0,"phi":0,"target":[0,0,0]},"freefly":{"position":[0,0,0],"yaw":0,"pitch":0}}}
 ```
 
-Timeline label: Moved the camera of View 1
+Timeline label: Moved the camera
 
 Pseudocode: `set_camera("View 1", <camera>)`
 
@@ -3256,7 +3344,7 @@ Example:
 {}
 ```
 
-Timeline label: Reset the camera and display
+Timeline label: Reset the display
 
 Pseudocode: `reset_display()`
 
@@ -3278,7 +3366,7 @@ Example:
 {}
 ```
 
-Timeline label: Cleared the camera path
+Timeline label: Cleared keyframes
 
 Pseudocode: `clear_camera_path()`
 
@@ -3301,7 +3389,7 @@ Example:
 {"seconds":0.1}
 ```
 
-Timeline label: Set every camera path transition to 0.1 s
+Timeline label: Transition: 0.1 s
 
 Pseudocode: `set_keyframe_duration(None, 0.1)`
 
@@ -3349,7 +3437,7 @@ Example:
 {"seconds":0}
 ```
 
-Timeline label: Removed every camera path hold
+Timeline label: Hold: none
 
 Pseudocode: `set_keyframe_hold(None, 0)`
 
@@ -3376,7 +3464,7 @@ Example:
 {}
 ```
 
-Timeline label: Saved camera path keyframe "new"
+Timeline label: Saved a keyframe
 
 Pseudocode: `add_keyframe()`
 
@@ -3399,7 +3487,7 @@ Example:
 {"keyframe":"x","direction":"up"}
 ```
 
-Timeline label: Moved camera path keyframe "x" earlier
+Timeline label: Moved x earlier
 
 Pseudocode: `move_keyframe("x", "up")`
 
@@ -3421,7 +3509,7 @@ Example:
 {"keyframe":"x"}
 ```
 
-Timeline label: Deleted camera path keyframe "x"
+Timeline label: Deleted x
 
 Pseudocode: `remove_keyframe("x")`
 
@@ -3444,7 +3532,7 @@ Example:
 {"keyframe":"x","label":"x"}
 ```
 
-Timeline label: Renamed camera path keyframe "x" to "x"
+Timeline label: Renamed: x
 
 Pseudocode: `rename_keyframe("x", "x")`
 
@@ -3466,7 +3554,7 @@ Example:
 {"enabled":false}
 ```
 
-Timeline label: Removed the camera path's return to its start
+Timeline label: Return to start: off
 
 Pseudocode: `set_keyframe_loop_back(False)`
 
@@ -3489,7 +3577,7 @@ Example:
 {}
 ```
 
-Timeline label: Played the camera path
+Timeline label: Played the path
 
 Pseudocode: `play_camera_path()`
 
@@ -3518,7 +3606,7 @@ Example:
 {}
 ```
 
-Timeline label: Set camera path playback: unchanged
+Timeline label: Playback: unchanged
 
 Pseudocode: `set_camera_path_playback()`
 
@@ -3639,7 +3727,7 @@ Example:
 {"size_preset":"double-column","include_axes":false}
 ```
 
-Timeline label: Figure export: size preset double-column, include axes off
+Timeline label: Figure: 2 settings
 
 Pseudocode: `set_figure_export(size_preset="double-column", include_axes=false)`
 
@@ -3663,7 +3751,7 @@ Example:
 {"setting":"point-size","value":20}
 ```
 
-Timeline label: point-size: set to 20
+Timeline label: point-size: 20
 
 Pseudocode: `set_setting("point-size", 20)`
 
@@ -3753,7 +3841,7 @@ Example:
 {}
 ```
 
-Timeline label: Docked every section
+Timeline label: Docked all sections
 
 Pseudocode: `dock_all_panels()`
 
@@ -3779,7 +3867,7 @@ Example:
 {"panel":"Visualization"}
 ```
 
-Timeline label: Undocked Visualization
+Timeline label: Floated Visualization
 
 Pseudocode: `float_panel("Visualization")`
 
@@ -3806,7 +3894,7 @@ Example:
 {"panel":"Visualization","left":0,"top":0,"width":1,"height":1}
 ```
 
-Timeline label: Moved Visualization to 1 × 1 at 0, 0
+Timeline label: Moved Visualization
 
 Pseudocode: `place_panel("Visualization", left=0, top=0, width=1, height=1)`
 
@@ -3851,7 +3939,7 @@ Example:
 {"shown":false}
 ```
 
-Timeline label: Hid the sidebar
+Timeline label: Sidebar: hidden
 
 Pseudocode: `show_sidebar(False)`
 
@@ -3874,7 +3962,7 @@ Example:
 {"width":1}
 ```
 
-Timeline label: Made the sidebar 1 pixel wide
+Timeline label: Sidebar: 1 px
 
 Pseudocode: `sidebar_width(1)`
 
@@ -3896,7 +3984,7 @@ Example:
 {"theme":"light"}
 ```
 
-Timeline label: Chose the light theme
+Timeline label: Theme: light
 
 Pseudocode: `set_theme("light")`
 
@@ -4135,7 +4223,7 @@ It returns:
 |---|---|---|
 | `stopped` | boolean | False when it was not running. |
 
-Timeline label: Stopped Marker genes
+Timeline label: Stopped Markers
 
 Pseudocode: `stop_analysis("markers")`
 
@@ -4212,7 +4300,9 @@ Example:
 {"options":{}}
 ```
 
-Timeline label: Composition: options unchanged
+Timeline label: Options unchanged
+
+Methods sentence: Composition: options unchanged
 
 Pseudocode: `analysis_set("composition", {})`
 
@@ -4269,7 +4359,9 @@ Example:
 {"options":{}}
 ```
 
-Timeline label: Correlation: options unchanged
+Timeline label: Options unchanged
+
+Methods sentence: Correlation: options unchanged
 
 Pseudocode: `analysis_set("correlation", {})`
 
@@ -4296,7 +4388,9 @@ Example:
 {"variable":{"type":"categorical_obs","key":"cell_type"}}
 ```
 
-Timeline label: Plotted cell_type in Detailed
+Timeline label: Detailed: cell_type
+
+Methods sentence: Plotted cell_type in Detailed
 
 Pseudocode: `analysis_detailed({"variable":{"type":"categorical_obs","key":"cell_type"}})`
 
@@ -4353,7 +4447,9 @@ Example:
 {"options":{}}
 ```
 
-Timeline label: Differential expression: options unchanged
+Timeline label: Options unchanged
+
+Methods sentence: Differential expression: options unchanged
 
 Pseudocode: `analysis_set("differential", {})`
 
@@ -4410,7 +4506,9 @@ Example:
 {"options":{}}
 ```
 
-Timeline label: Dot plot: options unchanged
+Timeline label: Options unchanged
+
+Methods sentence: Dot plot: options unchanged
 
 Pseudocode: `analysis_set("dotplot", {})`
 
@@ -4489,7 +4587,9 @@ Example:
 {"options":{}}
 ```
 
-Timeline label: Marker genes: options unchanged
+Timeline label: Options unchanged
+
+Methods sentence: Marker genes: options unchanged
 
 Pseudocode: `analysis_set("markers", {})`
 
@@ -4513,7 +4613,9 @@ Example:
 {"analysis":"markers"}
 ```
 
-Timeline label: Opened Marker genes
+Timeline label: Opened Markers
+
+Methods sentence: Opened Marker genes
 
 Pseudocode: `open_analysis("markers")`
 
@@ -4538,7 +4640,9 @@ Example:
 {"analysis":"markers","pages":[]}
 ```
 
-Timeline label: Chose no pages for Marker genes
+Timeline label: Pages: none
+
+Methods sentence: Chose no pages for Marker genes
 
 Pseudocode: `analysis_pages("markers", [])`
 
@@ -4600,7 +4704,9 @@ Example:
 {"categorical":["cell_type"]}
 ```
 
-Timeline label: Showed composition of cell_type in Quick
+Timeline label: Quick: cell_type
+
+Methods sentence: Showed composition of cell_type in Quick
 
 Pseudocode: `analysis_quick({"categorical":["cell_type"]})`
 
@@ -4657,7 +4763,9 @@ Example:
 {"analysis":"markers"}
 ```
 
-Timeline label: Ran Marker genes
+Timeline label: Ran Markers
+
+Methods sentence: Ran Marker genes
 
 Pseudocode: `run_analysis("markers")`
 
@@ -4714,7 +4822,9 @@ Example:
 {"options":{}}
 ```
 
-Timeline label: Gene signature: options unchanged
+Timeline label: Options unchanged
+
+Methods sentence: Gene signature: options unchanged
 
 Pseudocode: `analysis_set("signature", {})`
 
@@ -4738,7 +4848,7 @@ Example:
 {"analysis":"markers","expanded":{"width":900,"height":600,"optionsWidth":260,"footerHeight":180,"statsWidth":320}}
 ```
 
-Timeline label: Resized the expanded view of Marker genes
+Timeline label: Resized Markers
 
 Pseudocode: `size_analysis_view("markers", width=900, height=600)`
 
@@ -4763,7 +4873,9 @@ Example:
 {"analysis":"markers","view":{"show":"list"}}
 ```
 
-Timeline label: Showed Marker genes as a list
+Timeline label: Showed the list
+
+Methods sentence: Showed Marker genes as a list
 
 Pseudocode: `analysis_view("markers", {"show":"list"})`
 
@@ -4785,7 +4897,9 @@ Example:
 {"window":1}
 ```
 
-Timeline label: Closed analysis window 1
+Timeline label: Closed window 1
+
+Methods sentence: Closed analysis window 1
 
 Pseudocode: `close_analysis_window(1)`
 
@@ -4808,7 +4922,7 @@ Example:
 {"window":1,"collapsed":false}
 ```
 
-Timeline label: Expanded analysis window 1
+Timeline label: Expanded window 1
 
 Pseudocode: `collapse_analysis_window(1, False)`
 
@@ -4858,7 +4972,7 @@ Example:
 {"window":1,"left":0,"top":0,"width":1,"height":1}
 ```
 
-Timeline label: Moved analysis window 1
+Timeline label: Moved window 1
 
 Pseudocode: `place_analysis_window(1, left=0, top=0, width=1, height=1)`
 
@@ -5027,7 +5141,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed batch mixing
+Timeline label: Batch mixing
+
+Methods sentence: Computed batch mixing
 
 Pseudocode: `compute_batch_mixing()`
 
@@ -5091,7 +5207,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed condition enrichment
+Timeline label: Condition enrichment
+
+Methods sentence: Computed condition enrichment
 
 Pseudocode: `compute_condition_enrichment()`
 
@@ -5124,7 +5242,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed the dendrogram
+Timeline label: Built a dendrogram
+
+Methods sentence: Computed the dendrogram
 
 Pseudocode: `compute_dendrogram()`
 
@@ -5155,7 +5275,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed a diffusion map of 15 components
+Timeline label: Diffusion map: 15D
+
+Methods sentence: Computed a diffusion map of 15 components
 
 Pseudocode: `compute_diffmap()`
 
@@ -5224,7 +5346,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed a ForceAtlas2 layout in 2D
+Timeline label: ForceAtlas2: 2D
+
+Methods sentence: Computed a ForceAtlas2 layout in 2D
 
 Pseudocode: `compute_draw_graph()`
 
@@ -5254,7 +5378,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed the embedding density
+Timeline label: Computed density
+
+Methods sentence: Computed the embedding density
 
 Pseudocode: `compute_embedding_density()`
 
@@ -5288,7 +5414,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed gene trends
+Timeline label: Fitted gene trends
+
+Methods sentence: Computed gene trends
 
 Pseudocode: `compute_gene_trends()`
 
@@ -5329,7 +5457,9 @@ Example:
 {}
 ```
 
-Timeline label: Selected genes by the Automatic flavor
+Timeline label: Genes by Automatic
+
+Methods sentence: Selected genes by the Automatic flavor
 
 Pseudocode: `compute_highly_variable_genes()`
 
@@ -5373,7 +5503,9 @@ Example:
 {}
 ```
 
-Timeline label: Mapped onto a reference
+Timeline label: Reference mapping
+
+Methods sentence: Mapped onto a reference
 
 Pseudocode: `compute_ingest()`
 
@@ -5404,7 +5536,9 @@ Example:
 {}
 ```
 
-Timeline label: Compared the labelings
+Timeline label: Compared labelings
+
+Methods sentence: Compared the labelings
 
 Pseudocode: `compute_label_agreement()`
 
@@ -5468,7 +5602,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed the label purity
+Timeline label: Computed label purity
+
+Methods sentence: Computed the label purity
 
 Pseudocode: `compute_label_purity()`
 
@@ -5502,7 +5638,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed the layout quality
+Timeline label: Scored the layout
+
+Methods sentence: Computed the layout quality
 
 Pseudocode: `compute_layout_quality()`
 
@@ -5536,7 +5674,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed Leiden clusters
+Timeline label: Leiden at 1
+
+Methods sentence: Computed Leiden clusters
 
 Pseudocode: `compute_leiden()`
 
@@ -5621,7 +5761,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed neighbors (15 neighbors)
+Timeline label: Neighbors: 15
+
+Methods sentence: Computed neighbors (15 neighbors)
 
 Pseudocode: `compute_neighbors()`
 
@@ -5652,7 +5794,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed size factors normalized to the median
+Timeline label: Size factors: median
+
+Methods sentence: Computed size factors normalized to the median
 
 Pseudocode: `compute_normalize_total()`
 
@@ -5778,7 +5922,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed Palantir diffusion maps (10 components, 30 neighbors)
+Timeline label: Palantir map: 10D
+
+Methods sentence: Computed Palantir diffusion maps (10 components, 30 neighbors)
 
 Pseudocode: `compute_palantir_diffmap()`
 
@@ -5945,7 +6091,9 @@ Example:
 {"result":"obs/leiden"}
 ```
 
-Timeline label: Removed the computed obs/leiden
+Timeline label: Removed leiden
+
+Methods sentence: Removed the computed obs/leiden
 
 Pseudocode: `compute_remove("obs/leiden")`
 
@@ -6096,7 +6244,9 @@ Example:
 {}
 ```
 
-Timeline label: Scored doublets as one sample
+Timeline label: Scored doublets
+
+Methods sentence: Scored doublets as one sample
 
 Pseudocode: `compute_scrublet()`
 
@@ -6134,7 +6284,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed t-SNE at perplexity 30
+Timeline label: t-SNE: perplexity 30
+
+Methods sentence: Computed t-SNE at perplexity 30
 
 Pseudocode: `compute_tsne()`
 
@@ -6173,7 +6325,9 @@ Example:
 {}
 ```
 
-Timeline label: Computed UMAP in 2D
+Timeline label: Computed 2D UMAP
+
+Methods sentence: Computed UMAP in 2D
 
 Pseudocode: `compute_umap()`
 
@@ -6200,7 +6354,9 @@ Example:
 {"key":"X_tsne","n_obs":0,"cells":[],"dimensions":2,"values":[]}
 ```
 
-Timeline label: Added the embedding X_tsne
+Timeline label: Added X_tsne
+
+Methods sentence: Added the embedding X_tsne
 
 Pseudocode: `push_embedding("X_tsne")`
 
@@ -6228,7 +6384,9 @@ Example:
 {"key":"connectivities","n_obs":0,"cells":[],"indptr":[0],"indices":[],"data":[]}
 ```
 
-Timeline label: Added the neighbor graph connectivities
+Timeline label: Added connectivities
+
+Methods sentence: Added the neighbor graph connectivities
 
 Pseudocode: `push_graph("connectivities")`
 

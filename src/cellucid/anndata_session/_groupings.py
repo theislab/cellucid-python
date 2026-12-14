@@ -28,22 +28,32 @@ import numpy as np
 
 from ._computed import computed_structures
 
-#: What goes with a column an apply renames, the note of its ``column-renamed`` row (the web app's
-#: ``RENAMED_COLUMN_NOTE``, cellucid-r's ``.renamed_column_note``).
-RENAMED_COLUMN_NOTE = (
-    "Its colors and scanpy's records that name it (marker genes, dendrogram, PAGA, embedding density, "
-    "doublet scores) name it anew; uns records of other structures are left as they are."
-)
-
 #: Where a kind's key puts the column's name.
 GROUPING_COLUMN = "<column>"
 
 
 def groupings() -> dict[str, dict[str, Any]]:
-    """The kinds of scanpy record that name a column, by id: each ``call``,
-    ``key`` (or None), ``names`` and ``holds`` (paths below the record)."""
+    """The kinds of scanpy record that name a column, by id: each ``title``
+    (the words the renamed column's note names it by), ``calls``, ``key``
+    (or None), ``names`` and ``holds`` (paths below the record)."""
     table: dict[str, dict[str, Any]] = computed_structures()["groupings"]
     return table
+
+
+def renamed_column_note() -> str:
+    """What goes with a column an apply renames, the note of its
+    ``column-renamed`` row: its colors, and the kinds of :func:`groupings`
+    by their titles, each once in the table's order (the web app's
+    ``renamedColumnNote``, cellucid-r's ``.renamed_column_note()``)."""
+    titles = list(dict.fromkeys(str(row["title"]) for row in groupings().values()))
+    return (
+        f"Its colors and scanpy's records that name it ({', '.join(titles)}) name it anew; "
+        "uns records of other structures are left as they are."
+    )
+
+
+#: The renamed column's note (:func:`renamed_column_note`), made once from the shared table.
+RENAMED_COLUMN_NOTE = renamed_column_note()
 
 
 def column_names_after(columns: list[str], rename: Mapping[str, str], earlier: list[dict[str, Any]]) -> dict[str, str]:

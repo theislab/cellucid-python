@@ -457,7 +457,8 @@ are compared, byte for byte, and nobody updates a number.
   among `tests/browser/fixtures/` (cellucid-python's
   `tests/fixtures/older_anndata/`).
 - **A file only the two packages share has its home in cellucid-python**, and
-  cellucid-r holds the copy: the notebook widget's front end
+  cellucid-r holds the copy (`PACKAGE_SHARED_FILES` in
+  `scripts/shared-files.mjs` lists each pair): the notebook widget's front end
   (`src/cellucid/jupyter/static/widget.js` and `widget.css`; `inst/widget/` in
   cellucid-r), `tests/fixtures/local_agents.json`,
   `tests/fixtures/isolation_headers_conformance.json` (which answer of a
@@ -465,7 +466,9 @@ are compared, byte for byte, and nobody updates a number.
   `tests/fixtures/transition_drift_conformance.json` (written by
   cellucid-python's `scripts/generate_transition_drift_conformance.py`) and
   the MuData cross-writer harness `tests/cross_writer_mudata.py`
-  (`tests/testthat/python/` in cellucid-r).
+  (`tests/testthat/python/` in cellucid-r) and the reason codes of the notes
+  `prepare()` and `cellucid_prepare()` say, `src/cellucid/prepare_note_reasons.json`
+  (`inst/` in cellucid-r).
 - **A file held here whose home is another repository** is listed beside
   them (`HELD_COPIES` in `scripts/shared-files.mjs`): the community-annotation
   contract corpus has its home in cellucid-annotation
@@ -479,10 +482,17 @@ are compared, byte for byte, and nobody updates a number.
   copy with the home's file through one helper: `assert_shared_file()` in
   cellucid-python's `tests/_web_root.py`, `expect_shared_file()` in
   cellucid-r's `tests/testthat/helper-repository.R`. cellucid-python, as the
-  home of the files the two packages share, compares cellucid-r's copies too.
+  home of the files the two packages share, compares cellucid-r's copies too,
+  and holds each pair it compares to `PACKAGE_SHARED_FILES`, so the command
+  below writes every copy a comparison can find stale.
 - **One command makes them agree.** `node scripts/sync-shared-files.mjs`, run
   in the web repository, makes every home that has a generator and writes
-  every copy (`--check` writes nothing and names what is stale). The packages
+  every copy: the packages' copies of the web repository's files, and
+  cellucid-r's copies of the files whose home is cellucid-python, each home as
+  it stands there (`--check` writes nothing and names what is stale). A home
+  in cellucid-python made by a script there (the transition-drift fixture,
+  `scripts/generate_transition_drift_conformance.py`) is made by running that
+  script there first; the sync copies the home as it stands. The packages
   then write what they build from the copies:
   `python scripts/generate_actions.py` and
   `python scripts/generate_history_model.py` in cellucid-python,

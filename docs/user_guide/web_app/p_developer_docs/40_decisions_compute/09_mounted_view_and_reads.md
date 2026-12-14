@@ -318,9 +318,8 @@ in rows, a pass's order) holds, while it runs:
   and the next one coming, each `SLAB_BYTES` of decoded values (a row at
   least), the two never more than the element holds whole; the slab handed out
   a second time as numbers where the element stores 64-bit integers. A share of
-  the cells reads only the stretches that hold its rows, in the same waves, its
-  rows moved to the front of each in place (`values.js` `readKeptRows`, below): no
-  more than every cell;
+  the cells reads only its kept rows, or the stretches that hold them, in the
+  same waves (`values.js` `readKeptRows`, below): no more than every cell;
 - the pieces under way to the computation: the receiver's window and the one
   being made, each whole rows of about `HANDOFF_PIECE_BYTES`, with a `u32`
   scope row for each of its rows where they are not in the scope's order, never
@@ -347,26 +346,55 @@ graph handed to a computation is written in pieces no larger than its rows:
 indices and weights of at most its entries, and a row pointer for each cell plus
 one (`connectivity-edges.js` `piecesBytes`).
 
-**A share of the cells reads its rows where they lie** (`values.js`
-`readKeptRows`, `compute-reads.js` `scopeRead`). The read is of the stretches of
-the element that hold the share's rows, in the store's order, in waves of at most
-a slab of stored rows, the next wave asked for before this one is handed out, as
-every cell's read is. A stretch reads every row from its first kept row to its
-last. In an array decoded a chunk at a time two kept rows share a stretch where no
-chunk lies wholly between them, so no chunk is fetched that holds no kept row; in
-one read byte by byte, where the gap between them costs less than a request. The
-kept rows go out as consecutive positions of the share's rows ascending, and a
-piece is filled from as many stretches as it takes (`handScopeRows`). The lookups
-are at most every cell's, 12 bytes a scope cell. A graph's fill keeps the runs its
-lines are read by (`graph-lines.js` `inducedGraphLines`), priced by
-`graphRowsMostBytes`.
+**A graph's read ahead is its plan's.** How far a graph's lines are read ahead
+of the slab being built is a judgement of the link (`reader/graphs.js`
+`_graphReadAhead`: none past the next slab from a disk or a link as fast, else
+what fills every request the link runs at once, within the decoded chunks'
+share). A run's planning asks for it once (`compute-reads.js` `graphReadAhead`,
+through the reader's method table), when its first graph input is planned, and
+every graph input of that planning carries it (`readAhead`): the reader sizes the
+graph by it (`graphShape`), the price counts it where a graph the run makes is
+read stored by a later chain (`price.js` `storedGraphReadBytes`), and the run's
+fill reads by it (`fillGraph`, which is handed it and never judges the link
+itself). Both reader calls refuse a read handed no judgement. A price of a share
+made from every cell's size (a scope not told to the reader, `resolve.js`
+`graphSize`) scales the graph's size by the share but for the read-ahead's part
+(`askedBytes`, `fill-held.js` `graphAskedBytes`), kept whole: a share's reads
+keep as many entries asked for as every cell's while its entries are more.
 
-The fill rule counts the rows those stretches read, for the reader and the price
-alike (`keptRowsReadOf`; a price names its share's cells to `storedReadBytes`
-without telling the reader the scope). A share of another size (the offer of fewer
-cells, the plan of every cell) is any share of that many: at most `cells × span`
-rows, `span` the most one kept row brings in (`keptRowSpan`: `2 × chunk rows − 1`,
-or the rows a gap may hold plus one), so "N cells would fit" holds for any N cells.
+**A share of the cells reads its rows where they lie** (`values.js`
+`readKeptRows`, `compute-reads.js` `scopeRead`), in the store's order, in waves
+of about a slab, the next wave asked for before this one is handed out, as every
+cell's read is. An array decoded a chunk at a time whose store reads rows by runs
+(`formats/store.js` `readRows`: a Zarr array of numbers or booleans not read in
+part, an HDF5 array of numbers in filtered chunks) is read by runs: a wave is the
+kept rows of whole bands of chunks (`bandWaves`, about a slab of chunks; a band is
+never split, so each chunk is fetched once), read by one `readRows`, which copies
+each chunk's kept rows out as it decodes the chunk and lets the chunk go
+(`readValueRows`, `DatasetReader.readRows`). So a share holds its own rows and the
+chunks being decoded, never the rows between kept rows. Any other array (one read
+byte by byte, or a view with no `readRows`) is read in stretches: a stretch reads
+every row from its first kept row to its last; in an array decoded a chunk at a
+time it is joined for what it holds (`keptRowsJoin`: no chunk wholly between two
+kept rows, and beside its kept rows no more rows than it keeps or than
+`KEPT_ROWS_BESIDE_BYTES`, 4 KiB); in an array read byte by byte two kept rows
+share one where the gap costs less than a request. A wave's end cuts a stretch
+only between two of its kept rows (`keptWaves`). The kept rows go out as
+consecutive positions of the share's rows ascending, and a piece is filled from as
+many reads as it takes (`handScopeRows`). The lookups are at most every cell's,
+12 bytes a scope cell. A graph's fill keeps the runs its lines are read by
+(`graph-lines.js` `inducedGraphLines`), priced by `graphRowsMostBytes`.
+
+The fill rule counts the rows a share's read holds, for the reader and the price
+alike (`keptRowsReadOf`): read by runs, its kept rows; read in stretches, the rows
+of the stretches. A price names its share's cells to `storedReadBytes` without
+telling the reader the scope, which counts them at the rows the store holds them
+at (`storedRowsOf`: on a priority-ordered file the cells' original positions are
+not their rows). A share of another size (the offer of fewer cells, the plan of
+every cell) is any share of that many: at most `cells × span` rows, `span` the
+most one kept row brings in (`keptRowSpan`: 1 read by runs; one row and the rows a
+stretch may hold beside it; or the rows a gap may hold plus one), so "N cells
+would fit" holds for any N cells.
 
 **The reads of one scope under way share its rows** (`compute-reads.js`
 `holdRows`, `scopeRows`, `elementRows`). A run asks for every input of a step
@@ -545,7 +573,10 @@ All of 2026-11-15.
 | (2026-12-09) A computation's read of a share of the cells reads the stretches that hold its rows, in waves, its rows moved to the front in place (`readKeptRows`) | The gather it took placed the whole view where the share's runs were mostly single rows (any uniform share of about half the cells or less), and held the runs of the rows (12 bytes a run) and the pieces of its plan (28 bytes a run, uncounted): a uniform half of 10 million cells × 50 float32 columns placed about 1 GB, where every cell holds two slabs of 32 MiB | The gather (the display's reads keep it: there it saves a pass, {doc}`../23_decisions_partial_reading`) |
 | (2026-12-10) A result is shown in the place of an element a copy or an apply wrote, as of one a save into the folder wrote (`writtenByCellucid`); a run's own keys look past such an element for the results the state names | A copy records what it wrote and carries no in-place marks, and the reader refused a result over any key the file holds without them: a session that makes a result again (a clustering again, a cut's result over another's) could not be shown on a copy of its own earlier state | The in-place marks written into every copy; a numbered key for the result made again |
 | (2026-12-10) A graph's pieces and its reads under way are no larger than its rows (`piecesBytes`, `graphLinesHeldBytes`) | Each fill allocated a whole piece of indices, weights and pointers (2^22 elements each, 50.3 MB) for any graph, and the price said so (Measurements) | A piece of a fixed size |
+| (2026-12-12) A stretch of a chunked array is joined for what it holds: two kept rows share one where no chunk lies wholly between them and the stretch holds beside its kept rows no more than its kept rows, or than 4 KiB (`keptRowsJoin`); stretches are made from the rows alone, a wave's end cutting one only between kept rows (`keptWaves`); a price counts a share at the rows the store holds its cells at (`storedRowsOf`) | Kept rows of adjacent chunks were one stretch with every row between them: 100 rows spread over Suo's `obsm/scanvi` (561,947 × 24 float32, chunks of 2,730 rows) read 79,725 to 94,918 rows. A chunk is decoded whole whatever part of it a read asks for, and reads of one chunk asked for together share its fetch and its decoding, so a read of each few kept rows fetches the same chunks and holds only them. The price counted a share of a priority-ordered file at its cells' original positions, which are not its rows: Suo's first 100 open cells are its file's rows 0 to 99, one chunk, and were priced at 94,918 rows (18.2 MB of a 36.7 MB peak); cells close by position, which lie apart in the file, were priced under what their fill holds (6,400 against 10,576 bytes in `compute-reads-contract`) | Every kept row a read of its own (5 to 12 µs of the store's work a read: a share of 18% of Suo took 270 ms against 72); rows of adjacent chunks joined (the rows between held); the allowance at 16 KiB (a share of 1% held 10.7 MB, 40 times its rows) |
 | (2026-12-10) A share's read of a stored element is counted at the rows its stretches read (`keptRowsReadOf`), by the reader and the price alike; a share of another size at the most any share of that many reads (`keptRowSpan`) | Both counted it as the element whole: UMAP on 10 cells of Suo reads `obsm/scanvi` (561,947 × 24, chunks of 2,730 rows) and was priced at a peak of 100.8 MB, about 96 MB of it two read slabs and a slab as numbers, where Leiden on the same cells, which reads no latent space, was priced at 148 KB | The element whole (a share's price did not follow its cells); the span's bound for the share itself (100 cells were still the element whole at Suo); the kept rows alone (a stretch reads the rows between them) |
+| (2026-12-12) The stores read rows by runs for numbers decoded a chunk at a time (`formats/store.js` `readRows`, `columns`): each chunk the runs touch fetched and decoded once, its rows copied out as it is decoded, the chunk let go and not cached; a share's read uses it where the store has it, in waves of whole chunk bands (`readKeptRowsByRuns`, `bandWaves`) | The stretch rule held most rows of a chunked array where kept rows lie a few rows apart (a uniform 5% of Suo's `obsm/scanvi`: 254,833 rows held for 24,141 kept) and cost up to +110 ms over a read of every row on HDF5 at 5–18% of the cells: a read a stretch, 9,400 of them. Read by runs the share holds its kept rows alone and decodes each chunk once, the same chunks fetched (Measurements) | A store's `readRows` that hands chunks to the caller to copy from (a second copy loop in the reader for what the store's copy does already); waves of a slab of kept rows (a band split across two waves is fetched twice); copying each piece through the general box copy (`copyIntersection`, `copyBox`: a call and its arrays a piece, about 40% of the read at 50%; one row's runs made once a chunk, `rowCopyRuns`, cut it to under 10%) |
+| (2026-12-12) A graph's read-ahead is judged once, when a run's first graph input is planned, and every graph input of that planning carries it: the reader sizes the graph, the price counts it and the fill reads by it (`graphReadAhead`, `readAhead`) | The link's judgement can change while a run waits for its turn and reads its other inputs: a web host measured near the line (`READ_AHEAD_BYTES_PER_MS`, 64 kB/ms) is judged as fast as a disk in one moment and slower in the next. Firefox's handed `layoutQualityTwo` at Suo: the first layout-quality run's fill of the neighbors graph counted 67,433,648 B (no read-ahead), the second's 130,371,712 B, 62,938,064 B more: 7,867,258 entries (561,947 cells × 14 neighbours) × 8 B, the whole graph asked for ahead, after the link was judged slower than a disk between the plan and the fill. The price, made with the earlier judgement, was 42.7 MB under the count (3,154,248,444 B priced, 3,196,956,416 B counted). A fill that judged again could always hold more than its plan priced | Pricing every graph read at the most read-ahead a link could ask for (prices a disk's read by up to the decoded chunks' share it never holds); holding the link's judgement fixed for a session (every other read the reader shapes by the link would stop following it) |
 
 #### An element read as parts, and a feed read stored
 
@@ -686,6 +717,34 @@ peak, bytes):
 | UMAP, Suo, the first 10 cells shown | — | 100,823,380 | 473,812 |
 | UMAP, Suo, the first 100 cells shown | — | 100,928,088 | 36,713,304 |
 
+**A share's read of Suo's `obsm/scanvi` by runs** (2026-12-12; 561,947 × 24
+float32, chunks of 2,730 rows; Zarr as stored, zlib + shuffle; HDF5 a copy in
+the same chunks, gzip + shuffle; Node 26 on an M1 Pro, alone, load 4.8–5.3,
+median of 7 runs). Rows held: what the reads hand out (stretches before, kept
+rows after). The values are byte-equal in every row (a digest of each).
+
+| Share (kept rows) | Rows held, stretches → by runs | Zarr ms | HDF5 ms |
+| --- | --- | --- | --- |
+| 100 spread | 112 → 100 | 30.4 → 32.2 | 27.5 → 26.5 |
+| 0.24% (1,331) | 1,331 → 1,331 | 77.5 → 75.0 | 67.1 → 65.9 |
+| 0.48% (2,682) | 2,682 → 2,682 | 79.3 → 78.6 | 79.4 → 66.2 |
+| 5% (24,141) | 254,833 → 24,141 (24.5 → 2.3 MB) | 125.5 → 86.8 | 143.4 → 71.9 |
+| 18% (88,516) | 454,612 → 88,516 (43.6 → 8.5 MB) | 133.5 → 85.7 | 147.1 → 74.8 |
+| 50% (269,568) | 545,854 → 269,568 | 114.2 → 95.1 | 118.6 → 87.6 |
+| 90% (504,282) | 561,946 → 504,282 | 104.8 → 101.3 | 102.8 → 83.6 |
+
+The peak of ArrayBuffer memory above the output, sampled each millisecond, is
+noisy (collection); its medians fell at 5% from 62 to 27 MB (Zarr) and moved
+from 21 to 39 MB (HDF5: within its run-to-run range, 14–61 MB before, 18–46
+after), at 0.24–0.48% from 92–112 to 27–29 MB (Zarr) and 52–79 to 40–44 MB
+(HDF5). What remains is the stored bytes of a wave's chunks in flight.
+
+**A graph's fill against its plan's read-ahead** (2026-12-12): the reader-level
+contract (`graph-csr-contract`, a fill where the link is judged slower between
+the shape and the fill) held 56,832 B against a shape of 44,096 B when the fill
+judged the link again, and no more than its shape once it reads by the plan's
+judgement.
+
 ### Tried and reverted
 
 | What | Why it went |
@@ -734,10 +793,19 @@ peak, bytes):
   `cell-subset.js`): the rule counts the values gathered, not their runs. A
   categorical's categories, read as text before its codes, are the fill's
   answer and are not counted.
-- **A stretch holds the rows between its kept rows.** 100 cells spread through Suo's
-  file read 94,918 rows, because kept rows in adjacent chunks are one range: 36.7 MB,
-  said by the price. Reading such a stretch while holding less of it is a change to the
-  reader's plan of reads, not built.
+- **A share's read by runs fetches a wave's chunks at once.** What a wave holds
+  is its kept rows and, while they arrive, the stored bytes of its chunks (a Zarr
+  store asks for every chunk of a wave together, as a `read()` of a selection
+  does; an HDF5 file within its decode budget), about a slab of chunks a wave,
+  two waves at once. A view with no `readRows` (a subsample's gathered array) is
+  still read in stretches.
+- **A price shown before a dispatch can differ from the run's by a graph's
+  read-ahead.** A price made before a dispatch (the form's line, `compute.price`)
+  is a planning of its own; the run plans again when it is dispatched, and its
+  fills read by that planning's judgement, so they hold no more than the run's
+  own price (the one its room is planned by). Where the link's judgement changes
+  between a price shown and the dispatch, the price shown can still differ from
+  what the run holds by the graph's read-ahead.
 - **Fills of one scope that do not overlap in time make its rows each**: the
   rows are leased while a read of the scope runs, not kept (Decisions).
 - **The check holds the triangle** while it runs: 4 bytes a stored entry
@@ -759,7 +827,7 @@ peak, bytes):
 | The reader's mount, a scope's life | `data/anndata/reader/mounted.js`, `data/anndata/reader.js` | `mounted-elements-contract`, `kept-catalog-bounds` (a mount of five results reads its own records), browser `compute-long-day.spec` |
 | Worker, client, adapter | `data/anndata-reader-worker.js` (`mount`, `mounted`, `computedRefer`, the reads), `data/anndata-reader-client.js` (`setNotMadeHandler`), `data/base-anndata-adapter.js` (`applyMount`, `sharesReaderWith`, `mountedIds`) | `mounted-elements-contract`, `anndata-reader-worker-contract`, browser `mounted-elements.spec` |
 | Layouts | `data/dimension-manager.js` (`rebind`) | `mounted-elements-contract`, browser `mounted-elements.spec` |
-| A computation's reads | `data/anndata/reader/compute-reads.js`, `data/anndata/reader/fill-held.js`, `data/anndata/values.js` (`readKeptRows`, `keptRowsReadOf`, `keptRowSpan`), `data/anndata/graph-lines.js` (`storedGraph`, `graphLinesOn`), `data/kept/handoff.js` | `compute-reads-contract`, `graph-csr-contract` (fixtures `tests/fixtures/graph-csr/`, against scipy) |
+| A computation's reads | `data/anndata/reader/compute-reads.js`, `data/anndata/reader/fill-held.js`, `data/anndata/values.js` (`readKeptRows`, `keptRowsReadOf`, `keptRowSpan`), `formats/store.js` (`readRows`), `data/anndata/graph-lines.js` (`storedGraph`, `graphLinesOn`), `data/kept/handoff.js` | `compute-reads-contract`, `graph-csr-contract` (fixtures `tests/fixtures/graph-csr/`, against scipy) |
 | The one check of a graph | `data/connectivity-edges.js` | `graph-csr-contract`; {doc}`../24_decisions_graph_edges_at_scale` |
 | A categorical's count before it is read | `data/base-anndata-adapter.js` (`getObsFields`) | `mounted-elements-contract` (a stored and a computed twin say the same before either is read), `categorical-integration-contract` |
 | The slots, a modality's rows, the names on the cells | `data/anndata/element-slots.js`, `data/anndata/var-axes.js`, `views/mounted.js` (`modalityRowsOriginals`), `views/modalities.js` | `mounted-elements-contract`, `mounted-placement-contract`, `compute-registry-contract` |

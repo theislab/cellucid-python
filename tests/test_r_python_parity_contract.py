@@ -282,6 +282,45 @@ def test_both_packages_say_the_same_words_when_the_web_app_source_is_unreachable
     assert r == {name: [getattr(web_cache, name)] for name in pairs}
 
 
+def test_a_note_is_the_same_record_in_both_packages(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """``prepare()`` logs each note as a record of its logger, and
+    ``cellucid_prepare()`` says it as a condition of class ``cellucid_note``:
+    the same fields (component, reason, elements, text), and for the same
+    data the same notes, field for field."""
+    from dataclasses import asdict, fields
+
+    import numpy as np
+    import pandas as pd
+    from _prepare_notes import notes_logged
+
+    from cellucid.prepare_data._data import Note
+
+    # Two cells of one name and three genes, with nothing to draw.
+    prepare(
+        tmp_path / "n.zarr", format="zarr", gene_expression=np.array([[1.0, 0.0, 2.0], [3.0, 0.0, 1.0]]),
+        obs=pd.DataFrame(index=["c", "c"]), var=pd.DataFrame(index=["g1", "g2", "g3"]),
+        dataset_id="n", dataset_name="N", priority_seed=None,
+    )
+    python = [asdict(note) for note in notes_logged(caplog)]
+    r = evaluated_by_r(
+        "local({"
+        "  notes <- list();"
+        "  withCallingHandlers("
+        "    cellucid_prepare(tempfile(fileext = '.zarr'), 'zarr',"
+        "      gene_expression = matrix(c(1, 3, 0, 0, 2, 1), nrow = 2L, dimnames = list(c('c', 'c'), c('g1', 'g2', 'g3'))),"
+        "      dataset_id = 'n', dataset_name = 'N', priority_seed = NULL),"
+        "    cellucid_note = function(note) { notes[[length(notes) + 1L]] <<- note; invokeRestart('muffleMessage') });"
+        "  lapply(notes, function(note) { held <- unclass(note); held[setdiff(names(held), c('message', 'call'))] })"
+        "})"
+    )
+    assert [list(note) for note in r] == [[field.name for field in fields(Note)]] * len(r)
+    # R reads every value as a vector: a field of one value is a list of one.
+    assert r == [
+        {key: list(value) if key == "elements" else [value] for key, value in note.items()} for note in python
+    ]
+    assert [note["reason"] for note in python] == ["names-made-unique", "no-embedding"]
+
+
 def test_a_missing_r_is_a_skip_and_a_failure_where_r_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
     import _r_package
 

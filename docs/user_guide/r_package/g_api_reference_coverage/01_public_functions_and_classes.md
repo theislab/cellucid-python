@@ -231,7 +231,7 @@ t_cells <- cellucid_subset(object, viewer, "Lasso selection")
 
 `cellucid_pull()` writes, with the same names and rules as cellucid-python's
 `pull()` ({doc}`../../python_package/g_api_reference_coverage/api/round_trip`):
-each highlight group as `cellucid_highlight__<group id>` (`TRUE`/`FALSE`),
+each highlight group as `cellucid_highlight__<page>__<group>` (`TRUE`/`FALSE`),
 each user-defined categorical field (labels, annotations, clusters) as a
 factor under its name, each continuous field and score as numbers, each obs
 column a computation made in the viewer (Leiden's labels, a QC metric) under
@@ -261,7 +261,14 @@ See `?cellucid_pull`, `?cellucid_push` and `?cellucid_on`.
 `cellucid_prepare()` reports with `message()` (not a warning) when it makes
 repeated cell or gene names unique, for example
 `Gene names: 1 duplicate name was made unique, e.g. 'A' → 'A-1'.`, and, with
-`data =`, each part of the object it leaves out
-(`From the Seurat object: ...`). Every other problem stops the call with an
-error; see
+`data =`, each part of the object it leaves out (`From the Seurat object: ...`).
+Each such note is a message of class `cellucid_note` carrying `component` (the
+argument the part belongs to), `reason` (a code, such as `"no-encoding"` or
+`"one-matrix"`, the same as Python's `prepare()` gives the same case),
+`elements` (where each part is in `data`) and `text`; a note about a part an
+argument replaces is not said. Python's `prepare()` logs each note as a record
+of the logger `cellucid.prepare` carrying the same four fields. Every code, its meaning and which package gives
+it are listed in `prepare_note_reasons.json`
+(`system.file("prepare_note_reasons.json", package = "cellucid")`), the list
+the two packages share. Every other problem stops the call with an error; see
 {doc}`02_error_messages_and_exceptions_document_patterns`.

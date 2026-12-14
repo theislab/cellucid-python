@@ -198,10 +198,10 @@ You can create a derived page by dragging one page tab onto another, or by
 pressing the `⋈` control on a tab.
 
 On drop, the UI offers, for each other page:
-- **∩ Intersection with** *page*: cells that are in *both* pages (enabled groups only)
-- **∪ Union with** *page*: cells that are in *either* page (enabled groups only)
+- **Intersection with** *page*: cells that are in *both* pages (enabled groups only)
+- **Union with** *page*: cells that are in *either* page (enabled groups only)
 
-This creates a new page whose name reflects the operation (e.g. `Page A ∩ Page B`).
+This creates a new page whose name reflects the operation (e.g. `Page A and Page B`, or `Page A or Page B`).
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/compare-highlight-pages.png
 :alt: The Highlighting panel with two page tabs ringed — Page 1 with a blue swatch carrying 826, and the active Page 2 with a red swatch carrying 267, each with a combine (⋈) and a delete (×) control — the list reading 267 cells highlighted above CSV, .h5ad and Clear buttons and one group row, Proximity, with its count 267, and the pointer on the button that adds another page.
@@ -277,7 +277,8 @@ If you have multiple highlight pages, “Clear” can feel like it “didn’t w
 Beside **Clear**, while cells are highlighted:
 
 - **CSV** writes the active page's groups for every open cell by obs name,
-  one `true`/`false` column per group (`cellucid_highlight__<group id>`).
+  one `true`/`false` column per group (`cellucid_highlight__<page>__<group>`,
+  from the page's name and the group's label).
 - **.h5ad** writes the highlighted cells as an AnnData subset: their obs names
   and every obs field (your own fields included; continuous ones as `float32`
   or `float64`, as Cellucid holds them; a categorical keeps whether its

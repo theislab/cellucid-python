@@ -506,10 +506,12 @@ Two consequences for contributors:
     stages its centroids, with rollback for every owner on failure
   - updates `positionsArray` and `positionsDimension` (live view)
   - calls `viewer.updatePositions(newPositions, dimensionLevel)` (or
-    `viewer.setViewPositions` for a kept view), then
+    `viewer.setViewPositions` for a kept view), which drops that view's LOD,
+    frustum and picking state and ends a gesture under way, then
     `dimensionManager.setViewLayout(viewId, layoutKey)` and
     `viewer.setViewEmbedding(viewId, { dimension, layoutKey })`, which drops
-    that view's LOD, frustum, picking and vector state for the old layout
+    its vector state and projectiles for the old layout; the viewer refuses a
+    new layout key for positions it has not been given since the last one
   - triggers `view:representation-changed`
 
 The bulk of this wiring lives under:

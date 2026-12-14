@@ -1571,6 +1571,24 @@ before from Node at 8 members: 2.82, 2.1, 1.61, 75.1 and 90.8. A diffusion map o
 priced 3.06 times its time, 1.97 once the pool's start was priced (971 ms for 493, load 7.0), and 1.38 with these rates
 (606 for 440, load 7.5); its second run 1.53 (421 for 276).
 
+**A member's own layout, planned** (2026-12-12; the engine's plan, `planChain` handed over, at Suo's shape on the
+page's worker counts; a member's own layout simulated by placing what each member needs at each step it runs, first fit
+as `chainLayout` places, with outputs through their own step and a linked input at its reader alone; the outputs'
+pieces to member 0 counted as a credit window of four 1 MiB pieces a sender). Each cell is the whole the plan holds:
+
+| Row (workers) | Plan | + members' own layouts | + `graph-order` and `ordered-graph` on member 0 alone | Outputs' pieces under a window |
+| --- | --- | --- | --- | --- |
+| diffusion map (8) | 4.89 GB | 4.72 | 4.72 | 4.92 |
+| Palantir with its maps (8) | 5.69 GB | 5.67 | 5.67 | 5.71 |
+| t-SNE reading its neighbors (3) | 6.53 GB | 6.42 | 6.83 | 6.22 |
+| t-SNE's neighbors made first (4) | 7.92 GB | 7.77 | (no such step) | 7.66 |
+| label propagation (8) | 3.94 GB | 3.67 | 3.67 | 3.97 |
+
+A member holds a writer's outputs while the writer runs, and every row's peak is a writer's step: the state and the
+outputs of the neighbor weights, the eigen solver's blocks. On one member `ordered-graph` writes t-SNE's P whole into
+member 0's arena beside the graph it reads, where on three it is held by rows. The window helps where a call's outputs
+are the most it sends (t-SNE's weights), and costs its own pieces elsewhere.
+
 #### Prices compared in one state of the pool
 
 What was seen: the check failed once in a full `npm test` under load ("handed, the stream: share 1 against 2, ms:
@@ -1685,7 +1703,14 @@ times are compared, and the start left at the moment of a price is what a person
   graph held by rows**: the inputs it reads anywhere, owned state, and the outputs
   (member 0 gathers them, every member lays them out). The neighbor search's pair of
   lists is not declared a pair: its WebAssembly kernels take whole buffers, and a
-  pair there needs shifted pointers.
+  pair there needs shifted pointers. A member's own layout (outputs in the other
+  members' arenas through their own step only, the steps that read a graph anywhere
+  on member 0 alone, the outputs' pieces under a credit window) was planned before it
+  was built and is not built: at Suo it would take 0.02 to 0.27 GB off a row
+  (Measurements, "A member's own layout, planned"), since every member already holds
+  a writer's outputs while the writer runs and the peak is the writer's step, and the
+  graph's ordering on member 0 alone holds t-SNE's laid-out graph whole there (0.41 GB
+  more).
 - **Batch mixing handed over at k = 91 is over the 5 GiB bar by design** (7.48 GiB
   counted on 8 workers, 7.53 priced): its neighbor search on 6 members holds the lists
   a round reads, the latent and the reverse lists whole (about 425 MB a member), and the
@@ -1693,9 +1718,10 @@ times are compared, and the start left at the moment of a price is what a person
   of 1.2 GB and their pieces under way. None of those is a pair or a part a unit holds
   alone, and the planner takes every worker the room holds. Whether a page on
   handed-over buffers should take fewer workers is open. Of the same class, at Suo on 8 handed-over
-  workers (2026-12-10): the diffusion map counts 5.39 GiB (every member holds the eigen solver's
-  blocks whole, three times the cells times the block's columns in float64), Palantir 6.96 GiB,
-  and t-SNE 7.58 GiB with its neighbors made first and 6.56 reading them, on 3 workers.
+  workers: the diffusion map, whose every member holds the eigen solver's blocks whole (three
+  times the cells times the block's columns in float64), and t-SNE with its neighbors made first,
+  whose count is the neighbors' own chain on the most workers the room holds (4: 7.92 GB by the
+  plan). The graph the eigen solve held twice it now holds once ({doc}`16_trajectory_methods`).
 - **The memory model counts each member's whole arena** (its own, where a pair makes
   the members' arenas differ). A member on
   handed-over buffers never touches the other members' parts of owned state

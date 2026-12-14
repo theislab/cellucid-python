@@ -33,8 +33,9 @@ cellucid.prepare("pbmc_cellucid.h5ad", format="h5ad", data=adata,
 | `uns['cellucid']` | `dataset_id`, `dataset_name`, `dataset_description`, the citation and source, and the launch defaults (`embedding_defaults`, `latent_key`, `obs_keys`, `var_gene_id_column`, `vector_field_default`, `normalize_embeddings`, `centroid_min_points`) |
 
 Colors that cannot color the column written (not a list of text, fewer
-colors than its categories, a column not written as a categorical) are left
-out, and a message says why. The other matrices (layers, `raw` or `X`), other
+colors than its categories, a color that is not hex, a column not written as
+a categorical) are left out, and a note says why (each note `prepare()`
+logs has a reason code shared with cellucid-r: {doc}`../g_api_reference_coverage/api/prepare`). The other matrices (layers, `raw` or `X`), other
 `obsp` matrices, `obsm` tables and the rest of `uns` are not written: a Cellucid-ready AnnData holds `X` alone
 ({doc}`09_cellucid_ready_anndata_specification`). A file `prepare()` wrote
 before carries its own `uns['cellucid']`, so preparing it again needs no
@@ -84,6 +85,13 @@ cellucid.prepare("citeseq_cellucid.h5mu", format="h5mu", data=mdata,
 | each modality's matrix the viewer opens it with (as for an AnnData: `raw.X` with `raw.var` when `raw` holds more genes than `X` or `X` is scaled, else `X`; without `X`, `raw` or a layer), `obs`, numeric `obsm` arrays, `obsp['connectivities']` with its record in the modality's `uns` | `mod/<name>`, a Cellucid-ready AnnData: gene-major `X`, every array laid out for the browser; a modality written from `raw` makes the root `var` and its `varmap` follow `raw`'s genes |
 | `mdata.obsmap`, `mdata.varmap`, the per-modality masks in `mdata.obsm` | as mudata keeps them: which cells and features each modality has |
 | `mdata.mod` order | `mod-order` |
+
+What else a MuData holds is not written, and each part is named in a note
+with the code an AnnData's gets: a modality's other layers and `raw`
+(`one-matrix`), its other graphs and the root's other graphs (`one-graph`),
+the records of graphs not written, and the `obsm` entries that are no numeric
+array (`not-coordinates`). So it is with `modalities=` too, one modality or
+several.
 
 The viewer opens a Cellucid-ready MuData with one more select under
 **Data mapping**, **Modality** ({doc}`../../web_app/b_data_loading/19_multimodal_mudata`).

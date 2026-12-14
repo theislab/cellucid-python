@@ -225,9 +225,10 @@ the conformance fixtures, the category colors, the golden
 history, the round-trip fixtures), cellucid-python's for what only the two
 packages share (the notebook widget's front end, `local_agents.json`, the
 transition-drift fixture, the isolation-headers conformance, the MuData
-cross-writer harness). No test holds a
+cross-writer harness, the note reasons `prepare_note_reasons.json`). No test holds a
 digest of one: a difference names the one command that makes every copy
-agree, `node scripts/sync-shared-files.mjs` in the web repository
+agree, `node scripts/sync-shared-files.mjs` in the web repository (it writes
+this package's copies of cellucid-python's files too)
 ({ref}`the shared files <shared-files>`).
 Bioconductor packages come from bioconductor.org (`R_BIOC_MIRROR`): pak's
 default mirror, bioconductor.posit.co, keeps only Bioconductor 3.19 and later,

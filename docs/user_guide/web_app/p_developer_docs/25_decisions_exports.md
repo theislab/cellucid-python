@@ -32,8 +32,9 @@ Paths are under `cellucid/assets/js/`. The user-facing side is
 1. **Three exports** (`app/exports/cell-exports.js`, buttons in
    `app/ui/modules/cell-exports-ui.js`):
    - a page's highlight groups as an obs-column CSV (`highlightsCsv`): one
-     `cellucid_highlight__<group id>` column per group, one row per open
-     cell;
+     `cellucid_highlight__<page>__<group>` column per group (the name every
+     writer gives a group, `history/model.js` `highlightColumn`), one row per
+     open cell;
    - one field as an obs-column CSV (`fieldCsv`);
    - the highlighted cells as an `.h5ad` subset (`highlightsH5ad`): obs
      names, every obs field, each group as a boolean column, the genes, the

@@ -22,7 +22,6 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from .._console import console_print
 from .._contracts import _require_display_text, _require_prose_text
 from .._non_finite import describe_non_finite
 from .._plural import plural
@@ -36,6 +35,7 @@ from ..data_mapping import (
     parse_vector_field_key,
     unique_names_note,
 )
+from ._data import Note, NoteReason, names_made_unique_note, say_note
 from ._gene_major import FLOAT32_MAX, GeneMajor, GeneMajorLayout, stored_dtype
 from ._store import ZARR_METADATA_NAMES
 
@@ -610,7 +610,7 @@ def resolve_obs(obs: object, cells: Cells) -> tuple[np.ndarray, dict[str, Any]]:
     The cells are named by ``obs.index``, or ``"0"`` to ``"n - 1"`` (as
     anndata names them) when obs is absent or has pandas' default index.
     Repeated names are made unique as anndata's ``obs_names_make_unique``
-    makes them, and the change is reported.
+    makes them, and a ``names-made-unique`` note says what changed.
     """
     n_cells = cells.count
     if obs is None:
@@ -621,8 +621,7 @@ def resolve_obs(obs: object, cells: Cells) -> tuple[np.ndarray, dict[str, Any]]:
         names = [str(i) for i in range(n_cells)]
     unique = make_unique_names(names)
     if unique.renamed:
-        note = unique_names_note(filled_from_index=0, renamed=unique.renamed, source=None)
-        console_print(f"Cell names: {note}")
+        say_note(names_made_unique_note("obs", unique.renamed, "Cell names"))
     return np.asarray(unique.names, dtype=object), _frame_columns(frame, "obs")
 
 
@@ -679,24 +678,28 @@ def written_obs_colors(
     component: ObsColors | None,
     root: Mapping[str, Any],
     modalities: Mapping[str, Mapping[str, Any]] | None = None,
-) -> tuple[dict[str, np.ndarray], dict[str, dict[str, np.ndarray]]]:
+) -> tuple[dict[str, np.ndarray], dict[str, dict[str, np.ndarray]], list[Note]]:
     """The ``uns`` colors written: for the root's obs columns ``root`` and,
     in a MuData, each modality's own obs columns, ``{'<column>_colors':
     colors}`` for each column written as a categorical whose colors are
     Scanpy's form with at least one a category (Scanpy's own condition for
     using them), as held (a longer list is kept as it is: Scanpy colors with
-    its first ones). Anything else of ``data``'s is left out, saying why; of
-    ``obs_colors=``, refused."""
+    its first ones). Anything else of ``data``'s is left out, with a note
+    saying why (the third value); of ``obs_colors=``, refused."""
     modalities = modalities or {}
     at_root: dict[str, np.ndarray] = {}
     of_modality: dict[str, dict[str, np.ndarray]] = {name: {} for name in modalities}
+    left: list[Note] = []
     if component is None:
-        return at_root, of_modality
+        return at_root, of_modality, left
 
-    def refuse_or_say(key: str, column: str, where: str, error: type[Exception], reason: str) -> None:
+    def refuse_or_say(
+        key: str, column: str, where: str, error: type[Exception], code: NoteReason, reason: str
+    ) -> None:
         if component.explicit:
             raise error(f"obs_colors[{key!r}]: {reason}")
-        console_print(f"{where}uns['{column}_colors'] not written: {reason}")
+        element = f"{where}uns['{column}_colors']"
+        left.append(Note("obs_colors", code, (element,), f"{element} not written: {reason}"))
 
     for key, value in component.colors.items():
         name, separator, inner = key.partition(":")
@@ -712,14 +715,17 @@ def written_obs_colors(
         values = columns[column]
         colors = text_colors(value)
         if colors is None:
-            refuse_or_say(key, column, where, TypeError, "the colors are not a list of text (Scanpy's form).")
+            refuse_or_say(key, column, where, TypeError, "colors-not-text", "the colors are not a list of text (Scanpy's form).")
             continue
         if not isinstance(values, pd.Categorical):
-            refuse_or_say(key, column, where, TypeError, f"{column!r} is not written as a categorical, and colors go with categories.")
+            refuse_or_say(
+                key, column, where, TypeError, "colors-not-categorical",
+                f"{column!r} is not written as a categorical, and colors go with categories.",
+            )
             continue
         count = len(values.categories)
         if len(colors) < count:
-            refuse_or_say(key, column, where, ValueError, (
+            refuse_or_say(key, column, where, ValueError, "too-few-colors", (
                 f"{len(colors):,} {plural(len(colors), 'color')} for the {count:,} "
                 f"{plural(count, 'category', 'categories')} of {column!r}; Scanpy's form is one a category, in category order."
             ))
@@ -728,14 +734,14 @@ def written_obs_colors(
         # is hex (palettes.js scanpyCategoryPalette, as Scanpy writes them).
         unread = next((color for color in colors[:count] if not _HEX_COLOR.fullmatch(color)), None)
         if unread is not None:
-            refuse_or_say(key, column, where, ValueError, (
+            refuse_or_say(key, column, where, ValueError, "color-not-hex", (
                 f"{unread!r} is not a hex color (#rrggbb, #rgb or #rrggbbaa), and the viewer opens a column in "
                 "its colors only when each category's is one, as Scanpy writes them (matplotlib.colors.to_hex "
                 "converts a named color)."
             ))
             continue
         out[colors_key(column)] = np.asarray(colors, dtype=object)
-    return at_root, of_modality
+    return at_root, of_modality, left
 
 
 # =============================================================================
@@ -872,8 +878,7 @@ def resolve_genes(
         names = column_gene_names(frame, var_gene_id_column).names
     unique = make_unique_names(names)
     if unique.renamed:
-        note = unique_names_note(filled_from_index=0, renamed=unique.renamed, source=None)
-        console_print(f"Gene names: {note}")
+        say_note(names_made_unique_note("var", unique.renamed, "Gene names"))
     frame = frame.set_axis(pd.Index(unique.names, dtype=object), axis=0)
 
     if gene_identifiers is not None:
@@ -912,7 +917,10 @@ def resolve_genes(
             source=var_gene_id_column,
         )
         if note is not None:
-            console_print(f"Gene names from var column {var_gene_id_column!r}: {note}")
+            say_note(Note(
+                "var_gene_id_column", "names-changed-when-read", (f"var[{var_gene_id_column!r}]",),
+                f"Gene names from var column {var_gene_id_column!r}: {note}",
+            ))
     index = np.asarray(frame.index.tolist(), dtype=object)
     return (None if gene_identifiers is None else positions), index, _frame_columns(frame, "var")
 

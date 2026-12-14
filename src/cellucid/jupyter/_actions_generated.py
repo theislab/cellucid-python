@@ -5906,7 +5906,7 @@ class ViewerActions:
         operation : {"intersection", "union"}
             Cells in both pages, or in either.
         name : str
-            The new page's name; omitted, "A ∩ B" or "A ∪ B". Optional: left out, the viewer decides.
+            The new page's name; omitted, "A and B" or "A or B". Optional: left out, the viewer decides.
 
         Returns
         -------
@@ -6542,7 +6542,7 @@ class ViewerActions:
         branch: str | Omit = OMIT,
         cursor: str | Omit = OMIT,
         fields: Sequence[Literal['params', 'notes', 'bookmark']] | Omit = OMIT,
-        limit: int = 200,
+        limit: int = 150,
         since: float | Omit = OMIT,
         tracker: str | Omit = OMIT,
     ) -> ActionRequest:
@@ -6568,8 +6568,8 @@ class ViewerActions:
             What to add to each step: params (each parameter in words), notes, bookmark. Optional: left
             out, the viewer decides.
         limit : int
-            The steps of one page (200 when left out: well under what a tool result carries). Default
-            ``200``.
+            The steps of one page (150 when left out: well under what a tool result carries). Default
+            ``150``.
         since : float
             Only the steps recorded at or after this time (milliseconds since 1970: a step's "at"), so a
             second read lists what came since. Optional: left out, the viewer decides.
@@ -7253,8 +7253,8 @@ class ViewerActions:
     ) -> ActionRequest:
         r"""Search the history.
 
-        The steps whose label, parameters, notes or bookmark match, filtered by who took them, their
-        kind, the part of the state they changed, notes, bookmarks and flags.
+        The steps whose label, sentence, parameters, notes or bookmark match, filtered by who took them,
+        their kind, the part of the state they changed, notes, bookmarks and flags.
 
         Action ``history.search``. It reads only and changes nothing; ``request.result()`` is what it
         reads.
@@ -7418,8 +7418,8 @@ class ViewerActions:
     ) -> ActionRequest:
         r"""Read a step.
 
-        One step in full: its parameters, pseudocode, who took it and when, what it changed and read,
-        its notes and bookmark, and why it is stale.
+        One step in full: its sentence, parameters, pseudocode, who took it and when, what it changed
+        and read, its notes and bookmark, and why it is stale.
 
         Action ``history.step``. It reads only and changes nothing; ``request.result()`` is what it
         reads.

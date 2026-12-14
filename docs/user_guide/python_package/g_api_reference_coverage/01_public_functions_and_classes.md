@@ -38,6 +38,12 @@ Public API definition:
 CLI surface:
 - `cellucid` (entry point: `cellucid.cli:main`) → documented in {doc}`api/cli`
 
+Records a script reads:
+
+| Category | Logger | Record attributes | Primary docs page |
+|---|---|---|---|
+| Data preparation | `cellucid.prepare`: each note {func}`~cellucid.prepare` says of `data` (the twin of cellucid-r's `cellucid_note` condition) | `component`, `reason`, `elements`, `text` | {doc}`api/prepare` |
+
 ---
 
 ## Documentation coverage checklist (definition of “complete”)

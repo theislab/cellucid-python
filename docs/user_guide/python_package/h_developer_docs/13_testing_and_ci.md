@@ -66,9 +66,14 @@ cellucid-r's copy of each file only the two packages share, whose home is
 here: the notebook widget's front end, `local_agents.json`, the
 transition-drift fixture, the isolation-headers conformance
 (`isolation_headers_conformance.json`: which answers of the two servers carry
-the cross-origin isolation headers) and the MuData cross-writer harness. No test holds a
+the cross-origin isolation headers), the MuData cross-writer harness and the
+note reasons of `prepare()` and `cellucid_prepare()`
+(`src/cellucid/prepare_note_reasons.json`, `inst/` in cellucid-r). Each of
+these pairs is one the web repository's `scripts/shared-files.mjs` lists
+(`PACKAGE_SHARED_FILES`), which the comparison checks too. No test holds a
 digest of a shared file: a difference names the one command that makes every
-copy agree, `node scripts/sync-shared-files.mjs` in the web repository
+copy agree, `node scripts/sync-shared-files.mjs` in the web repository, which
+writes cellucid-r's copies of these files as well
 ({ref}`the shared files <shared-files>`).
 
 They find the web app at `CELLUCID_WEB_ROOT` (a checkout or worktree of the

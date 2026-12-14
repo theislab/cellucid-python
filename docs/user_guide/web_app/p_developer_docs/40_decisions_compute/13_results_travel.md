@@ -396,9 +396,10 @@ field.
   grid whose centres print alike (a range narrower than the floats tell apart)
   numbers the second `_2`.
 - **A method's action version** (`version`, `upgrade` on `defineMethod`,
-  handed on by `methodAction`): a method that changes its parameters' shape
-  (UMAP's `init_pos`) moves to version 2 with the upgrader of version 1, and a
-  step recorded at version 1 replays through `upgradeParams`.
+  handed on by `methodAction`): a method released at one version that changes
+  its parameters' shape moves to the next version with the upgrader of the one
+  before, and a step recorded at the earlier version replays through
+  `upgradeParams`; a shape changed before its first release stays version 1.
 - **The domains a landing acts on** (`definitions/compute.js`
   `LANDING_DOMAINS`): every compute action keeps its touches, and a method
   whose outputs land as the PAGA overlay also changes `settings`.

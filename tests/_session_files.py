@@ -368,7 +368,7 @@ def session_file(
     "head"?, "branchNames"?: {branch id: name}, "activeBranch"?, "chats"?,
     "notes"?}``; each step ``{"id"?, "parent"?, "type"?, "set": {domain:
     value}, "params"?, "outcome"?, "origin"?, "agent"?, "host"?, "turn"?,
-    "branch"?, "status"?, "reason"?, "label"?, "notes"?, "bookmark"?,
+    "branch"?, "status"?, "reason"?, "label"?, "sentence"?, "notes"?, "bookmark"?,
     "reads"?, "group"?, "squashed"?}``: its ``after`` the values it sets (only
     those that differ from its parent's are its touches) and its ``before``
     its parent's; its branch ``b0`` unless named; a step with ``squashed``
@@ -449,6 +449,10 @@ def session_file(
                 "outcome": _split(step.get("outcome"), arrays, parts), "coalesceKey": None, "replayOf": None, "squashed": squashed,
                 "notes": list(step.get("notes", [])), "bookmark": step.get("bookmark"), "group": step.get("group"),
             }
+            if kind == "action":
+                # An action's sentence, what the methods paragraph says of it (its label unless given), and its views.
+                record["sentence"] = step.get("sentence", record["label"])
+                record["views"] = []
             by_id[parent]["children"].append(record["id"])
             by_id[record["id"]] = record
             stored_steps.append(record)

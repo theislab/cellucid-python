@@ -142,8 +142,8 @@ __all__ = [
 
 #: The columns of a tracker's step table, in order (the same in R).
 STEP_COLUMNS = (
-    "id", "branch", "parent", "kind", "type", "v", "label", "code", "origin", "agent", "model", "host", "turn", "at",
-    "status", "stale", "bookmark", "group", "n_notes",
+    "id", "branch", "parent", "kind", "type", "v", "label", "sentence", "code", "origin", "agent", "model", "host", "turn",
+    "at", "status", "stale", "bookmark", "group", "n_notes",
 )
 #: The columns of a tracker's note table, in order (the same in R).
 NOTE_COLUMNS = ("id", "on", "target", "text", "origin", "agent", "at", "edited_at", "from_reply")
@@ -367,10 +367,6 @@ def describe_domain(domain: str, a: Any, b: Any) -> list[str]:
 
 _AGENT_KEYS = {"claude": "claude", "chatgpt": "chatgpt"}
 _HOST_NAMES = {"python": "Python", "r": "R"}
-#: Domains whose change a methods section reports (``METHOD_DOMAINS``).
-METHOD_DOMAINS = frozenset({
-    "computed", "mapping", "expression", "field-overlays", "gene-sets", "active-field", "filters", "visibility", "highlights", "analysis",
-})
 _SUBSAMPLE_METHODS = {
     "blocks": "in blocks of neighboring cells",
     "uniform": "uniformly at random",
@@ -530,12 +526,12 @@ def citation_of(step: model.Step) -> str | None:
 
 def _step_item(step: model.Step) -> str:
     if step.kind == "outside":
-        return f"{', '.join(DOMAIN_NAMES[d].lower() for d in step.touches if d in METHOD_DOMAINS)} changed outside the recorded steps"
+        return f"{', '.join(DOMAIN_NAMES[d].lower() for d in step.touches if d in model.METHOD_DOMAINS)} changed outside the recorded steps"
     if step.kind == "squashed":
         domains = ", ".join(DOMAIN_NAMES[d].lower() for d in step.touches)
         return f"{_in_sentence(squash_phrase(cast(Squash, step.squashed)))}{f' ({domains})' if domains else ''}"
     cite = citation_of(step)
-    return f"{_in_sentence(_trim_end(step.label))}{'' if cite is None else f' [{_trim_end(cite)}]'}"
+    return f"{_in_sentence(_trim_end(cast(str, step.sentence)))}{'' if cite is None else f' [{_trim_end(cite)}]'}"
 
 
 def _origin_sentence(numbered: Sequence[tuple[model.Step, int]]) -> str | None:
@@ -587,7 +583,7 @@ def methods_paragraph(
     taken = [step for step in steps if step.kind != "root"]
     flagged = [step for step in taken if step.kind == "action" and step.status == "unapplicable"]
     applied = [step for step in taken if step not in flagged and step.touches]
-    listed = [step for step in applied if any(domain in METHOD_DOMAINS for domain in step.touches)]
+    listed = [step for step in applied if any(domain in model.METHOD_DOMAINS for domain in step.touches)]
     presentation = len(applied) - len(listed)
     numbered = [(step, index + 1) for index, step in enumerate(listed)]
     opening = [
@@ -1002,7 +998,7 @@ class Tracker(model.Tracker):
         stale = self._stale()
         rows = [
             [
-                step.id, step.branch, step.parent, step.kind, step.type, step.v, step.label, step.code, step.by.origin,
+                step.id, step.branch, step.parent, step.kind, step.type, step.v, step.label, step.sentence, step.code, step.by.origin,
                 step.by.agent, step.by.model, step.by.host, step.by.turn, _timestamp(step.at), step.status, step.id in stale,
                 step.bookmark, step.group, len(step.notes),
             ]

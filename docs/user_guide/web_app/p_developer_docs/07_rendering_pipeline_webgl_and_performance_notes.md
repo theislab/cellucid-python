@@ -644,7 +644,7 @@ Key idea:
 - A snapshot view is not “a second dataset”; it is a second **view context** with its own camera/representation/filter/field choices, rendered from the same underlying point identity index space.
 
 The viewer:
-- tracks each view's layout key (`viewer.setViewEmbedding(viewId, { dimension, layoutKey })`, called from state); a layout change invalidates that view's LOD, frustum, picking and vector state
+- tracks each view's layout key (`viewer.setViewEmbedding(viewId, { dimension, layoutKey })`, called from state, after the layout's positions: a new key over positions not given since the last one is refused); the positions' publication invalidates that view's LOD, frustum and picking state, the layout change its vector state
 - shares geometry by representation: geometry is looked up by its positions
   array (`_findPooledGeometry(positions, dimension)`; there is one array per
   representation), so two views of one embedding share one GPU position

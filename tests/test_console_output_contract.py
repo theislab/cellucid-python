@@ -47,7 +47,8 @@ def test_console_output_escapes_only_unencodable_cp1252_text() -> None:
 def test_prepare_accepts_unicode_values_with_strict_cp1252_console(
     tmp_path: Path,
 ) -> None:
-    """prepare() reports renamed cells through the console, which must not fail."""
+    """prepare() says renamed cells on standard error (a note, logged with no
+    logging set up), which must not fail and must not lose the line."""
     target = tmp_path / "输出-🧬.h5ad"
     completed = _run_with_cp1252(
         "import sys\n"
@@ -70,11 +71,33 @@ def test_prepare_accepts_unicode_values_with_strict_cp1252_console(
 
     stderr = completed.stderr.decode("cp1252")
     assert completed.returncode == 0, stderr
-    assert "UnicodeEncodeError" not in stderr
-    stdout = completed.stdout.decode("cp1252")
-    assert "\\u7ec6\\u80de\\U0001f9ec-1" in stdout
-    assert "\\u2192" in stdout
+    assert "UnicodeEncodeError" not in stderr and "Logging error" not in stderr
+    assert "\\u7ec6\\u80de\\U0001f9ec-1" in stderr
+    assert "\\u2192" in stderr
     assert target.is_file()
+
+
+def test_a_note_is_said_once_whoever_handles_it() -> None:
+    """With no logging set up the notes logger writes a note itself; once a
+    handler is set up (``logging.basicConfig``), that handler alone writes it."""
+    script = (
+        "import logging, sys\n"
+        "if sys.argv[1] == 'configured':\n"
+        "    logging.basicConfig(format='logged: %(message)s', stream=sys.stdout)\n"
+        "from cellucid.prepare_data._data import Note, say_note\n"
+        "say_note(Note('embeddings', 'no-embedding', (), 'no embedding 🧬'))\n"
+    )
+    bare = _run_with_cp1252(script, "bare")
+    assert bare.returncode == 0, bare.stderr.decode("cp1252")
+    assert bare.stderr.decode("cp1252") == f"no embedding \\U0001f9ec{os.linesep}"
+    configured = subprocess.run(
+        [sys.executable, "-c", script, "configured"],
+        env=repository_source_environment(PYTHONIOENCODING="utf-8"),
+        capture_output=True, timeout=CHILD_PROCESS_FENCE, check=False,
+    )
+    assert configured.returncode == 0, configured.stderr.decode("utf-8")
+    assert configured.stdout.decode("utf-8").splitlines() == ["logged: no embedding 🧬"]
+    assert configured.stderr == b""
 
 
 def test_cli_help_usage_and_version_survive_strict_cp1252_console() -> None:

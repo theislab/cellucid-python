@@ -77,8 +77,8 @@ A Compute action is an ordinary catalog action with `prepares: true`.
   `component` and answers each element's `modality` and `axis`, a selection's
   `genes` in rank order (or a component's genes by absolute loading), and the
   diagnostics' `tables`; a result whose values are not here answers `genes:
-  null` (reading never computes). `compute.remove` is version 2: a result is
-  named by a modality's element (`rna:var/highly_variable`) or raw's gene axis
+  null` (reading never computes). `compute.remove` names a result by a
+  modality's element (`rna:var/highly_variable`) or raw's gene axis
   (`raw.var/…`). `compute.price` takes any option's value but the cells and
   answers the matrix facts ({ref}`compute-record-prepare-ui`).
   `expression.transform.set` is version 3 (`target`), `mapping.set` version 2

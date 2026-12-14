@@ -71,9 +71,12 @@ def unique_column(name: str, taken: set[str]) -> str:
     return candidate
 
 
-def highlight_column(page: str, page_id: str, label: str, group_id: str) -> str:
-    """A highlight group's column: ``cellucid_highlight__<page>__<group>``."""
-    return f"{HIGHLIGHT_PREFIX}{column_part(page, page_id)}__{column_part(label, group_id)}"
+def highlight_column(page: str, page_id: str, label: str, group_id: str, *, prefix: str = HIGHLIGHT_PREFIX) -> str:
+    """A highlight group's column: ``cellucid_highlight__<page>__<group>``,
+    the one name every writer gives it (the history model's
+    ``x-highlightColumns``, the web app's ``highlightColumn``); a pull may
+    start it with another ``prefix`` (``highlight_prefix``)."""
+    return f"{prefix}{column_part(page, page_id)}__{column_part(label, group_id)}"
 
 
 def _group_metadata(group: dict[str, Any], *, label: str) -> dict[str, Any]:

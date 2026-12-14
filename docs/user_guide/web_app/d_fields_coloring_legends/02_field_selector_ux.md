@@ -394,7 +394,7 @@ sentence saying so.
 ## Advanced: Community Annotation “voting mode” indicators (optional)
 
 If you are connected to a Community Annotation repo, categorical fields can be marked as “annotatable”:
-- the field name gains a `🗳️` badge in the dropdown
+- the field name is followed by “(voting)” in the dropdown (“(voting closed)” once its author closes it)
 - category label clicks can open a voting modal (labels are locked while voting is enabled)
 
 Power-user gesture:

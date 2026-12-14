@@ -92,13 +92,15 @@ the page its frames:
   before it dispatches, and watches the frames until the page is at rest again
   after the landing, so a frame of something still under way when a run starts
   is not the run's, and every frame the run causes, its landing's included, is.
-  The frame callback records the interval between two frames and nothing else:
-  the memory model (`_cellucidMemory`, which sums every holder of every thread,
-  5 to 12 ms of script) is sampled at every event of the queue and on a 250 ms
-  timer, so a chain shorter than the interval is still counted. Before, the
-  callback read the memory model on every frame and added the very frames it
-  measured. Each record says the longest one read of the memory model took
-  (`sampledMs`), what the measurement's own sampling cost the page's thread.
+  The frame callback records the interval between two frames and nothing else.
+  The working set's parts (`_cellucidWorkingSet`, a copy of the memory model's
+  parts, `data/memory-budget.js` `workingSetParts`) are read at each change of
+  what the model counts (`_cellucidMemoryChanges`, its `onMemoryChange`), so a
+  part held between two events of the queue is still counted. The whole report
+  (`_cellucidMemory`, which sums every holder of every thread, 5 to 12 ms of
+  script) is read once, before the run, for the room the run is planned in.
+  Each record says the longest one read of the parts took (`sampledMs`), what
+  the measurement's own sampling cost the page's thread.
   The waits for rest are one question each
   (`tests/browser/helpers/dataset-ready.mjs` `waitForPageAtRest`, one
   `page.waitForFunction`): the page looks every 100 ms on its own timer, never
@@ -140,6 +142,42 @@ the page its frames:
   taken as it comes: a worker whose script cannot load fails the pool's start
   with what the server answered, once every start has been made, and leaves
   nothing unhandled.
+- **Every character the interface writes is one its font holds, and every mark
+  is a shape.** A character the page's font does not hold has the engine search
+  the system's fonts for one that does, synchronously, inside the layout that
+  first shows it (Chromium: `FontCache::FallbackFontForCharacter`). Every mark
+  drawn beside or instead of words (a history row's node, flags and toggle, the
+  step details' warning, star, lock, fork and copy, the status line's stale and
+  memory warnings, the branch picker's marks, the notification icons, the replay
+  report's outcomes, carets, checks, crosses, the sidebar toggle, undo and redo,
+  the welcome and failure cards' icons, the vote counts) is a shape of one set,
+  `assets/css/components/_shapes.css`: a 12-unit SVG file of the site
+  (`assets/img/shapes/<name>.svg`) used as a CSS mask over a box filled with
+  `currentColor`, on `<span class="shape" data-shape="name" aria-hidden="true">`
+  (`ui/components/shape.js` makes it; a page writes it). Each shape is a file of
+  its own, not a fragment of one sprite (the engines read a fragment in a mask
+  URL differently), and its rule names it directly, not through a custom
+  property, so the URL resolves against the stylesheet at any page depth. A page
+  whose policy allows images from the site alone (`img-src 'self'`: the 404
+  page, the reading pages, the sign-in windows) loads it, where an image written
+  into the stylesheet (`data:`) is refused and draws nothing. A
+  history row's marks are named by `model.js` `rowMark` and drawn from
+  `ui/modules/state/shared.js` `ROW_MARKS`, each naming its shape. A mark is
+  decorative; its element says its meaning in words. Characters inside words
+  (→ ≤ ≥ ∞ χ η ε θ α ₀₁₂ ← ⇧ ⌘ ★ č ž) are held by a second face of Inter,
+  `assets/fonts/inter-symbols.woff2`, declared with its `unicode-range`,
+  preloaded and loaded as the app starts (`ui/core/interface-fonts.js`: a face
+  with a range loads only once text needs it, and the text laid out meanwhile
+  would take the next family, the search again). The interface decision is
+  {doc}`../35_decisions_interface`'s.
+- **The history list's rows are measured to the fraction of a pixel**
+  (`ui/modules/state/graph.js` `draw`, `getBoundingClientRect().height`), and
+  the list scrolls exactly when its rows' total passes its most (its
+  `max-height`), not when the total passes the height laid out before the draw.
+- **The history row's hover hint is shown for the row under a resting
+  pointer**, asked again once a scroll of the list rests (`graph.js`,
+  `pointerAt`): the row under the pointer is found when the hint is due
+  (`elementFromPoint`), not when the pointer arrived.
 
 #### What is the engines' and the driver's
 
@@ -229,7 +267,8 @@ its footprint each second. What it found:
   had gaps of 58 and 75 ms about 20 to 30 s into a run, also with no driver: not traced.
 - **Chromium, Palantir's landing at Suo on handed-over buffers** (2026-12-10, 5 of 5 runs): a
   frame of 52 to 96 ms, a forced style and layout of 68 ms when the history list reads a row's
-  height. The page's, not the engine's: open.
+  height. The page's, not the engine's: the layout's font search for a history row's mark,
+  fixed (Decisions, 2026-12-12).
 - **Firefox, doublets by sample at Suo on handed-over buffers** (2026-12-10, load 5.6 to
   16.1): gaps of 91 to 94 ms at the start of the run fall where the Gecko profiler shows
   the page's main thread waiting for a task (20 ms of its CPU in a window of 180 ms, no
@@ -262,6 +301,7 @@ WebGL call, and listing what ran inside each long frame.
 | The three viewer calls that release a graph invalidate the frame only when something drawn changed | A data-mapping step that changes the graph, a computed graph landing as the mapped one included, turns the edges off, clears the edge layer and drops the k-NN tool's graph, and each of those calls counted as a change of the picture. One frame of every cell followed: 250 to 680 ms in the suite's Chromium, 73 to 113 ms in WebKit, 9 ms in Firefox. Nothing was uploaded or freed in that frame (no buffer or texture call over 1 MB, no WebGL call over 4 ms): the edge buffers were not the cost. The same path serves stored and computed graphs ({doc}`../24_decisions_graph_edges_at_scale`, {doc}`../28_decisions_rendering_layers`) | Slicing the edge buffers' upload and release across frames (the first reading of the profile) |
 | (2026-11-18) The viewer marks a frame for `setViewLayout` only when the layout or the active view changes | A gene selection landing redrew every cell for nothing, 0.7 to 1.9 s a frame on Suo where WebGL is drawn in software | Leaving `setViewLayout` under the blanket rule that every public setter marks a frame |
 | (2026-11-18) A run's frames and memory are sampled apart: the frame callback records intervals only, the memory model is read at the queue's events and on a timer | Reading the memory model in every frame callback (5 to 12 ms) lengthened the frames being measured; a timer alone counted a chain shorter than its interval (QC flags', about 100 ms) at 0 bytes | One sampler in the frame callback |
+| (2026-12-12) A measured run reads the working set's parts at each change of the memory model, and the whole report only once, before the run | The sampler read the whole report at each change, which sums every holder of every thread: one read cost up to 28 ms in WebKit handed and 11 ms in Firefox at wave 5's gate, inside the frames it measured, while the measure needs only the parts | The whole report at each change; a timer |
 | (2026-11-19) The handed PCA's long frame is the system's memory compressor, fixed in what the gang holds (the fold), not in the cores | Every PCA wait over 10 ms (17 of 17) fell within 400 ms of the compressor at full stroke, while the page's process's workers ran 0.1 to 1.4 threads; the bursts came when the eight members first wrote their copies of Ỹ. With the fold, the bar held in 10 of 10 handed runs | A core budget during a pass (built, measured, taken out: {ref}`compute-record-engine`) |
 | On handed-over buffers a gang's messages go through the page | Firefox routes a message between two workers of one page through its parent process, on one thread (`PMessagePort::Msg_PostMessages`, on the CPU 95% of the late frames' time in a profile), and that thread also sends the page its frame ticks (`PVsync::Msg_Notify`); while it copies the gang's bytes the ticks wait (gaps of up to 80 ms). The page's thread itself was idle: a 4 ms timer on it was never more than 18 ms late. A page's own workers are reached inside its process | Ports between members; smaller pieces (1 MB: 83 ms frames; 64 KB: 282 ms); fewer workers as the only answer (three: 35 ms, at 132.8 s for a UMAP against 76.3 s on eight) |
 | The frame rule, not an engine's name, sets the workers | What leaves the page its frames depends on the machine and on what else it runs | A worker count for Firefox, another for WebKit |
@@ -282,6 +322,10 @@ WebGL call, and listing what ran inside each long frame.
 | (2026-11-21) Prepare's budgets of all three engines are reset by the one rule on the wave's final code, from runs at the machine's load of the day (5.8 to 8.0) | The machine's idle load is now 6 to 13 from another project, so runs at a load under 4 cannot be had; a rule applied to some rows and not to others is two rules | Keeping the rows measured at a load under 4 where only the machine moved |
 | (2026-11-21) The scale spec's Prepare memory and stored-bytes bars are soft, as its price and frame bars were | A bar red by design (WebKit's "held beyond the model") ended the test before its price, frame and budget bars, which were then never asserted in WebKit's Prepare runs | — |
 | (2026-11-21) No engine change for the handed gang's late frames in Firefox and WebKit, nor fewer members to stay under WebKit's threshold | Nothing the engine runs is on the page's thread in those frames (the heartbeat, a counter of the page's message handlers, the profiles), and the relay is a quarter of a percent of the page's thread through a handed UMAP. WebKit's pressure threshold is non-fatal and one engine's; fewer members would make every handed neighbors run slower for a pause of 50 to 90 ms once a crossing. No app change may hide an engine's or a driver's own behaviour | Fewer members on handed buffers; an engine-specific reading of the footprint; fewer page paints during a run |
+| (2026-12-12) Every character the interface writes is one its font holds: every mark is a shape of one set, and the characters beyond Latin inside words come from a second face of Inter loaded as the app starts | A symbol the page's font (Inter's Latin subset, then `system-ui`) does not hold has the engine search the system's fonts for one that does, inside the layout of the first element that shows it. Chromium's trace of handed Palantir's landing at Suo names it: the State panel's frame callback measures the row it wrote (`graph.js` `draw`), and that forced layout is `InlineNode::ShapeText` → `FontCache::FallbackFontForCharacter`, 11.6 of its 12.5 ms on a quiet machine, 42 of the frame's 73 ms in a loaded run, 100.6 of 129 ms in another (Measurements). The row Palantir's landing adds is the first folded run of view steps, whose mark was `⋯`. Drawn, the marks also look the same on every system and in every engine | Laying the symbols out once at the panel's creation (the cost moves to the opening, and comes back with any symbol added later); a font of our own holding the marks (a second font file for the marks, and the emoji lock has no outline in any text font) |
+| (2026-12-12) Every invalidation before that layout was checked first | The invalidation trace of the landing frame shows a small layout: 20 or 21 objects dirty, the rows the list had just written; the page's other writes of that frame (the field selectors' options, the notification's card, the mapping controls, the memory chip) were laid out by the sidebar anchor's own read, 1 ms each. No property on the whole document was involved, so there was nothing to move off the document: the time was the text shaping of one new row | Keeping a write off the document, as for the notification stack's property: the trace named no such write |
+| (2026-12-12) A history row's height is measured to the fraction of a pixel | A row 34.1 px tall measured by `offsetHeight` (a whole pixel) placed the next row 0.1 px into it, and the last one past the list's height, so a list whose rows all fit scrolled by a fraction of a pixel. In Firefox a hover then scrolled the list, and the hint it asked was cancelled by that scroll | `Math.ceil` of each height: a gap under every such row |
+| (2026-12-12) The history row's hint follows the pointer through a scroll | A scroll moves the rows under a pointer that stays where it is, and no engine is bound to say so with a pointer event: Firefox dispatches the scroll a Playwright hover makes after the `pointerover` it made, and nothing after it until the pointer moves, so the hint the hover asked was cancelled for good. The hint is now asked again for the row under the pointer once the scroll rests | Not hiding the hint on a scroll (it would then name a row the scroll moved away) |
 
 #### Frames, the GPU and one Suo opener
 
@@ -752,6 +796,37 @@ awake, 60 Hz when it sleeps), so a frame row before and after a change is
 compared only with the display kept awake (`caffeinate -dimsu`), as the gate's
 runs were.
 
+**What the sampling costs reading the parts alone** (2026-12-12, the scale spec's
+Palantir row on Suo, shared memory, one run alone in each engine; `sampledMs`, the
+longest read of the working set's parts, by run of the row): Chromium 0.09, 0.02
+and 0.08 ms (load 5.8 to 9.7); Firefox 0.32, 0.16 and 0.34 ms (load 5.5 to 7.5);
+WebKit 0.04, 0.04 and 0.08 ms (load 7.0 to 14.4). The same row at wave 5's gate,
+reading the whole report, said 0.28, 2.2 and 0.14 ms at most. A page that is not
+isolated ticks its clock in whole milliseconds in Firefox and WebKit, so a handed
+record says 0 or 1 ms for a read of any length under one.
+
+**A history row's mark and the landing's frame** (2026-12-12, handed Palantir at Suo, Chromium, traced; M1 Pro).
+Before, three traced runs: a 73 ms landing frame (load 5.3 to 12.8), 50 ms of it the State panel's frame callback and
+42 ms its forced layout; a quiet one (load 3.3 to 9.4) whose layout was 12.5 ms, 11.6 ms of it
+`FontCache::FallbackFontForCharacter`; and a 129 ms frame (load 5.3 to 13.9) whose callback was 107 ms, its layout
+101.1 ms, 100.6 ms of it the search for a substitute font. First layouts of the marks on the fixture page: Chromium `⋯` 12 ms in a
+cold browser, `◆` 4.6 ms, `⏸` 5.4 ms; WebKit `🔒` 31 ms; Firefox `⏸` 7 ms. After, traced (load 6.4 to 12.9): no font
+search, the landing's frame callbacks at most 4.4 ms, its largest layout 0.9 ms, no main-thread task over 16 ms in the
+run's last part. Five runs alone with the State panel open (loads 2.9 to 21.4): no frame over 50 ms in any step, the
+landing's frame 17 ms in each (Palantir 33.4 to 39.0 s, with its maps 59.8 to 70.9 s, trends 3.6 to 5.0 s). The
+history list at 10,000 steps and 100 branches (`history-stress.spec`, Chromium alone): opened with 24 rows drawn in
+17 ms, frames p95 16.7 ms; a scroll through the list, 122 frames, max 16.8 ms, no long task.
+
+**The interface's characters** (2026-12-12). A sweep of every string literal of `assets/js` (comments aside), the
+shipped pages' markup and the stylesheets' `content` found 135 characters outside Inter's Latin face (230 code
+points) before; after, none outside the two faces, 21 characters in the symbols face (5,924 bytes). Inter 4.1 lacks
+∩ ∪ ⑂ ▣ ⧉ U+FFFD: a combined highlight page is named "A and B" / "A or B", the menu says "Intersection with …" /
+"Union with …", the info tips name the marks in words, and `escapeXml`'s replacement character is a code point
+(written into an exported SVG, never drawn by the page).
+
+**The Scrub's frame** at Suo, before and after its rung is shown in the frame it runs in:
+{ref}`compute-record-clustering-scores`, Measurements.
+
 ### Tried and reverted
 
 | What | Why it went |
@@ -773,6 +848,11 @@ runs were.
 
 ### Known limits and open items
 
+- **Characters of the data are still drawn in a font the system substitutes**
+  (category names, gene names in other scripts): they are the data's. The
+  exported printable report (`history/exports/report.js`) is its own document in
+  system fonts; its ★ is held by the symbols face for the contract's sake but
+  drawn there by the system.
 - **What is WebKit's.** On handed-over buffers WebKit's allocator keeps the
   first large run's pages in the content process's footprint after the run
   (free inside the allocator; a later run reuses them and then gives them back),
@@ -868,13 +948,6 @@ runs were.
   measure before it writes ({doc}`../35_decisions_interface`), and the waits for
   rest ask the page once, so neither adds a forced layout or an evaluation of
   the driver's to that frame.
-- **The memory sampling of a measured run is still inside the frames it
-  measures**: `window._cellucidMemory()` sums every holder of every thread,
-  read every 250 ms and at each queue event, one frame in about fifteen, up to
-  4 ms in Firefox handed (`sampledMs` in every record says it). The measure
-  needs only the working set's parts; a cheap read of them would be the memory
-  model's own (`data/memory-budget.js`), hung on the page beside
-  `_cellucidMemory` (`app/main.js`).
 - **A navigation answered with a download (or no content) fires
   `beforeunload` and then nothing**: the pool's next starts then wait for the
   page's next key or pointer press, as a failed load held then is said then
@@ -908,6 +981,7 @@ runs were.
 | What | Code | Tests |
 | --- | --- | --- |
 | The frame rule and what it counts | `app/worker-pool/frame-watch.js`; `rendering/viewer.js` (`getDrawnFrameWork`); `app/main.js` (`setPageDrawingProbe`) | `kernel-run-contract` (a frame the page waited for, whole and in part; one its own work held; a thread that answers late all the while; the two clocks parting both ways; one behind its own drawing; a viewer that is gone) |
+| Every character the interface writes in its font; a mark a shape; the history list's rows and hint | `assets/css/components/_shapes.css`, `assets/img/shapes/`, `app/ui/components/shape.js`, `assets/css/base/_fonts.css`, `assets/fonts/inter-symbols.woff2` (`scripts/build-font-symbols.mjs`), `app/ui/core/interface-fonts.js`; `app/ui/modules/state/shared.js` (`ROW_MARKS`), `model.js` (`rowMark`), `graph.js` (`draw`, `pointerAt`) | `interface-font-coverage-contract`, browser `history-graph.spec` |
 | The notification stack's property | `app/notification-center.js` (`STACK_SIZE_READER`), `assets/css/layouts/_responsive.css` | browser `mobile-layout.spec` |
 | A script-set custom property does not inherit; the published lengths | `app/ui/core/published-lengths.js`, `app/agent/dock.js`, `app/ui/modules/select-bar-placement.js`, `assets/css/base/_global.css` | `runtime-custom-properties-contract` (the names scripts set against the names registered; the listed exceptions; the module's readers against the rules that read a published length; a property nothing reads) |
 | The viewer's own invalidation | `rendering/viewer.js` (`SELF_INVALIDATING_VIEWER_METHODS`, `setViewLayout`), `rendering/highlight-renderer.js` (`clearKnnEdges`), `app/ui/modules/connectivity-controls.js` | browser `idle-frame-scheduling.spec` (viewer calls that change nothing drawn, counted with `WEBGL_multi_draw`'s calls) |

@@ -170,9 +170,9 @@ Once a column is open for annotation it is badged everywhere it is offered.
 :alt: The Categorical obs select holding clusters, prefixed by a ballot-box badge marking it open for voting, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
 :width: 496px
 
-The 🗳️ badge in the **Categorical obs** dropdown marks a column that is open for
-voting. A column with no badge is an ordinary column; a column the author has
-closed carries a finish-flag badge instead.
+“(voting)” after a column's name in the **Categorical obs** dropdown marks a
+column that is open for voting. A column with neither word is an ordinary
+column; a column the author has closed says “(voting closed)” instead.
 ```
 
 ---
@@ -377,9 +377,9 @@ author control that will fail on write, or hiding one you are entitled to.
 
 Three causes, in order of likelihood:
 
-1. The column is **closed** — its badge is 🗳️🏁 rather than 🗳️. Ask the author.
+1. The column is **closed** — its name says “(voting closed)” rather than “(voting)”. Ask the author.
 2. You are signed out. The panel will say so.
-3. The column was never opened for annotation. It will have no badge at all.
+3. The column was never opened for annotation. Its name says neither.
 
 ---
 

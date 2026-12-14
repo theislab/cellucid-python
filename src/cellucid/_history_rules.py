@@ -382,6 +382,7 @@ def check_step_rules(step: Mapping[str, Any], path: str) -> None:
             or step["before"] or step["reads"] or step["outcome"] is not None or step["coalesceKey"] is not None
             or step["replayOf"] is not None or step["merged"] != 1 or step["ms"] is not None
             or step["status"] != "applied" or step["reason"] is not None or step["group"] is not None
+            or "sentence" in step or "views" in step
         ):
             raise _fail(f"{path} is the root and records no action")
         return
@@ -411,6 +412,9 @@ def check_step_rules(step: Mapping[str, Any], path: str) -> None:
             raise _fail(f"{path} records an action and its parameters (params)")
     if kind == "action" and step["v"] is None:
         raise _fail(f"{path} records the version of its action's parameters (v)")
+    for key in ("sentence", "views"):
+        if (kind == "action") != (key in step):
+            raise _fail(f"{path} holds {key} exactly when it records an action")
     if len(set(step["touches"])) != len(step["touches"]):
         raise _fail(f"{path} lists a touched domain twice")
     ordered = [domain for domain in model.DOMAINS if domain in step["touches"]]

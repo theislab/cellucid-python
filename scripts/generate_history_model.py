@@ -212,6 +212,8 @@ def render(schema_text: str) -> str:
     out.append(f"NAME_WHITE_SPACE: Final = ({codes})")
     out.append("#: The state domains, in the order a full restore applies them.")
     out.append(f"DOMAINS: Final = {tuple(schema['x-domains'])!r}")
+    out.append("#: The domains whose change a methods section reports: a step that changes one is listed in the methods text.")
+    out.append(f"METHOD_DOMAINS: Final = {tuple(schema['x-methodDomains'])!r}")
     out.append("#: What an action may declare it reads: the domains and ``history``.")
     out.append(f"READ_INPUTS: Final = {tuple(schema['x-readInputs'])!r}")
     out.append("#: The structural edits the journal keeps.")

@@ -199,9 +199,15 @@ it as Run does; the step replays with no gesture, Undo takes it back, an agent u
   0.1 … 2), no second ladder; the step is `compute.leiden {resolution: found, …}` under its usual name, shown.
 - **Scrub.** A slider over the view's ladder: the mounted rungs of one recipe (`siblingsOf`), those of the rung the
   view is colored by, else the newest mounted. No ladder: one button computes the sweep's preset in one step, priced
-  on the line. Every rung's codes are read before the slider is on. A move recolors the view in focus by the rung
-  through the state's coloring setter and the page's view refresh (as a step's restore and a landing color a view),
-  at most once an animation frame, the latest move winning, nothing recorded; letting go (pointer released, the
+  on the line. Before the slider is on, every rung is read and what showing it does over every cell is done ahead, in
+  slices (`prepareRung`: the state's `prepareCategoryFieldActivation`, its per-category totals and its centroids for
+  the view's layout). A move recolors the view in focus by the rung through the state's coloring setter, at most once
+  an animation frame, the latest move winning, nothing recorded. The slider's coalesced input runs at the top of the
+  viewer's frame (`frame-phases.js`, "before"), and a rung the page holds is shown there, synchronously, so that frame
+  draws its colours; a rung the page let go since (its memory wanted elsewhere) is read and prepared first, and a move
+  made meanwhile is shown once that read ends. What only reflects the coloring (the page's view refresh: the legend,
+  the Color by menus, the field actions) is drawn once that frame has ended, on the task after it
+  (`runAfterNextFrame`, then `onNextMacrotask`), once however many rungs were shown in it (`reflect`); letting go (pointer released, the
   slider left, 120 ms after a key, a history move through the dispatcher's settler, another action on the coloring
   starting) records one `color.by` with `recordObserved`, as the camera records a drag. It is observed at the let-go,
   with the recolor of the rung let go as its `after`: recorded once the view shows that rung, nothing where it does
@@ -595,8 +601,6 @@ What it found on Suo:
   mounted results of the method whose recipes differ only in the resolution and the keys: same graph, cells and
   seed), a bar a rung of the number chosen (clusters, modularity, largest, smallest), its own bar marked; its table
   each rung. A diagnostic declares this read (`reads: {siblings: 'resolution'}`).
-- **Version 2** of `compute.leiden` gains `resolutions` in the same upgrader as `restrict_to` (one bump in an
-  unreleased wave); its kept example file was made again.
 - **A spec waits for a run asked to have landed and been recorded (2026-12-06).** `compute-rows.spec.mjs` waited for
   `queue.whenIdle()`, which resolves at once while a Run just clicked still asks its price or plans (its run joins the
   queue only when it prepares), then for the Computed header, which comes before the step is recorded; its ladder
@@ -710,9 +714,18 @@ What it found on Suo:
   on one side were both "Draw across the cluster", which no test could tell apart, and the walks' helper
   (`cutSomeCluster`) decided between a split and a miss by matching the line's words. The words a person sees are
   unchanged; no key revealed a wrong one.
+- **A Scrub move shows its rung in the frame it runs in (2026-12-12)**, its rung prepared when the slider turns on;
+  the view's refresh is drawn after that frame. One rung's recolor ran as the microtasks after the viewer's frame
+  callback: the rung's preparation (totals, centroids: 8–10 ms on a rung's first visit at Suo), the colour write, the
+  view refresh (1.4–4.9 ms, every move) in one burst of 21–36 ms of script, the colours drawn a frame later. Chromium
+  at Suo, shared: frames of 50–55 ms in about 1 run of 10. Not chosen: accepting the frame as measured (a frame of the
+  page's own about 5 ms over the bar, 1 run in 10).
 
 #### Gene scores in the numeric library, and the program `gene-score`
 
+- **Every flavour that reads its stream more than once has an example on no cell (2026-12-12)**: the module score,
+  the mean z-score and UCell each read an empty stream on two or three traversals, run by every check that runs the
+  program's examples (the planner's `kernel-run-contract`, the program comparisons, the determinism record).
 - **The controls are streamed, not held.** The design held the set's and the controls' entries; a module score's
   controls are summed in var order, which is the order a pass meets them by cells (a row's genes ascend) and by genes
   (blocks ascend), so each cell's control sum is made as the genes come. Only the set's entries are held, and only by
@@ -985,8 +998,7 @@ table of full traversals).
 - The adjusted Rand index of the clusters against the planted groups within 0.1 of Louvain's.
 - Edge cases: a refined cell with no edge among the refined (keeps its category), no edge at all (no cluster,
   every cell keeps its category, a note), every category refined, cells of no category, two categories named
-  in reverse order, the label-taken refusal and its words, a count the codes do not hold, the upgrade of a step
-  recorded at version 1.
+  in reverse order, the label-taken refusal and its words, a count the codes do not hold.
 - On a page (`openComputePage`): `leiden_R` lands with the kept categories in the colors shown (a color the
   person set included), in the `colors` domain; refined again in place (its earlier result in `inputs`, no step
   out of date, every category not split keeping its color, which needs the colors read before the mount: the
@@ -1089,6 +1101,20 @@ the rung after it.
 The spec's wait for a run asked (the ladder): right after the click and `queue.whenIdle()`, 3 runs of 3 had no run in
 the queue and `compute.leiden` still in flight, and the ladder test, reading the history after that wait, failed 3 of
 3 in Chromium; waiting through `whenPrepared()`, it passed 10 of 10 in Firefox at a load of 19 to 28.
+
+The Scrub's frame (2026-12-12, Suo, Chromium shared, alone). Traced before (11 scrubs with V8's sampling profiler):
+the viewer runs the slider's coalesced input at the top of its frame, the input started the recolor, and its
+continuation ran as the microtasks after the viewer's callback, so Long Animation Frames gave the whole recolor to
+that callback (32–36 ms of script in a 50–55 ms frame). The first rung's burst was 21 ms: the state's
+`setActiveField` 7 ms (12 ms on its first call, 1 to 2 ms after: the colour table's write over 561,947 cells while
+its code is cold), the category's activation 4 ms, the UI coordinator's reactions 3 ms, the field summary 1 ms,
+6.5 ms native (compilation, collection); no WebGL call of the scrub took over 4 ms. Every state call of the scrub
+timed: before, the first move held the rung's preparation 8.4–9.8 ms, `setActiveField` 15.4 ms (of which the colour
+write 12.7 ms) and the view refresh 3.7–4.4 ms; the next rungs' first visits 4.0–5.1 ms of preparation each, the
+refresh 1.4 ms median on every move (108 refreshes for 108 moves). After: no preparation on any move, the refresh 76
+times for 111 moves (coalesced), outside the frame. The clustering row alone, 10 runs (load 4.7–14.3): no frame over
+50 ms, the scrub's largest gap between frames 16.7 ms (one vsync) in every run; the old code's 10 runs had gaps of
+17–33 ms and one 55 ms frame.
 
 #### Gene scores in the numeric library, and the program `gene-score`
 
@@ -1319,6 +1345,10 @@ Show when done would not reach a notebook's pull until the person coloured by it
 
 - The Scrub recolors the view in focus; a ladder of another graph than the form's is still scrubbed (its keys say
   which).
+- The first rung's colour write still runs cold once (V8 has not compiled the per-cell loop yet: 11 ms and 9.5 ms
+  for two writes of the same field back to back, 0.5–0.7 ms half a second later). It runs alone with the draw in the
+  frame, about 15 ms of script; paying it ahead would be a pass over the cells whose result is thrown away, so it is
+  not done.
 - Keyboard scrubbing records a step each time the keys rest 120 ms (the camera's settle after a key), so a person who
   stops on several rungs records one step each. From the first key on, the step is under way: `history.idle` waits
   for the keys to rest.

@@ -322,7 +322,7 @@ connection, or one WebSocket, `/_cellucid/ws`, for a browser tab) that supports:
   applied as a step of the history labeled as the notebook's
 - **UI → Python hooks** (e.g. `@viewer.on_selection`, `@viewer.on_click`, `@viewer.on_hover`)
 - **Results back in one call**: `viewer.pull(adata)` writes every highlight
-  group (a `cellucid_highlight__<id>` column), label field and score onto `adata.obs`
+  group (a `cellucid_highlight__<page>__<group>` column), label field and score onto `adata.obs`
 - **No-download session capture**: pull the current `.cellucid-session` into Python as an object, read its history and apply one of its steps onto an `AnnData`
 
 Recommended patterns:

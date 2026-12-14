@@ -336,7 +336,7 @@ release with the web app of this release. The main changes are:
   on another dataset it starts from the earliest cell of the same category,
   and the replay report says so; a **Steps only** share leaves the cell out
   and keeps its category. An agent, or a call of `compute.dpt` or
-  `compute.palantir` (parameter version 2), names the cell by its obs name too
+  `compute.palantir`, names the cell by its obs name too
   (`root: {field, category, cell: "<obs name>"}`); a name no open cell has is
   refused with the nearest names. Such a step keeps the name: replayed on
   another dataset it starts at the cell of that name where one is open there,
@@ -412,8 +412,7 @@ release with the web app of this release. The main changes are:
   or from a PAGA never laid out, the groups are laid out first). The spectral
   start added about 5 s to a UMAP of about 28 s on 562,000 cells and arranged
   the cell types less faithfully than the PCA start, so PCA stays the
-  default. `compute.umap` is at version 2; a step recorded at version 1
-  replays as a PCA start.
+  default.
 - **A trajectory's results draw their diagnostics**: a diffusion map's
   eigenvalues (the largest gap marked), DPT's and Palantir's pseudotime by
   the groups of the root's field (the root's group first), Palantir's fates by
@@ -1285,6 +1284,29 @@ release with the web app of this release. The main changes are:
   made again in the same run is refused, with what to compute first.** PAGA
   and the dendrogram failed there with an internal error, and QC flags per
   sample computed every cell together.
+- **A diffusion map, Palantir's diffusion maps and the spectral start of UMAP
+  and ForceAtlas2 lay the neighbor graph out in its locality order in a step
+  of their own**, and let the graph as read go before the eigenpairs are
+  solved, instead of holding both through the solve: their runs on
+  handed-over buffers hold less memory, and every result is the same bytes.
+- **A computation on a share of the cells reads about the share's own rows of
+  a latent space.** A compressed array is read a chunk at a time, keeping only
+  the share's rows as each chunk is decoded, so a few percent of the cells of
+  a large embedding hold about a tenth of the rows they would hold read in
+  stretches; any other array is read in stretches that hold about those rows,
+  each chunk fetched once. The price of a computation on some cells of a
+  priority-ordered file (every Cellucid-ready file) counts what it reads at
+  the rows the file stores those cells at, not at their original positions.
+- **A run's graph is read as far ahead as its planning judged the link, once**:
+  the reader sizes the graph, the price counts it and the run's fill reads by
+  that one judgement, so a run holds no more of a graph than its price says,
+  even where the link is judged slower between the plan and the read.
+- **The Scrub over a ladder recolors in the frame the slider moves in**: every
+  rung is read and prepared when the slider turns on, and the legend and the
+  menus follow once that frame is drawn.
+- **An action refused by a Compute method's kernel while its run is planned
+  keeps the kernel's refusal as its cause**, as a refusal met while a run runs
+  does: an agent or a test tells one refusal from another by its code.
 
 #### Opening and reading data
 
@@ -2033,6 +2055,13 @@ release with the web app of this release. The main changes are:
 - **A column a save into the folder wrote, computed again, is what the page
   shows**: refining `leiden_R` again after a save into the folder shows the
   new categories at once, and Undo puts the folder's column back in the lists.
+- **A save into the folder that fails is finished or undone, and the page
+  follows the folder.** A save that fails after its commit is finished and
+  reported saved; one that fails before it is undone, the page drops what the
+  undoing removed (a column the save had begun to remove), and the next save
+  goes on without asking for the folder to be opened again. A gene index
+  kept in this browser that no opening of the folder could find again after
+  a save into it is removed instead of being left in the Stored list.
 - **The web app writes Zarr format 3** as `prepare()` and
   `cellucid_prepare()` write it (Blosc of zlib streams on every array format
   2 shuffles, gzip on every other, `vlen-utf8` for text, consolidated metadata
@@ -2078,6 +2107,10 @@ release with the web app of this release. The main changes are:
   draw now); the Share dialog says how many figures go and their size.
   Opened, the pictures are shown on the chat's figure cards from memory,
   never stored in this browser. The session format stays 4.
+- **A starting view, a session or a history step saved before a control was
+  added or removed applies every setting that still fits** and says, in one
+  line, which it skipped ("2 saved settings could not be used and stay as
+  shown"), each under Details with its reason.
 
 #### Data mapping
 
@@ -2510,6 +2543,15 @@ release with the web app of this release. The main changes are:
 - **The page behind the viewer on Grid (dark) is exactly the color the canvas
   is cleared to** (`#14171a`), so no seam shows at the canvas edge while it
   loads.
+- **A highlight group's column has one name everywhere**:
+  `cellucid_highlight__<page>__<group>`, from its page's name and its label.
+  The highlights' CSV and `.h5ad` exports write it, as the copy, the applies
+  and the pulls do (an export wrote `cellucid_highlight__<group id>`).
+- **A combined highlight page is named "A and B" or "A or B"**, and the
+  page's menu says **Intersection with** *page* and **Union with** *page*.
+- **A pane that stops following the live camera keeps its place exactly**:
+  the focused view's and every kept view's camera are made in one place, in
+  double precision, so a pane no longer moves by a rounding step.
 
 #### Density ink
 
@@ -2548,6 +2590,8 @@ release with the web app of this release. The main changes are:
 - The benchmark's pass profiler names the ink's passes (`ink-reduce`,
   `ink-resolve`), and counts the reduction the smoke and the ink share as the
   pass that runs it (`smoke-build` or `ink-reduce`).
+- **A browser that cannot hold the density ink's targets is told the bytes
+  they need**, counted as they are held, their blocks and levels included.
 
 #### The history
 
@@ -2655,14 +2699,14 @@ release with the web app of this release. The main changes are:
   per view (filters, hidden cells, the field colored by, the views) are now
   compared at the view it acted in, so keeping another view, focusing one or
   changing another view's filters marks nothing stale, and each reason names
-  the step that changed that input ("Filters changed at step 7 ("Hid Alpha of
-  cell_type in View 1")."), in `history_stale`, `history_step` and the step's
-  details.
+  the step that changed that input ("Filters changed at step 7 ("Hid Alpha in
+  View 1")."), in `history_stale`, `history_step` and the step's details.
 - **With several views, a step says which view it changed**: "Colored
   by gene Sox9" went to the view in focus and named none, in the history and
   in the methods text. A step that changed some views, not all, now names
-  them as the Compare views list does, with a view's name ("Colored by gene
-  Sox9 in View 2 "Early"").
+  them as the Compare views list does: after its label in the history ("Color:
+  gene Sox9" with "View 2"), and with a view's name in its sentence and the
+  methods text ("Colored by gene Sox9 in View 2 "Early"").
 - **Save AnnData with this state…** keeps a field's colors: a categorical
   field you or an agent made is written with the colors it is shown in, as
   Scanpy keeps them (`uns['<key>_colors']`) -- in the view in focus, the
@@ -2747,10 +2791,10 @@ release with the web app of this release. The main changes are:
 - A camera path keyframe is never marked stale when the camera moves on. An
   action may now declare what it captures (`captures`, in the shared action
   catalog).
-- **Load…** names an autosave by its latest step ("Colored by gene CD33",
-  with its **Auto** badge), not "Autosave" on every row. An autosave written
+- **Load…** names an autosave by its latest step ("Color: gene CD33", with
+  its **Auto** badge), not "Autosave" on every row. An autosave written
   before this release reads "Autosave" until it is written again. Opening one
-  names it the same way ("Opening the autosave at “Colored by gene CD33”…").
+  names it the same way ("Opening the autosave at “Color: gene CD33”…").
 - **Stop reaches the history's moves.** An agent's undo, redo, jump, branch
   switch or history edit that waits for work under way (an analysis running)
   never runs once you press Stop; it used to run when that work ended. A move
@@ -2784,9 +2828,9 @@ release with the web app of this release. The main changes are:
   took as every other duration does ("took 1.3 s", "about 1 min 30 s").
 - **A folded run says what it did.** Consecutive steps that only present
   the analysis folded into a row named by their kind ("Colors ×2" for two
-  legend switches); the row now reads as its steps do ("Hid T cells of
-  cell_type · Showed T cells of cell_type", "Moved the camera of View 1
-  ×6"), naming the first two changes and counting the rest.
+  legend switches); the row now reads as its steps do: one change by its
+  label ("Moved the camera ×6"), several counted ("3 steps folded"), each
+  change named in its details.
 - **What you do while an action runs stands when it is stopped**:
   closing an analysis window with **×** while its run ran stopped the run,
   whose rollback then put the window back, and no "Closed" step was kept.
@@ -2856,6 +2900,30 @@ release with the web app of this release. The main changes are:
   to seven**, reading every measure before it writes.
 - **The printable report's step pictures are JPEG** (quality 0.85, on the
   background they were drawn on), as every picture that leaves the page is.
+- **A history row is one line.** Its label takes the row's width: when the
+  step was is in the row's hover hint and its details, and a count or an
+  author's badge never narrows the label. Every label the action catalog
+  makes fits the narrowest sidebar ("Shader: Density ink" for "Shader
+  quality: set to Density ink", "Leiden at 0.5", "Min %: 10"): settings,
+  sidebar sections, analyses, method families and analysis options whose own
+  names are too wide carry a shorter step name, and a range is written to
+  three figures. A step a Compute run required shows in the run's group, and
+  a step that changed some of several views names them after its label
+  ("View 2").
+- **A step keeps a sentence beside its label**: what was done, on which cells
+  and fields, with which inputs and results, followed by the views it
+  changed and the action that required it. The methods text, the printed
+  report, the step's details (**In full**), its accessible name and the
+  history search say the sentence.
+- **A history row's marks are drawn shapes** (the node on its lane, its
+  toggle and its flags), not symbols the page's font lacks, whose first
+  layout had the browser search the system's fonts and held a frame as a
+  computation's result landed. The marks look the same on every system. A
+  group says how many branches start inside it in words ("2 branches").
+- **The history list measures its rows to the fraction of a pixel**: a list
+  whose rows all fit does not scroll. **A row's hover hint shows for the row
+  under a resting pointer** after the list scrolls under it (in Firefox a
+  hover that scrolled the list never showed it).
 
 #### Analyses
 
@@ -3206,6 +3274,9 @@ release with the web app of this release. The main changes are:
   draw of their bars and legend, and in Safari's engine the first plot a page
   draws (a bar plot, a heatmap) takes longer than a frame: Plotly's first
   draw in the page.
+- **Marker genes and Differential expression draw each group in the colour
+  the plot and the legend draw it**, in their group picker and their result
+  (they used a palette of their own).
 
 #### Vector field
 
@@ -3426,6 +3497,14 @@ release with the web app of this release. The main changes are:
   field is turned on, off or changed**, so it always shows the figure the file
   will hold. A PAGA graph's lines are at least a pixel wide there, so a graph
   the legend names can be seen; the file keeps their exact widths.
+- **A figure of a view is the view's pixels in every look**: every look's
+  points are drawn over the figure's background as the screen draws them,
+  and the plot's 1 px frame is drawn after the points, just outside the plot.
+  Every look's PNG and Hybrid SVG change once (the frame no longer covers the
+  plot's edge pixels).
+- **In density ink the figure preview draws the ink as the file does**, from
+  every cell, instead of a sketch of dots; its status line says "Preview:
+  every visible cell".
 
 #### Reduced motion
 
@@ -3542,6 +3621,7 @@ release with the web app of this release. The main changes are:
   keyframe of the same camera and a timing call (an agent's tour of 7 holds
   made 25 calls). Sessions keep holds; a keyframe without one is saved as
   before, so format 4 sessions of 0.9.7 load unchanged.
+- **The camera path's last shot is "Return to start".**
 
 #### Agents
 
@@ -3884,6 +3964,15 @@ release with the web app of this release. The main changes are:
   failure").
 - The voting dialog's text boxes no longer show "0 characters" under every
   suggestion; the count shows while a box holds text.
+- **Signed in to community annotation, your own published votes and
+  suggestions are taken in as GitHub holds them as soon as the dataset's
+  repository is connected**, before any Pull, also when you sign in on the
+  page or open it signed in (they waited for a Pull). Everyone else's arrive
+  with Pull, and so do the columns you can vote on.
+- **An own suggestion without markers**, taken in from your file, no longer
+  disconnects the repository the next time the page opens.
+- **A field open to community voting says "(voting)" or "(voting closed)"**
+  after its name in the field menus.
 - The consensus rule is stated whole: no voter yet is Pending too, and a
   tie is equal net votes and equal upvotes (docs, the reference repository's
   README and the agent's `consensus_rule`).
@@ -4333,6 +4422,12 @@ release with the web app of this release. The main changes are:
 - **Private Google Drive in a notebook widget goes through the same window.**
   Where the embedding page is itself isolated, Cellucid says to open it in its
   own tab.
+- **A sign-in that a read of the open dataset meets while an action runs**
+  (an agent's save of AnnData, an analysis run, any action's handler) is
+  that action's wait on the person: the dispatcher claims the reads of the
+  page's dataset for every dispatch's own code, so no action claims them
+  itself. A computation's long work claims the reads it makes from its turn;
+  an opening's reads stay the page's.
 
 #### Security
 
@@ -4530,6 +4625,8 @@ release with the web app of this release. The main changes are:
   listener reacting to its first focus used to leave its opener recording a
   session for a dialog already gone; the five openers now record nothing for
   it.
+- **A screen reader names a group picker by what it picks and its state**
+  ("Groups to test" with "All 6 groups"), not by the count alone.
 
 #### Controls
 
@@ -4811,6 +4908,15 @@ release with the web app of this release. The main changes are:
   enough to show it**, in every browser (Safari refused it until its next
   rendering update): every decision that depends on the window's width or
   the pointer asks the media query at that moment.
+- **Every mark the interface draws is a shape of one set** (the history's
+  rows and details, the status line's warnings, the branch picker, the
+  notification icons, carets, checks, the sidebar toggle, the welcome card),
+  each an SVG file of the site (`assets/img/shapes/`) drawn as a mask in the
+  text's colour, so the 404 page, the reading pages and the sign-in windows,
+  whose policies allow images from the site alone, draw them too; and every character it writes beyond Latin (arrows, ≤ ≥, Greek letters,
+  subscripts, ⌘) comes from a second face of Inter shipped with the app: no
+  first symbol on screen makes the browser search the system's fonts inside
+  a frame, and the marks look the same on every system.
 
 #### Performance tools
 
@@ -5505,6 +5611,34 @@ release with the web app of this release. The main changes are:
 - `scripts/measure-tool-tokens.mjs` measures what the agents' tool list costs
   every request, tool by tool, in characters and with each provider's own
   token count (never in CI or a test).
+- **The web app's Plotly is built, not patched by hand**:
+  `scripts/build-plotly.mjs` applies the patches of `scripts/plotly-patches/`
+  (one module each, with the upstream text it replaces) to `plotly.min.js` of
+  the npm package `plotly.js-dist-min` 2.27.0, pinned in `package.json` and
+  locked with its integrity, and writes `assets/external/plotly.min.js`;
+  `--check` compares it byte for byte. The bundle is the same as before but
+  for its header comment, so no plot changes. The Plotly contracts run the
+  patched functions from the patches.
+- **The interface's second font face is built** by
+  `scripts/build-font-symbols.mjs` from the pinned `inter-ui` release, and a
+  contract compares every character the interface writes with the two faces.
+- `node scripts/sync-shared-files.mjs` writes cellucid-r's copies of the files
+  whose home is cellucid-python too (`PACKAGE_SHARED_FILES` in
+  `scripts/shared-files.mjs`: the notebook widget's front end,
+  `local_agents.json`, the isolation-headers and transition-drift fixtures,
+  the MuData cross-writer harness and `prepare_note_reasons.json`), so it is
+  the one command that makes every copy of every shared file agree.
+- The viewer refuses a new layout for a view whose positions were not
+  published since its last layout (`setViewEmbedding`); the positions'
+  publication is what moves the view's level of detail, culling and picking.
+- Tests: what the point, velocity and edge shaders draw is read back from the
+  GPU (`point-sprite-pixels`, `velocity-pass-pixels`,
+  `connectivity-edge-gather-parity` specs) in place of regular expressions
+  over their GLSL; the Node tests' WebGL2 context answers a uniform location
+  only for a declared name.
+- Tests: the Compute scale measurement reads only the working set's parts at
+  each memory change (`window._cellucidWorkingSet`), never the whole memory
+  report inside the frames it measures.
 
 ### Python
 
@@ -6290,6 +6424,60 @@ release with the web app of this release. The main changes are:
 - **`compute_result()` answers `reference`, `reference_line` and
   `differs_from_reference`** in place of `scanpy` and `differs_from_scanpy`.
 
+- **A highlight group's obs column has one name in every writer**:
+  `cellucid_highlight__<page>__<group>`, from its page's name and its label
+  (each run of characters other than ASCII letters and digits one `_`; a
+  second group of one name `_2`). `pull()` from a viewer or a
+  `.cellucid-session` file writes that name (it wrote
+  `cellucid_highlight__<group id>`), as `apply_cellucid_session_to_anndata()`,
+  the web app's copy and its cell exports (CSV, `.h5ad`) do;
+  `highlight_prefix` still replaces `cellucid_highlight__`, and an obs-column
+  CSV's column keeps the file's name. The history model holds the rule and its
+  examples (`x-highlightColumns`).
+- The note of a renamed column's apply row (`column-renamed`) is made from
+  `computed_structures.json`'s `groupings`, each kind carrying the `title` the
+  note names it by.
+- **A history step has two texts**: its `label`, one line of the narrowest
+  history row ("Leiden at 0.5", "Min %: 10"), and its `sentence`, what was
+  done, on which cells and fields, with which inputs and results, followed by
+  the views it changed and the action that required it.
+  `cellucid.history.methods_paragraph` writes each step's sentence;
+  `Tracker.steps` gains a `sentence` column (`STEP_COLUMNS`). The history
+  model is version 5: `Step.sentence` and `Step.views`. `METHOD_DOMAINS` (the
+  domains the methods paragraph lists) is read from the shared history model.
+  The golden histories (`tests/fixtures/history_golden/`) follow the short
+  labels.
+- The default name of a page `highlight.page.combine` makes is "A and B" or
+  "A or B" (shared action catalog).
+- **`prepare()`'s notes have reason codes shared with cellucid-r.** Every line
+  `prepare()` says about `data` (a column it cannot store, a layer or graph it
+  does not read, a record entry it leaves out, colors that cannot color their
+  column, names made unique, the gene-name column the viewer will change, a
+  dataset with no embedding) is made as a note with a reason code.
+  `prepare_note_reasons.json`, shipped with the package, lists every code, its
+  meaning and which package gives it; cellucid-r ships the same file and gives
+  the same code for the same case. The sentences are unchanged.
+- **`prepare()`'s notes are records a script reads.** Each note is logged to
+  the logger `cellucid.prepare` at `WARNING`, its message the sentence and its
+  attributes `component`, `reason`, `elements` and `text`: the fields of
+  cellucid-r's `cellucid_note` condition. With no logging set up the sentence
+  alone goes to standard error (it went to standard output); a handler on the
+  logger reads them, and
+  `logging.getLogger("cellucid.prepare").setLevel(logging.ERROR)` silences
+  them. The `prepare` reference's "Reading the notes" shows how.
+- **A MuData's parts that are not read are named.** With a MuData, written
+  whole or one modality with `modalities=[name]`, a modality's other layers
+  and `raw` (`one-matrix`), its other graphs and the root's graphs but
+  `connectivities` (`one-graph`), the neighbors records of graphs not
+  written, and `obsm` entries that are no numeric array (`not-coordinates`)
+  are each named in a note, with the codes an AnnData's get and cellucid-r
+  gives.
+- `prepare(data=...)`: the note on Scanpy's neighbors record says a value no
+  AnnData stores and a part of no Scanpy neighbors record on a line each
+  (they shared one sentence).
+- Tests: `prepare()`'s notes of what it does not write are asserted as data
+  (the reason and the parts of `data` named), and the file it wrote, not by
+  the words it prints.
 
 ## [0.9.7] - 2026-11-07
 

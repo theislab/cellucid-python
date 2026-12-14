@@ -230,7 +230,7 @@ request = viewer.color_by(field={"source": "obs", "key": "cell_type"})
 # next cell
 request.done          # True once the viewer answered
 request.result()      # the outcome (None for most changes; a read's result)
-request.step          # {"id": "s4", "label": "Colored by cell_type"}: the history step
+request.step          # {"id": "s4", "label": "Color: cell_type"}: the history step
 request.unrecorded    # None: a step was made (or why a change made none)
 ```
 

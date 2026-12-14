@@ -31,9 +31,21 @@ from typing import Any, Literal
 import numpy as np
 from scipy import sparse
 
-from .._console import console_print
 from .._plural import plural
 from ..data_mapping import default_graph
+from ._data import (
+    NEIGHBORS_RECORD,
+    Note,
+    default_expression_of,
+    entries_not_read,
+    graph_record_components,
+    graphs_not_read,
+    is_cell_array,
+    matrices_not_read,
+    matrix_chosen_note,
+    say_note,
+    storable_columns_noted,
+)
 from ._inputs import (
     Cells,
     cell_matrix,
@@ -43,7 +55,6 @@ from ._inputs import (
     resolve_expression,
     resolve_genes,
     resolve_obs,
-    storable_columns,
     stored_expression,
 )
 from ._priority import ORIGINAL_POSITION_COLUMN, _require_positions, without_positions
@@ -200,8 +211,6 @@ def check_mudata(mdata: Any, selected: list[str] | None = None) -> list[str]:
 
 def modality_cell_arrays(modality: Any, name: str) -> dict[str, np.ndarray]:
     """A modality's ``obsm``: every numeric per-cell array, as float32, under its own key."""
-    from ._data import is_cell_array
-
     arrays: dict[str, np.ndarray] = {}
     keys = [key for key, value in modality.obsm.items() if is_cell_array(value)]
     for key in keys:
@@ -212,6 +221,14 @@ def modality_cell_arrays(modality: Any, name: str) -> dict[str, np.ndarray]:
     return arrays
 
 
+def modality_entries_not_read(modality: Any, where: str) -> list[Note]:
+    """The notes naming the entries of a modality's ``obsm`` (``where``
+    names the modality) that are not arrays of numbers: a modality's ``obsm``
+    is written as its arrays (:func:`modality_cell_arrays`)."""
+    arrays = [key for key, value in modality.obsm.items() if is_cell_array(value)]
+    return entries_not_read(modality.obsm, read=arrays, where=where, why="is not an array of numbers")
+
+
 def resolve_modality(mdata: Any, name: str, *, stored: bool = False) -> Modality:
     """Everything of one modality but its matrix, checked; the matrix is laid out when written.
 
@@ -219,39 +236,49 @@ def resolve_modality(mdata: Any, name: str, *, stored: bool = False) -> Modality
     ``obs['cellucid_original_position']`` is each row's original row in it
     (``Modality.given``), composed with the written order.
     """
-    from ._data import NEIGHBORS_RECORD, default_expression_of, graph_record_components
-
     modality = mdata.mod[name]
     update = "rebuild them with mdata.update()"
     # The matrix the viewer opens this modality with, as for an AnnData:
     # raw when it holds more genes than X or X is scaled, else X; without X,
     # raw or a layer.
     where = f"mdata.mod[{name!r}]"
-    expression, chosen, genes, note = default_expression_of(modality, where=where)
-    if note is not None:
-        console_print(note)
+    expression, chosen, genes, chosen_note = default_expression_of(modality, where=where)
+    # A modality's parts are never replaced by an argument (prepare() refuses
+    # gene_expression=, var= and their kin for a MuData): each note is said.
+    if chosen_note is not None:
+        say_note(matrix_chosen_note(expression, chosen_note, where=where))
+    for noted in [*matrices_not_read(modality, expression, where=where), *modality_entries_not_read(modality, where)]:
+        say_note(noted)
     try:
-        frame, note = storable_columns(modality.obs, f"mdata.mod[{name!r}].obs")
+        frame, note = storable_columns_noted(modality.obs, f"{where}.obs", "obs")
         if note is not None:
-            console_print(note)
+            say_note(note)
         obs_index, obs = resolve_obs(frame, Cells(modality.n_obs, where))
         given = None
         if stored and ORIGINAL_POSITION_COLUMN in obs:
             given = _require_positions(modality.obs[ORIGINAL_POSITION_COLUMN].to_numpy(), modality.n_obs)
-        obs = without_positions(obs, f"mdata.mod[{name!r}].obs", verified=given is not None)
+        obs = without_positions(obs, f"{where}.obs", verified=given is not None)
         genes_label = f"{where}.raw.var" if expression == "raw" else f"{where}.var"
-        frame, note = storable_columns(genes, genes_label)
+        frame, note = storable_columns_noted(genes, genes_label, "var")
         if note is not None:
-            console_print(note)
+            say_note(note)
         _, var_index, var = resolve_genes(len(genes), frame, None, None)
         obsp = {}
         graph = default_graph(modality.obsp.keys(), modality=name)
         if graph is not None:
             obsp["connectivities"] = resolve_connectivities(modality.obsp[graph], modality.n_obs)
-        notes: list[tuple[str, str]] = []
+        other_graphs = graphs_not_read(
+            modality.obsp.keys(), graph, where=where,
+            why=f"prepare() writes one graph of a modality, {where}.obsp[{graph!r}], as its obsp['connectivities']"
+            if graph is not None else
+            "no undirected neighbor graph: a modality's is its obsp['connectivities'] or a Seurat '<assay>_snn' graph",
+        )
+        if other_graphs is not None:
+            say_note(other_graphs)
+        notes: list[Note] = []
         record = graph_record_components(modality.uns, graph, where=f"{where}.uns", notes=notes)
-        for _, note in notes:
-            console_print(note)
+        for noted in notes:
+            say_note(noted)
     except (TypeError, ValueError) as error:
         raise _modality_error(name, error) from error
     obsmap = _placement(

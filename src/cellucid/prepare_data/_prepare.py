@@ -7,7 +7,7 @@ from __future__ import annotations
 import functools
 import os
 import warnings
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal, ParamSpec, TypeVar
 
@@ -16,7 +16,6 @@ import pandas as pd
 from scipy import sparse
 
 from .._anndata_files import AnnDataContents, is_mudata
-from .._console import console_print
 from .._contracts import (
     _require_dataset_id,
     _require_dataset_name,
@@ -30,14 +29,22 @@ from ..subsample import _require_uint32
 from ._data import (
     NEIGHBORS_RECORD,
     X_VAR_COMPONENT,
+    Note,
     anndata_components,
     cellucid_record,
     default_expression_of,
+    entries_not_read,
     graph_record_components,
+    graphs_not_read,
     is_anndata,
     is_cell_array,
+    matrices_not_read,
+    matrix_chosen_note,
     neighbors_record,
+    readable_obsm,
+    say_note,
     split_obsm,
+    storable_columns_noted,
 )
 from ._inputs import (
     Cells,
@@ -63,6 +70,7 @@ from ._mudata import (
     _modality_error,
     check_mudata,
     global_var_index,
+    modality_entries_not_read,
     modality_obsm_widths,
     placed_rows,
     resolve_modality,
@@ -340,7 +348,7 @@ def prepare(
           ``raw.X`` with ``raw.var`` when ``raw`` holds more genes than
           ``X`` or ``X`` is scaled (``adata.raw = adata`` before the highly
           variable genes were kept and ``sc.pp.scale``), else ``X`` with
-          ``var``; without ``X``, ``raw``, else a layer (a message says
+          ``var``; without ``X``, ``raw``, else a layer (a note says
           which, and why). A ``gene_expression=`` given in its place goes
           with ``var``; every numeric ``obsm`` array as an embedding
           under its own key, except a ``<field>_<basis>`` array as wide as
@@ -352,7 +360,7 @@ def prepare(
           The other matrices (layers, ``raw`` or ``X``), other ``obsp`` matrices, ``obsm`` entries that are
           neither numeric arrays nor data frames of numbers, and ``obs``/``var`` columns of no AnnData
           encoding Cellucid writes (a date, a time span) are not written, and
-          a message names each one, as cellucid-r names them (the same column
+          a note names each one, as cellucid-r names them (the same column
           given as ``obs=`` is refused, saying how to convert it). To leave
           out a component ``data`` holds, remove it from a copy first.
         - MuData (modalities over shared cells, ``axis`` 0): the cells'
@@ -366,7 +374,10 @@ def prepare(
           ``obsp['connectivities']`` with its record (in the modality's ``uns``) -- as ``mod/<name>``. Scanpy's colors go with the columns they color:
           the root's in ``mdata.uns``, a modality's own in its ``uns``. Columns and arrays mudata copies to the root
           from a modality (``<name>:<column>``) are not written twice: the
-          viewer shows every modality's own under that name. The genes are
+          viewer shows every modality's own under that name. A modality's
+          other layers, ``raw``, other graphs and ``obsm`` entries that are no
+          numeric array, and the root's graphs but ``connectivities``, are
+          not written, and a note names each one. The genes are
           each modality's own, so ``gene_expression``, ``var`` and
           ``gene_identifiers`` are refused with a MuData: change
           ``mdata.mod[name]`` first.
@@ -415,7 +426,7 @@ def prepare(
         ``uns``. From ``data``: the colors it holds for every column written
         (``uns['<column>_colors']``); one that cannot be written (not a list
         of text, fewer colors than categories, a color that is not hex, a
-        column not written as a categorical) is left out, and a message says
+        column not written as a categorical) is left out, and a note says
         why. Given here, each entry must name a categorical column written
         and give at least one hex color (``"#rrggbb"``, ``"#rgb"`` or
         ``"#rrggbbaa"``, the forms the viewer reads; Scanpy writes hex) a
@@ -569,6 +580,12 @@ def prepare(
     are written to ``uns['cellucid']['defaults']`` only when given; a choice
     left at None stays the viewer's own.
 
+    Each note is a record of the logger ``cellucid.prepare`` at
+    ``WARNING`` (on standard error with no logging set up), with its fields
+    ``component``, ``reason`` (a code shared with cellucid-r), ``elements``
+    and ``text`` as attributes; a note of a part an argument replaces is not
+    said.
+
     Returns
     -------
     Path
@@ -648,7 +665,7 @@ def prepare(
             warnings.warn(stored.notice, UserWarning, stacklevel=3)
         positions = stored.positions
     selected = _selected_modalities(data, modalities)
-    notes: list[tuple[str, str]] = []
+    notes: list[Note] = []
     multimodal = data is not None and is_mudata(data) and (selected is None or len(selected) > 1)
     target = _resolve_target(
         out_path, output_format=format, zarr_format=zarr_format, force=force, mudata=multimodal
@@ -670,7 +687,7 @@ def prepare(
         layout = _mudata_layout(data, names, arguments, positions)
         write_store(target, layout)
         if not layout.obsm and not any(modality.obsm for modality in layout.modalities):
-            console_print(_NO_EMBEDDING_NOTE)
+            say_note(_NO_EMBEDDING)
     else:
         if selected is not None:
             if "modality" in given:
@@ -691,12 +708,15 @@ def prepare(
         elements = _anndata_elements(arguments, positions, n_obs=None if data is None else int(data.n_obs))
         write_store(target, elements)
         if not elements.obsm:
-            console_print(_NO_EMBEDDING_NOTE)
+            say_note(_NO_EMBEDDING)
     return target.path
 
 
 #: What prepare() says of a dataset written with no embedding.
-_NO_EMBEDDING_NOTE = "Written with no embedding: Cellucid opens it with nothing drawn and computes one on request."
+_NO_EMBEDDING = Note(
+    "embeddings", "no-embedding", (),
+    "Written with no embedding: Cellucid opens it with nothing drawn and computes one on request.",
+)
 
 
 def _with_tables(obsm: Mapping[str, np.ndarray], tables: Mapping[str, tuple[str, ...]]) -> dict[str, np.ndarray | ObsmTable]:
@@ -715,11 +735,11 @@ def _require_no_embedding_named(arguments: Mapping[str, Any], keys: Sequence[str
             raise ValueError(f"{name} names an embedding, and there is none.")
 
 
-def _say_not_written(notes: list[tuple[str, str]], given: Mapping[str, Any]) -> None:
-    """Say what of ``data`` is not written, for each component an explicit argument does not replace."""
-    for component, note in notes:
-        if component not in given:
-            console_print(note)
+def _say_not_written(notes: Sequence[Note], given: Collection[str] = ()) -> None:
+    """Say what of ``data`` is not written, for each component an explicit argument (named in ``given``) does not replace."""
+    for note in notes:
+        if note.component not in given:
+            say_note(note)
 
 
 def _require_identity(arguments: dict[str, Any], *, data_given: bool) -> None:
@@ -940,7 +960,8 @@ def _anndata_elements(
         total_counts=totals,
         priority=None if priority is None or not priority.recorded else priority.record(levels),
     )
-    colors, _ = written_obs_colors(arguments.get("obs_colors"), obs_columns)
+    colors, _, left = written_obs_colors(arguments.get("obs_colors"), obs_columns)
+    _say_not_written(left)
     return Elements(
         x=x,
         obs_index=obs_index,
@@ -995,7 +1016,7 @@ def _selected_modalities(data: Any, modalities: object) -> list[str] | None:
     return chosen
 
 
-def _single_modality_components(mdata: Any, name: str, notes: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+def _single_modality_components(mdata: Any, name: str, notes: list[Note] | None = None) -> dict[str, Any]:
     """One modality of a MuData as an AnnData's components (``modalities=[name]``).
 
     The root's cells, obs, embeddings, vector fields, graph and identity, and
@@ -1022,6 +1043,7 @@ def _single_modality_components(mdata: Any, name: str, notes: list[tuple[str, st
         return values if in_order else values[rows]
 
     components = _mudata_root_components(mdata, every, notes)
+    where = f"mdata.mod[{name!r}]"
     own = {key: placed(value) for key, value in modality.obsm.items() if is_cell_array(value)}
     clash = sorted(set(own) & set(components["embeddings"]))
     if clash:
@@ -1038,24 +1060,38 @@ def _single_modality_components(mdata: Any, name: str, notes: list[tuple[str, st
         components["vector_fields"] = merged
     # The matrix the viewer opens the modality with (default_expression_of):
     # raw when it holds more genes than X or X is scaled, else X.
-    where = f"mdata.mod[{name!r}]"
     expression, chosen, genes, chosen_note = default_expression_of(modality, where=where)
     if chosen is not None:
         components["gene_expression"] = placed(chosen)
-        var, note = storable_columns(genes, f"{where}.raw.var" if expression == "raw" else f"{where}.var")
+        var, note = storable_columns_noted(genes, f"{where}.raw.var" if expression == "raw" else f"{where}.var", "var")
         components["var"] = var
         if note is not None and notes is not None:
-            notes.append(("var", note))
+            notes.append(note)
         if expression not in ("X", None) and modality.X is not None:
             components[X_VAR_COMPONENT], _ = storable_columns(modality.var, f"{where}.var")
     if chosen_note is not None and notes is not None:
-        notes.append(("gene_expression", chosen_note))
-    if "connectivities" not in components and "connectivities" in modality.obsp:
-        graph = modality.obsp["connectivities"]
+        notes.append(matrix_chosen_note(expression, chosen_note, where=where))
+    # The root's graph, else the modality's obsp['connectivities'], is written
+    # as obsp['connectivities'].
+    from_root = "connectivities" in components
+    read = None if from_root or "connectivities" not in modality.obsp else "connectivities"
+    if read is not None:
+        graph = modality.obsp[read]
         components["connectivities"] = graph if in_order else graph[rows][:, rows]
-        components.update(
-            graph_record_components(modality.uns, "connectivities", where=f"{where}.uns", notes=notes)
+    # Each record of the modality's graphs not written is named, as the
+    # modality's other parts not read are.
+    components.update(graph_record_components(modality.uns, read, where=f"{where}.uns", notes=notes))
+    if notes is not None:
+        notes.extend(modality_entries_not_read(modality, where))
+        notes.extend(matrices_not_read(modality, expression, where=where))
+        written = "mdata.obsp['connectivities']" if from_root else None if read is None else f"{where}.obsp[{read!r}]"
+        note = graphs_not_read(
+            modality.obsp.keys(), read, where=where,
+            why=f"prepare() writes one graph, {written}, as obsp['connectivities']" if written is not None else
+            f"no graph named connectivities: prepare() writes mdata.obsp['connectivities'], else {where}.obsp['connectivities']",
         )
+        if note is not None:
+            notes.append(note)
     return components
 
 
@@ -1065,7 +1101,7 @@ def _copied_from_modality(key: str, names: Sequence[str], keys_of: Callable[[str
     return bool(separator) and name in names and inner in keys_of(name)
 
 
-def _mudata_root_components(mdata: Any, names: Sequence[str], notes: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+def _mudata_root_components(mdata: Any, names: Sequence[str], notes: list[Note] | None = None) -> dict[str, Any]:
     """What a MuData holds at its root, as ``prepare()`` takes it (:func:`._data.split_obsm`).
 
     ``names`` are every modality of ``mdata``: mudata's root copies of any of
@@ -1085,9 +1121,11 @@ def _mudata_root_components(mdata: Any, names: Sequence[str], notes: list[tuple[
         and not _copied_from_modality(str(key), names, lambda name: mdata.mod[name].obsm)
     }
     embeddings, fields = split_obsm(root_obsm)
-    stored_obs, note = storable_columns(obs.drop(columns=copied), "mdata.obs")
+    stored_obs, note = storable_columns_noted(obs.drop(columns=copied), "mdata.obs", "obs")
     if note is not None and notes is not None:
-        notes.append(("obs", note))
+        notes.append(note)
+    if notes is not None:
+        notes.extend(entries_not_read(root_obsm, read=readable_obsm(root_obsm), where="mdata"))
     # Scanpy's colors of the root's columns, and of each modality's own (as
     # `<modality>:<column>`), where Scanpy run on the modality keeps them.
     colors = held_obs_colors(mdata.uns, list(stored_obs.columns))
@@ -1103,6 +1141,14 @@ def _mudata_root_components(mdata: Any, names: Sequence[str], notes: list[tuple[
     graph = "connectivities" if "connectivities" in mdata.obsp else None
     if graph is not None:
         components["connectivities"] = mdata.obsp[graph]
+    root_graphs = [key for key in mdata.obsp if not _copied_from_modality(str(key), names, lambda name: mdata.mod[name].obsp)]
+    note = graphs_not_read(
+        root_graphs, graph, where="mdata",
+        why="prepare() writes one graph of a MuData's root, mdata.obsp['connectivities']" if graph is not None else
+        "no graph named connectivities: prepare() writes mdata.obsp['connectivities'] alone of the root's graphs",
+    )
+    if note is not None and notes is not None:
+        notes.append(note)
     components.update(graph_record_components(mdata.uns, graph, where="mdata.uns", notes=notes))
     components.update(cellucid_record(mdata.uns, what="data"))
     return components
@@ -1331,9 +1377,10 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
     )
     from dataclasses import replace
 
-    colors, modality_colors = written_obs_colors(
+    colors, modality_colors, left = written_obs_colors(
         arguments.get("obs_colors"), obs_columns, {name: item.obs for name, item in modalities.items()}
     )
+    _say_not_written(left)
     modalities = {name: replace(item, colors=modality_colors[name]) for name, item in modalities.items()}
     return MuDataLayout(
         obs_index=obs_index,

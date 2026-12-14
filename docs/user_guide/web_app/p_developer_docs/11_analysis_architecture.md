@@ -136,10 +136,11 @@ changes a number. The operations are:
   values or more; `COMPUTE_VIOLIN_PLAN` adds a violin's grid and kernel) and a
   violin's density grid split by grid point (`COMPUTE_VIOLIN_DENSITY`, 100,000
   kernel terms or more), which mirror Plotly's own calculation: the calcdata
-  entry Plotly's box calc would build, which the vendored Plotly takes instead
-  of computing it over the values (see the header of
-  `cellucid/assets/external/plotly.min.js`); smaller pages are computed on the
-  page's thread in slices;
+  entry Plotly's box calc would build, which Cellucid's Plotly takes instead
+  of computing it over the values (the patch
+  `cellucid/scripts/plotly-patches/precomputed-box.mjs`, which
+  `scripts/build-plotly.mjs` applies to the pinned upstream bundle); smaller
+  pages are computed on the page's thread in slices;
 - histogram bins and samples (`COMPUTE_HISTOGRAM_SAMPLES`, 200,000 values or
   more over all pages);
 - the summary statistics and the statistical tests a Detailed or Gene signature

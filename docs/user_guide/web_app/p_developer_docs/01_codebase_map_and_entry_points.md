@@ -77,9 +77,10 @@ cellucid/
     │                              #   inflater imports, unchanged, license and
     │                              #   digest pinned: tests/wasm-codecs-contract).
     │                              #   Nothing is loaded from a CDN; the page CSP
-    │                              #   would block it. plotly.min.js carries one
-    │                              #   local, test-pinned patch (violin density;
-    │                              #   see its header) to re-apply on upgrade.
+    │                              #   would block it. plotly.min.js is built:
+    │                              #   the pinned npm plotly.js-dist-min with
+    │                              #   the patches of scripts/plotly-patches/
+    │                              #   (scripts/build-plotly.mjs; do not edit).
     ├── wasm/                      # codecs.wasm: zstd, lz4 and c-blosc decoders,
     │                              #   built from pinned release tarballs by
     │                              #   scripts/build-wasm-codecs.mjs (sources in

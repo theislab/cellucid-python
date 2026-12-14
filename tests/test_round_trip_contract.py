@@ -198,9 +198,9 @@ def test_one_pull_writes_every_highlight_label_and_score_with_one_naming_scheme(
     adata = _adata()
     summary = viewer.pull(adata)
     obs = adata.obs
-    assert obs["cellucid_highlight__highlight_1"].tolist() == [True, False, True, False, False, False]
-    assert obs["cellucid_highlight__highlight_1"].dtype == bool
-    assert obs["cellucid_highlight__highlight_2"].tolist() == [False, False, False, True, False, False]
+    assert obs["cellucid_highlight__Page_1__Lasso_selection"].tolist() == [True, False, True, False, False, False]
+    assert obs["cellucid_highlight__Page_1__Lasso_selection"].dtype == bool
+    assert obs["cellucid_highlight__Page_1__Picked"].tolist() == [False, False, False, True, False, False]
     assert list(obs["annotation"].cat.categories) == ["B", "T"]
     assert obs["annotation"].astype(object).where(obs["annotation"].notna(), None).tolist() == [
         "B", "T", "B", None, "T", "B",
@@ -222,10 +222,10 @@ def test_one_pull_writes_every_highlight_label_and_score_with_one_naming_scheme(
         "kind": "continuous", "id": "obs/total_counts", "pulled_from": "viewer", "key": "total_counts",
         "origin": "computed"}
     assert set(summary.columns) == {
-        "cellucid_highlight__highlight_1", "cellucid_highlight__highlight_2", "annotation", "T_cells",
+        "cellucid_highlight__Page_1__Lasso_selection", "cellucid_highlight__Page_1__Picked", "annotation", "T_cells",
         "leiden_2", "total_counts",
     }
-    assert summary.columns["cellucid_highlight__highlight_2"]["label"] == "Picked"
+    assert summary.columns["cellucid_highlight__Page_1__Picked"]["label"] == "Picked"
     assert adata.uns["cellucid"]["gene_sets"] == {"T": {
         "genes": ["ENSG00000198851"], "symbols": ["CD3E"], "description": "", "origin": "notebook",
         "pulled_from": "viewer", "id": "gene_set_1"}}
@@ -247,7 +247,7 @@ def test_computed_columns_are_fields_a_pull_leaves_out_with_fields_false(connect
     summary = viewer.pull(adata, fields=False)
     assert "leiden_2" not in adata.obs and "total_counts" not in adata.obs and "annotation" not in adata.obs
     # A Gene signature's score is a computed column as any other.
-    assert "T_cells" not in adata.obs and set(summary.columns) == {"cellucid_highlight__highlight_1", "cellucid_highlight__highlight_2"}
+    assert "T_cells" not in adata.obs and set(summary.columns) == {"cellucid_highlight__Page_1__Lasso_selection", "cellucid_highlight__Page_1__Picked"}
     # The computed result gone from the viewer (removed there): its column goes at the next pull.
     viewer.pull(adata)
     assert "leiden_2" in adata.obs
@@ -265,11 +265,11 @@ def test_a_second_pull_replaces_its_own_columns_and_removes_the_gone_ones(connec
     # The person deletes a highlight: the viewer says so, and the next pull removes its column.
     viewer._handle_frontend_message({"type": "result_removed", "epoch": EPOCH, "revision": 20, "kind": "highlight", "id": "highlight_2"})
     summary = viewer.pull(adata)
-    assert "cellucid_highlight__highlight_2" not in adata.obs
+    assert "cellucid_highlight__Page_1__Picked" not in adata.obs
     # The visible cells were left out of this pull, not removed in the viewer.
     assert "cellucid_visible" in adata.obs
-    assert summary.removed == ["cellucid_highlight__highlight_2"]
-    assert "cellucid_highlight__highlight_1" in adata.obs
+    assert summary.removed == ["cellucid_highlight__Page_1__Picked"]
+    assert "cellucid_highlight__Page_1__Lasso_selection" in adata.obs
 
 
 def test_prune_removes_only_what_the_viewer_no_longer_holds(connected) -> None:
@@ -279,7 +279,7 @@ def test_prune_removes_only_what_the_viewer_no_longer_holds(connected) -> None:
     assert "leiden_copy" in adata.obs
     # Results left out of a pull keep their columns: highlights, pushed fields.
     summary = viewer.pull(adata, highlights=False)
-    assert summary.removed == [] and "cellucid_highlight__highlight_1" in adata.obs and "leiden_copy" in adata.obs
+    assert summary.removed == [] and "cellucid_highlight__Page_1__Lasso_selection" in adata.obs and "leiden_copy" in adata.obs
     # The viewer drops its gene set: the next pull drops it from uns too.
     viewer._handle_frontend_message({"type": "result_removed", "epoch": EPOCH, "revision": 30, "kind": "geneSet",
                                      "id": "gene_set_1"})
@@ -334,7 +334,7 @@ def test_a_subsampled_viewer_leaves_its_unopened_cells_unknown(connected) -> Non
     viewer, _fake = connected(_viewer_results(open_cells=[0, 2, 3, 4]))
     adata = _adata()
     viewer.pull(adata)
-    highlight = adata.obs["cellucid_highlight__highlight_1"]
+    highlight = adata.obs["cellucid_highlight__Page_1__Lasso_selection"]
     assert str(highlight.dtype) == "boolean"
     assert highlight.tolist() == [True, pd.NA, True, False, False, pd.NA]
     annotation = adata.obs["annotation"].astype(object)
@@ -697,8 +697,8 @@ def test_the_shared_obs_column_csv_fixture_keeps_every_declared_kind() -> None:
     adata = ad.AnnData(obs=pd.DataFrame(index=["c0", "c,1", "c2", "c3", "c4", "c5"]))
     summary = cellucid.pull(adata, path)
     obs = adata.obs
-    assert str(obs["cellucid_highlight__highlight_1"].dtype) == "boolean"
-    assert obs["cellucid_highlight__highlight_1"].tolist() == [True, False, True, pd.NA, False, pd.NA]
+    assert str(obs["cellucid_highlight__QC__Doublets"].dtype) == "boolean"
+    assert obs["cellucid_highlight__QC__Doublets"].tolist() == [True, False, True, pd.NA, False, pd.NA]
     # Labels that read as numbers, or as True/False, stay labels; the
     # categories are the categories row's, in its order (not the rows'),
     # one no cell holds among them.
@@ -750,7 +750,7 @@ def test_a_fields_csv_keeps_the_fields_category_order_and_its_empty_categories(t
 
 def test_the_web_apps_exports_pull_in_one_call(tmp_path: Path) -> None:
     (tmp_path / "highlight.csv").write_text(
-        "obs_name,cellucid_highlight__highlight_1\nkind,highlight\ncategories,\n" + "".join(
+        "obs_name,cellucid_highlight__QC__Doublets\nkind,highlight\ncategories,\n" + "".join(
             f"cell-{index},{'true' if index in {0, 2} else 'false'}\n" for index in range(N_OBS)), encoding="utf-8")
     (tmp_path / "annotation.csv").write_text('obs_name,annotation\nkind,categorical\ncategories,"[""B"",""T""]"\ncell-0,T\ncell-1,B\ncell-5,T\n', encoding="utf-8")
     (tmp_path / "score.csv").write_text("obs_name,T score\nkind,continuous\ncategories,\ncell-3,1.5\ncell-1,\n", encoding="utf-8")
@@ -758,7 +758,7 @@ def test_the_web_apps_exports_pull_in_one_call(tmp_path: Path) -> None:
     adata = _adata()
     summary = cellucid.pull(adata, tmp_path)
     obs = adata.obs
-    assert obs["cellucid_highlight__highlight_1"].tolist() == [True, False, True, False, False, False]
+    assert obs["cellucid_highlight__QC__Doublets"].tolist() == [True, False, True, False, False, False]
     annotation = obs["annotation"].astype(object)
     assert annotation.where(annotation.notna(), None).tolist() == ["T", "B", None, None, None, "T"]
     assert list(obs["annotation"].cat.categories) == ["B", "T"]
@@ -841,7 +841,7 @@ def test_mudata_takes_the_pull_on_its_global_obs(connected) -> None:
     if int(mdata.n_obs) != N_OBS:
         pytest.skip("the two modalities share their cells")
     viewer.pull(mdata)
-    assert "cellucid_highlight__highlight_1" in mdata.obs
+    assert "cellucid_highlight__Page_1__Lasso_selection" in mdata.obs
 
 
 @pytest.mark.parametrize("colors", [
@@ -929,7 +929,7 @@ def test_the_object_a_viewer_shows_is_pulled_into_in_its_own_order(connected) ->
     adata.obs["cellucid_original_position"] = np.arange(N_OBS, dtype=np.uint32)[::-1]
     viewer.data = adata
     viewer.pull(adata)
-    assert adata.obs["cellucid_highlight__highlight_1"].tolist()[:3] == [True, False, True]
+    assert adata.obs["cellucid_highlight__Page_1__Lasso_selection"].tolist()[:3] == [True, False, True]
     # The same cells in another order (sorted since, say) are refused, never
     # written in the wrong rows; another dataset's cells too.
     with pytest.raises(ValueError, match="another order.*adata\\[viewer.obs_names\\]"):

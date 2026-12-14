@@ -97,7 +97,7 @@ opens the dataset with its latest one
 history this browser keeps, for every dataset, newest first. Each row shows:
 
 - its name: the name you gave it, or, for a history kept as you worked, what
-  its latest step did ("Colored by gene CD33"), so autosaves read apart; with
+  its latest step did ("Color: gene CD33"), so autosaves read apart; with
   a badge (**Auto** or **Named**) and its size;
 - its dataset, how many steps, and when it last changed (hover for when it was
   first saved).

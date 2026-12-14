@@ -21,18 +21,18 @@ cells. You undo the last two steps, then hide the Alpha cells instead. The
 history now has two branches:
 
 ```text
-Opening ─ Colored by cell_type ─┬─ Hid Ductal of cell_type ─ Kept 500 cells of Beta in cell_type   (Main)
-                                 └─ Hid Alpha of cell_type                                           (Branch 2)
+Opening ─ Color: cell_type ─┬─ Hid Ductal ─ Kept 500 of Beta   (Main)
+                             └─ Hid Alpha                       (Branch 2)
 ```
 
 In the graph, the line on the left is the path to the step shown. Where
-another branch leaves it, a row marked `⑂` names that branch, its number of
-steps and how long ago it last changed; `▸` (or `→`) expands it to show its
+another branch leaves it, a row marked `⑂` names that branch and its number of
+steps (hover it for where it starts and when it last changed); `▸` (or `→`) expands it to show its
 steps in a lane of its own, and double-clicking it shows its last step.
 
 - The first branch is **Main**. Later ones are **Branch 2**, **Branch 3**, …;
   a branch an agent starts is named after it and what it did
-  (**Claude: Colored by Ins1**).
+  (**Claude: Color: Ins1**).
 - **Branch here** (in a step's details or menu, `Ctrl+Shift+B`) starts the
   next change on a new branch from that step, even at the newest step. The
   status line says so (*Next change starts "Branch 3" from step 4.*), and
@@ -127,7 +127,7 @@ or **What changed ›** beside a step's **Changed** (that step against the one
 before it).
 
 - **From** and **To** list every step of the tracker in use under its branch,
-  each once, by its number (`3 · Hid Alpha of cell_type`).
+  each once, by its number (`3 · Hid Alpha`).
 - **⋯ › Compare two steps…** starts with the step shown against the step
   before it; a step's **Compare…** starts with that step against the step
   shown.

@@ -120,10 +120,10 @@ def test_a_lasso_then_pull_in_the_next_cell_needs_no_waiting(widget: Widget, ada
     started = time.monotonic()
     summary = widget.pull(adata)
     assert time.monotonic() - started < 1.0
-    assert adata.obs["cellucid_highlight__highlight_1"].tolist() == [False, True, False, True]
+    assert adata.obs["cellucid_highlight__Page_1__Lasso"].tolist() == [False, True, False, True]
     assert adata.obs["annotation"].astype(object).where(adata.obs["annotation"].notna(), None).tolist() == [
         "B", "T", None, "B"]
-    assert set(summary.columns) == {"cellucid_highlight__highlight_1", "annotation"}
+    assert set(summary.columns) == {"cellucid_highlight__Page_1__Lasso", "annotation"}
     assert list(widget.subset(adata, "Lasso").obs_names) == ["x", "z"]
     assert widget.gene_sets() == {"T": ["CD3E"]}
 
@@ -147,7 +147,7 @@ def test_a_lasso_then_pull_in_the_next_cell_needs_no_waiting(widget: Widget, ada
     page.text({"type": "result_removed", "epoch": "0123456789abcdef", "revision": 4, "kind": "highlight", "id": "highlight_1"})
     _settle(lambda: ("highlight", "highlight_1") not in widget._results)
     widget.pull(adata)
-    assert "cellucid_highlight__highlight_1" not in adata.obs
+    assert "cellucid_highlight__Page_1__Lasso" not in adata.obs
 
 
 def test_before_the_snapshot_a_pull_says_what_to_do_at_once(widget: Widget, adata: ad.AnnData) -> None:

@@ -125,7 +125,7 @@ sample is scored on its own. In **Compute › Quality**, choose **Doublets**.
 The line says `Needs a sample field`: a sample field is never guessed.
 Choose `sample_ID` under **Sample field** (the fields named like samples are
 listed first). The line now prices the run, `up to …`: until the run
-has chosen each sample's genes, the most it can take; press **Run**.
+has chosen each sample's genes, the most work it can do; press **Run**.
 
 Each of the 25 samples is scored on its own: its genes selected, its
 principal components found, doublets simulated from pairs of its cells, and

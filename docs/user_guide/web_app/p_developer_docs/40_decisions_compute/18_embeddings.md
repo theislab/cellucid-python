@@ -1001,6 +1001,16 @@ spectral start spreads along each axis, and a PCA start is refused. The byte
 probe of every program and kernel example is identical before and after but for
 the examples changed (a latent of fewer columns than the start, now refused).
 
+**The density on shared memory, phase by phase** (2026-12-12, Node gangs of 8 at Suo, alone, 5 repeats, load 2.9
+to 6.0, medians): 2D every cell 175 ms, by cell type 257; 3D every cell 440, by cell type 3,075 (the grid at 5 points
+a width; an earlier 1,506 ms was at 4). By the engine's own phase measure (wall time over the gang): 3D by cell type
+is 2,772 ms of convolution (90 %, 9.64 billion taps at 0.29 ns a tap over 8 workers) and 162 ms of binning; 2D every
+cell 55 ms binning, 22 ms convolution, 15 ms reading back; 3D every cell 108 ms binning and 247 ms convolution. V8's
+profile of every thread of the 3D-by-cell-type run: the convolution's loop 83 % of the workers' time, the barrier wait
+13 %, the slot lookup (`nodeSlotAt`) 0.4 %, the binning's own loops under 0.5 %. The second pool's first touch, the
+slot indirection and a pass's gather through the slots cost nothing measurable; the binning runs as one unit (one
+worker spreads every cell while the gang waits), 25 to 31 % of a run over every cell.
+
 #### The embedding references
 
 **The references** (Pancreas, 5 seeds; one thread, so no times):
@@ -1092,6 +1102,11 @@ two steps together 357 ms (the old parts sum to about 539 ms). Memory at that si
   Cellucid writes (`components` [1, 2, 3]; a `ValueError`, scanpy 1.12.6);
   `sc.pl.embedding(adata, basis=..., projection='3d', color=key)` draws the
   column.
+- **The density's binning is one unit**: one worker spreads every cell while the gang waits, 25 to 31 % of a
+  run over every cell (Measurements). Spreading it over the gang (each cell's node computed by units over the
+  cells, the blocks' lists of cells built in member order, the spread by units over the blocks, so every node sums
+  its cells in the same order as now) adds per-cell state the price counts (36 B a cell, 20 MB at Suo, up to 18 MB
+  more of lists in 3D) and new phases and rates on both transports; not built.
 - A graph none of whose parts is large enough for a spectral layout (every part
   under `2·dim + 1` cells) keeps every cell at its principal-component start, at
   the centre along an axis the latent lacks: flat along it. At scanpy's 15

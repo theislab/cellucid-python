@@ -197,8 +197,8 @@ the conversation brought from a save or a share), each message one of
   the providers' reasoning parts, which are opaque and bound to the
   conversation);
 - `{role: 'tool', turn, results: [{id, name, title, content, isError,
-  step, figure?}]}` (`step` the history step a change made, `{id, label}`, or
-  null; each picture a tool returned replaced by a line saying it was there,
+  step, figure?}]}` (`step` the history step a change made, `{id, label,
+  sentence}`: its row's label and what it did in full, or null; each picture a tool returned replaced by a line saying it was there,
   `figure` the id it was numbered as);
 - `{role: 'note', turn, kind, text, otherCalls?}` (`stopped`, `error`,
   `refusal`, `limit`, `empty`, `summary`, `saved`: what the chat told the

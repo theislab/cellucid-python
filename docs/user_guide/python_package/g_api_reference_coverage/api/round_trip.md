@@ -89,7 +89,7 @@ cellucid.pull(adata, "~/Downloads/cellucid-exports")   # a folder, a file, or a 
 
 | Result | `obs` column | dtype |
 |---|---|---|
-| a highlight group | `cellucid_highlight__<group id>` (`highlight_prefix`) | `bool` |
+| a highlight group | `cellucid_highlight__<page>__<group>`, from its page's name and its label (`highlight_prefix`; the name every Cellucid writer gives a group) | `bool` |
 | a user-defined categorical field (labels, annotations, clusters) | `<key>` (`field_prefix`) | `category`, the viewer's categories in order |
 | a user-defined continuous field | `<key>` (`field_prefix`) | `float32` |
 | an obs column a computation made in the viewer (Compute: Leiden's labels, a QC metric, a Gene signature's score, named after its set; `fields`) | `<key>` (`field_prefix`) | as the viewer lists it: `category` with its colors, or `float32` |
@@ -165,16 +165,16 @@ session's gene sets; the renames are the apply's to write.
 
 | Export | File | Read back as |
 |---|---|---|
-| Highlights › **CSV** | a `highlight` column `cellucid_highlight__<group id>` per group of the page (`true`/`false`), a row per open cell | one `bool` column per group |
+| Highlights › **CSV** | a `highlight` column `cellucid_highlight__<page>__<group>` per group of the page (`true`/`false`), a row per open cell | one `bool` column per group, under the file's name |
 | a field's **Export** | the field under its name, of kind `categorical` (with its categories in the field's order) or `continuous`, a row per open cell | a `category` column with the field's categories in its order, or a `float` column |
-| Highlights › **.h5ad** | the highlighted cells as an AnnData, in the dataset's own order (ascending original position): obs names, every obs field (continuous ones as `float32` or `float64`, as the viewer holds them), each group as a `bool` column, the genes by identifier (the var index; the shown names in `var['symbol']` when they differ), the expression rows (CSR, `float32`) of the matrix the data mapping reads, the embeddings shown (`float32` or `float64`, as stored). A key an HDF5 file cannot name -- one holding `/`, or `.` -- is written renamed (`/` as `_`), and the app says which | `anndata.read_h5ad` |
+| Highlights › **.h5ad** | the highlighted cells as an AnnData, in the dataset's own order (ascending original position): obs names, every obs field (continuous ones as `float32` or `float64`, as the viewer holds them), each group as a `bool` column (named as in the CSV), the genes by identifier (the var index; the shown names in `var['symbol']` when they differ), the expression rows (CSR, `float32`) of the matrix the data mapping reads, the embeddings shown (`float32` or `float64`, as stored). A key an HDF5 file cannot name -- one holding `/`, or `.` -- is written renamed (`/` as `_`), and the app says which | `anndata.read_h5ad` |
 | a gene set editor's **Export**, Marker genes › GMT | GMT, genes by identifier | {func}`read_gmt`, `uns["cellucid"]["gene_sets"]` |
 | Save session | `.cellucid-session` | {func}`apply_cellucid_session_to_anndata` |
 
 An obs-column CSV declares itself, so nothing is guessed from its values:
 
 ```text
-obs_name,leiden,cellucid_highlight__highlight_1,score
+obs_name,leiden,cellucid_highlight__QC__Doublets,score
 kind,categorical,highlight,continuous
 categories,"[""10"",""0"",""2""]",,
 AAACCTG-1,0,true,0.25

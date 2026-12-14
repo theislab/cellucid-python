@@ -56,7 +56,7 @@ Each keyframe is one row:
 Below the list:
 
 - **End with a return to the first keyframe** (two keyframes or more) adds a
-  last shot, **↩ Return to start**, that flies back to the first keyframe:
+  last shot, **Return to start**, that flies back to the first keyframe:
   the path ends where it began, ready to loop.
 - **Set all** … **s** with **Apply** gives every transition the same time
   (leave it empty and apply to put every one back to auto).

@@ -541,7 +541,7 @@ your AnnData:
 
 ```python
 summary = viewer.pull(adata)
-summary.columns        # obs columns written: cellucid_highlight__<id>, your labels, scores
+summary.columns        # obs columns written: cellucid_highlight__<page>__<group>, your labels, scores
 adata.uns["cellucid"]["gene_sets"]
 ```
 

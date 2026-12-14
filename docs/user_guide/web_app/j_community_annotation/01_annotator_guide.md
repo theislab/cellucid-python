@@ -26,7 +26,7 @@ You can do this without knowing Git, branches, or JSON.
 4) At **Choose repository**, choose the repo your author gave
    you and click **Connect**.
 5) Click **Pull latest** (this downloads everyone’s shared contributions).
-6) Choose the 🗳️-marked column (your author will usually tell you which one).
+6) Choose the column marked “(voting)” (your author will usually tell you which one).
 7) Click a cluster/category name to vote.
 8) When you’re done, click **Publish** so others can see your work.
 
@@ -106,6 +106,11 @@ Until you are signed in, the panel says which repository the link names
 it, signing in with GitHub first."); a value that is no `owner/repo` is said
 as the link's ("This link's "annotations" is not a repository …").
 
+Once you are signed in and the repository is connected, Cellucid takes in your
+own file as GitHub holds it: votes and suggestions you published from another
+device are yours here before any Pull. Everyone else's arrive with Pull, and so
+do the columns you can vote on.
+
 ---
 
 ## 2) Pull Latest (What It Does and Why It Matters)
@@ -168,12 +173,12 @@ Those are author-only controls derived from GitHub repo permissions (maintain/ad
 
 ---
 
-## 4) Find an Annotatable Column in the UI (🗳️ Badge)
+## 4) Find an Annotatable Column in the UI (“(voting)”)
 
-After you Pull, the author-configured annotatable columns appear as a 🗳️ badge in the categorical field dropdown.
+After you Pull, the author-configured annotatable columns say so after their name in the categorical field dropdown.
 
-- 🗳️ = annotation is enabled for this column
-- 🗳️🏁 = the author has **closed** the column (voting disabled for annotators)
+- “(voting)” = annotation is enabled for this column
+- “(voting closed)” = the author has **closed** the column (voting disabled for annotators)
 
 ---
 
@@ -406,7 +411,9 @@ Local work is stored per browser/device. To share across devices:
 
 1) Publish from the device where you made the votes.
 2) Merge PR if applicable.
-3) Pull on the other device.
+3) Open the dataset signed in on the other device: once its repository is
+   connected, your own published file is taken in (a Pull brings everyone
+   else's).
 
 ### “Open in another tab — annotation paused here”
 
@@ -422,7 +429,7 @@ everything else of the dataset works there.
 
 Common causes:
 
-- the author closed the field (🗳️🏁)
+- the author closed the field (“(voting closed)”)
 - you are signed out (token expired: the panel says `Your GitHub sign-in
   expired or was revoked…`; sign in again and the repository is connected
   again, your unpublished changes still there)
@@ -486,7 +493,7 @@ What you can do:
 
 ### I can’t vote / everything is disabled
 
-- The author may have **closed** the column (🗳️🏁).
+- The author may have **closed** the column (“(voting closed)”).
 - You may not be connected to the repo anymore (session expired, signed out).
 
 Fix:

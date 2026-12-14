@@ -17,14 +17,17 @@ into a skip.
 A shared file is held to its other copy byte for byte by
 :func:`assert_shared_file`. The web repository is the home of every file the
 three repositories share; this repository is the home of the files only the
-two packages share, which cellucid-r copies. No digest is written anywhere:
-when two copies differ, one command in the web repository makes every copy of
-every shared file agree again (:data:`SYNC_SHARED_FILES`).
+two packages share, which cellucid-r copies, each listed in the web
+repository's ``scripts/shared-files.mjs`` (``PACKAGE_SHARED_FILES``). No
+digest is written anywhere: when two copies differ, one command in the web
+repository makes every copy of every shared file agree again
+(:data:`SYNC_SHARED_FILES`).
 """
 
 from __future__ import annotations
 
 import os
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -124,13 +127,36 @@ def assert_shared_file(ours: str, theirs: str, *, repository: str = "cellucid", 
     whose home is the web repository, cellucid-r's copy for one whose home is
     here. Skipped without that checkout, unless the siblings are required
     (:func:`sibling_file`). ``then`` names what to run after the copies agree
-    again, for a file generated code is written from."""
+    again, for a file generated code is written from.
+
+    A pair whose home is here is also one the web repository's list of the
+    files only the two packages share names, so :data:`SYNC_SHARED_FILES`
+    writes that copy: the command the failure names is the one that makes the
+    two agree. That part needs the web checkout and Node, and is skipped
+    without them as :func:`web_file` is."""
     other = sibling_file(repository, theirs)
     if (REPOSITORY / ours).read_bytes() != other.read_bytes():
         pytest.fail(
             f"{ours} is not byte for byte {repository}'s {theirs}. Run `{SYNC_SHARED_FILES}` in the web "
             f"repository (cellucid): it makes every copy of every shared file agree{then}."
         )
+    if repository == "cellucid-r" and (ours, theirs) not in _package_shared_pairs():
+        pytest.fail(
+            f"{ours} and cellucid-r's copy {theirs} are not listed in the web repository's "
+            f"scripts/shared-files.mjs (PACKAGE_SHARED_FILES), so `{SYNC_SHARED_FILES}` does not write that copy. "
+            "Add the pair to that list."
+        )
+
+
+@cache
+def _package_shared_pairs() -> frozenset[tuple[str, str]]:
+    """Each file only the two packages share and its copy, ``(home here,
+    copy in cellucid-r)``, as the web repository's sync script lists them."""
+    listed = exported_by_web_script("scripts/shared-files.mjs", "PACKAGE_SHARED_FILES")["PACKAGE_SHARED_FILES"]
+    return frozenset(
+        (entry["home"], copy["file"]) for entry in listed if entry["repository"] == "cellucid-python"
+        for copy in entry["copies"] if copy["repository"] == "cellucid-r"
+    )
 
 
 #: Runs one export of a web generator script and prints what it returns.
@@ -183,19 +209,25 @@ def exported_by_web(module: str, *names: str) -> dict[str, Any]:
     share with the web app is compared with the web app's own, never with
     the text of its source. Skipped without a web checkout or Node, unless
     the siblings are required."""
+    return exported_by_web_script(f"assets/js/{module}", *names)
+
+
+def exported_by_web_script(relative: str, *names: str) -> dict[str, Any]:
+    """The values the web repository's module ``relative`` (a path of its
+    checkout) exports as ``names``, as :func:`exported_by_web`."""
     import json
     import subprocess
 
-    path = web_file(f"assets/js/{module}")
+    path = web_file(relative)
     node = node_executable("the web app's module")
     completed = subprocess.run(
         [node, "--input-type=module", "-e", _EXPORTS, "exports", str(path), *names],
         capture_output=True, text=True, encoding="utf-8", check=False, timeout=CHILD_PROCESS_FENCE,
     )
     if completed.returncode != 0:
-        pytest.fail(f"{module} could not be imported: {completed.stderr}")
+        pytest.fail(f"{relative} could not be imported: {completed.stderr}")
     exported: dict[str, Any] = json.loads(completed.stdout)
     missing = [name for name in names if exported.get(name) is None]
     if missing:
-        pytest.fail(f"{module} exports no {', '.join(missing)}.")
+        pytest.fail(f"{relative} exports no {', '.join(missing)}.")
     return exported

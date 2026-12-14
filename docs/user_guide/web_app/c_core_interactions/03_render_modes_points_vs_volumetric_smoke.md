@@ -212,7 +212,7 @@ group overlap the ink is yellow, not a muddy brown.
 
 - A `.cellucid-session` saves the look, `Ink strength` (its slider position)
   and `Mix`, and restores them. Each change is a step of the history
-  (`Shader quality: set to Density ink`).
+  (`Shader: Density ink`).
 - An agent sets them like any other setting, with `setting.set` on
   `hp-shader-quality` (value `ink`), `hp-ink-strength` (a slider position from
   0 to 100) and `hp-ink-mix` (`values` or `colors`), and reads them with

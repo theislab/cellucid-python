@@ -381,9 +381,9 @@ annotator and a **0.5** threshold.
 :alt: The Categorical obs select holding clusters, prefixed by a ballot-box badge marking it open for voting, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
 :width: 496px
 
-A column that is open for annotation is prefixed with 🗳️ wherever it is
-offered. A column an author has closed is prefixed with 🗳️🏁 instead, and a
-column that was never opened has no prefix at all.
+A column that is open for annotation says “(voting)” after its name wherever
+it is offered. A column an author has closed says “(voting closed)” instead,
+and a column that was never opened says neither.
 ```
 
 ---
@@ -704,7 +704,7 @@ This section is organized by “what you’re trying to do”. Always start by c
 Checklist:
 
 - confirm you’re on the same `owner/repo@branch` as the rest of the group
-- confirm the author did not close the column (🗳️🏁)
+- confirm the author did not close the column (“(voting closed)”)
 - confirm you’re clicking the correct category in the correct column
 - confirm the other person actually Published (or their PR merged)
 

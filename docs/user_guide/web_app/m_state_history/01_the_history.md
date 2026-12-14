@@ -79,13 +79,14 @@ per step, from the opening at the top to the newest step at the bottom. The
 line down the left is the path to the step shown; the steps of other branches
 hang off it ({doc}`02_branches_trackers_and_comparing`).
 
-Each step's row has a mark on the line, one short sentence saying what the
-step did ("Colored by cell_type", "Hid Ductal and Alpha of cell_type",
-"Kept 500 cells of Beta in cell_type"), a badge naming who took it when it was
-not you (an agent's name and model such as **Claude · Sonnet 4.6**,
-**Python**, **R**), and how long ago (`now`, `4 min`, `2 h`, `3 d`, then the
-date). Hover a row for the exact time; nothing is cut short, a long label
-wraps.
+Each step's row has a mark on the line, a short label saying what the step
+did, one line of the row ("Color: cell_type", "Hid 2 categories", "Kept 500
+of Beta"), and a badge naming who took it when it was not you (an agent's name
+and model such as **Claude · Sonnet 4.6**, **Python**, **R**). Hover a row
+for when the step was taken; its details say it too, and say the step in full
+(**In full**: "Hid Ductal and Alpha of cell_type", "Kept 500 cells of Beta in
+cell_type"), as the methods text does. Nothing is cut short: a name you typed
+longer than the row wraps.
 
 | Mark | Row |
 |---|---|
@@ -103,9 +104,8 @@ wraps.
 **Folded runs.** Consecutive steps that only present the analysis (camera
 moves, panels, open sections, colors that do not change what is colored by
 or filtered) fold into one row that says what they did, as their own rows do:
-`Hid T cells of cell_type · Showed T cells of cell_type`, or
-`Moved the camera of View 1 ×6 · Docked Visualization · 3 more steps` (the
-first two changes, the same change once with how many times). Folding is for
+one change by its label, with how many times (`Moved the camera ×6`), several
+counted (`3 steps folded`, each change named in its details). Folding is for
 reading only: undo still goes step by step, and expanding the row shows each
 step. A step with a note, a bookmark, a branch starting from it or a stale
 result never folds.
@@ -167,6 +167,7 @@ walks back to them one by one. If you act from there, a new branch starts
 
 | Detail | What it says |
 |---|---|
+| **In full** | What the step did in full, where its label says less: on which cells and fields, with which inputs and results, the views it changed and the run that required it, as the methods text says it |
 | **By** | Who took it: *You* (or your name, {ref}`history-settings`), an agent's name with its model, *Python*, *R*; **turn ↗** opens the agent's conversation |
 | **When** | The time it was taken, how many changes it merged (a drag is one step), how long it took when that was long, and its branch |
 | ⚠ **Stale:** | For a step whose result no longer matches its inputs: each input that changed, with the later step that changed it, and, for an analysis or a highlight of a category or a range, **Run again** |
@@ -208,8 +209,8 @@ table as the in-app Keyboard shortcuts panel and the **i** button of
 | Undo the step shown | **Undo** (curved arrow left) in the **History** header | `Ctrl+Z`, or `⌘Z` on a Mac |
 | Redo the next step | **Redo** (curved arrow right) | `Ctrl+Shift+Z` (`⇧⌘Z` on a Mac), or `Ctrl+Y` on Windows and Linux |
 
-Hover a button to see which step it undoes or redoes ("Undo “Hid Ductal of
-cell_type” (Ctrl+Z)"). A screen reader hears "Undid “…”" or "Redid “…”" once
+Hover a button to see which step it undoes or redoes ("Undo “Hid Ductal”
+(Ctrl+Z)"). A screen reader hears "Undid “…”" or "Redid “…”" once
 the history has moved.
 
 The keys are left to whatever owns them first:
@@ -238,7 +239,7 @@ the view, the values a copied field or a kept view was made from. When a
 later step changes one of them, the result is **stale**: the status line
 shows `⚠ 1 stale`, and the step's details name each input that changed with
 the step that changed it
-(`⚠ Stale: Filters changed at step 7 (“Hid Alpha of cell_type in View 1”). Highlights changed at step 9 (“Highlighted T cells”).`).
+(`⚠ Stale: Filters changed at step 7 (“Hid Alpha in View 1”). Highlights changed at step 9 (“Highlighted T cells”).`).
 Renaming a category or a field never makes a result stale, nor does
 focusing another view. A result follows the view it was made in: keeping
 another view, or changing another view's filters or hidden cells, leaves it
@@ -253,8 +254,10 @@ changed since leaves it current; one on **Visible cells** reads them. Click
 `⚠ 1 stale` to see every stale step.
 
 With several views open, a step that changed some of them, not all, names
-them, as the Compare views list does (*Colored by gene Sox9 in View 2
-"Early"*), in the history, the step's details and the methods text.
+them, as the Compare views list does: its row shows them after its label
+(*Color: gene Sox9* with *View 2*; *2 views* for more, each named in the hover
+hint), and its details and the methods text say them in full (*Colored by gene
+Sox9 in View 2 "Early"*).
 
 **Run again**, in the details, brings the result up to date as a new step.
 It is offered only where doing the same again does that:
@@ -293,7 +296,7 @@ applied again, in order, each on what is now before it. If one cannot be (for
 example, it hid a category the deleted step had created), it is not dropped:
 it stays in the graph, marked **No longer applies:** with the reason, and its
 details open. A notification says what happened, with **Undo**
-(`Deleted “Hid Ductal of cell_type”; 1 step no longer applies`).
+(`Deleted “Hid Ductal”; 1 step no longer applies`).
 
 The opening cannot be deleted. **Undo** in the notification, or **Restore** in
 **⋯ › Recently deleted…**, puts the step back exactly where it was

@@ -280,9 +280,10 @@ def test_parameters_are_checked_by_the_catalogue_before_anything_is_sent(viewer:
         "type": "action", "requestId": request.request_id, "action": "history.get", "params": {},
         "turn": None, "turnLabel": None,
     }
-    # OMIT leaves a parameter out; the generated default is sent as given.
+    # OMIT leaves a parameter out; the generated default is sent as given, the catalogue's.
     shown.history_get()
-    assert sent.messages[-1]["params"] == {"all_branches": False, "limit": 200}
+    defaults = next(action for action in json.loads(_catalog_text())["actions"] if action["type"] == "history.get")["params"]["properties"]
+    assert sent.messages[-1]["params"] == {"all_branches": defaults["all_branches"]["default"], "limit": defaults["limit"]["default"]}
     shown.act("highlight.cells", cells=[1], label=OMIT)
     assert set(sent.messages[-1]["params"]) == {"cells"}
     # A keyword in Python is written with an underscore and sent as written in the catalogue.

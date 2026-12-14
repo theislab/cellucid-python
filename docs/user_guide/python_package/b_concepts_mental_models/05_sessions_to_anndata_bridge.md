@@ -56,7 +56,7 @@ If you don’t want to think about file formats:
    ```
 
 4) Use `adata` for downstream analysis (Scanpy plots, marker genes, etc.):
-   each highlight group is a `cellucid_highlight__<id>` column, each label
+   each highlight group is a `cellucid_highlight__<page>__<group>` column, each label
    field a categorical column ({doc}`../g_api_reference_coverage/api/round_trip`).
 
 This turns interactive choices (highlights/labels) into explicit columns you can store and version.

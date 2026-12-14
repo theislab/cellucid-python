@@ -16,14 +16,23 @@ without it).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any
+import logging
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import asdict, dataclass
+from typing import Any, Literal, get_args
 
 import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from ..data_mapping import DEFAULT_GRAPH_KEY, default_graph, is_numeric_frame, vector_field_keys
+from .._console import ConsoleWhenUnhandled
+from ..data_mapping import (
+    DEFAULT_GRAPH_KEY,
+    default_graph,
+    is_numeric_frame,
+    unique_names_note,
+    vector_field_keys,
+)
 from ._totals import NAMED_OVER, OVER_SOURCE_PANEL
 
 #: The ``uns`` key of Scanpy's record of ``obsp['connectivities']``
@@ -49,6 +58,102 @@ _DEFAULT_ARGUMENTS = {
     "centroidMinPoints": "centroid_min_points",
     "modality": "modality",
 }
+
+
+#: Why ``prepare()`` says a note of ``data`` (:class:`Note`): a part it
+#: does not write as ``data`` holds it, or what it changes of it. Each code's
+#: meaning, and which writers give it, is ``prepare_note_reasons.json``, the
+#: list this package shares with cellucid-r (a copy in its ``inst/``): a case
+#: both packages meet has one code.
+NoteReason = Literal[
+    "no-encoding",
+    "not-coordinates",
+    "matrix-chosen",
+    "one-matrix",
+    "one-graph",
+    "record-of-unwritten-graph",
+    "no-stored-value",
+    "not-a-record-part",
+    "colors-not-text",
+    "colors-not-categorical",
+    "too-few-colors",
+    "color-not-hex",
+    "names-made-unique",
+    "names-changed-when-read",
+    "no-embedding",
+]
+_NOTE_REASONS = frozenset(get_args(NoteReason))
+
+
+@dataclass(frozen=True)
+class Note:
+    """What ``prepare()`` says of ``data``: a part it does not write as
+    ``data`` holds it, or what it changes of it, and why.
+
+    ``component``: the ``prepare()`` argument the part belongs to (an explicit
+    argument of that name replaces the component, and a note of what
+    ``data`` holds of it goes with it); ``elements``: where each part is in
+    ``data`` (``uns['small']``, ``obsm['labels']``; the names themselves, for
+    names made unique); ``reason``: why (:data:`NoteReason`); ``text``: the
+    sentence said. :func:`say_note` logs it as a record holding these four
+    fields, cellucid-r's condition of class ``cellucid_note`` holds the same.
+    """
+
+    component: str
+    reason: NoteReason
+    elements: tuple[str, ...]
+    text: str
+
+    def __post_init__(self) -> None:
+        # The type checker holds every code written here to NoteReason; this
+        # holds a code made at run time to it too, as cellucid-r's .note() does.
+        if self.reason not in _NOTE_REASONS:
+            raise ValueError(f"{self.reason!r} is no note reason (NoteReason).")
+
+
+#: The logger every note ``prepare()`` says is a record of: public, named on
+#: the reference page, so a script reads what was left out of ``data``, and
+#: why, from the records, and sets its level to silence them.
+NOTES_LOGGER = "cellucid.prepare"
+_NOTES = logging.getLogger(NOTES_LOGGER)
+# With no logging set up, the notes are seen as R's messages are, on standard
+# error, and a name the console cannot encode is escaped, never lost.
+_NOTES.addHandler(ConsoleWhenUnhandled())
+
+
+def say_note(note: Note) -> None:
+    """Say ``note``: one record of :data:`NOTES_LOGGER`, its message the
+    sentence and its attributes the note's fields (``component``,
+    ``reason``, ``elements``, ``text``), as cellucid-r's ``cellucid_note``
+    condition carries them. Every note ``prepare()`` says goes through here.
+
+    It is logged at ``WARNING``: with no logging set up, the logger's
+    handler, ``_console.ConsoleWhenUnhandled``, writes the sentence alone to
+    standard error, as R says a message, so a note is seen without any setup;
+    a handler of the caller's takes the records instead.
+    """
+    _NOTES.warning(note.text, extra=asdict(note))
+
+
+def names_made_unique_note(component: str, renamed: Sequence[tuple[str, str]], what: str) -> Note:
+    """The note of ``what`` (``"Cell names"``, ``"Gene names"``) made unique
+    (``renamed``: the ``(from, to)`` pairs :func:`..data_mapping.make_unique_names`
+    gives), naming each name held more than once."""
+    repeated = tuple(dict.fromkeys(name for name, _ in renamed))
+    text = unique_names_note(filled_from_index=0, renamed=renamed, source=None)
+    return Note(component, "names-made-unique", repeated, f"{what}: {text}")
+
+
+def storable_columns_noted(frame: Any, what: str, component: str) -> tuple[Any, Note | None]:
+    """``frame`` with the columns Cellucid stores (:func:`._inputs.storable_columns`),
+    and the note naming the others (``what``: how ``frame`` is named)."""
+    from ._inputs import storable_columns
+
+    stored, text = storable_columns(frame, what)
+    if text is None:
+        return stored, None
+    left = tuple(f"{what}[{str(column)!r}]" for column in frame.columns if column not in stored.columns)
+    return stored, Note(component, "no-encoding", left, text)
 
 
 def _class_names(value: object) -> set[tuple[str, str]]:
@@ -165,7 +270,7 @@ def _recorded_graph(key: str, record: Any) -> str | None:
     return DEFAULT_GRAPH_KEY if key == NEIGHBORS_RECORD and "connectivities_key" not in record else None
 
 
-def graph_record(uns: Mapping[str, Any], graph: str | None, *, where: str) -> tuple[Mapping[str, Any] | None, str | None]:
+def graph_record(uns: Mapping[str, Any], graph: str | None, *, where: str) -> tuple[Mapping[str, Any] | None, Note | None]:
     """Scanpy's neighbors record of the graph ``obsp[graph]`` in ``uns``, and a note.
 
     The record is the entry whose ``connectivities_key`` names ``graph``:
@@ -185,7 +290,12 @@ def graph_record(uns: Mapping[str, Any], graph: str | None, *, where: str) -> tu
     note = None
     if others:
         named = ", ".join(f"{where}[{key!r}] (of obsp[{records[key]!r}])" for key in others)
-        note = f"{named} not written: the neighbors record of a graph prepare() does not write (it writes one graph, and its record)."
+        note = Note(
+            "neighbors",
+            "record-of-unwritten-graph",
+            tuple(f"{where}[{key!r}]" for key in others),
+            f"{named} not written: the neighbors record of a graph prepare() does not write (it writes one graph, and its record).",
+        )
     return (None if chosen is None else uns[chosen]), note
 
 
@@ -223,9 +333,9 @@ def _uns_values(value: Any, label: str, unwritable: list[str]) -> Any:
     return None
 
 
-def neighbors_record(record: object, *, label: str, explicit: bool) -> tuple[dict[str, Any], str | None]:
+def neighbors_record(record: object, *, label: str, explicit: bool) -> tuple[dict[str, Any], list[Note]]:
     """The neighbors record ``prepare()`` writes as ``uns['neighbors']`` for
-    the graph it writes as ``obsp['connectivities']``, and a note.
+    the graph it writes as ``obsp['connectivities']``, and its notes.
 
     ``record`` is Scanpy's (``sc.pp.neighbors``' ``uns['neighbors']``) as
     its source holds it. ``connectivities_key`` names the graph as written;
@@ -234,7 +344,7 @@ def neighbors_record(record: object, *, label: str, explicit: bool) -> tuple[dic
     written without them: nothing is added that the source did not say.
     ``distances_key`` is left out, as the distances are (one graph is
     written). An entry no AnnData encoding holds (None, an object) and parts
-    of no Scanpy record are left out and named in the note; given
+    of no Scanpy record are left out and named in a note each; given
     ``explicit``-ly (``neighbors=``), such an entry is refused instead.
     """
     if not isinstance(record, Mapping):
@@ -253,9 +363,19 @@ def neighbors_record(record: object, *, label: str, explicit: bool) -> tuple[dic
             f"{what} cannot be written: a neighbors record holds connectivities_key, distances_key and params, "
             "and params hold texts, numbers, booleans, arrays of them and mappings."
         )
-    left = [*unwritable, *(f"{label}[{key!r}]" for key in other)]
-    note = None if not left else f"{left} not written: no part of Scanpy's neighbors record the file holds, or no value an AnnData stores."
-    return written, note
+    notes: list[Note] = []
+    if unwritable:
+        notes.append(Note(
+            "neighbors", "no-stored-value", tuple(unwritable),
+            f"{unwritable} not written: no value an AnnData stores.",
+        ))
+    if other:
+        parts = tuple(f"{label}[{key!r}]" for key in other)
+        notes.append(Note(
+            "neighbors", "not-a-record-part", parts,
+            f"{list(parts)} not written: no part of Scanpy's neighbors record the file holds.",
+        ))
+    return written, notes
 
 
 def is_cell_array(value: object) -> bool:
@@ -275,6 +395,12 @@ def _width(value: Any) -> int:
     return 1 if len(shape) == 1 else int(shape[1])
 
 
+def readable_obsm(obsm: Mapping[str, Any]) -> dict[str, Any]:
+    """The entries of an object's ``obsm`` ``prepare()`` reads (:func:`split_obsm`):
+    numeric arrays and data frames of numbers."""
+    return {key: value for key, value in obsm.items() if is_cell_array(value) or is_numeric_frame(value)}
+
+
 def split_obsm(obsm: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """An object's ``obsm`` as ``prepare()`` takes it: embeddings, and vector fields.
 
@@ -286,7 +412,7 @@ def split_obsm(obsm: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, dict[
     is kept too, under its key, and is never a vector field. Other tables and
     non-numeric arrays are not embeddings and are left out.
     """
-    arrays = {key: value for key, value in obsm.items() if is_cell_array(value) or is_numeric_frame(value)}
+    arrays = readable_obsm(obsm)
     fields: dict[str, dict[str, Any]] = {}
     vector_keys: set[str] = set()
     plain = {key: value for key, value in arrays.items() if is_cell_array(value)}
@@ -362,7 +488,69 @@ def default_expression_of(adata: Any, *, where: str = "adata") -> tuple[str | No
     return None, None, None, None
 
 
-def anndata_components(adata: Any, notes: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+def matrix_chosen_note(expression: str | None, text: str, *, where: str = "adata") -> Note:
+    """The note of :func:`default_expression_of` choosing ``raw`` or a layer
+    (``expression``: ``"raw"``, ``"layer:<name>"``) of ``where`` as the matrix
+    written as ``X`` (``where``: how the object is named, as there)."""
+    name = "raw" if expression == "raw" else f"layers[{str(expression).removeprefix('layer:')!r}]"
+    return Note("gene_expression", "matrix-chosen", (name if where == "adata" else f"{where}.{name}",), text)
+
+
+def _parts(where: str) -> str:
+    """How a part of the object ``where`` names is written: ``obsp['x']`` of
+    ``adata``, the object prepared, else under its name (``mdata.obsp['x']``,
+    ``mdata.mod['rna'].obsp['x']``)."""
+    return "" if where == "adata" else f"{where}."
+
+
+def entries_not_read(
+    obsm: Mapping[str, Any], *, read: Collection[str], where: str = "adata", why: str = "holds no numeric coordinates"
+) -> list[Note]:
+    """The notes naming the entries of ``where``'s ``obsm`` not among those
+    ``read`` (their keys), each with ``why`` it was not read."""
+    return [
+        Note("embeddings", "not-coordinates", (f"{_parts(where)}obsm[{key!r}]",), f"{_parts(where)}obsm[{key!r}] {why} and was not read.")
+        for key in obsm
+        if key not in read
+    ]
+
+
+def matrices_not_read(adata: Any, expression: str | None, *, where: str = "adata") -> list[Note]:
+    """The notes naming the layers and ``raw`` of ``adata`` (an AnnData, or
+    the modality ``where`` names) not read: ``prepare()`` writes one matrix of
+    it, ``expression`` (:func:`default_expression_of`)."""
+    notes = []
+    parts = _parts(where)
+    left = [name for name in adata.layers if expression != f"layer:{name}"]
+    if left:
+        notes.append(Note(
+            "gene_expression", "one-matrix", tuple(f"{parts}layers[{name!r}]" for name in left),
+            f"layers not read: {left} (prepare() writes one matrix; to write a layer: gene_expression=adata.layers[name])."
+            if where == "adata" else
+            f"{parts}layers not read: {left} (prepare() writes one matrix of a modality; to write a layer: "
+            f"{where}.X = {where}.layers[name]).",
+        ))
+    if adata.raw is not None and expression != "raw":
+        notes.append(Note(
+            "gene_expression", "one-matrix", (f"{parts}raw",),
+            "raw not read (prepare() writes one matrix; to write raw: gene_expression=adata.raw.X, var=adata.raw.var)."
+            if where == "adata" else
+            f"{parts}raw not read (prepare() writes one matrix of a modality, the one the viewer opens it with).",
+        ))
+    return notes
+
+
+def graphs_not_read(keys: Iterable[str], read: str | None, *, why: str, where: str = "adata") -> Note | None:
+    """The note naming the graphs of ``where``'s ``obsp`` (``keys``) but the
+    one ``read`` (None for none), with ``why``; None when there is none."""
+    other = [key for key in keys if key != read]
+    if not other:
+        return None
+    parts = _parts(where)
+    return Note("connectivities", "one-graph", tuple(f"{parts}obsp[{key!r}]" for key in other), f"{parts}obsp {other} not read ({why}).")
+
+
+def anndata_components(adata: Any, notes: list[Note] | None = None) -> dict[str, Any]:
     """Every component ``prepare()`` takes, as ``adata`` holds it.
 
     The expression matrix and its genes are the ones the viewer opens the
@@ -372,23 +560,20 @@ def anndata_components(adata: Any, notes: list[tuple[str, str]] | None = None) -
     (:func:`split_obsm`); ``obsp['connectivities']`` the neighbor graph,
     with Scanpy's record of it (:func:`graph_record`);
     ``uns['cellucid']`` the identity and launch defaults. What is not written
-    goes in ``notes``, by the component it would have been part of (shown
-    when that component comes from ``adata``), as cellucid-r names what it
-    does not write: obs and var columns of no AnnData encoding Cellucid
-    writes, obsm entries that are neither numeric arrays nor data frames of
-    numbers, layers, ``raw`` and
-    other obsp graphs.
+    goes in ``notes`` (:class:`Note`), by the component it would have been
+    part of (shown when that component comes from ``adata``), as cellucid-r
+    names what it does not write: obs and var columns of no AnnData encoding
+    Cellucid writes, obsm entries that are neither numeric arrays nor data
+    frames of numbers, layers, ``raw`` and other obsp graphs.
     """
     from ._inputs import ObsColors, held_obs_colors, storable_columns
 
     notes = [] if notes is None else notes
     embeddings, fields = split_obsm(adata.obsm)
-    obs, note = storable_columns(adata.obs, "obs")
+    obs, note = storable_columns_noted(adata.obs, "obs", "obs")
     if note is not None:
-        notes.append(("obs", note))
-    for key, value in adata.obsm.items():
-        if not is_cell_array(value) and not is_numeric_frame(value):
-            notes.append(("embeddings", f"obsm[{key!r}] holds no numeric coordinates and was not read."))
+        notes.append(note)
+    notes.extend(entries_not_read(adata.obsm, read=readable_obsm(adata.obsm)))
     components: dict[str, Any] = {
         "embeddings": embeddings,
         "obs": obs,
@@ -402,28 +587,29 @@ def anndata_components(adata: Any, notes: list[tuple[str, str]] | None = None) -
     expression, matrix, genes, chosen_note = default_expression_of(adata)
     if matrix is not None:
         components["gene_expression"] = matrix
-        var, note = storable_columns(genes, "raw.var" if expression == "raw" else "var")
+        var, note = storable_columns_noted(genes, "raw.var" if expression == "raw" else "var", "var")
         components["var"] = var
         if note is not None:
-            notes.append(("var", note))
+            notes.append(note)
     if chosen_note is not None:
-        notes.append(("gene_expression", chosen_note))
+        notes.append(matrix_chosen_note(expression, chosen_note))
     if expression not in (None, "X") and adata.X is not None:
         # X's genes, for a gene_expression= given in place of the matrix chosen
         # (a layer of X's genes, X itself): an explicit matrix goes with var.
         components[X_VAR_COMPONENT], _ = storable_columns(adata.var, "var")
-    left = [name for name in adata.layers if expression != f"layer:{name}"]
-    if left:
-        notes.append(("gene_expression", f"layers not read: {left} (prepare() writes one matrix; to write a layer: gene_expression=adata.layers[name])."))
-    if adata.raw is not None and expression != "raw":
-        notes.append(("gene_expression", "raw not read (prepare() writes one matrix; to write raw: gene_expression=adata.raw.X, var=adata.raw.var)."))
+    notes.extend(matrices_not_read(adata, expression))
     # The graph the viewer's default rule opens with (default_graph):
     # connectivities, else Seurat's <assay>_snn (an AnnData converted from a
     # Seurat object), written as obsp['connectivities'].
     graph = default_graph(adata.obsp.keys())
-    other = [key for key in adata.obsp if key != graph]
-    if other:
-        notes.append(("connectivities", f"obsp {other} not read (prepare() writes one graph, obsp[{graph!r}], as obsp['connectivities'], the viewer's neighbor graph)." if graph is not None else f"obsp {other} not read (no undirected neighbor graph: prepare() writes obsp['connectivities'] or a Seurat '<assay>_snn' graph)."))
+    note = graphs_not_read(
+        adata.obsp.keys(), graph,
+        why=f"prepare() writes one graph, obsp[{graph!r}], as obsp['connectivities'], the viewer's neighbor graph"
+        if graph is not None else
+        "no undirected neighbor graph: prepare() writes obsp['connectivities'] or a Seurat '<assay>_snn' graph",
+    )
+    if note is not None:
+        notes.append(note)
     if graph is not None:
         components["connectivities"] = adata.obsp[graph]
     components.update(graph_record_components(adata.uns, graph, where="uns", notes=notes))
@@ -432,17 +618,17 @@ def anndata_components(adata: Any, notes: list[tuple[str, str]] | None = None) -
 
 
 def graph_record_components(
-    uns: Mapping[str, Any], graph: str | None, *, where: str, notes: list[tuple[str, str]] | None
+    uns: Mapping[str, Any], graph: str | None, *, where: str, notes: list[Note] | None
 ) -> dict[str, Any]:
     """The ``neighbors`` component of the graph ``obsp[graph]`` an object
     gives (:func:`graph_record`), as :func:`neighbors_record` writes it;
-    empty when no record names the graph. Notes go under ``neighbors``."""
+    empty when no record names the graph. Its notes go in ``notes``."""
     record, note = graph_record(uns, graph, where=where)
     if note is not None and notes is not None:
-        notes.append(("neighbors", note))
+        notes.append(note)
     if record is None:
         return {}
-    written, note = neighbors_record(record, label=f"{where}[{NEIGHBORS_RECORD!r}]", explicit=False)
-    if note is not None and notes is not None:
-        notes.append(("neighbors", note))
+    written, left = neighbors_record(record, label=f"{where}[{NEIGHBORS_RECORD!r}]", explicit=False)
+    if notes is not None:
+        notes.extend(left)
     return {"neighbors": written}

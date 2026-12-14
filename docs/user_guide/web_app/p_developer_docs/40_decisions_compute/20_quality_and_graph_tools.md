@@ -444,7 +444,8 @@ each step's method has a reference (a row of `REFERENCE_PACKAGES`, keyed by the 
 `scanpy`, `sklearn`, `scib`, `miloR`), and `referencePackage(reference)` answers that name, the name the lines call it
 by (the row's prefix: `sc`, `np`, `miloR`) and the language. A chain is of one language (a chain mixing two is refused
 where the chains are written) and loads its steps' packages beside its `needs` (what a reference calls only for some
-options: igraph for scanpy's Leiden and PAGA, scikit-misc for seurat_v3). The script offers each chain to the
+options: igraph for scanpy's Leiden and PAGA, scikit-misc for seurat_v3, scikit-image for Scrublet's threshold when
+none is given). The script offers each chain to the
 reference environments of its language in order and runs it in the first that has every package installed: Python
 `datasets`, `compute-references`, `palantir-ref`; R `r`, `milor-ref`. A Python chain's namespace binds each reference
 package to the name its lines call it by (`palantir`, `scib`) beside `sc`, `np`, `pd` and `adata`. An R chain runs in

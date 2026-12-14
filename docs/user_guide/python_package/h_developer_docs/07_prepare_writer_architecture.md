@@ -60,7 +60,7 @@ Cellucid-ready AnnData without `uns['cellucid']` (`_mudata.py`). One modality
 | Module | Responsibility |
 |---|---|
 | `_prepare.py` | {func}`~cellucid.prepare`: the required `format` (a call without it is refused with the choices), the output target, argument checks, the launch defaults, `uns['cellucid']`, then one call to the writer |
-| `_data.py` | what `data=` supplies: the components of an AnnData, of a MuData's root, or of one of its modalities |
+| `_data.py` | what `data=` supplies: the components of an AnnData, of a MuData's root, or of one of its modalities; and the notes `prepare()` says of it (`Note`: the argument the part belongs to, a reason code, the parts named, the sentence), each said through `say_note()` as a record of the logger `cellucid.prepare` (`NOTES_LOGGER`) whose attributes are the note's fields; `entries_not_read()`, `matrices_not_read()` and `graphs_not_read()` make the notes of what an AnnData, a MuData's root or a modality holds and is not read, one rule for every path. The codes are `NoteReason`, the list `prepare_note_reasons.json` holds for this package (shared byte for byte with cellucid-r, which gives the same code for the same case) |
 | `_inputs.py` | every input check and conversion: element keys, embeddings, vector fields, `obs`/`var` columns, cell and gene names, the expression matrix and its dtype, the graph, linked text |
 | `_outliers.py` | the latent-space outlier quantiles stored with `latent_key`: every categorical, text, boolean and nullable boolean `obs` column, by the rule the web app and cellucid-r compute to the same bytes |
 | `_store.py` | the element writer (`h5py` or `zarr`), chunk sizes, codecs, consolidated metadata, the `.zarr.zip` packing, and the staged, atomic placement |

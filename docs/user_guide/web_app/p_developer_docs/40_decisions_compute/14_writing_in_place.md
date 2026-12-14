@@ -146,7 +146,9 @@ and no listing of the folder (`anndata-reader-worker.js` `adoptSaved`):
    written again, its catalog record moved, its bytes where they are; its group re-derived from its manifest and the
    matrix's shape, `AnnDataReader.keptIdentityChanged`, checked against the digest it was filed under). Each
    computed result likewise (`computed-store.js` `refile`: records, entries, scopes and every holder in one catalog
-   transaction, `catalog.refile`), the store filing under the new identity from then on.
+   transaction, `catalog.refile`), the store filing under the new identity from then on. A gene index run whose
+   group the folder as it is now cannot name (of a matrix it no longer holds, or whose group cannot be made again
+   from its manifest) is forgotten: no opening of the folder could find it again.
 6. **A result the file holds whole has no holder** (`computedRefer` in the worker): its values are the file's, so
    its bytes go from the computed store at once; every holder is told again after the save. A step that names it
    finds it in the file; one whose element a later save replaced makes it again from its recipe.
@@ -157,6 +159,19 @@ and no listing of the folder (`anndata-reader-worker.js` `adoptSaved`):
    is another array under a key the dataset has, not a key that joined: the mount's difference names it replaced
    when it joins, and replaced again when it leaves (the folder's element under the key again), so the page reads
    that field again either way (`reader/mounted.js` `_mount`).
+8. **A save that fails or is cancelled** is finished or undone at once (`in-place.js` `recover`). Past its commit
+   (the journal at `show` or later), the recovery finishes it and the save resolves whole, as a cancel there does,
+   so it is taken in as any save. Before it, the save is undone and fails; what the save and its undoing changed of
+   the folder (the lists it rewrote, the elements it hid and removed: a replace cannot be undone without its old
+   bytes) is handed to the reader first (`writeInPlace`'s `onRecovered`, the worker's `adoptSaved`), which takes it
+   as after a save. The failure then carries it across the wire in a save's answer's shape (`utils/error-wire.js`
+   `folderChanges`, `withFolderChanges`, `folderChangesOf`: `{written, removed, files, gone, mount}`). The client
+   takes it as after a save (`AnnDataReaderClient._followFolder`: the source a new worker would open is the folder as
+   it is now, the mount the reader's), the adapter reads the file's metadata again
+   (`BaseAnnDataAdapter._followFolder`), and the page follows the mount (`anndata-copy-save.js` `saveIntoFolder`:
+   `computed.fileChanged`) before the failure is said. An element the undoing removed (one this save was removing,
+   whose removal had begun) leaves the page. The next save finds the folder as the reader has it, and asks for no
+   reopen.
 
 #### The columns Cellucid wrote, listed beside a launch's columns
 
@@ -372,6 +387,20 @@ the launch does not name stays out.
   every cache of the store is keyed by path; a node made again names its pieces anew, and an old node can never take
   the new files for its own (it refuses, loudly). Cheaper and surer than evicting by prefix from three caches and the
   reads in flight.
+- **A failure past the commit resolves the save.** From the commit on, every way forward finishes the save (a cancel
+  there is not taken); once the recovery finished it, the folder holds the save whole, and failing would leave the
+  reader and the page on a folder that holds what they were told was not saved.
+- **What an undone save changed goes to the reader with the failure, not after it.** The save holds the folder's lock
+  while it hands the changes over, so no other save plans against the folder between the undoing and the reader
+  taking it in; the reader takes it as it takes a save (`adoptSaved`), one path for both.
+- **A save undone answers its failure with what its undoing changed** (2026-12-12), a field the error wire keeps
+  (`folderChanges`), read on the failure or the one it explains (`folderChangesOf`). The page and the client heard
+  only the failure: an element the undoing removed stayed listed until the dataset was read again, and the client's
+  copy of the folder's files was the folder as opened. Not chosen: an event before the reply (the adapter and the
+  save's job need it with the failure, so a second channel would be joined to the failure anyway).
+- **A gene index the folder can no longer name is forgotten at the refile.** It was filed under a group of the
+  folder as it was; the folder's identity changed, so no opening finds it, and kept it would hold its bytes until the
+  person cleared it in the Stored dialog.
 - **Refile, not move.** The open dataset reads its kept results through their files; moving OPFS files under those
   reads would break them. A result is found by what it is filed under (`[address, fileKey, 'computed', id]`) and read
   at its record's path, so its bytes stay; new results go to the store's own folder.
@@ -509,10 +538,6 @@ Nothing timed: the read is one `uns` record, only for a launch naming `obsKeys`.
   Cellucid wrote (both marks, or its record of computed results; below); a replace whose presentation is the folder's own is refused, never written.
 - A recovery refused leaves the journal until the person removes it: the failure card's **Remove the record**, or by
   hand.
-- The writer's refusals of a plan that would write over the folder (`… is the folder's own`, `… is in the folder
-  already: a save into it adds new elements …`) carry no code, and `anndata-in-place-contract` matches them by
-  fragments, as `history-anndata-copy` matches the copy-only row's note and the copy's other notes ("absent", "not
-  applied"); the fix is a key beside the words where the product decides, as the codes above.
 - The permission step and a real local folder are the page's and the owner's check: automation cannot grant read-write access to a real folder, so the specs run on the private file system through the same interface.
 
 #### The plan's in-place mode, the action, the dialog, the permission
@@ -524,11 +549,9 @@ Nothing timed: the read is one `uns` record, only for a launch naming `obsKeys`.
 
 #### After the save: the reader adopts the folder
 
-- A save that fails or is cancelled is finished or undone at once (`in-place.js` `recover`), which rewrites the
-  consolidated metadata; the reader does not take that rewrite, so the next save says the folder changed and asks for
-  it to be opened again.
-- A gene index run of a matrix the folder no longer holds, or whose group cannot be re-derived, stays under the
-  identity before (never found again; the Stored dialog lists and clears it).
+- An interrupted save the next save finishes (`finishInterrupted`) that rewrote a document the reader read still
+  stops that save with "Open the folder again" (`SAVE_FINISHED`): the elements that save wrote or removed are not
+  the reader's to name from its journal.
 
 #### The columns Cellucid wrote, listed beside a launch's columns
 

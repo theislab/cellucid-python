@@ -132,7 +132,7 @@ steps*) and the latest three show, with the words and notes that made them, so y
 can follow it without a growing wall. Nothing is taken away: opened, the
 turn is as it was made, and **Show**, **Sent**, **Undo turn**, **Copy** and
 **Export** work as before; the exported chat lists every call, named as its
-row is. A screen reader hears the agent's words and each turn's summary
+row is, and a step by what it did in full. A screen reader hears the agent's words and each turn's summary
 once, not every call.
 
 A turn that made no step (it only read, or asked for what was so already)
@@ -142,8 +142,9 @@ nothing changed and says so, rather than that it made the change.
 
 With your next message the agent is told what changed in the history since
 its last turn: which of its steps you undid or removed, and which steps you
-(or a notebook, or another agent) took, by their labels, a step you took
-while its turn ran included. When another history is shown than the one of
+(or a notebook, or another agent) took, each by what it did in full (the
+sentence its details show, without what "names and summaries only" keeps
+out), a step you took while its turn ran included. When another history is shown than the one of
 its last turn (you loaded a session file beside yours, opened a saved state,
 started a tracker or opened another dataset), it is told which one, where it
 came from (the session file's name), how many steps are in effect there and

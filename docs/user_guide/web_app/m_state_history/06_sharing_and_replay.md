@@ -416,7 +416,7 @@ differ and from which step (`Not reproduced: Highlights differs from step 9
 The replay runs on what you see, and at its end you are back on the step you
 were on. A step that could not run at all, because its field could not be read
 (the host is failing, or the store changed on its host), gives no verdict: it
-says `“Main” was not verified, because step 3 (“Colored by sex”) could not
+says `“Main” was not verified, because step 3 (“Color: sex”) could not
 run: …`, and nothing else changes. Verify again once the data can be read.
 
 ---

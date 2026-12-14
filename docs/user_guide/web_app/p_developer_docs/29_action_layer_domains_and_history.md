@@ -100,7 +100,8 @@ catalog fails on it.
 | `keepsWhenStopped` | no (default `false`) | Stopped while it runs (the person's Stop of an agent turn), it keeps what it did and its step instead of being rolled back; its implementation hears the signal and ends where it is (`camera-path.play`: the camera stays where the film stopped). Only for an action that records a step. Not in the shared catalog document: it is the page's own. |
 | `prepares` | no (default `false`) | Its result takes long work that changes no state (minutes of computing), so that work runs outside every order. Its implementation gives `plan` and `prepare` beside its handler (`provide(type, handler, {plan, prepare})`): `plan` reads what the work needs from one state, in order with the other actions; `prepare` does the work while the person goes on (other actions, undo, redo, another branch); the handler then puts the finished result into the state, and the step lands at the head as it is then, holding its inputs as `plan` read them ({ref}`prepared-actions`). Only for an action that records a step and reads an input, never with `supersede`, `coalesce` or `keepsWhenStopped`. In the shared catalog document. |
 | `rerun` | no (default `false`) | Whether the same parameters dispatched again bring a stale step's own result up to date with its inputs: `analysis.run`, and `highlight.category` and `highlight.range`, which give a group already on the page the cells the view shows now, in place ("Updated the cells of …"). Only a stale step of such an action gets **Run again** in the State panel (`ui/modules/state/step-details.js`); an action that adds another of what it made (`view.keep`, `field.duplicate`) or only sets options does not. Needs `reads` (only a step with inputs is stale). Not in the shared catalog document: it is the page's own. |
-| `describe(params, outcome)` | yes | The timeline label and the sentence the methods paragraph uses: one line, past tense. |
+| `describe(params, outcome)` | yes | A step's label: one line of the history's narrowest row, past tense ("Leiden at 0.5", "Min %: 10"); the confirm card, a decline and an agent's activity line say it too. |
+| `sentence(params, outcome)` | for an action that touches a domain the methods text reports (`METHOD_DOMAINS`, `domains.js`); `tests/action-catalog-contract.test.mjs` holds the catalog to it | A step's sentence: what was done, on which cells and fields, with which inputs and results ("Computed PCA of values normalized to 82 · log1p on T cell and NK of cell_type: 5 components of 10 genes, 76.1% of the variance"). The methods text, the report and the step's details say it. Left out, a step's sentence is its label (`sentenceOf`). |
 | `code(params)` | yes | One line of pseudocode (`color_by("cell_type")`). |
 | `result` | for every effect that records no step (`read`, `control`, `history`, `dataset`, `outside`) | The schema of what the action answers. |
 | `version` | only for an action whose steps are recorded (effect `state`, `view` or `layout`; default `1`), and refused for any other, whose `version` is `null` | The version of its parameters. A step records it (`Step.v`), so a history recorded with older parameters keeps replaying: `upgradeParams(definition, from, params)` brings them to this version first. A change to `params` (beyond its descriptions) bumps it, adds the upgrader and keeps an example of the new version (`tests/fixtures/action-versions/<type>@<version>.json`, written by `scripts/generate-action-versions.mjs`); `tests/action-versions-contract.test.mjs` fails on a params schema that changed without a bump, and on an older example that no longer upgrades to valid parameters. |
@@ -158,6 +159,22 @@ Subscribers hear no `asking` for it: that event is the confirmer's question to
 an agent's person. `history.anndata.save` awaits its four this way: the Save
 dialog's where and what a save into the folder does, the browser's save dialog
 and its leave to write.
+
+A sign-in a read of the dataset meets (a Drive file whose sign-in expired) is
+asked far below any action, by the reader, so it is claimed rather than
+awaited. While a dispatch's own code runs -- its handler, its plan, what it
+requires -- the dispatcher claims the reads of the page's open dataset for it
+(`asOwnCode`, `utils/person-wait.js` `claimDatasetReads`), and the page's
+reader asks those claims once its dataset is open: a save's copy and an
+analysis run each wait on the person as their own dispatch, with nothing
+written in their implementation. Two kinds of read are not a
+dispatch's own code and keep claims of their own: a computation's long work
+(`prepare`), which waits its turn behind other runs and claims the readers it
+reads (the open dataset's and a reference's) from its turn; and an opening,
+whose reads go through a reader no action reads through yet and ask the page's
+claims (`claimWaitsOnPerson`: the opening's, a subsample's reopening, a history
+restore). Which read met a sign-in cannot be told when two actions read at
+once (one target serves every read of a file): the newest claim takes it.
 
 ### The parameter schema subset
 
@@ -785,7 +802,11 @@ session follows alike: names (`x-names`) and how a category is named
 column holds it as text, a number or a flag, with examples each package's
 tests read back through its own rule), and when values an apply would write
 are held already (`x-sameNumbers`, `sameNumbers`: numbers of one kind at any
-width, floats or integers, with examples read back the same way).
+width, floats or integers, with examples read back the same way), and what a
+highlight group's obs column is named (`x-highlightColumns`, `highlightColumn`:
+`cellucid_highlight__<page>__<group>` from the page's name and the group's
+label, the one name a copy, an apply, the cell exports and each package's pull
+give it, with examples read back the same way).
 
 ### Trackers, branches and steps (`model.js`, `tree.js`)
 
@@ -805,7 +826,9 @@ steps between, never the depth; walks are loops, never recursion.
 | `kind` | `root`, `action`, `outside` (a change made outside an action, "Changed outside the history") or `squashed` |
 | `type`, `params`, `v`, `code` | The action (`history.outside-change` for an outside change), its parameters by name (cells by original position), the version of its parameters (`Step.v`) and its pseudocode line; null for the root and a squashed step |
 | `by`, `at`, `until`, `merged`, `ms` | Who acted (`By`: origin, agent and model, host, turn, the person's name when set), when, and how long (a coalesced gesture's span and count) |
-| `label` | `describe(params, outcome)` |
+| `label` | `describe(params, outcome)`: its history row |
+| `sentence` | An action's `sentence(params, outcome)` (`sentenceOf`), then the views it changed with their labels (`in View 2 "Early"`) and the action that required it (`, for Compute Leiden`: `model.js` `stepSentence`); null for the root, an outside change and a squashed step |
+| `views` | The views it changed as the Compare views list numbers them (`View 2`), when several were open and it changed some, not all; its row shows them beside its label |
 | `touches`, `before`, `after` | The domains whose hash changed, and their value hashes before and after |
 | `reads` | The value hash of each result input the action declares (`reads`): what decides staleness |
 | `status`, `reason` | `applied`, or `unapplicable` with the reason; a step is never dropped |
@@ -840,7 +863,8 @@ any step needs no recomputation.
   required them ("Sum", then "Sum (again)"). A step the person's own act
   came before, a step on another branch and a step of an agent's turn or of
   a replay stand alone. Every required action's step says what it was for in
-  its label ("b from a, for Sum").
+  its sentence ("b from a, for Sum"), never in its label: in the State panel
+  the group says it, its row one line.
 - **Squash** (`history.squash`): consecutive steps become one squashed step
   (cause `steps`) that takes the id of the range's last step, the one
   exception to ids never being reused, so a step or a branch after the range
@@ -1060,9 +1084,11 @@ held per view is compared at the view the step acted in (the part its owner
 names: the entry at the `views` value's `focus` when the step ran), so
 keeping a view or changing another view's filters marks nothing stale
 (parts, below). With several views, a
-step that changed some per-view domain in some views, not all, names them in
-its label (`history.js` `labelWithViews`, `viewNameInValue`), which the
-methods text and the pseudocode report repeat. The state an action's parameters' names resolve in is its
+step that changed some per-view domain in some views, not all, names them
+(`history.js` `changedViews`, `viewNameInValue`): beside its label in its
+history row (`Step.views`, "View 2"; its label stays its action's, one line)
+and in its sentence (`in View 2 "Early"`), which the methods text and the
+report say. The state an action's parameters' names resolve in is its
 `context`, never recorded, so a rename or a focus change never marks a step
 stale. Result inputs and name context together decide which dependants a
 deleted step applies again. `tests/action-reads-contract.test.mjs` checks the
@@ -1567,9 +1593,14 @@ folder. The file's profile:
    declares in `reads` every input any of its parameters can make it read;
    its implementation gives `plan` and `prepare`, and `requires` when it
    needs another action's result first ({ref}`prepared-actions`).
-4. **`describe(params, outcome)` and `code(params)`**: one line each, from the
-   parameters (names, never positions), so a shared history reads the same on
-   any machine.
+4. **`describe(params, outcome)`, `sentence(params, outcome)` and
+   `code(params)`**: from the parameters (names, never positions), so a shared
+   history reads the same on any machine. `describe` is one line of the
+   history's narrowest row (`tests/browser/history-graph.spec.mjs` renders
+   every action's labels from `tests/helpers/step-label-cases.mjs`); an
+   action that touches a domain the methods text reports also says its step
+   in full (`sentence`): the cells, fields and inputs it acted on and its
+   results.
 5. **Provide the implementation from the module that owns the state**:
    `getActions().provide(type, handler)` when the owner starts, and call the
    returned remover when it ends (`provided` and `unprovided` say what is

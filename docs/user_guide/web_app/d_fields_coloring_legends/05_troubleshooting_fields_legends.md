@@ -440,7 +440,7 @@ counts, and what to do instead are in
 
 ### How to confirm
 
-- If you see `🗳️` next to a field name in the categorical dropdown, voting mode is enabled.
+- If you see “(voting)” after a field name in the categorical dropdown, voting mode is enabled.
 - If you just clicked a gene and the app is loading, controls may be disabled briefly.
 
 ### Fix

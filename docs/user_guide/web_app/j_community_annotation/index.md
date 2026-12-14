@@ -65,7 +65,7 @@ You are contributing labels, votes, and comments. You do **not** manage the repo
 4) In the four-step wizard, use **Continue with GitHub**, install/authorize the
    app if needed, select a repository, and choose **Connect**.
 5) In **Sync**, click **Pull latest**.
-6) Pick a 🗳️-marked categorical column (e.g. `leiden`).
+6) Pick a categorical column marked “(voting)” (e.g. `leiden`).
 7) Click a category (cluster) to open the voting modal.
 8) Vote, comment, and add suggestions; then **Publish** so others can see your work.
 
@@ -249,7 +249,7 @@ Use this as a first-stop map. Each row links to the page where the full troubles
 | Repo doesn’t appear at **Choose repository** | GitHub App not installed / repo not selected | **Add repo**, then **Reload** | {doc}`03_ui_reference` |
 | “Dataset mismatch” / can’t Pull | Dataset id missing in `annotations/config.json` | Ask an author to connect + Publish config | {doc}`02_author_guide` |
 | You voted, but others don’t see it | You didn’t Publish, or PR not merged | Publish (or check PR merge) → others Pull | {doc}`01_annotator_guide` |
-| Everything is disabled | Column is closed 🗳️🏁, or you’re signed out | Check column badge → re-sign-in → Pull | {doc}`01_annotator_guide` |
+| Everything is disabled | Column is closed (“(voting closed)”), or you’re signed out | Check the column's name → re-sign-in → Pull | {doc}`01_annotator_guide` |
 | Pull/Publish keeps failing | Network / rate limits / storage restrictions | Retry; then check browser storage and exact error text | {doc}`03_ui_reference` |
 | Pull warns that files were left out | Those contributor files are not valid annotation files | Open the warning's details; ask the author to fix them | {doc}`02_author_guide` |
 

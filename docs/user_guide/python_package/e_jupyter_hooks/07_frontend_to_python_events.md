@@ -170,7 +170,7 @@ travels as a text frame. Python decodes the body and builds this record:
 ```python
 {
     "requestId": "exact-request-id",
-    "step": {"id": "s4", "label": "Colored by cell_type"},   # or None: a read, or a change that made none
+    "step": {"id": "s4", "label": "Color: cell_type"},       # or None: a read, or a change that made none
     "unrecorded": None,                                       # why a change made no step ("unchanged", "paused", ...)
     "outcome": None,                                          # a change's outcome, or a read's result
 }

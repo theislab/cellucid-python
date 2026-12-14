@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 #: The model's version (``HISTORY_MODEL_VERSION``).
-HISTORY_MODEL_VERSION: Final = 4
+HISTORY_MODEL_VERSION: Final = 5
 
 #: Id forms, as regular expressions (``HISTORY_ID_PATTERNS``).
 ID_PATTERNS: Final[_Mapping[str, str]] = {'branch': '^b(0|[1-9][0-9]*)$', 'group': '^g(0|[1-9][0-9]*)$', 'journal': '^j(0|[1-9][0-9]*)$', 'note': '^n(0|[1-9][0-9]*)$', 'step': '^s(0|[1-9][0-9]*)$', 'tracker': '^t-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
@@ -36,6 +36,8 @@ ROOT_LABELS: Final[_Mapping[str, str]] = {'import': 'Loaded from a session file'
 NAME_WHITE_SPACE: Final = (0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x0020, 0x00a0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff)
 #: The state domains, in the order a full restore applies them.
 DOMAINS: Final = ('cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout')
+#: The domains whose change a methods section reports: a step that changes one is listed in the methods text.
+METHOD_DOMAINS: Final = ('computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'active-field', 'filters', 'visibility', 'highlights', 'analysis')
 #: What an action may declare it reads: the domains and ``history``.
 READ_INPUTS: Final = ('cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout', 'history')
 #: The structural edits the journal keeps.
@@ -443,6 +445,8 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('notes', 'notes', {'type': 'array', 'item': {'type': 'record', 'name': 'Note', 'nullable': False}, 'nullable': False}, False),
         ('bookmark', 'bookmark', {'type': 'name', 'nullable': True}, False),
         ('group', 'group', {'type': 'id', 'kind': 'group', 'nullable': True}, False),
+        ('sentence', 'sentence', {'type': 'text', 'nullable': False}, True),
+        ('views', 'views', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, True),
     ),
     'Tracker': (
         ('id', 'id', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
@@ -568,7 +572,7 @@ INVARIANTS: Final[_Mapping[str, tuple[str, ...]]] = {
     'Squash': ('count is set exactly for steps and clear (the steps it replaced); paused and share leave it null.', 'by names each author once, in the order they first acted; it is empty exactly for share.', 'carried is empty but for cause steps.'),
     'StaleStep': ("step is an applied step on the path from its tracker's root to its head.", 'inputs is not empty; each is an input the step read (a key of its reads), once, in the order of x-readInputs.', "Each input's cause is null or a step on that path other than the step: before it exactly when during, else after it; history's is null and never during.", "cause is the input cause that comes first on the path, or null when every input's is."),
     'Start': ('from is set exactly for replay and import; report exactly for replay; mapping only for replay.', 'An import names its file (from.file).'),
-    'Step': ('kind is root exactly for the root, s0: no parent, no action (type, params, v, code null; touches, before, reads empty; merged 1; ms null; status applied; no group).', "Every other step's id is greater than its parent's.", 'An action names its type, its parameters and their version (v); an outside change its type (history.outside-change) and parameters; a squashed step none of them (type, params, v, code, coalesceKey, replayOf null) and says what it stands for (squashed).', 'squashed is set exactly for kind squashed; v only for kind action.', 'touches are distinct, in domain order, and before and after hold exactly those domains.', 'unapplicable steps say why (reason).', 'until is not before at.', 'kind is outside exactly when type is history.outside-change, and exactly when by.origin is "outside".'),
+    'Step': ('kind is root exactly for the root, s0: no parent, no action (type, params, v, code null; touches, before, reads empty; merged 1; ms null; status applied; no group).', "Every other step's id is greater than its parent's.", 'An action names its type, its parameters and their version (v); an outside change its type (history.outside-change) and parameters; a squashed step none of them (type, params, v, code, coalesceKey, replayOf null) and says what it stands for (squashed).', 'squashed is set exactly for kind squashed; v only for kind action; sentence and views are there exactly for kind action.', 'touches are distinct, in domain order, and before and after hold exactly those domains.', 'unapplicable steps say why (reason).', 'until is not before at.', 'kind is outside exactly when type is history.outside-change, and exactly when by.origin is "outside".'),
     'Tracker': ('Steps, branches and the journal are listed in id order; every id is below its counter (nextStep, …).', "One root (s0); every step is its parent's child and every child its step's.", 'Exactly one branch has no fork step (base null); it holds the root.', 'The steps of a branch form one line, from the child of its base to its tip, with no other step.', 'A branch does not fork from its own step.', 'Branch and group names are unique by key, and none has the form of an id of its kind; bookmarks are unique by key.', 'Every group has at least one step; its steps (those naming it) are consecutive steps of one branch.', "A group never cuts a run of one turn's consecutive steps on its branch: a step and its parent on the same branch, of the same turn, are in the same group (or both in none). A turn acting again after someone else's step starts a new run.", 'A paused tracker names who paused it, then who acted while paused, each once.', 'Bookmarks are unique by key across steps and the bookmarks squashed steps carry; a squashed step holds the notes it carries.', "The head is on the path of the active branch's tip; an archived active branch holds the head.", 'The main branch is not archived.', 'Note ids are unique across the tracker (its notes, branches, groups, steps and turns).', "Every step's turn is one of its turns; the root is by whoever started the tracker.", 'A removed tracker keeps its removal (an unpurged tracker.remove entry) in its journal.'),
     'Turn': ("by.origin is agent or host, and by.turn is the turn's id.", 'Every turn has at least one step of its tracker.'),
 }
@@ -1325,7 +1329,7 @@ class Step:
     code: str | None
     """Its pseudocode line as recorded; null for the root, an outside change and a squashed step."""
     label: str
-    """What it did, in a sentence."""
+    """What it did, in a few words: its history row (the catalog's describe)."""
     by: By
     """Who took it."""
     at: float | None
@@ -1362,6 +1366,10 @@ class Step:
     """Its bookmark, unique in its tracker."""
     group: str | None
     """The group it is in, or null."""
+    sentence: str | None
+    """An action's: what it did, as the methods text says it: what was done, on which cells and fields, with which inputs and results (the catalog's sentence), then the views it changed ("in View 2") and the action that required it (", for Compute Leiden"). Left out of the root, an outside change and a squashed step."""
+    views: tuple[str, ...] | None
+    """An action's: the views it changed, as the Compare views list numbered them then ("View 2"), when several were open and it changed some of them, not all, and its label names none; empty otherwise. Its row shows them beside its label; its sentence names them with their labels. Left out of the root, an outside change and a squashed step."""
 
 
 @dataclass(frozen=True)

@@ -122,7 +122,8 @@ def _string_prefix(node: ast.expr) -> tuple[str, bool] | None:
 
 def _web_paths_the_tests_name() -> list[tuple[str, bool]]:
     """Each path of the web app's checkout a test names (``web_file()``, the
-    ``theirs`` of ``assert_shared_file()``, the script of ``rendered_by_web()``),
+    ``theirs`` of ``assert_shared_file()``, the script of ``rendered_by_web()``
+    and ``exported_by_web_script()``),
     as its known leading text and whether that is the whole path."""
     named: list[tuple[str, bool]] = []
     for test_file in sorted((REPOSITORY_ROOT / "tests").glob("*.py")):
@@ -131,7 +132,7 @@ def _web_paths_the_tests_name() -> list[tuple[str, bool]]:
                 continue
             keywords = {keyword.arg: keyword.value for keyword in call.keywords}
             argument: ast.expr | None = None
-            if call.func.id in {"web_file", "rendered_by_web"} and call.args:
+            if call.func.id in {"web_file", "rendered_by_web", "exported_by_web_script"} and call.args:
                 argument = call.args[0]
             elif call.func.id == "assert_shared_file":
                 repository = keywords.get("repository")

@@ -155,6 +155,56 @@ A loaded dataset in Cellucid: the sidebar controls the active view while the cat
 .. autofunction:: restore_original_order
 ```
 
+(prepare-notes)=
+## Reading the notes
+
+Each note is one record of the logger `cellucid.prepare`, logged at `WARNING`.
+With no logging set up, the logger writes its sentence alone to standard error
+(a character the console cannot encode is escaped, never lost), so the notes
+are seen in a script and a notebook without any setup; once any handler is set
+up (`logging.basicConfig`, your own), that handler alone writes them. The record's
+message is the sentence, and the record carries the note as four attributes,
+the fields of cellucid-r's `cellucid_note` condition:
+
+| Attribute | What it holds |
+|---|---|
+| `component` | the `prepare()` argument the part belongs to (`"obs"`, `"gene_expression"`, `"connectivities"`); given, that argument replaces the part and the note is not said |
+| `reason` | why, as a code (`"names-made-unique"`, `"no-encoding"`, `"one-matrix"`, `"one-graph"`, `"no-embedding"`, …) |
+| `elements` | where each part is in `data`, a tuple (`("layers['counts']",)`, `("mdata.mod['rna'].obsp['distances']",)`; the names themselves, for names made unique) |
+| `text` | the sentence, the record's message |
+
+Every code, its meaning and which package gives it are listed in
+`prepare_note_reasons.json`, shipped with the package
+(`importlib.resources.files("cellucid") / "prepare_note_reasons.json"`); a case
+both packages meet has one code. A handler of your own reads the records (and
+takes them in place of the sentences on standard error):
+
+```python
+import logging
+
+import cellucid
+
+class KeepNotes(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.notes = []
+
+    def emit(self, record):
+        self.notes.append(record)
+
+kept = KeepNotes()
+logger = logging.getLogger("cellucid.prepare")
+logger.addHandler(kept)
+try:
+    cellucid.prepare("pbmc.zarr", format="zarr", data=adata)
+finally:
+    logger.removeHandler(kept)
+left_out = [(note.reason, note.elements) for note in kept.notes]
+```
+
+Silence them, once checked, with
+`logging.getLogger("cellucid.prepare").setLevel(logging.ERROR)`.
+
 ---
 
 ## Edge cases
@@ -168,6 +218,15 @@ A loaded dataset in Cellucid: the sidebar controls the active view while the cat
 - **Names.** Repeated cell or gene names are made unique (`MATR3`, `MATR3-1`)
   and reported; keys and columns must be portable path components
   ({doc}`../../c_data_preparation_api/02_input_requirements_global`).
+- **Notes.** What `prepare()` changes of `data`, or does not read or write as
+  `data` holds it, it says as a note of one line and goes on: names made
+  unique, a column of no AnnData encoding, a layer, `raw`, graph or `obsm`
+  entry not read (of an AnnData, a MuData's root or one of its modalities), a
+  part of a record, colors that cannot color their column, a dataset with no
+  embedding. A note about a part an argument replaces (`obs=`,
+  `connectivities=`) is not said. Each note is a record of the logger
+  `cellucid.prepare` with a reason code, the code cellucid-r's
+  `cellucid_prepare()` gives the same case ({ref}`prepare-notes`).
 - **Values.** Expression and the graph must be finite and fit in float32;
   embeddings and vectors fit float32, a row of NaN being a cell the array does
   not place (written as given, not drawn in that embedding); `obs`/`var`

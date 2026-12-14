@@ -25,9 +25,10 @@ import importlib.util
 import json
 import re
 import subprocess
+import tomllib
 import warnings
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import anndata as ad
 import mudata as md
@@ -35,14 +36,18 @@ import numpy as np
 import pandas as pd
 import pytest
 import zarr
+from _prepare_notes import notes_logged
 from _repository_source import CHILD_PROCESS_FENCE
 from _web_root import assert_shared_file, node_executable, sibling_dir, web_file
 from scipy import sparse
 
+import cellucid
 from cellucid import prepare, restore_original_order
 from cellucid._anndata_files import AnnDataContents
 from cellucid._launch_defaults import launch_defaults
 from cellucid.anndata_session._groupings import RENAMED_COLUMN_NOTE
+from cellucid.prepare_data._data import Note, NoteReason
+from cellucid.prepare_data._inputs import ObsColors, held_obs_colors, written_obs_colors
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 
@@ -206,23 +211,71 @@ def _record(uns: Any) -> Any:
     return native(uns["neighbors"]) if "neighbors" in uns else None
 
 
+def _noted(notes: Any) -> set[tuple[str, tuple[str, ...]]]:
+    """What notes say, as data: each one's reason and the parts of ``data`` it names."""
+    return {(note.reason, note.elements) for note in notes}
+
+
+def _said(notes: Any, caplog: pytest.LogCaptureFixture) -> bool:
+    """Whether ``prepare()`` logged each of ``notes`` (:mod:`_prepare_notes`)."""
+    return set(notes) <= set(notes_logged(caplog))
+
+
+#: The note reasons both packages give, by writer: shipped with this package, a copy in cellucid-r's ``inst/``.
+NOTE_REASONS = Path(cellucid.__file__).parent / "prepare_note_reasons.json"
+
+
+@pytest.mark.core
+def test_the_note_reasons_prepare_gives_are_the_shared_list_of_this_writer() -> None:
+    document = json.loads(NOTE_REASONS.read_text(encoding="utf-8"))
+    assert document["schema"] == 1
+    codes = [reason["code"] for reason in document["reasons"]]
+    assert len(codes) == len(set(codes))
+    assert all(reason["means"] and reason["writers"] and set(reason["writers"]) <= {"python", "r"} for reason in document["reasons"])
+    # Every code prepare() can give is listed for it, and none is listed for it that it cannot give.
+    assert set(get_args(NoteReason)) == {reason["code"] for reason in document["reasons"] if "python" in reason["writers"]}
+    with pytest.raises(ValueError, match="no note reason"):
+        Note("obs", "not-a-reason", (), "")  # type: ignore[arg-type]
+    # A wheel holds only the package data listed.
+    pyproject = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
+    assert NOTE_REASONS.name in pyproject["tool"]["setuptools"]["package-data"]["cellucid"]
+
+
+@pytest.mark.core
+def test_cellucid_r_holds_the_same_note_reasons() -> None:
+    assert_shared_file("src/cellucid/prepare_note_reasons.json", "inst/prepare_note_reasons.json", repository="cellucid-r")
+
+
 @pytest.mark.core
 def test_data_keeps_scanpys_record_of_the_graph_it_writes_and_says_nothing_it_was_not_told(
-    tmp_path: Path, capsys: Any
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """``uns['neighbors']``, the record Scanpy's graph tools and the viewer read
     the graph through, goes with the graph written: found by the graph it
     names (a keyed record too), its params as they are, no distances."""
+    from cellucid.prepare_data._data import anndata_components
+
+    def prepared(adata: ad.AnnData, name: str, **arguments: Any) -> ad.AnnData:
+        return ad.read_h5ad(prepare(tmp_path / f"{name}.h5ad", format="h5ad", data=adata, **arguments))
+
     def written(adata: ad.AnnData, name: str, **arguments: Any) -> Any:
-        return _record(ad.read_h5ad(prepare(tmp_path / f"{name}.h5ad", format="h5ad", data=adata, **arguments)).uns)
+        return _record(prepared(adata, name, **arguments).uns)
+
+    def noted(adata: ad.AnnData) -> Any:
+        notes: list[Any] = []
+        anndata_components(adata, notes)
+        return [note for note in notes if note.component == "neighbors"]
 
     adata = _adata()
     # A keyed record (sc.pp.neighbors(key_added="small")) of a graph prepare() does not write is named, not written.
     adata.obsp["small_connectivities"] = adata.obsp["connectivities"]
     adata.uns["small"] = {"connectivities_key": "small_connectivities", "params": {"n_neighbors": 5}}
-    assert written(adata, "kept") == WRITTEN_RECORD
-    said = capsys.readouterr().out
-    assert "uns['small'] (of obsp['small_connectivities']) not written" in said
+    kept = prepared(adata, "kept")
+    assert _record(kept.uns) == WRITTEN_RECORD
+    assert "small" not in kept.uns and list(kept.obsp) == ["connectivities"]
+    notes = noted(adata)
+    assert _noted(notes) == {("record-of-unwritten-graph", ("uns['small']",))}
+    assert _said(notes, caplog)
     # The record of the graph written under another key is its record.
     keyed = _adata()
     keyed.uns["pca15"] = keyed.uns.pop("neighbors")
@@ -235,8 +288,12 @@ def test_data_keeps_scanpys_record_of_the_graph_it_writes_and_says_nothing_it_wa
     odd = _adata()
     odd.uns["neighbors"] = {**SCANPY_RECORD, "rp_forest": {"x": object()}, "params": {**SCANPY_RECORD["params"], "seen": object()}}
     assert written(odd, "odd") == WRITTEN_RECORD
-    said = capsys.readouterr().out
-    assert "uns['neighbors']['params']['seen']" in said and "uns['neighbors']['rp_forest']" in said
+    notes = noted(odd)
+    assert _noted(notes) == {
+        ("no-stored-value", ("uns['neighbors']['params']['seen']",)),
+        ("not-a-record-part", ("uns['neighbors']['rp_forest']",)),
+    }
+    assert _said(notes, caplog)
     # With no record, none is written: nothing says how the graph was made.
     bare = _adata()
     del bare.uns["neighbors"]
@@ -314,7 +371,7 @@ def _colors(uns: Any) -> dict[str, list[str]]:
 
 
 @pytest.mark.parametrize("output", ["data.h5ad", "data.zarr"])
-def test_a_written_column_keeps_its_scanpy_colors(tmp_path: Path, output: str, capsys: Any) -> None:
+def test_a_written_column_keeps_its_scanpy_colors(tmp_path: Path, output: str, caplog: pytest.LogCaptureFixture) -> None:
     """``uns['<column>_colors']`` of every obs column written goes with
     it (the viewer opens the column in them); colors that cannot color the
     written column are left out, saying why, and so are a column's not written."""
@@ -335,12 +392,17 @@ def test_a_written_column_keeps_its_scanpy_colors(tmp_path: Path, output: str, c
     written = ad.read_h5ad(path) if output.endswith(".h5ad") else ad.read_zarr(path)
     assert _colors(written.uns) == {"cell_type_colors": ["#1f77b4", "#ff7f0e"]}
     assert list(written.obs["cell_type"].cat.categories) == ["B", "T"]
-    said = capsys.readouterr().out
-    assert "uns['donor_colors'] not written: 1 color for the 3 categories of 'donor'" in said
-    assert "uns['score_colors'] not written: 'score' is not written as a categorical" in said
-    assert "uns['batch_colors'] not written: the colors are not a list of text" in said
-    assert "when_colors" not in said and "gone_colors" not in said
-    assert "uns['sample_colors'] not written: 'blue' is not a hex color (#rrggbb, #rgb or #rrggbbaa)" in said
+    assert "when" not in written.obs
+    # Why each is left out, judged against the columns as written: nothing of a column not written.
+    held = ObsColors(colors=held_obs_colors(adata.uns, list(written.obs.columns)), explicit=False)
+    _, _, notes = written_obs_colors(held, {column: written.obs[column].values for column in written.obs.columns})
+    assert _noted(notes) == {
+        ("too-few-colors", ("uns['donor_colors']",)),
+        ("colors-not-categorical", ("uns['score_colors']",)),
+        ("colors-not-text", ("uns['batch_colors']",)),
+        ("color-not-hex", ("uns['sample_colors']",)),
+    }
+    assert _said(notes, caplog)
 
 
 def test_obs_colors_replaces_the_colors_data_holds_and_is_checked(tmp_path: Path) -> None:
@@ -926,7 +988,7 @@ def _web_read(path: Path, obsm: list[str], obs: list[str]) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("kind", ["anndata", "mudata"])
-def test_data_holding_no_embedding_is_written_and_the_web_app_opens_it(tmp_path: Path, capsys: Any, kind: str) -> None:
+def test_data_holding_no_embedding_is_written_and_the_web_app_opens_it(tmp_path: Path, caplog: pytest.LogCaptureFixture, kind: str) -> None:
     """A count matrix with its cells and genes and nothing to draw: written
     with an empty obsm, said so, and opened by the web app's reader."""
     data = _no_embedding(_mudata()) if kind == "mudata" else _adata()
@@ -935,7 +997,7 @@ def test_data_holding_no_embedding_is_written_and_the_web_app_opens_it(tmp_path:
             del data.obsm[key]
         del data.uns["cellucid"]["defaults"]
     path = prepare(tmp_path / ("m.h5mu" if kind == "mudata" else "a.zarr"), format="h5mu" if kind == "mudata" else "zarr", data=data, dataset_id="bare", dataset_name="Bare")
-    assert "Written with no embedding: Cellucid opens it with nothing drawn and computes one on request." in capsys.readouterr().out
+    assert ("no-embedding", ()) in _noted(notes_logged(caplog))
     if kind == "mudata":
         written = _stored_mudata(path)
         assert set(written.obsm) == set(written.mod)  # mudata's masks of measured cells only
@@ -1242,6 +1304,47 @@ def test_one_modality_is_written_as_an_anndata_with_the_roots_cells(tmp_path: Pa
     assert back.uns["cellucid"]["id"] == "toy-citeseq"
 
 
+@pytest.mark.parametrize("modalities", [["rna"], None], ids=["one modality", "every modality"])
+def test_what_a_mudata_holds_and_prepare_does_not_read_is_named(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, modalities: list[str] | None
+) -> None:
+    """A modality's layers and raw beside the matrix written, its graphs
+    beside the one written, the entries of its obsm that are no arrays, and
+    the root's graphs beside its connectivities are each named, by the codes
+    an AnnData's are and cellucid-r's assays and graphs are: whether one
+    modality is written as an AnnData or every one as a MuData."""
+    mdata = _mudata(prot_cells=50)
+    rna = mdata.mod["rna"]
+    rna.raw = rna.copy()
+    rna.layers["counts"] = rna.X.copy()
+    rna.obsp["distances"] = rna.obsp["connectivities"].copy()
+    rna.obsm["table"] = pd.DataFrame({"a": ["x"] * rna.n_obs}, index=rna.obs_names)
+    mdata.obsp["other"] = rna.obsp["connectivities"].copy()
+    out = tmp_path / ("one.zarr" if modalities else "every.zarr")
+
+    def not_read() -> set[tuple[str, tuple[str, ...]]]:
+        return {
+            (note.reason, note.elements) for note in notes_logged(caplog)
+            if note.reason in {"one-matrix", "one-graph", "not-coordinates"}
+        }
+
+    path = prepare(out, format="zarr", data=mdata, modalities=modalities)
+    assert not_read() == {
+        ("one-graph", ("mdata.obsp['other']",)),
+        ("one-matrix", ("mdata.mod['rna'].layers['counts']",)),
+        ("one-matrix", ("mdata.mod['rna'].raw",)),
+        ("one-graph", ("mdata.mod['rna'].obsp['distances']",)),
+        ("not-coordinates", ("mdata.mod['rna'].obsm['table']",)),
+    }
+    written = ad.read_zarr(path) if modalities else md.read_zarr(str(path)).mod["rna"]
+    assert list(written.obsp) == ["connectivities"] and "table" not in written.obsm and not written.layers
+    if modalities:
+        # A graph given replaces the data's: none of its graphs is named.
+        caplog.clear()
+        prepare(out, format="zarr", data=mdata, modalities=modalities, connectivities=rna.obsp["connectivities"], force=True)
+        assert {reason for reason, _ in not_read()} == {"one-matrix", "not-coordinates"}
+
+
 def test_modalities_is_refused_where_it_cannot_apply(tmp_path: Path) -> None:
     mdata = _mudata(prot_cells=40)
     with pytest.raises(ValueError, match=r"Modality 'prot' measured 40 of the 50 cells"):
@@ -1292,7 +1395,7 @@ def _mudata_with_scanpy_rna(n_cells: int = 30) -> Any:
     return mdata
 
 
-def test_a_mudata_modality_is_written_from_the_matrix_the_viewer_opens_it_with(tmp_path: Path, capsys: Any) -> None:
+def test_a_mudata_modality_is_written_from_the_matrix_the_viewer_opens_it_with(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """A modality follows the AnnData rule (raw when it holds more
     genes than X or X is scaled), and the root var and varmap follow raw's
     genes."""
@@ -1301,7 +1404,7 @@ def test_a_mudata_modality_is_written_from_the_matrix_the_viewer_opens_it_with(t
     mdata = _mudata_with_scanpy_rna()
     raw = mdata.mod["rna"].raw
     path = prepare(tmp_path / "m.zarr", format="zarr", data=mdata, dataset_id="m", dataset_name="M", priority_seed=None)
-    assert "mdata.mod['rna']: raw.X written as X, with raw.var as its genes: raw holds more genes than X (12 against 8)" in capsys.readouterr().out
+    assert ("matrix-chosen", ("mdata.mod['rna'].raw",)) in _noted(notes_logged(caplog))
     back = md.read_zarr(str(path))
     rna = back.mod["rna"]
     assert list(rna.var_names) == list(raw.var_names)

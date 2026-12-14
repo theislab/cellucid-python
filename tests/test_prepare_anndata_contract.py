@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import zarr
+from _prepare_notes import noted, notes_logged
 from scipy import sparse
 
 from cellucid import prepare, restore_original_order
@@ -901,20 +902,24 @@ def test_genes_are_named_by_the_id_column_when_var_has_no_index(tmp_path: Path) 
     assert list(adata.var_names) == list(var["symbol"])
 
 
-def test_repeated_names_are_made_unique_and_reported(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_repeated_names_are_made_unique_and_reported(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     given = _inputs()
     obs = given["obs"].copy()
     obs.index = ["a", "a", *obs.index[2:]]
     var = given["var"].copy()
     var.index = ["MATR3", "MATR3", *var.index[2:]]
-    adata = _read(_write(tmp_path, "data.h5ad", "h5ad", None, obs=obs, var=var))
+    # The gene-name column is stored as it is; the viewer makes its repeated names unique when it reads them.
+    var["symbol"] = ["CD3E", "CD3E", *var["symbol"][2:]]
+    path = _write(tmp_path, "data.h5ad", "h5ad", None, obs=obs, var=var, var_gene_id_column="symbol")
+    adata = _read(path)
     assert list(adata.obs_names[:2]) == ["a", "a-1"]
     assert list(adata.var_names[:2]) == ["MATR3", "MATR3-1"]
-    printed = capsys.readouterr().out
-    assert "Cell names: 1 duplicate name was made unique, e.g. 'a' → 'a-1'." in printed
-    assert "Gene names: 1 duplicate name was made unique, e.g. 'MATR3' → 'MATR3-1'." in printed
+    assert list(adata.var["symbol"][:2]) == ["CD3E", "CD3E"]
+    assert [(note.component, note.reason, note.elements) for note in notes_logged(caplog)] == [
+        ("obs", "names-made-unique", ("a",)),
+        ("var", "names-made-unique", ("MATR3",)),
+        ("var_gene_id_column", "names-changed-when-read", ("var['symbol']",)),
+    ]
 
 
 def test_without_obs_cells_are_named_by_position(tmp_path: Path) -> None:
@@ -1202,7 +1207,7 @@ def test_sparse_positions_are_sized_by_their_axis_and_pointers_by_the_values() -
     assert _store._position_dtype(wide) is np.int64
 
 
-def test_what_an_object_holds_and_prepare_does_not_write_is_named(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_what_an_object_holds_and_prepare_does_not_write_is_named(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """``data=``: a column with no AnnData encoding Cellucid writes (a date)
     is left out with a note, as cellucid-r leaves it out, and so are layers,
     ``raw``, other graphs and obsm tables, each named; the same column given
@@ -1221,17 +1226,20 @@ def test_what_an_object_holds_and_prepare_does_not_write_is_named(tmp_path: Path
     )
     adata.raw = adata.copy()
     path = prepare(tmp_path / "o.zarr", format="zarr", data=adata, dataset_id="o", dataset_name="O")
-    said = capsys.readouterr().out
-    assert "obs: not stored, no AnnData encoding Cellucid writes: ['when']" in said
-    assert "obsm['table'] holds no numeric coordinates and was not read." in said
-    assert "layers not read: ['counts']" in said and "raw not read" in said
-    assert "obsp ['distances'] not read" in said
+    assert noted(caplog) == {
+        ("no-encoding", ("obs['when']",)),
+        ("not-coordinates", ("obsm['table']",)),
+        ("one-matrix", ("layers['counts']",)),
+        ("one-matrix", ("raw",)),
+        ("one-graph", ("obsp['distances']",)),
+    }
     written = ad.read_zarr(path)
     assert "when" not in written.obs and "kept" in written.obs
     # An explicit obs= replaces data's: nothing is said of data's columns, and its date is refused.
+    caplog.clear()
     with pytest.raises(TypeError, match="no AnnData encoding"):
         prepare(tmp_path / "e.zarr", format="zarr", data=adata, obs=adata.obs, dataset_id="o", dataset_name="O")
-    assert "obs: not stored" not in capsys.readouterr().out
+    assert not [note for note in notes_logged(caplog) if note.component == "obs"]
 
 
 def test_the_positional_rule_holds_the_shared_cases() -> None:
@@ -1346,15 +1354,14 @@ def _written_genes(path: Path) -> tuple[list[str], np.ndarray]:
     return list(written.var_names), x
 
 
-def test_data_writes_the_matrix_the_viewer_opens_a_scanpy_object_with(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_data_writes_the_matrix_the_viewer_opens_a_scanpy_object_with(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """A Scanpy object's genes are read from ``raw`` when it holds more genes
     than ``X`` or ``X`` is scaled (``default_expression``, the web app's
     ``defaultExpression``): ``prepare(data=)`` writes that matrix, so the file
     opens on the values and genes the object itself opens on."""
     adata = _scanpy_processed()
     path = prepare(tmp_path / "s.zarr", format="zarr", data=adata, dataset_id="s", dataset_name="S")
-    said = capsys.readouterr().out
-    assert "raw.X written as X, with raw.var as its genes: raw holds more genes than X (12 against 8)" in said
+    assert ("matrix-chosen", ("raw",)) in noted(caplog)
     names, x = _written_genes(path)
     assert names == list(adata.raw.var_names)
     np.testing.assert_allclose(x, adata.raw.X, rtol=1e-6)
@@ -1371,34 +1378,33 @@ def test_data_writes_the_matrix_the_viewer_opens_a_scanpy_object_with(tmp_path: 
     assert _written_genes(path)[0] == list(adata.var_names)
 
 
-def test_data_reads_raw_over_a_scaled_x_of_the_same_genes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_data_reads_raw_over_a_scaled_x_of_the_same_genes(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     adata = _scanpy_processed(kept=12)
     path = prepare(tmp_path / "s.zarr", format="zarr", data=adata, dataset_id="s", dataset_name="S")
-    assert "X holds scaled values (negative ones, from sc.pp.scale)" in capsys.readouterr().out
+    assert ("matrix-chosen", ("raw",)) in noted(caplog)
     np.testing.assert_allclose(_written_genes(path)[1], adata.raw.X, rtol=1e-6)
     # Neither more genes nor scaled: X, and the note's advice for raw works.
     adata = _scanpy_processed(kept=12, scaled=False)
+    caplog.clear()
     path = prepare(tmp_path / "x.zarr", format="zarr", data=adata, dataset_id="s", dataset_name="S")
-    said = capsys.readouterr().out
-    assert "raw not read (prepare() writes one matrix; to write raw: gene_expression=adata.raw.X, var=adata.raw.var)." in said
+    assert ("one-matrix", ("raw",)) in noted(caplog)
     np.testing.assert_allclose(_written_genes(path)[1], adata.X, rtol=1e-6)
     path = prepare(tmp_path / "r.zarr", format="zarr", data=adata, dataset_id="s", dataset_name="S",
                    gene_expression=adata.raw.X, var=adata.raw.var)
     np.testing.assert_allclose(_written_genes(path)[1], adata.raw.X, rtol=1e-6)
 
 
-def test_data_without_x_writes_raw_else_the_layer_the_viewer_opens(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_data_without_x_writes_raw_else_the_layer_the_viewer_opens(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     adata = _scanpy_processed(kept=12, scaled=False)
     adata.X = None
     path = prepare(tmp_path / "r.zarr", format="zarr", data=adata, dataset_id="s", dataset_name="S")
-    assert "raw.X written as X, with raw.var as its genes: there is no X" in capsys.readouterr().out
+    assert ("matrix-chosen", ("raw",)) in noted(caplog)
     np.testing.assert_allclose(_written_genes(path)[1], adata.raw.X, rtol=1e-6)
     del adata.raw
     adata.layers["lognorm"] = np.log1p(adata.layers["counts"])
+    caplog.clear()
     path = prepare(tmp_path / "l.zarr", format="zarr", data=adata, dataset_id="s", dataset_name="S")
-    said = capsys.readouterr().out
-    assert "layers['lognorm'] written as X: there is no X or raw" in said
-    assert "layers not read: ['counts']" in said
+    assert {("matrix-chosen", ("layers['lognorm']",)), ("one-matrix", ("layers['counts']",))} <= noted(caplog)
     np.testing.assert_allclose(_written_genes(path)[1], adata.layers["lognorm"], rtol=1e-6)
 
 

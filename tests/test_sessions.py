@@ -293,7 +293,7 @@ def test_a_step_is_out_of_date_as_the_web_app_read_it_when_it_wrote_the_file(gol
     # highlight's cells, the rename changes nothing; the gate's new values do, from s6.
     tracker = golden.tracker(T3)
     assert tracker.head_id == "s6"
-    reasons = ['Fields and labels changed at step 6 ("Added the categorical column gate").']
+    reasons = ['Fields and labels changed at step 6 ("Added column gate").']
     assert tracker.stale() == [{"step": "s4", "cause": "s6", "inputs": ["field-overlays"], "reasons": reasons}]
     assert tracker.step("s4").stale == {"cause": "s6", "inputs": ["field-overlays"], "reasons": reasons}
     assert tracker.step("s5").type == "category.rename" and tracker.step("s5").stale is None
@@ -1191,7 +1191,7 @@ def test_a_session_saved_under_the_id_an_object_was_shown_under_applies_when_nam
     pulled.uns["cellucid"] = {"id": "pancreas"}
     with pytest.raises(ValueError, match="this object is 'pancreas'"):
         cellucid.pull(pulled, path)
-    assert list(cellucid.pull(pulled, path, dataset_id="pancreas-notebook").columns) == ["cellucid_highlight__highlight_1"]
+    assert list(cellucid.pull(pulled, path, dataset_id="pancreas-notebook").columns) == ["cellucid_highlight__QC__Gate"]
 
 
 def test_a_pull_of_a_session_file_writes_a_fields_palette_under_its_column(tmp_path: Path) -> None:
@@ -1896,11 +1896,11 @@ def test_a_value_hashes_to_its_canonical_text() -> None:
 def test_pull_of_a_session_file_writes_the_state_it_shows(golden: CellucidSession) -> None:
     adata = golden_adata()
     summary = cellucid.pull(adata, GOLDEN)
-    assert sorted(summary.columns) == sorted(["cellucid_highlight__highlight_1", "score", "cell_type (merged)"])
+    assert sorted(summary.columns) == sorted(["cellucid_highlight__QC__Doublets", "score", "cell_type (merged)"])
     # A pull writes results; renaming the object's own columns is apply's.
     assert adata.obs["cell_type"].cat.categories.tolist() == ["B cell", "T cell", "NK cell"]
     assert summary.gene_sets == {"T cell markers": ["CD3E", "NKG7"]}
-    record = adata.uns["cellucid"]["pulled"]["cellucid_highlight__highlight_1"]
+    record = adata.uns["cellucid"]["pulled"]["cellucid_highlight__QC__Doublets"]
     assert (record["kind"], record["id"], record["pulled_from"]) == ("highlight", "highlight_1", GOLDEN.name)
     again = cellucid.pull(adata, GOLDEN)
     assert sorted(again.columns) == sorted(summary.columns)

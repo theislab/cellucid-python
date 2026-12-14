@@ -872,6 +872,34 @@ def test_prepare_reference_signature_is_the_runtime_signature() -> None:
     ] == ["out_path"]
 
 
+def test_the_prepare_reference_names_the_logger_and_the_fields_of_a_note(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The reference's "Reading the notes" names the logger ``prepare()``
+    logs its notes to and, in its table, the attributes each record carries:
+    those of a note logged by a real call."""
+    from dataclasses import fields
+
+    import numpy as np
+    import pandas as pd
+
+    from cellucid.prepare_data._data import NOTES_LOGGER, Note
+
+    page = (
+        DOCS_ROOT / "user_guide" / "python_package" / "g_api_reference_coverage" / "api" / "prepare.md"
+    ).read_text(encoding="utf-8")
+    section = page.split("## Reading the notes", 1)[1].split("\n## ", 1)[0]
+    assert f"logging.getLogger({NOTES_LOGGER!r})".replace("'", '"') in section
+    table = re.findall(r"^\| `(\w+)` \|", section, re.M)
+    assert table == [field.name for field in fields(Note)]
+    cellucid.prepare(
+        tmp_path / "n.zarr", format="zarr", gene_expression=np.ones((2, 3)),
+        var=pd.DataFrame(index=["g1", "g2", "g3"]), dataset_id="n", dataset_name="N",
+    )
+    records = [record for record in caplog.records if record.name == NOTES_LOGGER]
+    assert records and all(all(hasattr(record, name) for name in table) for record in records)
+
+
 #: The records the packages keep in ``uns['cellucid']`` on the object a person
 #: works with (an apply, a pull); ``prepare()`` never writes them.
 PACKAGE_RECORD_KEYS = {"history_applied", "gene_sets", "pulled", "computed", "analyses"}

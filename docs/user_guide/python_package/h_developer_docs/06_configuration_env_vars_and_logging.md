@@ -110,6 +110,7 @@ The package logs under these logger names:
 | `cellucid.anndata_server` | per-request lines (at `DEBUG`), request failures, background-server failures |
 | `cellucid.viewer_channel` | refused or closed viewer channels and failing notebook hooks |
 | `cellucid.jupyter` | notebook viewer start, stop and channel registration |
+| `cellucid.prepare` | each note `prepare()` says of `data` (a part not read or written as it holds it, names made unique, no embedding), at `WARNING`, with its fields `component`, `reason`, `elements` and `text` (see the `prepare` reference, "Reading the notes"); shown on standard error with no logging set up |
 
 Example:
 

@@ -150,6 +150,16 @@ def test_a_category_is_named_by_its_labels_text_as_the_schema_writes_it() -> Non
     assert rules.category_label_text(np.float32(0.1)) == "0.10000000149011612"
 
 
+def test_a_highlight_groups_column_is_named_as_the_schemas_examples_say() -> None:
+    # One name for a group's column in every writer: an apply's and a pull's here, the web app's copy and exports.
+    from cellucid.anndata_session._highlights import highlight_column
+
+    examples = json.loads(_schema_text())["x-highlightColumns"]["examples"]
+    assert examples
+    for (page, page_id, label, group_id), column in examples:
+        assert highlight_column(page, page_id, label, group_id) == column
+
+
 def test_two_lists_of_numbers_are_the_same_as_the_schemas_examples_say() -> None:
     # The schema's examples: one rule for floats and integers at any width, the web app's; a column and a record's
     # field compare by it alike.
@@ -184,6 +194,7 @@ def test_the_constants_are_the_schemas() -> None:
     assert model.SHARE_CONTENTS == ("history", "state", "steps") and model.SHARE_RESULTS == ("include", "recompute")
     assert dict(model.ROOT_LABELS) == constants["rootLabels"]
     assert list(model.DOMAINS) == schema["x-domains"]
+    assert list(model.METHOD_DOMAINS) == schema["x-methodDomains"]
     assert list(model.JOURNAL_OPS) == schema["x-journalOps"]
     assert dict(model.ID_PATTERNS) == schema["x-ids"]
 
