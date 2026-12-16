@@ -13,6 +13,9 @@ serves on this computer, with no relay and no deployed site in between:
   or R (``cellucid::cellucid_view(obj)``) -- found among those published on
   this computer (:mod:`cellucid._agent_link`); ``--viewer`` names one.
 
+Starting it turns agent access on: it makes the agents folder, the one place
+viewers publish to, which no viewer makes.
+
 The tools, their descriptions and the instructions are the web app's (the
 web connector's tools, generated into ``mcp_tools.json``); the viewer page
 runs each call as the app's agent ("Claude Code (local)") under the
@@ -34,7 +37,14 @@ import webbrowser
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ._agent_link import STOPPED, CallListener, ViewerLink, ViewerUnavailableError
+from ._agent_link import (
+    STOPPED,
+    AgentsFolderError,
+    CallListener,
+    ViewerLink,
+    ViewerUnavailableError,
+    turn_on_agent_access,
+)
 from ._console import console_print
 from ._mcp_core import SERVER_NAME, SERVER_TITLE, LocalAgentSession, mcp_tools_document
 
@@ -273,6 +283,11 @@ def run_mcp(
     """Run ``cellucid mcp`` on this process's stdin and stdout until the app
     closes them.
 
+    Its start turns agent access on: it makes the agents folder (readable by
+    this user only), into which every viewer with a channel publishes itself
+    from then on. Before it has run on this computer, no viewer writes
+    anything for agents; deleting the folder turns agent access off.
+
     Args:
         open: A file or folder to serve and open in a viewer of this process
             (any format Cellucid reads); its page opens in the browser, and
@@ -292,6 +307,14 @@ def run_mcp(
     _server_class, stdio_server = _import_sdk()
     if open is not None and viewer is not None:
         raise ValueError("Give --open or --viewer, not both: --open drives the viewer it opens.")
+    # Starting the server is how the person turns agent access on: it makes
+    # the agents folder, and viewers publish into it from then on. A folder it
+    # cannot make or that is refused is said here, and cellucid_status tells
+    # the agent why.
+    try:
+        turn_on_agent_access()
+    except (OSError, AgentsFolderError) as error:
+        console_print(f"cellucid mcp: {error}", file=sys.stderr)
     session = LocalAgentSession(choice=viewer)
     opened: list[AnnDataViewer] = []
     server = _build_server(session)

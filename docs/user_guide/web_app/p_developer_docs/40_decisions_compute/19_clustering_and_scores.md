@@ -385,9 +385,13 @@ Without a dendrogram the dot plot's groups are clustered on the analysis workers
 (`genes-panel/clustering-engine.js` `clusterMatrix`: its pairwise-distance blocks and its agglomeration, each a worker's
 task), over the groups' means of the plotted genes (a group none of whose cells has a value of a gene counts as 0 there),
 correlation distance, average linkage. Its arithmetic is `numerics/hierarchy.js`'s, so the order is the one the page's own
-clustering gave. A matrix keeps its element type through the transpose (`shared/matrix-utils.js` `transposeMatrix`): the
-dot plot's means are float64, and in float32 two groups' distances tie where float64 tells them apart, which changes the
-order.
+clustering gave. The page hands the workers the run's gene-major sums and measured counts as they are; each worker
+divides them and reads the groups by column itself (`clusteringItems`), so the page's thread makes no pass over the
+groups × genes (why: the analysis decision record, the dot plot's group clustering). What it does do is copy them into
+each worker, and the pool posts those copies in tasks of their own once a task has copied for its budget, timed at the
+machine's rate (`app/worker-pool/worker-pool.js` `DISPATCH_CLONE_BUDGET_MS`; the analysis decision record, the
+workers' copies paced by time). The means are float64: in float32
+two groups' distances tie where float64 tells them apart, which changes the order.
 
 #### The agents' side: `compute.result` by a field, refusals that name what was read, the price of required steps
 

@@ -80,9 +80,12 @@ Every per-cell pass and every encode runs in the export worker
 (`utils/figure-export-worker.js`, reached through
 `utils/figure-export-worker-client.js`), never on the page's main thread:
 
-- the point passes draw on OffscreenCanvas WebGL2 contexts the worker keeps for
-  the page's lifetime (`webgl-point-rasterizer.js`), one per antialiasing
-  setting; a pass returns its frame with `transferToImageBitmap()` and the
+- the point passes draw on an OffscreenCanvas WebGL2 context the worker keeps
+  for the page's lifetime (`webgl-point-rasterizer.js`), single-sampled; a pass
+  the viewer draws multisampled draws into the viewer's own multisampled target
+  (`rendering/scene-msaa-target.js`), never through the `antialias` context
+  attribute, which a browser may grant with other samples than the pane's; a
+  pass returns its frame with `transferToImageBitmap()` and the
   canvas shrinks to one pixel. A context is never made and lost per pass:
   that costs a context and a shader compile every time, and WebKitGTK/WPE
   abort the page on a GL call made without a current context during the

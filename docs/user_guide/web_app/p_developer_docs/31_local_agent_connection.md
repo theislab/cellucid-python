@@ -85,14 +85,26 @@ viewer's agent port, never to the notebook's hooks.
 ## Reaching a viewer in another process
 
 A notebook's viewer runs in the kernel; `cellucid mcp` is another process.
-Every package viewer with a channel is **published** (`cellucid serve` and
-`serve_anndata()` included: their page holds a viewer channel of its own,
-whose events reach no notebook; `CELLUCID_AGENTS=off` publishes nothing):
+Once the person has turned agent access on, every package viewer with a
+channel is **published** (`cellucid serve` and `serve_anndata()` included:
+their page holds a viewer channel of its own, whose events reach no
+notebook).
 
-- **a record** per viewer in the agents folder (`$CELLUCID_AGENTS_DIR`, else
-  `<user cache>/cellucid/agents`: `%LOCALAPPDATA%` on Windows,
-  `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or `~/.cache` elsewhere;
-  both packages compute the same folder), written atomically, readable by
+**Agent access is on while the agents folder exists** (`$CELLUCID_AGENTS_DIR`,
+else `<user cache>/cellucid/agents`: `%LOCALAPPDATA%` on Windows,
+`~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or `~/.cache` elsewhere; both
+packages compute the same folder). The local agent server makes it, 0700,
+when it starts (Python `turn_on_agent_access()` in `run_mcp`, R
+`.agents_private_folder()` in `cellucid_mcp()`): registering the server with
+an agent app is the person's consent. A viewer never makes it: while it is
+missing, a viewer writes nothing to the person's files (Python starts no
+endpoint either), so a check, a test or a notebook that never connects an
+agent leaves no trace; a viewer opened before the server first ran is
+published when opened again (the no-viewer sentence says so). Deleting the
+folder turns access off for viewers opened after. The decision is in
+{doc}`34_decisions_agents` (2026-12-14). Published, a viewer has:
+
+- **a record** per viewer in the agents folder, written atomically, readable by
   its user only (schema 2): `schema, viewer, runtime, host, pid, started,
   dataset {id, name}, url, endpoint, token`. `url` is where the viewer is
   served, never the page address (that carries the viewer token, which no
@@ -130,7 +142,8 @@ its standard library (Python's `urllib`, R's `curl`) and either package's
 promise httpuv answers later), and the client asks again at once. The shared fixture
 `local_agents.json` (cellucid-python `tests/fixtures/`, its home; cellucid-r
 `tests/testthat/fixtures/`, byte for byte) holds the folder rule, the record,
-the endpoint, the app-name cases and every sentence an agent reads.
+the endpoint, the app-name cases, who makes the folder and every sentence an
+agent reads.
 
 **The page going.** When the page holding a viewer's channel closes, is
 reloaded or is replaced by a newer one, every agent call and list it was
@@ -189,8 +202,11 @@ stderr; R starts it after the handshake, its prints sunk to stderr).
   cancels withdrawing its card, "This connection"; and `cellucid mcp --open`
   serving a file and stopping its viewer with it.
 - cellucid-python: `tests/test_mcp.py` (the shared files, the wire, the port, the
-  endpoint's refusals, a remote link, the session, the server over stdio
+  endpoint's refusals, a remote link, the session, a viewer that writes
+  nothing until the server turns agent access on, the server over stdio
   with a fake page: initialize, lists, calls, errors, cancellation,
   elicitation, list changes, a viewer stopping).
 - cellucid-r: `tests/testthat/test-mcp.R`, the same, and Python's
-  `cellucid mcp` driving an R viewer.
+  `cellucid mcp` driving an R viewer; `tests/testthat/test-user-filespace.R`
+  runs the examples, the vignettes' code and a viewer with an empty home
+  folder and fails on anything written there.

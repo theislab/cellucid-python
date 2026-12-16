@@ -815,7 +815,7 @@ class AnnDataViewer(ViewerActions):
 
     def _activate(self) -> None:
         """Publish this fully started viewer to the routing registries, and to
-        agent apps on this computer (``cellucid mcp``)."""
+        agent apps on this computer (``cellucid mcp``) once agent access is on."""
         _register_viewer_for_messages(self)
         try:
             _active_viewers.add(self)

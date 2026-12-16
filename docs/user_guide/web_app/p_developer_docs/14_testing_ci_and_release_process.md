@@ -105,8 +105,8 @@ after finishing no test for 5 minutes (`CELLUCID_TEST_STALL_MS` sets another
 bound), and then fails naming the last test it finished.
 
 In CI (the workflow "Web app tests", `cellucid/.github/workflows/test.yml`),
-`npm test` runs on Ubuntu, macOS, and Windows across Node 22, 24, and 26
-(Node.js 22.15 or newer is required). Every push and pull request runs the
+`npm test` runs on Ubuntu, macOS, and Windows on Node 26
+(Node.js 26 or newer is required), each job bounded at 45 minutes. Every push and pull request runs the
 browser suite in Chromium, Firefox, and WebKit on Ubuntu, plus WebKit on
 macOS, in the shards the browser job's matrix lists; every engine on every operating system runs
 nightly and on manual dispatch, except WebKit on Windows (Playwright's
@@ -209,6 +209,13 @@ failure behind each is in
   reader whose requests a test holds at a gate takes a clock of its own
   (`createByteReader(source, {clock: virtualTime().now})`): timed, a request
   held for as long as a busy machine takes to open the gate is a slow link's.
+  A test file whose readers hold gap bytes between reads imports
+  `tests/helpers/readers-at-rest.mjs` for its effect (the fixture openers,
+  `compute-reads.mjs` and `anndata-reader-in-process.mjs`, do): the idle
+  hold (`SURPLUS_IDLE_MS`) of every reader of its realm given no timers of
+  its own runs on timers that never fire (`holdReaderIdle`), so work between
+  two reads never lets the bytes go. A test of the hold gives its reader
+  timers (`createByteReader(source, {after})`).
 - **A test undoes what it set up in reverse order.** `node:test` runs a
   test's `after` hooks first registered first, so a test that fakes
   `fetch` (or `Worker`, `window`, `document`) and then makes a source with
@@ -232,8 +239,10 @@ failure behind each is in
 - **A contract about cost counts, it does not time.** A threshold on a clock
   is flaky by construction on a shared runner. `blocksRun`
   (`tests/helpers/block-counts.mjs`) counts the blocks of JavaScript a piece of
-  work runs, with V8's precise coverage: the same on every machine and every
-  run, and a loop per item adds a count per item. A contract says how that
+  work runs, with V8's precise coverage: a count the machine's speed does not
+  change, and a loop per item adds a count per item. Code V8 has optimized may
+  count fewer blocks than it ran, never more, so a contract bounds a count from
+  above with room, and a ratio of two counts takes its divisor first. A contract says how that
   count grows with the input (a thousand times the bytes adds a few blocks per
   chunk; four times the steps, about four times the blocks). A native pass runs
   no block, so what matters of one is counted too: the input lengths native
@@ -253,8 +262,16 @@ Two runs find a test that breaks these rules before CI does:
 
 - **Slow delivery and coarse timers.**
   `NODE_OPTIONS="--import ./scripts/slow-delivery-preload.mjs" npm test`:
-  every port and channel message arrives up to 25 ms late, in order, and
-  every timer runs on a 16 ms tick, in order.
+  every port and channel message arrives up to 25 ms late, never before one
+  that reached the thread before it on any port, and every timer runs on a
+  16 ms tick, in order. A worker's end stays the
+  platform's: every message its ports still hold, its standard output
+  included, is handed over before its `exit`. A file that sends tens of
+  thousands of messages one after another (`computed-store-contract`,
+  `compute-methods-contract`, `compute-kernel-examples`,
+  `numerics-held-memory-contract`) takes longer
+  than the runner's stall bound under the full delay: run it again with
+  `SLOW_DELIVERY_MS=2 SLOW_TIMER_TICK_MS=2`.
 - **A slow clock.** Run the suite with every measured interval made longer:
   preload a module that replaces `performance.now` by
   `base + (now - base) * N` (`node --import ./slow-clock.mjs --test …`, N =
@@ -278,8 +295,8 @@ and can be set separately. The servers and the specs resolve the address from
 the same module, so a moved run also fetches its fixtures from the port it was
 moved to, and failure artifacts land in `test-results/<port>/<run>/`, where
 neither a concurrent run nor the next run in the same slot can delete them; a
-run clears what earlier runs left but their failures
-(`tests/browser/helpers/run-results.mjs`), which stay until removed by hand. A
+run clears what earlier runs left but their failures, in the folders named as
+runs and nowhere else (`tests/browser/helpers/run-results.mjs`), which stay until removed by hand. A
 failed test also names every notification its pages showed, on screen or gone,
 and their console and page errors (`tests/browser/helpers/what-pages-said.mjs`);
 a spec that asserts what was said reads the same record (`notificationsShown`,
@@ -372,13 +389,19 @@ needs the real packages. The viewer specs of Python (`viewer-channel`,
 `r-viewer-history`) skip on a machine that names no interpreter, so the browser
 shards never run them. The job installs cellucid-python (with the `mcp` and
 `mudata` extras) and JupyterLab with its kernel from the checkout, installs
-cellucid-r from its checkout with its dependencies, SingleCellExperiment,
-IRkernel and pkgload, names the interpreters (`CELLUCID_PYTHON`,
+cellucid-r from its checkout with every package its `DESCRIPTION` names,
+Suggests included (the R objects' packages, anndataR with Rarr, Seurat,
+IRkernel), and pkgload, names the interpreters (`CELLUCID_PYTHON`,
 `CELLUCID_RSCRIPT`, and `CELLUCID_R` for the R kernel of the notebook widget
 spec, whose kernel the spec registers for its own JupyterLab), points
 `CELLUCID_PYTHON_ROOT` and `CELLUCID_R_ROOT` at the checkouts inside its
 workspace, and sets `CELLUCID_REQUIRE_VIEWERS=1`: a missing interpreter is a
-failure there, not a skip. It runs in two parts, `packages` and `suo`, each
+failure there, not a skip. Before its first apt call (the engine libraries,
+then R) it keeps apt to the distribution's own sources (`/etc/apt/sources.list`
+and `sources.list.d/ubuntu.sources`), as every Linux job that runs apt does:
+the engine-library script, setup-r and pak run `apt-get update`, which fails
+when any source fails, and the runner image carries third-party sources
+nothing here installs from. It runs in two parts, `packages` and `suo`, each
 with the same setup and a budget of its own. The part `packages` runs those
 seven specs, the R half of `notebook-widget-jupyterlab` included, every spec
 that opens a sample of the datasets' catalog but Suo at full size: the three
@@ -409,11 +432,17 @@ exactly one part (`browser-workflow-sharding-contract` reads the workflow as
 YAML and holds it). A spec of either part opens its sample
 through `tests/browser/helpers/datasets-host.mjs` `skipWithoutSample`: a skip on
 a machine without it (the browser shards have none), a failure where siblings
-are required. This job sets `CELLUCID_REQUIRE_SIBLINGS=1` and checks every
-sample of `SAMPLES` (Pancreas, Suo, He, Garcia, the PBMC) out of cellucid-datasets with
-its session preset; `browser-workflow-sharding-contract` finds the specs that
+are required. That failure comes as each test that opens the sample starts,
+never while the specs are listed (a listing loads every spec and runs none); a
+skip is decided as the file loads, so a skipped test weighs nothing in
+Playwright's sharding. This job sets `CELLUCID_REQUIRE_SIBLINGS=1` and
+checks the sample catalog of cellucid-datasets (`anndata/`) out whole: the
+picker lists the catalog as one unit, and one entry it cannot read leaves it
+with no dataset at all. `browser-workflow-sharding-contract` finds the specs that
 open a sample by their import and holds this job's list to them, and
-`ci-sibling-checkouts-contract` holds its sparse checkout to `SAMPLES`. The two
+`ci-sibling-checkouts-contract` holds its checkout to every entry `datasets.json`
+names and every sample of `SAMPLES` (Pancreas, Suo, He, Garcia, the PBMC) with
+its session preset. The two
 specs whose every test is timed (`compute-scale`, `compute-never-blocking`)
 are in the list and run none of their tests there. The specs' step takes at most
 60 minutes and the job 90: the PBMC walk, the long day and the obsm columns had
@@ -562,8 +591,13 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   a debounce of 20 ms is exactly what the test set on any machine:
   `virtualTime()` for the test's sleeps and timers, `onTimers` to put the
   code's `setTimeout` on the same clock, `onClock` for code that measures with
-  `performance.now`, and `t.mock.timers` where the code's timer alone is the
-  subject. A sweep that once cancelled at real moments now cancels at virtual
+  `performance.now`, `onVirtualTime` (or `onVirtualTimeEach` for a whole
+  file) for code that builds its timers and clocks from the platform's (a
+  link's back-off and stall timeouts, the realm's book of hosts), and
+  `t.mock.timers` where the code's timer alone is the subject. A code path
+  that takes a clock takes its timers with it (`createByteReader(source,
+  {clock, after})`), so nothing it waits for runs on the real clock while its
+  measurements run on the test's. A sweep that once cancelled at real moments now cancels at virtual
   moments, or after 0, 1, 2, 4, … turns of the event loop until the work had
   ended, which meets every stage the same way on every machine
   ({doc}`38_decisions_testing_and_hosted_runners`).
@@ -607,6 +641,9 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
     the last one's fence passes: `getFrameScheduleState().settled` is false
     while a sample's fence is awaited or a measurement is armed
     (`frameCostPhase` names the measurement's phase).
+  - A store or target made is checked once the GPU has run it (a deferred
+    WebGL check), and a refusal found then changes what is drawn:
+    `getFrameScheduleState().settled` is false while a check is unread.
 
   `waitForDatasetReady` ends at the same point for a dataset just opened: its
   cells open, its genes listed and its history begun, since an action taken
@@ -873,6 +910,12 @@ the runs that made the link and the decoding rate held:
 A spec that sets level of detail or culling through the viewer
 (`setAdaptiveLOD`, `setFrustumCulling`) still makes that opening's choice,
 and the render controls leave the rest of its reports alone.
+
+A spec of `persistentStorage` runs in Chromium and WebKit in a persistent
+context, on the disk: a Chromium test context is off the record, and its
+origin-private file system loses its files after ten minutes in which nothing
+uses it. Every spec that stands a folder of this computer in that file system
+asks for it ({doc}`38_decisions_testing_and_hosted_runners`).
 
 WebKit only: a spec of `persistentStorage` runs with one worker. WebKit
 keeps a persistent context's origin storage outside its profile folder

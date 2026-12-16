@@ -67,9 +67,10 @@ There is no secret in the data routes: the browser reads them with plain range
 requests. The viewer channel (commands and events) does need the per-viewer
 token, so another user can read the data but cannot drive your notebook. A
 local agent app (`cellucid mcp`) reaches a viewer with a second secret, kept in
-a file only your account can read (see
-{doc}`../d_viewing_apis/18_local_agents_mcp`; `CELLUCID_AGENTS=off` publishes
-no viewer to agents). When
+a file only your account can read, written only once you turned agent access
+on by adding `cellucid mcp` to an agent app (see
+{doc}`../d_viewing_apis/18_local_agents_mcp`; until then no viewer writes
+anything for agents). When
 the data must not be readable by the other users of the machine, use the
 notebook widget (`show_anndata()`: no port is opened), or run the server on a
 machine only you use.

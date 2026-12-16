@@ -40,6 +40,9 @@ itself:
   Cellucid's own sentences after it, a refusal in one sentence, and a
   dataset's "Agents see names and summaries only" switch applied by the page
   ({doc}`../../../web_app/g_agents/03_permissions_and_what_agents_see`).
+- **Agent access**: the server's start makes the agents folder, which turns
+  agent access on; viewers opened from then on publish themselves there, and
+  none writes anything for agents before.
 - **Output**: stdout carries only MCP messages; everything else (the
   `--open` viewer's address, why no viewer is reachable) is said on stderr.
 

@@ -164,10 +164,12 @@ changes a number. The operations are:
 
 Below those sizes the main thread computes the result directly, because posting
 the values to a worker would cost more than the work. A payload posted without
-transfer is copied on the main thread, so the worker pool copies at most 96 MiB
-per task and posts the rest in tasks of their own
-(`DISPATCH_CLONE_BYTES_PER_TASK` in `app/worker-pool/worker-pool.js`): no dispatch
-holds the interface for more than about 10 ms. A worker that scanned a
+transfer is copied on the main thread, at the machine's rate, so the worker pool
+times each copy, learns the rate, and copies for at most about 10 ms a task,
+posting a dispatch that would go past it in a task of its own
+(`DISPATCH_CLONE_BUDGET_MS` in `app/worker-pool/worker-pool.js`): no dispatch
+holds the interface for much more than one copy, on a fast machine or a slow
+one. A worker that scanned a
 page also reports its finite values, which the main thread adopts instead of
 scanning the page again, and categorical counts are taken once, as the data
 layer builds a page's values (`analysis/shared/category-counts.js`). Loops that

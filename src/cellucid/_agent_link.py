@@ -16,12 +16,17 @@ Two ways to a viewer, one interface (:class:`ViewerLink`):
 - **In the same process** (``cellucid mcp --open <file>`` serves the viewer
   itself): the viewer's :class:`ViewerAgentPort` sends the commands on its
   channel and hands each answer to whoever waits for it.
-- **In another process** (a notebook, a script, an R session): every viewer
-  with a channel is published to agents on this computer. Its process runs one
-  loopback HTTP endpoint (:class:`_AgentEndpoint`, started with the first
-  viewer, on a port the system picks) and writes one record per viewer into
-  the agents folder (:func:`agents_dir`): where the endpoint is and the secret
-  token it takes, readable by this user only. ``cellucid mcp`` reads the
+- **In another process** (a notebook, a script, an R session): once the
+  person has turned agent access on, every viewer with a channel is published
+  to agents on this computer. Agent access is on while the agents folder
+  (:func:`agents_dir`) exists: ``cellucid mcp`` (or cellucid-r's
+  ``cellucid_mcp()``) makes it when it starts (:func:`turn_on_agent_access`),
+  and a viewer never does, so nothing is written to the person's files until
+  they connect an agent app. The viewer's process runs one loopback HTTP
+  endpoint (:class:`_AgentEndpoint`, started with the first published viewer,
+  on a port the system picks) and writes one record per viewer into the
+  agents folder: where the endpoint is and the secret token it takes,
+  readable by this user only. ``cellucid mcp`` reads the
   records (:func:`discover_viewers`) and drives one through
   :class:`RemoteViewerLink`. cellucid-r publishes its viewers the same way,
   so either package's ``cellucid mcp`` drives either package's viewer.
@@ -148,15 +153,6 @@ FOLDER_UNSAFE = (
     "The agents folder {folder} is not this user's alone ({why}), so no viewer is published there or "
     "read from it. Make it yours and not writable by others (chmod 700), or set CELLUCID_AGENTS_DIR."
 )
-
-#: Set to ``off`` (or ``0``, ``false``, ``no``), viewers are not published to agents on this computer.
-OPT_OUT_VARIABLE = "CELLUCID_AGENTS"
-
-
-def agents_disabled() -> bool:
-    """Whether this user turned publication off (``CELLUCID_AGENTS=off``)."""
-    return os.environ.get(OPT_OUT_VARIABLE, "").strip().lower() in {"off", "0", "false", "no"}
-
 
 def not_open_sentence(description: dict[str, Any]) -> str:
     """What an agent reads when no page shows a viewer now: open its page
@@ -434,8 +430,11 @@ def _require_private_folder(folder: Path) -> None:
         raise AgentsFolderError(FOLDER_UNSAFE.format(folder=folder, why="others may write in it"))
 
 
-def _private_folder() -> Path:
-    """The agents folder, made (0700) when missing, and checked."""
+def turn_on_agent_access() -> Path:
+    """Turn agent access on (``cellucid mcp``, when it starts): the agents
+    folder, made (0700) when missing, and checked. Only the local agent
+    server makes it; a viewer publishes into it only once it exists
+    (:func:`publish_viewer`)."""
     folder = agents_dir()
     if not folder.exists():
         folder.mkdir(parents=True, exist_ok=True)
@@ -445,8 +444,8 @@ def _private_folder() -> Path:
     return folder
 
 
-def _write_record(record: dict[str, Any]) -> Path:
-    folder = _private_folder()
+def _write_record(folder: Path, record: dict[str, Any]) -> Path:
+    """Write one record atomically into the agents folder, which exists and was checked."""
     target = folder / f"{record['viewer']}.json"
     descriptor, temporary = tempfile.mkstemp(dir=folder, prefix=".", suffix=".tmp")
     try:
@@ -652,15 +651,20 @@ _endpoint_lock = threading.Lock()
 
 
 def publish_viewer(viewer_id: str, port: ViewerAgentPort, *, runtime: str) -> None:
-    """Publish a viewer to agents on this computer: its record in the agents
-    folder, its commands and events on this process's endpoint. A folder that
-    cannot be written leaves the viewer unpublished, said in the log: the
-    viewer works on, and ``cellucid mcp --open`` still reaches its own.
-    ``CELLUCID_AGENTS=off`` publishes nothing."""
+    """Publish a viewer to agents on this computer when agent access is on:
+    its record in the agents folder, its commands and events on this
+    process's endpoint. While the folder does not exist (no ``cellucid mcp``
+    has run), nothing is published, no endpoint is started and nothing is
+    written: a viewer never makes the folder. A folder that cannot be written,
+    that is not this user's alone, or that ``CELLUCID_AGENTS_DIR`` names
+    relatively leaves the viewer unpublished, said in the log: the viewer
+    works on, and ``cellucid mcp --open`` still reaches its own."""
     global _endpoint
-    if agents_disabled():
-        return
     try:
+        folder = agents_dir()
+        if not folder.exists():
+            return
+        _require_private_folder(folder)
         with _endpoint_lock:
             if _endpoint is None:
                 _endpoint = _AgentEndpoint()
@@ -670,6 +674,7 @@ def publish_viewer(viewer_id: str, port: ViewerAgentPort, *, runtime: str) -> No
             endpoint.viewers[viewer_id] = published
         description = port.describe()
         published.record_path = _write_record(
+            folder,
             {
                 "schema": AGENT_RECORD_SCHEMA,
                 "viewer": viewer_id,

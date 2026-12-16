@@ -340,10 +340,14 @@ figure-export workers) follows the same three rules. A contract test
   (`utils/person-wait.js`): the kernel answers between cells. A kernel that
   goes away is said, not timed (`data/viewer-embed.js`, `ended`).
 - **One wire format, one notice** (`utils/error-wire.js`, `utils/errors.js`).
-  Every worker answers a failed request with `toWire(error)` and the page
-  rebuilds it with `fromWire`, so a refused allocation stays a `RangeError`,
-  a cancellation keeps its kind, and an explained failure keeps its words,
-  code and cause. The surface that shows a failure marks it
+  Every worker channel (the reader, decode, pool, figure-export, point
+  raster, spatial tree, gzip and benchmark workers, an engine's handed
+  arrays, and the page's own answers to a worker) carries a failure with
+  `toWire(error, {thread, request})` and rebuilds it with `fromWire`, so a
+  refused allocation stays a `RangeError`, a cancellation keeps its kind, an
+  explained failure keeps its words, code and cause, and the rebuilt error's
+  stack holds the raising thread's frames under a line naming the thread,
+  the request, the read it failed in and the file it could not read. The surface that shows a failure marks it
   (`markReported`), and a caller further up skips a marked one
   (`isReported`): a gene that fails to load is said once, by its loading
   card. Background work nobody awaits (a kept journal's removal) is observed

@@ -55,7 +55,8 @@ NO_VIEWER = (
     "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer "
     "(cellucid mcp --open <file>, or cellucid serve <file>; cellucid.show_anndata(...) in Python; "
     "cellucid::cellucid_view(...) in R), "
-    "then try again; cellucid_status says which viewers are found."
+    "then try again (a viewer opened before this server first started on this computer must be opened again); "
+    "cellucid_status says which viewers are found."
 )
 
 #: What a viewer chosen by ``--viewer`` that is not found is answered with.

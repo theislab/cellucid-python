@@ -68,10 +68,12 @@ Paths are under `cellucid/assets/js/` unless they name another place.
    Cloudflare Worker): a remote MCP server and its own OAuth 2.1
    authorization server whose consent screen is the person's tab; no
    accounts, no stored chats, no dataset bytes.
-8. **A local agent needs no relay.** The packages' MCP server speaks stdio to
-   the agent app and the viewer channel to the page a package serves; the
-   page runs its calls with the same engine as a connector's
-   (`app/agent/bridge/agent-calls.js`).
+8. **A local agent needs no relay, and the person turns it on.** The
+   packages' MCP server speaks stdio to the agent app and the viewer channel
+   to the page a package serves; the page runs its calls with the same engine
+   as a connector's (`app/agent/bridge/agent-calls.js`). A viewer in another
+   process is published to it only once agent access is on: the server's
+   start makes the agents folder, and no viewer writes there before.
 9. **A conversation is kept with the history's tracker**
    (`app/agent/history-link.js`), and a session file holds it only when the
    share or save includes it.
@@ -111,6 +113,7 @@ these docs, where the day of the decision itself was not recorded.
 | 2026-11-25 | The instructions name the trajectory methods, say that a tool lists a method's main options and `compute_options` every one, how a pseudotime's root is given (`{field, category}`, or a cell beside it) and where PAGA's graph is drawn (`setting_set` `paga-overlay-enabled`, a figure or a picture) | A root is the one input a trajectory method cannot do without, and the overlay is a setting, not a Compute tool | Telling an agent in each tool |
 | 2026-12-08 | The tool list is measured, tool by tool, with the providers' own token count before and after the wave's tools; nothing is trimmed, and there is no A/B (owner, W4-Q1) | The owner's word; `scripts/measure-tool-tokens.mjs` measures the request the chat sends, so the next change measures the same way. Compute's ceiling is raised by what each change measures | Trimming the whole list (the lead's proposal); an A/B of trimmed lists |
 | 2026-12-08 | The chat's and the connector's instructions say that a computed result's plots and an analysis's plot are pictured with `analysis_picture`; every surface says that a method left to Automatic reads the data mapping's graph, which a computed graph becomes only when shown or when none is mapped, so an agent names the graph it made | Workflow 4's live runs: no model pictured a diagnostic, and models left `graph` unset and clustered the file's own graph. After the lines every model followed its own graph, and Opus 5.5 showed a diagnostic card (Haiku and Sonnet 5.5 did not) | Leaving it to the tools' descriptions, which the live runs before the lines followed |
+| 2026-12-14 (owner) | A viewer is published to local agents only once agent access is on, which is while the agents folder exists. The local agent server (`cellucid mcp`, `cellucid_mcp()`) makes the folder (0700) when it starts; a viewer never makes it, and while it is missing a viewer writes nothing (and Python starts no endpoint). Deleting the folder turns agent access off. Where the folder is, the record and the endpoint are unchanged ({doc}`31_local_agent_connection`) | CRAN archived cellucid-r 0.9.7 because its check created `~/.cache/cellucid`: `cellucid_view()`'s example and the viewer vignette start a viewer with `cellucid_serve()`, and every viewer made the agents folder to publish its record. The CRAN Repository Policy allows no writing in the user's filespace without the person's consent. Starting the server is the person's own act of connecting an agent app, the same in both packages, and either package's server turns access on for either package's viewers | Publishing every viewer by default with an opt-out (`CELLUCID_AGENTS=off`, removed); an opt-in variable a person would set in every R session and notebook kernel; moving the folder under `tools::R_user_dir()`, which Python does not share |
 | 2026-11-17 | The instructions name the Prepare methods and say once that a dataset may open with no embedding: nothing is drawn until `compute_umap` makes one, computing gene selection, PCA and neighbors first when the file has no latent space | An agent on the empty view must know that the first embedding is a computation, and what it costs | Telling an agent the file cannot be shown |
 
 ### Pictures and figures
@@ -221,6 +224,7 @@ call: {doc}`32_agents_in_the_tab`.
 
 | What | When | Result | Would need |
 |---|---|---|---|
+| Every viewer with a server published to local agents by default, the agents folder made by the first viewer, `CELLUCID_AGENTS=off` to opt out | 2026-11 to 2026-12-14 | CRAN archived cellucid-r 0.9.7: a viewer started by an example and a vignette made `~/.cache/cellucid/agents` during the check. Replaced by agent access the server turns on (above) | Nothing: no viewer needs to write before the person connects an agent app |
 
 ## Known limits and open items
 

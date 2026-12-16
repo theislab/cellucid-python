@@ -75,19 +75,25 @@ viewer = cellucid.show_anndata(adata)        # a notebook cell
 cellucid::cellucid_view(seurat_object)       # R (a terminal, RStudio, Positron)
 ```
 
-Every such viewer is published to agents on this computer: a small record in
-your user cache (`~/Library/Caches/cellucid/agents` on macOS,
-`%LOCALAPPDATA%\cellucid\agents` on Windows, `~/.cache/cellucid/agents`
-elsewhere; `CELLUCID_AGENTS_DIR` sets another), readable by you only, naming
-the computer it is on and a secret the viewer's process checks. On macOS and
-Linux the folder must be yours and writable by no one else, or nothing is
-published there or read from it (one sentence in the log, and in the agent's
-answer, says so). `cellucid mcp` drives the newest viewer whose page is open,
-and moves to another when the page of the one it drives closes while another
-viewer's is open; `cellucid mcp --viewer pbmc3k` names one by its dataset id,
-dataset name or viewer id. Viewers opened after the app started are found
-when the agent next calls a tool. Set `CELLUCID_AGENTS=off` before opening a
-viewer to keep it from agents altogether.
+**Agent access is off until you turn it on, and adding `cellucid mcp` to an
+agent app turns it on.** The first time the app starts `cellucid mcp`, it
+makes the agents folder in your user cache (`~/Library/Caches/cellucid/agents`
+on macOS, `%LOCALAPPDATA%\cellucid\agents` on Windows,
+`~/.cache/cellucid/agents` elsewhere; `CELLUCID_AGENTS_DIR` sets another),
+readable by you only. From then on, every such viewer is published to agents
+on this computer: a small record in that folder, naming the computer it is
+on and a secret the viewer's process checks, removed when the viewer stops.
+Until the folder exists, a viewer writes nothing there and agents cannot
+reach it; a viewer you opened before `cellucid mcp` first ran is reached once
+you open it again. To turn agent access off, delete the folder (the next
+start of `cellucid mcp` makes it again). On macOS and Linux the folder must
+be yours and writable by no one else, or nothing is published there or read
+from it (one sentence in the log, and in the agent's answer, says so).
+`cellucid mcp` drives the newest viewer whose page is open, and moves to
+another when the page of the one it drives closes while another viewer's is
+open; `cellucid mcp --viewer pbmc3k` names one by its dataset id, dataset
+name or viewer id. Viewers opened after the app started are found when the
+agent next calls a tool.
 
 The agent is never given a viewer's page address (it carries the viewer's
 secret): it is told where the viewer is served, and asks you to open its page
@@ -167,7 +173,7 @@ values.
 
 | What the agent says, or you see | What it means, what to do |
 |---|---|
-| "No Cellucid viewer is open on this computer…" | Open your data in a viewer (above), then ask again. |
+| "No Cellucid viewer is open on this computer…" | Open your data in a viewer (above), then ask again; a viewer opened before `cellucid mcp` first ran on this computer must be opened again. |
 | "No page shows the Cellucid viewer of … now…" | The viewer runs, but no browser page shows it: open the address it names, or show the notebook cell again. |
 | "The Cellucid viewer page did not take the call…" | The page is older than the package: reload it. |
 | "The Cellucid viewer's page went…" | The page was reloaded or closed during the call; the agent reads the history before trying again. |

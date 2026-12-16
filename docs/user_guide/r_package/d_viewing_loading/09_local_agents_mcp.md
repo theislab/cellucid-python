@@ -39,9 +39,18 @@ library(cellucid)
 viewer <- cellucid_view(seu)       # a terminal, RStudio or Positron
 ```
 
-Every R viewer with a server (`cellucid_view()` outside a notebook,
-`cellucid_serve()`) is published to agents on this computer, as Python's
-viewers are, in the same folder; `cellucid_mcp()` drives the newest one
+Agent access is off until you turn it on, and registering `cellucid_mcp()`
+with an agent app turns it on: its first start makes the agents folder
+(`~/Library/Caches/cellucid/agents` on macOS, `%LOCALAPPDATA%\cellucid\agents`
+on Windows, `~/.cache/cellucid/agents` elsewhere; `CELLUCID_AGENTS_DIR` sets
+another), readable by you only, the same folder Python's `cellucid mcp`
+makes. Until it exists, no viewer writes anything there and agents cannot
+reach one; a viewer you opened before the server first ran is reached once
+you open it again. Delete the folder to turn agent access off.
+
+From then on, every R viewer with a server (`cellucid_view()` outside a
+notebook, `cellucid_serve()`) is published to agents on this computer, as
+Python's viewers are, in that folder; `cellucid_mcp()` drives the newest one
 whose page is open, R's or Python's, and Python's `cellucid mcp` drives R's.
 `cellucid_mcp(viewer = "pbmc3k")` names one by its dataset id, dataset name
 or viewer id. Not reachable: a viewer shown in a Jupyter notebook's output

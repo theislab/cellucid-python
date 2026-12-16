@@ -497,7 +497,10 @@ ever:
   gave without a probe, from Zenodo or Hugging Face, from how long the host
   took to answer the provider's own request, `hosts.js` `rememberAnswer`),
   so a host slower than a second to answer is not taken for stalled on every
-  first read.
+  first read. The silence is judged a turn after the timer that found it
+  (`fetchOnce`): an answer that reached the realm while its thread was busy
+  (a long task, a throttled tab) waits behind that timer's tick, and is taken
+  in first.
 - **A file that changed between its description and its first read is
   refused**: the `ETag` or, from a host that sends none, the `Last-Modified`
   the probe saw (`describeRemoteFile` carries both; with the size they are
@@ -912,6 +915,7 @@ internet (Colab, a JupyterHub).
 | Date | Decision | Why | Rules out |
 |---|---|---|---|
 | 2026-10-28 | Stall timeout from RFC 6298, 3 s until the first answer; stalls judged per host across realms | Cold first bytes took 0.7-2.4 s and were aborted at 1 s; a request queued behind another reader's is waiting, not stalled | A fixed timeout; per-request silence as a stall |
+| 2026-12-15 | A silence is judged a turn after the timer that found it, never on the tick itself; a deadline (`utils/deadline.js`: a startup step's, the opening's "Nothing has changed") likewise | On a hosted macOS Firefox runner, where a frame takes one to two seconds on the software renderer, the community annotation Worker's compatibility check went out twice: its answer had arrived, but the stall timer ran first after a long task and aborted the request. Reproduced by holding the page's thread 4.5 s while the answer came at once: two requests before, one after. A timer posted from the late tick runs after the tasks already queued, so one turn takes in what arrived | Judging on the tick that comes late; a tolerance for lateness (a hidden tab's timers are late by design, and a fixed margin is a guess) |
 | by 2026-11-12 | The head read beside the probe seeds the stall timeout with the host's answer time | S3's colder storage classes take 1–3 s for a first byte (measured on the CELLxGENE bucket): every first read was taken for stalled and asked twice | One first-answer timeout for every host |
 | 2026-10-28 | Retries from the link's RTO, RFC 1122 R1/R2 (3 repeats, 100 s) | The link's own measure, not a schedule | A fixed retry-delay list (replaced) |
 | 2026-10-31 | A busy answer before the host delivered anything to the read: R1 alone (3 repeats), then reported | A catalog answering 503 was asked for 100 s and outlived startup's 60 s step bound, which then said it "did not answer"; the person sees the server's error with Try again | R2's 100 s for requests a person waits on with nothing on screen |

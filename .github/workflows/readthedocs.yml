@@ -8,10 +8,8 @@ on:
 jobs:
   trigger:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
       - name: Trigger Read the Docs build
         env:
           RTD_TOKEN: ${{ secrets.READTHEDOCS_TOKEN }}
@@ -21,6 +19,9 @@ jobs:
         run: |
           set -euo pipefail
           echo "Triggering Read the Docs build for version latest"
-          curl --fail -X POST \
+          # Read the Docs is reached over the network, which can fail for a
+          # moment (a name that does not resolve, a dropped connection, a 5xx):
+          # four attempts at most, each bounded.
+          curl --fail --retry 3 --retry-all-errors --connect-timeout 20 --max-time 60 -X POST \
             -H "Authorization: Token ${RTD_TOKEN}" \
             "https://readthedocs.org/api/v3/projects/${RTD_PROJECT}/versions/latest/builds/"

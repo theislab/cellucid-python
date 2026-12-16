@@ -34,8 +34,9 @@ R CMD check --as-cran cellucid_<version>.tar.gz
 
 `Matrix`, `SeuratObject`, `Seurat`, `ggplot2`, `reticulate` and the Bioconductor packages
 (`SingleCellExperiment`, `SummarizedExperiment`, `S4Vectors`, `DelayedArray`, `anndataR`,
-`rhdf5`) are `Suggests` dependencies; the tests that need one skip without it, so install
-them to run those tests.
+`Rarr`, `rhdf5`) are `Suggests` dependencies; the tests that need one skip without it, so install
+them to run those tests. anndataR reads Zarr from 1.1.3 on (its 1.2 release,
+Bioconductor 3.23, for R 4.6), through `Rarr`.
 
 The MCP tests wait for the server's start and its end on those events alone,
 never on a clock: they are R's start, its package load and its teardown, as
@@ -75,7 +76,15 @@ SingleCellExperiment and a Seurat object
 ({ref}`what every writer guarantees <anndata-round-trip>`).
 `CELLUCID_ROUND_TRIP_TIER` chooses the cases: `core` (what `tools/test-core.R`
 runs), `full` (the default) or `heavy`. The cases read their inputs from the
-web repository's checkout and skip without it, or without Seurat and anndataR.
+web repository's checkout and skip without it, or without the reader a case
+names: Seurat for Seurat's calls, anndataR 1.1.3 or later and `Rarr` for the
+prepared store (a Zarr store). A Seurat object among the inputs needs
+SeuratObject 5: the fixtures hold `Assay5` assays. An input file is read only
+where every package its classes name is installed: the SingleCellExperiment
+fixtures name Seqinfo, a package from Bioconductor 3.22 on, so on an older
+Bioconductor (the R 4.1 to 4.3 jobs) those cases skip, naming it. anndataR makes its Seurat
+object through Seurat; without Seurat that conversion is not run, and the
+case checks the rest and is skipped, naming it.
 A Seurat call that draws a plot is built with `ggplot2`. `RunUMAP` on a graph
 runs through Python's umap-learn, by `reticulate`, in the first of the Pythons
 named by `CELLUCID_UMAP_PYTHON`, `CELLUCID_PYTHON` and `python3` on the `PATH`
@@ -148,7 +157,8 @@ Python's `show_anndata()` serve, with the same `CELLUCID_PYTHON`.
 | `test-served-priority.R` | The store `cellucid_view()` and `cellucid_serve()` serve holds its cells in priority order, the arrays `cellucid_prepare()` writes; each cell keeps its original position; the expression matrix and the neighbor graph are served in priority order without a copy |
 | `test-served-layout-progress.R` | A served expression matrix laid out gene-major in the background on every core: a chunk asked for before the layout ends is made from its progress (values already laid out copied, only the rest passed over), counted, never timed. |
 | `test-gene-sample.R` | The gene sample as R reads it: a session's `genes` record and the `color_by` event's `cells_read`, checked as the web app and cellucid-python check them. |
-| `test-mcp.R` | `cellucid_mcp()`: `inst/mcp_tools.json` byte for byte the web repository's `tests/fixtures/mcp-tools.json` (the web connector's list for this package's catalog), the shared fixture `local_agents.json` (byte for byte cellucid-python's), the agent commands and events, a viewer's agent port, its publication and endpoint, and the server over stdio against a fake page (initialize, lists, calls, errors, cancellation, the person asked in the app, a tool list that never changes, a viewer it opens itself); and cellucid-python's `cellucid mcp` driving an R viewer. On Windows CI too (the stdin code). |
+| `test-mcp.R` | `cellucid_mcp()`: `inst/mcp_tools.json` byte for byte the web repository's `tests/fixtures/mcp-tools.json` (the web connector's list for this package's catalog), the shared fixture `local_agents.json` (byte for byte cellucid-python's), the agent commands and events, a viewer's agent port, its publication (nothing written until the server turned agent access on) and endpoint, and the server over stdio against a fake page (initialize, lists, calls, errors, cancellation, the person asked in the app, a tool list that never changes, a viewer it opens itself); and cellucid-python's `cellucid mcp` driving an R viewer. On Windows CI too (the stdin code). |
+| `test-user-filespace.R` | Nothing R CMD check runs writes in the user's home or user folders (the CRAN Repository Policy): every help page's examples (`\donttest` included), every vignette's code and a viewer started with its defaults run in a child R whose `HOME` (and Windows profile folders) is an empty folder of the test's, with the XDG folders, R's user folders and `CELLUCID_AGENTS_DIR` unset; anything left there fails the test, named. Skipped on CRAN (it runs the examples a second time); `test_local()` runs it |
 | `test-served-cross-language.R` | The same object served by R and by Python holds the same bytes in every array both serve, metadata and every chunk, with float64 values, stored zeros and duplicate coordinates stored alike (`CELLUCID_PYTHON`) |
 | `test-count-noun-agreement.R` | A count and its noun agree in every message: `.plural()`, and the package's parsed sources refused where a plural noun follows a count |
 | `test-total-counts.R` | `obs['total_counts']` and `uns['cellucid']['totalCounts']` (`R/total-counts.R`): the sums over the stored genes in every matrix form (sparse, dense, genes x cells, a DelayedArray), after `gene_identifiers`; a matrix that holds no counts recording no totals; the caller's column (`total_counts =`) recorded over all genes or, with `total_counts_over =`, over a source panel, and each refusal (below the sum of the genes stored, a missing value, not a number, not a column of obs, a matrix without counts); the data's own `total_counts` kept; one record per counts modality of a multimodal object, named by `total_counts` and `total_counts_over` as a vector; an object's own record kept. cellucid-python's `tests/test_prepare_total_counts_contract.py` pins the same and `test-cross-writer.R` the same bytes |
@@ -159,9 +169,10 @@ Python's `show_anndata()` serve, with the same `CELLUCID_PYTHON`.
 
 Two files in `tests/testthat/` run before the tests and hold no test.
 `setup-agents.R` points `CELLUCID_AGENTS_DIR` at a folder of this test run's
-own, so every viewer a test starts is published to agents there and never to
-the person's computer; the child processes (`cellucid_mcp()` over stdio,
-Python's `cellucid mcp`) inherit it. `helper-viewer.R` is how a test talks to a
+own and makes it, turning agent access on there as `cellucid_mcp()` does when
+it starts, so every viewer a test starts is published to agents there and
+never to the person's computer; the child processes (`cellucid_mcp()` over
+stdio, Python's `cellucid mcp`) inherit it. `helper-viewer.R` is how a test talks to a
 viewer's server from the test process, whose event loop is the server's: HTTP
 through curl's multi interface and the WebSocket through a non-blocking socket
 (`http_request()`, `http_json()`, `ws_open()` and the frame helpers), both
@@ -186,8 +197,16 @@ the Bioconductor stack would build RCurl from source without curl headers, and
 Matrix 1.6-5 has no R 4.1 arm64 binary and does not link from source there; the
 suggested-package paths are covered at R 4.1 on Ubuntu. The R 4.1 and 4.2
 Ubuntu jobs pin Matrix 1.6-5, the last release for R older than 4.4, which
-SeuratObject 5 needs. The Ubuntu release job installs anndata, mudata and cellucid-python's
-`main` (`CELLUCID_PYTHON_BRANCH` in the workflow's job `env`), so the
+SeuratObject 5 needs, and the R 4.1 job pins S7 0.2.2, the last release for
+R 4.1, which ggplot2 imports (S7 1.0 needs R 4.2). A suggested package a job's R has none of is left out
+(the matrix's `ignore`, which also turns off `_R_CHECK_FORCE_SUGGESTS_`), and
+the tests that need it skip, naming it: anndataR before R 4.6 (R 4.5 has 1.0,
+without Zarr), Rarr before R 4.3, and Seurat beside SeuratObject 4.1.4, since
+every current Seurat needs SeuratObject 5. The round-trip cases' anndataR
+reader therefore runs in the release and devel jobs on the three systems.
+The Ubuntu release job installs anndata, mudata and cellucid-python's
+`main` (`CELLUCID_PYTHON_BRANCH` in the workflow's job `env`), from the
+checkout of it the cross-repository tests compare with (below), so the
 cross-writer, served cross-language and interoperability tests run there;
 elsewhere they skip, naming what is missing. The two packages write and serve
 the same bytes at their current sources, so the job never installs a PyPI
@@ -204,7 +223,12 @@ directory, named by `CELLUCID_WEB_ROOT` and `CELLUCID_PYTHON_ROOT` (under
 `CELLUCID_REQUIRE_SIBLINGS=1`: there a missing sibling or Node fails those
 tests instead of skipping them, as it skips them only where no sibling is
 beside the package (a local checkout alone, an installed package, a CRAN
-check).
+check). A fetch that fails is made again, three attempts at most, as
+actions/checkout makes. Before R is installed, an Ubuntu job keeps apt to the
+distribution's own sources (`/etc/apt/sources.list` and
+`sources.list.d/ubuntu.sources`; so do the pkgdown and release workflows):
+setup-r and pak run `apt-get update`, which fails when any source fails, and
+the runner image carries third-party sources nothing here installs from.
 
 The web repository's workflow ("Web app tests") tests this package from the
 other side. Its Node job checks out the files of this repository its contracts

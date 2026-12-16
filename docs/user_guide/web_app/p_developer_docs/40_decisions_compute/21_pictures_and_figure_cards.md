@@ -373,7 +373,7 @@ already gives the draw and the image separate tasks.
 - **The composition bars at Suo's 69 × 25** hold 60 to 63 ms in Chromium and 73–79 ms in Firefox and WebKit, inside
   Plotly's one draw of 1,725 bars (a measured row the owner accepted). The legend is not what holds them: a Plotly
   patched to measure every legend entry in one layout held the bars 42 to 51 ms against 42 to 54 unpatched (Chromium,
-  three pictures each). `analysis-picture.spec` names this one type (`NOT_HELD_AT_SUO`).
+  three pictures each). Since the draw slices (below) Chromium holds them 30 to 33 ms; `analysis-picture.spec` excepts them in Firefox and WebKit only (`NOT_HELD_AT_SUO_IN`).
 - **WebKit's first pictures in a page** hold over 50 ms for the bar plot (an empty `newPlot` holds 51 ms first and 5 ms
   after: Plotly's one-time setup) and the heatmap (its margins pass draws it twice in one task; the module's first draw
   holds 24 ms, its second 12).
@@ -389,6 +389,7 @@ already gives the draw and the image separate tasks.
   and 75, the histogram 55 and 43, the scatter 74 and 62, the composition bars 109 and 108, with no memory event;
   Firefox, three runs, the box 91, 72 and 69, the scatter 34, 39 and 60, the composition bars 101, 105 and 110, every
   other type under 50 ms.
+- **Since 2026-12-16 a Plotly draw hands the thread back between its steps** (`draw-slices.mjs`) **and `toImage` copies no box record** (the bundle's box calc makes them; {doc}`../37_decisions_analysis`, the 2026-12-16 rows and the pictures at Suo). Three runs each, alone: Chromium every type 8 to 36 ms; Firefox every type under 50 but one scatter of three (54) and the composition bars 43 to 46; WebKit the box 36 to 38, the heatmap 42 to 49, and still over 50 the bar plot, the dot plot, the scatter, the volcano and the composition bars (52 to 80), mostly a pass of about 30 ms once a picture that is no step of Plotly. The spec is red in WebKit on the dot plot, the scatter and the volcano.
 - A picture is drawn in the page's theme; `Plotly.toImage` rasterises on the page's thread however it is drawn.
 - A picture of the screen (`view.picture` source `screen`) needs its view on screen to draw again.
 - The "taken while the state moved" check compares whole domains: another window's change during the call leaves the

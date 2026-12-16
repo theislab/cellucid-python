@@ -87,12 +87,19 @@ napoleon_numpy_docstring = True
 napoleon_include_init_with_doc = True
 
 # -- Intersphinx configuration -----------------------------------------------
+# Each inventory is fetched from its project's site as the build starts, and a
+# build with warnings as errors fails when one cannot be: each is named at its
+# project's own host, so no redirect is followed, each location is named
+# twice, so Sphinx asks a second time after a failed request (it tries the
+# locations in order), and each request is bounded.
+_INVENTORY_ATTEMPTS = (None, None)
 intersphinx_mapping = {
-    "python": ("https://docs.python.org/3", None),
-    "numpy": ("https://numpy.org/doc/stable/", None),
-    "anndata": ("https://anndata.scverse.org/en/latest/", None),
-    "scanpy": ("https://scanpy.readthedocs.io/en/stable/", None),
+    "python": ("https://docs.python.org/3", _INVENTORY_ATTEMPTS),
+    "numpy": ("https://numpy.org/doc/stable", _INVENTORY_ATTEMPTS),
+    "anndata": ("https://anndata.scverse.org/en/latest", _INVENTORY_ATTEMPTS),
+    "scanpy": ("https://scanpy.scverse.org/en/stable", _INVENTORY_ATTEMPTS),
 }
+intersphinx_timeout = 30
 
 # -- HTML output configuration -----------------------------------------------
 html_theme = "pydata_sphinx_theme"

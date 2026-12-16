@@ -218,7 +218,13 @@ Invariants:
 | The adapter the app talks to | `data/base-anndata-adapter.js`, `data/data-loaders.js` | `applyMount` (the catalog, the fields and the caches after a mount) |
 
 Invariants: the page never blocks on a file; typed arrays cross by transfer;
-failures cross in one wire format (`utils/error-wire.js`); cancellation is
+failures cross in one wire format (`utils/error-wire.js`), with the worker's
+stack, the request and the read they failed in; a file read through the
+snapshot the browser gave (a picked file or folder) that the browser refuses
+(deleted, moved or changed since) fails naming the file by its path, with
+what to do next (`formats/io/byte-source.js` `unreadableFile`), and a copy
+this browser keeps that it refuses is damage: forgotten and made again
+(`formats/io/page-checks.js` `checkedRead`); cancellation is
 `utils/abort.js` on both sides; a reader that leaves (`{leave: true}`, a
 source disconnected or cleared) closes its store at once, so no read it
 started outlives it, and a link, remote or viewer-host opening that fails

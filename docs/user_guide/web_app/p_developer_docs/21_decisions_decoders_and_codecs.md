@@ -102,7 +102,7 @@ disagrees replaces the row, it does not sit beside it.
    Stored dialog lists it (*Decoder choices measured*,
    `app/ui/modules/kept-stores-dialog.js`) and *Remove all* forgets it.
 7. **The WebAssembly module** (`formats/io/wasm-codecs.js`): one file,
-   `cellucid/assets/wasm/codecs.wasm` (103,129 bytes, no imports), compiled
+   `cellucid/assets/wasm/codecs.wasm` (102,853 bytes, no imports), compiled
    once per thread on first need from its address in
    `cellucid/assets/workers/scripts.js` (`codecsWasm()`, `?v=` the first 12
    hex digits of its SHA-256, so the service worker keeps it like any

@@ -1310,6 +1310,18 @@ release with the web app of this release. The main changes are:
 
 #### Opening and reading data
 
+- **A file the browser can no longer read is named, with what to do.** A
+  file of a picked folder or a picked file deleted, moved or changed since it
+  was opened fails its read naming the file by its path ("Open the folder
+  again", "Choose the file again") instead of a bare `NotFoundError`; a copy
+  Cellucid keeps in this browser that the browser refuses is treated as
+  damaged: forgotten and made again. That includes Chrome's and Edge's
+  Incognito windows, whose origin-private file system loses its files after
+  ten minutes in which the page uses none of it.
+- **A worker's failure reaches the page with its own stack and context.**
+  Every worker channel carries the raising thread's frames, the request it
+  was answering, the read it failed in and the file it could not read, so a
+  failure logged or reported on the page shows where it was raised.
 - **A connection that slows during large reads is no longer taken for one
   with a longer round trip.** A read of more bytes than a round trip carries
   no longer measures the round trip, and many reads that end together are
@@ -1493,6 +1505,15 @@ release with the web app of this release. The main changes are:
   errors (HTTP 502, a gateway error); trying again in 1.4 s (attempt 2)…". A
   community annotation Pull against repeated 502s read "Checking the
   repository… 5%" while it retried in silence.
+- **An answer that came while the page was busy is taken, not asked for
+  again.** A request is taken for stalled when its host sent nothing for the
+  link's stall timeout, but the timer that judged it could run after a long
+  task held the page's thread (a frame on a slow software renderer), before
+  the answer that had arrived meanwhile was read: the request was aborted and
+  sent again (the community annotation Worker's compatibility check went out
+  twice on a slow macOS Firefox runner). The silence is now judged a turn
+  after that timer, once what reached the page was taken in; so is a startup
+  step's deadline and the opening's "Nothing has changed" notice.
 - **A stopped community annotation Pull or Publish is no failure.** Its
   **Cancel** was reported as a failed Pull ("Pull canceled; …" in red), and a
   Pull or Publish stopped because the dataset, repository or GitHub user
@@ -1526,6 +1547,10 @@ release with the web app of this release. The main changes are:
   earlier cells; it is now let go in the same step the cells change, and read
   again on the new ones, with the edges still shown and your **Max edges**
   kept (it also went back to its default on every re-read of the graph).
+- **Connectivity edges are drawn whole.** Each edge's band was folded: half
+  of its middle was left out and the other half drawn twice, so a line looked
+  thinner on one side and darker on the other. Every pixel of an edge is now
+  drawn once.
 - The newest dataset you ask for is the one that opens. A link typed while
   the default sample was still being chosen lost to the sample, and one typed
   while a large sample (Suo) was still growing in place failed with "Could
@@ -1849,6 +1874,25 @@ release with the web app of this release. The main changes are:
   an AnnData's obsm) opens as that key, no longer `X_X_<name>`; two Seurat
   reductions read as one key open the first and name the other, as a
   SingleCellExperiment's do.
+- **An opening says when Cellucid's file reader has not started.** Until the
+  reader's code has run, the opening's step reads "Starting Cellucid's file
+  reader", and a startup that stalls names the reader's code instead of the
+  dataset's host; a script the browser never delivers fires no event, so this
+  is what can be said, and Cancel leaves the page ready for another dataset. A
+  reader that could not start (its script refused, missing or failing) still
+  ends the opening saying so. Workers whose answers cannot be read (the
+  spatial index, the point raster, the gzip stream) fail what waits on them
+  instead of leaving it waiting.
+- **A field or gene still loading stops when another dataset opens.** Its
+  read of the dataset that was replaced is aborted at once, and its "Loading
+  field" or "Loading gene" notice goes, even when the old file never answers;
+  it used to wait until the next field load, so a dataset opened over one
+  could leave the notice up for good. The same holds when the open cells
+  change under a load.
+- **A Compute run no longer waits forever on Cellucid's own WebAssembly.**
+  The numeric kernels are fetched as a dataset's bytes are: a request the
+  server accepts and never answers is made again, then fails naming the
+  file, as a dataset read that stalls does.
 
 #### Sessions and sharing
 
@@ -2232,6 +2276,12 @@ release with the web app of this release. The main changes are:
   own step started, which left a "Changed outside the history" step when the
   sidebar was hidden. They and `?` now take one path (`revealInSidebar`): the
   sidebar first, then the sections and the focus.
+- **`?` lands on the Keyboard shortcuts in Firefox on a slow renderer too.**
+  A text field the page focused itself (History's search, a rename box, a
+  note) left Firefox a scroll back to that field at its next frame; on a
+  software renderer that frame came after `?` had opened the shortcuts, and
+  the sidebar went back to the field. Such a field is now brought into view at
+  once, as in Chromium and Safari.
 - The Expression values line for a matrix stored as `log1p` names its place
   as every other message does: "raw.X holds log1p values already (Data mapping
   › Genes › Values)." (it said "raw holds … (Data mapping, Genes: Values)").
@@ -2263,6 +2313,54 @@ release with the web app of this release. The main changes are:
   so the cloud differed slightly from the march without leaps (up to 8
   levels at about ten thousand pixels); every leap now lands on a sample the
   full march takes.
+- **Firefox no longer holds the page while waiting for GPU work on software
+  renderers.** Each check of whether the GPU had finished (smoke noise, the
+  frame-cost measurement, waits for an idle GPU, error checks) made Firefox
+  wait for the renderer: about three quarters of a one-second job, and 2.2 s
+  at a time while smoke noise was made. A check now reads the status Firefox
+  already holds and never waits.
+- **Animations no longer bury a software renderer in Firefox.** Firefox
+  starts the page's animation frames on time however far its GPU process is
+  behind, so the highlight pulse, smoke and other ambient motion could queue
+  frames faster than a software renderer draws them, and every change waited
+  behind them. The viewer now reads from each drawn frame's fence how far
+  behind the GPU runs and holds ambient frames back while a GPU that cannot
+  keep up catches up; a GPU that keeps up draws every frame as before.
+- **Backdrop looks appear promptly on slow renderers again.** A look's sky is
+  baked in bands sized from the GPU's measured speed, and one band that
+  waited behind a slow frame made the GPU look slow and cut the rest into
+  bands one row high: on Firefox's software renderer the Abyss look took
+  about two minutes to show. The speed is now the median of the bands', so
+  one held band no longer counts.
+- **Fades last their time on every renderer, and a zoom eases from its
+  start.** A backdrop look's fade-in, the grid's and the studio's fades and
+  the studio surface's crossfade moved by at most a quarter second per frame,
+  so where a frame takes longer (a software renderer) a 0.35 s fade took
+  three frames, nearly a minute. And the first frame after a moment of
+  stillness counted that stillness: a fade began three quarters through, and
+  a wheel zoom jumped nine tenths of the way at once. A fade now moves by the
+  time it has actually run, and the first frame after stillness counts from
+  the moment it was asked for.
+- **Turning a phone or resizing the window no longer freezes the page on a
+  slow renderer.** The antialiasing target, the highlight pulse's layers,
+  the density ink's targets, the vector field's trails and the smoke's
+  target are made again at each new size, and checking them asked the GPU to
+  finish every frame queued before: on Firefox's software renderer a phone
+  at device pixel ratio 3 froze for about 4.6 s at each turn. They are now
+  checked once the GPU has drawn the frame that made them; one the GPU could
+  not make is let go and the view is drawn again without it (the trails at a
+  lower quality, the smoke as points, with the reason said).
+- **Switching between embeddings no longer freezes the page on a slow
+  renderer.** Showing an embedding of other dimensions, keeping a view,
+  coloring by a field with centroids, highlighting a selection, listing a
+  gene's read cells and choosing a vector field each checked the new store
+  on the graphics card by asking for its errors at once, which waits for
+  every frame queued before: on Firefox's software renderer each switch froze
+  the page for 1.4 to 3.7 s. They are now checked once the GPU has drawn
+  them, and the switch takes 0.1 s there. A store the GPU could not hold is
+  made again after the memory kept for speed (views not shown, layouts shown
+  before) is let go, or the failure is said in words; a kept view's store is
+  rebuilt when it is next shown.
 - **A double-click names a view in Safari too.** A click on a view's row in
   **Compare views** selects it, and the selection rebuilt every row: the
   second press of a double-click on a row not yet selected could land on a
@@ -2293,6 +2391,14 @@ release with the web app of this release. The main changes are:
   shown) and never again, so the panes stood in 574 of 844 px with an empty
   band at the left. Any measure taken while the sidebar slides is taken again
   once it stops.
+- **Opening and closing the panel on a phone no longer redraws the plot.**
+  The sidebar tells the plot how much of it it covers on every toggle and at
+  the end of every slide, and each time the plot was drawn again, though on a
+  phone the answer never changes (the open panel covers the whole plot, which
+  counts as covering none of it). Where the plot draws slowly the panel's
+  slide waited behind those frames: in Firefox drawing in software, 4 to 8 s
+  a toggle. The plot is now drawn again only when the part it is shown in
+  changes.
 - **A category label you give is one line.** A rename by an agent or a
   notebook made "Alpha\nnewline" (two lines in the legend, a category the
   community annotation cannot key), and Create categorical's actions took a
@@ -2776,6 +2882,9 @@ release with the web app of this release. The main changes are:
   shown no longer reports the raw read error.
 - A drag (a slider, a camera move) brought back to where it began leaves no
   step: it left one that changed nothing, and Undo then seemed to do nothing.
+- A camera drag, pinch or held camera key that pauses before it is let go is
+  one "Moved the camera" step, recorded after the release: a pause of a moment
+  with the button still down recorded the camera so far as a step of its own.
 - Steps name what they changed as the app names it: an analysis option as
   its form does ("Dot plot: Color set to Mean, scaled 0–1 per gene", "Showed
   Values, Layout options of Dot plot"), an option of the expanded view as its
@@ -2924,8 +3033,21 @@ release with the web app of this release. The main changes are:
   whose rows all fit does not scroll. **A row's hover hint shows for the row
   under a resting pointer** after the list scrolls under it (in Firefox a
   hover that scrolled the list never showed it).
+- **A tab no longer waits forever on another tab's browser storage.** Every
+  IndexedDB database (saved states, kept data, My datasets, local files,
+  decoder choices, the annotation cache) closes for another tab's newer
+  version and opens again when next used; an open another tab still blocks
+  fails at once, saying to close that tab, or to reload this one when the
+  other runs a newer Cellucid; the history says so once when it cannot be
+  kept for that reason, and keeps writing once the other tab lets go.
 
 #### Analyses
+
+- **A key pressed while a scrolling heatmap draws moves from the rows being
+  drawn.** A heatmap's window was recorded once its draw ended, but Plotly
+  now hands the page back between the steps of a draw, so the new rows could
+  show first; a key in that moment moved from the top. The window being drawn
+  (and the one whose levels are built first) is now where a key moves from.
 
 - **The analyses compute the same numbers in every browser.** Markers,
   differential expression, pseudobulk, composition, the Detailed view's tests
@@ -3244,7 +3366,18 @@ release with the web app of this release. The main changes are:
 - **The dot plot clusters its groups on the analysis workers** (Group order:
   Dendrogram, where the field has none of its own), so thousands of groups
   leave the page responsive; 3,000 groups by 300 genes held it for over a
-  second.
+  second. The workers also take the groups' means and read them by group
+  (as the Genes panel's heatmap has its columns read when it clusters
+  them), so the page's thread makes no pass over the groups and genes
+  before the clustering starts.
+- **Handing an analysis's values to several workers holds the page about as
+  briefly on a slow computer as on a fast one.** The page copies a value
+  array into each worker, and each copy takes as long as the computer makes
+  it; the page now times its copies and sends the next one in a task of its
+  own once a task has copied for about 10 ms, where it used to send up to
+  96 MiB at once (a fraction of a second on a slow computer). Clustering a
+  dot plot's or a heatmap's groups, a density, histogram, scatter or violin
+  plot's values: every analysis that hands workers a copy.
 - **Drawing, updating or closing a plot no longer restyles the whole page in
   Safari**: a plot's toolbar added and removed a style sheet of its own each
   time, and now shares one.
@@ -3269,11 +3402,17 @@ release with the web app of this release. The main changes are:
 - **Fixed: a Marker genes run (or differential expression, or a dot plot)
   started while a computation ends looped for ever re-reading its last
   genes**; a run whose genes cannot reach a worker fails, saying so.
-- **Known.** The composition bars of many groups and categories (the largest
-  sample's 69 cell types by 25 samples) still hold the page for Plotly's one
-  draw of their bars and legend, and in Safari's engine the first plot a page
-  draws (a bar plot, a heatmap) takes longer than a frame: Plotly's first
-  draw in the page.
+- **Fixed: drawing a plot no longer holds the page for Plotly's whole
+  draw**: Plotly's draw and update hand the page back between their steps
+  once they have held it 12 ms, so a density, a heatmap or a gene heatmap
+  keeps the page responsive on a slow machine, and an image of a box or
+  violin plot no longer waits on Plotly copying its outliers; the pictures
+  are the same.
+- **Known.** In Safari's engine an image of a bar plot, a dot plot, a
+  scatter, a volcano or the composition bars of a large sample still holds
+  the page a little over a frame, and in Firefox the composition bars of
+  many groups and categories (the largest sample's 69 cell types by 25
+  samples) come near it.
 - **Marker genes and Differential expression draw each group in the colour
   the plot and the legend draw it**, in their group picker and their result
   (they used a palette of their own).
@@ -4401,6 +4540,11 @@ release with the web app of this release. The main changes are:
   as before.** The code cache answers a worker's script under an embedder
   policy whenever it was kept, and a page unregisters a service worker of
   other code than its build ships.
+- **The visit that removes a service worker of other code starts its workers
+  from the network at once** (Chrome): that visit no longer registers the code
+  cache, which took the removed worker back until the code cache was active
+  and could hold Cellucid's file reader at "Starting" for a minute; the next
+  visit registers it.
 - **Workers started from kept code get what their starter hands them**
   (Chrome, Safari): a kept script gave them no address fragment, or an earlier
   worker's.
@@ -4627,6 +4771,9 @@ release with the web app of this release. The main changes are:
   it.
 - **A screen reader names a group picker by what it picks and its state**
   ("Groups to test" with "All 6 groups"), not by the count alone.
+- **My datasets › All… says its list is being updated while it opens**
+  (`aria-busy`): the rows shown at once are those read the last time, until
+  the list read for this opening is drawn.
 
 #### Controls
 
@@ -4637,6 +4784,47 @@ release with the web app of this release. The main changes are:
 - Fixed: a field with no value above 0 offered a log color scale (an error
   when turned on) and could not be duplicated.
 - Fixed: the selection bar did not follow the sidebar while no cell was drawn.
+- Fixed: a camera move made with a key right after another change (a panel
+  shown or hidden, a view focused) could leave no "Moved the camera" step in
+  the history.
+- Fixed: on a graphics card that shades each sample of an antialiased pixel
+  separately, the cell marker's ring and the points' soft rims were blurred a
+  second time and never showed their exact ink.
+- Fixed: a control reached with Tab could move when a step joined the history
+  in the same frame (the sidebar kept the element under a resting mouse in
+  place instead).
+- Fixed: a notice sliding in could stand its cards aside when a control in it
+  was brought into view, and they moved back under the pointer; a dialog, a
+  floating panel and the expanded analysis view no longer scroll that way
+  either.
+- Fixed: a wider notice arriving while the pointer was on another card (a
+  "Retrying a read" beside a run's progress card) moved that card's buttons
+  sideways, so a click on **Cancel** could land on its text and stop nothing.
+  The cards keep their width while the pointer is over them.
+- Fixed: a click, or Space held on a button, could do nothing when the list or
+  dialog under it was redrawn between the press and the release (a repository
+  check or an automatic Pull landing, an agent's step, a count changing, a run
+  joining the queue): **GitHub sync…** did not open, an upvote did not count,
+  and the same could happen in the legend, **Active filters**, the highlighted
+  groups and page tabs, **Compare views**, the **History** list and its
+  dialogs, **Computed**, an analysis's **Expand**, **My datasets** and the
+  agents' permissions. Lists that follow their data now change their rows in
+  place, and what is still built again waits until the press has ended.
+- Fixed: a press on **GitHub sync…** could do nothing while an automatic Pull
+  ran (the one a newly connected repository starts), since the button greyed
+  out for the length of every sync. No community annotation control greys
+  out for a sync any more: **GitHub sync…** opens its dialog, which says
+  "Syncing with GitHub…" while it runs; **Publish**, **Rebuild**, **Build
+  derived column** and the confirmed **Clear** buttons wait for the sync to
+  end, then act; **Copy share link** and the consensus download act at once.
+- Fixed: every pointer move of a lasso, proximity, KNN or annotation drag
+  redrew the whole plot, even when what the selection would take had not
+  changed. A move now draws only the selection's outline, and the plot only
+  when the cells it would take change: on a slow graphics card each move had
+  waited for a full frame.
+- Fixed: when the chat bar could not start, the notice saying so was shown
+  behind the welcome and went after four seconds. It now comes after the
+  welcome and stays until dismissed.
 
 - **What the sidebar shows stays in place while something above it changes
   height** (a result's legend row, a step joining the history, a dataset's
@@ -4945,6 +5133,12 @@ release with the web app of this release. The main changes are:
   (thermal throttling) again: both read the measurement of the run.
 
 #### Development
+
+- **Tests: Playwright's own Firefox instrumentation is not taken for the
+  page's errors.** Its worker runtime, loaded into each worker a page starts,
+  reports an aborted load as a console error when the page reloads; the
+  shared fixture keeps messages whose source is `chrome://juggler/` from every
+  spec's console listener (`tests/browser/helpers/automation-console.mjs`).
 
 - **What is written into an AnnData is held to one table of cases**
   (`tests/fixtures/anndata-round-trip.json`, written by
@@ -5556,6 +5750,15 @@ release with the web app of this release. The main changes are:
   answers by itself** (`page.waitForFunction`), so a measured run's frames
   hold none of the test driver's polls, and a scale record says what its own
   memory sampling cost.
+- **A browser spec waits for what its action makes**, never for a state the
+  page already showed: a field chosen through Color by is waited for as itself
+  (the dispatcher idle), not for its checked option or a legend the dataset
+  opened with; a navigation mode chosen in its select is waited for as the
+  viewer's mode (`chooseNavigationMode`); and an action logged as it starts
+  is read once it is done (`actions-fields`, `per-view-filtering`,
+  `mobile-layout`, `idle-frame-scheduling`, `camera-defaults`,
+  `presented-layout`, `state-domains-roundtrip`, `free-fly-camera-reset`,
+  `touch-selection`).
 - The browser determinism specs split each list (the kernel programs, the
   methods' kernels) into as many spec files as the bounded CI runner's
   tests-per-process bound requires
@@ -5639,9 +5842,130 @@ release with the web app of this release. The main changes are:
 - Tests: the Compute scale measurement reads only the working set's parts at
   each memory change (`window._cellucidWorkingSet`), never the whole memory
   report inside the frames it measures.
+- Tests: a picture compared across a change is drawn again with the change
+  in each round of the comparison, never kept from before it: Apple's
+  software renderer draws the first frames after a new colouring a level
+  apart in a few pixels, on a hosted macOS runner for longer than two draws
+  (`ink-look`, `velocity-reduced-motion`, `per-view-filtering`,
+  `retained-panes`; `graphics-context-restore` and `kept-views-memory` draw
+  the new context's or stores' side as many times as the side before it).
+- Tests: the closed-tab spill test tells the live reader's spilled index
+  from the crashed one's as each opens, never by the order the folder lists
+  them in: on macOS two spills named in one millisecond listed either way
+  round, and the test then took the live reader for the crashed one.
+- A spilled gene index's release resolves once its folder is removed, its
+  record of work under way settled (also when the folder was gone already)
+  and its lock let go; a refusal leaves that record for the idle sweep. An
+  index whose opening failed part way closes its files before its folder
+  goes, and the test file system refuses to remove a file with an open
+  handle, as Chromium and Firefox do. Tests await the release in place of
+  polling for it.
+- Tests: no contract test waits on the real clock for time the code
+  measures or for a cost: the download line's measuring window runs on the
+  stood-still page clock, and the distinct-colors batch is held to blocks run
+  per candidate and color pair in place of an 8 ms budget (a loaded hosted
+  runner could fail either); a ratio of block counts takes its divisor first,
+  since code V8 has optimized counts fewer blocks.
+- Tests: the slow-delivery preload hands over every message it holds for a
+  worker's ports, its standard output included, before the worker's `exit`;
+  since contract files run as threads, it lost their output and the run under
+  it said nothing. It also hands over a thread's events in the order they
+  reached it, across its ports, as the platform does, so the virtual clock no
+  longer moves while a port's answer is still held, and it times its delays on
+  the machine's clock, never on a page clock a test stands still.
+- Tests: a spec that runs an analysis from its panel waits for that run's own
+  result through one helper (`tests/browser/helpers/analysis-run.mjs`): what
+  the result was computed on recorded anew (a run's alone: a display option's
+  redraw publishes a new result object without a run), the Run button given
+  back and the line current, never a plot, a header, a warning tone or the
+  button's word, which the result shown before it already had. The result
+  line carries whether it is out of date as `data-stale`, which the specs
+  read instead of its words. The composition, differential
+  expression, marker genes, gene signature, dot plot, expression-matrix,
+  subsample and gene-sample session specs use it, the one implementation of
+  this wait; the composition spec read the line's (i) mid-run once on a
+  Windows runner.
+- Tests: the phone walk (`mobile-sidebar-geometry`) waits, after it turns the
+  window, for the canvas and its buffer at the size it asked for, never at the
+  page's `innerWidth` read once just after the turn: Firefox could answer
+  before the page had taken the new size, and the wait then held the old size
+  as its goal (a hosted macOS Firefox runner).
+- Tests: the panel-header spec's toggle counter starts once every `toggle`
+  already queued has arrived, so the keyboard step's Space on the summary is
+  no longer counted as a toggle caused by docking (macOS Chromium).
+- Tests: each `source-access-contract` test that reads a host through a byte
+  source gives it a book of hosts of its own, so no test waits out a pace an
+  earlier test of its file taught the realm's book (four tests waited about
+  35 s for it on every run; the file now takes under a second).
+- Tests: every spec that compares two rendered frames for equality compares
+  them through `untilSame` (`tests/browser/helpers/settled-frame.mjs`), which
+  on a software renderer draws both sides again until they match:
+  `gene-expression-layering`, `compact-position-layout` and
+  `velocity-pass-pixels` joined `lod-rank-order-resize`. `kept-gene-index`
+  waits for a kept index's record in the kept catalog, written after its
+  manifest, so the later visit no longer opens before the index is kept (a
+  hosted Linux Firefox runner). The gene-sample session spec watches Apply
+  from the press Apply hears, not from before the click's own scrolls into
+  view (WebKit).
+- Tests: the contract files that waited on a link's back-off, a provider's
+  repeats or a stall timeout run on virtual time (`onVirtualTime`,
+  `onVirtualTimeEach` in `tests/helpers/virtual-time.mjs`), and a byte reader
+  given a clock runs its idle hold on that clock's timers (`createByteReader`'s
+  `after`); a reader opened from a fixture file holds its gap bytes at rest
+  (`holdReaderIdle`, `tests/helpers/readers-at-rest.mjs`), so work between
+  two reads on a busy machine never lets them go: `host-refusal` (52 s of waits), `host-fault`, `data-link-providers`,
+  `relay-mcp`, the Drive and OneDrive providers', `http-request-resilience`,
+  `host-connection`, `public-links`, `reader-resilience` and `link-public-form`
+  now take under a second each. A verdict that two pictures are the same bytes
+  is given only inside `untilSame`, which the pixel helper now enforces; the
+  specs whose fixture opens colored by the field they choose wait for the
+  choice's action before an Alt press, a picture or the count of the page's
+  errors; and the test stand-ins for a picked folder and the export spool
+  refuse to remove a file a stream holds open, as a browser does.
+- Tests: the profile modal's lifecycle test counts only the window
+  `resize` listeners the modal's own module adds; a listener another part of
+  the page added meanwhile was counted as the modal's (a Windows Firefox
+  runner).
+- Tests: the graphics-reset specs wait for the actions of their setup (the
+  layout chosen after Keep view) before they lose the context; a layout change
+  still queued failed against the lost context and its notice stood in the
+  reset dialog (a macOS WebKit runner).
+- Tests: the drop overlay is read in the drag's own task; it retires a
+  quarter second after the last `dragover`, so a read after the drag returned
+  could come after it (a macOS Firefox runner).
+- Tests: the CAP voting spec starts the replacing search only once the
+  replaced one has reached the lookup; a search replaced before it is sent is
+  canceled and never sent, so there was no late answer to ignore (a Linux
+  Chromium runner).
+- Tests: a wait that an opening has settled names each loading or progress
+  notice still up by its words, so a notice that never ends says which work
+  it belongs to (a Windows Firefox runner).
+- **No CI job leans on a service it does not need.** Every Linux job that runs
+  apt (the browser jobs' engine libraries, every R install) keeps apt to the
+  distribution's own sources first, so a refused third-party source
+  (`packages.microsoft.com` answered one runner 403) no longer fails it, and
+  the engine-library script fails naming any other source left; no job
+  installs from a Git URL or upgrades pip; cellucid-r's sibling fetch, the
+  docs' intersphinx inventories
+  and the Read the Docs trigger try again, a bounded number of times, after a
+  failed request; the R drift check installs through pak.
 
 ### Python
 
+- **A viewer writes nothing for agents until you connect an agent app.** Every
+  viewer with a channel (`cellucid serve`, `serve_anndata()`, a notebook's or a
+  script's viewer) made the agents folder in your user cache and published its
+  record there as it started. Now `cellucid mcp` makes the folder when it
+  starts, which turns agent access on, and a viewer publishes itself (and
+  starts its loopback endpoint) only once the folder exists, never making it.
+  A viewer opened before `cellucid mcp` first ran is reached once it is opened
+  again (the agent is told so), and deleting the folder turns access off.
+  Where the folder is, the record and the endpoint are unchanged, and the R
+  package does the same (CRAN archived cellucid-r 0.9.7 because its check
+  created `~/.cache/cellucid` this way). `CELLUCID_AGENTS=off` is removed:
+  nothing is published unless you turned access on.
+  `tests/test_user_filespace.py` starts a viewer in a Python whose home folder
+  is empty and fails on anything written there.
 - **`obs_keys` says what the viewer lists after it**: the documentation of
   `prepare()`, `AnnDataServer`, `serve_anndata`, `AnnDataViewer` and
   `show_anndata`, and the `cellucid serve --obs-key` help, say that the obs

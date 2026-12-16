@@ -30,10 +30,13 @@ each entry of a golden session and `prepare()` of each input, written as
 `.h5ad`, Zarr v2 and v3 and `.h5mu`, and read by anndata, mudata, zarr-python
 and scanpy; {ref}`what every writer guarantees <anndata-round-trip>`), the local MCP server (`test_mcp.py`: the
 shared `mcp_tools.json` and `local_agents.json`, the agent
-messages of the viewer channel, a viewer's publication and loopback endpoint
-and its refusals, and `cellucid mcp` over stdio against a fake page:
-initialize, lists, calls, errors, cancellation, elicitation, a list that never changes, a
-viewer stopping), vector fields, cache and path confinement, documentation, cross-platform repository
+messages of the viewer channel, a viewer's publication (nothing written until
+`cellucid mcp` turned agent access on) and loopback endpoint and its refusals,
+and `cellucid mcp` over stdio against a fake page: initialize, lists, calls,
+errors, cancellation, elicitation, a list that never changes, a viewer
+stopping), the user's files (`test_user_filespace.py`: a viewer started with
+its defaults in a Python whose home folder is empty leaves nothing there),
+vector fields, cache and path confinement, documentation, cross-platform repository
 paths, and release artifacts. `CELLUCID_ROUND_TRIP_TIER` (`core`, `full`, the
 default, or `heavy`) chooses which round-trip cases run; `pytest -m core` runs
 the core case. The MuData tests need `mudata`, and the round-trip tests

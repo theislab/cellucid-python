@@ -126,7 +126,9 @@ cellucid mcp [--open PATH | --viewer NAME] [--port N] [--no-browser] [--web-sour
 A local MCP server over stdio for an agent app on this computer (Claude
 Code, Claude Desktop, Cursor); the app starts it ({doc}`mcp`,
 {doc}`../../d_viewing_apis/18_local_agents_mcp`). It needs
-`pip install 'cellucid[mcp]'`.
+`pip install 'cellucid[mcp]'`. Its start turns agent access on: it makes the
+agents folder in your user cache, into which viewers then publish themselves;
+before it has run, no viewer writes anything for agents.
 
 - no option: drive the newest viewer open on this computer (`cellucid serve`,
   a notebook's `show_anndata`, a script's `AnnDataViewer`, R's

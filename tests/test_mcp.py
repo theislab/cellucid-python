@@ -174,7 +174,6 @@ def test_the_shared_local_agents_fixture_is_this_packages_behaviour() -> None:
     assert sentences["notTaken"] == agent_link.NOT_TAKEN
     assert sentences["stopped"] == agent_link.STOPPED
     assert sentences["folderUnsafe"] == agent_link.FOLDER_UNSAFE
-    assert fixture["optOut"]["variable"] == agent_link.OPT_OUT_VARIABLE
     assert sentences["notOpenWidget"] == agent_link.not_open_sentence({"dataset": {"name": "PBMC"}, "url": None})
     import cellucid.mcp as mcp_module
 
@@ -1088,11 +1087,28 @@ def test_an_agents_folder_others_may_write_is_refused_with_one_sentence(tmp_path
         agent_link.discover_viewers()
 
 
-def test_cellucid_agents_off_publishes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CELLUCID_AGENTS", "Off ")
+def test_a_viewer_publishes_nothing_and_writes_nothing_until_the_server_turns_agent_access_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "agents"
+    monkeypatch.setenv("CELLUCID_AGENTS_DIR", str(folder))
+    # No agents folder: the viewer is served, unpublished, and makes no folder.
     with _published_viewer() as (viewer, _port):
-        assert agent_link.discover_viewers() == []
         assert agent_link._endpoint is None or viewer._viewer_id not in agent_link._endpoint.viewers
+        assert not folder.exists()
+        assert agent_link.discover_viewers() == []
+    # The server's start makes the folder, readable by this user only; a
+    # viewer opened from then on is published into it.
+    assert agent_link.turn_on_agent_access() == folder
+    if os.name == "posix":
+        assert folder.stat().st_mode & 0o777 == 0o700
+    with _published_viewer() as (viewer, _port):
+        assert [record["viewer"] for record in agent_link.discover_viewers()] == [viewer._viewer_id]
+    # Removing the folder turns it off again for the viewers opened after.
+    folder.rmdir()
+    with _published_viewer() as (viewer, _port):
+        assert agent_link._endpoint is None or viewer._viewer_id not in agent_link._endpoint.viewers
+        assert not folder.exists()
 
 
 def test_a_command_with_a_length_that_is_no_number_is_refused() -> None:
@@ -1145,11 +1161,16 @@ def test_open_says_nothing_on_stdout_but_the_protocol(tmp_path: Path) -> None:
     """``cellucid mcp --open``: the viewer starts while the app is answered,
     and stdout carries only MCP messages (the review's race probe)."""
     data = Path(__file__).parent / "fixtures" / "older_anndata" / "legacy-0.6-twin-current.h5ad"
+    agents = tmp_path / "agents"
     for _ in range(3):
-        env = {**_server_env(), "CELLUCID_AGENTS_DIR": str(tmp_path / "agents")}
+        env = {**_server_env(), "CELLUCID_AGENTS_DIR": str(agents)}
         client = StdioClient(env, "--open", str(data), "--no-browser", "--port", "0", "--web-source-url", "http://127.0.0.1:9", "--web-cache-dir", str(tmp_path / "web"))
         try:
             assert client.initialize()["result"]["serverInfo"]["name"] == "cellucid"
+            # Its start turned agent access on: the agents folder, readable by this user only.
+            assert agents.is_dir()
+            if os.name == "posix":
+                assert agents.stat().st_mode & 0o777 == 0o700
             client.send({"id": 2, "method": "tools/call", "params": {"name": "cellucid_status", "arguments": {}}})
             client.reply(2)
             # The viewer's start, its imports included: until it says it started or could not.

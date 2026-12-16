@@ -555,6 +555,10 @@ While it is open, the window keeps what its browser allows:
   My datasets says *Kept only until this window closes.*
 - Where it gives no IndexedDB at all (WebKit's private browsing, below), see
   the paragraph above: no saved state, and My datasets for the page only.
+- Chrome's and Edge's Incognito windows lose the files of the origin-private
+  file system after ten minutes in which the page uses none of it. A file kept
+  there that is gone (a converted copy, a gene index, a computed result) is
+  made again when it is next needed.
 
 #### Origin-private file system (dataset-derived, kept across visits)
 
@@ -1006,9 +1010,11 @@ postures:
   same-length dummy so the failure path does not reveal the token length
   either. A socket that fails the check is closed before any event reaches
   your callbacks, and one that says nothing for 60 seconds is closed too.
-- **Agents on this computer have a second key.** Unless `CELLUCID_AGENTS=off`
-  is set, each viewer is also published to local agent apps (`cellucid mcp`,
-  `cellucid_mcp()`): a loopback endpoint that refuses any request from a
+- **Agents on this computer have a second key, once you turn agent access
+  on.** After a local agent app's server (`cellucid mcp`, `cellucid_mcp()`)
+  has started once on this computer, which makes the agents folder, each
+  viewer is also published to local agent apps (until then nothing is
+  written for them; delete the folder to turn it off): a loopback endpoint that refuses any request from a
   browser, from another computer or naming another host, and a per-viewer
   secret written to a record in your user cache that only you can read (on
   macOS and Linux the folder must be yours and writable by no one else, or

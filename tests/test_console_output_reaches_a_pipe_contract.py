@@ -42,7 +42,7 @@ def _tiny_h5ad(path: Path) -> Path:
 
 
 def test_cellucid_serve_says_its_viewer_url_into_a_pipe_while_it_runs(tmp_path: Path) -> None:
-    environment = repository_source_environment(CELLUCID_AGENTS="off")
+    environment = repository_source_environment()
     environment.pop("PYTHONUNBUFFERED", None)
     command = [
         sys.executable,

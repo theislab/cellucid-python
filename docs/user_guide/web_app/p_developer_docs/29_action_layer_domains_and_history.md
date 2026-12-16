@@ -499,7 +499,8 @@ keys rest (the scrub's keys) is observed at each key with the let-go as
 so the keys resting are one step, and `history.idle` covers it from the first
 key, not from the settle. A change made while the history restores is
 ignored at that moment. A camera
-gesture is recorded when the viewer says it settled; an action on the
+gesture is recorded when the viewer says it settled, which is never while
+it is held (a drag paused with the button down is one step); an action on the
 cameras that starts while it still moves, or a move of the history, ends it
 first (`addSettler`), so no camera motion is met as a change made outside an
 action. Page chrome is no action and no state: the phone sheet, scroll,

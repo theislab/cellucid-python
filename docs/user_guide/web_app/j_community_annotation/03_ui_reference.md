@@ -175,8 +175,12 @@ Navigation:
 - **Back** / **Next** buttons navigate the wizard.
 - A status line at the bottom shows progress, warnings, and error text.
 
-While any sync is running — including a background **Auto pull** — **Pull
-latest** and **Publish** are disabled until it finishes. A Pull or Publish that
+While any sync is running — including a background **Auto pull** — the dialog
+says `Syncing with GitHub…`, and its **Pull latest** and **Publish** are
+disabled until it finishes. The sidebar's controls stay usable during a sync:
+**GitHub sync…** opens this dialog, **Copy share link** and the consensus
+download act at once, and **Publish**, **Rebuild**, **Build derived column**
+and a confirmed **Clear** wait for the sync to finish, then act. A Pull or Publish that
 still reaches a running sync does not run and reports `Another GitHub sync is
 still running. Wait for it to finish, then try again.`; one you cancel reports
 `Canceled.`. A Pull or Publish stopped because the dataset, the repository or

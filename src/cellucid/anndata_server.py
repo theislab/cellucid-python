@@ -1746,8 +1746,9 @@ def serve_anndata(
 
     The page it opens (the printed Viewer URL, which carries the viewer's id
     and token) holds a viewer channel, so an agent app on this computer can
-    work in it through ``cellucid mcp``: the viewer is published to agents
-    here (``CELLUCID_AGENTS=off`` keeps it from them). The bare
+    work in it through ``cellucid mcp``: once agent access is on (``cellucid
+    mcp`` has run on this computer), the viewer is published to agents here;
+    until then nothing is written for them. The bare
     ``/?anndata=true`` address opens the same dataset without a channel.
 
     Parameters

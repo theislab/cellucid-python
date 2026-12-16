@@ -262,6 +262,18 @@ Hard constraints:
   - With antialiasing off, `beginFrame` binds framebuffer zero and
     `resolveFrame` does nothing: the frame costs nothing extra, and nothing is
     allocated until it is switched on.
+  - The target is made again in the first frame at each new drawing-buffer
+    size (a window resize, a phone turned), as are the highlight pulse's
+    kept layers (`pulse-layer-cache.js`), the density ink's targets, the
+    velocity trails and the smoke's target. None asks the context anything
+    synchronous then: a size past `MAX_RENDERBUFFER_SIZE` is refused from the
+    limit read once, and whether memory held the target is read once the GPU
+    has run the frame that made it (`deferFramebufferCheck` in `gl-errors.js`;
+    the viewer tells it how, `setFrameOwner`). One refused then is let go,
+    each owner draws without it (antialiasing off, the pulse drawn directly,
+    the trails at the next quality, the smoke as points, the ink made once
+    more after kept memory is let go), and the scene is drawn again. The
+    reason is in {doc}`28_decisions_rendering_layers`.
 
 :::{warning}
 Two caller contracts follow from this and are easy to break:
@@ -530,7 +542,8 @@ representation) the viewer measures three frames of every cell of every presente
 committed. Each frame is two shares, each as bounds the true value lies within: the
 page's (from the clock) and the GPU's, read with the GPU timer
 (`EXT_disjoint_timer_query_webgl2`, exact) where the browser has it, else with a fence
-polled in tasks. A frame lasts the longer of the two shares. When the GPU's share
+polled in tasks, an eighth of the frame's age apart once that is longer than a
+task. A frame lasts the longer of the two shares. When the GPU's share
 alone is proven over `INTERACTIVE_FRAME_BUDGET_MS` (33 ms: a UX target; a page slow
 on its own thread is not made faster by drawing fewer cells), the render controls turn
 both on (level of detail only where the ladder has a reduced level) and measure the
@@ -862,7 +875,14 @@ something that moves, visible highlights in a quality whose highlight style anim
 asks for is paced by `rendering/ambient-frame-pacing.js`: it waits until the main
 thread has been free as long as the last frames held it and, once the page's frames
 run a display frame late or more while the GPU is still running the last frame, waits
-as long again; a GPU that keeps up is never held back. While the highlight pulses,
+as long again; a GPU that keeps up is never held back. Firefox starts animation frames
+on time however far its GPU process is behind, so there the pacer reads the drawn
+frames' fences instead: a backlog holds ambient frames until the GPU catches up, and a
+GPU that has shown it cannot keep up gets as long again. The backlog allowed is four
+display intervals until the GPU has shown anything; 250 ms once it has shown it keeps
+up (a frame found finished less than four display intervals after it was drawn, or a
+backlog's frames finished several at a time); and one frame once it has shown it cannot
+(a backlog's frames finished one at a time). While the highlight pulses,
 each pane's base layer is kept in a framebuffer (`rendering/pulse-layer-cache.js`)
 and a pulse-only frame draws only the layer over it; a multisampled frame resets and
 draws again only the samples the rings cover (`rendering/pulse-sample-mask.js`).
@@ -888,7 +908,10 @@ changed, each cheap to check:
 `gl.getError()` and `gl.isTexture` are synchronous round trips that wait for every
 queued command, so they run only where a failure can appear: after an allocation
 (`_allocateGpu`, which retries only `OUT_OF_MEMORY`, once, after releasing memory kept
-for speed). Writes into storage WebGL has already accepted (alpha rows, a recolor, a
+for speed). A target made at the drawing buffer's size (the multisample target, the
+pulse layers, the ink's, the trails', the smoke's) is checked in a later frame instead
+(`deferFramebufferCheck`), since it is made in a frame of its own at every resize;
+entering the ink still reads its allocation at once, so its refusal answers the press. Writes into storage WebGL has already accepted (alpha rows, a recolor, a
 kept view's alpha, a draw order's rows) only check `isContextLost()`
 (`requireLiveContext`); highlight buffers, centroid buffers and the velocity
 overlay's tables are rewritten in place when the new data fits and read the error
@@ -938,7 +961,10 @@ The mechanism of each, the numbers and what was rejected are in
 - **Every vertex shader pins its inputs, one to location 0**
   (`tests/vertex-attribute-location-contract.test.mjs`).
 - **Connectivity edges are a 4-vertex triangle strip per edge**, with per-instance
-  attributes, so no vertex fetches a texture.
+  attributes, so no vertex fetches a texture. Both ends offset their corners
+  along the normal of the source-to-destination segment, so the strip's two
+  triangles tile the edge's rectangle once (`connectivity-edge-gather-parity.spec.mjs`
+  adds an edge's pixels up and finds each covered once).
 - **`sculpted`, the fourth quality, is opaque by design**: sphere lighting
   (`HP_FS_SCULPTED`, `HP_FS_SCULPTED_NO_DEPTH`), `enterOpaquePointBlending` and
   `SAMPLE_ALPHA_TO_COVERAGE` in a multisampled 3D pass, undone by

@@ -96,10 +96,12 @@ engines" means those three.
 6. **A page accepts only a code cache of the code its build ships.** It
    registers `service-worker.js` at an address naming that file's bytes
    (`v`, written into the boot script by the generator). Before its code
-   starts, the boot script unregisters a service worker registered at any
-   other `v`. The page is not reloaded: a worker's script goes to the
-   network as soon as the service worker is unregistered, also from a page
-   that worker still controls.
+   starts, the boot script unregisters every registration of the site, or
+   over it, that holds a service worker of any other `v`. The page is not
+   reloaded: a worker's script goes to the network as soon as the service
+   worker is unregistered, also from a page that worker still controls. A
+   page that unregistered one, or that one still controls, registers no
+   code cache; the next visit does.
 7. **The reachability probe has three answers**
    (`assets/js/data/sources/remote-file.js`, `hostAnswers`): the host
    answers and refuses other websites; the host cannot be reached; or, on a
@@ -171,6 +173,8 @@ engines" means those three.
 | 2026-11-15 | A step nobody waits for goes at once, under way or not | With no report of a closed window, a step that waited for its attempt to end could stay on screen for nobody | Keeping a step until its attempt ends |
 | 2026-11-15 | The window's policy: Google's two scripts by exact path, the three frame hosts the app's page allowed before, inline styles, no connection | Against Google's real scripts under `default-src 'none'` the only refusals were two inline style elements (Google's sign-in script and its picker loader), the one frame was `docs.google.com`, and the page connected to nothing. The three frame hosts are the ones in place when real accounts were last checked | A policy as wide as the app's page; `frame-src` of the one measured host before a real account has confirmed it |
 | 2026-11-15 | The link's nonce rides in the window's address fragment and leaves it at once; no token is ever in an address | A fragment is sent to no server. The nonce names a link and grants nothing: only a page of this origin can answer on the link | Request fields or a token in the address |
+| 2026-12-15 | The reader worker says it has started (`{event: 'started'}`, `data/anndata-reader-worker.js`). Until it does, the opening's step is "Starting Cellucid's file reader" and a startup step that stalls names the reader's code (`readersStarting`, `data/anndata-reader-client.js`); an `error` before it is a reader that could not start, one after it a live reader's stray error. A reader closed before it spoke is ended at once rather than asked to leave, since it holds nothing and could not hear the request. Nothing is failed for the time a start takes | A worker refused for its embedder policy, a missing script and a script that throws each fire `error`, which the reader already turned into a failed opening (Measurements, below), so a refused script was never a silent hang. A script that never arrives fires no event in any engine and cannot be told from a slow one: such an opening said "Connecting to" its host for its whole minute, and startup's deadline would have blamed that host. The step and the stall now say what is waited on; Cancel stays the way on | A deadline on a worker's start; taking the reader's silence for the host's |
+| 2026-12-16 | A page that unregisters a service worker of other code, or that one still controls, registers no code cache; the next visit registers it. Every registration of the site, or over it, holding other code is unregistered, not only the one over the page's own address | A registration unregistered while it controls a page is kept until that page is gone, and Chromium takes it back when anything registers at its scope meanwhile (`ServiceWorkerRegisterJob`, `AbortPendingClear`): the worker of other code is active again until the code cache is activated. Registering on load did that in the very page that had unregistered it, so a worker started in between either reached that worker and was refused, or waited for the code cache's activation, which Chromium holds until that worker has finished answering the page and then delays by a second (Measurements). On every local run the reader's start waited about 0.6 s for it; on a Windows Chromium CI run of `code-cache.spec.mjs` the activation did not come within the minute and the opening stood at "Starting Cellucid's file reader". A worker's script is matched to the registration by its own address, so a registration scoped to a folder of the site answers it as well | Registering the code cache in the visit that removed other code; holding the page's workers until the code cache is active, which slows that visit |
 
 ## What it costs, and who pays
 
@@ -180,7 +184,7 @@ engines" means those three.
 | A page under `require-corp` cannot tell a host that refuses other websites from one that cannot be reached | A person opening a link to such a host from an isolated tab, or from a notebook widget of an isolating host | One message that says both, with both ways on, where a page under no policy says which |
 | A frame is bound by the policy and gets no isolation | Notebook widgets, viewers in a notebook's frame or a viewer pane, embeds | Nothing changes that a person sees in what this page covers; code that shares memory works there on buffers handed over |
 | A script, image or frame of another site loads only if its host marks it for other sites | Any future dependency on another site's resource loaded without CORS | Today the app's page loads one: the analytics tag, whose host sends the header. Google's sign-in scripts and its picker load in the sign-in window, which is served outside the policy. A new one must be checked before it is added |
-| A browser holding the code cache of the build before this one | A returning visitor, once | Its service worker is unregistered as the next visit starts, and that visit takes its code from the network; the page is not reloaded |
+| A browser holding the code cache of the build before this one | A returning visitor, once | Its service worker is unregistered as the next visit starts, and that visit takes its code from the network and registers no code cache; the page is not reloaded. The visit after registers it, and the one after that takes its code from this browser |
 | A service worker of other code than a page's build ships is unregistered by that page | Two tabs open on builds whose `service-worker.js` differ, on a host that sends no headers | A worker the earlier tab started from the code cache declares the policy. From the moment the later tab unregisters that cache until its own is registered (as it finishes loading), a worker started by such a worker is asked of the network, which declares none there, and is refused: the decode pool decodes in its own thread meanwhile. Not measured in the app; it follows from the measurements below |
 | A second click, Continue to Google, in a window of the site's own | Anyone signing in to Google, on every page, and again at each hourly renewal | Sign in to Google, then Continue to Google in the window that opens; Google's own window after that, as before |
 | A file not granted yet, signed in already, needs a click | The same person, once per file | "Choose this file in Google's picker. [Open Google's picker]" where the picker used to appear by itself |
@@ -223,9 +227,11 @@ engines" means those three.
 | That worker starting a worker of its own | Three engines, 2026-11-15 | From the network, on a host that declares no policy: refused in all three. From the service worker, which declares it: it starts in all three. So the code cache declares the policy on every worker script it answers, kept or not, and never on some |
 | The app on a host that sends no headers, on a visit under the code cache: the reader started from a kept script that declares the policy, and a worker started by the reader as its decode pool starts them | Three engines, 2026-11-15 (`tests/browser/code-cache.spec.mjs`) | The dataset opens and the reader's own worker answers, in all three |
 | The same browser once the host sends the headers | Three engines, 2026-11-15 (the same spec) | The page is isolated, the dataset opens and the reader's own worker answers, in all three: the copies were kept under the policy when no host declared it |
-| An isolated page of a site for which a service worker of other code is registered, one that answers a worker's script without the policy | Three engines, 2026-11-15 (the same spec) | The page is loaded once, starts isolated with its workers, and ends registered under its own code cache |
+| An isolated page of a site for which a service worker of other code is registered, one that answers a worker's script without the policy | Three engines, 2026-11-15 (the same spec); since 2026-12-16 | The page is loaded once and starts isolated with its workers; it registers nothing, and the next visit registers its own code cache and starts its workers |
+| A page that unregistered a service worker of other code still controlling it, then registers another script at the same scope (the boot script's order before 2026-12-16) | Chromium, development machine, 2026-12-16 (a scratch spec) | `register()` resolves with that worker as the registration's `active` again and the new one installing. A worker started 30 ms after the call started only about 1.07 s later, once the new worker was activated; one started without the second registration started in about 55 ms; one started while the worker of other code was still registered was refused with `error` in 3 to 4 ms. In the app (eight runs) the reader was started while the code cache was activating, about 0.3 s after its registration, and spoke about 0.6 s later than it does from the network |
 | What the boot script's look at the registration costs (`navigator.serviceWorker.getRegistration()` at the head of a deployed page, five visits) | Three engines, development machine, 2026-11-15 | 0.6 to 1.9 ms in Chromium, 5 to 15 ms in WebKit, 35 to 52 ms in Firefox. In every visit it had ended before the document was parsed (52 to 326 ms), which the page's code waits for anyway, so the code started no later |
 | The address of a response the code cache kept for a worker's script | Three engines, 2026-11-15 (the same spec) | Empty in all three: an answer written by the service worker and kept in the Cache API has no address of its own |
+| The sample opening on an isolated deployed page whose reader script is answered without the policy, answered 404, or throws at its top; and one whose script is never answered | Chromium, 2026-12-15 (a scratch spec routing the reader's bundle) | The first three fire `error` before the reader speaks, and the opening ends on "The AnnData reader could not start (…)" with Try again, Open without this link and Cancel. The last fires nothing: the opening read "Connecting to deployed.localhost:4173…" with 0 requests for as long as it ran, as on a Windows Chromium CI run of `code-cache.spec.mjs` that once stopped there for its whole minute |
 
 **The memory measurement.**
 
@@ -343,6 +349,20 @@ repositories.
 - **The page's policy is what its host answers now**, which is what the
   page was created under unless the host's configuration changed while the
   page was open.
+- **A worker's script that never arrives is said, not ended.** No engine
+  fires an event for it, so the opening says it waits for Cellucid's file
+  reader and the person cancels, which ends that worker. On the CI runs
+  that stopped there, the page had registered its code cache at the scope
+  of the service worker of other code it had just unregistered (the
+  decision of 2026-12-16).
+- **Another page still held by a removed service worker.** A later visit
+  that registers the code cache while a tab of the earlier visit, or a page
+  in the back/forward cache, is still controlled by the service worker of
+  other code takes that registration back in Chromium, as above. The new
+  page cannot see it: it is in no list a page reads. A worker started before
+  the code cache is active then reaches that worker and is refused with an
+  error, which the opening reports, or waits for the activation, which that
+  worker holds only while it is answering the other page.
 - **A hard reload was not measured.** A page loaded that way has no
   controller; whether its workers' scripts still reach the registered
   service worker then, as they do from any other page it does not control,
@@ -403,6 +423,7 @@ boot script removes it before any worker starts.
 | The code cache's embedder policy rule | `cellucid/service-worker.js` (`underEmbedderPolicy`) | `cellucid/tests/code-cache-contract.test.mjs`, `cellucid/tests/browser/code-cache.spec.mjs` |
 | The page accepts only its build's code cache | `cellucid/scripts/generate-web-asset-inventory.mjs` (`renderPageBoot`), `cellucid/index.html` (`CELLUCID_PAGE_BOOT`) | `cellucid/tests/web-asset-inventory-contract.test.mjs`, `cellucid/tests/page-bundle-contract.test.mjs`, `cellucid/tests/browser/code-cache.spec.mjs` |
 | The page's own policy | `cellucid/assets/js/utils/embedder-policy.js` | `cellucid/tests/host-refusal-contract.test.mjs` |
+| A reader worker that has not started, or could not | `cellucid/assets/js/data/anndata-reader-worker.js` (`{event: 'started'}`), `cellucid/assets/js/data/anndata-reader-client.js` (`_awaitStart`, `readersStarting`), `cellucid/assets/js/app/dataset/publication.js` (`openDatasetReads`) | `cellucid/tests/cancellation-and-errors-contract.test.mjs` |
 | The reachability probe | `cellucid/assets/js/data/sources/remote-file.js` (`hostAnswers`, `hostRefusal`) | `cellucid/tests/host-refusal-contract.test.mjs` |
 | The memory measurement | `cellucid/assets/js/data/memory-budget.js` (`sampleMeasuredMemory`) | `cellucid/tests/memory-budget-contract.test.mjs` |
 | The pages served without the headers | `cellucid/scripts/generate-web-asset-inventory.mjs` (`PAGES_WITHOUT_ISOLATION_HEADERS`), `cellucid/cellucid-web-assets.json` | `cellucid/tests/web-asset-inventory-contract.test.mjs`, `cellucid/tests/browser-test-server-survival-contract.test.mjs` |
