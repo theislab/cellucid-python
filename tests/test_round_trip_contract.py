@@ -817,6 +817,16 @@ def test_identifiers_past_2_53_are_pushed_as_their_exact_text() -> None:
     assert params["kind"] == "continuous"
 
 
+@pytest.mark.parametrize("dtype", ["int64[pyarrow]", "uint64[pyarrow]"])
+def test_arrow_identifiers_with_missing_values_keep_their_exact_text(dtype: str) -> None:
+    pytest.importorskip("pyarrow")
+    ids = pd.Series([2**60 + 1, None, 2**60 + 3], dtype=dtype)
+    params = field_push_params(ids, "donor_id", n_obs=3, obs_names=None)
+    assert params["kind"] == "categorical"
+    assert params["categories"] == [str(2**60 + 1), str(2**60 + 3)]
+    assert params["values"].tolist() == [0, 255, 1]
+
+
 def test_a_modality_column_of_identifiers_is_placed_on_the_cells_as_text() -> None:
     from cellucid.anndata_session._mudata import _placed_column
 
