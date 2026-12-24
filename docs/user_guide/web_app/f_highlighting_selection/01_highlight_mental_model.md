@@ -68,7 +68,8 @@ Here is what that looks like once one selection has been confirmed:
 
 One confirmed group. The panel counts membership (`826 cells highlighted`); the
 canvas draws the members it is currently allowed to draw. Those are two
-different numbers whenever a filter is active, and the panel says so by
+different numbers whenever a filter is active or the embedding leaves cells
+out, and the panel says so by
 switching to *“N of M highlighted cells visible”*.
 ```
 
@@ -105,19 +106,19 @@ Preview highlight is not saved. It will disappear when you:
 - confirm a selection,
 - cancel a selection,
 - switch highlight pages (which recomputes permanent highlights), or
-- reload without restoring a session.
+- reload the page.
 
 ### Highlight group (persistent set of cells)
 A highlight group is a named entry in the “Highlighted groups” list.
 
 In the current UI, groups are:
-- created by confirming a selection (lasso/proximity/KNN/annotation),
-- named automatically by what they hold: an annotation selection by its
+- created by confirming a selection,
+- named automatically by what they hold: a **Same category** selection by its
   categories (`NK + ILCP`, `B, T, NK +2 more`) or its range (`n_genes 120 – 340`;
   on a gene shown in other values than stored, with their units,
   `Ins1 · log1p(norm.) 0.5 – 2.1`: Data mapping › Expression values),
-  the other tools by the tool (`Lasso`, `Proximity`, `KNN`); a second of one
-  name on a page is `Lasso (2)`. The list shows each group's cell count beside
+  the other tools by the tool (`Lasso`, `Box`, `Within radius`, `Neighbors`); a
+  second of one name on a page is `Lasso (2)`. The list shows each group's cell count beside
   its name, and **Create categorical** turns the names into its categories,
 - enabled/disabled and removable,
 - stored as an explicit list of cell indices.
@@ -126,8 +127,17 @@ In the current UI, groups are:
 Groups are not “colored labels” yet; Cellucid renders every highlighted cell in one style: a cyan dot inside a black ring.
 The pair reads against any coloring and background (whatever color the cells around it have, it is far from
 the cyan or from the black), so a highlight stays visible on a map colored by the very field it was made from.
+Only cells a pixel or two wide have no ring: there it would cover the cyan.
 Highlight pages have colors in the UI, but highlight groups do not.
 :::
+
+While the active page highlights a cell a view shows, the view's other cells keep their own colors
+mixed three quarters of the way toward the background, so the highlighted cells stand out and the
+coloring still reads. **Tint the other cells**, under the group list, turns it off (it is on by
+default; a session keeps it, and an agent sets it as it sets any control). A view whose filters
+hide every highlighted cell is drawn untinted, and every view is once the page is cleared. An
+exported figure draws the same tint toward its own paper, unless it emphasizes the selection
+({doc}`../k_figure_export/02_export_ui_walkthrough`).
 
 ### Highlight page (persistent collection of groups)
 A highlight page is a container that holds a list of highlight groups.
@@ -152,8 +162,8 @@ That includes:
 
 It does **not** include LOD/downsampling. With **Visualization → Performance →
 Level of detail (LOD)** enabled ({doc}`../c_core_interactions/03_render_modes_points_vs_volumetric_smoke`),
-a zoomed-out camera makes Cellucid draw only a subset of the points — but a lasso,
-proximity drag, or KNN growth still evaluates every unfiltered cell. So a gesture can
+a zoomed-out camera makes Cellucid draw only a subset of the points, but a gesture
+still evaluates every unfiltered cell. So it can
 select cells the view is not currently drawing, and the group you confirm can be larger
 than the dots you drew around. That is deliberate: a selection that changed with the
 camera would not be reproducible.
@@ -163,11 +173,10 @@ To see how much of a result is actually on screen, read the
 ({doc}`03_highlight_ui`). That counter *does* account for LOD, so “visible” there can be
 a smaller number than “selected”.
 
-One exception: the `Alt+click` that *starts* a gesture picks the cell under the pointer,
-and that pick can only land on a cell the view is drawing. Annotation-based, proximity,
-and KNN selection all begin that way, so with LOD on and the camera far out a click can
-report “no cell” even where cells exist — zoom in to seed, then drag. Lasso has no seed
-click and is never affected.
+One exception: the press that *starts* Same category, Neighbors or Within radius picks
+the cell under the pointer, and that pick can only land on a cell the view is drawing.
+So with LOD on and the camera far out a press can report “no cell” even where cells
+exist: zoom in first. Lasso and Box start on no cell and are never affected.
 
 This is why “I can’t lasso those points” means “they are filtered out in this view”,
 not “they are too small to be drawn right now”.
@@ -190,27 +199,19 @@ So in multi-view:
 
 ## Selection tools are “set operations”
 
-Most selection tools support three operations on your current candidate set:
+Each gesture combines with the selection in progress in one of three ways:
 - **Intersect** (keep only cells in both sets) — “refine / whittle down”
-- **Union** (add cells) — “grow”
-- **Subtract** (remove cells) — “carve away”
+- **Add** (union) — “grow”
+- **Subtract** — “carve away”
 
-In Cellucid, these operations are controlled by modifier keys held during the gesture:
-- `Alt` = start selection gesture
-- `Shift+Alt` = union (add)
-- `Ctrl+Alt` or `Cmd+Alt` = subtract (remove)
-
-Without a keyboard (a phone or tablet), **Select mode** (in the Highlighting
-panel, or on the selection bar at the bottom of the plot) stands in for `Alt`,
-and its **Intersect / Add / Subtract** buttons pick the operation instead of
-the modifier keys ({ref}`select-mode`).
+The keys you hold choose which one, or, without a keyboard, the buttons of
+**Select mode**. Both are in
+[The keys](02_selection_tools_document_each_tool.md#the-keys).
 
 :::{tip}
-In 3D, intersection across multiple angles is the most reliable way to isolate a “true 3D region” using 2D tools.
-Example: draw a lasso, rotate 90°, draw another lasso with `Alt` to intersect.
+In 3D, intersecting from several angles is the most reliable way to isolate a
+region with **Lasso** or **Box**: draw, turn the camera, draw again with `Alt`.
 :::
-
-For categorical “annotation-based” selection, `Alt` acts like **replace** (not intersect), because intersecting “all cells in category X” with “all cells in category Y” is usually empty and not what users intend.
 
 ---
 
@@ -224,10 +225,14 @@ When you save a session ({doc}`../l_sessions_sharing/index`), Cellucid can persi
 
 Large highlights can make sessions much larger; see {doc}`05_edge_cases_highlighting` for guidance.
 
-### What does not persist automatically
+### What this browser keeps by itself
+Every confirmed group, page and change to one is a step of the history, and this
+browser keeps the history as you work. After a reload, open the dataset again and
+press **Continue** ({doc}`../m_state_history/03_saved_states_and_autosave`).
+
+### What is not kept
 - The temporary candidate set (mid-selection)
 - The preview highlight
-- Anything if you reload without restoring a session
 
 ### Dataset binding (important)
 Highlights are dataset-dependent. If the session’s dataset fingerprint doesn’t match your currently loaded dataset, Cellucid rejects the whole restore: nothing, highlights included, is applied.
@@ -272,10 +277,10 @@ Try this once to learn the key idea:
 4) Repeat once more if needed.
 5) Confirm.
 
-### Workflow B: graph-aware selection (KNN drag)
-1) Enable/show connectivity edges (if available).
-2) Use **KNN drag** to grow a selection along the neighbor graph.
-3) Union/subtract as needed.
+### Workflow B: graph-aware selection (Neighbors)
+1) Choose **Neighbors**, which reads the neighbor graph if the dataset has one.
+2) Press a cell and drag up to grow a selection along the graph.
+3) Add or subtract as needed.
 4) Confirm.
 
 ### Workflow C: per-condition pages
@@ -285,14 +290,13 @@ Try this once to learn the key idea:
 
 ### Performance notes (read before selecting 1M cells)
 Operations that scale with the number of cells:
-- selection preview for lasso/proximity (can scan many cells repeatedly during drags),
+- the first moment of a gesture (it reads every visible cell of the panel once; each move after that costs only the cells near the change),
 - recomputing highlight buffers when you add/remove/enable/disable groups,
 - saving sessions (membership arrays are stored in the bundle).
 
 If selection feels laggy, the most effective “first aid” is:
 - filter down to fewer visible cells,
-- temporarily reduce view count (fewer snapshots),
-- avoid long continuous drags that force repeated full scans.
+- temporarily reduce view count (fewer snapshots).
 
 ---
 

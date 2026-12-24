@@ -34,9 +34,28 @@ tunnel is how you do. Every other user of that node can, though: the served
 data needs no secret, so anyone with a shell on the node can read it while the
 viewer runs ({ref}`shared-machines`);
 when that matters, use the notebook widget in Jupyter instead (no port is
-opened). Keep the same port on both ends: Google accepts only
-`localhost:8765` for opening Google Drive files. When 8765 is taken on the node, the
-next free port is used and named in the message; tunnel that one.
+opened). When 8765 is taken on the node, the next free port is used and named in
+the message; tunnel that one. When it is taken on your computer, give the tunnel
+another local port (`ssh -L 9000:127.0.0.1:8765 …`) and open the address with
+`:9000`. The same port on both ends saves the edit, and opening Google Drive files
+needs it: Google accepts only `localhost:8765`.
+
+## From a script or a batch job
+
+R answers the page while it runs. In a console that is until you quit; a script
+ends after its last line, and the address with it. Keep it answering until the
+job is stopped:
+
+```r
+library(cellucid)
+cellucid_serve("pbmc.zarr", wait = TRUE)
+```
+
+`Ctrl+C` stops the viewer and the script goes on. A script that first colors or
+labels through the viewer serves it without `wait` and ends with
+`while (TRUE) httpuv::service()`.
+
+Run it with `Rscript serve.R` in the job, then open the tunnel to the job's node.
 
 ## Behind RStudio Server or Posit Workbench
 
@@ -57,9 +76,9 @@ used or refused with what to do.
 
 ## Offline
 
-The web app is cached after the first download and is used as it is when
-www.cellucid.com cannot be reached, when every file still matches its
-checksums (the console says *Could not reach … ; serving the cached web app
-(build …)*); cellucid-python does the same. To copy it to a machine with no internet,
+The web app is kept on the computer after the first start, and served from there
+when www.cellucid.com cannot be reached (the console says *Could not get the
+web app from … (…); serving the one kept here (build …).*). cellucid-python
+keeps the same folder layout, so either package can use the other's copy. For a machine with no internet,
 copy the folder `file.path(tools::R_user_dir("cellucid", "cache"), "web")` and pass
 `web_cache_dir =` and `web_source_url = NULL`.

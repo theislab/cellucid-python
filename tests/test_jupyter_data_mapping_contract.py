@@ -83,33 +83,37 @@ def test_a_reported_mapping_names_why_it_is_what_it_is(origin: str) -> None:
     assert payload == {"origin": origin, "mapping": ANNDATA_MAPPING}
 
 
+def _refused(event: dict[str, Any], code: str) -> None:
+    """The channel refuses the event by the code of the rule it breaks (a mapping's rules by the data mapping's own)."""
+    with pytest.raises(jupyter.ProtocolError) as refusal:
+        wire._require_inbound_jupyter_event(event)
+    assert refusal.value.code == code
+
+
 @pytest.mark.parametrize(
-    ("overrides", "match"),
+    ("overrides", "code"),
     [
-        ({"origin": "unknown"}, "origin must be one of"),
-        ({"origin": None}, "origin must be one of"),
+        ({"origin": "unknown"}, "host-data-mapping-origin"),
+        ({"origin": None}, "host-data-mapping-origin"),
         # A data_mapping event names no request.
-        ({"requestId": None}, "unknown requestId"),
-        ({"mapping": {"kind": "h5ad"}}, "kind"),
-        ({"mapping": {**ANNDATA_MAPPING, "extra": True}}, "unknown extra"),
+        ({"requestId": None}, "record-keys"),
+        ({"mapping": {"kind": "h5ad"}}, "mapping-kind"),
+        ({"mapping": {**ANNDATA_MAPPING, "extra": True}}, "mapping-keys"),
     ],
 )
-def test_a_malformed_report_is_refused(overrides: dict[str, Any], match: str) -> None:
-    with pytest.raises((TypeError, ValueError), match=match):
-        wire._require_inbound_jupyter_event(_event(**overrides))
+def test_a_malformed_report_is_refused(overrides: dict[str, Any], code: str) -> None:
+    _refused(_event(**overrides), code)
 
 
 @pytest.mark.parametrize("case", _invalid_mapping_cases(), ids=lambda case: case["name"])
 def test_a_report_with_an_invalid_conformance_mapping_is_refused(case: dict[str, Any]) -> None:
-    with pytest.raises(ValueError):
-        wire._require_inbound_jupyter_event(_event(mapping=case["value"]))
+    _refused(_event(mapping=case["value"]), case["expected"]["error"])
 
 
 def test_a_report_missing_a_field_is_refused() -> None:
     event = _event()
     del event["origin"]
-    with pytest.raises(ValueError, match="missing origin"):
-        wire._require_inbound_jupyter_event(event)
+    _refused(event, "record-keys")
 
 
 # ---------------------------------------------------------------------------
@@ -167,7 +171,7 @@ def test_mapping_set_names_only_the_groups_it_changes_and_its_answer_is_the_live
     viewer._handle_frontend_message({
         "type": "action_result", "requestId": request.request_id,
         "step": {"id": "s2", "label": "Changed the data mapping: neighbor graph, expression"},
-        "unrecorded": None,
+        "unrecorded": None, "said": [],
         "body": bytearray(b'{"groups":2}'),
     })
     assert request.result(timeout=0) == {"groups": 2}
@@ -183,17 +187,22 @@ def test_a_refused_mapping_fails_its_request_and_reaches_the_hooks() -> None:
     request = viewer._expect_action("mapping.set")
     viewer._handle_frontend_message({
         "type": "command_error", "command": "action", "requestId": request.request_id,
-        "reason": "obsp['distances'] is not symmetric",
+        "reason": "obsp['distances'] is not symmetric", "code": None, "kind": "refused",
     })
-    assert errors == [{"command": "action", "requestId": request.request_id, "reason": "obsp['distances'] is not symmetric"}]
-    with pytest.raises(jupyter.ActionError, match="not symmetric"):
+    assert errors == [{
+        "command": "action", "requestId": request.request_id, "reason": "obsp['distances'] is not symmetric", "code": None, "kind": "refused",
+    }]
+    with pytest.raises(jupyter.ActionError) as refusal:
         request.result(timeout=0)
+    assert (refusal.value.code, refusal.value.kind) == (None, "refused")
 
 
 def test_mapping_set_refuses_a_group_the_mapping_does_not_have(monkeypatch: pytest.MonkeyPatch) -> None:
     viewer = serverless_viewer()
     monkeypatch.setattr(viewer, "send_message", lambda _message: True)
-    with pytest.raises(TypeError, match="has no parameter 'geneNames'"):
+    with pytest.raises(jupyter.ActionArgumentError) as refusal:
         viewer.act("mapping.set", geneNames="index")
-    with pytest.raises(TypeError, match="unexpected keyword argument 'kind'"):
+    assert refusal.value.code == "action-parameter-unknown"
+    # Python's own refusal of a method's keyword.
+    with pytest.raises(TypeError):
         viewer.mapping_set(kind="anndata")  # type: ignore[call-arg]

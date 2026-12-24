@@ -105,27 +105,29 @@ frame (a large dataset on a modest GPU) equal presses move it equally.
 
 ---
 
-## Reset behavior (important nuance)
+## Reset behavior
 
-There are two different “reset” concepts:
+**Reset camera** (the button under Navigation) and the {kbd}`R` key do the same
+thing to the view in focus:
 
-1) **Reset camera button** (in the UI)
-   - Resets the camera.
-   - Also restores many visualization + navigation UI controls to their initial
-     defaults (captured at app init).
-   - **Mode** is the exception to "captured at app init": it goes back to the
-     mode the view's current dimension implies — **Orbit** in 3D, **Planar** in
-     1D and 2D — and hands navigation back to the dimension rule described in
-     {doc}`05_dimension_switching_1d_2d_3d`.
+- The camera goes back to the camera the dataset opened with: the one its saved
+  session or published preset put, captured once that starting view is applied.
+  Where it had none, or in a dimension the dataset did not open in (you
+  switched UMAP 3D to 2D, say), it goes to the default framing. In 3D that is
+  near enough to fill the picture and far enough to hold every open cell, from
+  whichever side you look and in a window of any shape; in 1D and 2D it shows
+  the whole map. Hidden cells count: a filter moves no camera.
+- The navigation mode stays. In **Free-fly** the camera is placed where the
+  opened Orbit camera sits, looking at the data, so the framing is the same in
+  every mode.
+- Nothing else changes: the point size, background, lighting and the other
+  controls under Visualization keep what you chose. Each has its own control.
 
-2) **`R` keyboard shortcut**
-   - Resets the camera framing only.
-   - Keeps the current navigation mode. In **Free-fly** the camera is placed
-     where the default Orbit camera sits, looking at the data, so the framing
-     is the same in every mode.
-   - Does not necessarily reset all visualization sliders/checkboxes.
-
-Practical implication: if you want “start over visually”, use the **button**; if you just want to re-center quickly, use `R`.
+An agent's **Reset the camera and display** (`display.reset`) does more: the
+camera as above, the mode the view's current dimension implies (**Orbit** in 3D,
+**Planar** in 1D and 2D, handing navigation back to the dimension rule of
+{doc}`05_dimension_switching_1d_2d_3d`), and the visualization and navigation
+controls back to what the dataset opened with.
 
 ---
 
@@ -133,7 +135,7 @@ Practical implication: if you want “start over visually”, use the **button**
 
 Cellucid uses multiple persistence layers:
 
-- **Session files (`.cellucid-session`)**: **Share…** and **Load…** keep camera
+- **Session files (`.cellucid-session`)**: **Save…** and **Open…** keep camera
   state, Camera Path keyframes, timing, interpolation, navigation interaction
   controls, Loop playback, Autoplay, and the other current UI control values.
 - **Browser preferences (`localStorage`)**: small UI preferences like background/theme can persist across reloads.

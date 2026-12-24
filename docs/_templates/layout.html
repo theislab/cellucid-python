@@ -4,15 +4,3 @@
 {% block htmltitle %}
 <title>{{ title|striptags|e }}{{ cellucid_title_suffix|e }}</title>
 {% endblock %}
-
-{% block extrahead %}
-{{ super() }}
-<!-- Google Analytics -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-K4774ZWGEQ"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-K4774ZWGEQ');
-</script>
-{% endblock %}

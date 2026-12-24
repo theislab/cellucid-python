@@ -48,13 +48,13 @@ in one layer and imports only its own or lower ones (`ARCHITECTURE.md`, Layers, 
   - **Actions** (`app/actions/`): the one way state changes. Every change and
     read is an action of one catalog; controls, agents, Python and R hosts
     and the history all dispatch them ({doc}`29_action_layer_domains_and_history`).
-  - **History** (`app/history/`): trackers of step trees, undo, redo,
+  - **History** (`app/history/`): histories of step trees, undo, redo,
     branches, the autosave and saved states, the history in words.
   - **UI** (`app/ui/`, and each `ui/` folder of `app/`): DOM wiring and
     sidebar modules. It is the top layer: nothing below it imports it; the words every layer says
     (the names of the sidebar's places, "No dataset is open.") are `words/`'s.
   - **Sessions** (`app/session/`): the `.cellucid-session` file, session
-    format 4, which holds the history ({doc}`10_sessions_persistence_and_serialization`).
+    format 5, which holds the history ({doc}`10_sessions_persistence_and_serialization`).
   - Goal: connect data + rendering + UI without hot-path regressions.
 
 ---
@@ -75,7 +75,9 @@ cellucid/
     │                              #   this origin (plotly, gl-matrix, and
     │                              #   fflate-0.8.2/, the ES module the readers'
     │                              #   inflater imports, unchanged, license and
-    │                              #   digest pinned: tests/wasm-codecs-contract).
+    │                              #   digest pinned: tests/wasm-codecs-contract;
+    │                              #   liberation-fonts-2.1.5/, the fonts a
+    │                              #   figure's PDF holds, unchanged, SIL OFL 1.1).
     │                              #   Nothing is loaded from a CDN; the page CSP
     │                              #   would block it. plotly.min.js is built:
     │                              #   the pinned npm plotly.js-dist-min with
@@ -88,7 +90,7 @@ cellucid/
     ├── fonts/  img/               # Static assets
     └── js/
         ├── analytics/             # Google Analytics helpers. Inert unless the
-        │                          #   page is served from a production hostname
+        │                          #   page is www.cellucid.com's, in no frame
         │                          #   (see ui/core/ga-init.js). Reached only by
         │                          #   the dynamic import in app/optional-analytics.js,
         │                          #   so a blocker refusing it cannot stop the app.
@@ -108,7 +110,7 @@ cellucid/
         │   │                      #   outcomes as JSON (outcome.js), and names to
         │   │                      #   current objects (targets/: fields.js, pages.js,
         │   │                      #   views.js, names.js)
-        │   ├── history/           # Trackers and step trees (tree.js), the value pool
+        │   ├── history/           # Histories and step trees (tree.js), the value pool
         │   │                      #   (value-pool.js, value-parts.js), the history
         │   │                      #   (history.js), a dataset's history (dataset-history.js),
         │   │                      #   autosave and saved states (autosave.js,
@@ -126,7 +128,7 @@ cellucid/
         │   │                      #   volume rebuilt;
         │   │                      #   ui/modules/state/: the State panel;
         │   │                      #   ui/modules/my-datasets/: My datasets)
-        │   ├── session/           # Session files (.cellucid-session, format 4: the history)
+        │   ├── session/           # Session files (.cellucid-session, format 5: the history)
         │   ├── state-serializer/  # The sidebar's control inventory (ui-controls.js,
         │   │                      #   controlDomainOf: which domain holds a control)
         │   ├── library/           # My datasets (my-datasets.js, IndexedDB cellucid-library)
@@ -171,7 +173,8 @@ cellucid/
         ├── rendering/             # WebGL viewer + shaders + overlays (smoke, highlight, etc.)
         ├── utils/                 # Shared utilities (debug, theme, style manager, exact records; cancellation abort.js, failures errors.js and error-wire.js; the page's notices notices.js)
         ├── words/                 # The interface's words every layer says: place-names.js
-        │                          #   (the sidebar's places), no-dataset.js (no dataset open)
+        │                          #   (the sidebar's places), no-dataset.js (no dataset open),
+        │                          #   data-names.js (kinds of fields, all open cells, pages)
         └── workers/               # worker-script.js: where each worker starts from
                                    #   (its source on this machine, its bundle elsewhere)
     └── workers/                   # Generated, never edited: one bundle per worker
@@ -218,13 +221,18 @@ Its parts live in their own modules (below).
   later by `ui/core/deferred-control-readiness.js`, so a control can never be
   clicked before something is listening for it.
 - Early “must not throw” bootstraps, classic scripts (not modules) that run
-  before the module graph: `ui/core/preconnect-init.js`, `ui/core/ga-init.js`,
+  before the module graph: `agent/bridge/connect-fragment.js` and
+  `ui/core/auth-fragment-init.js` (first: what an answer brought in the
+  address leaves it), `ui/core/preconnect-init.js`, `ui/core/ga-init.js`,
   `ui/core/theme-init.js`, `ui/core/viewport-init.js`,
   `ui/core/code-load-watch.js`, `ui/core/file-drop-guard.js` and
-  `ui/core/press-guard.js` (a double click or a held Enter presses a button
-  that commits work or starts and stops it once: `.btn-primary` and
+  `ui/core/press-guard.js` (a held Enter or Space presses anything once,
+  and a double click a button that commits work, takes something away or
+  starts and stops it: `.btn-primary`, `.btn-danger` and
   `[data-single-press]`, every button that turns into its own Stop, Cancel or
-  Run again).
+  Run again; the second click of a double click presses nothing in a dialog the
+  first one opened, nor behind one it closed; and a press on a control or on a part that is moved drops the
+  text selected in the page).
 - The import map that gives every module the URL naming its bytes
   (`CELLUCID_MODULE_VERSIONS`, written by
   `scripts/generate-web-asset-inventory.mjs`; see
@@ -332,7 +340,7 @@ say why each subsystem is built the way it is.
 | “How are unread, zero and colored cells drawn?” | `cellucid/assets/js/rendering/alpha-visibility.js` | `rendering/read-cell-layer.js`, `rendering/high-perf-renderer.js` |
 | “Where do highlights live?” | `cellucid/assets/js/app/state/managers/highlight-manager.js` | `cellucid/assets/js/app/ui/modules/highlight-controls.js` |
 | “Where is multi-view (‘Keep view’) handled?” | `cellucid/assets/js/app/state/managers/view-manager.js` | `cellucid/assets/js/app/ui/modules/view-controls.js` |
-| “Where are sessions saved/loaded?” | `cellucid/assets/js/app/session/session-serializer.js` | `app/session/history-file.js` (format 4), `app/session/README.md`, {doc}`10_sessions_persistence_and_serialization` |
+| “Where are sessions saved/loaded?” | `cellucid/assets/js/app/session/session-serializer.js` | `app/session/history-file.js` (format 5), `app/session/README.md`, {doc}`10_sessions_persistence_and_serialization` |
 | “Where is analysis computed?” | `cellucid/assets/js/app/analysis/` | {doc}`11_analysis_architecture` |
 | “Where is figure export implemented?” | `cellucid/assets/js/app/ui/modules/figure-export/README.md` | {doc}`12_figure_export_architecture` |
 | “Where is community annotation?” | `cellucid/assets/js/app/ui/modules/community-annotation-controls.js` | `cellucid/assets/js/app/community-annotations/REPO_SETUP.md` |
@@ -350,9 +358,9 @@ These show up everywhere (state, UI, analysis, sessions):
   `"View N"`, its row in the Compare views list.
 - **Action**: a named, parameterized change or read of the catalog
   (`color.by`, `filter.category.visibility`); every state change is one.
-- **State domain**: one of the seventeen units state is captured, undone and
+- **State domain**: one of the eighteen units state is captured, undone and
   saved in (`cells`, `computed`, `mapping`, … `layout`).
-- **Step**, **tracker**: one recorded action in the history; a tree of
+- **Step**, **history**: one recorded action in the history; a tree of
   steps of one dataset.
 - **Visibility**: what points are currently shown after filters/outliers.
 - **Highlight**: annotation overlay on top of visibility (can exist even for filtered-out points).

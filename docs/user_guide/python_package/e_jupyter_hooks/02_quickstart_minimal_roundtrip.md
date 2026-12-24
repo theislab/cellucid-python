@@ -108,8 +108,8 @@ the object or file as it was shown, in its original order.
   shown is refused by `pull` and `subset` rather than written in the wrong rows.
 - Naming cells to the viewer (`viewer.highlight_cells(cells=...)` and every
   action with a `cells` parameter) is the same: rows and NumPy masks are
-  original positions. From a file in priority order, pass obs names
-  (`adata.obs_names[mask]`) or a boolean `pandas.Series`
+  original positions; `cells=viewer.selection` is what is selected. From a file in
+  priority order, pass obs names (`adata.obs_names[mask]`) or a boolean `pandas.Series`
   (`adata.obs["cell_type"] == "Beta"`, its True cells by name), which mean
   the same cells in any order; `np.flatnonzero(mask)` of that object would
   name other cells.
@@ -120,11 +120,10 @@ the object or file as it was shown, in its original order.
 Run:
 
 ```python
-if cells:
-    viewer.highlight_cells(cells=cells, color="#ff00ff")
+viewer.highlight_cells(cells=cells, label="My selection")
 ```
 
-You should see the selection become highlighted (exact visual style depends on the web app UI).
+The cells are ringed in the plot, and the group "My selection" is listed under Highlights.
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/highlighting-selected-page.png
 :alt: The Highlighting panel with one page renamed "Left lobe" carrying 826 cells, the summary "826 cells highlighted" above CSV, .h5ad and Clear buttons, and one group row labeled "Lasso" with its count 826.
@@ -146,7 +145,8 @@ def handle_selection(event):
 
 ```{important}
 Hook callbacks run when the viewer's event reaches Python on its channel, on
-that channel's background thread, not in a notebook cell.
+that channel's background thread, not in a notebook cell. What they print
+appears under the viewer.
 
 - Keep callbacks fast and defensive.
 - If you do heavy work (Scanpy, model inference), consider queueing the work and handling it outside the callback.

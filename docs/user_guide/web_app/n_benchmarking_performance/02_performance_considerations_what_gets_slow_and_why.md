@@ -65,7 +65,7 @@ of their own just before it (a WebGL allocation is checked by a round trip
 that waits for the GPU), its positions and colors go to the GPU with the first
 frame, and each per-cell array is written once. Chromium on an Apple M1 Pro
 (ANGLE Metal), a 10,000,000-cell 3D Cellucid-ready Zarr: no task over 50 ms
-while it opens or when switched to (one of 227–349 ms before 0.9.5).
+while it opens or when switched to.
 
 Best practices and alternatives:
 - {doc}`../b_data_loading/01_loading_options_overview`
@@ -100,8 +100,8 @@ Three things that are commonly assumed to cost per frame, and do not:
   they held it, so on a slow renderer (software WebGL, a weak GPU under
   millions of points) the pulse slows down, to at most half of the main
   thread, instead of taking it from analyses and input. A pulse frame draws
-  only the highlights and what lies over them (edges, centroids, the orbit
-  anchor) over a kept copy of the rest of the pane, so its cost follows the
+  only the highlights and what lies over them (edges, the PAGA graph,
+  centroids, the orbit anchor) over a kept copy of the rest of the pane, so its cost follows the
   highlighted cells, not the dataset (10 million cells with 20,000
   highlighted: about 0.5 ms of GPU time a frame, against 10 ms drawn whole).
   With antialiasing on, the multisampled samples of the rest of the pane
@@ -116,10 +116,8 @@ Three things that are commonly assumed to cost per frame, and do not:
   against 25 ms. The frame is the frame drawn whole, pixel for pixel.
 - **Shader quality.** `Full`, `Light` and `Ultra-light` measured the same on the
   machine below in 3D views, at every point size tested — see the next section.
-  A **2D view** draws without depth testing and shades every overlapping point;
-  `Light` once took about half of `Full`'s antialiased frame there, because
-  only `Light` avoided a fragment `discard`. Since 0.9.2 every quality draws a
-  2D view without one, and on a dense 1,000,000-cell 2D embedding with
+  A **2D view** draws without depth testing and shades every overlapping point,
+  every quality without a fragment `discard`: on a dense 1,000,000-cell 2D embedding with
   antialiasing on (device pixel ratio 1) the three measured within a few
   percent of one another (Apple M1 Pro, interleaved runs). `Density ink` is
   the exception: it adds every point into a float image the size of the
@@ -135,13 +133,14 @@ High-leverage knobs:
 - **Filter down to what you are actually looking at** — hidden points stop costing anything to draw.
 - **Level of detail (LOD)** (points mode) — reduces draw cost when zoomed
   out, at every dataset size. It and frustum culling turn on by themselves
-  when the GPU's time for a frame of every cell is measured over 33 ms on
-  this device, and stay on only where frames drawn with them are measured
-  faster (`rendering/full-detail-frame-cost.js`; where the browser cannot
-  time the two apart, they go off and the Performance tip says so); a view where neither could draw
+  when a frame of every cell, the page's code and the GPU's work together, is
+  measured over 33 ms on this device, and stay on only where frames drawn with them are
+  within 33 ms or at least twice as fast (`rendering/full-detail-frame-cost.js`; where
+  they are not, or the browser cannot time the two apart, they go off and the
+  Performance tip says so); a view where neither could draw
   fewer cells (fewer than 1,000 cells and every cell in view) is not
-  measured at all, and culling is tried only where cells lie outside the
-  view; otherwise tick them yourself. A reduced level draws a uniform random sample of
+  measured at all. The frames measured are those drawn anyway and, where they do
+  not settle it, a few more while the page is idle. You can also tick both yourself. A reduced level draws a uniform random sample of
   the open cells (their priority order, the order subsamples are taken in), so
   it shows the same density and the same mix of colors as all cells do, up to
   sampling noise; full detail draws every cell. `Auto` has a floor, and the floor is the coarsest
@@ -239,9 +238,8 @@ position, done once per field and representation. For a large dataset that
 pass runs in slices of about 8 ms before the colors change, so the interface
 keeps answering; the visible counts are then read from the category totals
 whenever the only filter is the field's own. On a 10,000,000-cell 3D dataset
-(Chromium, Apple M1 Pro): no task over 50 ms when coloring by a 30-category field (one of about
-190 ms before 0.9.5), and hiding one category from the legend about 40 ms (330
-ms before).
+(Chromium, Apple M1 Pro): no task over 50 ms when coloring by a 30-category field, and hiding one
+category from the legend about 40 ms.
 
 ---
 
@@ -252,8 +250,8 @@ Filtering is a classic CPU hot path — and the CPU half is the *whole* cost.
 Separate the two halves, because they scale completely differently:
 
 - **Deciding what is visible (CPU).** Every filter change re-derives visibility
-  for every cell, testing each enabled filter. This is roughly
-  **`O(n_cells × n_enabled_filters)`** and it does **not** get cheaper when the
+  for every cell, testing the filter that changed (what the others show is
+  kept). This is **`O(n_cells)`** and it does **not** get cheaper when the
   filter hides almost everything — narrowing a range to eight cells costs the
   same pass as narrowing it to eight hundred thousand.
 - **Telling the GPU (upload).** Only the parts of the visibility texture whose
@@ -286,8 +284,8 @@ Highlighting is often cheap for moderate sizes, but there are “cliffs”:
 - huge selections/highlight groups (hundreds of thousands → millions of cells),
 - many highlight groups/pages that must be merged/resolved per draw,
 - the highlight upload behind each selection preview while dragging over
-  millions of points (the lasso, proximity and KNN queries themselves cost
-  only the cells near each change).
+  millions of points (the selection tools themselves cost only the cells near
+  each change).
 
 What it feels like:
 - selection tools lag while dragging,
@@ -300,7 +298,7 @@ highlight layer packs one record per highlighted cell. What remains is
 proportional to the selection and is large only for a large one: on a
 10,000,000-cell 3D dataset (Chromium, Apple M1 Pro), highlighting 1,000,000
 cells takes about 23 ms and the next frame about 21 ms; highlighting all ten
-million about 70 ms and 145 ms (177 ms and 164 ms before 0.9.5).
+million about 70 ms and 145 ms.
 
 Related docs:
 - {doc}`../f_highlighting_selection/05_edge_cases_highlighting` (large highlights)
@@ -316,7 +314,7 @@ Analysis cost depends on the mode, but the big drivers are usually:
 - the number of features involved (e.g., genes),
 - repeated reruns caused by changing inputs frequently.
 
-Differential expression and Marker Genes stream genes from the AnnData file.
+Differential expression and Marker genes stream genes from the AnnData file.
 The reader worker reads and decompresses them off the page's thread and their
 statistics run in the analysis worker pool, so the page stays responsive during
 a run. How many bytes a gene costs depends on how the file stores its matrix:
@@ -341,8 +339,7 @@ gathering a page's values, aligning two variables for a scatter plot, scoring a
 gene signature, counting a Quick composition — hand the interface back
 every few milliseconds. Measured in Chromium on a ten-million-cell page, no
 summary, test, histogram, density, violin, bar, pie or Quick step
-holds the interface for more than 50 ms at a time (a violin used to hold it for
-1.5 s). Box and violin plots are drawn from statistics computed before the draw
+holds the interface for more than 50 ms at a time. Box and violin plots are drawn from statistics computed before the draw
 at every size and with every option, and their points are drawn as one image a
 box, so a box of a million values without points draws in about 20 ms.
 
@@ -406,8 +403,7 @@ below measures at 52.7 ms with antialiasing on and 42.5 ms with it off:
 | Fragment shading | rises 1.82× for **190×** the fragments | small, and mostly hidden |
 | Per-sprite rasterization | the remainder | the bulk of the frame |
 
-Two consequences follow, and both contradict advice that used to appear on this
-page:
+Two consequences follow:
 
 - **Simplifying the fragment shader buys nothing.** Depth writes are on and
   submission order is uncorrelated with depth, so at point size 0.75 only
@@ -430,12 +426,10 @@ page:
   table below.
 
 :::{note}
-The **Analyze performance** tool used to report a "Shader overhead" figure and
-suggest switching to `Ultra-light`. Both are gone, and the sidebar's
-`Shader quality` tooltip no longer claims a speed benefit either — it describes
-what the setting changes about how points *look*. The tool reports point-size
-response in that row now. Reach for point size, window size, filtering or
-antialiasing.
+The **Analyze performance** tool therefore reports the point-size response, not
+a shader cost, and the sidebar's `Shader quality` tooltip says only what the
+setting changes about how points *look*. Reach for point size, window size,
+filtering or antialiasing.
 :::
 
 ### Point size: the control that does respond
@@ -530,7 +524,7 @@ about 95% of fragments before they are shaded. A 2D embedding is drawn without
 depth: every overlapping point is shaded and blended in order, and under
 antialiasing that happens per sample. There, antialiasing costs about
 **twice** the GPU time of a frame: orbiting a 1,000,000-cell 2D embedding
-(Apple M1 Pro, ANGLE Metal, 1440×1000, 0.9.3 development build), the GPU timer
+(Apple M1 Pro, ANGLE Metal, 1440×1000), the GPU timer
 totals were 25.5 ms on against 11.6 ms off with `Full` (2.2×) and 17.5 against
 9.9 ms with `Ultra-light` (1.8×). The timers of the passes overlap on that
 tile-based GPU, so read these as ratios; the frame rate dropped from 119 to

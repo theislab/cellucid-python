@@ -19,8 +19,8 @@ so the `.h5ad` (or `.zarr.zip`) of a real atlas cannot live in an ordinary
 repository. A Zarr store folder holds the same AnnData as many small files:
 
 - **Every file is small.** `prepare()` and `cellucid_prepare()` write chunks
-  of at most a few MB. The 561,947-cell Suo atlas is 1,961 files, 198 MB in
-  all, the largest 1.6 MB.
+  of at most a few MB. The Suo sample (560,646 cells, 1,800 genes) is
+  38,358 files, 592 MB in all, the largest 0.8 MB.
 - **It is read in place.** Both GitHub hosts that serve a repository's files
   (GitHub Pages and `raw.githubusercontent.com`) answer over HTTP/2, allow
   other sites to read them (CORS) and serve byte ranges, so Cellucid fetches
@@ -72,8 +72,8 @@ cellucid_prepare(
 ```
 
 The default layout is the one to publish: Zarr v2, the expression matrix
-stored gene-major (CSC) in chunks of 16,384 values, every array with one row
-per cell in chunks of 65,536 and every other in chunks of 262,144, byte-shuffled and deflated (the expression values
+stored gene-major (CSC) in chunks of 65,536 values, every array with one row
+per cell in chunks of as many and every other in chunks of 262,144, byte-shuffled and deflated (the expression values
 unshuffled), each chunk its own file, with consolidated metadata.
 [How fast it reads](#how-fast-it-reads) explains why no other layout is faster
 on GitHub. Every argument is described in
@@ -151,6 +151,7 @@ Pages address), and **Save**. After the deployment finishes, the store is at
 `https://<owner>.github.io/<repo>/<path>/atlas.zarr/`; check that
 `…/atlas.zarr/.zmetadata` opens in a browser tab.
 
+(github-hosting-speed)=
 ## How fast it reads
 
 Measured on 22 October 2026 from Munich (a line delivering 4.3 MB/s; GitHub's
@@ -171,13 +172,15 @@ Each view therefore costs one or two round trips plus its bytes over your
 line. For Suo (561,947 cells, 8,192 genes) written with the default layout
 (198 MB), Cellucid's reader takes these times over links simulated from those
 measurements (HTTP/2, 100 requests per connection, every CORS preflight
-refused; measured 23 October 2026):
+refused; measured 23 October 2026, when `X` was cut into chunks of 16,384
+values; in the 65,536 written now, 99 genes at once take about a fifth longer
+and a test of two cell types less, [measured](../../python_package/c_data_preparation_api/09_cellucid_ready_anndata_specification.md#measured-choices)):
 
 | What | Bytes | 150 ms round trip, 5 MB/s | 80 ms, 50 MB/s |
 |---|---|---|---|
 | Open (the store's structure) | 0.1 MB | 0.3 s | 0.2 s |
 | Every `obs` field | 1.3 MB | 0.4 s | 0.2 s |
-| 2-D UMAP | 3.7 MB | 0.9 s | 0.2 s |
+| 2D UMAP | 3.7 MB | 0.9 s | 0.2 s |
 | First gene | 0.1 MB | 0.2 s | 0.09 s |
 | Next gene | 0.1 MB | 0.2 s | 0.08 s |
 | 99 genes at once | 3.6 MB | 0.9 s | 0.2 s |
@@ -201,9 +204,9 @@ unsharded layout is the faster one for what Cellucid reads.
 | Limit | Value | What it means here |
 |---|---|---|
 | One file | blocked over 100 MiB, warned over 50 MiB | a Zarr store written by `prepare()` never comes close |
-| Repository | ideally under 1 GB, strongly recommended under 5 GB | about the size of four Suo-sized atlases per repository |
+| Repository | ideally under 1 GB, strongly recommended under 5 GB | one atlas the size of the Suo sample (592 MB) under the first, eight under the second |
 | Published Pages site | at most 1 GB | everything in the published branch or folder counts |
-| Pages bandwidth | 100 GB per month (soft) | about 400 complete Suo downloads; most visitors read far less |
+| Pages bandwidth | 100 GB per month (soft) | about 170 complete downloads of the Suo sample; most visitors read far less |
 | Pages builds | 10 per hour (soft) | batch your pushes |
 
 Sources:
@@ -224,8 +227,9 @@ changes under its readers.
 | Symptom | Cause and fix |
 |---|---|
 | "… no Zarr store is at this address …" | Nothing is published at that path: the owner, repository, branch or path is wrong, the repository is private, or the push has not finished. Open `https://raw.githubusercontent.com/<owner>/<repo>/HEAD/<path>/atlas.zarr/.zmetadata` in a browser tab to check. From a Pages address, the most common cause is a missing `.nojekyll` (step 2). |
+| "… no Zarr store is at this address: … answered with a web page instead of the store's files …" | The host answered the store's address with a page of its own: a sign-in page (the repository is private), a preview page (the address of a page that shows the store, not of its files), or a site's page for a path it has nothing at (a mistyped address on a site that answers every path). Open the store's address followed by `/.zmetadata` in a browser tab: it must show JSON. |
 | Opens from `owner/repo/...` but not from the Pages address | No `.nojekyll`: Pages left out the dot-files and `_index` folders. Add it (step 2) and wait for the deployment. |
-| "… has no consolidated metadata (.zmetadata) …" | The store was written without consolidated metadata. Write it with `prepare()`/`cellucid_prepare()`, or run `zarr.consolidate_metadata` on it. |
+| "… has no consolidated metadata …" | The store was written without consolidated metadata (a site that answers every path may answer the missing `.zmetadata` with its own page, which the message names). Write it with `prepare()`/`cellucid_prepare()`, or run `zarr.consolidate_metadata` on it. |
 | "… was not found at raw.githubusercontent.com (HTTP 404)" | A single `.h5ad` or `.zarr.zip` link names a file that is not there; check it as above. |
 | Files on another branch are not found | Without `@branch` the repository's default branch is read; add `@branch`. |
 | A file read returns a few lines of text | The file was committed with Git LFS: its pointer is in the repository, the file on the LFS host. Cellucid follows the pointer for a single `.h5ad` or `.zarr.zip`; a Zarr folder must not be stored in LFS. |

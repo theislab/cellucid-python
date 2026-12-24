@@ -12,22 +12,23 @@
 
 | Symptom | Meaning | First action |
 |---|---|---|
-| **Share…** is grayed out | no dataset is open | open a dataset first |
+| **Save…** is grayed out | no dataset is open | open a dataset first |
 | File picker never opens | browser policy, embedded-context restriction, or handler error | use the ordinary browser tab, check Console, and retry from a direct click |
 | No dataset is loaded | sessions contain the history, not the dataset; one saved on a sample, link or server opens its dataset when loaded, one saved on a local file only where this browser kept the file (Chrome and Edge: **Reopen <name>**), one saved in a notebook cannot | click **Reopen <name>** if offered; otherwise open that dataset first, then load the file again |
-| Dataset identity error | one of dataset id, cell count, gene count, data mapping, or cell order differs, or the dataset lacks a field or gene the session uses, each with its own message | read the exact message first, then load the exact dataset the session was saved on |
-| "saved by an earlier version of Cellucid (session format 3)" | the session was saved before this release, in a format that held one saved state rather than the history | open it in the version of Cellucid that saved it, or re-create it in this version and save it again |
-| "saved by a newer version of Cellucid" | the session was saved by a later release | open it in that version of Cellucid |
-| "not a Cellucid session file of format 4" | the file does not start with the session signature `CELLUCID_SESSION/4` | check that you picked a session file saved by this release |
-| Your file's dataset differs, but you want its steps | a session restores only onto its own dataset | replay its steps by name on the dataset shown: **Load… › Replay a session file here…** ({doc}`../m_state_history/06_sharing_and_replay`) |
-| "the file is damaged, so it was not opened; the history shown is unchanged." (what is wrong under **Details**, starting *This session file is damaged:*) | the file breaks the format (a manifest, chunk, step or value that does not check out) | obtain a fresh unchanged file from **Share…** |
-| "it does not hold together as a history, so it was not opened; the history shown is unchanged." | a saved state or file whose steps, branches or groups break the history's own rules (the rule and the ids under **Details**) | open another saved state, or report it with its **Details**: a history Cellucid wrote should always hold together |
+| "… holds no such dataset now; it may have been renamed or taken out." | the sample, catalog or server the session was saved on no longer has the dataset it names | open the data from where it is now; if it has another id there, replay the steps on it: **Open… › Replay a session file here…** |
+| Dataset identity error | one of cell count, gene count, data mapping, or cell order differs, or the dataset lacks a field or gene the session uses, each with its own message | read the exact message first, then load the exact dataset the session was saved on |
+| "a Cellucid session file of format 6" | another version of Cellucid saved the session, in a format this one does not read | open it in the version of Cellucid that saved it |
+| "not a Cellucid session file of format 5" | the file does not start with the session signature `CELLUCID_SESSION/5` | check that you picked a session file saved by this release |
+| Your file's dataset differs, but you want its steps | a session restores only onto its own dataset | replay its steps by name on the dataset shown: **Open… › Replay a session file here…** ({doc}`../m_state_history/06_sharing_and_replay`) |
+| "the file is damaged. It was not opened; the history shown is unchanged." (what is wrong is behind the notification's (i), after **Details:**, starting *This session file is damaged:*) | the file breaks the format (a manifest, chunk, step or value that does not check out) | obtain a fresh unchanged file from **Save…** |
+| "it does not hold together as a history. It was not opened; the history shown is unchanged." | a saved state or file whose steps, branches or groups break the history's own rules (the rule and the ids under **Details**) | open another saved state, or report it with its **Details**: a history Cellucid wrote should always hold together |
 | "Session restored but for … A part of the state this version of Cellucid does not have (…) is left out" | it was saved by a version with a part of the state this one lacks; the rest is restored | nothing to fix here; open it in the version of Cellucid it was saved with to see that part |
 | Gzip, byte-length, truncation, or trailing-data error | corrupt or dishonest file | transfer/download the original again; do not edit it |
 | Progress disappears after Cancel or a newer load | intentional stop | no action; the older load neither succeeded nor failed |
+| "Session restored. The field … has other values here than when this was saved." | the file's labels or numbers changed since, on the same cells | open the version of the file the session was saved on; or go on, knowing that what was made from the field is as it was saved ({doc}`09_edge_cases`) |
 | **Session fully restored.**, but the view was already similar | a complete load with a subtle visual change | compare the high-signal state below |
 | Load is slow | many steps, large highlight groups, fields you made or analysis results | leave progress open or Cancel; close memory-heavy tabs if needed |
-| "Continue where you left off?" did not appear | the dataset has no history kept in this browser holding something of yours, **Start fresh** was chosen for it, or this browser no longer holds it (a private window closed since, cleared site data) | open it from **State › Session › Load…** if it is listed; see {doc}`../m_state_history/03_saved_states_and_autosave` |
+| "Continue where you left off?" did not appear | the dataset has no history kept in this browser holding something of yours, **Start fresh** was chosen for it, or this browser no longer holds it (a private window closed since, cleared site data) | open it from **State › Session › Open…** if it is listed; see {doc}`../m_state_history/03_saved_states_and_autosave` |
 
 ## Know the success boundary
 
@@ -38,25 +39,27 @@ reports **Session fully restored.** only after:
 2. the signature and manifest check out;
 3. the dataset fingerprint and the fields and genes the shown step uses check
    out;
-4. the step shown is put back; and
-5. every other step's values are read and checked.
+4. the step shown is put back;
+5. every other step's values are read and checked; and
+6. the cells carry the values they were saved with in the fields the session
+   rests on (else the notice says which fields have others).
 
 That notice, **Session fully restored.**, is the load's one report of
-success. If any step fails, what was shown before comes back, the trackers you
-had stay, and the load's progress notification ends as **Loading failed**
-with the reason.
+success. If any step fails, what was shown before comes back, the histories you
+had stay, and the load's progress notification ends red, with the reason on
+its line or behind its (i).
 
 ## Save
 
 ### The button produces no file
 
-1. Wait until the dataset and controls are ready; **Share…** stays grayed out
+1. Wait until the dataset and controls are ready; **Save…** stays grayed out
    until a dataset is open.
-2. Click **Share…** under **State › Session**, then **Save file** again. When
+2. Click **Save…** under **State › Session**, then **Save file** again. When
    no branch is ticked, **Save file** is grayed out and the dialog says
-   *Choose a branch to share.*
-3. Check for a `Sharing the history failed: …` notification, and the browser
-   Console for `[state] Sharing the history failed`.
+   *Choose a branch to save.*
+3. Check for a `Saving the history to a file failed: …` notification, and the
+   browser Console for `[state] Saving the history to a file failed`.
 4. Check whether your browser or organization blocked downloads from the site
    or the notebook output the viewer is shown in.
 5. Open the same application URL in a normal tab and retry if an embedding
@@ -74,23 +77,23 @@ is not a fix.
 ### Saving takes a long time or the file is large
 
 The likely causes are highlight groups with millions of cells, many fields you
-made, or many analysis results, in any step of any tracker. To make the file
+made, or many analysis results, in any step of any history. To make the file
 smaller:
 
 - delete highlight groups and analyses you no longer need, and the steps that
   made them;
-- remove trackers that hold work you do not want to send; and
+- remove histories that hold work you do not want to send; and
 - avoid saving near-identical files again and again; this browser already
   keeps every step.
 
 Do not remove parts from a saved file. A file edited by hand is refused.
 
-## Load picker
+## The session file picker
 
 ### Picker does not appear
 
 The picker must be opened by a direct user gesture. Close any covering dialog,
-click **Load… › Open a session file…** once, and inspect Console if nothing happens. Managed browsers
+click **Open… › Open a session file…** once, and inspect Console if nothing happens. Managed browsers
 or embedded frames can apply file-input policies; use a standalone tab with the
 same application build when permitted.
 
@@ -105,12 +108,23 @@ extension does not convert it.
 Closing the operating-system picker without choosing a file is a normal no-op.
 It starts no load and should show no red error.
 
+## A link with a session
+
+The page names what kept the session of a link (`?session=`) from opening and
+keeps the link in its address, so **Try again** reads it once more:
+
+- **"… does not let other websites read its files"**: press **Download it** and
+  drop the file on the page. Whoever made the link can move the file to a host
+  that does ({ref}`a-link-that-opens-a-session`).
+- **The session waits in the box under Dataset**: it was saved on a file of
+  somebody's computer or in a notebook. Open your copy of those data.
+- **The file or its format is refused**: as for a file you choose, below.
+
 ## Complete identity refusal
 
 The fingerprint has exactly:
 
-- `datasetId`;
-- `name` (shown in messages, never compared);
+- `datasetId` and `name` (shown in messages, never compared);
 - `cellCount`;
 - `varCount`;
 - `cellOrder`, itself exactly the `embedding` the digest was taken over, its
@@ -121,25 +135,20 @@ The fingerprint has exactly:
   and
 - `dataMapping`, the stored embeddings and arrays the dataset was shown with.
 
-All but `name` must match, except that the data mapping may differ when this
+The counts and the cell order must match. The data mapping may differ when this
 dataset can show or use what the session names (its embeddings, graph,
 modality, gene names, matrix, …): those are put back. How the dataset was
-opened does not matter, but a file that states no id (`uns['cellucid']['id']`)
-takes one from its format, its file name and its cell and gene counts and gene
-names, so the same data opened as a renamed file can carry a different id.
+opened does not matter, nor what it is called.
 Open the dataset the message names, then retry the unchanged file. Cellucid
 does not put back the layout alone or skip filters and highlights.
 
 Read the message before changing anything; each cause has its own:
 
-- **"saved on a different dataset than the one that is open now"**, naming
-  both cell and gene counts: the sizes themselves differ. Open the intended
-  dataset.
-- **"saved on a different dataset. It has the same … cells and … genes"**,
-  naming both datasets by the names they show: the sizes agree exactly and the
-  identity does not. This is two datasets, or one dataset reached two ways
-  under two ids (a renamed copy of a file without its own id, for example).
-  Open the dataset the session was saved on.
+- **"This session is of other data."**, then the dataset it was saved on and
+  the one open now, each by its name and size. Open the first; or run the
+  session's steps on the one open now with **Open…** › **Replay a session file
+  here…** ({ref}`how <history-replay-same-cells>`), without those that name single
+  cells.
 - **"No dataset is open"**: open the dataset the session was saved on (the
   message names it when it can), then load the session again.
 - **"This session shows …, which this dataset does not have"**: the
@@ -157,8 +166,8 @@ Read the message before changing anything; each cause has its own:
   coordinates differ"**: the digest no longer matches. A one-way digest cannot
   say *why*, so the message offers both causes it could be: the cells are
   listed in a different order, or the same cells were exported again from a
-  re-computed embedding. Load the version the session was saved on, or
-  re-create the selections on this one.
+  re-computed embedding. Load the version the session was saved on, or replay
+  its steps on this one as above.
 - **"This session uses the observation fields … and the genes …, which the
   dataset that is open now does not have"**: every key the session's shown
   step needs and the dataset lacks is named. Open the dataset version the
@@ -178,25 +187,24 @@ you can tell at a glance which of the two is the one you meant to open.
 
 If the sender changed fields, categories, or gene order while reusing the same
 lightweight identity and sizes, publish a new dataset id and save a new
-session: those are not covered by the digest. Changed cell order or changed
-coordinates are caught for you. See
+session: the load opens on them, and says so only for the fields the session
+rests on. Changed cell order or changed coordinates are refused. See
 {doc}`07_versioning_compatibility_and_dataset_identity`.
 
 ## Format refusals
 
-The reader accepts session format 4, exactly as the current **Share…** writes
-it. A file of another format version is refused naming its version; for format
-3 and earlier:
+The reader accepts session format 5, exactly as the current **Save…** writes
+it. A file of another format version is refused naming its version:
 
-> This session was saved by an earlier version of Cellucid (session format 3), which this version no longer reads: a session file now holds the history of every step (session format 4). It was not opened. Open it in the version of Cellucid that saved it, or re-create the session in this version.
+> This is a Cellucid session file of format 6, and this version of Cellucid reads session format 5. It was not opened. Open it in the version of Cellucid that saved it.
 
-A format-4 file that breaks the format is refused: the notification says the
-file is damaged and that the history shown is unchanged, and its **Details**
-hold a sentence starting *This session file is damaged:* that names what is
-wrong, for example:
+A format-5 file that breaks the format is refused: the notification says the
+file is damaged and that the history shown is unchanged, and its (i) holds a
+sentence starting *This session file is damaged:* that names what is wrong, for
+example:
 
 - a manifest key missing or extra;
-- a chunk listed twice, a chunk no tracker owns, or an eager chunk after a lazy
+- a chunk listed twice, a chunk no history owns, or an eager chunk after a lazy
   one;
 - an array that does not match its digest, or a value that does not match its
   hash;
@@ -204,8 +212,8 @@ wrong, for example:
   agreeing); or
 - a step referring to a value the file lacks.
 
-A file cut short, or with bytes after its last chunk, is refused as an invalid
-session file. Obtain a fresh file from **Share…** in the current app.
+A file cut short (a download that stopped), or with bytes after its last chunk,
+is refused as damaged before its dataset is opened: what is shown stays. Obtain a fresh file from **Save…** in the current app.
 
 ### You picked a file that is not a session at all
 
@@ -214,24 +222,24 @@ file. Session files are binary and their names are easy to confuse with the
 figures and exports saved beside them.
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/refusal-02-not-a-session-file.png
-:alt: A Cellucid notification reading "This file is not a Cellucid session file of format 4 (it does not start with CELLUCID_SESSION/4).", with a dismiss button at its right, after a file that is not a session file was chosen in Load.
+:alt: A Cellucid notification reading "This file is not a Cellucid session file of format 5 (it does not start with CELLUCID_SESSION/5).", with a dismiss button at its right, after a file that is not a session file was chosen in Load.
 :width: 760px
 
-`This file is not a Cellucid session file of format 4 (it does not start with
-CELLUCID_SESSION/4).` means the file does not begin with the session file's
+`This file is not a Cellucid session file of format 5 (it does not start with
+CELLUCID_SESSION/5).` means the file does not begin with the session file's
 signature, so it is not a `.cellucid-session` file, whatever it is named.
 Check that you picked the right file before investigating anything else.
 ```
 
 ### Did you download a catalog's starting view?
 
-That file is a SHA-256-pinned starting view: one tracker of one root, applied
+That file is a SHA-256-pinned starting view: one history of one root, applied
 by itself when its dataset is opened from the catalog that names it. You do
-not need to load it; loaded by hand, its one tracker, **Starting view**, is
+not need to load it; loaded by hand, its one history, **Starting view**, is
 added beside yours.
 
 Choose the dataset from the catalog, wait for its starting view, then use
-**Share…** to write your own session file. See {doc}`04_official_sample_states`.
+**Save…** to write your own session file. See {doc}`04_official_sample_states`.
 
 ## Cancel and replacement
 
@@ -249,7 +257,7 @@ First require **Session fully restored.** Then compare:
 
 1. app build shown in the footer;
 2. dataset route, id, cell count, and gene count;
-3. **State › History**: the tracker in use (the button at the top of the
+3. **State › History**: the history in use (the button at the top of the
    branch picker), the branch and the step shown (the sender may have shared
    another branch, the current state only, or a step they did not mean);
 4. kept views, their layout, and the focused view;
@@ -289,8 +297,8 @@ Please include:
 
 1. footer build version;
 2. browser name/version, operating system, and device architecture;
-3. how the dataset was opened, exact dataset id, cell count, and gene count;
-4. whether the operation was **Share…**, opening a session file, opening a saved state, a replay, or a
+3. how the dataset was opened, cell count, and gene count;
+4. whether the operation was **Save…**, opening a session file, opening a saved state, a replay, or a
    catalog's starting view;
 5. the complete visible error and relevant Console stack;
 6. whether **Cancel** or a newer load was involved;

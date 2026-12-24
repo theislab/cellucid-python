@@ -1,19 +1,19 @@
 """
-Cellucid session files (``.cellucid-session``, session format 4), read in Python.
+Cellucid session files (``.cellucid-session``, session format 5), read in Python.
 
-A session file holds a dataset's history: its trackers, each a tree of steps
+A session file holds a dataset's histories, each a tree of steps
 (every action a person, an agent or a notebook took, by name) on named
 branches, with groups, notes, bookmarks, turns and the journal of the
 history's own edits; the value of every state domain each step left behind;
 and, when the person chose to include them, the conversations kept with a
-tracker, with the pictures of their figures. No picture of a step is ever
+history, with the pictures of their figures. No picture of a step is ever
 stored. Every record is the history model's
 (``history_model.schema.json``, the web app's ``app/history/model.js``; read
 as :mod:`cellucid.history`). It is the web app's
 ``app/session/history-file.js`` written down; the framing is
 ``bundle/format.js``:
 
-1) the signature ``CELLUCID_SESSION/4\n`` (the format version is part of it);
+1) the signature ``CELLUCID_SESSION/5\n`` (the format version is part of it);
 2) the manifest's length (u32 little-endian) and the manifest (UTF-8 JSON);
 3) the chunks in manifest order, each its length (u32 little-endian) and its
    stored bytes.
@@ -29,8 +29,14 @@ pressed button of each pressed-button group, ``{pressed: {<group id>:
 <button id>}}``, such as the selection tool; ``{pressed: {}}`` from a file
 written without a page), ``cells`` when it was saved on a
 subsample, ``genes`` when genes were read for a sample of the open cells,
+``fieldValues`` (a digest of each obs column the shown state rests on, over
+the cells it was saved on: ``{key, kind, digest}``), ``citation`` (how the
+dataset is to be cited, one line) when it names one,
 ``computed`` (the computed results its values name, below),
-``activeTracker``, ``trackers`` (each the model's ``Tracker``, its steps,
+``library`` when it carries one of the person's own library files
+its steps name (each ``{sha256, kind, file, array}``, ``array`` the chunk of
+its content; ``scope.library`` is ``leave-out`` when they were left out),
+``activeHistory``, ``histories`` (the histories, each the model's ``History``, its steps,
 journal and conversations as chunk ids) and ``chunks``.
 
 **Computed results** (``computed``, the model's ``ComputedCarried``). A
@@ -52,8 +58,8 @@ cells, ascending original positions.
 **Chunks**, every eager chunk before any lazy one and, within a priority,
 the kinds in this order:
 
-- ``steps`` (``steps/<n>/<k>``, eager): a run of one tracker's ``Step``
-  records as JSON, in id order; a tracker lists its steps chunks, read in
+- ``steps`` (``steps/<n>/<k>``, eager): a run of one history's ``Step``
+  records as JSON, in id order; a history lists its steps chunks, read in
   order as one list. ``before``, ``after`` and ``reads`` name domain values
   by their hash; ``params`` and ``outcome`` are skeletons.
 - ``parts`` (``parts/<priority>/<k>``): ``{<name>: <skeleton>}``, sub-values
@@ -66,10 +72,10 @@ the kinds in this order:
   the values the active head shows; lazy: every other value a step or a
   journal entry refers to. At least one eager one, except in a file shared
   as its steps only (``scope.content`` ``steps``), which holds none.
-- ``journal`` (``journal/<n>``, lazy): one tracker's ``JournalEntry``
+- ``journal`` (``journal/<n>``, lazy): one history's ``JournalEntry``
   records, their steps' params as skeletons.
 - ``chat`` (``chat/<n>/<m>``, lazy): one conversation's transcript.
-- ``figure`` (``figure/<n>/<m>/<figure>``, lazy; ``tracker``, ``conversation``,
+- ``figure`` (``figure/<n>/<m>/<figure>``, lazy; ``history``, ``conversation``,
   ``figure``, ``mimeType``): the picture of one figure of a conversation the
   file holds (an id among its transcript's ``figures``), as the encoded
   image's bytes (``image/jpeg``). A conversation keeps its figures as their
@@ -120,6 +126,7 @@ import copy
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import struct
@@ -134,14 +141,17 @@ import numpy as np
 
 from . import _history_model as model
 from . import _history_rules as _rules
-from ._history_model import ActionStamp, AppStamp, Requires, Scope, StaleStep
+from ._history_model import ActionStamp, AppStamp, FieldValues, Requires, Scope, StaleStep
+from ._history_rules import SessionFileError
 from ._plural import plural
+from ._refusal import CodedError
+from ._whole_file import replaced_whole
 from .data_mapping import DataMappingError, validate_data_mapping, validate_embedding_ref
-from .history import Tracker, build_tracker
-from .session_codecs import decode_cell_set, decode_uvarint
+from .history import History, build_history
+from .session_codecs import CodecError, decode_cell_set, decode_uvarint
 
 #: The session format this release reads, and its file signature.
-SESSION_FORMAT_VERSION = 4
+SESSION_FORMAT_VERSION = 5
 _SIGNATURE_PREFIX = b"CELLUCID_SESSION/"
 #: The bytes every session file of this format starts with.
 SESSION_SIGNATURE = _SIGNATURE_PREFIX + f"{SESSION_FORMAT_VERSION}\n".encode("ascii")
@@ -162,27 +172,17 @@ TOO_DEEP_SESSION_MESSAGE = (
 
 
 def other_session_format_message(version: int) -> str:
-    """The web app's sentence for a session file of another format version.
-
-    One saved by an earlier Cellucid (a saved state, where this version keeps
-    the history of every step), or by a newer one (``otherSessionFormatMessage``
-    in ``bundle/format.js``).
-    """
-    if version < SESSION_FORMAT_VERSION:
-        return (
-            f"This session was saved by an earlier version of Cellucid (session format {version}), "
-            "which this version no longer reads: a session file now holds the history of every step "
-            f"(session format {SESSION_FORMAT_VERSION}). It was not opened. Open it in the version "
-            "of Cellucid that saved it, or re-create the session in this version."
-        )
+    """The web app's sentence for a session file of another format version
+    (``otherSessionFormatMessage`` in ``bundle/format.js``)."""
     return (
-        f"This session was saved by a newer version of Cellucid (session format {version}), "
-        "which this version cannot read. Open it in that version of Cellucid."
+        f"This is a Cellucid session file of format {version}, and this version of Cellucid reads "
+        f"session format {SESSION_FORMAT_VERSION}. It was not opened. "
+        "Open it in the version of Cellucid that saved it."
     )
 
 
-def session_signature_refusal(magic: bytes | bytearray) -> str:
-    """Why a file whose first bytes are ``magic`` is not read.
+def session_signature_refusal(magic: bytes | bytearray) -> SessionFileError:
+    """The refusal of a file whose first bytes are ``magic``.
 
     ``magic`` is as many bytes as this format's signature holds (fewer for a
     shorter file): another session format's signature, or none
@@ -196,8 +196,8 @@ def session_signature_refusal(magic: bytes | bytearray) -> str:
     )
     version = None if match is None else int(match.group(1))
     if version is None or version in (0, SESSION_FORMAT_VERSION):
-        return NOT_A_SESSION_FILE_MESSAGE
-    return other_session_format_message(version)
+        return SessionFileError("bundle-signature", NOT_A_SESSION_FILE_MESSAGE)
+    return SessionFileError("bundle-other-format", other_session_format_message(version))
 
 
 U32_BYTES = 4
@@ -218,13 +218,13 @@ _LONE_SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
 _CHUNK_BASE_KEYS = frozenset({"id", "kind", "priority", "codec", "storedBytes", "uncompressedBytes"})
 _CHUNK_KEYS_BY_KIND = {
-    "steps": _CHUNK_BASE_KEYS | {"tracker"},
+    "steps": _CHUNK_BASE_KEYS | {"history"},
     "parts": _CHUNK_BASE_KEYS,
     "array": _CHUNK_BASE_KEYS | {"digest", "encoding"},
     "values": _CHUNK_BASE_KEYS,
-    "journal": _CHUNK_BASE_KEYS | {"tracker"},
-    "chat": _CHUNK_BASE_KEYS | {"tracker", "conversation"},
-    "figure": _CHUNK_BASE_KEYS | {"tracker", "conversation", "figure", "mimeType"},
+    "journal": _CHUNK_BASE_KEYS | {"history"},
+    "chat": _CHUNK_BASE_KEYS | {"history", "conversation"},
+    "figure": _CHUNK_BASE_KEYS | {"history", "conversation", "figure", "mimeType"},
 }
 #: The kinds in the order a file holds them within a priority (``KIND_ORDER``).
 _KIND_ORDER = ("steps", "parts", "array", "values", "journal", "chat", "figure")
@@ -280,9 +280,14 @@ MAX_VALUE_TEXT = 2**29 - 24
 _SPECIAL_NUMBERS = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf, "-0": -0.0}
 
 
-def _damaged(what: str) -> ValueError:
+class _ValueRefusal(CodedError, TypeError):
+    """A stored value that breaks the value format (``value-parts.js``), by
+    the web app's code; the reader says it as a damaged file."""
+
+
+def _damaged(code: str, what: str) -> SessionFileError:
     """A file that breaks the format: says what, for the person who chose it."""
-    return ValueError(f"This session file is damaged: {what}")
+    return SessionFileError(code, f"This session file is damaged: {what}")
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +310,7 @@ def _parse_int(text: str) -> int | float:
         return float(text)
 
 
-def _parse_json(data: bytes, label: str) -> Any:
+def _parse_json(data: bytes, label: str, code: str = "session-chunk-json") -> Any:
     """``JSON.parse`` of UTF-8 bytes, as ``TextDecoder('utf-8', {fatal: true})``
     reads them (one leading byte-order mark dropped); NaN and Infinity are not
     JSON."""
@@ -315,10 +320,10 @@ def _parse_json(data: bytes, label: str) -> Any:
             text = text[1:]
         return json.loads(text, parse_constant=_refuse_constant, parse_int=_parse_int)
     except (UnicodeDecodeError, ValueError) as error:
-        raise _damaged(f"{label} is not JSON.") from error
+        raise _damaged(code, f"{label} is not JSON.") from error
     except RecursionError as error:
         # JSON, nested past what the parser follows: not damaged, unreadable here.
-        raise ValueError(TOO_DEEP_SESSION_MESSAGE) from error
+        raise SessionFileError("session-too-deep", TOO_DEEP_SESSION_MESSAGE) from error
 
 
 def _utf16_key(value: str) -> bytes:
@@ -441,7 +446,7 @@ def _parse_array_digest(digest: Any) -> tuple[str, int]:
     """What an array digest says: its type and length (``parseArrayDigest``)."""
     match = _DIGEST_RE.match(digest) if isinstance(digest, str) else None
     if match is None or match.group(1) not in _ARRAY_TYPES or int(match.group(2)) > MAX_SAFE_INTEGER:
-        raise ValueError(f'"{str(digest)[:80]}" is not the digest of an array a state value may hold')
+        raise _ValueRefusal("value-array-digest", f'"{str(digest)[:80]}" is not the digest of an array a state value may hold')
     return match.group(1), int(match.group(2))
 
 
@@ -480,7 +485,7 @@ def _canonical(value: Any, out: list[str]) -> None:
             _canonical(value[key], out)
         out.append("}")
     else:
-        raise TypeError(f"A state value holds a {type(value).__name__}")
+        raise _ValueRefusal("value-type", f"A state value holds a {type(value).__name__}")
 
 
 def _hash_value(value: Any) -> str:
@@ -497,11 +502,11 @@ def _placeholder_key(node: dict[str, Any], path: str) -> str | None:
     if key is None:
         return None
     if len(node) != 1:
-        raise TypeError(f"A stored value has a malformed placeholder at {path}")
+        raise _ValueRefusal("value-placeholder", f"A stored value has a malformed placeholder at {path}")
     if key == _ARRAY_KEY and not isinstance(node[_ARRAY_KEY], str):
-        raise TypeError(f"A stored value names an array wrongly at {path}")
+        raise _ValueRefusal("value-array-name", f"A stored value names an array wrongly at {path}")
     if key == _PART_KEY and (not isinstance(node[_PART_KEY], str) or _HASH_RE.match(node[_PART_KEY]) is None):
-        raise TypeError(f"A stored value names a part wrongly at {path}")
+        raise _ValueRefusal("value-part-name", f"A stored value names a part wrongly at {path}")
     return key
 
 
@@ -513,23 +518,23 @@ def _join(skeleton: Any, array_of: Any, part_of: Any = None, path: str = "value"
         return skeleton
     if _is_number(skeleton):
         if not _is_finite_number(skeleton):
-            raise TypeError(f"A stored value has a non-finite number at {path}")
+            raise _ValueRefusal("value-number-not-finite", f"A stored value has a non-finite number at {path}")
         return skeleton
     if isinstance(skeleton, list):
         return [_join(item, array_of, part_of, f"{path}[{index}]") for index, item in enumerate(skeleton)]
     if not isinstance(skeleton, dict):
-        raise TypeError(f"A stored value is not JSON at {path}")
+        raise _ValueRefusal("value-not-json", f"A stored value is not JSON at {path}")
     key = _placeholder_key(skeleton, path)
     if key == _ARRAY_KEY:
         return array_of(skeleton[_ARRAY_KEY])
     if key == _PART_KEY:
         if part_of is None:
-            raise TypeError(f"A stored value names a part where none may be at {path}")
+            raise _ValueRefusal("value-part-not-allowed", f"A stored value names a part where none may be at {path}")
         return part_of(skeleton[_PART_KEY])
     if key == _NUMBER_KEY:
         name = skeleton[_NUMBER_KEY]
         if not isinstance(name, str) or name not in _SPECIAL_NUMBERS:
-            raise TypeError(f"A stored value has an unknown number at {path}")
+            raise _ValueRefusal("value-number-unknown", f"A stored value has an unknown number at {path}")
         return _SPECIAL_NUMBERS[name]
     return {child_key: _join(child, array_of, part_of, f"{path}.{child_key}") for child_key, child in skeleton.items()}
 
@@ -574,7 +579,7 @@ class _PartJoiner:
         if name in self._lengths:
             return self._lengths[name]
         if name in self._visiting:
-            raise TypeError("A stored value names a part inside itself")
+            raise _ValueRefusal("value-part-cycle", "A stored value names a part inside itself")
         self._visiting.add(name)
         length = self._text_length(self._skeleton_of(name))
         self._visiting.discard(name)
@@ -607,7 +612,8 @@ class _PartJoiner:
         """The text length ``skeleton`` expands to; refused past :data:`MAX_VALUE_TEXT`."""
         length = self._text_length(skeleton)
         if length > MAX_VALUE_TEXT:
-            raise TypeError(
+            raise _ValueRefusal(
+                "value-text-too-long",
                 f"A stored value expands to {length} {plural(length, 'character')} of text, "
                 f"more than a page can hold ({MAX_VALUE_TEXT})"
             )
@@ -660,7 +666,7 @@ def _described(value: Any) -> Any:
 
 def _require_exact_keys(value: Any, keys: frozenset[str] | set[str] | tuple[str, ...], label: str) -> dict[str, Any]:
     if not isinstance(value, dict):
-        raise _damaged(f"{label} must be an object.")
+        raise _damaged("record-type", f"{label} must be an object.")
     expected = set(keys)
     missing = sorted(expected - set(value), key=_utf16_key)
     unexpected = sorted(set(value) - expected, key=_utf16_key)
@@ -668,33 +674,34 @@ def _require_exact_keys(value: Any, keys: frozenset[str] | set[str] | tuple[str,
         details = [*([f"missing: {', '.join(missing)}"] if missing else []),
                    *([f"unexpected: {', '.join(unexpected)}"] if unexpected else [])]
         raise _damaged(
-            f"{label} must contain exactly: {', '.join(sorted(expected, key=_utf16_key))} ({'; '.join(details)})."
+            "record-keys",
+            f"{label} must contain exactly: {', '.join(sorted(expected, key=_utf16_key))} ({'; '.join(details)}).",
         )
     return value
 
 
 def _require_text(value: Any, label: str) -> str:
     if not isinstance(value, str) or not value:
-        raise _damaged(f"{label} must be a non-empty text.")
+        raise _damaged("session-text-empty", f"{label} must be a non-empty text.")
     return value
 
 
 def _require_trimmed(value: Any, label: str) -> str:
     if not isinstance(value, str) or not value or value != value.strip():
-        raise _damaged(f"{label} must be a nonempty trimmed string.")
+        raise _damaged("session-trimmed-text", f"{label} must be a nonempty trimmed string.")
     return value
 
 
 def _require_finite(value: Any, label: str) -> int | float:
     if not _is_finite_number(value):
-        raise _damaged(f"{label} must be a finite number.")
+        raise _damaged("history-value", f"{label} must be a finite number.")
     number: int | float = value
     return number
 
 
 def _require_safe_integer(value: Any, label: str, *, minimum: int = 0, maximum: int = MAX_SAFE_INTEGER) -> int:
     if not _is_safe_integer(value) or not minimum <= value <= maximum:
-        raise _damaged(f"{label} must be a safe integer from {minimum} through {maximum}.")
+        raise _damaged("session-safe-integer", f"{label} must be a safe integer from {minimum} through {maximum}.")
     return int(value)
 
 
@@ -712,7 +719,7 @@ def _require_json(value: Any, label: str) -> Any:
         for key, child in value.items():
             _require_json(child, f"{label}.{key}")
         return value
-    raise _damaged(f"{label} must be JSON.")
+    raise _damaged("history-value", f"{label} must be JSON.")
 
 
 def _check_created_at(value: Any) -> None:
@@ -723,7 +730,7 @@ def _check_created_at(value: Any) -> None:
         except ValueError:
             valid = False
     if not valid:
-        raise _damaged("its manifest createdAt must be a canonical ISO time.")
+        raise _damaged("session-created-at", "its manifest createdAt must be a canonical ISO time.")
 
 
 def _validate_fingerprint(value: Any) -> dict[str, Any]:
@@ -751,29 +758,30 @@ def _validate_fingerprint(value: Any) -> dict[str, Any]:
     try:
         mapping = validate_data_mapping(fingerprint["dataMapping"], label=f"{label} dataMapping")
     except DataMappingError as error:
-        raise _damaged(str(error)) from error
+        raise _damaged(error.code, str(error)) from error
     if _js_stringify(mapping) != _js_stringify(fingerprint["dataMapping"]):
-        raise _damaged(f"{label} dataMapping must be in canonical form.")
+        raise _damaged("session-data-mapping-canonical", f"{label} dataMapping must be in canonical form.")
     order_label = f"{label} cellOrder"
     cell_order = _require_exact_keys(fingerprint["cellOrder"], _CELL_ORDER_KEYS, order_label)
+    digest = _require_trimmed(cell_order["digest"], f"{order_label} digest")
+    if not _HEX16_RE.match(digest):
+        raise _damaged("session-digest", f"{order_label} digest must be 16 lowercase hexadecimal characters.")
     # Both null: the digest is over the obs names (the names basis).
     if (cell_order["embedding"] is None) != (cell_order["dimension"] is None):
         raise _damaged(
-            f"{order_label} embedding and dimension must both be null (a digest over the obs names) or both be set."
+            "session-embedding-pair",
+            f"{order_label} embedding and dimension must both be null (a digest over the obs names) or both be set.",
         )
     names_basis = cell_order["dimension"] is None
     dimension = None if names_basis else _require_safe_integer(
         cell_order["dimension"], f"{order_label} dimension", minimum=1, maximum=3
     )
-    digest = _require_trimmed(cell_order["digest"], f"{order_label} digest")
-    if not _HEX16_RE.match(digest):
-        raise _damaged(f"{order_label} digest must be 16 lowercase hexadecimal characters.")
     try:
         embedding = None if names_basis else validate_embedding_ref(
             cell_order["embedding"], dimension=dimension, label=f"{order_label} embedding"
         )
     except DataMappingError as error:
-        raise _damaged(str(error)) from error
+        raise _damaged(error.code, str(error)) from error
     out = copy.deepcopy(fingerprint)
     out["cellCount"] = int(fingerprint["cellCount"])
     out["varCount"] = int(fingerprint["varCount"])
@@ -790,7 +798,7 @@ def _validate_source(value: Any) -> dict[str, str] | None:
     kind = value.get("kind") if isinstance(value, dict) else None
     keys = _SOURCE_KEYS_BY_KIND.get(kind) if isinstance(kind, str) else None
     if keys is None:
-        raise _damaged(f'{label} kind must be "sample", "link", "remote" or "file".')
+        raise _damaged("session-source-kind", f'{label} kind must be "sample", "link", "remote" or "file".')
     _require_exact_keys(value, keys, label)
     for key in ("dataset", "locator", "name", "url"):
         if key not in keys:
@@ -802,47 +810,77 @@ def _validate_source(value: Any) -> dict[str, str] | None:
             or text != text.strip()
             or _CONTROL_CHARACTER_RE.search(text) is not None
         ):
-            raise _damaged(f"{label} {key} must be a non-empty, unpadded string.")
+            raise _damaged("session-source-text", f"{label} {key} must be a non-empty, unpadded string.")
     if kind == "remote":
         url = urlsplit(value["url"])
         if url.scheme.lower() not in ("http", "https") or not url.netloc:
-            raise _damaged(f"{label} url must be an http(s) address.")
+            raise _damaged("session-source-url", f"{label} url must be an http(s) address.")
     return dict(value)
 
 
 def _validate_requires(value: Any) -> dict[str, list[str]]:
     """Check ``requires`` (``assertSessionRequires``): each list sorted as
-    JavaScript sorts strings, unique, of trimmed keys."""
+    JavaScript sorts strings, unique, each key as the dataset has it (white
+    space at an end included)."""
     label = "Session manifest requires"
     _require_exact_keys(value, ("obs", "var"), label)
     out: dict[str, list[str]] = {}
     for source in ("obs", "var"):
         keys = value[source]
         if not isinstance(keys, list):
-            raise _damaged(f"{label} {source} must be an array of field keys.")
+            raise _damaged("session-field-keys", f"{label} {source} must be an array of field keys.")
         for index, key in enumerate(keys):
-            _require_trimmed(key, f"{label} {source}[{index}]")
+            _require_text(key, f"{label} {source}[{index}]")
             if index > 0 and not _utf16_key(keys[index - 1]) < _utf16_key(key):
-                raise _damaged(f"{label} {source} must be sorted and without duplicates.")
+                raise _damaged("session-field-keys-order", f"{label} {source} must be sorted and without duplicates.")
         out[source] = list(keys)
+    return out
+
+
+def _validate_field_values(value: Any) -> dict[str, tuple[str, str]]:
+    """Check ``fieldValues`` (``assertFieldValues``): ``{key, kind, digest}``
+    an obs column its state rests on, sorted by key as JavaScript sorts
+    strings and each once; the kind and digest by key."""
+    label = "Session manifest fieldValues"
+    if not isinstance(value, list):
+        raise _damaged("session-field-values", f"{label} must be an array.")
+    out: dict[str, tuple[str, str]] = {}
+    last: str | None = None
+    for index, entry in enumerate(value):
+        _require_exact_keys(entry, ("key", "kind", "digest"), f"{label}[{index}]")
+        key = _require_text(entry["key"], f"{label}[{index}] key")
+        if entry["kind"] not in ("category", "continuous"):
+            raise _damaged("session-field-values", f"{label}[{index}] kind must be category or continuous.")
+        if not isinstance(entry["digest"], str) or not _SCOPE_DIGEST_RE.match(entry["digest"]):
+            raise _damaged("session-digest", f"{label}[{index}] digest must be 16 lowercase hexadecimal characters.")
+        if last is not None and not _utf16_key(last) < _utf16_key(key):
+            raise _damaged("session-field-keys-order", f"{label} must be sorted by key and without duplicates.")
+        out[key] = (entry["kind"], entry["digest"])
+        last = key
     return out
 
 
 def _require_uint32(value: Any, label: str, *, minimum: int = 0) -> int:
     if not _is_safe_integer(value) or not minimum <= value <= _MAX_UINT32:
-        raise _damaged(f"{label} must be an integer in [{minimum}, 2^32 - 1].")
+        code = "subsample-uint32" if minimum == 0 else "subsample-positive-integer"
+        raise _damaged(code, f"{label} must be an integer in [{minimum}, 2^32 - 1].")
     return int(value)
 
 
 def _validate_subsample_spec(spec: Any, label: str) -> dict[str, Any]:
     """Check a subsample specification (``requireSubsampleSpec`` in ``data/subsample.js``)."""
     if not isinstance(spec, dict):
-        raise _damaged(f"{label} must be an object.")
+        raise _damaged("subsample-spec-object", f"{label} must be an object.")
     method = spec.get("method")
     if method not in _SUBSAMPLE_METHODS:
-        raise _damaged(f"{label} names an unknown subsample method.")
+        raise _damaged("subsample-method-unknown", f"{label} names an unknown subsample method.")
     allowed = ("method", "nObs", "k", "seed", *_SUBSAMPLE_SPEC_KEYS[method])
-    _require_exact_keys(spec, allowed, label)
+    for key in spec:
+        if key not in allowed:
+            raise _damaged("subsample-spec-key-extra", f"{label} of method {method} has no {key}.")
+    for key in allowed:
+        if key not in spec:
+            raise _damaged("subsample-spec-key-missing", f"{label} of method {method} needs {key}.")
     out: dict[str, Any] = {
         "method": method,
         "nObs": _require_uint32(spec["nObs"], f"{label} nObs"),
@@ -850,27 +888,27 @@ def _validate_subsample_spec(spec: Any, label: str) -> dict[str, Any]:
         "seed": _require_uint32(spec["seed"], f"{label} seed"),
     }
     if out["k"] >= out["nObs"]:
-        raise _damaged(f"{label} keeps every cell; it is no subsample.")
+        raise _damaged("subsample-keeps-every-cell", f"{label} keeps every cell; it is no subsample.")
     if method == "blocks":
         out["blockSize"] = _require_uint32(spec["blockSize"], f"{label} blockSize", minimum=1)
     if method == "stratified":
         if not isinstance(spec["field"], str) or not spec["field"]:
-            raise _damaged(f"{label} must name its obs field.")
+            raise _damaged("subsample-stratified-field", f"{label} must name its obs field.")
         if spec["allocation"] not in _STRATIFIED_ALLOCATIONS:
-            raise _damaged(f"{label} allocation must be proportional or balanced.")
+            raise _damaged("subsample-allocation-unknown", f"{label} allocation must be proportional or balanced.")
         out["field"] = spec["field"]
         out["allocation"] = spec["allocation"]
         out["minPerCategory"] = _require_uint32(spec["minPerCategory"], f"{label} minPerCategory")
     if method == "spatial":
         if not isinstance(spec["embedding"], str) or not spec["embedding"]:
-            raise _damaged(f"{label} must name its embedding.")
+            raise _damaged("subsample-spatial-embedding", f"{label} must name its embedding.")
         columns = spec["columns"]
         if (
             not isinstance(columns, list)
             or not 1 <= len(columns) <= 3
             or not all(_is_safe_integer(column) and column >= 0 for column in columns)
         ):
-            raise _damaged(f"{label} must name one to three embedding columns.")
+            raise _damaged("subsample-spatial-columns", f"{label} must name one to three embedding columns.")
         out["embedding"] = spec["embedding"]
         out["columns"] = [int(column) for column in columns]
         out["gridSize"] = _require_uint32(spec["gridSize"], f"{label} gridSize", minimum=1)
@@ -901,25 +939,25 @@ def _decode_cells(value: Any, cell_count: int) -> dict[str, Any]:
     spec = _validate_subsample_spec(record["spec"], f"{label} spec")
     kept_text = record["kept"]
     if not isinstance(kept_text, str) or _BASE64_RE.match(kept_text) is None:
-        raise _damaged(f"{label} kept must be base64 text.")
+        raise _damaged("session-cells-kept", f"{label} kept must be base64 text.")
     digest = record["digest"]
     if not isinstance(digest, str) or _HEX16_RE.match(digest) is None:
-        raise _damaged(f"{label} digest must be 16 lowercase hex digits.")
+        raise _damaged("session-digest-format", f"{label} digest must be 16 lowercase hex digits.")
     raw = _forgiving_base64(kept_text)
     if raw is None:
-        raise _damaged(f"{label} kept must be base64 text.")
+        raise _damaged("session-cells-kept", f"{label} kept must be base64 text.")
     try:
         kept = decode_subsample_cells(raw, spec["nObs"])
-    except ValueError as error:
-        raise _damaged(f"{label} kept: {error}.") from error
+    except CodecError as error:
+        raise _damaged(error.code, f"{label} kept: {error}.") from error
     count = spec["nObs"] if kept is None else int(kept.size)
     if count != spec["k"]:
-        raise _damaged(f"{label} lists {count} {plural(count, 'cell')}; its specification keeps {spec['k']}.")
+        raise _damaged("session-cells-kept-count", f"{label} lists {count} {plural(count, 'cell')}; its specification keeps {spec['k']}.")
     assert kept is not None
     if cell_set_digest(spec["nObs"], kept) != digest:
-        raise _damaged(f"{label} digest does not match its cells.")
+        raise _damaged("session-cells-digest", f"{label} digest does not match its cells.")
     if spec["k"] != cell_count:
-        raise _damaged("its manifest cells must keep exactly the fingerprint cell count.")
+        raise _damaged("session-cells-count", "its manifest cells must keep exactly the fingerprint cell count.")
     return {"spec": spec, "kept": kept, "digest": digest}
 
 
@@ -932,26 +970,41 @@ def _decode_genes(value: Any, cell_count: int) -> dict[str, Any]:
     record = _require_exact_keys(value, ("cells", "order", "digest"), label)
     cells = record["cells"]
     if not _is_safe_integer(cells) or not 1 <= cells < cell_count:
-        raise _damaged(f"{label} cells must be a count of open cells from 1 to {cell_count - 1}.")
+        raise _damaged("session-genes-cells", f"{label} cells must be a count of open cells from 1 to {cell_count - 1}.")
     order = record["order"]
     if order is not None:
         _require_exact_keys(order, ("method", "seed", "blockSize"), f"{label} order")
         if order["method"] != "blocks":
-            raise _damaged(f"{label} order must be the priority order of a blocks subsample.")
+            raise _damaged("cell-order-method", f"{label} order must be the priority order of a blocks subsample.")
         seed, block_size = order["seed"], order["blockSize"]
         if not _is_safe_integer(seed) or not 0 <= seed <= _MAX_UINT32:
-            raise _damaged(f"{label} order seed must be a uint32.")
+            raise _damaged("cell-order-seed", f"{label} order seed must be a uint32.")
         if not _is_safe_integer(block_size) or block_size < 1:
-            raise _damaged(f"{label} order blockSize must be a positive count.")
+            raise _damaged("cell-order-block-size", f"{label} order blockSize must be a positive count.")
         order = {"method": "blocks", "seed": int(seed), "blockSize": int(block_size)}
     digest = record["digest"]
     if not isinstance(digest, str) or _HEX16_RE.match(digest) is None:
-        raise _damaged(f"{label} digest must be 16 lowercase hex digits.")
+        raise _damaged("session-digest-format", f"{label} digest must be 16 lowercase hex digits.")
     return {"cells": int(cells), "order": order, "digest": digest}
 
 
 def _inflate_exact(stored: bytes, expected_bytes: int, chunk_id: str) -> bytes:
-    """One gzip member inflated to exactly ``expected_bytes``, never more."""
+    """One gzip member inflated to exactly ``expected_bytes``, never more.
+
+    Its header and trailer are checked before it is inflated, in the order
+    the web app's ``codecs/gzip.js`` checks them, so a member both refuse is
+    refused by the same code.
+    """
+    if len(stored) < 18:
+        raise _damaged("gzip-truncated", f'the chunk "{chunk_id}" is a gzip member cut short of its header and trailer.')
+    if stored[0] != 0x1F or stored[1] != 0x8B:
+        raise _damaged("gzip-magic", f'the chunk "{chunk_id}" is not a gzip member (its magic number).')
+    if stored[2] != 8:
+        raise _damaged("gzip-method", f'the chunk "{chunk_id}" is a gzip member of compression method {stored[2]}, not deflate.')
+    if stored[3] & 0xE0:
+        raise _damaged("gzip-flags", f'the chunk "{chunk_id}" is a gzip member that sets reserved flag bits.')
+    if int.from_bytes(stored[-4:], "little") != expected_bytes % 2**32:
+        raise _damaged("gzip-isize", f'the chunk "{chunk_id}" is a gzip member whose size (ISIZE) is not its manifest\'s.')
     decompressor = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
     output = bytearray()
     remaining_input = stored
@@ -967,13 +1020,15 @@ def _inflate_exact(stored: bytes, expected_bytes: int, chunk_id: str) -> bytes:
         if len(output) <= expected_bytes:
             output.extend(decompressor.flush(expected_bytes - len(output) + 1))
     except zlib.error as error:
-        raise _damaged(f'the chunk "{chunk_id}" is not a gzip stream ({error}).') from error
-    if len(output) > expected_bytes or (decompressor.eof and len(output) != expected_bytes):
-        raise _damaged(f'the chunk "{chunk_id}" holds another size than its manifest says.')
+        raise _damaged("gzip-member", f'the chunk "{chunk_id}" is not a gzip stream ({error}).') from error
+    if len(output) > expected_bytes:
+        raise _damaged("gzip-output-over", f'the chunk "{chunk_id}" inflates to more than its manifest says.')
+    if decompressor.eof and len(output) != expected_bytes:
+        raise _damaged("gzip-output-short", f'the chunk "{chunk_id}" inflates to less than its manifest says.')
     if not decompressor.eof:
-        raise _damaged(f'the chunk "{chunk_id}" is a gzip stream that ends early.')
+        raise _damaged("gzip-member", f'the chunk "{chunk_id}" is a gzip stream that ends early.')
     if decompressor.unused_data:
-        raise _damaged(f'the chunk "{chunk_id}" holds bytes after its gzip stream.')
+        raise _damaged("gzip-member", f'the chunk "{chunk_id}" holds bytes after its gzip stream.')
     return bytes(output)
 
 
@@ -991,21 +1046,23 @@ class _Frames:
     def remaining(self) -> int:
         return self._size - self.position
 
-    def read(self, count: int, what: str) -> bytes:
+    def read(self, count: int, what: str, code: str) -> bytes:
+        """``count`` bytes; ``code`` is the rule a frame longer than what is left breaks."""
         if count > self.remaining:
             raise _damaged(
+                code,
                 f"{what} needs {count} {plural(count, 'byte')} and only {self.remaining} remain "
                 "(is the file truncated?)."
             )
         data = self._handle.read(count)
         if len(data) != count:
-            raise _damaged(f"{what} needs {count} {plural(count, 'byte')} and the file ended (is it truncated?).")
+            raise _damaged("bundle-file-ended", f"{what} needs {count} {plural(count, 'byte')} and the file ended (is it truncated?).")
         self.position += count
         self._digest.update(data)
         return data
 
     def u32(self, what: str) -> int:
-        return int(struct.unpack("<I", self.read(U32_BYTES, what))[0])
+        return int(struct.unpack("<I", self.read(U32_BYTES, what, "bundle-file-ended"))[0])
 
 
 # ---------------------------------------------------------------------------
@@ -1023,9 +1080,9 @@ def _version_tuple(text: str) -> tuple[int, int, int] | None:
 
 def package_version() -> str:
     """This cellucid package's version."""
-    from importlib import metadata
+    from . import __version__
 
-    return metadata.version("cellucid")
+    return __version__
 
 
 def newer_session_message(version: str, package: str) -> str:
@@ -1058,23 +1115,23 @@ def _newer_than_package(manifest: Any) -> str | None:
 
 #: The manifest's header keys (``cells`` and ``genes`` too, for a subsample).
 _HEADER_KEYS = ("createdAt", "app", "actions", "scope", "datasetFingerprint", "source", "requires", "chrome")
-#: A manifest tracker: the model's ``Tracker``, its steps, journal and conversations as chunk ids.
-_TRACKER_KEYS = tuple(key for key, _, _, _ in model.FIELDS["Tracker"])
+#: A manifest history: the model's ``History``, its steps, journal and conversations as chunk ids.
+_HISTORY_KEYS = tuple(key for key, _, _, _ in model.FIELDS["History"])
 
 
-def _check_tracker_record(record: Any, index: int) -> None:
-    """A manifest tracker's own keys and chunk ids (its records are checked with its steps)."""
-    label = f"tracker {index}"
-    _require_exact_keys(record, _TRACKER_KEYS, f"Session manifest {label}")
+def _check_history_record(record: Any, index: int) -> None:
+    """A manifest history's own keys and chunk ids (its records are checked with its steps)."""
+    label = f"history {index}"
+    _require_exact_keys(record, _HISTORY_KEYS, f"Session manifest {label}")
     _require_text(record["id"], f"{label} id")
     if not isinstance(record["steps"], list) or not record["steps"]:
-        raise _damaged(f"{label} steps must list its steps chunks.")
+        raise _damaged("session-history-steps", f"{label} steps must list its steps chunks.")
     for position, chunk_id in enumerate(record["steps"]):
         _require_text(chunk_id, f"{label} steps[{position}]")
     if record["journal"] is not None:
         _require_text(record["journal"], f"{label} journal")
     if not isinstance(record["chats"], list):
-        raise _damaged(f"{label} chats must be a list of chunk ids.")
+        raise _damaged("session-history-chats", f"{label} chats must be a list of chunk ids.")
     for position, chunk_id in enumerate(record["chats"]):
         _require_text(chunk_id, f"{label} chats[{position}]")
 
@@ -1084,41 +1141,43 @@ def _check_chunk_record(entry: Any, index: int) -> None:
     kind = entry.get("kind") if isinstance(entry, dict) else None
     keys = _CHUNK_KEYS_BY_KIND.get(kind) if isinstance(kind, str) else None
     if keys is None:
-        raise _damaged(f"{label} kind must be one of {', '.join(_KIND_ORDER)}.")
+        raise _damaged("session-chunk-kind", f"{label} kind must be one of {', '.join(_KIND_ORDER)}.")
     _require_exact_keys(entry, keys, f"Session manifest {label}")
     _require_text(entry["id"], f"{label} id")
     if entry["priority"] not in ("eager", "lazy"):
-        raise _damaged(f"{label} priority must be eager or lazy.")
+        raise _damaged("session-chunk-priority", f"{label} priority must be eager or lazy.")
     if entry["codec"] not in ("gzip", "none"):
-        raise _damaged(f"{label} codec must be gzip or none.")
+        raise _damaged("session-chunk-codec", f"{label} codec must be gzip or none.")
     if not _is_safe_integer(entry["storedBytes"]) or not 0 <= entry["storedBytes"] <= MAX_FRAME_BYTES:
-        raise _damaged(f"{label} storedBytes must be a frame length.")
+        raise _damaged("session-chunk-stored-bytes", f"{label} storedBytes must be a frame length.")
     if not _is_safe_integer(entry["uncompressedBytes"]) or entry["uncompressedBytes"] < 0:
-        raise _damaged(f"{label} uncompressedBytes must be a byte count.")
+        raise _damaged("session-chunk-uncompressed-bytes", f"{label} uncompressedBytes must be a byte count.")
     if entry["codec"] == "none" and entry["storedBytes"] != entry["uncompressedBytes"]:
-        raise _damaged(f"{label} is stored as it is, at another size.")
-    if kind in ("steps", "chat", "journal", "figure"):
-        _require_text(entry["tracker"], f"{label} tracker")
+        raise _damaged("session-chunk-raw-size", f"{label} is stored as it is, at another size.")
     if kind == "steps" and entry["priority"] != "eager":
-        raise _damaged(f"{label}: steps are read first.")
+        raise _damaged("session-chunk-steps-eager", f"{label}: steps are read first.")
     if kind in ("chat", "journal", "figure") and entry["priority"] != "lazy":
-        raise _damaged(f"{label}: a {kind} is read last.")
+        raise _damaged("session-chunk-lazy", f"{label}: a {kind} is read last.")
+    if kind in ("steps", "chat", "journal", "figure") and (
+        not isinstance(entry["history"], str) or re.match(model.ID_PATTERNS["history"], entry["history"]) is None
+    ):
+        raise _damaged("session-chunk-history-id", f"{label} history must be a history id.")
     if kind in ("chat", "figure"):
         _require_text(entry["conversation"], f"{label} conversation")
     if kind == "figure":
         if not isinstance(entry["figure"], str) or _FIGURE_ID_RE.match(entry["figure"]) is None:
-            raise _damaged(f"{label} figure must be a figure id (f1, f2, …).")
+            raise _damaged("session-figure-id", f"{label} figure must be a figure id (f1, f2, …).")
         if entry["mimeType"] not in FIGURE_IMAGE_TYPES:
-            raise _damaged(f"{label} mimeType must be one of {', '.join(FIGURE_IMAGE_TYPES)}.")
+            raise _damaged("session-figure-type", f"{label} mimeType must be one of {', '.join(FIGURE_IMAGE_TYPES)}.")
     if kind == "array":
         try:
             type_name, _ = _parse_array_digest(entry["digest"])
-        except ValueError as error:
-            raise _damaged(f"{label}: {error}.") from error
+        except _ValueRefusal as error:
+            raise _damaged(error.code, f"{label}: {error}.") from error
         if entry["encoding"] not in _ARRAY_ENCODINGS or (
             entry["encoding"] == "cell-set" and type_name != "Uint32Array"
         ):
-            raise _damaged(f"{label} encoding must be raw, or cell-set for a Uint32Array.")
+            raise _damaged("session-chunk-array-encoding", f"{label} encoding must be raw, or cell-set for a Uint32Array.")
 
 
 def _stable_id(value: Any) -> bool:
@@ -1131,13 +1190,13 @@ def _check_chrome(chrome: Any) -> dict[str, Any]:
     web app's pressed-button groups (the selection tool), which no step
     records; ``{pressed: {}}`` from a file written without a page."""
     if not isinstance(chrome, dict) or list(chrome) != ["pressed"]:
-        raise _damaged("its page chrome must be exactly {pressed}.")
+        raise _damaged("session-chrome-keys", "its page chrome must be exactly {pressed}.")
     if not isinstance(chrome["pressed"], dict):
-        raise _damaged("its page chrome must map pressed-button groups to their pressed button.")
+        raise _damaged("session-chrome-pressed", "its page chrome must map pressed-button groups to their pressed button.")
     for group, button in chrome["pressed"].items():
         # The web app's rule for an id it puts back (``utils/stable-id.js``): nonempty, no white space around it.
         if not _stable_id(group) or not _stable_id(button):
-            raise _damaged(f'its page chrome must name the pressed button of the group "{group}" by its id.')
+            raise _damaged("session-chrome-button-id", f'its page chrome must name the pressed button of the group "{group}" by its id.')
     return chrome
 
 
@@ -1146,7 +1205,7 @@ def _check_model_record(name: str, value: Any, label: str) -> Any:
     try:
         _rules.check_record(name, value, label)
     except _rules.HistoryModelError as error:
-        raise _damaged(f"{error}.") from error
+        raise _damaged(error.code, f"{error}.") from error
     return value
 
 
@@ -1157,6 +1216,9 @@ class _Header:
     requires: dict[str, list[str]]
     cells: dict[str, Any] | None
     genes: dict[str, Any] | None
+    #: The kind and digest of each obs column the state rests on, over the cells it was saved on (``_apply.field_digest``).
+    field_values: dict[str, tuple[str, str]]
+    citation: str | None
 
 
 _SCOPE_DIGEST_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -1176,12 +1238,25 @@ def _check_computed(computed: Any, chunks: list[dict[str, Any]]) -> None:
             _SCOPE_DIGEST_RE.match(scope) is None or chunk is None or chunk["priority"] != "eager"
             or _parse_array_digest(digest)[0] != "Uint32Array"
         ):
-            raise _damaged("the cells of a scope its computed results name are not a Uint32Array among its first chunks.")
+            raise _damaged("session-computed-scope-chunk", "the cells of a scope its computed results name are not a Uint32Array among its first chunks.")
     for result in computed["results"]:
         for element in result["elements"]:
             for digest in (element["arrays"] or {}).values():
                 if digest not in array_chunk:
-                    raise _damaged(f'its computed result {result["id"][:12]}… names an array the file does not hold.')
+                    raise _damaged("session-computed-array-missing", f'its computed result {result["id"][:12]}… names an array the file does not hold.')
+
+
+def _check_library(library: Any, scope: dict[str, Any], chunks: list[dict[str, Any]]) -> None:
+    """The person's own library files a manifest lists (``manifest.library``),
+    before any chunk is read: each a chunk of the file."""
+    try:
+        _rules.validate_library_files(library, scope)
+    except _rules.HistoryModelError as error:
+        raise _damaged(error.code, f"{error}.") from error
+    held = {entry["digest"] for entry in chunks if entry["kind"] == "array"}
+    for file in library:
+        if file["array"] not in held:
+            raise _damaged("session-library-array-missing", f'it names the content of "{file["file"]}" and does not hold it.')
 
 
 def _read_literals(value: Any) -> Any:
@@ -1193,7 +1268,7 @@ def _read_literals(value: Any) -> Any:
         return value
     if "$number" in value:
         if len(value) != 1 or value["$number"] not in _SPECIAL_NUMBERS:
-            raise _damaged("a computed element names a number that is none.")
+            raise _damaged("session-computed-number", "a computed element names a number that is none.")
         return _SPECIAL_NUMBERS[value["$number"]]
     return {key: _read_literals(item) for key, item in value.items()}
 
@@ -1205,9 +1280,12 @@ class CarriedElement:
     or ``varm`` element of a MuData's modality), whether a person asked for
     it (``role``: ``final`` or ``intermediate``), what it is beside its
     arrays (``literals``: its ``form`` -- ``column``, ``array``, ``frame``,
-    ``sparse``, ``value``, ``cell`` or ``cells`` -- and what that form names)
+    ``sparse``, ``value``, ``table``, ``cell``, ``cells`` or ``matrix`` --
+    and what that form names)
     and its arrays by part
-    (``parts``, read-only numpy arrays on the rows of the result's scope)."""
+    (``parts``, read-only numpy arrays on the rows of the result's scope).
+    ``genes``: for one whose rows are genes, the digest of their names in
+    their order; None for any other."""
 
     slot: str
     key: str
@@ -1215,113 +1293,141 @@ class CarriedElement:
     role: str
     literals: dict[str, Any]
     parts: dict[str, np.ndarray]
+    genes: str | None = None
+
+
+@dataclass(frozen=True)
+class CarriedLibraryFile:
+    """One of the person's own library files a session carries:
+    its ``name``, its ``kind`` (``gene-sets``, ``network``, …), the ``sha256``
+    of its content, by which the steps name it, and the ``content`` itself,
+    text in the form Cellucid's library keeps that kind in (a GMT file for
+    gene sets)."""
+
+    sha256: str
+    kind: str
+    name: str
+    content: bytes
 
 
 @dataclass(frozen=True)
 class CarriedResult:
     """One computed result a session file names: its ``id`` (the SHA-256 of
-    its recipe), the cells it was computed on (``cells``: ascending original
+    its recipe), the ``code`` behind its values (each method it was computed
+    by, its own and those of the results it read, with the fingerprint of the
+    version that ran, ``<method>:<fingerprint>`` in their order with a space
+    between; empty for an array a notebook pushed), the cells it was computed
+    on (``cells``: ascending original
     positions, None for every cell of the dataset), and its ``elements`` by
     ``(slot, key, modality)`` when the file carries their values (None: the
     file holds its recipe only, and Cellucid computes it again when its
     values are first needed)."""
 
     id: str
+    code: str
     cells: np.ndarray | None
     elements: dict[tuple[str, str, str | None], CarriedElement] | None
 
 
 def _check_manifest(manifest: Any) -> _Header:
     """Check a whole manifest before any chunk is read (``assertHistoryManifest``):
-    its dataset part, what wrote it and what it shares, its trackers' chunk
-    ids, and that its chunks are exactly what the trackers and the share name,
+    its dataset part, what wrote it and what it shares, its histories' chunk
+    ids, and that its chunks are exactly what the histories and the share name,
     eager before lazy."""
     if not isinstance(manifest, dict):
-        raise _damaged("its manifest must be a JSON object.")
-    # What a file may leave out, as every file written before these existed does: it names no computed
-    # result, no step stale at a head, and what was computed on the way to a result is computed again. The
-    # manifest read holds all three. A file says which steps are stale only when one is.
+        raise _damaged("bundle-manifest-object", "its manifest must be a JSON object.")
+    # What a file leaves out when it names none filled in: no computed result, no library file of a person's
+    # own, no step stale at a head, and what was computed on the way to a result is computed again. The manifest
+    # read holds all of them. A file says which steps are stale, or lists a person's own files, only when there is one.
     if "stale" in manifest and (not isinstance(manifest["stale"], list) or not manifest["stale"]):
-        raise _damaged("its manifest names the steps stale at the head as a list of at least one, or leaves it out.")
-    manifest.setdefault("computed", {"results": [], "scopes": {}})
+        raise _damaged("session-stale-list", "its manifest names the steps stale at the head as a list of at least one, or leaves it out.")
+    if "library" in manifest and (not isinstance(manifest["library"], list) or not manifest["library"]):
+        raise _damaged("session-library-list", "its manifest lists the person's own library files it carries, at least one, or leaves the list out.")
+    manifest.setdefault("computed", {"results": [], "scopes": {}, "genes": {}})
+    manifest.setdefault("library", [])
     manifest.setdefault("stale", [])
     if isinstance(manifest.get("scope"), dict):
         manifest["scope"].setdefault("intermediates", "recompute")
-    header_keys = [*_HEADER_KEYS, *(["cells"] if "cells" in manifest else []), *(["genes"] if "genes" in manifest else [])]
-    _require_exact_keys(manifest, (*header_keys, "computed", "activeTracker", "trackers", "stale", "chunks"), "Session manifest")
+        manifest["scope"].setdefault("library", "include")
+    header_keys = [*_HEADER_KEYS, *(key for key in ("cells", "genes", "fieldValues", "citation") if key in manifest)]
+    _require_exact_keys(manifest, (*header_keys, "computed", "library", "activeHistory", "histories", "stale", "chunks"), "Session manifest")
     _check_created_at(manifest["createdAt"])
     _check_model_record("AppStamp", manifest["app"], "session.app")
     if not isinstance(manifest["actions"], list):
-        raise _damaged("session.actions must be a list.")
+        raise _damaged("history-value", "session.actions must be a list.")
     for index, stamp in enumerate(manifest["actions"]):
         _check_model_record("ActionStamp", stamp, f"session.actions[{index}]")
     scope = _check_model_record("Scope", manifest["scope"], "session.scope")
     fingerprint = _validate_fingerprint(manifest["datasetFingerprint"])
     source = _validate_source(manifest["source"])
     if scope["source"] == "name" and source is not None:
-        raise _damaged("it was shared with the dataset's name only (scope.source), and names where it opens from.")
+        raise _damaged("session-source-left-out", "it was shared with the dataset's name only (scope.source), and names where it opens from.")
     requires = _validate_requires(manifest["requires"])
     _check_chrome(manifest["chrome"])
     cells = _decode_cells(manifest["cells"], fingerprint["cellCount"]) if "cells" in manifest else None
     genes = _decode_genes(manifest["genes"], fingerprint["cellCount"]) if "genes" in manifest else None
-    trackers, chunks = manifest["trackers"], manifest["chunks"]
-    if not isinstance(trackers, list) or not trackers:
-        raise _damaged("it holds no tracker.")
+    field_values = _validate_field_values(manifest["fieldValues"]) if "fieldValues" in manifest else {}
+    citation = _require_text(manifest["citation"], "its manifest citation") if "citation" in manifest else None
+    if scope["source"] == "name" and citation is not None:
+        raise _damaged("session-source-left-out", "it was shared with the dataset's name only (scope.source), and holds its citation.")
+    histories, chunks = manifest["histories"], manifest["chunks"]
+    if not isinstance(histories, list) or not histories:
+        raise _damaged("session-no-histories", "it holds no history.")
     if not isinstance(chunks, list):
-        raise _damaged("its manifest has no chunk list.")
-    for index, record in enumerate(trackers):
-        _check_tracker_record(record, index)
+        raise _damaged("session-no-chunk-list", "its manifest has no chunk list.")
+    for index, record in enumerate(histories):
+        _check_history_record(record, index)
     for index, entry in enumerate(chunks):
         _check_chunk_record(entry, index)
-    tracker_ids: set[str] = set()
-    for record in trackers:
-        if record["id"] in tracker_ids:
-            raise _damaged(f'it holds the tracker "{record["id"]}" twice.')
-        tracker_ids.add(record["id"])
+    history_ids: set[str] = set()
+    for record in histories:
+        if record["id"] in history_ids:
+            raise _damaged("session-history-twice", f'it holds the history "{record["id"]}" twice.')
+        history_ids.add(record["id"])
         if record["journal"] is not None and not scope["journal"]:
-            raise _damaged(f'tracker "{record["id"]}" keeps its journal, which the share left out (scope.journal).')
+            raise _damaged("history-scope-journal", f'history "{record["id"]}" keeps its journal, which the share left out (scope.journal).')
         if record["chats"] and not scope["chats"]:
-            raise _damaged(f'tracker "{record["id"]}" keeps conversations, which the share left out (scope.chats).')
-    if not isinstance(manifest["activeTracker"], str) or manifest["activeTracker"] not in tracker_ids:
-        raise _damaged("its active tracker is not one it holds.")
+            raise _damaged("history-scope-chats", f'history "{record["id"]}" keeps conversations, which the share left out (scope.chats).')
+    if not isinstance(manifest["activeHistory"], str) or manifest["activeHistory"] not in history_ids:
+        raise _damaged("session-active-history", "its active history is not one it holds.")
     chunk_by_id: dict[str, dict[str, Any]] = {}
     last = (0, 0)
     eager_values = 0
     digests: set[str] = set()
     for entry in chunks:
         if entry["id"] in chunk_by_id:
-            raise _damaged(f'it lists the chunk "{entry["id"]}" twice.')
+            raise _damaged("session-chunk-twice", f'it lists the chunk "{entry["id"]}" twice.')
         chunk_by_id[entry["id"]] = entry
         at = (0 if entry["priority"] == "eager" else 1, _KIND_ORDER.index(entry["kind"]))
         if at < last:
-            raise _damaged(f'its chunk "{entry["id"]}" is out of order (eager before lazy; {", ".join(_KIND_ORDER)}).')
+            raise _damaged("session-chunk-order", f'its chunk "{entry["id"]}" is out of order (eager before lazy; {", ".join(_KIND_ORDER)}).')
         last = at
         if entry["kind"] == "values" and entry["priority"] == "eager":
             eager_values += 1
         if entry["kind"] == "array":
             if entry["digest"] in digests:
-                raise _damaged("it stores one array twice.")
+                raise _damaged("session-array-twice", "it stores one array twice.")
             digests.add(entry["digest"])
     if scope["content"] == "steps":
         if any(entry["kind"] == "values" for entry in chunks):
-            raise _damaged("it was shared as its steps only (scope.content), and holds values.")
+            raise _damaged("session-steps-only-values", "it was shared as its steps only (scope.content), and holds values.")
     elif eager_values == 0:
-        raise _damaged("it holds no values of the step it shows.")
+        raise _damaged("session-no-head-values", "it holds no values of the step it shows.")
     named: set[str] = set()
     position = {entry["id"]: index for index, entry in enumerate(chunks)}
-    for record in trackers:
+    for record in histories:
         for chunk_id in record["steps"]:
             steps = chunk_by_id.get(chunk_id)
-            if steps is None or steps["kind"] != "steps" or steps["tracker"] != record["id"] or chunk_id in named:
-                raise _damaged(f'tracker "{record["id"]}" names a steps chunk that is not its own.')
+            if steps is None or steps["kind"] != "steps" or steps["history"] != record["id"] or chunk_id in named:
+                raise _damaged("session-history-steps-chunk", f'history "{record["id"]}" names a steps chunk that is not its own.')
             named.add(chunk_id)
-        # A tracker's steps are read as one list, in the order it names its chunks: the file holds them in that order.
+        # A history's steps are read as one list, in the order it names its chunks: the file holds them in that order.
         if any(position[record["steps"][index]] < position[record["steps"][index - 1]] for index in range(1, len(record["steps"]))):
-            raise _damaged(f'tracker "{record["id"]}" names its steps chunks in another order than the file holds them.')
+            raise _damaged("session-history-steps-order", f'history "{record["id"]}" names its steps chunks in another order than the file holds them.')
         if record["journal"] is not None:
             journal = chunk_by_id.get(record["journal"])
-            if journal is None or journal["kind"] != "journal" or journal["tracker"] != record["id"] or record["journal"] in named:
-                raise _damaged(f'tracker "{record["id"]}" names a journal chunk that is not its own.')
+            if journal is None or journal["kind"] != "journal" or journal["history"] != record["id"] or record["journal"] in named:
+                raise _damaged("session-history-journal-chunk", f'history "{record["id"]}" names a journal chunk that is not its own.')
             named.add(record["journal"])
         conversations: set[str] = set()
         for chunk_id in record["chats"]:
@@ -1329,30 +1435,31 @@ def _check_manifest(manifest: Any) -> _Header:
             if (
                 chat is None
                 or chat["kind"] != "chat"
-                or chat["tracker"] != record["id"]
+                or chat["history"] != record["id"]
                 or chat["conversation"] in conversations
                 or chunk_id in named
             ):
-                raise _damaged(f'tracker "{record["id"]}" names a conversation chunk that is not its own.')
+                raise _damaged("session-history-chat-chunk", f'history "{record["id"]}" names a conversation chunk that is not its own.')
             conversations.add(chat["conversation"])
             named.add(chunk_id)
     for entry in chunks:
         if entry["kind"] in ("steps", "chat", "journal") and entry["id"] not in named:
-            raise _damaged(f'its chunk "{entry["id"]}" belongs to no tracker.')
+            raise _damaged("session-chunk-no-history", f'its chunk "{entry["id"]}" belongs to no history.')
     # A figure's picture belongs to a conversation the file holds, once.
-    held = {(entry["tracker"], entry["conversation"]) for entry in chunks if entry["kind"] == "chat"}
+    held = {(entry["history"], entry["conversation"]) for entry in chunks if entry["kind"] == "chat"}
     pictured: set[tuple[str, str, str]] = set()
     for entry in chunks:
         if entry["kind"] != "figure":
             continue
-        if (entry["tracker"], entry["conversation"]) not in held:
-            raise _damaged(f'its chunk "{entry["id"]}" is a figure of a conversation it does not hold.')
-        key = (entry["tracker"], entry["conversation"], entry["figure"])
+        if (entry["history"], entry["conversation"]) not in held:
+            raise _damaged("session-figure-no-conversation", f'its chunk "{entry["id"]}" is a figure of a conversation it does not hold.')
+        key = (entry["history"], entry["conversation"], entry["figure"])
         if key in pictured:
-            raise _damaged(f"it holds the picture of figure {entry['figure']} of a conversation twice.")
+            raise _damaged("session-figure-twice", f"it holds the picture of figure {entry['figure']} of a conversation twice.")
         pictured.add(key)
     _check_computed(manifest["computed"], chunks)
-    return _Header(fingerprint=fingerprint, source=source, requires=requires, cells=cells, genes=genes)
+    _check_library(manifest["library"], scope, chunks)
+    return _Header(fingerprint=fingerprint, source=source, requires=requires, cells=cells, genes=genes, field_values=field_values, citation=citation)
 
 
 # ---------------------------------------------------------------------------
@@ -1385,12 +1492,14 @@ _DAY_MS = 86_400_000
 class _Contents:
     manifest: dict[str, Any]
     header: _Header
-    #: Every tracker as the model's JSON records (params and outcome joined).
-    trackers: list[dict[str, Any]]
+    #: Every history as the model's JSON records (params and outcome joined).
+    histories: list[dict[str, Any]]
     values: dict[str, Any]
-    #: The computed results the values name, by id, with the values the file carries of them.
-    computed: dict[str, CarriedResult]
-    #: The figures' pictures the file carries, by (tracker, conversation): figure id to ``(mime type, bytes)``.
+    #: The computed results the values name, by id and code, with the values the file carries of them.
+    computed: dict[tuple[str, str], CarriedResult]
+    #: The person's own library files it carries, by the SHA-256 of their content.
+    library: dict[str, CarriedLibraryFile]
+    #: The figures' pictures the file carries, by (history, conversation): figure id to ``(mime type, bytes)``.
     figures: dict[tuple[str, str], dict[str, tuple[str, bytes]]]
     sha256: str
 
@@ -1417,15 +1526,16 @@ class _Reading:
         #: Every stored value's skeleton by its hash, and those of the eager chunks.
         self.value_skeletons: dict[str, Any] = {}
         self.eager_hashes: list[str] = []
-        self.step_chunks: dict[str, list[Any]] = {record["id"]: [] for record in manifest["trackers"]}
+        self.step_chunks: dict[str, list[Any]] = {record["id"]: [] for record in manifest["histories"]}
         self.journal_chunks: dict[str, Any] = {}
         self.chats: dict[str, dict[str, Any]] = {}
-        #: The figures' pictures by (tracker, conversation), each figure id to ``(mime type, bytes)``, in the file's order.
+        #: The figures' pictures by (history, conversation), each figure id to ``(mime type, bytes)``, in the file's order.
         self.figures: dict[tuple[str, str], dict[str, tuple[str, bytes]]] = {}
         #: While the eager values are joined, a part or an array only the lazy chunks hold is refused.
         self.eager_only = False
         self.joiner = _PartJoiner(self.skeleton_of, self.array_of)
-        # The arrays the computed results name are theirs, whatever else names them.
+        # The arrays the computed results and the library files name are theirs, whatever else names them.
+        self.referenced_arrays.update(file["array"] for file in manifest["library"])
         self.referenced_arrays.update(manifest["computed"]["scopes"].values())
         for result in manifest["computed"]["results"]:
             for element in result["elements"]:
@@ -1434,24 +1544,25 @@ class _Reading:
     def array_of(self, digest: str) -> _Array:
         array = self.arrays.get(digest)
         if array is None:
-            raise _damaged(f"a value names an array the file does not hold ({digest[:40]}…).")
+            raise _damaged("session-array-missing", f"a value names an array the file does not hold ({digest[:40]}…).")
         if self.eager_only and digest in self.lazy_arrays:
-            raise _damaged(f"a value of the step it shows names an array that is not among its first chunks ({digest[:40]}…).")
+            raise _damaged("session-array-missing", f"a value of the step it shows names an array that is not among its first chunks ({digest[:40]}…).")
         self.referenced_arrays.add(digest)
         return array
 
     def skeleton_of(self, name: str) -> Any:
         if name not in self.parts:
-            raise _damaged(f"a value names a part the file does not hold ({name[:12]}…).")
+            raise _damaged("session-part-missing", f"a value names a part the file does not hold ({name[:12]}…).")
         if self.eager_only and name in self.lazy_parts:
-            raise _damaged(f"a value of the step it shows names a part that is not among its first chunks ({name[:12]}…).")
+            raise _damaged("session-part-missing", f"a value of the step it shows names a part that is not among its first chunks ({name[:12]}…).")
         return self.parts[name]
 
     def join(self, skeleton: Any, label: str) -> Any:
         try:
             return self.joiner.join(skeleton)
-        except TypeError as error:
-            raise _damaged(f"{label}: {error}.") from error
+        except _ValueRefusal as error:
+            # A rule of the value's own format keeps its code; the file is damaged by it.
+            raise _damaged(error.code, f"{label}: {error}.") from error
 
     def take_array(self, meta: dict[str, Any], payload: bytes) -> None:
         type_name, length = _parse_array_digest(meta["digest"])
@@ -1460,15 +1571,15 @@ class _Reading:
             try:
                 bound, offset = decode_uvarint(payload, 0)
                 data = decode_cell_set(payload[offset:], cell_count=bound)
-            except (TypeError, ValueError) as error:
-                raise _damaged(f'the array chunk "{meta["id"]}" is not a cell set ({error}).') from error
+            except CodecError as error:
+                raise _damaged(error.code, f'the array chunk "{meta["id"]}" is not a cell set ({error}).') from error
             data = data.astype(dtype)
         else:
             if len(payload) != length * dtype.itemsize:
-                raise _damaged(f'the array chunk "{meta["id"]}" has the wrong length.')
+                raise _damaged("session-array-length", f'the array chunk "{meta["id"]}" has the wrong length.')
             data = np.frombuffer(payload, dtype=dtype)
         if data.size != length or _array_digest(type_name, data) != meta["digest"]:
-            raise _damaged(f'the array chunk "{meta["id"]}" does not match its digest.')
+            raise _damaged("session-array-digest", f'the array chunk "{meta["id"]}" does not match its digest.')
         data.flags.writeable = False
         self.arrays[meta["digest"]] = _Array(type=type_name, digest=meta["digest"], data=data)
         if meta["priority"] == "lazy":
@@ -1478,28 +1589,28 @@ class _Reading:
     def take_map(target: dict[str, Any], record: Any, label: str) -> list[str]:
         """A ``parts`` or ``values`` chunk's ``{<sha256>: <skeleton>}``, each name once in the file."""
         if not isinstance(record, dict):
-            raise _damaged(f"{label} must map names to skeletons.")
+            raise _damaged("session-chunk-skeleton-map", f"{label} must map names to skeletons.")
         for name, skeleton in record.items():
             if _HASH_RE.match(name) is None or name in target:
-                raise _damaged(f"{label} holds a name twice or malformed.")
+                raise _damaged("session-chunk-skeleton-name", f"{label} holds a name twice or malformed.")
             target[name] = skeleton
         return list(record)
 
     def take(self, meta: dict[str, Any], payload: bytes) -> None:
         kind = meta["kind"]
         if kind == "steps":
-            label = f'the steps of tracker "{meta["tracker"]}"'
+            label = f'the steps of history "{meta["history"]}"'
             steps = _parse_json(payload, label)
             if not isinstance(steps, list):
-                raise _damaged(f"{label} must be a list.")
-            # A tracker's steps chunks are pieces of one list, in the file's order (the order it names them).
-            self.step_chunks[meta["tracker"]].extend(steps)
+                raise _damaged("session-steps-list", f"{label} must be a list.")
+            # A history's steps chunks are pieces of one list, in the file's order (the order it names them).
+            self.step_chunks[meta["history"]].extend(steps)
         elif kind == "parts":
             names = self.take_map(self.parts, _parse_json(payload, "its parts"), "its parts")
             if meta["priority"] == "lazy":
                 self.lazy_parts.update(names)
         elif kind == "journal":
-            self.journal_chunks[meta["tracker"]] = _parse_json(payload, f'the journal of tracker "{meta["tracker"]}"')
+            self.journal_chunks[meta["history"]] = _parse_json(payload, f'the journal of history "{meta["history"]}"')
         elif kind == "array":
             self.take_array(meta, payload)
         elif kind == "values":
@@ -1509,35 +1620,35 @@ class _Reading:
         elif kind == "chat":
             label = f'the conversation "{meta["conversation"]}"'
             self.chats[meta["id"]] = {
-                "tracker": meta["tracker"], "conversation": meta["conversation"], "transcript": _require_json(_parse_json(payload, label), label),
+                "history": meta["history"], "conversation": meta["conversation"], "transcript": _require_json(_parse_json(payload, label), label),
             }
         else:
             self.take_figure(meta, payload)
 
     def take_figure(self, meta: dict[str, Any], payload: bytes) -> None:
         """A figure's picture, checked against its conversation (read by now: every chat comes before the figures)."""
-        chat = next(chat for chat in self.chats.values() if chat["tracker"] == meta["tracker"] and chat["conversation"] == meta["conversation"])
+        chat = next(chat for chat in self.chats.values() if chat["history"] == meta["history"] and chat["conversation"] == meta["conversation"])
         transcript = chat["transcript"]
         figures = transcript.get("figures") if isinstance(transcript, dict) else None
         label = f'its chunk "{meta["id"]}"'
         if not isinstance(figures, list) or not any(isinstance(entry, dict) and entry.get("id") == meta["figure"] for entry in figures):
-            raise _damaged(f"{label} is of figure {meta['figure']}, which its conversation does not keep.")
+            raise _damaged("session-figure-not-kept", f"{label} is of figure {meta['figure']}, which its conversation does not keep.")
         if not payload.startswith(FIGURE_IMAGE_TYPES[meta["mimeType"]]):
-            raise _damaged(f"{label} is not an image of type {meta['mimeType']}.")
-        self.figures.setdefault((meta["tracker"], meta["conversation"]), {})[meta["figure"]] = (meta["mimeType"], bytes(payload))
+            raise _damaged("session-figure-image", f"{label} is not an image of type {meta['mimeType']}.")
+        self.figures.setdefault((meta["history"], meta["conversation"]), {})[meta["figure"]] = (meta["mimeType"], bytes(payload))
 
     def join_values(self, hashes: Any, label: str) -> None:
         """Join each value and check it against its hash (a part's name is never trusted)."""
         for value_hash in hashes:
             value = self.join(self.value_skeletons[value_hash], label)
             if _hash_value(value) != value_hash:
-                raise _damaged(f"{label} holds a value that does not match its hash.")
+                raise _damaged("session-value-hash", f"{label} holds a value that does not match its hash.")
             self.values[value_hash] = value
 
     def joined_step(self, step: Any, label: str) -> Any:
         """A stored step with its params and outcome joined to their arrays and parts."""
         if not isinstance(step, dict):
-            raise _damaged(f"{label} must be a Step record.")
+            raise _damaged("session-step-record", f"{label} must be a Step record.")
         out = dict(step)
         for key in ("params", "outcome"):
             if key in step:
@@ -1549,21 +1660,21 @@ class _Reading:
             return patch
         return {**patch, "steps": [self.joined_step(step, f"{label}.steps[{index}]") for index, step in enumerate(patch["steps"])]}
 
-    def trackers(self) -> list[dict[str, Any]]:
-        """Every tracker as the model's records: its steps, journal and conversations read in."""
+    def histories(self) -> list[dict[str, Any]]:
+        """Every history as the model's records: its steps, journal and conversations read in."""
         out = []
-        for record in self.manifest["trackers"]:
+        for record in self.manifest["histories"]:
             stored = self.step_chunks[record["id"]]
-            steps = [self.joined_step(step, f'tracker "{record["id"]}" step {index}') for index, step in enumerate(stored)]
+            steps = [self.joined_step(step, f'history "{record["id"]}" step {index}') for index, step in enumerate(stored)]
             journal: list[Any] = []
             if record["journal"] is not None:
                 entries = self.journal_chunks.get(record["id"])
                 if not isinstance(entries, list):
-                    raise _damaged(f'the journal of tracker "{record["id"]}" must be a list.')
+                    raise _damaged("session-journal-list", f'the journal of history "{record["id"]}" must be a list.')
                 for index, entry in enumerate(entries):
-                    label = f'tracker "{record["id"]}" journal entry {index}'
+                    label = f'history "{record["id"]}" journal entry {index}'
                     if not isinstance(entry, dict):
-                        raise _damaged(f"{label} must be a JournalEntry record.")
+                        raise _damaged("history-record", f"{label} must be a JournalEntry record.")
                     journal.append({**entry, "before": self.joined_patch(entry.get("before"), f"{label}.before"),
                                     "after": self.joined_patch(entry.get("after"), f"{label}.after")})
             chats = [[self.chats[chunk_id]["conversation"], self.chats[chunk_id]["transcript"]] for chunk_id in record["chats"]]
@@ -1572,7 +1683,7 @@ class _Reading:
 
     def finish(self, header: _Header) -> list[dict[str, Any]]:
         """Every check that needs the whole file: the model's rules over every
-        tracker, the share's promises, and every value, part and array
+        history, the share's promises, and every value, part and array
         accounted for."""
         scope = self.manifest["scope"]
         values_shared = scope["content"] != "steps"
@@ -1581,25 +1692,26 @@ class _Reading:
         self.join_values(self.eager_hashes, "its eager values")
         self.eager_only = False
         self.join_values([value_hash for value_hash in self.value_skeletons if value_hash not in eager], "its other values")
-        trackers = self.trackers()
+        histories = self.histories()
         session = {
             "createdAt": self.manifest["createdAt"], "app": self.manifest["app"], "actions": self.manifest["actions"],
             "scope": scope, "datasetFingerprint": self.manifest["datasetFingerprint"], "source": self.manifest["source"],
             "requires": self.manifest["requires"], "cells": self.manifest.get("cells"), "genes": self.manifest.get("genes"),
-            "computed": self.manifest["computed"],
-            "activeTracker": self.manifest["activeTracker"], "trackers": trackers, "stale": self.manifest["stale"],
+            "fieldValues": self.manifest.get("fieldValues", []), "citation": self.manifest.get("citation"),
+            "computed": self.manifest["computed"], "library": self.manifest["library"],
+            "activeHistory": self.manifest["activeHistory"], "histories": histories, "stale": self.manifest["stale"],
         }
         try:
             _rules.validate_session(session)
         except _rules.HistoryModelError as error:
-            raise _damaged(f"{error}.") from error
-        self._check_share(trackers, scope)
+            raise _damaged(error.code, f"{error}.") from error
+        self._check_share(histories, scope)
         referenced: set[str] = set()
-        for tracker in trackers:
-            for step in tracker["steps"]:
+        for history in histories:
+            for step in history["steps"]:
                 referenced.update(step["before"].values())
                 referenced.update(step["after"].values())
-            for entry in tracker["journal"]:
+            for entry in history["journal"]:
                 if entry["purged"]:
                     continue
                 for patch in (entry["before"], entry["after"]):
@@ -1607,22 +1719,22 @@ class _Reading:
                         referenced.update(step["before"].values())
                         referenced.update(step["after"].values())
         if values_shared:
-            active = next(tracker for tracker in trackers if tracker["id"] == self.manifest["activeTracker"])
+            active = next(history for history in histories if history["id"] == self.manifest["activeHistory"])
             for value_hash in _values_at({step["id"]: step for step in active["steps"]}, active["headId"]).values():
                 if value_hash not in eager:
-                    raise _damaged("the values of the step it shows are not among its first chunks.")
+                    raise _damaged("session-head-values-lazy", "the values of the step it shows are not among its first chunks.")
             if any(value_hash not in self.values for value_hash in referenced):
-                raise _damaged("a step refers to a value the file does not hold.")
+                raise _damaged("session-value-missing", "a step refers to a value the file does not hold.")
             if any(value_hash not in referenced for value_hash in self.values):
-                raise _damaged("it holds a value no step refers to.")
+                raise _damaged("session-value-unused", "it holds a value no step refers to.")
         if any(name not in self.joiner.used for name in self.parts):
-            raise _damaged("it holds a part nothing refers to.")
+            raise _damaged("session-part-unused", "it holds a part nothing refers to.")
         if any(digest not in self.referenced_arrays for digest in self.arrays):
-            raise _damaged("it holds an array nothing refers to.")
-        return trackers
+            raise _damaged("session-array-unused", "it holds an array nothing refers to.")
+        return histories
 
-    def computed(self, header: _Header) -> dict[str, CarriedResult]:
-        """The computed results the file names, by id: the cells of each
+    def computed(self, header: _Header) -> dict[tuple[str, str], CarriedResult]:
+        """The computed results the file names, by id and code: the cells of each
         scope checked against the digest that names it (ascending original
         positions of the dataset the session was saved on), and each carried
         element with its arrays."""
@@ -1637,9 +1749,9 @@ class _Reading:
                 cells.size == 0 or int(cells[-1]) >= n_cells or bool(np.any(np.diff(cells.astype(np.int64)) <= 0))
                 or cell_set_digest(n_cells, cells) != name
             ):
-                raise _damaged(f"the cells of the scope {name} are not the cells its digest names.")
+                raise _damaged("session-computed-scope-cells", f"the cells of the scope {name} are not the cells its digest names.")
             scopes[name] = cells
-        results: dict[str, CarriedResult] = {}
+        results: dict[tuple[str, str], CarriedResult] = {}
         for result in carried["results"]:
             elements = None
             if result["elements"][0]["arrays"] is not None:
@@ -1648,30 +1760,31 @@ class _Reading:
                         slot=element["slot"], key=element["key"], modality=element["modality"], role=element["role"],
                         literals=_read_literals(element["literals"]),
                         parts={part: self.arrays[digest].data for part, digest in element["arrays"].items()},
+                        genes=carried["genes"].get(_rules.gene_axis(element["slot"], element["modality"])),
                     )
                     for element in result["elements"]
                 }
-            results[result["id"]] = CarriedResult(
-                id=result["id"], cells=None if result["scope"] is None else scopes.get(result["scope"]), elements=elements,
+            results[(result["id"], result["code"])] = CarriedResult(
+                id=result["id"], code=result["code"], cells=None if result["scope"] is None else scopes.get(result["scope"]), elements=elements,
             )
         return results
 
     @staticmethod
-    def _check_share(trackers: list[dict[str, Any]], scope: dict[str, Any]) -> None:
+    def _check_share(histories: list[dict[str, Any]], scope: dict[str, Any]) -> None:
         """What the share left out is absent; its times are as it chose them."""
-        for tracker in trackers:
-            label = f'tracker "{tracker["id"]}"'
+        for history in histories:
+            label = f'history "{history["id"]}"'
 
             def visit(time: Any, path: str, label: str = label) -> None:
                 if scope["times"] == "none" and time is not None:
-                    raise _damaged(f"{label} holds a time at {path}, and the share left times out (scope.times).")
+                    raise _damaged("session-time-left-out", f"{label} holds a time at {path}, and the share left times out (scope.times).")
                 # A note never edited has no edit time, whatever the share kept.
                 if scope["times"] != "none" and time is None and not path.endswith(".editedAt"):
-                    raise _damaged(f"{label} has no time at {path}, and the share kept times (scope.times).")
+                    raise _damaged("session-time-missing", f"{label} has no time at {path}, and the share kept times (scope.times).")
                 if scope["times"] == "dates" and time is not None and time % _DAY_MS != 0:
-                    raise _damaged(f"{label} holds a time of day at {path}, and the share kept dates only (scope.times).")
+                    raise _damaged("session-time-of-day", f"{label} holds a time of day at {path}, and the share kept dates only (scope.times).")
 
-            _walk_times("Tracker", tracker, visit, "tracker")
+            _walk_times("History", history, visit, "history")
 
 
 def _values_at(by_id: dict[str, dict[str, Any]], step_id: str) -> dict[str, str]:
@@ -1694,25 +1807,26 @@ def _read_contents(path: Path) -> _Contents:
         magic = handle.read(len(SESSION_SIGNATURE))
         digest.update(magic)
         if len(magic) < len(SESSION_SIGNATURE):
-            raise ValueError(NOT_A_SESSION_FILE_MESSAGE)
+            raise SessionFileError("bundle-signature", NOT_A_SESSION_FILE_MESSAGE)
         if magic != SESSION_SIGNATURE:
-            raise ValueError(session_signature_refusal(magic))
+            raise session_signature_refusal(magic)
         frames = _Frames(handle, size, len(SESSION_SIGNATURE), digest)
         manifest_length = frames.u32("its manifest length")
         if manifest_length == 0:
-            raise _damaged("its manifest length is 0 bytes.")
+            raise _damaged("bundle-manifest-empty", "its manifest length is 0 bytes.")
         if manifest_length > frames.remaining:
             raise _damaged(
+                "bundle-manifest-truncated",
                 f"its manifest length of {manifest_length} {plural(manifest_length, 'byte')} is more than the "
                 "file holds (is it truncated?)."
             )
-        manifest = _parse_json(frames.read(manifest_length, "its manifest"), "its manifest")
+        manifest = _parse_json(frames.read(manifest_length, "its manifest", "bundle-manifest-truncated"), "its manifest", "bundle-manifest-json")
         newer = _newer_than_package(manifest)
         try:
             if not isinstance(manifest, dict):
-                raise _damaged("its manifest must be a JSON object.")
+                raise _damaged("bundle-manifest-object", "its manifest must be a JSON object.")
             if not isinstance(manifest.get("chunks"), list):
-                raise _damaged("its manifest chunks must be an array.")
+                raise _damaged("bundle-manifest-chunks", "its manifest chunks must be an array.")
             header = _check_manifest(manifest)
             reading = _Reading(manifest)
             for meta in manifest["chunks"]:
@@ -1720,36 +1834,43 @@ def _read_contents(path: Path) -> _Contents:
                 stored_length = frames.u32(f'the chunk "{chunk_id}"')
                 if stored_length != meta["storedBytes"]:
                     raise _damaged(
+                        "bundle-chunk-length",
                         f'the chunk "{chunk_id}" is framed as {stored_length} {plural(stored_length, "byte")} and its '
                         f"manifest says {meta['storedBytes']}."
                     )
-                stored = frames.read(stored_length, f'the chunk "{chunk_id}"')
+                stored = frames.read(stored_length, f'the chunk "{chunk_id}"', "bundle-chunk-truncated")
                 if meta["codec"] == "gzip":
                     payload = _inflate_exact(stored, int(meta["uncompressedBytes"]), chunk_id)
                 elif len(stored) != meta["uncompressedBytes"]:
-                    raise _damaged(f'the chunk "{chunk_id}" holds another size than its manifest says.')
+                    raise _damaged("session-chunk-size", f'the chunk "{chunk_id}" holds another size than its manifest says.')
                 else:
                     payload = stored
                 reading.take(meta, payload)
             if frames.remaining != 0 or handle.read(1):
-                raise _damaged("it holds bytes after its last chunk.")
-            trackers = reading.finish(header)
+                raise _damaged("bundle-trailing-bytes", "it holds bytes after its last chunk.")
+            histories = reading.finish(header)
             computed = reading.computed(header)
         except (ValueError, RecursionError) as error:
             if newer is not None:
-                raise ValueError(newer_session_message(newer, package_version())) from error
+                raise SessionFileError("session-newer", newer_session_message(newer, package_version())) from error
             if isinstance(error, RecursionError):
                 # Python's own limit on what the reader follows, refused in a
                 # sentence as every other file it cannot read is (cellucid-r's
                 # reader says the same).
-                raise ValueError(TOO_DEEP_SESSION_MESSAGE) from error
+                raise SessionFileError("session-too-deep", TOO_DEEP_SESSION_MESSAGE) from error
             raise
     return _Contents(
         manifest=manifest,
         header=header,
-        trackers=trackers,
+        histories=histories,
         values=reading.values,
         computed=computed,
+        library={
+            file["sha256"]: CarriedLibraryFile(
+                sha256=file["sha256"], kind=file["kind"], name=file["file"], content=reading.arrays[file["array"]].data.tobytes()
+            )
+            for file in manifest["library"]
+        },
         figures=reading.figures,
         sha256=digest.hexdigest(),
     )
@@ -1761,19 +1882,20 @@ def _read_contents(path: Path) -> _Contents:
 
 
 class CellucidSession:
-    """A ``.cellucid-session`` file (session format 4): its trackers, branches, steps and states.
+    """A ``.cellucid-session`` file (session format 5): its histories, branches, steps and states.
 
     Making one reads the whole file and checks all of it (see the module
     notes); a file of another session format, or one that breaks the format,
-    raises ``ValueError`` with a sentence that says why (a file written by a
+    raises :class:`SessionFileError` (a ``ValueError``) with a sentence that
+    says why and the ``code`` of the rule, the web app's (a file written by a
     newer Cellucid than this package says so, never that it is damaged), and
     nothing about it is read lazily later. :func:`read_session` makes one.
 
     Every record is the history model's (:mod:`cellucid.history`): the
     session's header (``created_at``, ``app``, ``actions``, ``scope``,
     ``dataset_fingerprint``, ``source``, ``requires``, ``chrome``, ``cells``, ``genes``,
-    ``computed``, ``active_tracker``) and its ``trackers``, each a
-    :class:`~cellucid.history.Tracker` with its branches, its steps (a table,
+    ``field_values``, ``citation``, ``computed``, ``library``, ``active_history``) and its ``histories``, each a
+    :class:`~cellucid.history.History` with its branches, its steps (a table,
     and each a :class:`~cellucid.history.Step`), its turns, notes and journal.
 
     Parameters
@@ -1785,10 +1907,10 @@ class CellucidSession:
     Examples
     --------
     >>> session = cellucid.read_session("annotation.cellucid-session")
-    >>> tracker = session.tracker()          # the tracker the viewer showed
-    >>> tracker.steps[["id", "branch", "label", "origin"]]
-    >>> tracker.branch("Main").steps         # the path to its tip
-    >>> tracker.step("s5").state()["gene-sets"]
+    >>> history = session.history()          # the history the viewer showed
+    >>> history.steps[["id", "branch", "label", "origin"]]
+    >>> history.branch("Main").steps         # the path to its tip
+    >>> history.step("s5").state()["gene-sets"]
     >>> plan = session.apply(adata)          # what applying the head would change
     >>> report = plan.apply()
     """
@@ -1806,34 +1928,34 @@ class CellucidSession:
         self.actions: tuple[ActionStamp, ...] = tuple(model.build("ActionStamp", stamp) for stamp in manifest["actions"])
         """The action types its steps use, each with the digest of its parameter schema, sorted by type."""
         self.scope: Scope = model.build("Scope", manifest["scope"])
-        """What the share or save chose to include (trackers, branches, content, results, intermediates, notes, chats, journal, times, source)."""
-        self.active_tracker: str = manifest["activeTracker"]
-        """The id of the tracker the session shows."""
+        """What the share or save chose to include (histories, branches, content, results, intermediates, notes, chats, journal, times, source)."""
+        self.active_history: str = manifest["activeHistory"]
+        """The id of the history the session shows."""
         header = self._contents.header
         subsample = header.cells
         facts = {
             "name": header.fingerprint["name"],
             "cells": header.fingerprint["cellCount"] if subsample is None else subsample["spec"]["nObs"],
             "genes": header.fingerprint["varCount"],
-            "citation": None,
+            "citation": header.citation,
             "open_cells": None if subsample is None else {
                 "open": subsample["spec"]["k"], "of": subsample["spec"]["nObs"],
                 "method": subsample["spec"]["method"], "seed": subsample["spec"]["seed"],
             },
             "version": self.app.version,
         }
-        self.trackers: tuple[Tracker, ...] = tuple(
-            build_tracker(
+        self.histories: tuple[History, ...] = tuple(
+            build_history(
                 record, value=self._value, values_included=self.scope.content != "steps", dataset=facts,
-                stale=[entry for entry in manifest["stale"] if entry["tracker"] == record["id"]],
+                stale=[entry for entry in manifest["stale"] if entry["history"] == record["id"]],
             )
-            for record in self._contents.trackers
+            for record in self._contents.histories
         )
-        """Every tracker, in the file's order (one in Recently deleted has ``removed`` set)."""
+        """Every history, in the file's order (one in Recently deleted has ``removed`` set)."""
         self.stale: tuple[StaleStep, ...] = tuple(model.build("StaleStep", entry) for entry in manifest["stale"])
-        """Every step stale at its tracker's head, tracker by tracker, in path order: the web app's reading
-        when it wrote the file (each a ``StaleStep``: ``tracker``, ``step``, ``cause`` and ``inputs``, each
-        input with its own ``cause``, ``during`` and ``reason``). ``tracker.stale()`` gives one tracker's."""
+        """Every step stale at its history's head, history by history, in path order: the web app's reading
+        when it wrote the file (each a ``StaleStep``: ``history``, ``step``, ``cause`` and ``inputs``, each
+        input with its own ``cause``, ``during`` and ``reason``). ``history.stale()`` gives one history's."""
 
     # -- the header ---------------------------------------------------------
 
@@ -1866,6 +1988,25 @@ class CellucidSession:
         """
         source = self._contents.header.source
         return None if source is None else dict(source)
+
+    @property
+    def citation(self) -> str | None:
+        """How the session's dataset is to be cited, one line (its text, then
+        its address), as :meth:`History.methods` quotes it; ``None`` where the
+        dataset names no citation, or was shared by its name only."""
+        return self._contents.header.citation
+
+    @property
+    def field_values(self) -> tuple[FieldValues, ...]:
+        """What the cells the session was saved on carried in each ``obs``
+        column of the dataset that its shown state rests on (a view shows it
+        or filters on it, a highlight group is bound to it, a field of the
+        person's own, an analysis or a computed result was made from it):
+        each ``key``, its ``kind`` (``"category"`` or ``"continuous"``) and a
+        ``digest`` of its values. :meth:`apply` compares them with the object's
+        and warns (``UserWarning``) where they differ. Empty from a file that
+        keeps none."""
+        return tuple(FieldValues(key=key, kind=kind, digest=digest) for key, (kind, digest) in self._contents.header.field_values.items())
 
     @property
     def requires(self) -> Requires:
@@ -1905,9 +2046,13 @@ class CellucidSession:
         return None if genes is None else copy.deepcopy(genes)
 
     @property
-    def computed(self) -> dict[str, CarriedResult]:
-        """The computed results the session's states name, by id (the
-        SHA-256 of a result's recipe), with the values the file carries.
+    def computed(self) -> dict[tuple[str, str], CarriedResult]:
+        """The computed results the session's states name, by ``(id, code)``,
+        with the values the file carries: a result's ``id`` is the SHA-256 of
+        its recipe, and its ``code`` names the version of every method behind
+        the values. A result made again after a method was mended is two
+        entries of one id, a state before the mend naming one and a state
+        after it the other.
 
         A result's method, recipe and the elements a state shows of it are in
         that state's ``computed`` value (``step.state()["computed"]``); its
@@ -1924,6 +2069,15 @@ class CellucidSession:
         return dict(self._contents.computed)
 
     @property
+    def library(self) -> dict[str, CarriedLibraryFile]:
+        """The person's own library files the session carries,
+        by the SHA-256 of their content, which is how its steps name them
+        (``{"file": name, "sha256": digest}``); empty when no step names one,
+        or they were left out of the file. A file of Cellucid's library is
+        named in the steps by its entry and version, and is never here."""
+        return dict(self._contents.library)
+
+    @property
     def chrome(self) -> dict[str, Any]:
         """The page chrome the session carries outside its history (a copy).
 
@@ -1938,27 +2092,27 @@ class CellucidSession:
 
     # -- the history --------------------------------------------------------
 
-    def tracker(self, tracker: str | None = None) -> Tracker:
-        """A tracker by its name or its id (``None``: the one the session shows).
+    def history(self, history: str | None = None) -> History:
+        """A history by its name or its id (``None``: the one the session shows).
 
         Names are compared by their key (case and extra white space aside)
-        among the trackers not removed; a removed tracker is named by its id.
-        An unknown name is refused, naming the trackers there are.
+        among the histories not removed; a removed history is named by its id.
+        An unknown name is refused, naming the histories there are.
         """
-        if tracker is None:
-            return next(item for item in self.trackers if item.id == self.active_tracker)
-        if not isinstance(tracker, str):
-            raise TypeError("tracker must be a tracker's name or id (a string) or None")
-        found = next((item for item in self.trackers if item.id == tracker), None)
+        if history is None:
+            return next(item for item in self.histories if item.id == self.active_history)
+        if not isinstance(history, str):
+            raise SessionFileError("session-lookup-type", "history must be a history's name or id (a string) or None")
+        found = next((item for item in self.histories if item.id == history), None)
         if found is None:
-            key = _rules.name_key(tracker)
-            found = next((item for item in self.trackers if item.removed is None and _rules.name_key(item.name) == key), None)
+            key = _rules.name_key(history)
+            found = next((item for item in self.histories if item.removed is None and _rules.name_key(item.name) == key), None)
         if found is None:
-            raise ValueError(_rules.no_tracker(tracker, [item.name for item in self.trackers if item.removed is None]))
+            raise SessionFileError("no-such-history", _rules.no_history(history, [item.name for item in self.histories if item.removed is None]))
         return found
 
-    def conversations(self, tracker: str | Tracker | None = None) -> list[dict[str, Any]]:
-        """The conversations kept with a tracker (its name, id, the tracker,
+    def conversations(self, history: str | History | None = None) -> list[dict[str, Any]]:
+        """The conversations kept with a history (its name, id, the history,
         or ``None``: the one shown), in its order: ``{"conversation": id,
         "transcript": JSON, "figures": {figure id: (mime type, bytes)}}``
         each. A file holds them only when the person chose to include them.
@@ -1976,7 +2130,7 @@ class CellucidSession:
         ...     for figure, (mime_type, data) in conversation["figures"].items():
         ...         Path(f"{figure}.jpg").write_bytes(data)
         """
-        found = tracker if isinstance(tracker, Tracker) else self.tracker(tracker)
+        found = history if isinstance(history, History) else self.history(history)
         return [
             {
                 "conversation": conversation, "transcript": copy.deepcopy(transcript),
@@ -1998,30 +2152,24 @@ class CellucidSession:
         complete, so an interrupted save never leaves a partial file there;
         saving a session onto its own file leaves it as it is.
         """
-        dest_path = Path(dest).expanduser().resolve()
+        dest_path = Path(os.path.realpath(Path(dest).expanduser()))
         if dest_path == self.path:
             return dest_path
         dest_path.parent.mkdir(parents=True, exist_ok=True)
-        partial = dest_path.with_name(f".{dest_path.name}.partial")
-        try:
+        with replaced_whole(dest_path) as partial:
             shutil.copyfile(self.path, partial)
-            partial.replace(dest_path)
-        except BaseException:
-            partial.unlink(missing_ok=True)
-            raise
         return dest_path
 
     def apply(
         self,
         adata: Any,
         *,
-        tracker: str | None = None,
+        history: str | None = None,
         branch: str | None = None,
         step: str | None = None,
         dry_run: bool = True,
         overwrite: bool = False,
         keep_session: bool = False,
-        dataset_id: str | None = None,
     ) -> Any:
         """What applying one step of this session to ``adata`` would change, or the change made.
 
@@ -2031,21 +2179,123 @@ class CellucidSession:
         from .anndata_session import apply_cellucid_session_to_anndata
 
         return apply_cellucid_session_to_anndata(
-            adata, self, tracker=tracker, branch=branch, step=step, dry_run=dry_run, overwrite=overwrite,
-            keep_session=keep_session, dataset_id=dataset_id,
+            adata, self, history=history, branch=branch, step=step, dry_run=dry_run, overwrite=overwrite,
+            keep_session=keep_session,
         )
 
+    def script(
+        self,
+        data: Any,
+        *,
+        history: str | None = None,
+        branch: str | None = None,
+        web_source_url: str | None = None,
+        web_cache_dir: str | Path | None = None,
+    ) -> str:
+        """The steps of a branch as a Python script for scanpy, to run on the dataset's file.
+
+        The cells hidden are conditions on ``obs``, each computation has the
+        lines of its method, and marker genes, the comparison of samples
+        (pseudobulk), enrichment and composition the package that does each.
+        The script opens with what to install and names what it does not do.
+
+        The web app writes it, so the session is opened on ``data`` in an
+        unseen Chrome, Edge or Chromium of this computer (no window, screen or
+        GPU needed). In an open viewer, ``viewer.history_script()`` gives the
+        script of the history shown there, and the State panel saves it as a
+        file.
+
+        Parameters
+        ----------
+        data : str, Path or AnnData
+            The dataset the session was saved on: any file or folder
+            ``cellucid serve`` reads, or an AnnData in memory.
+        history, branch : str, optional
+            Which history and which of its branches (to its tip), by name or
+            id; what the session shows when left out.
+        web_source_url, web_cache_dir : optional
+            Where the web app is loaded from and kept, as for
+            :class:`~cellucid.AnnDataViewer`.
+
+        Returns
+        -------
+        str
+            The script's text.
+
+        Raises
+        ------
+        RuntimeError
+            No such browser is found (``code`` is ``"browser-missing"``; the
+            message says how to get one), or the page could not open the
+            dataset.
+
+        Examples
+        --------
+        >>> script = session.script("pbmc.h5ad", branch="Main")
+        >>> Path("pbmc_steps.py").write_text(script, encoding="utf-8")
+        """
+        from ._history_script import history_script
+
+        return history_script(self, data, history=history, branch=branch, web_source_url=web_source_url, web_cache_dir=web_cache_dir)
+
     def __repr__(self) -> str:
-        count = len(self.trackers)
-        return f"CellucidSession({str(self.path)!r}: {count} {plural(count, 'tracker')}, active {self.active_tracker!r})"
+        count = len(self.histories)
+        return f"CellucidSession({str(self.path)!r}: {count} {plural(count, 'history', 'histories')}, active {self.active_history!r})"
+
+
+#: A session named by its web address, not by a path.
+WEB_ADDRESS = re.compile(r"https?://", re.IGNORECASE)
+#: Seconds without a byte from the host before a download is given up.
+_HOST_SILENCE_SECONDS = 60
+
+
+def downloaded_session(address: str) -> tuple[str, bytes]:
+    """The session file at a web address: its name and its bytes. A refusal
+    names the host and the file, never the address, whose query may hold a key."""
+    import http.client
+    import urllib.error
+    import urllib.request
+    from urllib.parse import unquote
+
+    try:
+        parts = urlsplit(address)
+        host = parts.hostname
+    except ValueError:
+        host = None
+    if host is None or "@" in parts.netloc:
+        raise SessionFileError("session-address", "A session's web address is https://, its host and the file, without a user name.")
+    names = [name.strip() for name in re.split(r"[\\/]", unquote(parts.path)) if name.strip() not in ("", ".", "..")]
+    name = next((each for each in reversed(names) if each.endswith(".cellucid-session")), names[-1] if names else host)
+    request = urllib.request.Request(address, headers={"User-Agent": "cellucid-python"})
+    try:
+        with urllib.request.urlopen(request, timeout=_HOST_SILENCE_SECONDS) as response:
+            if response.headers.get_content_type() == "text/html":
+                raise SessionFileError(
+                    "session-download",
+                    f"{host} gives a web page for {name}, not the file: take the address of the file itself (its Download or Raw link).",
+                )
+            return name, response.read()
+    except urllib.error.HTTPError as error:
+        reason = f"it answered {error.code} {error.reason}"
+    except (OSError, http.client.HTTPException) as error:
+        reason = str(getattr(error, "reason", None) or error or type(error).__name__)
+    raise SessionFileError("session-download", f"{host} did not give {name}: {reason}.")
 
 
 def read_session(path: str | Path) -> CellucidSession:
     """Read a ``.cellucid-session`` file whole and check it (:class:`CellucidSession`).
 
+    Raises
+    ------
+    SessionFileError
+        The file is not a session of this format, breaks it, or was written
+        by a newer Cellucid than this package reads; ``code`` names the rule
+        as the web app's reader does (``"bundle-signature"``,
+        ``"session-chunk-twice"``).
+
     Examples
     --------
     >>> session = cellucid.read_session("annotation.cellucid-session")
-    >>> session.tracker().steps.head()
+    >>> session.history().steps.head()
     """
     return CellucidSession(path)

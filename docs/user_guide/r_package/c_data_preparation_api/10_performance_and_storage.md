@@ -42,7 +42,8 @@ at all -- so treat these numbers as a scale, not a promise.
   plus 4 bytes of int32 index before compression. The cell count is fixed;
   the gene count is yours to choose (`gene_identifiers`, for example highly
   variable genes plus marker genes). Store the values you color by --
-  normalized, log-transformed -- rather than several layers.
+  normalized, log-transformed -- and a layer beside them (`layers =`) only when
+  you will use it: each adds about as much as `X`.
 - **Wide embeddings.** Every column is stored. A 50-column PCA is
   50 x 4 bytes per cell; store the columns you will plot or use as a latent
   space.
@@ -74,7 +75,7 @@ See {doc}`../d_viewing_loading/02_host_stores_for_sharing`.
 The store is laid out for the viewer's reads:
 
 - **gene-major expression:** one gene's values are one contiguous range, in
-  chunks of 16,384 values, so showing a gene reads that gene and not the
+  chunks of 65,536 values, so showing a gene reads that gene and not the
   matrix;
 - **cells in priority order:** every array with one row per cell (obs
   columns, embeddings, masks) is chunked in 65,536 values, so a subsample —

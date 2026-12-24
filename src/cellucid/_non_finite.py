@@ -63,8 +63,11 @@ class _NonFiniteCounts:
 
 def _count_non_finite(
     values: object,
+    *,
+    missing: bool = False,
 ) -> tuple[_NonFiniteCounts, tuple[int, ...]] | None:
-    """One pass over any array, or ``None`` when nothing is wrong with it."""
+    """One pass over any array, or ``None`` when nothing is wrong with it
+    (``missing``: a NaN is not)."""
     dense = (
         cast("sparse.spmatrix", values).toarray()
         if sparse.issparse(values)
@@ -79,16 +82,19 @@ def _count_non_finite(
         narrowed = source.astype(np.float32, copy=False)
 
     finite = np.isfinite(source)
+    absent = np.isnan(source)
     overflow = finite & ~np.isfinite(narrowed)
     underflow = (source != 0) & (narrowed == 0)
     offending = ~finite | overflow | underflow
+    if missing:
+        offending &= ~absent
     if not offending.any():
         return None
 
     flat = np.flatnonzero(offending.reshape(-1))
     counts = _NonFiniteCounts(
         total=int(source.size),
-        nan=int(np.isnan(source).sum()),
+        nan=0 if missing else int(absent.sum()),
         positive_infinity=int((source == np.inf).sum()),
         negative_infinity=int((source == -np.inf).sum()),
         float32_overflow=int(overflow.sum()),
@@ -121,31 +127,35 @@ def describe_non_finite(
     subject: str,
     *,
     positions: bool = True,
+    missing: bool = False,
 ) -> str:
-    """Why one array cannot be stored as finite float32, counted rather than named.
+    """Why one array cannot be stored as float32, counted rather than named.
 
     ``positions`` is ``False`` for a sparse matrix, whose stored non-zero
     entries have no index the caller would recognize; the counts are still
-    exactly what was found. cellucid-r's ``.describe_non_finite()`` takes the
-    same argument for the same reason.
+    exactly what was found. ``missing`` is ``True`` for an array that stores a
+    NaN as a missing value (an expression matrix), which is then no defect.
+    cellucid-r's ``.describe_non_finite()`` takes the same arguments for the
+    same reasons.
 
     Returns ``""`` when there is nothing to describe, so a caller can append it
     unconditionally to a message whose own check has already failed.
     """
-    counted = _count_non_finite(values)
+    counted = _count_non_finite(values, missing=missing)
     if counted is None:
         return ""
     counts, shape = counted
-    return _worded(counts, shape, subject, positions=positions)
+    return _worded(counts, shape, subject, positions=positions, missing=missing)
 
 
 def describe_non_finite_blocks(blocks: Iterable[np.ndarray], subject: str) -> str:
-    """:func:`describe_non_finite` of a sparse matrix's stored values, given
-    block by block (a matrix laid out a block at a time is never whole in
-    memory): the same counts, over every block."""
+    """:func:`describe_non_finite` of a sparse expression matrix's stored
+    values (a NaN one a missing value), given block by block (a matrix laid
+    out a block at a time is never whole in memory): the same counts, over
+    every block."""
     totals = dict.fromkeys(("total", "nan", "positive_infinity", "negative_infinity", "float32_overflow", "float32_underflow"), 0)
     for block in blocks:
-        counted = _count_non_finite(block)
+        counted = _count_non_finite(block, missing=True)
         if counted is None:
             totals["total"] += int(np.asarray(block).size)
             continue
@@ -154,10 +164,10 @@ def describe_non_finite_blocks(blocks: Iterable[np.ndarray], subject: str) -> st
     counts = _NonFiniteCounts(**totals, examples=())
     if counts.offending == 0:
         return ""
-    return _worded(counts, (counts.total,), subject, positions=False)
+    return _worded(counts, (counts.total,), subject, positions=False, missing=True)
 
 
-def _worded(counts: _NonFiniteCounts, shape: tuple[int, ...], subject: str, *, positions: bool) -> str:
+def _worded(counts: _NonFiniteCounts, shape: tuple[int, ...], subject: str, *, positions: bool, missing: bool) -> str:
     scope = "values" if positions else "stored non-zero values"
     where = ""
     if positions:
@@ -166,9 +176,12 @@ def _worded(counts: _NonFiniteCounts, shape: tuple[int, ...], subject: str, *, p
             f" First affected {plural(counts.offending, 'position')}: "
             f"{_format_positions(counts.examples, shape)}{more}."
         )
-    return (
-        f"{subject}: of {counts.total:,} {scope}, {counts.counted()}.{where} "
-        "Cellucid stores finite float32, because a color scale has no "
+    why = (
+        "A color scale has no position for an infinity, which a number float32 "
+        "cannot hold becomes; replace it with NaN, which is stored as a missing value."
+        if missing
+        else "Cellucid stores finite float32, because a color scale has no "
         "position for an infinity and no value for a magnitude float32 "
         "cannot hold."
     )
+    return f"{subject}: of {counts.total:,} {scope}, {counts.counted()}.{where} {why}"

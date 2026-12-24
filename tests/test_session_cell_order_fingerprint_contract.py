@@ -5,9 +5,9 @@ republished with the same name and counts but a different row order cannot
 silently re-point every saved selection at different cells. The digest is over
 the coordinates of one embedding, so the record names that embedding: an
 AnnData ``obsm`` key with the 0-based columns read. The record and the data mapping are both required;
-the viewer refuses a session without them and so does this reader, in the
-web app's words (``assertDatasetFingerprint``), each prefixed "This session
-file is damaged". The digest
+the viewer refuses a session without them and so does this reader, by the
+web app's codes (``assertDatasetFingerprint``; a mapping's rules by the data
+mapping's own, ``data_mapping_conformance.json``). The digest
 itself cannot be re-derived here, which is the viewer's job; its shape is.
 """
 
@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from cellucid.session import _validate_fingerprint
+from cellucid.session import SessionFileError, _validate_fingerprint
 
 _KEYED_MAPPING: dict[str, Any] = {
     "kind": "anndata",
@@ -74,6 +74,13 @@ def _fingerprint(*, mapping: dict[str, Any] | None = None, **overrides: Any) -> 
     }
     base.update(overrides)
     return base
+
+
+def _refused(fingerprint: dict[str, Any], code: str) -> None:
+    """The fingerprint is refused by the code of the rule it breaks."""
+    with pytest.raises(SessionFileError) as refused:
+        _validate_fingerprint(fingerprint)
+    assert refused.value.code == code
 
 
 def test_a_complete_fingerprint_is_accepted() -> None:
@@ -143,99 +150,93 @@ _EMBEDDING = {"key": "X_tsne", "columns": [0, 1]}
 
 
 @pytest.mark.parametrize(
-    ("cell_order", "message"),
+    ("cell_order", "code"),
     [
-        ("not-an-object", "cellOrder must be an object"),
-        ({"embedding": _EMBEDDING, "dimension": 2}, "missing: digest"),
-        ({"embedding": _EMBEDDING, "digest": "a" * 16}, "missing: dimension"),
-        ({"dimension": 2, "digest": "a" * 16}, "missing: embedding"),
+        ("not-an-object", "record-type"),
+        ({"embedding": _EMBEDDING, "dimension": 2}, "record-keys"),
+        ({"embedding": _EMBEDDING, "digest": "a" * 16}, "record-keys"),
+        ({"dimension": 2, "digest": "a" * 16}, "record-keys"),
         (
             {"embedding": _EMBEDDING, "dimension": 2, "digest": "a" * 16, "extra": 1},
-            "unexpected: extra",
+            "record-keys",
         ),
-        ({"embedding": _EMBEDDING, "dimension": 0, "digest": "a" * 16}, "dimension must be a safe integer from 1 through 3"),
-        ({"embedding": _EMBEDDING, "dimension": 4, "digest": "a" * 16}, "dimension must be a safe integer from 1 through 3"),
+        ({"embedding": _EMBEDDING, "dimension": 0, "digest": "a" * 16}, "session-safe-integer"),
+        ({"embedding": _EMBEDDING, "dimension": 4, "digest": "a" * 16}, "session-safe-integer"),
         (
             {"embedding": _EMBEDDING, "dimension": True, "digest": "a" * 16},
-            "dimension must be a safe integer from 1 through 3",
+            "session-safe-integer",
         ),
-        ({"embedding": _EMBEDDING, "dimension": 2, "digest": "A" * 16}, "16 lowercase hexadecimal"),
-        ({"embedding": _EMBEDDING, "dimension": 2, "digest": "a" * 15}, "16 lowercase hexadecimal"),
-        ({"embedding": _EMBEDDING, "dimension": 2, "digest": "a" * 17}, "16 lowercase hexadecimal"),
-        ({"embedding": _EMBEDDING, "dimension": 2, "digest": "g" * 16}, "16 lowercase hexadecimal"),
-        ({"embedding": _EMBEDDING, "dimension": 2, "digest": 1}, "digest must be a nonempty trimmed string"),
+        ({"embedding": _EMBEDDING, "dimension": 2, "digest": "A" * 16}, "session-digest"),
+        ({"embedding": _EMBEDDING, "dimension": 2, "digest": "a" * 15}, "session-digest"),
+        ({"embedding": _EMBEDDING, "dimension": 2, "digest": "a" * 17}, "session-digest"),
+        ({"embedding": _EMBEDDING, "dimension": 2, "digest": "g" * 16}, "session-digest"),
+        ({"embedding": _EMBEDDING, "dimension": 2, "digest": 1}, "session-trimmed-text"),
         (
             {"embedding": "X_tsne", "dimension": 2, "digest": "a" * 16},
-            "cellOrder embedding must be an object",
+            "mapping-not-object",
         ),
         (
             {"embedding": {"key": "X_tsne"}, "dimension": 2, "digest": "a" * 16},
-            "cellOrder embedding fields: missing columns",
+            "mapping-keys",
         ),
         (
             {"embedding": {"key": "", "columns": None}, "dimension": 2, "digest": "a" * 16},
-            "cellOrder embedding.key must be a non-empty string",
+            "mapping-not-string",
         ),
         (
             {"embedding": None, "dimension": 2, "digest": "a" * 16},
-            "cellOrder embedding and dimension must both be null",
+            "session-embedding-pair",
         ),
         (
             {"embedding": _EMBEDDING, "dimension": None, "digest": "a" * 16},
-            "cellOrder embedding and dimension must both be null",
+            "session-embedding-pair",
         ),
         (
             {"embedding": None, "dimension": None, "digest": "A" * 16},
-            "digest must be 16 lowercase hexadecimal characters",
+            "session-digest",
         ),
     ],
 )
-def test_a_malformed_cell_order_is_rejected(cell_order: Any, message: str) -> None:
-    with pytest.raises(ValueError, match=message):
-        _validate_fingerprint(_fingerprint(cellOrder=cell_order))
+def test_a_malformed_cell_order_is_rejected(cell_order: Any, code: str) -> None:
+    _refused(_fingerprint(cellOrder=cell_order), code)
 
 
 @pytest.mark.parametrize(
-    ("embedding", "dimension", "message"),
+    ("embedding", "dimension", "code"),
     [
-        ({"key": "X_pca", "columns": None}, 2, "cellOrder embedding.columns must be a list"),
-        ({"key": "X_pca", "columns": [0, 1, 2]}, 2, "must list exactly 2 columns"),
-        ({"key": "X_pca", "columns": [1, 1]}, 2, "each axis needs a different column"),
-        ({"key": "X_pca", "columns": [0, -1]}, 2, "non-negative integers"),
-        ({"key": "X_pca", "columns": [0, True]}, 2, "non-negative integers"),
+        ({"key": "X_pca", "columns": None}, 2, "mapping-columns-not-list"),
+        ({"key": "X_pca", "columns": [0, 1, 2]}, 2, "mapping-column-count"),
+        ({"key": "X_pca", "columns": [1, 1]}, 2, "mapping-column-duplicate"),
+        ({"key": "X_pca", "columns": [0, -1]}, 2, "mapping-column-not-integer"),
+        ({"key": "X_pca", "columns": [0, True]}, 2, "mapping-column-not-integer"),
     ],
 )
-def test_an_anndata_cell_order_lists_one_column_per_axis(
-    embedding: dict[str, Any], dimension: int, message: str
-) -> None:
+def test_an_anndata_cell_order_lists_one_column_per_axis(embedding: dict[str, Any], dimension: int, code: str) -> None:
     fingerprint = _fingerprint(
         mapping=_ANNDATA_MAPPING,
         cellOrder={"embedding": embedding, "dimension": dimension, "digest": "a" * 16},
     )
-    with pytest.raises(ValueError, match=message):
-        _validate_fingerprint(fingerprint)
+    _refused(fingerprint, code)
 
 
 @pytest.mark.parametrize("missing", ["cellOrder", "dataMapping", "varCount", "name"])
 def test_every_fingerprint_field_is_required(missing: str) -> None:
     incomplete = _fingerprint()
     del incomplete[missing]
-    with pytest.raises(ValueError, match=f"missing: {missing}"):
-        _validate_fingerprint(incomplete)
+    _refused(incomplete, "record-keys")
 
 
 def test_an_unknown_fingerprint_field_is_still_rejected() -> None:
-    with pytest.raises(ValueError, match="unexpected: somethingElse"):
-        _validate_fingerprint(_fingerprint(somethingElse=1))
+    _refused(_fingerprint(somethingElse=1), "record-keys")
 
 
 @pytest.mark.parametrize(
-    ("change", "message"),
+    ("change", "code"),
     [
-        ({"kind": "h5ad"}, "dataMapping.kind must be"),
-        ({"kind": "export"}, "dataMapping.kind must be"),
-        ({"dimension": 2}, "dataMapping fields: unknown dimension"),
-        ({"geneNames": "symbols"}, "dataMapping.geneNames must be"),
+        ({"kind": "h5ad"}, "mapping-kind"),
+        ({"kind": "export"}, "mapping-kind"),
+        ({"dimension": 2}, "mapping-keys"),
+        ({"geneNames": "symbols"}, "mapping-gene-names"),
         (
             {
                 "embeddings": {
@@ -243,7 +244,7 @@ def test_an_unknown_fingerprint_field_is_still_rejected() -> None:
                     "defaults": {"1d": None, "2d": None, "3d": None},
                 }
             },
-            "dataMapping.embeddings.defaults must name a default when an embedding is enabled",
+            "mapping-no-default",
         ),
         (
             {
@@ -252,7 +253,7 @@ def test_an_unknown_fingerprint_field_is_still_rejected() -> None:
                     "defaults": {"1d": None, "2d": {"key": "X_tsne", "columns": [0, 1]}, "3d": None},
                 }
             },
-            r"dataMapping.embeddings.defaults.2d must be one of the enabled embeddings",
+            "mapping-default-not-enabled",
         ),
         (
             {
@@ -261,11 +262,11 @@ def test_an_unknown_fingerprint_field_is_still_rejected() -> None:
                     "defaults": {"1d": None, "2d": {"key": "X_umap", "columns": [0, 1]}, "3d": None},
                 }
             },
-            r"dataMapping.embeddings.defaults.2d must be one of the enabled embeddings",
+            "mapping-default-not-enabled",
         ),
         (
             {"embeddings": {"1d": None, "2d": {"key": "X_tsne", "columns": [0, 1]}, "3d": None}},
-            "dataMapping.embeddings fields: missing defaults, enabled; unknown 1d, 2d, 3d",
+            "mapping-keys",
         ),
         (
             {
@@ -273,19 +274,18 @@ def test_an_unknown_fingerprint_field_is_still_rejected() -> None:
                     {"key": "velocity_draw_graph_fa", "embedding": {"key": "X_draw_graph_fa", "columns": [0, 1]}}
                 ]
             },
-            r"dataMapping.vectorFields\[0\] is bound to an embedding that is not enabled",
+            "mapping-vector-not-enabled",
         ),
         (
             {"vectorFields": [{"key": "velocity_tsne", "embedding": {"key": "X_tsne", "columns": [0, 1]}}] * 2},
-            "dataMapping.vectorFields repeats a binding",
+            "mapping-vector-duplicate",
         ),
     ],
 )
-def test_a_malformed_data_mapping_is_rejected(change: dict[str, Any], message: str) -> None:
+def test_a_malformed_data_mapping_is_rejected_by_the_mapping_rule_it_breaks(change: dict[str, Any], code: str) -> None:
     mapping = copy.deepcopy(_KEYED_MAPPING)
     mapping.update(change)
-    with pytest.raises(ValueError, match=message):
-        _validate_fingerprint(_fingerprint(mapping=mapping))
+    _refused(_fingerprint(mapping=mapping), code)
 
 
 def test_the_returned_fingerprint_is_a_copy() -> None:
@@ -298,12 +298,10 @@ def test_the_returned_fingerprint_is_a_copy() -> None:
 
 
 def test_an_unknown_source_type_is_refused() -> None:
-    with pytest.raises(ValueError, match="unexpected: sourceType"):
-        _validate_fingerprint(_fingerprint(sourceType="local-demo"))
+    _refused(_fingerprint(sourceType="local-demo"), "record-keys")
 
 
 def test_the_dataset_name_is_a_trimmed_string_or_null() -> None:
     assert _validate_fingerprint(_fingerprint(name=None))["name"] is None
     for name in ("", " Pancreas", 3):
-        with pytest.raises(ValueError, match="datasetFingerprint name must be a nonempty trimmed string"):
-            _validate_fingerprint(_fingerprint(name=name))
+        _refused(_fingerprint(name=name), "session-trimmed-text")

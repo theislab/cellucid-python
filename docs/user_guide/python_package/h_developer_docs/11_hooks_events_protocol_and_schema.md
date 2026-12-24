@@ -20,19 +20,20 @@ Transport: one WebSocket per viewer, which the viewer page opens at
 `<server URL>/_cellucid/ws` ({doc}`../e_jupyter_hooks/05_architecture_viewer_channel`).
 
 Opening it:
-- `GET /_cellucid/protocol` names the channel; the viewer refuses a server
-  without one and asks for a package upgrade;
+- `GET /_cellucid/protocol` says the protocol's number and names the channel;
+  a page of another number opens nothing and says which side to update;
 - the upgrade passes the `Host` check (`421`) and the `Origin` check (`403`);
-- the first frame is `{"type": "hello", "viewerId", "viewerToken"}`; the
-  server compares the token in constant time and answers
-  `{"type": "welcome"}`, or closes with `4401`;
+- the first frame is `{"type": "hello", "viewerId", "viewerToken", "schema"}`;
+  the server compares the token in constant time and answers
+  `{"type": "welcome"}`, or closes with `4401`; a hello of another number is
+  closed with `1008` ({ref}`below <viewer-protocol-number>`);
 - from then on the socket is that one viewer's, so no frame carries
   credentials, and a newer channel of the same viewer replaces it (`4409`).
 
 ### Python → frontend (commands)
 
-The viewer protocol is **schema 5** (`VIEWER_PROTOCOL_SCHEMA` in the web app's
-`data/viewer-protocol.js`; schema 5 added the agent messages). Ten commands,
+The viewer protocol is **schema 6** (`VIEWER_PROTOCOL_SCHEMA` in the web app's
+`data/viewer-protocol.js`, `PROTOCOL_SCHEMA` in `_viewer_channel.py`). The commands,
 exactly the keys of their type
 (`_COMMAND_MESSAGE_FIELDS` and `_BINARY_COMMAND_HEADER_FIELDS` in
 `jupyter/_wire.py`), validated and serialized by `_require_frontend_message`:
@@ -40,18 +41,19 @@ exactly the keys of their type
 | Command | Keys | Answered by |
 |---|---|---|
 | `action` | `type`, `requestId`, `action`, `params`, `turn`, `turnLabel` | `action_result` or `command_error` (same `requestId`) |
-| `load_session` (binary) | `type`, `requestId`, `name`; the body is the session file | `session_loaded` or `command_error` (same `requestId`) |
+| `take_files` | `type`, `requestId` | nothing of its own: sent just before the `action` of the same `requestId`, whose files then come as `action_file` frames before its answer, and the browser downloads nothing |
+| `load_session` (binary) | `type`, `requestId`, `name`, `replay`; the body is the session file | `session_loaded` or `command_error` (same `requestId`) |
 | `requestSessionBundle` | `type`, `requestId` | `session_bundle` or `command_error` (same `requestId`) |
 | `ping` | `type`, `requestId` | `pong` |
 | `debug_snapshot` | `type`, `requestId` | `debug_snapshot` |
 | `freeze` | `type` | nothing (the host stopped) |
 | `agent_list` | `type`, `requestId`, `connection` | `agent_tools` (binary: the MCP tools, the same whatever the person's settings) |
-| `agent_call` | `type`, `requestId`, `tool`, `args`, `agent`, `connection` | exactly one `agent_result` (binary: the MCP tool result, an error included), with `agent_asking` / `agent_answered` while the person is asked |
+| `agent_call` | `type`, `requestId`, `tool`, `args`, `agent`, `connection` | exactly one `agent_result` (binary: the MCP tool result, an error included), with `agent_progress` (`type`, `requestId`, `message`) while it takes long and `agent_asking` / `agent_answered` while the person is asked |
 | `agent_cancel` | `type`, `requestId` | the call's `agent_result` (stopped: a change rolled back, but a playing camera path stopped where it is with its step kept; a question withdrawn) |
 | `agent_answer` | `type`, `requestId`, `allowed` | the person answered the card's question in the agent's app (Allow once or Deny) |
 
 The four `agent_*` commands carry a local agent connection (`cellucid mcp`,
-`connection` `{id, client}`): the page runs each call as the agent under the
+`connection` `{id, client, summariesOnly}`): the page runs each call as the agent under the
 person's permissions and answers with the agent events; a package delivers
 those events to the viewer's agent port (`_agent_link.py`), never to the
 notebook's hooks ({doc}`../../web_app/p_developer_docs/31_local_agent_connection`).
@@ -93,12 +95,16 @@ notebook's hooks ({doc}`../../web_app/p_developer_docs/31_local_agent_connection
   any value type.
 - `load_session` pushes a `.cellucid-session` file into the viewer
   (`viewer.load_session(path)`, R `cellucid_load_session()`): one binary
-  frame whose JSON header `{type, requestId, name}` (`name` is the file's
-  name, without a folder) is padded the same way, and whose body is the file
+  frame whose JSON header `{type, requestId, name, replay}` (`name` is the file's
+  name, without a folder; `replay` null) is padded the same way, and whose body is the file
   (`_load_session_frame`). The viewer loads it as the person's Load does, its
-  trackers beside the person's own, while it shows the host's dataset, and
+  histories beside the person's own, while it shows the host's dataset, and
   answers `session_loaded`, or `command_error` with why not (another
-  dataset's session, a damaged file).
+  dataset's session, a damaged file). With `replay` `{history, branch,
+  mapping}`, each null for the default (`viewer.replay_session(path)`, R
+  `cellucid_replay_session()`), the file may be any dataset's: its steps are
+  applied again by name in a new history, by the code behind *Replay a session
+  file here…*, and `session_loaded` carries their report.
 - sent by `cellucid._viewer_channel.send_viewer_command`: on the open socket,
   or into the viewer's outbox until it connects, flushed in order on
   `welcome`; a frame that failed to go out whole stays queued, so nothing is
@@ -123,17 +129,19 @@ parameter descriptions as its docstring); `tests/test_action_catalog.py`
 fails while that module differs from what the script writes, so an action
 added in the web app cannot be missing from Python (or R) unnoticed.
 `_actions.py` checks and converts every action's parameters by the
-catalog, the same way for every action.
+catalog, the same way for every action. Its `library_file()` puts a file of the
+person's own into a parameter, by its name and its bytes.
 
 ### Frontend → Python (events)
 
 - JSON text frames, at most 1 MiB each, for `hover`, `click`, `ready`, `pong`,
   `debug_snapshot`, `command_error`, `data_mapping`, `color_by`,
   `result_removed`, `results`, `history_changed` and `session_loaded`
-- binary frames for `selection`, `result`, `action_result` and
+- binary frames for `selection`, `result`, `action_result`, `action_file` and
   `session_bundle`: a little-endian `uint32` header length, a UTF-8 JSON
   header (`{"type": "selection", "source"}`, a result's header,
-  `{"type": "action_result", "requestId", "step", "unrecorded"}`, or
+  `{"type": "action_result", "requestId", "step", "unrecorded", "said"}`,
+  `{"type": "action_file", "requestId", "name"}`, or
   `{"type": "session_bundle", "requestId"}`), then the body
 - an `action_result`'s body is the action's outcome as UTF-8 JSON (`null`
   for nothing to report, a read's result otherwise): a binary frame, because
@@ -146,8 +154,14 @@ catalog, the same way for every action.
   (unmasked in place, no second copy), checks it
   (`_require_selection_cell_array`), and the viewer's validator decodes it
   into the `list[int]` its hooks receive
+- an `action_file` is a file an action wrote for this package (`take_files`):
+  the channel hands it to its viewer as it arrives
+  (`AnnDataViewer._take_file`), which writes it where the action's `save_to`
+  says (`_saved_file.py`); it reaches no hook and no `viewer.state`, and one
+  nobody waits for is read and dropped. `name` is the app's name for it, a
+  file name without a folder, else the channel closes
 - a session's body is streamed to a temporary file, read and checked whole
-  (`cellucid.read_session`: session format 4), and turned into the
+  (`cellucid.read_session`: session format 5), and turned into the
   server-built `session_bundle` event
 
 Events the viewer keeps sending on its own -- `color_by`, `data_mapping`,
@@ -168,7 +182,32 @@ Delivery:
   viewer the channel belongs to, on the channel's thread, one at a time and in
   order;
 - a frame that breaks the rules closes the channel with `1008` before any hook
-  runs; a hook that raises is logged and the channel stays open.
+  runs; a hook that raises is logged (and shown under a notebook's viewer) and
+  the channel stays open.
+
+Refusals: a command or an event that breaks a rule of the protocol is refused
+with {class}`cellucid.jupyter.ProtocolError` (a `ValueError`, defined in
+`cellucid/_protocol_error.py`), and in R with a condition of class
+`cellucid_protocol_error`. Its `code` names the rule: for a rule the web app
+checks too, the code the web app refuses the same frame by
+(`protocol-action-type`, `protocol-result-epoch`, `protocol-cells-order`, a
+binary frame's `protocol-frame-short`, an event's `host-click-button`, a
+record's `record-keys`, ...), so the three refuse the same frame by the same
+name; the web app's are every code its viewer protocol document lists
+(`refusalCodes` of `viewer_protocol.json`, from `VIEWER_REFUSAL_CODES` in
+`data/viewer-protocol.js`). A rule only the packages check has a code of
+theirs (the `hello` frame's `protocol-hello`, a text frame's
+`protocol-text-frame`, a result for a dataset of another size's
+`protocol-result-dataset-size`), each said with what it means and which
+package checks it in `tests/fixtures/refusal_codes.json` (cellucid-r holds a
+byte-for-byte copy; it lists the session file's rules only the packages check
+too, which `test_sessions.py` and `test-sessions.R` compare the same way with
+the web app's reader). `test_viewer_channel_contract` and cellucid-r's
+`test-viewer-protocol.R` compare every code their package names with the two
+lists, so a code cannot drift from the web app's. What a viewer sent is refused with its subclass
+`ViewerProtocolError`, which the channel answers by closing the socket: a
+`ProtocolError` a hook raises (a command it sends) is the hook's failure, and
+keeps the channel open.
 
 Implementation:
 - `cellucid-python/src/cellucid/_viewer_channel.py` (`accept_viewer_channel`,
@@ -179,16 +218,18 @@ Implementation:
 - `cellucid/assets/js/data/viewer-channel.js` and `viewer-protocol.js` (web)
 - `cellucid/assets/js/app/viewer-host/command-handler.js` (web): dispatches a
   host's `action` as origin `host`
-- the shared rules: `cellucid/tests/fixtures/viewer-protocol.json` (schema 5,
+- the shared rules: `cellucid/tests/fixtures/viewer-protocol.json` (schema 6,
   with one valid frame of every kind, binary actions and a binary
   `load_session` as exact bytes), kept byte for byte in cellucid-python
   (`tests/fixtures/viewer_protocol.json`) and cellucid-r, each copy compared
   with the web repository's file by its own suite; this package's encoder
   makes exactly the bytes of every example binary command
-- the session files a host receives and pushes: session format 4, tested in
+- the events neither package reads, each with its code:
+  `tests/fixtures/viewer_event_refusals.json`, kept byte for byte in cellucid-r
+- the session files a host receives and pushes: session format 5, tested in
   the three repositories against one golden history the web app's own model
   makes (the web repository's `scripts/generate-history-golden.mjs`: three
-  trackers, one replayed and one removed, one paused, four branches, a
+  histories, one replayed and one removed, one paused, four branches, a
   notebook turn and an agent turn, a group, a squashed step of what changed
   while recording was paused, notes, a bookmark, a deleted step and its
   journal entry, a stale result, each step's parameters version), written as
@@ -289,13 +330,20 @@ Expected keys (after Python decoded the body, `_wire._decode_action_result`):
 - `unrecorded`: why a change made no step -- `"unchanged"` (it was so
   already), `"retracted"` (it put back the step just before it, which was
   taken out), `"off"` (the History settings leave this kind of change out),
-  `"paused"` (recording is paused), `"elsewhere"` (another tracker was shown
+  `"paused"` (recording is paused), `"elsewhere"` (another history was shown
   meanwhile), `"no-history"` (the dataset's history has not started) -- or
   `null` beside a step and for an action that is no change (a read, a move of
   the history); any other value, or a reason beside a step, is refused
   (`_wire._ACTION_UNRECORDED`, the shared fixture's `action.unrecorded`)
+- `said`: what the viewer understood by a gene named otherwise than the data
+  do, a sentence each (`"PD-1" is "PDCD1" in this dataset.`); `[]` for most
 - `outcome`: the body's JSON: a change's outcome (counts, names, ids) or a
   read's result; finite numbers only
+
+Of an action sent with `save_to`, `outcome` also holds `saved`, the path of
+its file, and a picture's `png` is in that file instead
+(`AnnDataViewer._with_its_file`); a file that could not be written, or never
+came, fails the request.
 
 It completes the `ActionRequest` registered under `requestId`
 (`AnnDataViewer._action_waiters`); an answer nobody waits for any more is
@@ -304,7 +352,7 @@ dropped.
 ### `session_bundle` (Python-side event)
 
 Meaning:
-- the server received a `.cellucid-session` file (format 4) and is reporting
+- the server received a `.cellucid-session` file (format 5) and is reporting
   status back to Python.
 
 Expected keys:
@@ -330,11 +378,19 @@ Expected keys:
   none (`freeze`, or a frame the viewer could not read as far as its id)
 - `reason`: one line; the viewer sends at most 1000 characters, Python
   accepts at most 4000
+- `code`: the rule the command broke, one word (the refusal's own code: an
+  action's `no-such-field`, the protocol's `protocol-action-type`), or `null`
+  when the failure names none
+- `kind`: the kind of refusal, one word (an action refusal's kind: `no-target`,
+  `bad-params`, `unavailable`, ...), or `null`
 
 The event completes the request it names: an action's `result()` raises
-`ActionError` with `reason`. `AnnDataViewer` also prints it to `sys.stderr`
-when no `command_error` hook is registered, naming the method that sent the
-action (`viewer.color_by(...)`), because nothing has to collect a request.
+`ActionError` with `reason`, `code` and `kind`. With no `command_error` hook
+registered, a failure no call collects is printed to `sys.stderr`, naming the
+method that sent the action (`viewer.color_by(...)`), because nothing has to
+collect a request ({doc}`10_jupyter_embedding_architecture`, "Between cells").
+The code `viewer-answer-not-sent` names no refusal: the command was carried
+out, and its answer could not be sent.
 
 ### `data_mapping`
 
@@ -354,34 +410,36 @@ Meaning:
 - the viewer's history changed: a step recorded (by the person, an agent or
   a host), the step shown moved (undo, redo, a jump, another branch), the
   history's structure edited (a rename, a note, a bookmark, a delete, a
-  restore), a tracker started, used, renamed or removed, or a session loaded.
-  A conversation kept with a tracker is not told.
+  restore), a history started, used, renamed or removed, or a session loaded.
+  A conversation kept with a history is not told.
 
 Expected keys:
-- `kind`: one of `step`, `moved`, `edited`, `tracker`, `loaded`
-- `tracker`: the id of the tracker in use
+- `kind`: one of `step`, `moved`, `edited`, `history`, `loaded`
+- `history`: the id of the history in use
 - `head`: the step shown
 - `step`: the step the change made or concerns, or `null`
 - `branch`: the id of the active branch, or `null`
 
 `viewer.state.history` keeps the latest; `viewer.history` reads it
-(`last_change`, `tracker`, `head`, `branch`) and `@viewer.on_history_change`
+(`last_change`, `history`, `head`, `branch`) and `@viewer.on_history_change`
 runs on each. R: `cellucid_last_history_change(viewer)` and
 `cellucid_on(viewer, "history_changed", handler)`.
 
 ### `session_loaded`
 
 Meaning:
-- the viewer loaded the session file of one `load_session`.
+- the viewer loaded, or replayed, the session file of one `load_session`.
 
 Expected keys:
 - `requestId`: the `load_session` it answers
-- `tracker`: `{id, name}` of the tracker shown
+- `history`: `{id, name}` of the history shown
 - `head`: its step shown
+- `report`: null for a load; for a replay, every step's entry (`ReplayEntry` of
+  {doc}`../../web_app/p_developer_docs/29_action_layer_domains_and_history`)
 
 It completes the `LoadSessionRequest` registered under `requestId`
-(`request.result()` returns `{"tracker": {"id", "name"}, "head"}`); a
-refused load is a `command_error` naming `load_session`.
+(`request.result()` returns `{"history": {"id", "name"}, "head"}`, and
+`"report"` for a replay); a refused load is a `command_error` naming `load_session`.
 
 ---
 
@@ -445,8 +503,8 @@ If you add a new event type:
 
 ### Why the reader ships first
 
-`_require_inbound_jupyter_event` raises `ValueError` on an event type it does
-not know, and the channel treats that as a protocol violation: it closes with
+`_require_inbound_jupyter_event` raises `ViewerProtocolError` on an event type it
+does not know, and the channel treats that as a protocol violation: it closes with
 `1008`, and the viewer freezes and reports it. A producer that ships ahead of
 its validator therefore converts a silent problem into a broken viewer.
 
@@ -465,38 +523,52 @@ from the health `version` string instead would be a proxy rather than
 evidence, and would depend on release numbering that is decided after the
 code is written.
 
-The document names the channel and holds three lists, and no version number,
-so that it can never be sniffed the way a version would be:
+The document says the number of the protocol, names the channel and holds two
+lists:
 
 ```json
 {
+  "schema": 6,
   "channel": "_cellucid/ws",
   "commands": ["action", "agent_answer", "agent_call", "agent_cancel", "agent_list",
-               "debug_snapshot", "freeze", "load_session", "ping", "requestSessionBundle"],
-  "binaryCommands": ["action", "load_session"],
-  "events": ["action_result", "agent_answered", "agent_asking", "agent_result", "agent_tools",
+               "debug_snapshot", "freeze", "load_session", "ping", "requestSessionBundle",
+               "take_files"],
+  "events": ["action_file", "action_result", "agent_answered", "agent_asking", "agent_progress", "agent_result", "agent_tools",
              "click", "color_by", "command_error", "data_mapping", "debug_snapshot",
              "history_changed", "hover", "pong", "ready", "result", "result_removed",
              "results", "selection", "session_bundle", "session_loaded"]
 }
 ```
 
-`binaryCommands` names the commands that may be sent as binary frames (`action`, `load_session`); a viewer refuses a
-host whose list disagrees with how it reads a command it knows, or that lists
-none at all (a `cellucid` from before binary commands), and asks for an
-upgrade. `events` is every type `_require_inbound_jupyter_event` accepts, and
+`events` is every type `_require_inbound_jupyter_event` accepts, and
 `commands` is every command this installation may send — which is also exactly the set of
 names a `command_error` may report as having failed, so a build whose own
 command list has grown ahead of the notebook can avoid naming one the notebook
 would reject.
 
 The web build fetches this route during `ViewerHostDataSource.initialize()`
-and sends an event only when the notebook lists its type. A notebook too old
-to name a channel (no `channel` key, or no route at all) is refused at once:
-the viewer asks for a package upgrade instead of opening anything.
+and sends an event only when the notebook lists its type.
 
-The gate covers new event types, not a new transport: a host without the
-channel is refused with the upgrade message.
+(viewer-protocol-number)=
+### What the number is for
+
+The lists tell what is new. They cannot tell that a frame both sides know has
+changed: each side checks every frame exactly, so one more key closes the
+channel at the first such frame, with words nobody can act on. So the two
+compare the number before they speak, and it moves with **every change of a
+frame that exists**: a key or a word added, removed or renamed, or one that
+means something else. A new command or event needs no new number.
+
+| Who compares | When | What happens when the numbers differ |
+|---|---|---|
+| The page | From `/_cellucid/protocol`, before it opens the channel. No number, or no route at all, is an older package's | It opens nothing and says which side is older and what to update (`host-other-release`). A package that has a number still gets the page's `hello`, so that it hears of it |
+| The package | From `hello` | It closes the channel (`1008`), logs why, and every call that waits for this viewer raises `ViewerError` with the code `host-other-release` (R: `cellucid_viewer_error`) |
+
+`scripts/sweep_versions.py`, which every release runs, compares the declarations
+with the last release's and fails when a frame changed and its number did not.
+For the same reason a page that raised the number goes live only once PyPI has
+the package that speaks it ({ref}`web-app-goes-live`); the order of a release is
+in {doc}`/contributing/releasing`.
 
 ---
 
@@ -516,10 +588,10 @@ Developer guidance:
 ### Viewer lifecycle and “stale events”
 
 Each viewer has its own channel:
-- if you re-run a cell and create a new viewer, the old viewer may still be
-  alive, with its own page and channel,
-- ensure you stop old viewers (`viewer.stop()`) to avoid confusion; that
-  freezes their pages and closes their channels.
+- a cell run again stops the viewer it showed before (`claim_cell()`,
+  `jupyter/_viewer.py`); one made with `auto_open=False`, or shown by another
+  cell, stays alive with its own page and channel,
+- `viewer.stop()` freezes a viewer's page and closes its channel.
 
 ### Server exposure
 
@@ -559,5 +631,6 @@ Fix:
 
 | Date | Decision | Why | Rules out |
 |---|---|---|---|
-| by 2026-10-26 | The capability document's key set is fixed (`channel`, `commands`, `binaryCommands`, `events`). `binaryCommands` was the one key added, when commands that name cells became binary frames | A viewer validates payloads against exact key sets, so a later capability arrives inside these lists; with the added key an older viewer refuses the host rather than misread its commands | A new top-level key for each capability |
+| by 2026-10-26 | The capability document's key set is fixed (`channel`, `commands`, `events`, later `schema`) | A viewer validates payloads against exact key sets, so a later capability arrives inside these lists | A new top-level key for each capability |
+| 2026-12-22 | The protocol's number is compared at the handshake, on both sides, and takes the place of the special cases for one old package each (`binaryCommands` among them) | A frame that changed closed the channel of whoever had an older package, at its first step; the lists cannot tell a changed key or word, and cannot say which side is older | Accepting an older package's frames; listing every frame's keys in the document |
 | by 2026-11-12 | The state commands of the earlier schema (`setColorBy` and the others) became actions and are no longer the protocol's: a `command_error` naming one is refused as any unknown command is, in Python and in R, and a `data_mapping` event names no request | A change of the viewer's state goes through the action catalog (above) | Two command sets for one change |

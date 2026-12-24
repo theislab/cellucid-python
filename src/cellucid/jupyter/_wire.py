@@ -19,8 +19,10 @@ The checks are exact rather than permissive -- ``type(value) is str`` instead of
 a browser is not a trusted caller. This module imports only the standard
 library, NumPy (to read a binary ``selection`` body and write an action's
 arrays in one vectorized pass),
-and :mod:`cellucid.data_mapping`, which is standard-library only itself, so the
-protocol can be reasoned about without loading the viewer machinery.
+:mod:`cellucid.data_mapping` and :mod:`cellucid._protocol_error` (the
+refusals, :class:`ProtocolError` with the rule's ``code``), which are
+standard-library only themselves, so the protocol can be reasoned about
+without loading the viewer machinery.
 """
 
 from __future__ import annotations
@@ -28,12 +30,16 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Container
 from typing import Any
 from urllib.parse import urlparse
 
 import numpy as np
 
+from .._contracts import ArgumentError
 from .._plural import plural
+from .._protocol_error import ProtocolError, ViewerProtocolError
+from .._viewer_channel import PROTOCOL_SCHEMA, reject_json_constant
 from ..data_mapping import DataMappingError, validate_data_mapping
 
 # Every command Python sends to the viewer as a JSON text frame, mapped to the
@@ -49,6 +55,7 @@ _COMMAND_MESSAGE_FIELDS: dict[str, frozenset[str]] = {
     "ping": frozenset({"type", "requestId"}),
     "debug_snapshot": frozenset({"type", "requestId"}),
     "requestSessionBundle": frozenset({"type", "requestId"}),
+    "take_files": frozenset({"type", "requestId"}),
     "freeze": frozenset({"type"}),
     "action": frozenset({"type", "requestId", "action", "params", "turn", "turnLabel"}),
     # An agent app on this computer driving the viewer through ``cellucid mcp``
@@ -63,8 +70,9 @@ _COMMAND_MESSAGE_FIELDS: dict[str, frozenset[str]] = {
 }
 
 #: The keys of an agent command's ``connection``: the local connection's id
-#: (one MCP session of one app) and the app's own name, or None.
-_AGENT_CONNECTION_FIELDS = frozenset({"id", "client"})
+#: (one MCP session of one app), the app's own name, or None, and whether the
+#: person started its server so that agents see names and summaries only.
+_AGENT_CONNECTION_FIELDS = frozenset({"id", "client", "summariesOnly"})
 
 #: A local connection's id (the shared fixture's ``agent.connectionIdPattern``).
 _AGENT_CONNECTION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -83,11 +91,16 @@ _AGENT_TOOL_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 # JSON text are a longer string to build and parse. ``load_session`` pushes a
 # session file into the viewer: its header names the request and the file
 # (``name``, without a folder), padded the same way, and its body is the
-# file; the viewer answers with ``session_loaded`` or a ``command_error``.
+# file; ``replay`` is None to load its histories beside the person's, or names
+# the one whose steps are applied again on the dataset shown. The viewer
+# answers with ``session_loaded`` or a ``command_error``.
 _BINARY_COMMAND_HEADER_FIELDS: dict[str, frozenset[str]] = {
     "action": frozenset({"type", "requestId", "action", "params", "turn", "turnLabel", "arrays"}),
-    "load_session": frozenset({"type", "requestId", "name"}),
+    "load_session": frozenset({"type", "requestId", "name", "replay"}),
 }
+
+#: The keys of a ``load_session``'s ``replay``.
+_SESSION_REPLAY_FIELDS = ("history", "branch", "mapping")
 
 #: The keys of one entry of a binary action's ``arrays``, in their order.
 _ACTION_ARRAY_FIELDS = ("path", "type", "length")
@@ -109,7 +122,7 @@ _ACTION_UNRECORDED: dict[str, str] = {
         "and Undo does not take it back."
     ),
     "paused": "done, but the history's recording is paused, so no step was recorded and Undo does not take it back.",
-    "elsewhere": "done, but another tracker of the history was shown meanwhile, so no step was recorded.",
+    "elsewhere": "done, but another history was shown meanwhile, so no step was recorded.",
     "no-history": "done, but the dataset's history has not started yet, so no step was recorded.",
 }
 
@@ -125,19 +138,29 @@ _RESULT_META_FIELDS: dict[str, frozenset[str]] = {
     "geneSet": frozenset({"name", "description", "genes", "symbols", "origin"}),
     "visibility": frozenset(),
     "subset": frozenset({"digest"}),
+    "names": frozenset({"history", "branch", "step", "columns", "categories"}),
+    "unsent": frozenset({"reason"}),
 }
+
+#: What a ``names`` result says of each column and each category it names: by the dataset's own name, the new one last.
+_NAMES_FIELDS = {"columns": ("key", "name"), "categories": ("column", "category", "name")}
+
+#: Why the viewer does not send what an ``unsent`` result names: a computed obs
+#: column whose values are not in the browser, a computed element that is no
+#: column of ``obs``.
+_UNSENT_REASONS = frozenset({"no-values", "not-obs"})
 
 #: A color the viewer shows a category in: ``#rrggbb`` in lowercase.
 _SHOWN_COLOR = re.compile(r"#[0-9a-f]{6}")
 
 #: The tools a highlight group is made with.
 _HIGHLIGHT_TOOLS = frozenset(
-    {"annotation", "category", "combined", "knn", "lasso", "proximity", "range"}
+    {"annotation", "box", "category", "combined", "knn", "lasso", "proximity", "range"}
 )
 
 #: Who made a field or gene set: the person, a computation (an obs column a
-#: Compute method wrote, by its key: a Gene signature's scores among them), a
-#: marker genes result, a host.
+#: Compute method wrote, by its key: a Gene signature's scores among them; a
+#: gene set one was scored by), a marker genes result, a host.
 _RESULT_ORIGINS = frozenset({"computed", "markers", "notebook", "user"})
 
 #: Each value type of a result body or an action's array, as a little-endian NumPy dtype.
@@ -166,7 +189,7 @@ _COMMAND_TYPES: frozenset[str] = frozenset(_COMMAND_MESSAGE_FIELDS) | frozenset(
 # what this installation accepts instead of guessing from a version number.
 # Events carry no viewer id: the channel's socket is one viewer's.
 #
-# Six events do not arrive as JSON text frames: the channel builds
+# These events do not arrive as JSON text frames: the channel builds
 # ``selection`` from a binary frame (its ``cells`` field is the frame's body,
 # little-endian uint32, until :func:`_decode_selection_cells` reads it),
 # ``result`` from a binary frame (its header's fields and the frame's
@@ -175,13 +198,16 @@ _COMMAND_TYPES: frozenset[str] = frozenset(_COMMAND_MESSAGE_FIELDS) | frozenset(
 # UTF-8 JSON, read by :func:`_decode_action_result`: a read's result is as
 # large as it asks for), ``agent_tools`` and ``agent_result`` from binary
 # frames whose body is UTF-8 JSON (:func:`_decode_agent_json`), and
-# ``session_bundle`` from a binary frame it streams to a temporary file.
+# ``session_bundle`` from a binary frame it streams to a temporary file. An
+# ``action_file`` never reaches here: the channel streams its frame's body to
+# where its action's ``save_to`` says.
 _INBOUND_EVENT_FIELDS: dict[str, frozenset[str]] = {
     "selection": frozenset({"type", "cells", "source"}),
     "result": frozenset(
         {"type", "epoch", "revision", "kind", "id", "nObs", "meta", "cells", "values", "body"}
     ),
-    "action_result": frozenset({"type", "requestId", "step", "unrecorded", "body"}),
+    "action_result": frozenset({"type", "requestId", "step", "unrecorded", "said", "body"}),
+    "action_file": frozenset({"type", "requestId", "name"}),
     "hover": frozenset({"type", "cell", "position"}),
     "click": frozenset({"type", "cell", "button", "shift", "ctrl"}),
     "ready": frozenset({"type", "n_cells", "n_obs", "dimensions"}),
@@ -199,32 +225,33 @@ _INBOUND_EVENT_FIELDS: dict[str, frozenset[str]] = {
         }
     ),
     "session_bundle": frozenset({"type", "requestId", "status", "bytes", "path"}),
-    "command_error": frozenset({"type", "command", "requestId", "reason"}),
+    "command_error": frozenset({"type", "command", "requestId", "reason", "code", "kind"}),
     "data_mapping": frozenset({"type", "origin", "mapping"}),
     "color_by": frozenset({"type", "field", "source", "symbol", "cells_read"}),
     "result_removed": frozenset({"type", "epoch", "revision", "kind", "id"}),
     "results": frozenset({"type", "epoch", "dataset", "revision", "nObs", "items"}),
-    "history_changed": frozenset({"type", "kind", "tracker", "head", "step", "branch"}),
-    "session_loaded": frozenset({"type", "requestId", "tracker", "head"}),
+    "history_changed": frozenset({"type", "kind", "history", "head", "step", "branch"}),
+    "session_loaded": frozenset({"type", "requestId", "history", "head", "report"}),
     # The answers to an agent's commands (``cellucid mcp``): its tools and a
     # call's MCP result arrive as binary frames whose body is UTF-8 JSON
-    # (``tools``, ``result`` once read); the person being asked about a call,
-    # and their answer.
+    # (``tools``, ``result`` once read); what a call that takes long is doing;
+    # the person being asked about a call, and their answer.
     "agent_tools": frozenset({"type", "requestId", "body"}),
     "agent_result": frozenset({"type", "requestId", "body"}),
+    "agent_progress": frozenset({"type", "requestId", "message"}),
     "agent_asking": frozenset({"type", "requestId", "message", "detail"}),
     "agent_answered": frozenset({"type", "requestId", "allowed"}),
 }
 
 #: Every agent event: delivered to the viewer's agent port
 #: (:class:`cellucid._agent_link.ViewerAgentPort`), never to the notebook's hooks.
-_AGENT_EVENT_TYPES = frozenset({"agent_tools", "agent_result", "agent_asking", "agent_answered"})
+_AGENT_EVENT_TYPES = frozenset({"agent_tools", "agent_result", "agent_progress", "agent_asking", "agent_answered"})
 
 #: What a ``history_changed`` says changed (the shared fixture's
 #: ``history.changeKinds``): a step recorded, the step shown moved, the
-#: history's structure edited, a tracker started, used, renamed or removed, a
+#: history's structure edited, another history started, used, renamed or removed, a
 #: session file loaded.
-_HISTORY_CHANGE_KINDS = ("step", "moved", "edited", "tracker", "loaded")
+_HISTORY_CHANGE_KINDS = ("step", "moved", "edited", "history", "loaded")
 
 # One page's account of one dataset it opened (viewer-protocol.json
 # ``results.epochPattern``): every result event carries it, and a host keeps
@@ -256,15 +283,14 @@ def _protocol_capability_document() -> dict[str, Any]:
 
     This is the body of ``GET /_cellucid/protocol``, and it exists because the
     two halves of the protocol ship in different releases: the Python package
-    loads the viewer from ``https://www.cellucid.com`` without pinning a build,
-    so a viewer newer than the notebook's ``cellucid`` is the normal state the
-    day a build deploys. A viewer that sends an event this installation does
-    not declare would have its channel closed as a protocol violation, so the
-    viewer asks first.
+    loads the viewer from ``https://www.cellucid.com`` without pinning a build.
+    So the viewer asks first. Another ``schema`` than its own ends it there,
+    with the side to update named. Under one number the viewer may still know
+    an event this installation does not declare, which would close its channel
+    as a protocol violation: it sends only the events listed here.
 
-    The lists grow, never a version to compare against, so a viewer tests for
-    the capability it needs rather than inferring it from a release number.
-
+    ``schema``
+        The number of the protocol (:data:`cellucid._viewer_channel.PROTOCOL_SCHEMA`).
     ``channel``
         Where the viewer opens its WebSocket, relative to the server's base
         address.
@@ -274,38 +300,34 @@ def _protocol_capability_document() -> dict[str, Any]:
     ``commands``
         Every command this installation may send, which is also exactly the set
         of names a ``command_error`` may report as having failed.
-    ``binaryCommands``
-        The commands it may send as binary frames: an ``action`` whose
-        parameters hold arrays, and ``load_session`` (a session file).
     """
     return {
+        "schema": PROTOCOL_SCHEMA,
         "channel": _CHANNEL_ROUTE,
         "commands": sorted(_COMMAND_TYPES),
-        "binaryCommands": sorted(_BINARY_COMMAND_HEADER_FIELDS),
         "events": sorted(_INBOUND_EVENT_FIELDS),
     }
 
 
 def _require_client_server_url(value: str) -> str:
     if not isinstance(value, str):
-        raise TypeError("client_server_url must be a string")
+        raise ArgumentError("argument-server-url", "client_server_url must be a string")
     if not value or value != value.strip() or any(character.isspace() for character in value):
-        raise ValueError("client_server_url must be a non-empty URL without surrounding whitespace")
-    if value.endswith("/"):
-        raise ValueError("client_server_url must not end with '/'")
+        raise ArgumentError("argument-server-url", "client_server_url must be a non-empty URL without surrounding whitespace")
+    value = value.rstrip("/")
     parsed = urlparse(value)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("client_server_url must be an absolute HTTP or HTTPS URL")
+        raise ArgumentError("argument-server-url", "client_server_url must be an absolute HTTP or HTTPS URL")
     try:
         if parsed.hostname is None:
-            raise ValueError("client_server_url must contain a hostname")
+            raise ArgumentError("argument-server-url", "client_server_url must contain a hostname")
         _ = parsed.port
     except ValueError as error:
-        raise ValueError("client_server_url contains an invalid host or port") from error
+        raise ArgumentError("argument-server-url", "client_server_url contains an invalid host or port") from error
     if parsed.username is not None or parsed.password is not None:
-        raise ValueError("client_server_url must not contain credentials")
+        raise ArgumentError("argument-server-url", "client_server_url must not contain credentials")
     if parsed.query or parsed.fragment:
-        raise ValueError("client_server_url must not contain a query or fragment")
+        raise ArgumentError("argument-server-url", "client_server_url must not contain a query or fragment")
     return value
 
 
@@ -313,6 +335,7 @@ def _require_exact_message_text(
     value: object,
     *,
     label: str,
+    code: str = "host-text",
     allow_whitespace: bool = False,
 ) -> str:
     if (
@@ -322,8 +345,21 @@ def _require_exact_message_text(
         or any(ord(character) < 32 or ord(character) == 127 for character in value)
         or (not allow_whitespace and any(character.isspace() for character in value))
     ):
-        raise TypeError(f"{label} must be exact non-empty text")
+        raise ProtocolError(code, f"{label} must be exact non-empty text")
     return value
+
+
+def _is_name_text(value: object) -> bool:
+    """Whether ``value`` is the name of a column or a gene as its object has it:
+    text without control characters. White space at an end is part of it: the
+    object is asked for the name as it is."""
+    return type(value) is str and value != "" and not any(ord(character) < 32 or ord(character) == 127 for character in value)
+
+
+def _is_one_of(value: object, names: Container[str]) -> bool:
+    """Whether a value of a frame is text and one of ``names`` (a list there is
+    neither, and cannot be looked up in a set)."""
+    return type(value) is str and value in names
 
 
 _EXACT_JSON_SCALAR_TYPES = frozenset({str, bool, int})
@@ -339,13 +375,13 @@ def _require_exact_json_value(
         return
     if type(value) is float:
         if not math.isfinite(value):
-            raise ValueError(f"{label} numbers must be finite JSON numbers")
+            raise ProtocolError("protocol-json-number", f"{label} numbers must be finite JSON numbers")
         return
     if ancestors is None:
         ancestors = set()
     identity = id(value)
     if identity in ancestors:
-        raise ValueError(f"{label} must not contain JSON cycles")
+        raise ProtocolError("protocol-json", f"{label} must not contain JSON cycles")
     ancestors.add(identity)
     try:
         if type(value) is list:
@@ -365,14 +401,14 @@ def _require_exact_json_value(
         if type(value) is dict:
             for key, entry in value.items():
                 if type(key) is not str:
-                    raise TypeError(f"{label} object keys must be native strings")
+                    raise ProtocolError("protocol-json", f"{label} object keys must be native strings")
                 _require_exact_json_value(
                     entry,
                     label=f"{label}.{key}",
                     ancestors=ancestors,
                 )
             return
-        raise TypeError(f"{label} must contain only exact JSON values")
+        raise ProtocolError("protocol-json", f"{label} must contain only exact JSON values")
     finally:
         ancestors.remove(identity)
 
@@ -449,16 +485,17 @@ def _require_selection_cell_array(body: object, *, label: str = "selection cells
     every index. The returned array is a view of ``body`` (no copy).
     """
     if not isinstance(body, bytes | bytearray):
-        raise TypeError(f"{label} must be the exact bytes of one selection body")
+        raise ProtocolError("protocol-cells-type", f"{label} must be the exact bytes of one selection body")
     itemsize = _SELECTION_CELL_DTYPE.itemsize
     if not body or len(body) % itemsize:
-        raise ValueError(
+        raise ProtocolError(
+            "protocol-cells-type" if body else "protocol-cells-empty",
             f"{label} must be one or more little-endian uint32 cell indices "
             f"({itemsize} {plural(itemsize, 'byte')} each), not {len(body)} {plural(len(body), 'byte')}"
         )
     cells: np.ndarray = np.frombuffer(body, dtype=_SELECTION_CELL_DTYPE)
     if cells.size > 1 and not bool(np.all(cells[1:] > cells[:-1])):
-        raise ValueError(f"{label} must be strictly ascending, so each cell appears once")
+        raise ProtocolError("protocol-cells-order", f"{label} must be strictly ascending, so each cell appears once")
     return cells
 
 
@@ -480,7 +517,7 @@ def _require_data_mapping(value: object, *, label: str) -> dict[str, Any]:
     try:
         return validate_data_mapping(value, label=label)
     except DataMappingError as error:
-        raise ValueError(str(error)) from error
+        raise ProtocolError(error.code, str(error)) from error
 
 
 def _binary_command_frame(header: dict[str, Any], parts: list[np.ndarray]) -> bytearray:
@@ -503,11 +540,11 @@ def _binary_command_frame(header: dict[str, Any], parts: list[np.ndarray]) -> by
 def _action_array_type(array: np.ndarray, *, label: str) -> str:
     """The wire type of an action's array: its value type, or refused."""
     if array.ndim != 1:
-        raise TypeError(f"{label} must be one-dimensional, not of {array.ndim} {plural(array.ndim, 'dimension')}")
+        raise ProtocolError("protocol-binary-array-type", f"{label} must be one-dimensional, not of {array.ndim} {plural(array.ndim, 'dimension')}")
     for name, dtype in _VALUE_DTYPES.items():
         if array.dtype.kind == dtype.kind and array.dtype.itemsize == dtype.itemsize:
             return name
-    raise TypeError(f"{label} must be uint8, uint16, uint32, float32 or float64, not {array.dtype}")
+    raise ProtocolError("protocol-binary-array-type", f"{label} must be uint8, uint16, uint32, float32 or float64, not {array.dtype}")
 
 
 def _split_action_params(
@@ -522,7 +559,7 @@ def _split_action_params(
         if isinstance(node, np.ndarray):
             if in_list:
                 where = ".".join(str(key) for key in path)
-                raise TypeError(f"action params hold an array inside a list at {where}; put it under a key")
+                raise ProtocolError("protocol-action-typed-array", f"action params hold an array inside a list at {where}; put it under a key")
             name = _action_array_type(node, label=f"action params {'.'.join(str(key) for key in path)}")
             arrays.append((path, name, node.astype(_VALUE_DTYPES[name], copy=False)))
             return _ARRAY_TAKEN
@@ -532,7 +569,7 @@ def _split_action_params(
             out: dict[str, Any] = {}
             for key, child in node.items():
                 if type(key) is not str:
-                    raise TypeError("action params object keys must be native strings")
+                    raise ProtocolError("protocol-json", "action params object keys must be native strings")
                 kept = visit(child, [*path, key], False)
                 if kept is not _ARRAY_TAKEN:
                     out[key] = kept
@@ -551,19 +588,19 @@ _ARRAY_TAKEN = object()
 def _action_frame(message: dict[str, Any]) -> str | bytearray:
     """One ``action`` command: JSON text, or a binary frame when its
     parameters hold arrays (the viewer reads both the same way)."""
-    request_id = _require_exact_message_text(message["requestId"], label="action requestId")
+    request_id = _require_exact_message_text(message["requestId"], label="action requestId", code="protocol-action-request-id")
     action = message["action"]
     if type(action) is not str or _ACTION_TYPE_PATTERN.fullmatch(action) is None:
-        raise ValueError(f"action must be a dotted action type such as 'color.by', not {action!r}")
+        raise ProtocolError("protocol-action-type", f"action must be a dotted action type such as 'color.by', not {action!r}")
     params = message["params"]
     if type(params) is not dict:
-        raise TypeError("action params must be a native dictionary")
+        raise ProtocolError("protocol-action-params", "action params must be a native dictionary")
     turn, turn_label = message["turn"], message["turnLabel"]
     if (turn is None) != (turn_label is None):
-        raise ValueError("an action names its turn and the turn's label together, or neither")
+        raise ProtocolError("protocol-action-turn-pair", "an action names its turn and the turn's label together, or neither")
     if turn is not None:
-        _require_exact_message_text(turn, label="action turn")
-        _require_exact_message_text(turn_label, label="action turnLabel", allow_whitespace=True)
+        _require_exact_message_text(turn, label="action turn", code="protocol-action-turn")
+        _require_exact_message_text(turn_label, label="action turnLabel", code="protocol-action-turn-label", allow_whitespace=True)
     rest, arrays = _split_action_params(params)
     if not arrays:
         return json.dumps(
@@ -585,30 +622,37 @@ def _action_frame(message: dict[str, Any]) -> str | bytearray:
 
 
 def _load_session_frame(message: dict[str, Any]) -> bytearray:
-    """One ``load_session`` command: the header (the request and the file's
-    name) padded to 4 bytes, then the session file."""
-    request_id = _require_exact_message_text(message["requestId"], label="load_session requestId")
-    name = _require_exact_message_text(message["name"], label="load_session name", allow_whitespace=True)
+    """One ``load_session`` command: the header (the request, the file's name
+    and what to replay of it) padded to 4 bytes, then the session file."""
+    request_id = _require_exact_message_text(message["requestId"], label="load_session requestId", code="protocol-session-request-id")
+    name = _require_exact_message_text(message["name"], label="load_session name", code="protocol-session-name", allow_whitespace=True)
     if "/" in name or "\\" in name:
-        raise ValueError("load_session names the file by its name, without a folder")
+        raise ProtocolError("protocol-session-name", "load_session names the file by its name, without a folder")
     data = message["file"]
     if type(data) not in (bytes, bytearray) or not data:
-        raise TypeError("load_session carries the session file's bytes")
+        raise ProtocolError("protocol-session-body", "load_session carries the session file's bytes")
+    replay = message["replay"]
+    if replay is not None:
+        if type(replay) is not dict or tuple(replay) != _SESSION_REPLAY_FIELDS or not (replay["mapping"] is None or type(replay["mapping"]) is dict):
+            raise ProtocolError("protocol-session-replay", f"load_session replay is None or a dict of exactly {', '.join(_SESSION_REPLAY_FIELDS)}")
+        for key in ("history", "branch"):
+            if replay[key] is not None:
+                _require_exact_message_text(replay[key], label=f"load_session replay {key}", code="protocol-session-replay", allow_whitespace=True)
     return _binary_command_frame(
-        {"type": "load_session", "requestId": request_id, "name": name}, [np.frombuffer(bytes(data), dtype=np.uint8)],
+        {"type": "load_session", "requestId": request_id, "name": name, "replay": replay}, [np.frombuffer(bytes(data), dtype=np.uint8)],
     )
 
 
-def _require_text_list(value: object, *, label: str, nonempty: bool, whitespace: bool) -> list[str]:
-    """A list of text, each once (no whitespace inside an entry unless allowed)."""
+def _require_text_list(value: object, *, label: str, nonempty: bool, names: bool) -> list[str]:
+    """A list of text, each once (``names``: each the name of a gene)."""
     if type(value) is not list or (nonempty and not value):
-        raise TypeError(f"{label} must be a {'non-empty ' if nonempty else ''}list of text")
+        raise ProtocolError("protocol-text-list", f"{label} must be a {'non-empty ' if nonempty else ''}list of text")
     seen: set[str] = set()
     for index, entry in enumerate(value):
-        if type(entry) is not str or (not whitespace and (not entry or entry != entry.strip() or any(c.isspace() for c in entry))):
-            raise TypeError(f"{label}[{index}] must be text")
+        if type(entry) is not str or (names and not _is_name_text(entry)):
+            raise ProtocolError("protocol-text-list-entry", f"{label}[{index}] must be text")
         if entry in seen:
-            raise ValueError(f"{label} must not repeat {entry!r}")
+            raise ProtocolError("protocol-text-list-repeat", f"{label} must not repeat {entry!r}")
         seen.add(entry)
     return value
 
@@ -620,31 +664,31 @@ def _require_frontend_message(message: object) -> str | bytearray:
     (bytes); every other command a JSON text frame (str).
     """
     if type(message) is not dict:
-        raise TypeError("message must be a native dictionary")
+        raise ProtocolError("record-type", "message must be a native dictionary")
     message_type = _require_exact_message_text(
         message.get("type"),
         label="message type",
     )
     if "viewerId" in message or "viewerToken" in message:
-        raise TypeError("message must not supply viewer routing credentials")
+        raise ProtocolError("protocol-command-credentials", "message must not supply viewer routing credentials")
 
     if message_type == "load_session":
-        if set(message) != {"type", "requestId", "name", "file"}:
-            raise TypeError("load_session message must contain exactly file, name, requestId, type")
+        if set(message) != {"type", "requestId", "name", "replay", "file"}:
+            raise ProtocolError("record-keys", "load_session message must contain exactly file, name, replay, requestId, type")
         return _load_session_frame(message)
     expected = _COMMAND_MESSAGE_FIELDS.get(message_type)
     if expected is None:
-        raise ValueError(f"Unknown viewer command type {message_type!r}")
+        raise ProtocolError("host-command-unknown", f"Unknown viewer command type {message_type!r}")
     if set(message) != expected:
         fields = ", ".join(sorted(expected))
-        raise TypeError(f"{message_type} message must contain exactly {fields}")
+        raise ProtocolError("record-keys", f"{message_type} message must contain exactly {fields}")
     if message_type == "action":
         return _action_frame(message)
 
     _require_exact_json_value(message, label="message")
     if message_type.startswith("agent_"):
         _require_agent_command(message)
-    if message_type in {"ping", "debug_snapshot", "requestSessionBundle"}:
+    if message_type in {"ping", "debug_snapshot", "requestSessionBundle", "take_files"}:
         _require_exact_message_text(
             message["requestId"],
             label=f"{message_type} requestId",
@@ -659,12 +703,14 @@ def _require_frontend_message(message: object) -> str | bytearray:
 
 def _require_agent_connection(value: object, *, label: str) -> dict[str, Any]:
     if type(value) is not dict or set(value) != _AGENT_CONNECTION_FIELDS:
-        raise TypeError(f"{label} connection must be {{id, client}}")
+        raise ProtocolError("protocol-agent-connection", f"{label} connection must be {{id, client, summariesOnly}}")
     if type(value["id"]) is not str or not _AGENT_CONNECTION_ID_PATTERN.match(value["id"]):
-        raise ValueError(f'{label} connection id must be 1 to 64 letters, digits, "_" or "-"')
+        raise ProtocolError("protocol-agent-connection-id", f'{label} connection id must be 1 to 64 letters, digits, "_" or "-"')
     client = value["client"]
     if client is not None:
-        _require_exact_message_text(client, label=f"{label} connection client", allow_whitespace=True)
+        _require_exact_message_text(client, label=f"{label} connection client", code="protocol-agent-connection-client", allow_whitespace=True)
+    if type(value["summariesOnly"]) is not bool:
+        raise ProtocolError("protocol-agent-connection-summaries", f"{label} connection summariesOnly must be True or False")
     return value
 
 
@@ -672,17 +718,17 @@ def _require_agent_command(message: dict[str, Any]) -> None:
     """Check an agent command's fields beyond its keys (the viewer checks them
     the same way: ``requireViewerAgentCommand``)."""
     message_type = message["type"]
-    _require_exact_message_text(message["requestId"], label=f"{message_type} requestId")
+    _require_exact_message_text(message["requestId"], label=f"{message_type} requestId", code="protocol-agent-request-id")
     if message_type in {"agent_list", "agent_call"}:
         _require_agent_connection(message["connection"], label=message_type)
     if message_type == "agent_call":
         if type(message["tool"]) is not str or not _AGENT_TOOL_PATTERN.match(message["tool"]):
-            raise ValueError("agent_call names its tool as the tool list does, such as 'color_by'")
+            raise ProtocolError("protocol-agent-tool", "agent_call names its tool as the tool list does, such as 'color_by'")
         if type(message["args"]) is not dict:
-            raise TypeError("agent_call args must be one object")
-        _require_exact_message_text(message["agent"], label="agent_call agent", allow_whitespace=True)
+            raise ProtocolError("protocol-agent-args", "agent_call args must be one object")
+        _require_exact_message_text(message["agent"], label="agent_call agent", code="protocol-agent-name", allow_whitespace=True)
     if message_type == "agent_answer" and type(message["allowed"]) is not bool:
-        raise TypeError("agent_answer allowed must be True or False")
+        raise ProtocolError("protocol-agent-allowed", "agent_answer allowed must be True or False")
 
 
 def _decode_agent_json(message: dict[str, Any], key: str) -> dict[str, Any]:
@@ -692,25 +738,25 @@ def _decode_agent_json(message: dict[str, Any], key: str) -> dict[str, Any]:
     request_id = _require_exact_message_text(message["requestId"], label=f"{event_type} requestId")
     body = message["body"]
     if not isinstance(body, bytes | bytearray):
-        raise TypeError(f"An {event_type} body must be bytes")
+        raise ProtocolError("protocol-frame-body", f"An {event_type} body must be bytes")
     try:
-        value = json.loads(bytes(body).decode("utf-8"), parse_constant=_reject_constant)
+        value = json.loads(bytes(body).decode("utf-8"), parse_constant=reject_json_constant)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError(f"The body of {event_type} {request_id} is not UTF-8 JSON") from error
+        raise ProtocolError("protocol-body-json", f"The body of {event_type} {request_id} is not UTF-8 JSON") from error
     _require_exact_json_value(value, label=f"{event_type} body")
     if event_type == "agent_tools":
         if type(value) is not list or any(type(tool) is not dict or type(tool.get("name")) is not str for tool in value):
-            raise TypeError("agent_tools body must be a list of tools, each with its name")
+            raise ProtocolError("protocol-agent-tools-body", "agent_tools body must be a list of tools, each with its name")
     elif type(value) is not dict or type(value.get("content")) is not list or type(value.get("isError")) is not bool:
-        raise TypeError("agent_result body must be an MCP tool result: {content, isError, ...}")
+        raise ProtocolError("protocol-agent-result-body", "agent_result body must be an MCP tool result: {content, isError, ...}")
     return {"type": event_type, "requestId": request_id, key: value}
 
 
-def _require_nonnegative_event_integer(value: object, *, label: str) -> int:
+def _require_nonnegative_event_integer(value: object, *, label: str, code: str = "host-integer") -> int:
     if type(value) is not int:
-        raise TypeError(f"{label} must be a native integer")
+        raise ProtocolError(code, f"{label} must be a native integer")
     if value < 0:
-        raise ValueError(f"{label} must be non-negative")
+        raise ProtocolError(code, f"{label} must be non-negative")
     return value
 
 
@@ -719,6 +765,7 @@ def _require_exact_event_fields(
     expected: frozenset[str],
     *,
     event_type: str,
+    code: str = "record-keys",
 ) -> None:
     missing = sorted(expected - set(message))
     unknown = sorted(set(message) - expected)
@@ -728,88 +775,125 @@ def _require_exact_event_fields(
             details.append("missing " + ", ".join(missing))
         if unknown:
             details.append("unknown " + ", ".join(unknown))
-        raise ValueError(
+        raise ProtocolError(
+            code,
             f"Inbound viewer {event_type} event has invalid fields ({'; '.join(details)})"
         )
 
 
-def _require_epoch(value: object, *, label: str) -> str:
+def _require_epoch(value: object, *, label: str, code: str) -> str:
     if type(value) is not str or _RESULT_EPOCH_PATTERN.fullmatch(value) is None:
-        raise ValueError(f"{label} must be 16 lowercase hexadecimal characters")
+        raise ProtocolError(code, f"{label} must be 16 lowercase hexadecimal characters")
     return value
 
 
-def _require_positive_revision(value: object, *, label: str) -> int:
+def _require_positive_revision(value: object, *, label: str, code: str = "protocol-result-revision") -> int:
     if type(value) is not int or value < 1:
-        raise ValueError(f"{label} must be a positive integer")
+        raise ProtocolError(code, f"{label} must be a positive integer")
     return value
+
+
+#: The code of the rule a result of each kind breaks when its cells, values or
+#: id do not fit the kind (the web app's codes for the same rules).
+_RESULT_SHAPE_CODES = {
+    "highlight": "protocol-highlight-cells",
+    "categorical": "protocol-categorical-codes",
+    "continuous": "protocol-continuous-values",
+    "geneSet": "protocol-gene-set-cells",
+    "visibility": "protocol-visibility-result",
+    "subset": "protocol-subset-result",
+    "names": "protocol-names-result",
+    "unsent": "protocol-unsent-result",
+}
+
+#: The events whose fields the web app checks with a code of their own.
+_EVENT_FIELDS_CODES = {"history_changed": "protocol-history-changed", "result": "protocol-result-header"}
 
 
 def _require_result_meta(kind: str, meta: object) -> dict[str, Any]:
     """Check one result's ``meta`` against the rules of its kind."""
     if type(meta) is not dict:
-        raise TypeError(f"A {kind} result's meta must be an object")
-    _require_exact_event_fields(meta, _RESULT_META_FIELDS[kind], event_type=f"{kind} result meta")
-    if "origin" in meta and meta["origin"] not in _RESULT_ORIGINS:
-        raise ValueError(f"A {kind} result's origin must be one of {sorted(_RESULT_ORIGINS)}")
+        raise ProtocolError("protocol-result-meta", f"A {kind} result's meta must be an object")
+    _require_exact_event_fields(meta, _RESULT_META_FIELDS[kind], event_type=f"{kind} result meta", code="protocol-result-meta")
+    if "origin" in meta and not _is_one_of(meta["origin"], _RESULT_ORIGINS):
+        raise ProtocolError("protocol-result-origin", f"A {kind} result's origin must be one of {sorted(_RESULT_ORIGINS)}")
     if kind == "highlight":
-        _require_exact_message_text(meta["label"], label="highlight result label", allow_whitespace=True)
-        if meta["tool"] not in _HIGHLIGHT_TOOLS:
-            raise ValueError("highlight result tool must be one of the highlight tools")
-        _require_exact_message_text(meta["pageId"], label="highlight result pageId")
-        _require_exact_message_text(meta["pageName"], label="highlight result pageName", allow_whitespace=True)
+        _require_exact_message_text(meta["label"], label="highlight result label", code="protocol-highlight-label", allow_whitespace=True)
+        if not _is_one_of(meta["tool"], _HIGHLIGHT_TOOLS):
+            raise ProtocolError("protocol-highlight-label", "highlight result tool must be one of the highlight tools")
+        _require_exact_message_text(meta["pageId"], label="highlight result pageId", code="protocol-highlight-page")
+        _require_exact_message_text(meta["pageName"], label="highlight result pageName", code="protocol-highlight-page", allow_whitespace=True)
         color = meta["color"]
         if type(color) is not str or len(color) != 7 or color[0] != "#" or any(
             character not in "0123456789abcdefABCDEF" for character in color[1:]
         ):
-            raise ValueError("highlight result color must be a six-digit hex color")
+            raise ProtocolError("protocol-highlight-color", "highlight result color must be a six-digit hex color")
         if type(meta["enabled"]) is not bool:
-            raise TypeError("highlight result enabled must be true or false")
+            raise ProtocolError("protocol-highlight-color", "highlight result enabled must be true or false")
     elif kind in {"categorical", "continuous"}:
-        _require_exact_message_text(meta["key"], label=f"{kind} result key", allow_whitespace=True)
+        _require_exact_message_text(meta["key"], label=f"{kind} result key", code=f"protocol-{kind}-key", allow_whitespace=True)
         if kind == "categorical":
-            _require_text_list(meta["categories"], label="categorical result categories", nonempty=True, whitespace=True)
+            _require_text_list(meta["categories"], label="categorical result categories", nonempty=True, names=False)
             # The colors it is shown in, in the view in focus: one #rrggbb a category, in their order.
             colors = meta["colors"]
             if type(colors) is not list or len(colors) != len(meta["categories"]) or any(
                 type(color) is not str or not _SHOWN_COLOR.fullmatch(color) for color in colors
             ):
-                raise ValueError("categorical result colors must be one #rrggbb color (lowercase) a category, in order")
+                raise ProtocolError("protocol-categorical-colors", "categorical result colors must be one #rrggbb color (lowercase) a category, in order")
     elif kind == "geneSet":
-        _require_exact_message_text(meta["name"], label="gene set result name", allow_whitespace=True)
+        _require_exact_message_text(meta["name"], label="gene set result name", code="protocol-gene-set-name", allow_whitespace=True)
         if type(meta["description"]) is not str:
-            raise TypeError("gene set result description must be text")
-        _require_text_list(meta["genes"], label="gene set result genes", nonempty=False, whitespace=False)
+            raise ProtocolError("protocol-gene-set-name", "gene set result description must be text")
+        _require_text_list(meta["genes"], label="gene set result genes", nonempty=False, names=True)
         symbols = meta["symbols"]
         if symbols is not None and (
             type(symbols) is not list or len(symbols) != len(meta["genes"]) or any(type(symbol) is not str for symbol in symbols)
         ):
-            raise ValueError("gene set result symbols must name each of its genes, in order, or be null")
+            raise ProtocolError("protocol-gene-set-symbols", "gene set result symbols must name each of its genes, in order, or be null")
     elif kind == "subset":
         digest = meta["digest"]
         if type(digest) is not str or len(digest) != 16 or any(c not in "0123456789abcdef" for c in digest):
-            raise ValueError("subset result digest must be 16 lowercase hex digits")
+            raise ProtocolError("protocol-subset-digest", "subset result digest must be 16 lowercase hex digits")
+    elif kind == "names":
+        _require_names_meta(meta)
+    elif kind == "unsent" and not _is_one_of(meta["reason"], _UNSENT_REASONS):
+        raise ProtocolError("protocol-unsent-result", f"unsent result reason must be one of {sorted(_UNSENT_REASONS)}")
     return meta
+
+
+def _require_names_meta(meta: dict[str, Any]) -> None:
+    """Check a ``names`` result: where the history stands, and each name by the one the dataset gives."""
+    code = _RESULT_SHAPE_CODES["names"]
+    for member in ("history", "branch", "step"):
+        _require_exact_message_text(meta[member], label=f"names result {member}", code=code)
+    for member, fields in _NAMES_FIELDS.items():
+        entries = meta[member]
+        if type(entries) is not list or any(
+            type(entry) is not dict or set(entry) != set(fields) or any(type(text) is not str for text in entry.values()) for entry in entries
+        ):
+            raise ProtocolError(code, f"names result {member} must list its renames as {', '.join(fields)}, each a text")
+        if len({tuple(entry[name] for name in fields[:-1]) for entry in entries}) < len(entries):
+            raise ProtocolError(code, f"names result {member} must name nothing twice")
 
 
 def _decode_result(message: dict[str, Any]) -> dict[str, Any]:
     """Read one ``result`` event: its header checked against its kind, and its
     body read as ``cells`` (original positions, uint32 ascending, or None for
     every cell) and ``values`` (a NumPy array, or None)."""
-    _require_epoch(message["epoch"], label="result epoch")
-    _require_positive_revision(message["revision"], label="result revision")
+    _require_epoch(message["epoch"], label="result epoch", code="protocol-result-epoch")
+    _require_positive_revision(message["revision"], label="result revision", code="protocol-result-revision")
     kind = message["kind"]
-    if kind not in _RESULT_META_FIELDS:
-        raise ValueError(f"Unknown result kind {kind!r}")
-    result_id = _require_exact_message_text(message["id"], label="result id", allow_whitespace=True)
-    n_obs = _require_nonnegative_event_integer(message["nObs"], label="result nObs")
+    if not _is_one_of(kind, _RESULT_META_FIELDS):
+        raise ProtocolError("protocol-result-kind", f"Unknown result kind {kind!r}")
+    result_id = _require_exact_message_text(message["id"], label="result id", code="protocol-result-id", allow_whitespace=True)
+    n_obs = _require_nonnegative_event_integer(message["nObs"], label="result nObs", code="protocol-result-n-obs")
     meta = _require_result_meta(kind, message["meta"])
     cell_count = message["cells"]
     if cell_count is not None:
-        _require_nonnegative_event_integer(cell_count, label="result cells")
+        _require_nonnegative_event_integer(cell_count, label="result cells", code="protocol-result-cells")
     value_type = message["values"]
-    if value_type is not None and value_type not in _VALUE_DTYPES:
-        raise ValueError("result values must be a value type or null")
+    if value_type is not None and not _is_one_of(value_type, _VALUE_DTYPES):
+        raise ProtocolError("protocol-result-values", "result values must be a value type or null")
     expected_values = {
         "highlight": None,
         "categorical": _CODE_TYPES,
@@ -817,27 +901,31 @@ def _decode_result(message: dict[str, Any]) -> dict[str, Any]:
         "geneSet": None,
         "visibility": None,
         "subset": None,
+        "names": None,
+        "unsent": None,
     }[kind]
     if (expected_values is None) != (value_type is None) or (
         expected_values is not None and value_type not in expected_values
     ):
-        raise ValueError(f"A {kind} result carries the wrong values")
+        raise ProtocolError(_RESULT_SHAPE_CODES[kind], f"A {kind} result carries the wrong values")
     if kind == "highlight" and (cell_count is None or cell_count < 1):
-        raise ValueError("A highlight result names its cells, at least one")
-    if kind == "geneSet" and cell_count != 0:
-        raise ValueError("A gene set result names no cells")
+        raise ProtocolError(_RESULT_SHAPE_CODES[kind], "A highlight result names its cells, at least one")
+    if kind in {"geneSet", "names", "unsent"} and cell_count != 0:
+        raise ProtocolError(_RESULT_SHAPE_CODES[kind], f"A {'gene set' if kind == 'geneSet' else kind} result names no cells")
     if kind in {"categorical", "continuous", "subset"} and cell_count == 0:
-        raise ValueError(f"A {kind} result names its cells, or every cell")
-    if kind in {"visibility", "subset"} and result_id != {"visibility": "visible", "subset": "open"}[kind]:
-        raise ValueError(f"A {kind} result has the id {'visible' if kind == 'visibility' else 'open'}")
+        raise ProtocolError(_RESULT_SHAPE_CODES[kind], f"A {kind} result names its cells, or every cell")
+    only_id = {"visibility": "visible", "subset": "open", "names": "names"}.get(kind, result_id)
+    if result_id != only_id:
+        raise ProtocolError(_RESULT_SHAPE_CODES[kind], f"A {kind} result has the id {only_id}")
     body = message["body"]
     if not isinstance(body, bytes | bytearray):
-        raise TypeError("A result body must be bytes")
+        raise ProtocolError("protocol-frame-body", "A result body must be bytes")
     cell_bytes = 0 if cell_count is None else 4 * cell_count
     value_count = 0 if value_type is None else (n_obs if cell_count is None else cell_count)
     value_bytes = 0 if value_type is None else value_count * _VALUE_DTYPES[value_type].itemsize
     if len(body) != cell_bytes + value_bytes:
-        raise ValueError(
+        raise ProtocolError(
+            "protocol-binary-body-length",
             f"The {kind} result {result_id!r} body must be {cell_bytes + value_bytes} "
             f"{plural(cell_bytes + value_bytes, 'byte')}, not {len(body)}"
         )
@@ -845,21 +933,21 @@ def _decode_result(message: dict[str, Any]) -> dict[str, Any]:
     if cell_count is not None:
         cells = np.frombuffer(body, dtype=_SELECTION_CELL_DTYPE, count=cell_count).astype(np.uint32)
         if cells.size > 1 and not bool(np.all(cells[1:] > cells[:-1])):
-            raise ValueError(f"The {kind} result {result_id!r} must list its cells strictly ascending")
+            raise ProtocolError("protocol-cells-order", f"The {kind} result {result_id!r} must list its cells strictly ascending")
         if cells.size and int(cells[-1]) >= n_obs:
-            raise ValueError(f"The {kind} result {result_id!r} names a cell beyond the dataset's {n_obs}")
+            raise ProtocolError("protocol-cells-range", f"The {kind} result {result_id!r} names a cell beyond the dataset's {n_obs}")
     values = None
     if value_type is not None:
         dtype = _VALUE_DTYPES[value_type]
         values = np.frombuffer(body, dtype=dtype, count=value_count, offset=cell_bytes).astype(dtype.newbyteorder("="))
         if kind == "categorical":
             missing = int(np.iinfo(values.dtype).max)
-            if len(meta["categories"]) > missing or (
-                values.size and bool(np.any((values >= len(meta["categories"])) & (values != missing)))
-            ):
-                raise ValueError(f"The categorical result {result_id!r} has a code that names no category")
+            if len(meta["categories"]) > missing:
+                raise ProtocolError("protocol-category-count", f"The categorical result {result_id!r} has more categories than its code type holds")
+            if values.size and bool(np.any((values >= len(meta["categories"])) & (values != missing))):
+                raise ProtocolError("protocol-category-code", f"The categorical result {result_id!r} has a code that names no category")
         elif values.size and bool(np.any(np.isinf(values))):
-            raise ValueError(f"The continuous result {result_id!r} must hold finite values or NaN")
+            raise ProtocolError("protocol-values-finite", f"The continuous result {result_id!r} must hold finite values or NaN")
     return {
         "type": "result",
         "epoch": message["epoch"],
@@ -873,56 +961,68 @@ def _decode_result(message: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _reject_constant(name: str) -> Any:
-    raise ValueError(f"an action's outcome holds {name}, which JSON cannot carry")
-
-
 def _decode_action_result(message: dict[str, Any]) -> dict[str, Any]:
     """Read one ``action_result`` event: the request it answers, the history
     step it made (``{id, label}`` or None), why a change made none
-    (``unrecorded``: a key of :data:`_ACTION_UNRECORDED`, or None) and its
-    outcome, the UTF-8 JSON of the frame's body."""
+    (``unrecorded``: a key of :data:`_ACTION_UNRECORDED`, or None), what the
+    viewer understood by the names it was given (``said``, a sentence each)
+    and its outcome, the UTF-8 JSON of the frame's body."""
     request_id = _require_exact_message_text(message["requestId"], label="action_result requestId")
     step = message["step"]
     if step is not None:
         if type(step) is not dict:
-            raise TypeError("action_result step must be an object or null")
+            raise ProtocolError("record-type", "action_result step must be an object or null")
         _require_exact_event_fields(step, _ACTION_STEP_FIELDS, event_type="action_result step")
         _require_exact_message_text(step["id"], label="action_result step id")
         _require_exact_message_text(step["label"], label="action_result step label", allow_whitespace=True)
     unrecorded = message["unrecorded"]
     if unrecorded is not None and (type(unrecorded) is not str or unrecorded not in _ACTION_UNRECORDED):
-        raise ValueError(f"action_result unrecorded must be one of {', '.join(_ACTION_UNRECORDED)}, or None")
+        raise ProtocolError("host-action-unrecorded", f"action_result unrecorded must be one of {', '.join(_ACTION_UNRECORDED)}, or None")
     if step is not None and unrecorded is not None:
-        raise ValueError("action_result unrecorded must be None when the action made a step")
+        raise ProtocolError("host-action-unrecorded-step", "action_result unrecorded must be None when the action made a step")
+    said = message["said"]
+    if type(said) is not list:
+        raise ProtocolError("record-type", "action_result said must be a list of sentences")
+    for sentence in said:
+        _require_exact_message_text(sentence, label="action_result said", allow_whitespace=True)
     body = message["body"]
     if not isinstance(body, bytes | bytearray):
-        raise TypeError("An action_result body must be bytes")
+        raise ProtocolError("protocol-frame-body", "An action_result body must be bytes")
     try:
-        outcome = json.loads(bytes(body).decode("utf-8"), parse_constant=_reject_constant)
+        outcome = json.loads(bytes(body).decode("utf-8"), parse_constant=reject_json_constant)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError(f"The outcome of action request {request_id} is not UTF-8 JSON") from error
+        raise ProtocolError("protocol-body-json", f"The outcome of action request {request_id} is not UTF-8 JSON") from error
     _require_exact_json_value(outcome, label="action_result outcome")
-    return {"type": "action_result", "requestId": request_id, "step": step, "unrecorded": unrecorded, "outcome": outcome}
+    return {
+        "type": "action_result",
+        "requestId": request_id,
+        "step": step,
+        "unrecorded": unrecorded,
+        "said": said,
+        "outcome": outcome,
+    }
 
 
 def _require_inbound_jupyter_event(message: object) -> tuple[str, dict[str, Any]]:
     """Validate one event from the viewer channel; return its type and payload.
 
     The payload is the event without ``type``: what the notebook's hooks
-    receive. An event nested more deeply than the interpreter follows (its
-    JSON body, or its fields) is refused as malformed (``ValueError``), as
-    every other event that breaks the rules is.
+    receive. An event that breaks a rule is refused with a
+    :class:`ViewerProtocolError` carrying the rule's ``code``, which closes
+    the channel it came on; so is an event nested more deeply than the
+    interpreter follows (its JSON body, or its fields).
     """
     try:
         return _checked_inbound_event(message)
     except RecursionError as error:
-        raise ValueError("Inbound viewer event is nested more deeply than this package reads") from error
+        raise ViewerProtocolError("protocol-json-depth", "Inbound viewer event is nested more deeply than this package reads") from error
+    except ProtocolError as error:
+        raise ViewerProtocolError(error.code, str(error)) from error
 
 
 def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
     if type(message) is not dict:
-        raise TypeError("Inbound viewer event must be a native dictionary")
+        raise ProtocolError("record-type", "Inbound viewer event must be a native dictionary")
     # A selection's cells and a result's body are the binary body the
     # channel received, not JSON; they are read by `_decode_selection_cells`
     # and `_decode_result` below.
@@ -944,15 +1044,17 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
     event_type = _require_exact_message_text(
         message.get("type"),
         label="Inbound viewer event type",
+        code="host-event-type",
     )
 
     expected_fields = _INBOUND_EVENT_FIELDS.get(event_type)
     if expected_fields is None:
-        raise ValueError(f"Unknown inbound viewer event type {event_type!r}")
+        raise ProtocolError("host-event-type", f"Unknown inbound viewer event type {event_type!r}")
     _require_exact_event_fields(
         message,
         expected_fields,
         event_type=event_type,
+        code=_EVENT_FIELDS_CODES.get(event_type, "record-keys"),
     )
 
     if event_type == "selection":
@@ -971,7 +1073,7 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
         position = message["position"]
         if position is not None:
             if type(position) is not dict:
-                raise TypeError("hover position must be a native dictionary or None")
+                raise ProtocolError("record-type", "hover position must be an object or null")
             _require_exact_event_fields(
                 position,
                 frozenset({"x", "y", "z"}),
@@ -980,14 +1082,14 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
             for axis in ("x", "y", "z"):
                 coordinate = position[axis]
                 if type(coordinate) not in {int, float} or not math.isfinite(coordinate):
-                    raise TypeError(f"hover position {axis} must be a finite number")
+                    raise ProtocolError("host-hover-position", f"hover position {axis} must be a finite number")
     elif event_type == "click":
         _require_nonnegative_event_integer(message["cell"], label="click cell")
         button = message["button"]
         if type(button) is not int or button not in {0, 1, 2}:
-            raise TypeError("click button must be the native integer 0, 1, or 2")
+            raise ProtocolError("host-click-button", "click button must be the native integer 0, 1, or 2")
         if type(message["shift"]) is not bool or type(message["ctrl"]) is not bool:
-            raise TypeError("click shift and ctrl must be native booleans")
+            raise ProtocolError("host-click-modifiers", "click shift and ctrl must be native booleans")
     elif event_type == "result":
         message = _decode_result(message)
     elif event_type == "action_result":
@@ -996,6 +1098,9 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
         message = _decode_agent_json(message, "tools")
     elif event_type == "agent_result":
         message = _decode_agent_json(message, "result")
+    elif event_type == "agent_progress":
+        _require_exact_message_text(message["requestId"], label="agent_progress requestId")
+        _require_exact_message_text(message["message"], label="agent_progress message", allow_whitespace=True)
     elif event_type == "agent_asking":
         _require_exact_message_text(message["requestId"], label="agent_asking requestId")
         _require_exact_message_text(message["message"], label="agent_asking message", allow_whitespace=True)
@@ -1004,59 +1109,61 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
     elif event_type == "agent_answered":
         _require_exact_message_text(message["requestId"], label="agent_answered requestId")
         if type(message["allowed"]) is not bool:
-            raise TypeError("agent_answered allowed must be a native boolean")
+            raise ProtocolError("protocol-agent-allowed", "agent_answered allowed must be a native boolean")
     elif event_type == "result_removed":
-        _require_epoch(message["epoch"], label="result_removed epoch")
+        _require_epoch(message["epoch"], label="result_removed epoch", code="host-result-removal-epoch")
         _require_positive_revision(message["revision"], label="result_removed revision")
-        if message["kind"] not in _RESULT_META_FIELDS:
-            raise ValueError("result_removed kind must be a result kind")
+        if not _is_one_of(message["kind"], _RESULT_META_FIELDS):
+            raise ProtocolError("host-result-removal-kind", "result_removed kind must be a result kind")
         _require_exact_message_text(message["id"], label="result_removed id", allow_whitespace=True)
     elif event_type == "results":
-        _require_epoch(message["epoch"], label="results epoch")
+        _require_epoch(message["epoch"], label="results epoch", code="host-results-epoch")
         if message["dataset"] is not None:
             _require_exact_message_text(message["dataset"], label="results dataset")
         _require_nonnegative_event_integer(message["revision"], label="results revision")
         _require_nonnegative_event_integer(message["nObs"], label="results nObs")
         items = message["items"]
         if type(items) is not list:
-            raise TypeError("results items must be a list")
+            raise ProtocolError("host-results-items", "results items must be a list")
         if message["dataset"] is None and items:
-            raise ValueError("results of a dataset the host did not open list nothing")
+            raise ProtocolError("host-results-other-dataset", "results of a dataset the host did not open list nothing")
         for index, item in enumerate(items):
             if type(item) is not dict:
-                raise TypeError(f"results items[{index}] must be an object")
+                raise ProtocolError("record-type", f"results items[{index}] must be an object")
             _require_exact_event_fields(item, frozenset({"kind", "id", "revision"}), event_type="results item")
-            if item["kind"] not in _RESULT_META_FIELDS:
-                raise ValueError(f"results items[{index}] kind must be a result kind")
+            if not _is_one_of(item["kind"], _RESULT_META_FIELDS):
+                raise ProtocolError("host-result-removal-kind", f"results items[{index}] kind must be a result kind")
             _require_exact_message_text(item["id"], label=f"results items[{index}] id", allow_whitespace=True)
             _require_positive_revision(item["revision"], label=f"results items[{index}] revision")
     elif event_type == "color_by":
         field, source, symbol = message["field"], message["source"], message["symbol"]
         if (field is None) != (source is None):
-            raise ValueError("color_by names a field and its source, or neither")
+            raise ProtocolError("host-color-by-pair", "color_by names a field and its source, or neither")
         if field is not None:
-            _require_exact_message_text(field, label="color_by field", allow_whitespace=True)
-            if source not in {"obs", "var"}:
-                raise ValueError("color_by source must be 'obs' or 'var'")
+            if not _is_name_text(field):
+                raise ProtocolError("host-text", "color_by field must be the name of a column or a gene")
+            if not _is_one_of(source, {"obs", "var"}):
+                raise ProtocolError("host-color-by-source", "color_by source must be 'obs' or 'var'")
         if symbol is not None:
             if source != "var":
-                raise ValueError("color_by names a symbol only for a gene")
-            _require_exact_message_text(symbol, label="color_by symbol", allow_whitespace=True)
+                raise ProtocolError("host-color-by-symbol", "color_by names a symbol only for a gene")
+            if not _is_name_text(symbol):
+                raise ProtocolError("host-text", "color_by symbol must be the name of a gene")
         # A gene read for a sample of the open cells: the first ``cells_read`` of them.
         if message["cells_read"] is not None:
             if source != "var":
-                raise ValueError("color_by names the cells read only for a gene")
+                raise ProtocolError("host-color-by-cells", "color_by names the cells read only for a gene")
             _require_nonnegative_event_integer(message["cells_read"], label="color_by cells_read")
     elif event_type == "ready":
         _require_nonnegative_event_integer(message["n_cells"], label="ready n_cells")
         _require_nonnegative_event_integer(message["n_obs"], label="ready n_obs")
         if message["n_cells"] > message["n_obs"]:
-            raise ValueError("ready n_cells must not exceed n_obs")
+            raise ProtocolError("protocol-ready-cells", "ready n_cells must not exceed n_obs")
         # null: the viewer opened with no embedding shown (a dataset that
         # stores none); a later first embedding is not a protocol event.
         dimensions = message["dimensions"]
         if dimensions is not None and (type(dimensions) is not int or dimensions not in {1, 2, 3}):
-            raise TypeError("ready dimensions must be the native integer 1, 2, or 3, or null")
+            raise ProtocolError("host-ready-dimensions", "ready dimensions must be the native integer 1, 2, or 3, or null")
     elif event_type == "pong":
         _require_exact_message_text(
             message["requestId"],
@@ -1077,7 +1184,7 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
                 allow_whitespace=True,
             )
         if type(message["connected"]) is not bool:
-            raise TypeError("debug_snapshot connected must be a native boolean")
+            raise ProtocolError("protocol-debug-snapshot", "debug_snapshot connected must be a native boolean")
         user_agent = message["userAgent"]
         if user_agent is not None:
             _require_exact_message_text(
@@ -1092,9 +1199,11 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
         command = _require_exact_message_text(
             message["command"],
             label="command_error command",
+            code="host-command-failure-type",
         )
         if command not in _COMMAND_TYPES:
-            raise ValueError(
+            raise ProtocolError(
+                "host-command-failure-type",
                 "command_error command must name one current Jupyter command, "
                 f"not {command!r}"
             )
@@ -1108,14 +1217,22 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
             allow_whitespace=True,
         )
         if len(reason) > _COMMAND_ERROR_REASON_LIMIT:
-            raise ValueError(
+            raise ProtocolError(
+                "protocol-command-error-reason",
                 "command_error reason must be at most "
                 f"{_COMMAND_ERROR_REASON_LIMIT} characters"
             )
+        # The rule the refusal broke and its kind (an action refusal's
+        # ``no-target``, ...), each one word of the viewer's, or None: what a
+        # notebook tells refusals apart by, never the reason's words.
+        for key in ("code", "kind"):
+            if message[key] is not None:
+                _require_exact_message_text(message[key], label=f"command_error {key}")
     elif event_type == "data_mapping":
         origin = message["origin"]
         if type(origin) is not str or origin not in _DATA_MAPPING_ORIGINS:
-            raise ValueError(
+            raise ProtocolError(
+                "host-data-mapping-origin",
                 "data_mapping origin must be one of "
                 f"{sorted(_DATA_MAPPING_ORIGINS)}, not {origin!r}"
             )
@@ -1128,23 +1245,27 @@ def _checked_inbound_event(message: object) -> tuple[str, dict[str, Any]]:
         }
     elif event_type == "history_changed":
         if message["kind"] not in _HISTORY_CHANGE_KINDS:
-            raise ValueError(f"history_changed kind must be one of {list(_HISTORY_CHANGE_KINDS)}, not {message['kind']!r}")
-        for key in ("tracker", "head"):
-            _require_exact_message_text(message[key], label=f"history_changed {key}")
+            raise ProtocolError("protocol-history-changed-kind", f"history_changed kind must be one of {list(_HISTORY_CHANGE_KINDS)}, not {message['kind']!r}")
+        for key in ("history", "head"):
+            _require_exact_message_text(message[key], label=f"history_changed {key}", code="protocol-history-changed-id")
         for key in ("step", "branch"):
             if message[key] is not None:
-                _require_exact_message_text(message[key], label=f"history_changed {key}")
+                _require_exact_message_text(message[key], label=f"history_changed {key}", code="protocol-history-changed-id")
     elif event_type == "session_loaded":
         _require_exact_message_text(message["requestId"], label="session_loaded requestId")
-        tracker = message["tracker"]
-        if type(tracker) is not dict or set(tracker) != {"id", "name"}:
-            raise TypeError("session_loaded tracker must be {id, name}")
-        _require_exact_message_text(tracker["id"], label="session_loaded tracker id")
-        _require_exact_message_text(tracker["name"], label="session_loaded tracker name", allow_whitespace=True)
+        history = message["history"]
+        if type(history) is not dict:
+            raise ProtocolError("record-type", "session_loaded history must be an object")
+        _require_exact_event_fields(history, frozenset({"id", "name"}), event_type="session_loaded history")
+        _require_exact_message_text(history["id"], label="session_loaded history id")
+        _require_exact_message_text(history["name"], label="session_loaded history name", allow_whitespace=True)
         _require_exact_message_text(message["head"], label="session_loaded head")
+        report = message["report"]
+        if report is not None and not (type(report) is list and all(type(entry) is dict for entry in report)):
+            raise ProtocolError("record-type", "session_loaded report must be a list of steps or null")
     else:
         if message["status"] != "ok":
-            raise ValueError("session_bundle status must equal 'ok'")
+            raise ProtocolError("protocol-session-bundle", "session_bundle status must equal 'ok'")
         _require_exact_message_text(
             message["requestId"],
             label="session_bundle requestId",

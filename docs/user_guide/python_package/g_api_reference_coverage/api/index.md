@@ -13,13 +13,14 @@ This section is the **canonical reference** for the public `cellucid` Python API
 
 | You have… | You want… | Use… |
 |---|---|---|
-| `AnnData` or `MuData` (in memory), or any file or folder Cellucid reads (`.h5ad`, AnnData or MuData Zarr, `.h5mu`, `.loom`, a 10x `.h5` or `outs/` folder, a MatrixMarket folder, `.rds`/`.rda`/`.RData`) | The fastest “just show me” notebook view | {func}`~cellucid.show_anndata` |
+| `AnnData` or `MuData` (in memory), or any file or folder Cellucid reads (`.h5ad`, AnnData or MuData Zarr, `.h5mu`, `.loom`, a 10x `.h5` or `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder, `.rds`/`.rda`/`.RData`) | The fastest “just show me” notebook view | {func}`~cellucid.show_anndata` |
 | Arrays, an `AnnData` or a `MuData` to share or host | A Cellucid-ready AnnData (or MuData) file | {func}`~cellucid.prepare` |
-| Any file or folder Cellucid reads (`.h5ad`, AnnData or MuData Zarr, `.h5mu`, `.loom`, a 10x `.h5` or `outs/` folder, a MatrixMarket folder, `.rds`/`.rda`/`.RData`) | Browser tab (local HTTP server) | {func}`~cellucid.serve_anndata` or `cellucid serve …` (with `--dataset-name` and `--dataset-id` unless the AnnData or MuData declares `uns['cellucid']['name']` and `['id']`, as every file `prepare` writes does) |
+| Any file or folder Cellucid reads (`.h5ad`, AnnData or MuData Zarr, `.h5mu`, `.loom`, a 10x `.h5` or `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder, `.rds`/`.rda`/`.RData`) | Browser tab (local HTTP server) | {func}`~cellucid.serve_anndata` or `cellucid serve …` (with `--dataset-name` and `--dataset-id` unless the AnnData or MuData declares `uns['cellucid']['name']` and `['id']`, as every file `prepare` writes does) |
 | A viewer, or the web app's exports (CSV, GMT, session) | Everything made in Cellucid (highlights, labels, scores, gene sets) as `obs` columns, in one call | {meth}`viewer.pull(adata) <cellucid.AnnDataViewer.pull>` or {func}`~cellucid.pull` |
 | An `obs` column or a gene set | Shown in the viewer | {meth}`viewer.push(...) <cellucid.AnnDataViewer.push>`, {meth}`viewer.gene_set_save(...) <cellucid.jupyter.ViewerActions.gene_set_save>` |
 | An embedding (`obsm`) or a neighbor graph (`obsp`) computed in the notebook | Shown in the viewer, kept as one it computed | {meth}`viewer.push_embedding(...) <cellucid.AnnDataViewer.push_embedding>`, {meth}`viewer.push_graph(...) <cellucid.AnnDataViewer.push_graph>` |
-| A session saved in the web app (the history of every step) | Its trackers, branches and steps; the state at any step (labels, highlights, fields, gene sets) planned, then applied onto `AnnData` | {func}`~cellucid.read_session` + {func}`~cellucid.apply_cellucid_session_to_anndata` |
+| A session saved in the web app (the history of every step) | Its histories, branches and steps; the state at any step (labels, highlights, fields, gene sets) planned, then applied onto `AnnData` | {func}`~cellucid.read_session` + {func}`~cellucid.apply_cellucid_session_to_anndata` |
+| A session saved in the web app, and another dataset | The same steps on it, by name, and its figures, tables, session and methods text in a folder, without a window | {func}`~cellucid.replay` or `cellucid replay …` |
 | A transition matrix + embedding | Vector field overlay in Cellucid | {func}`~cellucid.compute_transition_drift` / {func}`~cellucid.add_transition_drift_to_obsm` |
 
 ---
@@ -68,7 +69,7 @@ Pull highlights, labels, scores and gene sets into `obs` in one call; push colum
 :link: sessions
 :link-type: doc
 
-`.cellucid-session` files: read the history (trackers, branches, steps), plan and apply a step back to AnnData.
+`.cellucid-session` files: read the histories (their branches and steps), plan and apply a step back to AnnData, replay the steps on another dataset.
 :::
 
 :::{grid-item-card} {octicon}`graph;1.5em;sd-mr-1` Vector Fields
@@ -82,7 +83,7 @@ Compute/store vector overlays (e.g., CellRank drift) for visualization.
 :link: cli
 :link-type: doc
 
-`cellucid serve`: detects and serves any file or folder Cellucid reads.
+`cellucid serve`: detects and serves any file or folder Cellucid reads. `cellucid replay`: a saved history applied again on another file.
 :::
 
 ::::

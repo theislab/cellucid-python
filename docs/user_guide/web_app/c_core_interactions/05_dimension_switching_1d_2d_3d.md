@@ -4,7 +4,7 @@
 **Time:** 8–15 minutes  
 **What you’ll learn:**
 - What a view shows: one embedding, whose dimension is 1D, 2D or 3D
-- How to switch it (the picker, keys `1`, `2` and `3`)
+- How to switch it (the line **Map**, keys `1`, `2` and `3`)
 - What changes (positions, navigation mode, overlays) vs what stays
 
 ---
@@ -15,7 +15,8 @@ Every view shows one **embedding**: a set of coordinates for the cells. Its
 dimension follows from the embedding:
 
 - **1D**: one coordinate per cell (often a timeline or pseudotime-like axis)
-- **2D**: a 2D embedding (UMAP, t-SNE, a PCA plane, spatial coordinates)
+- **2D**: a 2D embedding (UMAP, t-SNE, a PCA plane, the positions of the cells
+  in a tissue: {doc}`10_tissue_sections`)
 - **3D**: a 3D embedding (a 3D UMAP, three principal components)
 
 A dataset can carry any number of embeddings of each dimension. The ones turned
@@ -24,22 +25,35 @@ are the ones views can show; one embedding per dimension is that dimension's
 **default**. Different views can show different embeddings, of the same or of
 different dimensions.
 
+A dataset with a UMAP in 2D and one in 3D opens in 2D: see
+[The default of each dimension, and the best guess](../b_data_loading/13_data_mapping.md#the-default-of-each-dimension-and-the-best-guess).
+
 ---
 
-## The picker
+## Map
 
-**Compare views › View N shows** (with a single view, **Shows**) lists every
-embedding that is turned on, grouped by dimension, as `UMAP · 3D`,
-`PCA (unintegrated) · 2D`. Each dimension's default comes first in its group;
-hover an entry to see whether it is the default and the label the dataset
-stores it under (for a file opened in the browser, the `obsm` key and its
-columns, such as `X_pca[0,1,2]`). Choosing one
-changes the selected view only. The picker is disabled, and says why, when the
-dataset shows a single embedding.
+**Coloring & filtering** starts with the line **Map** while there is something
+to choose. It edits the selected view, and with several views open it names
+that view: **View 2 map**.
 
-The selected view is the one highlighted in the **Views** list above the
-picker; its label names it. In **Grid compare**, clicking inside a panel
-selects it too.
+- **2D** and **3D**, while the map shown has both: a UMAP in 2D and one in 3D.
+  The filled one is shown; the other shows the same map in that dimension, as
+  key `2` or `3` does for a default.
+- **A menu**, while another map is turned on. A map that has both is one entry,
+  `UMAP`, and the buttons say which; it opens in the dimension the view shows.
+  Every other embedding follows with its dimension, grouped by it, as
+  `PCA (unintegrated) · 2D`. Hover an entry to see whether it is its dimension's
+  default and the label the dataset stores it under (for a file opened in the
+  browser, the `obsm` key and its columns, such as `X_pca[0,1,2]`). Choosing one
+  changes the selected view only.
+- **No map yet**, with **Make a UMAP**, while no view shows a map: the same
+  two ways on as the line over the empty plot has
+  ({doc}`../h_analysis/14_compute_methods`).
+
+A dataset with one map has no such line. The selected view is the one
+highlighted in the **Views** list of **Compare views**, where each row says
+what its view shows. In **Grid compare**, clicking inside a panel selects it
+too.
 
 ---
 
@@ -50,7 +64,7 @@ Pressing `1`, `2` or `3` (outside a text field) changes the selected view:
 - If the view shows another dimension, it switches to that dimension's
   default embedding.
 - If it already shows that dimension, it moves to the next embedding of that
-  dimension that is turned on, in the picker's order, and wraps around after
+  dimension that is turned on, in the menu's order, and wraps around after
   the last.
 
 A short notice says what is shown now and its place in the cycle, for example
@@ -85,6 +99,9 @@ Sessions keep each view's embedding. See
 - **The navigation mode**, when the dimension changes: 3D selects **Orbit**,
   1D and 2D select **Planar** — unless you chose a mode for this view in that
   dimension before; see below.
+- **3D lighting** and **Atmospheric fog**, when the dimension changes: off in
+  1D and 2D (flat dots of the legend's colors), on in 3D. They belong to the
+  switch: one Undo puts everything back.
 - **Vector fields** follow: a field is drawn only in views that show the
   embedding it is bound to.
 - Level of detail, picking and culling use the new embedding's spatial tree.
@@ -99,6 +116,8 @@ Sessions keep each view's embedding. See
 - The camera position: every embedding is scaled to the same box.
 - **A navigation mode you chose for this view.** A view you set to Free-fly in
   3D flies again whenever it shows a 3D embedding.
+- **A 3D lighting or a fog you set.** Once you move its slider, your value holds
+  in every view, whatever its dimension.
 
 :::{tip}
 If switching leaves you “lost in space” (empty-looking view), click **Reset camera**.
@@ -109,14 +128,13 @@ If switching leaves you “lost in space” (empty-looking view), click **Reset 
 ## What switching actually looks like
 
 The three frames below are one session on the Pancreas sample (which publishes
-1D, 2D and 3D embeddings), switched with the **Shows** picker under
-**Compare views**.
+1D, 2D and 3D embeddings), switched in the line **Map**.
 
 ```{figure} ../../../_static/screenshots/web_app/window-dimension-3d.png
 :alt: The whole window showing the Pancreas 3D embedding on the Studio backdrop, with the Navigation Mode select reading Orbit and, under Compare views, the Shows picker reading UMAP · 3D.
 :width: 1440px
 
-**3D**, the Pancreas default: **Shows** reads *UMAP · 3D* and **Navigation**
+**3D**: **Shows** reads *UMAP · 3D* and **Navigation**
 reads `Orbit`.
 ```
 
@@ -157,7 +175,7 @@ rule takes over.
   under **Session › Data mapping**, if it has more.
 - **A key does nothing**: no embedding of that dimension is turned on (the
   notice says so), or a text field has focus. While no view shows an
-  embedding (a file that stores none: the view says **No embedding yet**),
+  embedding (a file that stores none: the view says **No map yet**),
   the dimension keys and the picker are off and say why; compute one first
   ({doc}`../h_analysis/14_compute_methods`).
 - **Switch fails with an error**: the embedding's values were refused (for

@@ -5,8 +5,8 @@ These rules decide what Cellucid accepts as a name it will store or draw: a
 portable dataset id, text the viewer can render exactly as stored, a native
 scalar that was never coerced, and the directories nothing may claim whole.
 
-The module depends on nothing but the standard library, and that is
-load-bearing. ``prepare()``, the HTTP server, the notebook integration and the
+The module depends on the standard library alone (and :mod:`cellucid._refusal`,
+which does too), and that is load-bearing. ``prepare()``, the HTTP server, the notebook integration and the
 web-asset cache all enforce these same rules, but only ``prepare()`` needs
 numpy, pandas and scipy. Keeping the contracts here is what lets the light
 modules import them without paying for the heavy ones.
@@ -15,6 +15,8 @@ modules import them without paying for the heavy ones.
 import re
 import unicodedata
 from pathlib import Path
+
+from ._refusal import Argument, CodedError
 
 _PORTABLE_COMPONENT_PATTERN = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._-]{0,179}$",
@@ -58,6 +60,44 @@ _WINDOWS_RESERVED_COMPONENTS = {
 }
 
 
+class ArgumentError(CodedError, ValueError):
+    """An argument of a Cellucid function that breaks a rule: the data given
+    to ``prepare()`` or a viewer, a choice of how to open it, an output path,
+    a name or a flag.
+
+    ``code`` names the rule, as cellucid-r's error of class
+    ``cellucid_argument_error`` names it (``"argument-embedding-rows"``); the
+    message is for people.
+    """
+
+
+class WebCacheError(CodedError, ValueError):
+    """The web app cannot be served from this computer: what the source sent,
+    or what the cache holds, is not the build the web app publishes, or there
+    is neither.
+
+    ``code`` names the rule, as cellucid-r's error of class
+    ``cellucid_web_cache_error`` names it (``"web-asset-digest"``,
+    ``"web-app-unavailable"``); the message is for people.
+    """
+
+
+class ViewerError(CodedError, RuntimeError):
+    """A viewer, its server or a request made to it is not in a state to do
+    what was asked: it has stopped, it answers only between the cells of a
+    notebook, the page did not take the session.
+
+    ``code`` names the reason, as cellucid-r's error of class
+    ``cellucid_viewer_error`` names it (``"viewer-stopped"``); the message is
+    for people. ``kind`` is the kind of refusal (``"no-target"``) where the
+    viewer itself refused and named one, else None.
+    """
+
+    def __init__(self, code: str, message: str, *, kind: str | None = None) -> None:
+        super().__init__(code, message)
+        self.kind = kind
+
+
 def _require_portable_filename_component(
     name: object,
     *,
@@ -65,18 +105,19 @@ def _require_portable_filename_component(
 ) -> str:
     """Require one exact cross-platform ASCII filename component."""
     if not isinstance(name, str):
-        raise TypeError(f"{label} must be a native string.")
+        raise ArgumentError("argument-identifier", Argument(label), " must be a native string.")
     if not _PORTABLE_COMPONENT_PATTERN.fullmatch(name):
-        raise ValueError(
-            f"{label} {name!r} must be 1-180 ASCII bytes, start with an "
+        raise ArgumentError(
+            "argument-identifier",
+            Argument(label), f" {name!r} must be 1-180 ASCII bytes, start with an "
             "ASCII letter or digit, and otherwise contain only ASCII "
             "letters, digits, '.', '_', or '-'."
         )
     if name.endswith("."):
-        raise ValueError(f"{label} {name!r} must not end with '.'.")
+        raise ArgumentError("argument-identifier", Argument(label), f" {name!r} must not end with '.'.")
     windows_stem = name.split(".", 1)[0].upper()
     if windows_stem in _WINDOWS_RESERVED_COMPONENTS:
-        raise ValueError(f"{label} {name!r} is a reserved Windows filename.")
+        raise ArgumentError("argument-identifier", Argument(label), f" {name!r} is a reserved Windows filename.")
     return name
 
 
@@ -122,18 +163,27 @@ def _display_text_defect(text: str) -> str | None:
     return None
 
 
+def seen_text(text: str) -> str:
+    """``text`` without what :func:`_display_text_defect` refuses: its
+    characters with no glyph, and white space at either end."""
+    for pattern in (_CONTROL_CHARACTER_PATTERN, _SURROGATE_PATTERN, _INVISIBLE_CHARACTER_PATTERN):
+        text = pattern.sub("", text)
+    return text.strip()
+
+
 def _require_display_text(value: object, *, label: str, allow_empty: bool) -> str:
     """Require one string the viewer can draw exactly as it is stored."""
     if not isinstance(value, str):
-        raise TypeError(f"{label} must be a string.")
+        raise ArgumentError("argument-text", Argument(label), " must be a string.")
     if not value:
         if allow_empty:
             return value
-        raise ValueError(f"{label} must be a non-empty string.")
+        raise ArgumentError("argument-text", Argument(label), " must be a non-empty string.")
     defect = _display_text_defect(value)
     if defect is not None:
-        raise ValueError(
-            f"{label} is displayed verbatim, so it must not carry characters that "
+        raise ArgumentError(
+            "argument-text-character",
+            Argument(label), " is displayed verbatim, so it must not carry characters that "
             f"have no glyph: {value!r} {defect}. Cellucid does not remove them for "
             "you, because that would change text you did not ask to change. Pass "
             "the exact text you want shown."
@@ -175,16 +225,16 @@ def _require_dataset_id(value: object, *, label: str = "dataset_id") -> str:
 def _require_native_boolean(value: object, *, label: str) -> bool:
     """Require one native boolean without truth-value coercion."""
     if type(value) is not bool:
-        raise TypeError(f"{label} must be exactly True or False.")
+        raise ArgumentError("argument-flag", Argument(label), " must be exactly True or False.")
     return value
 
 
 def _require_positive_native_integer(value: object, *, label: str) -> int:
     """Require one positive native integer without numeric coercion."""
     if type(value) is not int:
-        raise TypeError(f"{label} must be a native integer.")
+        raise ArgumentError("argument-positive-integer", Argument(label), " must be a native integer.")
     if value < 1:
-        raise ValueError(f"{label} must be a positive integer.")
+        raise ArgumentError("argument-positive-integer", Argument(label), " must be a positive integer.")
     return value
 
 

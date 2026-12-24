@@ -67,8 +67,10 @@ Update the export UI so users can select the new option:
 - `cellucid/assets/js/app/ui/modules/figure-export/figure-export-ui.js`
 
 Make sure:
-- defaults are safe for large datasets
-- “dangerous” modes require explicit confirmation (large dataset dialog)
+- the option changes the figure only when the person chooses it: a strategy is
+  never inferred, changed or substituted for them, by the data's size or a failure
+- what the new mode cannot reproduce is said before anything is drawn
+  (`components/fidelity-warning-dialog.js`)
 
 ---
 
@@ -88,8 +90,8 @@ If any of these are wrong, users will lose trust in exports.
 ## Step 5: Add performance safeguards
 
 For large datasets:
-- avoid generating enormous SVG strings without user confirmation
-- use reduction/hybrid strategies
+- write an SVG in parts (`renderers/svg-renderer.js` assembles Blob parts, never one string)
+- keep every per-cell pass in the export's worker
 - debounce preview re-renders
 - consider progressive rendering for previews (small sample first)
 
@@ -99,7 +101,7 @@ For large datasets:
 
 At minimum:
 - small dataset SVG full vector works
-- large dataset triggers large-export UI and hybrid/optimized modes complete
+- a large dataset exports in Full vector, Optimized vector and Hybrid
 - PNG metadata is present (open exported PNG and inspect chunks if needed)
 - exports match the interactive view for:
   - different themes

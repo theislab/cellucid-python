@@ -35,15 +35,57 @@ Which values to pass is your choice: the viewer shows what you store.
 Normalized, log-transformed values (Seurat's `data` layer, a
 SingleCellExperiment's `logcounts`) are the usual choice for coloring.
 
+(layers-r-prepare)=
+## Layers beside `X`
+
+`layers =` stores more matrices of the same cells and genes, each as
+`layers/<name>`, laid out as `X` is. The spliced and unspliced counts are what
+the viewer computes **RNA velocity** from
+({doc}`../../web_app/h_analysis/14_compute_methods`):
+
+```r
+cellucid_prepare("pancreas.zarr", "zarr", data = object, dataset_id = "pancreas", dataset_name = "Pancreas",
+                 modalities = "RNA", layers = c("spliced", "unspliced"))
+```
+
+- **Seurat:** a name is a layer of the written assay (`"counts"`), or another
+  assay of that name, as tools that count spliced and unspliced reads leave
+  them: its `counts`, else its `data`, put in the order of the written assay's
+  genes. An assay that lacks one of those genes is refused.
+- **SingleCellExperiment, SummarizedExperiment:** a name is an assay.
+- **Several modalities:** name them by modality:
+  `layers = list(RNA = c("spliced", "unspliced"))`.
+- **Without `data`,** or for a matrix the object does not hold: a named list of
+  cells x genes matrices, `layers = list(spliced = s, unspliced = u)`, each
+  with a column per column of `gene_expression`. `gene_identifiers` then keeps
+  the same genes of each.
+
+The viewer still opens on `X`; **Session › Data mapping** and the methods of
+**Compute** read a layer by its name. Each layer adds about as much to the store
+as `X` does, and nothing to what opening it reads.
+
+**A viewer needs no `layers` for the counts.** `cellucid_view()` and
+`cellucid_serve()` show an object's `counts` beside its `data` (or `logcounts`)
+as they are, for each assay that has both: doublets, QC metrics, normalization,
+highly variable genes by `seurat_v3` and comparisons of samples read them. Other
+layers are named here as for a file.
+
 ## How it is stored
 
-Values must be finite and within the float32 range, and are stored as
+Values must be within the float32 range (`Inf` is refused), and are stored as
 float32 -- unless they are integer counts float32 cannot hold exactly: when
 every value is a whole number and one exceeds 2^24 (16,777,216) in magnitude,
 the whole `X` is stored as float64, so every count reads back as it was given.
 The rule looks at the stored values (a sparse matrix's non-zeros, a dense
 matrix's every value) of the genes that are stored, after `gene_identifiers`
 has chosen them; Python's `cellucid.prepare()` applies the same rule. A pattern matrix (`ngCMatrix`, no values) is refused.
+
+**`NA` and `NaN` are a missing value**: a gene not measured in a cell. They
+are stored as `NaN` (one entry of a sparse `X`), drawn in the neutral gray of
+"no value here", and left out of a gene's mean, fraction and test, which then
+count the cells with a value. A missing value is not a zero: write `0` where
+the gene was measured and not found. A computation that needs every value
+refuses the matrix.
 
 **Sparse input** is stored as `X`, an AnnData `csc_matrix`: column-compressed
 with one column per gene, so each gene's values are one contiguous range.
@@ -53,8 +95,8 @@ with one column per gene, so each gene's values are one contiguous range.
 - `X/indptr`: int32 offsets, one per gene plus one
 
 (indices and offsets become int64 only if a matrix ever held 2^31 or more
-stored values.) `data` and `indices` are chunked at 16,384 values, so reading
-one gene fetches little more than that gene. A stored zero is no value and
+stored values.) `data` and `indices` are chunked at 65,536 values, so reading
+one gene fetches the few chunks that hold it. A stored zero is no value and
 is dropped (as `Matrix::drop0()` drops it); the matrix stays sparse.
 
 **Dense input** is stored as a dense float32 (or float64, as above) `X` array in tall, gene-major
@@ -71,7 +113,8 @@ viewer shows. See {doc}`05_var_gene_metadata`.
 ## Each cell's total count
 
 When `X` holds counts (every value a whole number of at least 0),
-`cellucid_prepare()` writes each cell's sum over the genes stored as
+`cellucid_prepare()` (not `cellucid_view()`, whose page sums the counts once a
+normalization asks) writes each cell's sum over the genes stored as
 `obs['total_counts']` and records it in `uns['cellucid']['totalCounts']`
 (`over = "stored genes"`), so the viewer normalizes a gene (to 10,000 counts
 per cell or the median of the cells' totals, **Session › Data mapping ›
@@ -84,9 +127,15 @@ cellucid_prepare("pbmc.zarr", "zarr", data = seurat, total_counts = "nCount_RNA"
 ```
 
 recorded with `over = "all genes"`; it must hold, for every cell, a finite
-total at least the sum of its stored genes. With several modalities name one
+total at least the sum of its stored genes. Beside
+{ref}`estimated counts <estimated-counts>` (RSEM, Salmon, alevin) the totals may
+hold fractions as the counts do; for those, only a column you name is recorded.
+With several modalities name one
 column of the cells' `obs` per modality, `total_counts = c(RNA = "nCount_RNA")`;
-without it each counts modality gets `mod/<name>/obs/total_counts`. Totals
+without it each counts modality gets `mod/<name>/obs/total_counts`. Where a
+cell has a missing value its stored genes do not add up to its library: no
+total is computed, and the web app normalizes such counts only by a column you
+name. Totals
 over every gene of the source's gene panel -- a targeted or integration panel,
 more genes than are stored but not the whole transcriptome -- are named with
 `total_counts_over = "source panel"` and recorded so (several modalities: one

@@ -102,7 +102,7 @@ schema gets a new identifier; an earlier one is no longer read):
 - `https://cellucid.com/contracts/community-annotation/merges-v3.schema.json`
 - `https://cellucid.com/ns#` (SVG export namespace)
 - `https://cellucid.com` as the figure-export `generator` / `Website` provenance
-  string embedded in every exported PNG and SVG
+  string embedded in every exported PNG, SVG and PDF
 
 Rewriting any of those to the `www` form is a **breaking change**: it
 invalidates already-published schema references and makes figures exported by
@@ -127,7 +127,7 @@ lists the full edit set. `DESCRIPTION` in `cellucid-r` is DCF and cannot carry a
 comment, so it declares the convention with a
 `Config/cellucid/version-marker: CELLUCID_VERSION` field instead.
 
-Markers only help inside one checkout. To confirm that all six repositories
+Markers only help inside one checkout. To confirm that all the repositories
 agree, run the sweep from a workspace that contains them side by side:
 
 ```bash
@@ -170,10 +170,48 @@ repository's own terms. What this site owns is the records themselves:
 Every record has the same sections: what it does now, decisions and why
 (date, decision, why, what it rules out), measurements that justify it (the
 machine and engine named), tried and reverted, known limits and open items,
-where the code and tests live. A record tells a story in plain words, with
+where the code and tests live; one with many decisions opens with the rules in
+force, as below. A record tells a story in plain words, with
 its date and its numbers. It names no finding, audit or plan id and no file
 of a repository a reader cannot open; a run of a public CI workflow is named
-by its number.
+by its number. `cellucid-python/tests/test_comment_history_contract.py` reads
+every page of this site for such ids.
+
+**A decision that a later one overtakes.** The old row stays as it stood, for
+its reason and its date, and a reader who meets it first must see that it no
+longer holds:
+
+- the old row gets, at the words that no longer hold, "(superseded on
+  2026-12-20: what holds now, the row below)"; "superseded in part" where the
+  rest of the row still holds; the section or page, or a link to the row,
+  where the new row is not beside it;
+- the new row says what it replaces, and why;
+- no row is rewritten to say something new, and none is deleted.
+
+What the page says under "In force" and "What it does now" is always of
+today: it is rewritten, not marked.
+
+**The rules in force come first.** A record with too many decisions to read
+through opens with **In force**, right after At a glance: one line a rule, by
+topic, as in
+{doc}`/user_guide/web_app/p_developer_docs/33_decisions_actions_domains_and_history`.
+A change of a rule changes its line and adds a row, together:
+
+- the line is the rule: short, in the present tense, checked against the code
+  and not against the row. It ends with the dates of the rows that made it,
+  each a link: `([2026-11-04](#history-branch-record))`;
+- the row is the reason. Its date carries its address,
+  `| [2026-11-04]{#history-branch-record} | …`: the record's word
+  (`history`, `interface`, `figure`, `analysis` or `testing`) and a few words
+  of the decision. An address does not change afterwards;
+- a row that no line leads to is no longer in force, and is marked as above;
+- the docs build fails on a link to an address that is not there.
+
+A record too long for one page is a folder: an index, and a page a topic.
+{doc}`/user_guide/web_app/p_developer_docs/38_decisions_testing_and_hosted_runners/index`
+has the rules in force on its index and a page for superseded decisions. A row
+that a later one overtook whole moves there, as it stood and marked; one that
+still holds in part stays where it is.
 
 A reference page follows the comment's rule, not the record's: it says what
 the code does now and the rule it keeps, and links to the record for the

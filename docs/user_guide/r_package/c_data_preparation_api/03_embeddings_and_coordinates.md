@@ -45,18 +45,19 @@ A row holding `NA`/`NaN` (or an infinity) is a cell the embedding does not
 place (one computed on some of the cells): it is written as given, the viewer
 leaves it out of that embedding's views and says how many cells it leaves out,
 and every other view and analysis keeps it; in the latent space it gets no
-outlier quantile. At least one cell must have finite coordinates. Names follow
-the path rules on the same page.
+outlier quantile. At least one cell must have finite coordinates. A reduction or
+reducedDim of an object that has rows for some of the cells is written the same way,
+its rows matched by the cells' names. Names follow the path rules on the same page.
 
 ## What the viewer shows first
 
 Without launch defaults the viewer shows a UMAP under its conventional name:
 `X_umap_1d`/`X_umap_2d`/`X_umap_3d`, else the first 1- to 3-column one of
-`X_umap` (a Seurat object's `umap` reduction, a SingleCellExperiment's `UMAP`
-reducedDim), `X_UMAP` (the same name in capitals, as a Seurat reduction named
-`UMAP` gives), `X_wnn.umap` and `X_ref.umap`. An object's reductions and
-reducedDims become `X_<name>` with the name's case kept, but for scater's `PCA`,
-`UMAP` and `TSNE`, which become `X_pca`, `X_umap` and `X_tsne`, and a name
+`X_umap` (an object's reduction or reducedDim `umap` or `UMAP`), `X_UMAP` (the
+same name in capitals, given as `embeddings`), `X_wnn.umap` and `X_ref.umap`. An
+object's reductions and reducedDims become `X_<name>` with the name's case kept,
+but for scater's `PCA`, `UMAP`, `TSNE` and `DiffusionMap`, which become `X_pca`,
+`X_umap`, `X_tsne` and `X_diffmap`, and a name
 that is already `X_<name>` (zellkonverter's), which stays itself. Without one of those, it picks an
 embedding for each view dimension itself, by name, and says so: a UMAP before a
 t-SNE before other layouts, and PCA, scVI, Harmony or other latent-space names

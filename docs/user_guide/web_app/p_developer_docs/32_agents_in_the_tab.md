@@ -34,16 +34,19 @@ beside the modules.
    └───────────────┬─────────┴──────────────┬────────────┘
                    ▼                        ▼
         agent/bridge/tool-call.js  runToolCall({tools, name, args, agent, turn, connection, …})
+          0. the arguments as the schema takes them: a JSON text read, an optional null left out (tool-arguments.js)
           1. the dataset's switch: refuse a cell-level read or a shaped summary (data-guard.js)
           2. getActions().dispatch(type, params, {origin: 'agent', agent, connection, turn, …})
                └─ the dispatcher passes every change to the confirmer (agent/presence/)
           3. the switch again (turned on meanwhile?), single-cell statistics and pictures left out
-          4. outcomeAsJson → MCP content (mcp-content.js): the JSON between the data tags
+          4. outcomeAsJson → MCP content (mcp-content.js): the JSON between the data tags,
+             a list of like objects as its columns and rows (result-tables.js)
 ```
 
 Every way in runs a call with `runToolCall`: one tool list
 (`bridge/mcp-tools.js` `mcpToolsOf`, from the catalog), one result
-encoding, one data guard. An agent acts only through the action dispatcher:
+encoding, one data guard. The chat bar gives its model the everyday ones of
+that list and a search for the others (below, "What a call carries"). An agent acts only through the action dispatcher:
 its changes are history steps with `origin: 'agent'`, its name, its
 connection (`meta.connection: {id, kind, client, host}`) and its turn, so the
 history groups them, Undo turn takes them back, and a permission granted
@@ -58,14 +61,16 @@ other working and says in one line what to do.
 | Folder or module | What it is |
 |---|---|
 | `agent/index.js` | `initAgents` (from `ui/core/ui-coordinator.js`): the dock at the foot of the plot, the presence, the chat bar and the share choice |
-| `agent/instructions.js` | One instruction text, `instructionsFor('connector' \| 'chat' \| 'local')`; a tool it names in backticks must exist (`tests/agent-bridge.test.mjs`) |
-| `agent/bridge/` | One tool call (`tool-call.js`), the catalog as MCP tools (`mcp-tools.js`), outcomes as MCP content (`mcp-content.js`), what a result may carry (`data-guard.js`), the calls from outside the tab (`agent-calls.js`, for the relay and local connections), the relay's WebSocket and wire (`relay-client.js`, `relay-protocol.js`), the pairing (`tab-secret.js`), connect codes and the approval link (`connect-code.js`, `connect-fragment.js`) |
+| `agent/instructions.js` | One instruction text, `instructionsFor('connector' \| 'chat' \| 'local')`, and the page of it a local connection is given at once (`LOCAL_BRIEF`); a tool it names in backticks must exist (`tests/agent-bridge.test.mjs`) |
+| `agent/bridge/` | One tool call (`tool-call.js`), the catalog as MCP tools (`mcp-tools.js`), a tool found by words and called by its name (`find-tools.js`), outcomes as MCP content (`mcp-content.js`), its lists as tables and back (`result-tables.js`), what every MCP server of ours says alike (`mcp-protocol.js`), what a result may carry (`data-guard.js`), the calls from outside the tab (`agent-calls.js`, for the relay and local connections), the relay's WebSocket and wire (`relay-client.js`, `relay-protocol.js`), the pairing (`tab-secret.js`), connect codes and the approval link (`connect-code.js`, `connect-fragment.js`) |
 | `agent/presence/` | The dispatcher's confirmer: the person's permissions, the confirm card, the activity line, the notice of what agents send |
 | `agent/chat/` | The chat bar: conversation, agent turn, context rule, keys, transcript, export, suggestions, the attached selection, the question with choices |
 | `agent/providers/` | One module per model provider behind one contract (`contract.js`): `anthropic.js`, `openai.js`, `scripted.js` (browser specs only) |
-| `agent/connect/` | The Agents panel's Claude and ChatGPT part: the connector's status line, address, approval dialog, Manage… |
+| `agent/connect/` | Agents › Your AI app: the AI apps and what each takes once (`ai-apps.js`), the choice (`app-choice.js`), the connector's status line, approval dialog, Manage… |
 | `agent/history-link.js` | The one module that knows both a chat and the history |
 | `agent/data-scope.js` | The per-dataset switch "Agents see names and summaries only", the notice, and which groups an agent shaped |
+| `agent/unseen-steps.js` | What an agent is told after a step no cell is drawn for (no embedding shown yet): it said what the plot shows while the plot was empty |
+| `agent/while-opening.js` | What an agent is told with what it reads while a saved history opens and its results are computed again: it said that the work was gone from the plot |
 
 ## The person's permissions (`agent/presence/`)
 
@@ -149,26 +154,40 @@ tool result and after any result once they changed (`agent-calls.js`
 turn (`turn-<id>`): every step the agent takes in answer carries the turn,
 the agent's name and the chat as its connection (`{id: <conversation>,
 kind: 'chat'}`). `agent-loop.js` `runAgentTurn` runs model call → tool
-calls (one after the other, in the model's order, through `runToolCall`) →
+calls (one after the other, in the model's order, a refused one not stopping the next, through `runToolCall`) →
 results → …, with the effort, the token budget (checked before the next
 model call and before a retry), Stop, waiting out a busy provider, and a
 conversation too long.
 
 - **Conversation** (`conversation.js`, pure, append only): `{id, createdAt,
-  updatedAt, epoch, summary, messages}`; messages are `user` (`text, turn,
+  updatedAt, epoch, withheld, summary, messages}`; messages are `user` (`text, turn,
   at, context?, attached?`), `assistant` (`turn, provider, agent, model,
-  parts, at, epoch, stop, detail?, usage?, otherCalls?`; parts `text`,
+  parts, at, epoch, stop, usage?, otherCalls?`; parts `text`,
   `tool-call`, `opaque`, `progress`), `tool` (`turn, results: [{id, name,
   title, content, isError, step, summariesOnly?, code?}]`; `code`: why an
   action refused, `ActionRefused`'s code, kept and never sent) and `note`
   (`stopped`, `error`, `refusal`, `limit`, `empty`, `summary`, `saved`; never sent to a model).
   Nothing sent to a model is edited afterwards (reasoning and the prompt
-  cache are bound to the prefix).
+  cache are bound to the prefix), with one exception, the person's: while the
+  dataset is set to names and summaries only, results from before are sent
+  without what the switch withholds. Turning the switch on or off starts a new
+  epoch (`keepEpoch`; `withheld` is how the last call was sent), and so does a
+  provider that refuses its earlier reasoning (the failure kind `reasoning`):
+  a model is sent only the reasoning of the epoch it is in. A turn with a
+  `refusal` note (the provider's safety check stopped its reply) is left out
+  of what is sent after it, one sentence in its place (`DECLINED_TOLD`), and
+  none of the declined reply's calls is run.
 - **Context rule** (`context.js`): the budget is the model's own window. A
   conversation that would not fit is summarized once, at the start of a
-  turn, by the same model; a new epoch starts. Every call counts: a failed
+  turn, by the same model; a new epoch starts. The last question before it and
+  its answer go with the summary word for word: "make a picture of it" is about
+  them. The summarizer reads the
+  conversation as the model is sent it, under the switch too, in a prompt no
+  cache keeps (`cacheLength: null`: nothing is sent after it). Every call counts: a failed
   or stopped try and the summarizer's calls are carried by the next message
-  (`otherCalls`), so the tokens shown and the budget count them.
+  (`otherCalls`), so the tokens shown and the budget count them. What they
+  cost is worked out when it is shown (`costOf`), from the list prices of
+  `providers/prices.js`: they are kept nowhere else, and never with a chat.
 - **Keys** (`keys.js`): this tab (`sessionStorage`) unless Remember
   (`localStorage`), `cellucid:agent-key:<provider>`; a key goes only to its
   provider's API origin, never into the DOM after it is entered, the
@@ -177,14 +196,15 @@ conversation too long.
   person's instructions, the token budget, open.
 - **Providers** (`providers/`): Anthropic Messages API from the browser and
   OpenAI's Responses API (`store: false`), models listed from each API
-  (no model list in the code), failures mapped to the contract's kinds
+  (no model list in the code: a chat starts with the newest of a line,
+  `startsWith`, until the person picks one, `contract.js` `modelToCall`), failures mapped to the contract's kinds
   (`auth`, `permission`, `quota`, `rate`, `busy`, `network`, `unreadable`,
-  `model`, `too-long`, `request`); `rate`, `busy` and `network` are waited
+  `model`, `too-long`, `reasoning`, `request`); `rate`, `busy` and `network` are waited
   out, an unreadable answer asked for once more. **Progress notes**: the
-  models Anthropic's Thinking page lists as writing notes between tool calls
-  (`anthropic.js` `PROGRESS_MODELS`: Opus 5.5, Sonnet 5.5, the Fable and
-  Mythos 5.x models) return them as `thinking` blocks, empty under the
-  default display; the provider asks those models for
+  models that always think, as the model list says (`anthropic.js`
+  `alwaysThinks`: adaptive thinking supported, turning it off and a fixed
+  budget not), write notes between tool calls and return them as `thinking`
+  blocks, empty under the default display; the provider asks those models for
   `thinking: {type: "adaptive", display: "updates"}` with the beta header
   `thinking-display-updates-2026-08-18` and streams each note's text as
   `progress` events (`contract.js`), kept as `progress` parts the chat shows
@@ -214,9 +234,26 @@ conversation too long.
   history, opening a dataset, an act outside the state, a detail left out of
   the history say so). `examples`, `additionalProperties: false` and
   `minLength` stay in the tool schemas: each is what lets a model call
-  exactly. All tools are sent with every call, none with `defer_loading`
-  beside Anthropic's tool search. The measured sizes and the options tried:
+  exactly. The measured sizes and the options tried:
   {doc}`34_decisions_agents`, Measurements.
+- **The everyday tools, and a search for the others** (`chat/tools.js`
+  `chatToolsOf`): the model is given the actions marked `everyday`, the tools
+  sessions often need (`OFTEN_CALLED`), `ask_person`, and the two tools of
+  `bridge/find-tools.js`, which an app of the packages' servers that shows its
+  model a whole list gets too ({doc}`31_local_agent_connection`).
+  `cellucid_find_tools` answers the five tools that fit the words best, each
+  whole, and names the next fifteen with their titles (`more`), or the ones
+  named (and for a name there is not, the three nearest); `cellucid_call` calls
+  one. The instructions let the model say that something cannot be done only
+  after two searches, in the person's words and by the thing's own name, and
+  ask it to say what it looked for. The list does not grow
+  with the catalog: a new method is found, not listed. A call through the
+  search is read as that tool's own as it arrives (`callMade`: the part of the
+  message carries the tool's name and arguments, and `through`), so the
+  confirm card, the switch, the figure cards, the row, the history's turn and
+  the export need no case for it; only the provider is sent the call as the
+  model wrote it (`callSent`). The summarizer is told which tools were found,
+  not their definitions.
 - **Above the message field** (`#agent-chat-tray`): a question's choices as
   buttons while it waits, and the selection chip. **Choices**
   (`ask.js`): the chat's own tool `ask_person` (2–5 choices, strict for both
@@ -241,7 +278,7 @@ conversation too long.
   as a card. Image Markdown anywhere else is shown as the text written, and
   nothing is loaded from outside the page. The conversation keeps a figure as
   its recipe: the tool and its parameters with the target the result named
-  filled in, the picture's size, the step and tracker shown, and the hash of
+  filled in, the picture's size, the step and history shown, and the hash of
   each state domain the picture depends on (a view: the data and the view's
   state, a per-view domain at the picture's own view; an analysis: its own
   window's or the panel's entry of `analysis`; Detailed: `analysis`, cells,
@@ -250,7 +287,7 @@ conversation too long.
   hashes are the ones shown; only then does it draw the picture again, by
   dispatching the same read (lazily as it scrolls into view, after a reload,
   and when the theme changes). Otherwise it says why: changed since (Show
-  step), a step no longer in the history, another dataset or tracker, or
+  step), a step no longer in the history, another dataset or history, or
   drawn while the state moved. A diagnostic whose result's values are not here
   offers Make (`compute.make`) and draws once a mount brings them, whoever
   made them. Every card opens in the analysis plots' expanded view. The images
@@ -269,11 +306,14 @@ conversation too long.
 ## Conversations and the history (`agent/history-link.js`)
 
 The chat and the history know each other only here. After every message the
-chat keeps its conversation with the tracker shown (`history.setChat(tracker,
+chat keeps its conversation with the history shown (`history.setChat(history,
 id, transcript)`; `conversation.js` `transcriptOf`: no providers' reasoning,
 no pictures: a figure is kept as its recipe, its image as a line saying it
-was there). Another tracker,
-dataset or loaded session shows its latest conversation (or a new one). A
+was there). Another history,
+dataset or loaded session shows its latest conversation (or a new one), and
+the others are in the header's menu of earlier chats (`keptConversations`); a
+load shows it from the history's `loading` event, with the pictures its file
+carries, before the page makes the results its state needs. A
 turn running when the dataset changes stops and is kept where it began,
 unless its own agent opened that dataset (an action of effect `dataset`):
 then it goes on there and the conversation is kept with both histories. A
@@ -284,7 +324,8 @@ applied), so a model accepts it again.
 
 - `turnSteps`, `stepsOfTurn`: a turn's steps from the history's turn records.
 - `revealStep` (a message to its step; the State panel registers how) and
-  `revealTurn` (a step to its message; the chat registers how).
+  `revealTurn` (a step to its message; the chat registers how, and shows the
+  earlier chat that holds the turn).
 - `noteTurn`: the chat's one-line account of a turn (`chat/export.js`
   `turnNoteOf`) kept as the turn's note through `history.note.add`
   (`from_reply`) when the agent wrote none.
@@ -316,7 +357,10 @@ an action: no agent can turn it off. It is kept per dataset identity in
 merges into what is stored and other tabs follow it through `storage`
 events); a dataset with no identity, or a browser that keeps no site data,
 keeps it for the page only. The permission settings show it for the dataset
-shown. With it on, `runToolCall` (so the chat, the connector and local
+shown. An app's local server started for names and summaries only says so with
+each call (`connection.summariesOnly`), and the page turns the switch on for the
+dataset before the first such call runs (`bridge/agent-calls.js` `scopeFor`), once:
+a person who turns it off in the window has the last word. With it on, `runToolCall` (so the chat, the connector and local
 agents alike):
 
 - refuses, before it runs, a read `data-guard.js` classifies as `cells`
@@ -352,12 +396,22 @@ agents alike):
   (`SHAPED_INPUTS['compute.result']`). A computation's summary numbers are classified by its method's
   declaration (`cellValue` in `methods/define-method.js`: QC metrics'
   medians, neighbors' 1st percentile recall, a pseudotime's root cell), never by a key's spelling, and
-  a median target of Expression values by its path (the dataset's summary,
-  `expression.transform.set`'s outcome, a computation's `resolved.target_sum`);
+  a median target of Expression values by its path (the dataset's summary, a
+  computation's `resolved.target_sum`);
+- sends of a change's answer what the change declares of it: each member of its
+  outcome is a name, a count, a setting, words, or a cell's own value
+  (`outcome` of its definition, `actions/catalog.js` `OUTCOME_KINDS`, or a function that
+  says of this value whether it is one); a cell's value is withheld and a member that is
+  not declared is left out (`outcomeAsSent`);
+- says a refusal for its reader: a refusal whose sentence names a cell's value
+  carries the sentence without it (`ActionRefused` `withheld`, its codes
+  `CELL_VALUE_REFUSALS` in `actions/refusal-codes.js`);
+- says with an answer that names a file written that the file is whole and not to be
+  opened (`fileWrittenNote`: any action with `confirm: 'writes-file'`);
 - says in words none of what it withholds. A step is said from its
   parameters and outcome (`describe`), so `stepAsSent` says it again from
   the outcome without them: the step a change's call answers with, and,
-  through `history/describe.js` `trackerAsSent`, every step of the history
+  through `history/describe.js` `historyAsSent`, every step of the history
   such a reader reads. The actions that say words for their reader
   (`SAID_FOR_THE_READER`: the history's reads, its methods text and report
   as text, its moves that answer with a replay's report or the lines of
@@ -375,7 +429,7 @@ agents alike):
 `summaries` (`SUMMARY_READS`, Compute's reads `compute.list`,
 `compute.result`, `compute.options` and `compute.price` among them, an
 analysis's settings, every move or edit of
-the history, a change that declares no result) or null. An action nobody
+the history, a change that declares its `outcome`) or null. An action nobody
 classified is refused while the switch is on, so an action added later is
 guarded before anyone classifies it, and `tests/agent-data-guard.test.mjs`
 fails until it is classified. Adding a read means adding it to
@@ -462,7 +516,10 @@ holds every route, the connection flow and the security model.
   are told apart.
 - **Tool calls** go to the pairing's Durable Object (one per browser), which
   sends them to that browser's tab focused last; `bridge/agent-calls.js`
-  runs them as connection kind `connector`. Calls of one connection share a
+  runs them as connection kind `connector`. The first answer to a connection
+  names the tab's history and dataset, and the first after another tab
+  answered it says that it is another (`history-link.js`
+  `answeringTabSentence`; `bridge/last-answers.js` is what the tabs share). Calls of one connection share a
   turn until someone else makes a step or `AGENT_TURN_IDLE_MS` passes.
 - **The view card** (`view-app.js`, `ui://cellucid/view`, MCP Apps): what a
   host that shows MCP Apps draws beside the results of `VIEW_APP.tools`
@@ -480,6 +537,11 @@ holds every route, the connection flow and the security model.
   person is being asked and to read the history once they answered, and the
   tab keeps the question open (`detach`). MCP elicitation is not used by the
   relay.
+- **A call that waits for its turn.** A call may begin only once what was
+  asked for before it is done (a save while a gene is still read, {ref}`a
+  caller's commands in order <caller-order>`). One that still waits shortly before that time runs out
+  (`relay-client.js` `CALL_WAIT_LIMIT_MS`) is ended by the tab, having done
+  nothing, and the agent is told what it waited for (`action-still-waiting`).
 - **Reconnects.** A pairing that cannot answer (its Durable Object restarting
   under a new deployment) answers a tool call with a sentence saying so and
   to read the history, a tool list with the bundled one; tabs reconnect by
@@ -518,6 +580,6 @@ holds every route, the connection flow and the security model.
 | `tests/browser/agent-data-guard.spec.mjs` | Every read walked with the switch on (three engines); the notice, the selection chip, a question's choices |
 | `tests/browser/agent-matrix.spec.mjs` | Either way in alone, both at once, one failing (the scripted model, a played Anthropic API, a played relay) |
 | `tests/browser-specs-hold-tests-contract.test.mjs` | Every browser spec file holds tests Playwright lists (a spec cut to its imports once lost thirteen tests while the run stayed green) |
-| `tests/browser/live-agents/` (`npm run test:live-agents`) | Real providers, local only, with the developer's keys (the environment's `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, else `CELLUCID_AGENT_ENV` or the checkout's `.env`); never in CI. `byok.spec.mjs` in every engine, `every-action.spec.mjs` (each action asked of Claude Haiku 5.5: it must run, or be refused only with the exact code of a fact of the fixture, `FIXTURE_FACTS`; the turn undone restores the state; `CELLUCID_SWEEP_ACTIONS` runs named actions only), `showcase.spec.mjs`, `robustness.spec.mjs`, `undo-own.spec.mjs`, and `injection.spec.mjs` (a category named like an instruction, read as data by a real model) |
+| `tests/browser/live-agents/` (`npm run test:live-agents`) | Real providers, local only, with the developer's keys (the environment's `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, else `CELLUCID_AGENT_ENV` or the checkout's `.env`); never in CI. `byok.spec.mjs` in every engine, `every-action.spec.mjs` (each action asked of the newest Claude Haiku: it must run, or be refused only with the exact code of a fact of the fixture, `FIXTURE_FACTS`; the turn undone restores the state; `CELLUCID_SWEEP_ACTIONS` runs named actions only), `showcase.spec.mjs`, `robustness.spec.mjs`, `undo-own.spec.mjs`, and `injection.spec.mjs` (a category named like an instruction, read as data by a real model) |
 
 Next: {doc}`31_local_agent_connection` (the local way in).

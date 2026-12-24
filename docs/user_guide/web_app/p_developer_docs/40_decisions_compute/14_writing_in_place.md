@@ -44,6 +44,12 @@ v3 format as the app writes it (data types, `zarr.json` of arrays and groups, co
 `c/…`, inline consolidated metadata), the counterpart of `format-v2.js`, and in no kept store's code fingerprint.
 `format-v2.js` and `element-writer.js` are untouched, so no browser converts its kept stores again.
 
+**Every array says that all its chunks are stored** ({ref}`the mark <every-chunk-stored>`). `array()` puts it among the
+array's attributes, and `finish()` writes no document of a store while an array lacks a chunk or was given one twice
+(`zarr-write-every-chunk`). A save into a folder keeps it true at every stop: an array's documents follow its last
+chunk, and a removal takes the documents before the chunks, so no document that says so is ever beside a missing
+chunk. The crash tests read every array at every stop, and a read of a marked array that lacks a chunk is refused.
+
 **Codecs follow the specification, not a simpler choice.** The v3 codecs are the Cellucid-ready AnnData
 specification's (its §3, "Codecs"), the choices cellucid-python and cellucid-r already make: `blosc` (zlib, level 6,
 byte shuffle, automatic block size) on every array Zarr v2 shuffles, `gzip` level 6 on every other, `vlen-utf8`
@@ -63,8 +69,11 @@ smooth, noisy, under 128 bytes, multi-block): flags, value size, byte size and b
 whole copies and nine raw streams among them, as numcodecs decides. The zlib streams are fflate's at level 6, so the
 bytes of a stream differ from zlib's (as the R writer's differ by zlib version); every reader inflates either.
 
-**gzip carries no time.** A gzip member's header holds a modification time; fflate writes the current time unless
-told 0, which would make a store's bytes depend on the clock. `mtime: 0`, as cellucid-python's reproducible gzip.
+**gzip carries no time and names no system.** A gzip member's header holds a modification time; fflate writes the
+current time unless told 0, which would make a store's bytes depend on the clock, so `mtime: 0`. Its header also
+names Unix (operating system 3) and the level (extra flags), where cellucid-python and cellucid-r write 255 and 0, so
+`encodeChunk` replaces fflate's ten header bytes with the one header every writer writes (`GZIP_HEADER`). zlib's own
+gzip framing names the system zlib was built for (3 on Linux, 19 on macOS): no writer uses it.
 
 **Documents.** As zarr-python writes them, member for member and in its order (`storage_transformers: []`, a
 one-byte type's `bytes` codec without a byte order, a group's entry in consolidated metadata with its own empty
@@ -136,7 +145,10 @@ and no listing of the folder (`anndata-reader-worker.js` `adoptSaved`):
    the old (the same rows, the row pointers earlier views read, the store's whole decoded chunks), its frames'
    columns and `uns['cellucid']` read again; the elements written are the file's own and leave the mount (a result
    none of whose elements is still mounted is let go, as a mount lets it go); what was decoded of an element whose
-   files another took the place of, or that was removed, goes (`decoded-chunks.js` `forgetUnder`). Its answer is a
+   files another took the place of, or that was removed, goes (`decoded-chunks.js` `forgetUnder`). An element at a
+   path gone that the folder held as read, holds no more and no result presents left the dataset, named by the save
+   or not, and is removed as one named is (one an interrupted save had added to a listed folder, undone by the save
+   that finished it, which names only what that save hid). Its answer is a
    mount snapshot: the client takes it as a mount's, and the page's computed data follows it
    (`computed-data.js` `fileChanged`: the record of results the file holds read again, the mapping moved off an
    element that left, the lists followed).
@@ -171,7 +183,8 @@ and no listing of the folder (`anndata-reader-worker.js` `adoptSaved`):
    (`BaseAnnDataAdapter._followFolder`), and the page follows the mount (`anndata-copy-save.js` `saveIntoFolder`:
    `computed.fileChanged`) before the failure is said. An element the undoing removed (one this save was removing,
    whose removal had begun) leaves the page. The next save finds the folder as the reader has it, and asks for no
-   reopen.
+   reopen. An interrupted save that a save finishes first is handed over the same way, and that save fails
+   `folder-save-finished`, to be made again on the folder as it is now (Decisions, "Recovery").
 
 #### The columns Cellucid wrote, listed beside a launch's columns
 
@@ -242,9 +255,10 @@ the launch does not name stays out.
   otherwise finds it changed. A second save while one runs is refused at once rather than queued (it would find the
   folder changed anyway).
 - **A save that stops before it writes says why as a code (2026-12-06)**, beside its words (`in-place.js`
-  `stopped`): `FOLDER_BUSY` (another tab holds the folder's lock), `FOLDER_CHANGED` (the folder is not as read),
-  `FOLDER_HOLDS_UNLISTED` (a path the save would make is on disk though the folder does not list it),
-  `SAVE_FINISHED` (this save finished an interrupted one), `INTERRUPTED_CHANGED` (the folder changed after a save
+  `stopped`): `folder-save-elsewhere` (another tab holds the folder's lock), `folder-changed` (the folder is not as read),
+  `folder-holds-unlisted` (a path the save would make is on disk though the folder does not list it),
+  `folder-save-finished` (this save finished an interrupted one), `save-folder-open-again` (it did, and the open
+  dataset could not take what that changed, as after a save of its own it cannot take), `folder-changed-since-interrupted` (the folder changed after a save
   was interrupted, so that save is not finished). The reader worker carries the code to the page, and a test tells
   one stop from another by it, never by the sentence.
 - **Recovery.** The next save finishes a journalled save first, but only a folder as that save could have left
@@ -266,9 +280,13 @@ the launch does not name stays out.
   folder is touched, and the next save meets no journal and writes into the folder as it is. Removing the file by hand
   works too, but a folder picker hides a name that starts with a dot. Stopped in hide or write, a save is undone (what it added removed,
   what it hid removed; a replaced element cannot come back without its old bytes); stopped in show or records, it
-  is finished from the journal (frames, consolidated metadata, records, each written again whole). If that changed
-  a file the reader read, or undid what a listed folder showed, the save stops with "A save into this folder had
-  been interrupted; it is finished now. Open the folder again to save into it."; otherwise it goes on. The journal
+  is finished from the journal (frames, consolidated metadata, records, each written again whole). If that wrote a
+  file, or undid what a listed folder showed, the reader takes in what it changed first (`onRecovered`, as for a
+  save undone: under the folder's lock, no reopen), and the save stops with "A save into this folder had been
+  interrupted; it is finished now, and the dataset shows the folder as it is. Save again to write this one."
+  (2026-12-21): the save was planned, and the person asked, on the folder before the finish, which may have made an
+  element it writes the folder's or an earlier save's mark another, so it is planned and asked again rather than
+  planned again under the lock behind the person's answer. Otherwise it goes on. The journal
   is read with the Zarr JSON reader (a document holding a bare NaN reads back). The checks compare what the
   recovery writes over (a frame's column list, the documents below a path it removes, a record's bytes): without
   them, a save adding an obs column, cut short while writing, then another program dropping an obs column and
@@ -308,17 +326,17 @@ the launch does not name stays out.
   earlier save into the folder wrote, is written (it is Cellucid's element). A column renamed is never applied in
   place, even one Cellucid wrote: a rename in place would be a remove and an add under another id, which the owner's rule
   allows but which the copy's plan does not express as one row; left to a copy.
-- **Removal (`remove`, a new `ApplyRow` status).** An element an earlier save into the folder wrote of a computed
-  result is removed when no result of the step holds its key and a step on the path from the tracker's opening to
+- **Removal (`remove`, one of `history/model.js` `APPLY_ROW_STATUSES`).** An element an earlier save into the folder wrote of a computed
+  result is removed when no result of the step holds its key and a step on the path from the history's opening to
   the saved step mounted that result (`mountedOnPath`: the results of every `computed` value on the path). A fresh
-  opening's tracker never mounted it, so a later visit removes nothing it did not see. Columns (fields,
+  opening's history never mounted it, so a later visit removes nothing it did not see. Columns (fields,
   highlights) are never removed: a deleted field is recorded, not applied, as in the copy. The `follows` rule's
   removal is the other `remove`, planned by every writer alike (the apply plan's rules above).
 - **The record of computed results** drops, in place only, the keys of elements an earlier save wrote that the
   folder no longer holds (a replacing save stopped once it had hidden them: `copy-target.js` answers such an entry
   without an element). A copy keeps the record as it reads it, as the packages do (the golden's expectations stand).
 - **Ids.** A computed element is marked with its result's id (what `uns['cellucid']['computed']` names it by, so a
-  removal can find its result); a user field's column `field:<source>:<id>`, a highlight group's
+  removal can find its result; the code of its values is in that record, not in the mark); a user field's column `field:<source>:<id>`, a highlight group's
   `highlight:<page id>:<group id>`, a gene set's column `gene-set:<name>`, an `uns` value `uns:<key>`. A replaced
   element is written under its new id and replaces the id both marks name now.
 - **Letter case.** In place, a column or `uns` key held in another letter case is the same file on a folder of a
@@ -338,7 +356,7 @@ the launch does not name stays out.
   disables the choice with one line: the browser; a file, a link or a served store; a folder without its handle.
   `in_place: true` where it is not offered is refused with the same line.
 - **The questions.** The Save dialog asks where (one short line a choice: "Needs Chrome or Edge.", "Only a Zarr
-  folder opened from this computer.", "Open the folder with Open… first."; the (i) on what a save into the folder
+  folder opened from this computer.", "Open the folder with Open data › Open… first."; the (i) on what a save into the folder
   writes and why only Chrome and Edge can; the dialog as wide as its longest line, so nothing wraps); the folder's question lists what the save adds, replaces, removes,
   leaves to a copy and leaves out, one line a group, the names behind a click (`<details>`), before anything is
   written. Both are the app's native modal dialogs, the same in every engine. The person's Save, then "Save into
@@ -428,10 +446,10 @@ lists in the same tab too.
   save into the folder the adapter asks again, before the page takes the save's mount.
 - *Never refuses.* A record this viewer cannot read names nothing (`recordEntries`, now the one parser of
   Cellucid's JSON-text records: `computed` at opening and `in_place` in the save use it too).
-- *One key parser.* `anndata-cellucid-metadata.js` `elementOfKey` reads `slot/key` and `<modality>:slot/key` (the form
-  `elementKey`/`inPlaceKey` write); `in-place.js` used its own copy, now removed.
-- *A named column the file lacks* still refuses the opening, with the columns it has (`_requireNamedObsKeys`, at
-  opening only). Before, that check was skipped whenever something was mounted; after a mount or an in-place save a
+- *One key parser.* `anndata/cellucid-records.js` `elementOfKey` reads `slot/key` and `<modality>:slot/key` (the form
+  `elementKey`/`inPlaceKey` write), for the save, the opening and the `.rds` reader alike.
+- *A named column the file lacks* is met at the opening only (`_requireNamedObsKeys`): a caller's list refuses it, with
+  the columns the file has; the file's own list gives way, and every column is listed (`_named`). Before, that check was skipped whenever something was mounted; after a mount or an in-place save a
   named column the file no longer holds is simply not listed, never a failure in the middle of a save.
 - *Order.* The named columns in their order, then the written and mounted ones in the file's order; a mount keeps its
   own order (`fieldsInMountOrder`).
@@ -440,7 +458,7 @@ lists in the same tab too.
 `vectorFieldDefault`, `expression`, `geneIdColumn` choose a default and leave every element listed; there is no
 `varKeys`. The obsm column fields are listed by the reader's own rule (`obsmColumnFields`), not by the launch.
 Found and left for the three writers: a copy or an apply that **renames** a column leaves
-`uns['cellucid']` naming the old one (`defaults.obsKeys`: the written file refuses to open; `totalCounts.field`,
+`uns['cellucid']` naming the old one (`defaults.obsKeys`: the written file lists every column; `totalCounts.field`,
 `outlierQuantiles.fields`: their records are lost). The fix is in the three writers.
 
 ### Measurements that justify it
@@ -469,12 +487,12 @@ elements are never touched. A folder without consolidated metadata has no commit
 as its documents land, every array whole (a multi-file element can be partly added or removed for that reader;
 no browser API makes several files one). The next save finishes every stop.
 
-Proved by `tests/anndata-in-place-contract.test.mjs`: a crash injected at every disk operation in turn (an entry
+Proved by `tests/anndata-in-place-crashes-<k>-of-3.test.mjs` (`anndata-in-place-crashes.mjs`): a crash injected at every disk operation in turn (an entry
 made, a stream opened, written, closed, aborted, a move, each entry removed), on anndata 0.12's Zarr v2 and v3
 folders consolidated and not and a Cellucid-ready store (adding saves of about 150 operations), and on v2, v3 and
 a listed v3 folder (replacing and removing saves of about 145): read after each stop by the consolidated metadata
 alone and by the app's own opening, then saved again until done, the result equal to a save never stopped. And by
-`tests/anndata-round-trip-cross-language.test.mjs`, beside the round-trip matrix ({ref}`compute-record-round-trip`):
+`tests/anndata-round-trip-cross-language-folders-<k>-of-3.test.mjs`, beside the round-trip matrix ({ref}`compute-record-round-trip`):
 anndata, zarr-python (consolidated and listed), scanpy, mudata
 and cellucid-r read every folder left, whole and stopped at every operation.
 
@@ -547,12 +565,6 @@ Nothing timed: the read is one `uns` record, only for a launch naming `obsKeys`.
 - A rename of a column Cellucid itself wrote into the folder is left to a copy.
 - The check on a real folder with read-write permission in Chrome is the owner's (automation cannot grant it).
 
-#### After the save: the reader adopts the folder
-
-- An interrupted save the next save finishes (`finishInterrupted`) that rewrote a document the reader read still
-  stops that save with "Open the folder again" (`SAVE_FINISHED`): the elements that save wrote or removed are not
-  the reader's to name from its journal.
-
 #### The columns Cellucid wrote, listed beside a launch's columns
 
 `prepare()`/`cellucid_prepare()` write a new file without the packages' records: a column an
@@ -564,7 +576,7 @@ apply wrote, prepared again with `obs_keys` that do not name it, is the new file
 | What | Code | Tests |
 | --- | --- | --- |
 | The store writer | `formats/zarr/writer.js` (`ZarrStoreWriter`, `STORE_FORMATS`), `formats/zarr/format-v3.js`, `formats/zarr/stores/folder-writer.js` | `zarr-writer-v3-contract`, `zarr-format-codecs` |
-| The save's protocol | `data/anndata/write/in-place.js` (`writeInPlace`, `recover`), `write/copy.js` (`IN_PLACE_ATTRIBUTE`), `write/ready-writer.js`, `formats/zarr/open.js` | `anndata-in-place-contract`, `anndata-round-trip-in-place`, `anndata-round-trip-cross-language`, `zarr-folder-reads` |
+| The save's protocol | `data/anndata/write/in-place.js` (`writeInPlace`, `recover`), `write/copy.js` (`IN_PLACE_ATTRIBUTE`), `write/ready-writer.js`, `formats/zarr/open.js` | `anndata-in-place-contract`, `anndata-in-place-crashes-<k>-of-3`, `anndata-round-trip-in-place`, `anndata-round-trip-cross-language-folders-<k>-of-3`, `zarr-folder-reads` |
 | The plan, the dialog, the permission | `app/history/exports/anndata-copy.js` (`planAnnDataCopy({inPlace})`), `app/history/anndata-copy-save.js` (`folderOffer`), `app/ui/modules/state/save-anndata-dialog.js`, `app/library/local-file-handles.js` (`writePermission`, `keepWrittenFolder`), `app/agent/presence/permissions.js` (`writes-dataset`) | `history-anndata-copy`, `history-anndata-copy-save`, `local-folder`; browser `anndata-in-place.spec` |
 | After the save | `data/anndata-reader-worker.js` (`adoptSaved`), `data/anndata/open.js` (`refreshFolderStore`), the reader's `adoptFolderChanges`, `transcode/space.js` (`refileKept`), `data/kept/computed-store.js` (`refile`), `app/compute/computed-data.js` (`fileChanged`) | `anndata-reader-folder-changes`, `open-cells-folder-reuse`; browser `open-cells-in-place.spec` |
-| The columns Cellucid wrote | `data/anndata-cellucid-metadata.js` (`writtenObsKeys`, `recordEntries`, `elementOfKey`), `base-anndata-adapter.js` (`_shownObsKeys`) | the round-trip matrix's drivers (`tests/helpers/anndata-round-trip.mjs`: an apply's or a save's columns listed beside a launch's) |
+| The columns Cellucid wrote | `data/anndata-cellucid-metadata.js` (`writtenObsKeys`), `data/anndata/cellucid-records.js` (`recordEntries`, `elementOfKey`), `base-anndata-adapter.js` (`_shownObsKeys`) | the round-trip matrix's drivers (`tests/helpers/anndata-round-trip.mjs`: an apply's or a save's columns listed beside a launch's) |

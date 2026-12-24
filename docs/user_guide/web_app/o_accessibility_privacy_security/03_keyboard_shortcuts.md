@@ -14,7 +14,7 @@ moves the camera for as long as it is held. On a Mac, {kbd}`⌘` stands for {kbd
 
 ## General
 
-Anywhere on the page, unless focus is in a text field, a list or a dialog (which keep the keys typed in them).
+Anywhere on the page, unless focus is in a text field, a list or a dialog (which keep the keys typed in them; only Esc for the messages opened over a dialog acts there).
 
 | Keys | What it does |
 |---|---|
@@ -23,10 +23,13 @@ Anywhere on the page, unless focus is in a text field, a list or a dialog (which
 | {kbd}`H` | Toggle sidebar |
 | {kbd}`1` {kbd}`2` {kbd}`3` | Embedding · again: next. 1D, 2D or 3D: that dimension's default embedding in the selected view; press again for its next embedding. |
 | {kbd}`O` {kbd}`P` {kbd}`G` | Navigation mode |
+| {kbd}`↑` {kbd}`↓` | Next or previous panel. On the heading of a panel of the sidebar; Home and End go to the first and the last. |
 | {kbd}`?` | Show shortcuts |
+| {kbd}`Ctrl+K` | Find. A gene, a field, an analysis, a setting or a dataset, by its name. It works in a text field too. |
 | {kbd}`/` | Open the chat |
 | {kbd}`Ctrl+Z` | Undo the last step |
 | {kbd}`Shift+Ctrl+Z` / {kbd}`Ctrl+Y` | Redo. Ctrl+Y redoes too, except on a Mac; on a Mac, ⌘ stands for Ctrl. |
+| {kbd}`Esc` | Fold the opened messages. Messages opened over a dialog; Esc again closes the dialog. |
 
 ## Navigation
 
@@ -65,6 +68,8 @@ On the plot, with a selection tool chosen.
 | {kbd}`Alt`+drag | Drag with the active tool |
 | {kbd}`Shift+Alt`+click | Add to selection |
 | {kbd}`Ctrl+Alt`+click | Subtract. Subtract from the selection. |
+| {kbd}`Enter` | Box: start, then select. With Box chosen and the plot focused: a box from the center of the view. Shift+Enter adds, Ctrl+Enter subtracts. Esc, Tab or a click on the plot lets it go. |
+| {kbd}`←` {kbd}`→` {kbd}`↑` {kbd}`↓` | Box: size it. With Shift, in larger steps. |
 | {kbd}`Esc` | Cancel selection |
 | {kbd}`Esc` | Leave Select mode |
 | {kbd}`X` | Clear highlights |
@@ -90,7 +95,18 @@ A focused row of the History list (State panel); the History (i) lists them too.
 | {kbd}`Ctrl+Shift+B` | Branch from here. Branch from the step selected. |
 | {kbd}`/` | Search the history |
 | {kbd}`Esc` | Close the details. With no details open, keep only this row selected. |
+| {kbd}`→` {kbd}`←` | Next or previous step of a tour. PgDn and PgUp too, which a presenter’s clicker sends. |
 | {kbd}`Esc` | Stop a tour of the history |
+
+## Categories, groups and genes
+
+A row of the legend's categories, of an analysis's groups or of a marker list, or a gene of a gene set. Tab stops at one row of such a list, the one last used, goes through its controls and leaves the list; these keys go from row to row.
+
+| Keys | What it does |
+|---|---|
+| {kbd}`↑` {kbd}`↓` | Next or previous row. The same control of it; Tab goes through a row, then on from the list. |
+| {kbd}`Home` {kbd}`End` | First or last row |
+| {kbd}`F2` | Rename a category. Or double-click its name. |
 
 ## Moving by keys
 

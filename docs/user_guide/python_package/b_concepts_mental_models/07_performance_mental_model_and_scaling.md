@@ -44,9 +44,11 @@ This is the recommended path for:
 
 ### Any AnnData (`show_anndata(...)`)
 
-The server computes nothing. It reads the store's metadata once (cell and gene
-counts, the names of the stored elements — never an array), checks the launch
-choices you named, and serves the store's bytes. The web app's own HDF5/Zarr
+The server starts from the store's metadata alone (cell and gene counts, the
+names of the stored elements — never an array), checks the launch choices you
+named, and serves the bytes it is asked for: a store `prepare()` wrote as it is,
+any other in priority order, its expression matrix laid out gene by gene in the
+background. The web app's own HDF5/Zarr
 reader then reads the store in place with HTTP range requests.
 
 What gets “paid at view time”, in the browser:
@@ -174,12 +176,12 @@ The viewer reads the data where it is, and the costs follow the storage:
 - a row-major (CSR) matrix costs one gene index, built in the browser on the
   first gene; a column-major (CSC) matrix reads each gene as one contiguous
   range,
-- an in-memory AnnData, and an AnnData file not in priority order, are served
+- an in-memory AnnData or MuData, and a file not in priority order, are served
   in priority order, each chunk made from the source as the viewer asks, so a
   subsample sends only its cells; an in-memory cell-major `X` is laid out
   gene-major once, in the background, into memory-mapped files (disk for one
-  uncompressed copy of the matrix), and a MuData is written to a temporary
-  `.h5mu`, all removed when the server stops or Python exits,
+  uncompressed copy of the matrix), removed when the server stops or Python
+  exits,
 - a store holding an array the browser cannot decode (an HDF5 filter such as
   Blosc or Zstandard, a Zarr codec such as bz2) is decoded on the kernel,
   chunk by chunk as the viewer asks; startup names those arrays.
@@ -197,10 +199,7 @@ Remote notebooks add complexity:
 
 Mitigations:
 - use a fixed port and SSH tunnel,
-- keep the file on a local SSD of the compute node if possible,
-- ensure the configured viewer source and selected generation directory have
-  adequate throughput (see
-  {doc}`06_privacy_security_and_offline_vs_online`).
+- keep the file on a local SSD of the compute node if possible.
 
 ### “My prepared file is huge”
 
@@ -232,40 +231,29 @@ Fix:
 ### Symptom: “The first load takes forever”
 
 Likely causes:
-- the complete configured web generation is being fetched and verified for
-  this startup,
+- the first start on this computer downloads the web app (about 7 MB),
 - very large embeddings (millions of cells),
 - slow disk.
 
 How to confirm:
-- Run `viewer.debug_connection()` and check `web_ui.cache` and `viewer_index_probe`.
 - Watch network requests in the browser devtools network tab.
 
 Fix:
-- diagnose source download or generation-directory throughput,
 - write a Cellucid-ready AnnData with `prepare()`,
 - move data to faster storage.
 
 ### Symptom: “Startup sat there for minutes with nothing happening”
 
 Likely causes:
-- the viewer generation is being fetched (every viewer-serving startup
-  downloads and verifies the complete generation again),
-- a gene was asked for before its file's matrix was counted: a cell-major
-  `X` of a file is counted, then laid out gene-major in the background, and
-  until it is counted the viewer is told to ask again (`503`, `Retry-After`);
-  once counted, a gene asked for before it is laid out is made at once: what
-  the layout has placed is copied, and the rest found by one scan of the
-  file's column indices (slower than after the layout; the layout is waited
-  for only when it ends sooner).
+- a gene was asked for before its file's matrix was reordered by gene: a
+  cell-major `X` of a file is read once, counted and laid out gene-major in the
+  background. A gene asked for meanwhile waits until the file is read; the (i)
+  of its notification says how far that is.
 
 How to confirm:
 - read the last line printed. Each of the four steps names the phase it is in.
 
 Fix:
-- make the configured web source fast to reach from the Python runtime (each
-  startup fetches the generation in full; a previous one is never served
-  instead),
 - serve the `.h5ad` or Zarr store from disk instead of an in-memory object,
 - rewrite a store whose arrays use a codec the browser cannot decode with one
   it can (gzip, LZF for HDF5).

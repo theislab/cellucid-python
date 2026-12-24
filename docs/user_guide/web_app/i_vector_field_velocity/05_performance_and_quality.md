@@ -11,10 +11,11 @@
 
 ## Performance mental model (what actually scales)
 
-The vector field overlay is GPU-intensive for two independent reasons:
+The vector field overlay is GPU-intensive for three independent reasons:
 
 1) **Particles** (simulation + drawing)  
-2) **Trails + post-processing** (full-screen passes, bloom, compositing)
+2) **Trails + post-processing** (full-screen passes, bloom, compositing)  
+3) **The cells under the flow**, where they have to be drawn again with it
 
 Understanding which part is limiting you makes performance tuning much faster.
 
@@ -47,23 +48,33 @@ Bloom involves multiple blur passes. Even with the default “subtle bloom”, i
 - you have many views open
 - particle density and trail persistence are high (more bright pixels → more bloom work)
 
+The glow is as wide, and its blur costs as much, on a retina screen as on any
+other: it is sized in the page's own (CSS) pixels.
+
 If you need speed, set `Bloom strength` to `0.00` first.
 
-### 4) `Sync with LOD` only helps below full detail
+### 4) The cells are drawn once, unless antialiasing is on
+
+While the camera stands still the cells are drawn once and kept, and each frame of
+the flow is drawn over them: the size of the dataset then costs nothing. With
+**Visualization → Performance → Antialiasing** on, every frame of the flow draws the
+cells again. It switches itself off for large datasets; if you switched it on and the
+flow is slow, switch it off. While you turn or zoom, the cells are drawn in every
+frame either way.
+
+### 5) `Sync with LOD` only helps below full detail
 
 `Sync with LOD` reduces particle work, but only while the renderer is actually
 drawing a reduced set of cells. The LOD ladder runs from level `0` (coarsest) to
 the last level (full detail), and the overlay multiplies its particle count by a
 step measured from full detail: `1.0` at full detail, `0.5` one or two levels
-below, `0.25` three to five levels below, and `0` — the overlay is disposed —
-at six or more.
+below, and `0.25` three or more levels below, the least.
 
 Adaptive selection has a floor: `Auto` never picks a level holding fewer than
 `min(2,000,000, total cells ÷ 8)` points, so it reduces by at most 8× and never
 takes a large atlas below two million points. That floor is around nine levels
-below full detail at any size, so every step of this scale — `0.5`, `0.25`, and
-disposal — is reachable under `Auto` on a 300K-cell dataset as well as on an
-18M-cell one.
+below full detail at any size, so both steps of this scale are reachable under
+`Auto` on a 300K-cell dataset as well as on an 18M-cell one.
 
 To benefit:
 

@@ -30,6 +30,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import pytest
 from _web_root import assert_shared_file
 
@@ -54,7 +55,7 @@ def test_the_fixture_is_the_web_apps_byte_for_byte() -> None:
 
 def test_the_fixture_has_the_sections_this_suite_runs() -> None:
     fixture = _fixture()
-    assert fixture["version"] == 10
+    assert fixture["version"] == 11
     assert list(fixture) == [
         "_about",
         "version",
@@ -93,6 +94,13 @@ def test_make_unique_names(case: dict[str, Any]) -> None:
     assert len(set(result.names)) == len(result.names)
 
 
+def test_a_gene_with_no_name_is_named_by_its_position() -> None:
+    """One empty entry of the var index leaves the others their names, as the viewer names them."""
+    var = pd.DataFrame({"symbol": ["A", "", ""]}, index=["a", "", "c"])
+    assert dm.column_gene_names(var, None).names == ["a", "1", "c"]
+    assert dm.column_gene_names(var, "symbol").names == ["A", "1", "c"]
+
+
 @pytest.mark.filterwarnings("ignore:Suffix used:UserWarning")
 @pytest.mark.parametrize(
     "case",
@@ -100,17 +108,11 @@ def test_make_unique_names(case: dict[str, Any]) -> None:
     ids=lambda case: case["name"],
 )
 def test_make_unique_names_is_anndata_make_index_unique(case: dict[str, Any]) -> None:
-    """The rule is anndata's own, once empty names have taken their index name."""
+    """The rule is anndata's own, once empty names have taken their index name (of the index, unique by it too)."""
     import anndata.utils as anndata_utils
     import pandas as pd
-    filled = [
-        index_name if name in ("", None) else name
-        for name, index_name in zip(
-            case["names"],
-            case["index"] if case["index"] is not None else [None] * len(case["names"]),
-            strict=True,
-        )
-    ]
+    index = [None] * len(case["names"]) if case["index"] is None else anndata_utils.make_index_unique(pd.Index(case["index"], dtype=object))
+    filled = [index_name if name in ("", None) else name for name, index_name in zip(case["names"], index, strict=True)]
     reference = anndata_utils.make_index_unique(pd.Index(filled, dtype=object), join=case["join"])
     assert list(reference) == case["expected"]["names"]
 
@@ -200,7 +202,7 @@ def test_mapping_report(case: dict[str, Any]) -> None:
 def test_a_mapping_report_is_of_a_valid_mapping_only() -> None:
     with pytest.raises(dm.DataMappingError) as raised:
         dm.mapping_report({"kind": "anndata"})
-    assert raised.value.code == "keys"
+    assert raised.value.code == "mapping-keys"
 
 
 @pytest.mark.parametrize("case", _cases("embeddingSlots"), ids=lambda case: case["name"])

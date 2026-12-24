@@ -36,7 +36,7 @@ notebook's own connection (a Jupyter comm). No port, no server.
 A small local HTTP server, started by a browser-tab viewer (`AnnDataViewer`,
 `serve_anndata`, `cellucid serve`). It serves:
 - the AnnData store's bytes, read by the viewer with range requests
-- the exact verified viewer generation
+- the web app
 - special endpoints like:
   - `/_cellucid/health`
   - `/_cellucid/info`
@@ -79,12 +79,12 @@ Browser security concepts that explain many failures:
 
 See {doc}`13_security_cors_origins_and_mixed_content`.
 
-### Verified local web generation
-A browser-tab server establishes the viewer UI assets declared by `https://www.cellucid.com` (verified, cached on disk) at every start and serves them from the same origin as the dataset. A notebook widget keeps none: the browser loads the app from `web_source_url`.
+### The web app on this computer
+A browser-tab server serves the web app from a copy it keeps, fetched from `https://www.cellucid.com` at the first start and brought up to date at later ones, from the same origin as the dataset. A notebook widget keeps none: the browser loads the app from `web_source_url`.
 
 Controls (browser-tab viewers):
-- Generation location: `web_cache_dir=...`
-- Clear cache: `cellucid.clear_web_cache()` or `viewer.clear_web_cache()`
+- Its folder: `web_cache_dir=...`
+- Remove it: `cellucid.clear_web_cache()` or `viewer.clear_web_cache()`
 
 ## Mental model (one diagram)
 

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import ast
 import binascii
+import contextlib
+import gzip
 import hashlib
 import inspect
 import json
@@ -16,11 +18,13 @@ from pathlib import Path
 
 import h5py
 import pytest
+from _r_package import evaluated_by_r
 from _repository_source import CHILD_PROCESS_FENCE
-from _web_root import node_executable
+from _web_root import exported_by_web, node_executable, sibling_file, web_file
 
 import cellucid
 from cellucid.data_mapping import EMBEDDING_KEY_PREFIX, parse_vector_field_key
+from cellucid.jupyter._actions import action_catalog, tool_name, writes_file
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 README = REPOSITORY_ROOT / "README.md"
@@ -45,6 +49,7 @@ PYTHON_FENCE_INFO = {
     "{code-cell} python",
     "{code-cell} py",
 }
+R_FENCE_INFO = {"r", "{code-block} r", "{code-cell} r"}
 PUBLIC_CALL_NAMES = {name for name in cellucid.__all__ if callable(getattr(cellucid, name))} | {
     "from_file",
 }
@@ -240,6 +245,28 @@ def _call_name(call: ast.Call) -> str | None:
     return None
 
 
+def _made_by_others(tree: ast.Module) -> set[str]:
+    """The names an example gives to what a function of another package answers (``model = cnmf.cNMF(...)``).
+
+    A package is a name the example calls a function of and gives to nothing itself.
+    """
+    made = {
+        target.id: node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    return {
+        name
+        for name, value in made.items()
+        if isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Attribute)
+        and isinstance(value.func.value, ast.Name)
+        and value.func.value.id not in {"cellucid", "viewer", *made}
+    }
+
+
 def test_python_examples_are_syntactically_complete() -> None:
     failures: list[str] = []
     for location, source in _all_python_sources():
@@ -266,6 +293,7 @@ def test_runnable_python_examples_match_current_public_signatures() -> None:
     failures: list[str] = []
 
     for location, tree in _python_examples():
+        made_by_others = _made_by_others(tree)
         for node in ast.walk(tree):
             # A name imported from the package is one the package exports.
             if isinstance(node, ast.ImportFrom) and node.module == "cellucid" and node.level == 0:
@@ -287,6 +315,13 @@ def test_runnable_python_examples_match_current_public_signatures() -> None:
                 and name not in cellucid.__all__
             ):
                 failures.append(f"{location}:{node.lineno}: cellucid.{name} is not a function of the package")
+                continue
+            # A method of what another package made is that package's (cNMF's model.prepare(...)).
+            if (
+                isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in made_by_others
+            ):
                 continue
             # A method called on a viewer is the viewer's (viewer.pull(adata)
             # is AnnDataViewer.pull, not cellucid.pull(adata, source)).
@@ -372,6 +407,199 @@ def test_runnable_python_examples_match_current_public_signatures() -> None:
     assert not failures, "\n".join(failures)
 
 
+def _r_sources() -> Iterator[tuple[str, str]]:
+    """The R examples of the pages and of the R notebooks, as :func:`_python_sources`."""
+    for path in _markdown_files():
+        text = path.read_text(encoding="utf-8")
+        for match in PYTHON_FENCE_PATTERN.finditer(text):
+            if match.group("info").strip().lower() in R_FENCE_INFO:
+                line = text[: match.start("source")].count("\n") + 1
+                yield f"{path.relative_to(REPOSITORY_ROOT)}:{line}", textwrap.dedent(match.group("source"))
+    for path in _notebook_files():
+        notebook = json.loads(path.read_text(encoding="utf-8"))
+        if notebook.get("metadata", {}).get("kernelspec", {}).get("language", "").lower() != "r":
+            continue
+        for cell_number, cell in enumerate(notebook.get("cells", []), start=1):
+            if cell.get("cell_type") == "code":
+                yield f"{path.relative_to(REPOSITORY_ROOT)}:cell {cell_number}", "".join(cell.get("source", []))
+
+
+#: What is wrong with the R examples of the JSON file EXAMPLES ([where, source] each): an
+#: example that does not parse, a call of a cellucid function that does not
+#: exist, and a call its function does not take. R matches the arguments
+#: itself (match.call); what lands in the dots of cellucid_view() and
+#: cellucid_serve() must be an argument of cellucid_prepare().
+_WRONG_R_CALLS = """local({
+  exported <- getNamespaceExports('cellucid')
+  wrong <- character()
+  say <- function(...) wrong <<- c(wrong, paste0(...))
+  check <- function(call, where) {
+    named <- call[[1L]]
+    if (is.call(named) && identical(named[[1L]], as.name('::'))) named <- named[[3L]]
+    if (!is.name(named)) return()
+    name <- as.character(named)
+    if (!name %in% exported) {
+      if (startsWith(name, 'cellucid_')) say(where, ': the package exports no ', name, '()')
+      return()
+    }
+    fn <- getExportedValue('cellucid', name)
+    given <- as.list(call)[-1L]
+    if (!is.function(fn) || any(vapply(given, identical, NA, as.name('...')))) return()
+    matched <- tryCatch(match.call(fn, call), error = function(e) {
+      say(where, ': ', name, '(): ', conditionMessage(e))
+      NULL
+    })
+    if (is.null(matched) || !name %in% c('cellucid_view', 'cellucid_serve')) return()
+    unknown <- setdiff(names(given), c('', names(formals(fn)), names(formals(cellucid_prepare))))
+    if (length(unknown)) say(where, ': ', name, '() takes no ', paste(unknown, collapse = ', '))
+  }
+  walk <- function(expression, where) {
+    if (is.call(expression)) check(expression, where)
+    if (!is.recursive(expression)) return()
+    parts <- as.list(expression)
+    # x[i, ] holds an empty argument, which cannot be passed on.
+    for (i in seq_along(parts)) if (!identical(parts[[i]], quote(expr = ))) walk(parts[[i]], where)
+  }
+  for (example in jsonlite::fromJSON(EXAMPLES, simplifyVector = FALSE)) {
+    parsed <- tryCatch(parse(text = example[[2L]], keep.source = FALSE), error = function(e) {
+      say(example[[1L]], ': ', conditionMessage(e))
+      NULL
+    })
+    for (expression in as.list(parsed)) walk(expression, example[[1L]])
+  }
+  wrong
+})"""
+
+
+def test_r_examples_match_the_current_signatures_of_the_r_package(tmp_path: Path) -> None:
+    examples = tmp_path / "examples.json"
+    examples.write_text(json.dumps(list(_r_sources())), encoding="utf-8")
+    assert evaluated_by_r(_WRONG_R_CALLS.replace("EXAMPLES", json.dumps(examples.as_posix()))) == []
+
+
+#: What the viewer refuses of the calls on standard input ([where, action, parameters] each), by the web app's own
+#: check of each parameter.
+_REFUSED_BY_THE_VIEWER = """
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const [catalogModule, schemaModule] = process.argv.slice(1).map(file => pathToFileURL(file).href);
+const catalog = (await import(catalogModule)).getActionCatalog();
+const { schemaProblem } = await import(schemaModule);
+const refused = [];
+for (const [where, action, params] of JSON.parse(readFileSync(0, 'utf8'))) {
+  const properties = catalog.get(action).params.properties;
+  for (const [name, value] of Object.entries(params)) {
+    if (!Object.hasOwn(properties, name)) { refused.push(`${where}: ${action} takes no ${name}`); continue; }
+    const schema = properties[name];
+    const problem = schemaProblem(schema, value, name);
+    if (problem !== null) refused.push(`${where}: ${action}: ${problem.message}`);
+  }
+}
+process.stdout.write(JSON.stringify(refused));
+"""
+
+
+def _refused_by_the_viewer(calls: list[tuple[str, str, dict[str, object]]]) -> list[str]:
+    # The packages' own parameter, of an action that writes a file: they put the file there, and the viewer hears nothing of it.
+    catalog = action_catalog()
+    calls = [
+        (where, action, {name: value for name, value in params.items() if name != "save_to" or not writes_file(catalog[action])})
+        for where, action, params in calls
+    ]
+    completed = subprocess.run(
+        [
+            node_executable("the check of the printed action calls"), "--input-type=module", "-e", _REFUSED_BY_THE_VIEWER,
+            str(web_file("assets/js/app/actions/index.js")), str(web_file("assets/js/app/actions/schema.js")),
+        ],
+        input=json.dumps(calls), capture_output=True, text=True, encoding="utf-8", check=False, timeout=CHILD_PROCESS_FENCE,
+    )
+    assert completed.returncode == 0, completed.stderr
+    return json.loads(completed.stdout)
+
+
+def test_the_python_pages_call_the_viewers_actions_with_values_it_takes() -> None:
+    """``viewer.<action>(...)`` and ``viewer.act("<action>", ...)`` as the pages print them: a value written out
+    (not a variable) is one the viewer takes."""
+    by_method = {tool_name(action): action for action in action_catalog()}
+    calls = []
+    for location, tree in _python_examples():
+        for node in ast.walk(tree):
+            if not (
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == "viewer"
+            ):
+                continue
+            action = by_method.get(node.func.attr)
+            if node.func.attr == "act" and node.args and isinstance(node.args[0], ast.Constant):
+                action = node.args[0].value
+            if action is None:
+                continue
+            params = {}
+            for keyword in node.keywords:
+                if keyword.arg is None:
+                    continue
+                with contextlib.suppress(ValueError):
+                    params[keyword.arg.rstrip("_")] = ast.literal_eval(keyword.value)
+            calls.append((f"{location}:{node.lineno}", action, params))
+    assert calls, "the pages call the viewer's actions"
+    assert _refused_by_the_viewer(calls) == []
+
+
+#: The calls of cellucid-r's action functions among the R examples of the JSON file EXAMPLES, as
+#: [where, action, parameters], each with the values it writes out (constants, c() and list() of them).
+_R_ACTION_CALLS = """local({
+  actions <- unlist(TYPES)
+  names(actions) <- paste0('cellucid_', gsub('[.-]', '_', actions))
+  calls <- list()
+  written_out <- function(value) all(all.names(value) %in% c('c', 'list', '-', '(', ':'))
+  check <- function(call, where) {
+    name <- as.character(call[[1L]])
+    if (length(name) != 1L || !name %in% names(actions)) return()
+    given <- tryCatch(as.list(match.call(getExportedValue('cellucid', name), call))[-(1:2)], error = function(e) list())
+    given <- given[vapply(given, written_out, NA)]
+    params <- lapply(given, eval, baseenv())
+    calls[[length(calls) + 1L]] <<- list(where, actions[[name]], params)
+  }
+  walk <- function(expression, where) {
+    if (is.call(expression) && is.name(expression[[1L]])) check(expression, where)
+    if (!is.recursive(expression)) return()
+    parts <- as.list(expression)
+    for (i in seq_along(parts)) if (!identical(parts[[i]], quote(expr = ))) walk(parts[[i]], where)
+  }
+  for (example in jsonlite::fromJSON(EXAMPLES, simplifyVector = FALSE)) {
+    for (expression in as.list(parse(text = example[[2L]], keep.source = FALSE))) walk(expression, example[[1L]])
+  }
+  as.character(jsonlite::toJSON(calls, auto_unbox = TRUE, null = 'null', digits = NA))
+})"""
+
+
+def test_the_r_pages_call_the_viewers_actions_with_values_it_takes(tmp_path: Path) -> None:
+    examples = tmp_path / "examples.json"
+    examples.write_text(json.dumps(list(_r_sources())), encoding="utf-8")
+    catalog = action_catalog()
+    types = f"c({', '.join(map(json.dumps, catalog))})"
+    [made] = evaluated_by_r(
+        _R_ACTION_CALLS.replace("EXAMPLES", json.dumps(examples.as_posix())).replace("TYPES", types)
+    )
+    calls = json.loads(made)
+    for _where, action, params in calls:
+        if params == []:
+            continue
+        for name, value in params.items():
+            # R has no single value apart from a list of one: cellucid-r sends either as the action takes it.
+            if catalog[action]["params"]["properties"].get(name, {}).get("type") == "array" and not isinstance(value, list):
+                params[name] = [value]
+    assert calls, "the pages call the viewer's actions"
+    assert _refused_by_the_viewer([(where, action, params or {}) for where, action, params in calls]) == []
+
+
+def test_the_api_map_names_every_public_name() -> None:
+    api_map = (
+        DOCS_ROOT / "user_guide" / "python_package" / "g_api_reference_coverage" / "01_public_functions_and_classes.md"
+    ).read_text(encoding="utf-8")
+    assert [name for name in cellucid.__all__ if not re.search(rf"cellucid\.{re.escape(name)}\b", api_map)] == []
+
+
 def test_documented_vector_declarations_follow_the_vector_field_key_rule() -> None:
     """Every documented vector declaration binds by the vector-field key rule.
 
@@ -433,6 +661,58 @@ def test_documented_vector_declarations_follow_the_vector_field_key_rule() -> No
                         )
 
     assert not failures, "\n".join(failures)
+
+
+_FIGURE = re.compile(r"(?ms)^(?P<fence>`{3,})\{figure\}.*?^(?P=fence)[ \t]*$")
+
+
+def _lists_from_the_first(names: list[str], text: str) -> Iterator[list[str]]:
+    """Each list of ``text`` that starts at the first of ``names`` and goes on with others of them.
+
+    ``Prepare (from counts), Integration and Clustering`` is one: a name may
+    carry its words in brackets, and the last ``and``.
+    """
+    name = "|".join(sorted(map(re.escape, names), key=len, reverse=True))
+    item = rf"(?:{name})(?: \([^()]*\))?"
+    flat = re.sub(r"\s+", " ", text.replace("**", ""))
+    for found in re.finditer(rf"\b{re.escape(names[0])}(?: \([^()]*\))?(?:(?:, and |, | and ){item})+", flat):
+        yield re.findall(rf"(?:^|, and |, | and )({name})", re.sub(r" \([^()]*\)", "", found.group()))
+
+
+def test_every_list_of_the_families_of_compute_names_them_all() -> None:
+    """A new family reaches every page and README that lists them.
+
+    What a picture shows is said by its own words, so a figure is not read.
+    """
+    sections = exported_by_web("app/compute/rows.js", "ACCORDION_SECTIONS")["ACCORDION_SECTIONS"]
+    families = [row["title"] for section in sections for row in section["rows"] if row["kind"] == "family"]
+    pages = [*_markdown_files(), sibling_file("cellucid", "README.md"), sibling_file("cellucid-r", "README.md")]
+    lists = [
+        (path, listed)
+        for path in pages if "_build" not in path.parts
+        for listed in _lists_from_the_first(families, _FIGURE.sub("", path.read_text(encoding="utf-8")))
+    ]
+    assert lists
+    assert [f"{path}: {', '.join(listed)}" for path, listed in lists if listed != families] == []
+
+
+def test_the_pages_say_how_large_the_downloaded_web_app_is() -> None:
+    """The size a page gives for the first download is that of what a start fetches, compressed, within a tenth of it."""
+    needed = [name.split("?")[0] for name in json.loads(web_file("assets/offline-files.json").read_text(encoding="utf-8"))]
+    fetched = sum(
+        len(gzip.compress(web_file(name).read_bytes(), 6))
+        for name in {"index.html", "assets/offline-files.json", *needed}
+    ) / 1e6
+    stated = {
+        path.relative_to(DOCS_ROOT).as_posix(): int(size)
+        for path in sorted((DOCS_ROOT / "user_guide").rglob("*.md"))
+        for size in re.findall(
+            r"(?:\bapp|\bit|www\.cellucid\.com`)\s+\(about\s+(\d+)\s+MB\b", path.read_text(encoding="utf-8")
+        )
+    }
+    assert len(stated) >= 5, stated
+    wrong = {page: size for page, size in stated.items() if abs(size - fetched) > fetched / 10}
+    assert not wrong, f"a first start fetches {fetched:.1f} MB: {wrong}"
 
 
 def test_server_and_jupyter_docs_state_exact_current_security_and_loading() -> None:
@@ -585,11 +865,6 @@ def test_screenshot_provenance_records_describe_the_published_images() -> None:
         extension = record.get("format", "png")
         assert extension in {"png", "webp"}, (capture_id, extension)
         image = (screenshot_root / record["topic"] / f"{record['name']}.{extension}").resolve()
-        if record["topic"] == "_proof":
-            # ``_proof`` scenarios demonstrate that the tool works and are never
-            # emitted; an on-disk file for one would be an orphan PNG.
-            assert not image.exists(), capture_id
-            continue
         assert image.is_file(), (capture_id, image)
         recorded.add(image)
         digest = hashlib.sha256(image.read_bytes()).hexdigest()
@@ -670,6 +945,57 @@ def test_the_capture_tool_emits_only_from_a_web_tree_without_uncommitted_changes
     assert not started.exists(), refused.stderr
     assert "index.html" in refused.stderr and "scratch.js" in refused.stderr
     assert (tooling / "captures.json").read_bytes() == manifest_before
+
+
+def test_the_capture_tool_knows_every_picture_and_places_what_it_publishes(tmp_path: Path) -> None:
+    """A recapture is one command. Every picture a page shows, a placeholder
+    too, is a scenario's and every scenario's picture is shown; and what is
+    published is written into the pages that show it, a placeholder replaced."""
+    node = node_executable("the screenshot capture tool")
+    tooling = DOCS_ROOT / "_tooling" / "screenshots"
+
+    listed = subprocess.run(
+        [node, str(tooling / "capture.mjs"), "list"],
+        capture_output=True, text=True, encoding="utf-8", check=False, timeout=CHILD_PROCESS_FENCE,
+    )
+    assert listed.returncode == 0, listed.stderr
+    assert "NO PAGE SHOWS IT" not in listed.stdout
+
+    docs = tmp_path / "docs"
+    pictures = docs / "_static" / "screenshots" / "topic"
+    pictures.mkdir(parents=True)
+    (pictures / "new.svg").write_text("<svg/>", encoding="utf-8")
+    (docs / "guide").mkdir()
+    page = docs / "guide" / "page.md"
+    kept = "```{figure} ../_static/screenshots/topic/other.png\n:alt: Another.\n:width: 10px\n\nKept.\n```\n"
+    # Lines end as in every checkout of the docs, on Windows too (.gitattributes).
+    page.write_text(
+        "```{figure} ../_static/screenshots/topic/new.svg\n:alt: Placeholder.\n:width: 480px\n\nThe caption.\n```\n" + kept,
+        encoding="utf-8", newline="\n",
+    )
+    home = docs / "index.md"
+    home.write_text(
+        '<img src="_static/screenshots/topic/wide.webp" width="1" height="1" alt="Old">\n', encoding="utf-8", newline="\n"
+    )
+    script = """
+        const [module, docs] = process.argv.slice(1);
+        const { pagesByPicture, placePicture } = await import(module);
+        const pages = await pagesByPicture(docs);
+        const describes = 'What "it" shows, $& included.';
+        await placePicture(docs, pages.get('topic/new'), { topic: 'topic', name: 'new', describes, emitted_px: '640x20', format: 'png' });
+        await placePicture(docs, pages.get('topic/wide'), { topic: 'topic', name: 'wide', describes, emitted_px: '1080x750', format: 'webp' });
+    """
+    subprocess.run(
+        [node, "--input-type=module", "-e", script, (tooling / "pages.mjs").as_uri(), str(docs)],
+        check=True, timeout=CHILD_PROCESS_FENCE,
+    )
+    assert page.read_text(encoding="utf-8") == (
+        '```{figure} ../_static/screenshots/topic/new.png\n:alt: What "it" shows, $& included.\n:width: 640px\n\nThe caption.\n```\n' + kept
+    )
+    assert home.read_text(encoding="utf-8") == (
+        '<img src="_static/screenshots/topic/wide.webp" width="1080" height="750" alt="What &quot;it&quot; shows, $&amp; included.">\n'
+    )
+    assert not (pictures / "new.svg").exists()
 
 
 def _webp_dimensions(path: Path) -> tuple[int, int]:

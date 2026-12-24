@@ -39,10 +39,10 @@ Live state is lost if:
 
 A session file is a single file that holds **the history of the app state**
 (not the dataset itself): every step taken, by a person, an agent or a
-notebook, and the state each step left behind, in one or more trackers.
+notebook, and the state each step left behind, in one or more histories.
 
 You can create it:
-- in the web app via **Share…** under **State › Session** (downloads a file of
+- in the web app via **Save…** under **State › Session** (downloads a file of
   the history, the current state only, or the steps only, as chosen), or
 - in notebooks via `viewer.request_session()` and, in the next cell,
   its `result()` (no-download capture).
@@ -50,7 +50,7 @@ You can create it:
 You can use it to:
 - reopen your work later, and go back to any step,
 - send “this exact view/highlight/filter setup” to a collaborator,
-- apply the state at any step back onto an AnnData in Python (see {doc}`05_sessions_to_anndata_bridge`).
+- apply the state at any step back onto an AnnData in Python (see {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back`).
 
 ### 3) Dataset file (reproducible dataset artifact)
 
@@ -157,7 +157,7 @@ session = request.result()
 session.save("./sessions/pbmc_v1_my_findings.cellucid-session")
 ```
 
-In the web app: use **Share…** (downloads a `.cellucid-session` file).
+In the web app: use **Save…** (downloads a `.cellucid-session` file).
 
 ### Step 4: materialize key decisions back into AnnData (optional)
 
@@ -168,17 +168,17 @@ plan = session.apply(adata)      # what would change, one row each; nothing writ
 report = plan.apply()            # writes the rows into adata and records the apply
 ```
 
-See: {doc}`05_sessions_to_anndata_bridge`.
+See: {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back`.
 
 ---
 
-## Screenshot: where Share… and Load… live in the web app
+## Screenshot: where Save… and Open… live in the web app
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-01-session-controls.png
 :alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Share… and Load…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
 :width: 540px
 
-The **State** section of the sidebar keeps **Share…** and **Load…** under **Session**, above the history they write and read.
+The **State** section of the sidebar keeps **Save…** and **Open…** under **Session**, above the history they write and read.
 ```
 
 ---
@@ -187,7 +187,7 @@ The **State** section of the sidebar keeps **Share…** and **Load…** under **
 
 ### Index-based identity (today)
 
-Selections, highlights and field values name cells by **original position** (row positions). If you apply a session to an AnnData whose row order differs, your highlights would point to different cells. Applying a session refuses such an object when it has the embedding the session's cell-order digest was taken on; without that embedding, the order is not checked.
+Selections, highlights and field values name cells by **original position** (row positions). If you apply a session to an AnnData whose row order differs, your highlights would point to different cells. Applying a session refuses such an object by the session's cell-order digest, and refuses one without the embedding that digest was taken on, whose order cannot be checked.
 
 Mitigations:
 - keep dataset files versioned and immutable once shared,
@@ -213,17 +213,25 @@ The notebook code is not the viewer. Re-running cells creates new viewer instanc
 ### Symptom: “I refreshed and lost my highlights/filters”
 
 Likely causes:
-- the page opened its default dataset after the refresh, not yours;
+- the dataset did not open by itself. After a refresh, the dataset this tab
+  showed opens again with your work on it. Not by itself, but first in the list
+  of the window Cellucid begins with: a file or folder the browser does not let
+  the page read again without a click, and a dataset another tab has open. A
+  tab whose dataset you closed (**Start over**) comes back with none;
+- the dataset opened from the page's address, as a sample or a link does, and
+  Cellucid asked whether to continue: **Start fresh** leaves the earlier work out;
 - **Autosave in this browser** (State › History settings) is off, or the browser keeps no data
   for the site (some private windows);
 - a notebook viewer: a new viewer starts a new history.
 
 Fix:
-- open the same dataset again and choose **Continue** when Cellucid offers to
-  continue where you left off (or **State › Session › Load…**):
-  every step is kept in this browser as you make it
+- choose the dataset under **My datasets** in the window Cellucid begins with
+  (the logo shows it at any time): it opens with your work on it. Opened by
+  **Open…**, a link or its address instead, press **Continue** under *Continue
+  where you left off?*. Every step is kept in this browser as you make it, and
+  **State › Session › Open…** lists what you saved
   ({doc}`../../web_app/m_state_history/03_saved_states_and_autosave`);
-- keep a session file for anything you need on another machine: **Share…**
+- keep a session file for anything you need on another machine: **Save…**
   under **State › Session** in the web app, or `viewer.request_session()`
   in Python, then load it after opening the dataset.
 
@@ -248,4 +256,4 @@ How to confirm:
 ## Next steps
 
 - Stable IDs and versioning: {doc}`04_dataset_identity_and_reproducibility`
-- Pull sessions into Python: {doc}`05_sessions_to_anndata_bridge`
+- Bring your work back into your object: {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back`

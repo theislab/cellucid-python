@@ -28,7 +28,7 @@ from _web_root import SYNC_SHARED_FILES, assert_shared_file, rendered_by_web
 
 from cellucid import _history_model as model
 from cellucid import _history_rules as rules
-from cellucid.history import STEP_COLUMNS, Branch, Group, Step, Tracker
+from cellucid.history import STEP_COLUMNS, Branch, Group, History, Step
 
 ROOT = Path(__file__).resolve().parents[1]
 #: What to run once the schema is the web app's again: the model's module is written from it.
@@ -91,33 +91,38 @@ def test_the_reading_model_exposes_every_field_of_the_schema() -> None:
     from cellucid import read_session
 
     session = read_session(Path(__file__).parent / "fixtures" / "history_golden" / "history_golden.cellucid-session")
-    tracker = session.tracker()
+    history = session.history()
     objects = {
         "Session": session,
-        "Tracker": tracker,
-        "Branch": tracker.branches[1],
-        "Step": tracker.step("s5"),
-        "Group": tracker.groups[0],
-        "Squash": tracker.step("s14").squashed,
-        "Turn": tracker.turns[1],
-        "Note": tracker.notes[0],
-        "JournalEntry": tracker.journal[0],
-        "Start": session.tracker("Annotation (replay)").start,
+        "History": history,
+        "Branch": history.branches[1],
+        "Step": history.step("s5"),
+        "Group": history.groups[0],
+        "Squash": history.step("s14").squashed,
+        "Turn": history.turns[1],
+        "Note": history.notes[0],
+        "JournalEntry": history.journal[0],
+        "Start": session.history("Annotation (replay)").start,
         "Scope": session.scope,
         "AppStamp": session.app,
         "ActionStamp": session.actions[0],
         "Requires": session.requires,
-        "By": tracker.by,
-        "Pause": session.tracker("Annotation (replay)").paused,
-        "Carried": tracker.step("s16").squashed.carried,
-        "Membership": tracker.journal[2].after.memberships[0],
+        "FieldValues": session.field_values[0],
+        "By": history.by,
+        "Pause": session.history("Annotation (replay)").paused,
+        "Carried": history.step("s16").squashed.carried,
+        "Membership": history.journal[2].after.memberships[0],
     }
     for name, obj in objects.items():
         for key, _, _, _ in model.FIELDS[name]:
             assert hasattr(obj, _snake(key)), f"{name}.{key} is not exposed as {_snake(key)}"
-    assert isinstance(tracker, Tracker) and isinstance(tracker.branches[0], Branch) and isinstance(tracker.step("s1"), Step)
-    assert isinstance(tracker.groups[0], Group)
-    assert list(tracker.steps.columns) == list(STEP_COLUMNS)
+    assert isinstance(history, History) and isinstance(history.branches[0], Branch) and isinstance(history.step("s1"), Step)
+    assert isinstance(history.groups[0], Group)
+    assert list(history.steps.columns) == list(STEP_COLUMNS)
+    # What the history adds to a step's parameters is read with them, and stands in its line of code.
+    markers = history.step("s4")
+    assert markers.params == {"analysis": "markers", "opened": {"markers": {"groupBy": "cell_type"}}}
+    assert markers.code == 'run_analysis("markers", opened={"groupBy":"cell_type"})'
 
 
 def test_names_are_compared_as_the_web_app_compares_them() -> None:
@@ -128,7 +133,7 @@ def test_names_are_compared_as_the_web_app_compares_them() -> None:
     assert rules.name_problem("branch", "a\u0007b") == "A branch name cannot hold control characters."
     assert rules.name_problem("branch", "B7") == 'A branch cannot be called "B7": that is the form of a branch id. Choose another name.'
     assert rules.name_problem("branch", "B2 cells") is None
-    assert rules.name_problem("tracker", "T-cells") is None
+    assert rules.name_problem("history", "T-cells") is None
     assert rules.name_problem("bookmark", "b7") is None
     assert rules.name_problem("group", "G3") == 'A group cannot be called "G3": that is the form of a group id. Choose another name.'
     assert rules.name_problem("group", "QC") is None
@@ -160,13 +165,23 @@ def test_a_highlight_groups_column_is_named_as_the_schemas_examples_say() -> Non
         assert highlight_column(page, page_id, label, group_id) == column
 
 
+def test_a_paths_steps_stand_in_the_order_the_schemas_examples_say() -> None:
+    from types import SimpleNamespace
+
+    examples = json.loads(_schema_text())["x-stepOrder"]["examples"]
+    assert examples
+    for path, order in examples:
+        steps = [SimpleNamespace(id=step, read_at=read_at, kind=kind, touches=touches) for step, read_at, kind, touches in path]
+        assert [step.id for step in rules.as_computed(steps)] == order
+
+
 def test_two_lists_of_numbers_are_the_same_as_the_schemas_examples_say() -> None:
     # The schema's examples: one rule for floats and integers at any width, the web app's; a column and a record's
     # field compare by it alike.
     import pandas as pd
 
+    from cellucid.anndata_session._analyses import _same_values
     from cellucid.anndata_session._apply import _same_column
-    from cellucid.anndata_session._rank_genes_groups import _same_values
 
     def array(side: dict[str, Any]) -> np.ndarray:
         return np.array([np.nan if value == "NaN" else value for value in side["values"]], dtype=side["dtype"])
@@ -201,16 +216,22 @@ def test_the_constants_are_the_schemas() -> None:
 
 def test_a_record_that_breaks_the_model_is_refused_naming_the_path_and_the_rule() -> None:
     by = {"origin": "agent", "agent": None, "model": None, "host": None, "person": None, "turn": None}
-    with pytest.raises(rules.HistoryModelError, match='by names an agent exactly when its origin is "agent"'):
+    with pytest.raises(rules.HistoryModelError) as refused:
         rules.check_record("By", by, "by")
         rules.check_by(by, "by")
-    with pytest.raises(rules.HistoryModelError, match='by has an unknown field "colour"'):
+    assert refused.value.code == "history-by-agent"
+    # The sentence names the path and the rule.
+    assert str(refused.value) == 'by names an agent exactly when its origin is "agent"'
+    with pytest.raises(rules.HistoryModelError) as refused:
         rules.check_record("By", {**by, "colour": 1}, "by")
-    with pytest.raises(rules.HistoryModelError, match=r'branch\.lane must be a whole number from 0 to 7'):
+    assert refused.value.code == "history-unknown-field"
+    with pytest.raises(rules.HistoryModelError) as refused:
         rules.check_record("Branch", {
             "id": "b1", "name": "X", "base": "s1", "tip": "s2", "createdAt": 0, "by": {**by, "origin": "user", "agent": None},
             "lane": 9, "locked": False, "archived": False, "notes": [],
         }, "branch")
+    assert refused.value.code == "history-value"
+    assert str(refused.value) == "branch.lane must be a whole number from 0 to 7"
 
 
 # =============================================================================
@@ -223,95 +244,100 @@ def _golden_records() -> tuple[Any, list[dict[str, Any]]]:
     from cellucid import read_session
 
     session = read_session(Path(__file__).parent / "fixtures" / "history_golden" / "history_golden.cellucid-session")
-    return session, copy.deepcopy(session._contents.trackers)
+    return session, copy.deepcopy(session._contents.histories)
 
 
-def _step(tracker: dict[str, Any], step_id: str) -> dict[str, Any]:
-    return next(step for step in tracker["steps"] if step["id"] == step_id)
+def _step(history: dict[str, Any], step_id: str) -> dict[str, Any]:
+    return next(step for step in history["steps"] if step["id"] == step_id)
 
 
-def _refused(tracker: dict[str, Any], message: str) -> None:
+def _refused(history: dict[str, Any], code: str) -> None:
     with pytest.raises(rules.HistoryModelError) as refused:
-        rules.check_tracker_rules(tracker, "tracker")
-    assert str(refused.value) == message
+        rules.check_history_rules(history, "history")
+    assert refused.value.code == code
 
 
-TRACKER_RULES = [
-    pytest.param(1, lambda t: t["paused"].__setitem__("by", []), "tracker.paused names who paused it (by)", id="paused-by-nobody"),
+HISTORY_RULES = [
+    pytest.param(1, lambda t: t["paused"].__setitem__("by", []), "history-pause-by", id="paused-by-nobody"),
     pytest.param(1, lambda t: t["paused"].__setitem__("by", [t["paused"]["by"][0], t["paused"]["by"][0]]),
-                 "tracker.paused.by names one author twice", id="paused-by-twice"),
+                 "history-by-twice", id="paused-by-twice"),
     pytest.param(0, lambda t: _step(t, "s14")["squashed"]["carried"].__setitem__("bookmarks", ["Kept"]),
-                 'tracker.steps["s14"].squashed carries notes or bookmarks only for squashed steps (cause steps)', id="carried-not-steps"),
+                 "history-squash-carried", id="carried-not-steps"),
     pytest.param(0, lambda t: _step(t, "s16")["squashed"]["carried"].__setitem__("notes", ["n6", "n6"]),
-                 'tracker.steps["s16"].squashed.carried names a note twice', id="carried-note-twice"),
+                 "history-squash-carried-twice", id="carried-note-twice"),
     pytest.param(0, lambda t: _step(t, "s16")["squashed"]["carried"].__setitem__("bookmarks", ["Before tidying", "BEFORE  tidying"]),
-                 'tracker.steps["s16"].squashed.carried names a bookmark twice', id="carried-bookmark-twice"),
+                 "history-squash-carried-twice", id="carried-bookmark-twice"),
     pytest.param(0, lambda t: _step(t, "s16").__setitem__("notes", []),
-                 '{where}: step "s16" carries a note it does not hold', id="carried-note-not-held"),
+                 "history-squash-note-held", id="carried-note-not-held"),
     pytest.param(0, lambda t: _step(t, "s16")["squashed"]["carried"].__setitem__("bookmarks", ["Markers saved"]),
-                 '{where}: step "s5" and step "s16" share the name "Markers saved"', id="carried-bookmark-shared"),
+                 "history-name-shared", id="carried-bookmark-shared"),
     pytest.param(0, lambda t: t["journal"][6]["after"]["steps"][1]["squashed"].__setitem__("count", 3),
-                 'tracker.journal["j6"]: its count adds up the steps it replaced (a squashed one counts its own)', id="squash-count"),
+                 "history-squash-count-sum", id="squash-count"),
     pytest.param(0, lambda t: t["journal"][6]["after"]["steps"][1]["squashed"]["carried"].__setitem__("bookmarks", []),
-                 'tracker.journal["j6"]: the bookmarks of the steps it replaced are carried by the squashed step', id="squash-bookmarks"),
+                 "history-squash-bookmarks", id="squash-bookmarks"),
     pytest.param(0, lambda t: t["journal"][6]["after"]["steps"][1]["squashed"]["carried"].__setitem__("notes", []),
-                 'tracker.journal["j6"]: the notes of the steps it replaced are carried by the squashed step', id="squash-notes"),
+                 "history-squash-notes", id="squash-notes"),
     pytest.param(0, lambda t: t["journal"][6]["before"]["steps"][1].__setitem__("branch", "b1"),
-                 'tracker.journal["j6"] replaces consecutive steps of one branch', id="squash-branch"),
+                 "history-squash-run", id="squash-branch"),
     pytest.param(0, lambda t: t["journal"][6]["after"]["steps"][1].__setitem__("group", "g0"),
-                 'tracker.journal["j6"]: a squash inside a group keeps it, and one that covers whole groups leaves none', id="squash-group"),
+                 "history-squash-groups", id="squash-group"),
     pytest.param(0, lambda t: t["journal"][6]["after"]["steps"][1].__setitem__(
         "squashed", {**t["journal"][6]["after"]["steps"][1]["squashed"], "cause": "clear", "carried": {"notes": [], "bookmarks": []}}),
-                 'tracker.journal["j6"] makes exactly one squashed step (cause steps)', id="squash-made"),
+                 "history-squash-made", id="squash-made"),
     pytest.param(0, lambda t: t["journal"][2]["after"]["memberships"][0].__setitem__("from", "s4"),
-                 'tracker.journal["j2"].after.memberships[0] runs from a later step to an earlier one', id="membership-order"),
+                 "history-membership-order", id="membership-order"),
     pytest.param(0, lambda t: t["journal"][2]["after"]["memberships"].append(dict(t["journal"][2]["after"]["memberships"][0])),
-                 'tracker.journal["j2"].after.memberships names one group twice', id="membership-twice"),
+                 "history-membership-twice", id="membership-twice"),
     pytest.param(0, lambda t: t["journal"][2]["after"]["steps"].append(copy.deepcopy(_step(t, "s2"))),
-                 'tracker.journal["j2"] records which steps a group held (memberships), never the steps', id="group-steps"),
+                 "history-journal-group-steps", id="group-steps"),
 ]
 
 
-@pytest.mark.parametrize(("index", "edit", "message"), TRACKER_RULES)
-def test_a_pause_a_squash_and_a_group_edit_keep_their_rules(index: int, edit: Any, message: str) -> None:
-    _, trackers = _golden_records()
-    tracker = trackers[index]
-    rules.check_tracker_rules(tracker, "tracker")
-    edit(tracker)
-    _refused(tracker, message.replace("{where}", f'tracker "{tracker["id"]}"'))
+@pytest.mark.parametrize(("index", "edit", "code"), HISTORY_RULES)
+def test_a_pause_a_squash_and_a_group_edit_keep_their_rules(index: int, edit: Any, code: str) -> None:
+    _, histories = _golden_records()
+    history = histories[index]
+    rules.check_history_rules(history, "history")
+    edit(history)
+    _refused(history, code)
 
 
-def _session_record(session: Any, trackers: list[dict[str, Any]]) -> dict[str, Any]:
+def _session_record(session: Any, histories: list[dict[str, Any]]) -> dict[str, Any]:
     manifest = session.manifest
     return {
         "createdAt": manifest["createdAt"], "app": manifest["app"], "actions": manifest["actions"], "scope": manifest["scope"],
         "datasetFingerprint": manifest["datasetFingerprint"], "source": manifest["source"], "requires": manifest["requires"],
-        "cells": manifest.get("cells"), "genes": manifest.get("genes"), "computed": manifest["computed"],
-        "activeTracker": manifest["activeTracker"], "trackers": trackers, "stale": manifest["stale"],
+        "cells": manifest.get("cells"), "genes": manifest.get("genes"), "fieldValues": manifest["fieldValues"],
+        "citation": manifest["citation"],
+        "computed": manifest["computed"], "library": manifest["library"],
+        "activeHistory": manifest["activeHistory"], "histories": histories, "stale": manifest["stale"],
     }
 
 
 def test_a_session_stamps_each_action_and_version_and_keeps_no_draft() -> None:
-    session, trackers = _golden_records()
-    record = _session_record(session, trackers)
+    session, histories = _golden_records()
+    record = _session_record(session, histories)
     rules.validate_session(record)
     swapped = copy.deepcopy(record)
     swapped["actions"][0], swapped["actions"][1] = swapped["actions"][1], swapped["actions"][0]
-    with pytest.raises(rules.HistoryModelError, match="^session.actions must be sorted by type then version, each pair once$"):
+    with pytest.raises(rules.HistoryModelError) as refused:
         rules.validate_session(swapped)
+    assert refused.value.code == "history-session-actions-order"
     extra = copy.deepcopy(record)
     extra["actions"].append({"type": "zzz.never", "version": 1, "params": None})
-    with pytest.raises(rules.HistoryModelError, match="^session.actions must stamp exactly each action and version its steps use$"):
+    with pytest.raises(rules.HistoryModelError) as refused:
         rules.validate_session(extra)
+    assert refused.value.code == "history-session-actions"
     other_version = copy.deepcopy(record)
-    other_version["actions"][0]["version"] = 2
-    with pytest.raises(rules.HistoryModelError, match="^session.actions must stamp exactly each action and version its steps use$"):
+    other_version["actions"][0]["version"] += 1
+    with pytest.raises(rules.HistoryModelError) as refused:
         rules.validate_session(other_version)
+    assert refused.value.code == "history-session-actions"
     drafted = copy.deepcopy(record)
-    drafted["trackers"][1]["paused"]["draft"] = {"colors": "d" * 64}
+    drafted["histories"][1]["paused"]["draft"] = {"colors": "d" * 64}
     with pytest.raises(rules.HistoryModelError) as refused:
         rules.validate_session(drafted)
-    assert str(refused.value) == f'session: tracker "{trackers[1]["id"]}" keeps a paused draft; a file squashes it into a step first'
+    assert refused.value.code == "history-session-paused-draft"
 
 
 def _stale_edit(record: dict[str, Any], change: Any) -> dict[str, Any]:
@@ -321,33 +347,32 @@ def _stale_edit(record: dict[str, Any], change: Any) -> dict[str, Any]:
 
 
 STALE_RULES = [
-    pytest.param(lambda entry, _: entry.__setitem__("tracker", "t-00000000-0000-4000-8000-000000000000"),
-                 'session.stale[0] names a tracker the file does not hold ("t-00000000-0000-4000-8000-000000000000")', id="tracker"),
+    pytest.param(lambda entry, _: entry.__setitem__("history", "t-00000000-0000-4000-8000-000000000000"),
+                 "history-stale-owner", id="history"),
     pytest.param(lambda entry, _: entry.__setitem__("step", "s9"),
-                 'session.stale[0] names step s9, which is not on the path to the head of "{tracker}"', id="off-path"),
+                 "history-stale-step-path", id="off-path"),
     pytest.param(lambda entry, record: record["stale"].append(copy.deepcopy(entry)),
-                 'session.stale lists the steps of "{tracker}" more than once or out of path order', id="twice"),
-    pytest.param(lambda entry, _: entry.__setitem__("inputs", []), "session.stale[0] names no input that changed", id="no-input"),
+                 "history-stale-order", id="twice"),
+    pytest.param(lambda entry, _: entry.__setitem__("inputs", []), "history-stale-inputs", id="no-input"),
     pytest.param(lambda entry, _: entry["inputs"].append({**entry["inputs"][0], "input": "cells"}),
-                 "session.stale[0] lists its inputs more than once or out of order", id="order"),
+                 "history-stale-inputs-order", id="order"),
     pytest.param(lambda entry, _: entry["inputs"].__setitem__(0, {**entry["inputs"][0], "input": "camera"}),
-                 "session.stale[0] names camera, which step s4 did not read", id="not-read"),
+                 "history-stale-input-read", id="not-read"),
     pytest.param(lambda entry, _: entry["inputs"][0].__setitem__("during", True),
-                 "session.stale[0]: field-overlays's cause comes after the step", id="during"),
+                 "history-stale-cause-order", id="during"),
     pytest.param(lambda entry, _: entry["inputs"][0].__setitem__("cause", "s4"),
-                 "session.stale[0]: the cause of field-overlays is not another step on the path to the head", id="own-cause"),
+                 "history-stale-cause-path", id="own-cause"),
     pytest.param(lambda entry, _: entry.__setitem__("cause", "s5"),
-                 "session.stale[0]'s cause must be the earliest of its inputs' causes", id="cause"),
+                 "history-stale-cause", id="cause"),
 ]
 
 
-@pytest.mark.parametrize(("change", "message"), STALE_RULES)
-def test_a_session_names_stale_steps_that_hold_on_its_trackers(change: Any, message: str) -> None:
-    session, trackers = _golden_records()
-    record = _session_record(session, trackers)
+@pytest.mark.parametrize(("change", "code"), STALE_RULES)
+def test_a_session_names_stale_steps_that_hold_on_its_histories(change: Any, code: str) -> None:
+    session, histories = _golden_records()
+    record = _session_record(session, histories)
     rules.validate_session(record)
     assert [entry["step"] for entry in record["stale"]] == ["s4"]
-    tracker = record["stale"][0]["tracker"]
     with pytest.raises(rules.HistoryModelError) as refused:
         rules.validate_session(_stale_edit(record, change))
-    assert str(refused.value) == message.replace("{tracker}", tracker)
+    assert refused.value.code == code

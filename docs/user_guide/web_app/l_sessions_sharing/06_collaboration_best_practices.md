@@ -40,12 +40,12 @@ Whenever you share a session, include three pieces of context:
 3) **Expected success state**
    - "What should it look like when it worked?"
    - Example: "you should see 4 kept views, a highlight page named 'Treated',
-     and the tracker 'Annotation' on its branch 'second pass'."
+     and the history 'Annotation' on its branch 'second pass'."
 
 This can be a text message, but it's better as a small `README.md` alongside
-the session files. Inside the file, tracker and branch names carry part of
+the session files. Inside the file, history and branch names carry part of
 this context for you
-({doc}`../m_state_history/02_branches_trackers_and_comparing`).
+({doc}`../m_state_history/02_branches_histories_and_comparing`).
 
 ---
 
@@ -83,7 +83,7 @@ Why this works:
 Cellucid already keeps every step in this browser as you work
 ({doc}`../m_state_history/03_saved_states_and_autosave`), and one session file
 holds all of them. You do not need a file per step. Share a file
-(**State › Session › Share…**) when the work leaves this browser:
+(**State › Session › Save…**) when the work leaves this browser:
 
 - after QC filtering, when someone else should check it
 - after first-pass labeling and highlights
@@ -182,7 +182,7 @@ If you can't reproduce your own session in a clean tab, your collaborator won't 
 ## Best practice #8: choose the right "final artifact"
 
 Sessions are a reproducibility tool, but for "final outputs" you often want:
-- exported figures (SVG/PNG),
+- exported figures (SVG/PDF/PNG),
 - exported tables (analysis outputs),
 - the methods paragraph of the steps,
 - a stable dataset export.

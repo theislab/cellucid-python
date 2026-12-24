@@ -8,14 +8,14 @@ If you’re actively stuck, use {doc}`06_troubleshooting_highlighting` (it’s o
 
 - [Zero visible cells](#highlighting-with-zero-visible-cells)
 - [Changing the active field](#highlighting-after-field-changes-active-field-changed)
-- [No active field at all](#annotation-with-no-field-at-all)
+- [No active field at all](#same-category-with-no-field-at-all)
 - [Cells in multiple groups](#cells-in-multiple-highlight-groups)
 - [Switching pages mid-selection](#switching-highlight-pages-while-a-selection-is-active)
 - [Huge highlight groups (1M+)](#huge-highlight-groups-performance-memory-and-session-size)
 - [Visual ambiguity (it “doesn’t look highlighted”)](#visual-ambiguity-highlight-style-vs-color-by)
 - [3D lasso pitfalls](#3d-selection-projection-pitfalls-lasso)
 - [Multi-view pitfalls](#multi-view-live--snapshots)
-- [KNN graph not available](#knn-selection-when-the-neighbor-graph-is-missing)
+- [No neighbor graph](#neighbors-when-the-neighbor-graph-is-missing)
 - [Reload/dataset changes](#dataset-changes-and-persistence)
 
 ---
@@ -28,10 +28,12 @@ If you’re actively stuck, use {doc}`06_troubleshooting_highlighting` (it’s o
 
 **Why this happens**
 - Filters can hide *all* cells in the current view ({doc}`../e_filtering/index`).
+- The embedding shown may have been computed on other cells: a UMAP of the cells that passed quality control has no place for the ones that failed.
 - In very large datasets, LOD/downsampling can reduce the number of drawn points when zoomed out (so “visible” can drop even if you did not change filters).
 
 **What to do**
 - First, disable filters (or reset filter stack) to confirm whether highlights exist but are hidden.
+- To see cells the embedding leaves out, show one computed on all cells.
 - If you’re in multi-view, confirm which panel you’re looking at: different snapshot views can have different visibility.
 
 **What is expected**
@@ -43,20 +45,20 @@ If you’re actively stuck, use {doc}`06_troubleshooting_highlighting` (it’s o
 
 **What changes**
 - The *look* of the plot changes (because color-by changed).
-- Annotation-based selection behavior can change (because it depends on the kind of the field of the view you click in: categorical vs continuous).
+- **Same category** selection behavior can change (because it depends on the kind of the field of the view you click in: categorical vs continuous).
 
 **What does not change**
 - Highlight pages and highlight groups (membership) do not change when you switch fields.
 
 **Common gotcha**
-- You are in **Annotation** mode, and you switch to a field that is not selectable (or has missing values). `Alt+click` may appear to “stop working” because the tool has no meaningful selection rule for that field.
+- You are in **Same category** mode, and you switch to a field that is not selectable (or has missing values). `Alt+click` may appear to “stop working” because the tool has no meaningful selection rule for that field.
 
 **Best practice**
 - If you are mid-selection, confirm/cancel before switching the active field to avoid mixing steps driven by different semantics.
 
-## Annotation with no field at all
+## Same category with no field at all
 
-Set both **Categorical obs** and **Continuous obs** to `None` in every panel
+Set both **Categorical fields** and **Numeric fields** to `None` in every panel
 on screen and the tool has nothing to work from. It says so rather than failing
 silently:
 
@@ -75,8 +77,7 @@ colored panel selects, even when the field-less one has focus, and a press in
 the field-less one answers *“That panel is not colored by a field, so there is
 nothing to select.”*
 
-The other three tools are unaffected: lasso, proximity and KNN are geometric or
-graph-based and do not read the colored field at all.
+The other four tools never read the colored field, so they work as before.
 
 ---
 
@@ -121,7 +122,7 @@ This is a common source of “my selection vanished”.
 Huge highlights are possible, but you should expect performance constraints.
 
 **What gets slower**
-- Selection preview during lasso/proximity drags (may repeatedly scan many points).
+- The first moment of a gesture, which reads every visible cell of the panel once.
 - Recomputing highlight buffers when you add/remove/enable/disable groups.
 - Saving/loading sessions (highlight memberships are stored in the session bundle).
 
@@ -133,7 +134,6 @@ Huge highlights are possible, but you should expect performance constraints.
 **Recommended workflows for 1M+ cells**
 - Prefer filters to reduce the visible set before selecting.
 - Use fewer groups; keep groups coarse and page-level organization clean.
-- Avoid long continuous drags that force many preview recalculations.
 - Save sessions intentionally (expect large files).
 
 **Developer note (why)**
@@ -148,20 +148,19 @@ Highlight groups store explicit arrays of indices, and highlight recomputation s
 - “I can’t tell what’s highlighted” (low contrast).
 
 **Why**
-- Highlighting is rendered as an overlay (halo/ring) on top of whatever color-by is showing.
-- Depending on point size, background, and color palette, the highlight overlay can be subtle.
+- A highlighted cell is a cyan dot in a black ring, whatever the coloring. Cells drawn a pixel or two wide have no room for a ring: each is a cyan speck.
 
 **What to try**
 - Zoom in: highlights are easiest to see when points are not subpixel-sized.
 - Raise **Point size** under **Visualization** to make the drawn points —
   and therefore their halos — larger.
-- Switch to a simpler color-by (e.g., a single color) just to visually validate highlights.
-- Change background mode to increase contrast.
+- Leave **Tint the other cells** on, under the group list: it pales the cells that are not highlighted.
 
 :::{note}
 What you can click is what is drawn. A click picks the dot under the pointer at
 the size it is drawn (plus a few pixels of slack), and where dots overlap the
-front-most one wins. Cells that are filtered out, or that the current level of
+one you see wins: the front-most in 3D, the one drawn on top in 2D and 1D
+({ref}`which-cell-lies-on-top`). Cells that are filtered out, or that the current level of
 detail does not draw, are never picked. If an `Alt+click` keeps missing, zoom in
 or raise **Point size**. See {doc}`06_troubleshooting_highlighting`.
 :::
@@ -203,27 +202,29 @@ This approximates a 3D volume by combining multiple 2D “cuts”.
 
 ---
 
-## KNN selection when the neighbor graph is missing
+## Neighbors when the neighbor graph is missing
 
 **What you see**
-- Choosing KNN drag raises the notification “This dataset has no neighbor graph, so KNN drag cannot select by neighbors; use Proximity drag or Lasso.”, and KNN selection does nothing.
-- Or, with a graph that has not finished loading: the first `Alt+click` only starts the load (“Reading the neighbor graph”) and selects nothing.
+- Choosing **Neighbors** raises the notification “This dataset has no neighbor graph, so Neighbors cannot select; use Within radius or Lasso.”, and the tool selects nothing.
+- Or, with a graph that has not finished loading: the first `Alt+click` only starts the load (“Read the neighbor graph”) and selects nothing.
 
 **Why**
-- KNN selection requires a connectivity graph.
-- The graph may not be present in the dataset, or it may not be loaded yet.
+- **Neighbors** needs a neighbor graph. The dataset may hold none, or it may
+  still be reading.
 
 **What to do**
-- Enable/show edges (if the UI has a “Show edges” toggle).
-- Write your dataset again including connectivities (`obsp['connectivities']`).
-- Use lasso/proximity/annotation-based selection if connectivity is not available.
+- Compute one in **Analysis** ({doc}`../h_analysis/14_compute_methods`).
+- Or write your dataset again including connectivities (`obsp['connectivities']`).
+- Or use another tool: none of the others needs the graph.
 
 ---
 
 ## Dataset changes and persistence
 
 ### Reloading the page
-If you reload without restoring a session, highlights typically reset (highlighting is session-scoped, not automatically URL-scoped).
+Highlights are steps of the history, which this browser keeps. After a reload,
+press **Continue** when Cellucid asks **Continue where you left off?**, and they
+are back. **Start fresh** leaves them in **State › Session › Open…**.
 
 ### Loading a different dataset
 Highlights do not transfer between datasets because they are stored as cell indices for a specific dataset ordering.

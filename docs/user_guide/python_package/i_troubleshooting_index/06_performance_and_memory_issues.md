@@ -29,7 +29,7 @@ except two that are labeled:
 | Last line | What is running | What to do |
 | --- | --- | --- |
 | `Format: a Zarr store in priority order, made as the browser reads it` (an in-memory object) | Its expression matrices are counted, then laid out gene-major in the background; the viewer opens at once, and a gene read before the layout ends is made from the layout's progress (what is placed copied, the rest found by one scan of the object's column indices; slower than after the layout, which is waited for only when it ends sooner) | Wait for the layout, or serve a Cellucid-ready file (`prepare()`), which needs none |
-| `[4/4] Starting server...` | The configured viewer generation is being downloaded and verified, every asset, at every server or viewer start | Give the machine fast outbound access to the web source; on a machine without it, serve with `--no-web-ui` |
+| `[4/4] Starting server...` | The first start on this computer downloads the web app (about 7 MB); a later one asks whether it is still the newest | Nothing: with no network the copy kept here is served |
 
 The transcript is in {doc}`../../web_app/b_data_loading/04_server_tutorial`.
 
@@ -65,7 +65,7 @@ A server serves a file in priority order (one `prepare()` wrote) as its bytes
 from disk, and anything else as a store in priority order whose chunks it
 makes when they are asked for, from the object or from the file's own arrays
 (and a bounded cache of renumbered genes and chunk entries: a 64th of the
-machine's memory, 256 MiB on a 16 GB machine, as cellucid-r's served stores
+memory this process may use, 256 MiB on a 16 GB machine, as cellucid-r's served stores
 keep; `cache_bytes=` of {func}`~cellucid.serve_anndata`,
 {func}`~cellucid.show_anndata` and {class}`~cellucid.AnnDataServer` sets it,
 `0` keeping nothing). A file's
@@ -75,19 +75,29 @@ into a memory-mapped file in the system temporary folder, so rows in priority
 order are taken from it at memory speed: that needs disk space for the
 decoded arrays the viewer reads (removed when the viewer stops), and its
 pages are file cache the system can reclaim, not Python memory. An
-uncompressed array stored in one piece is read where it lies. Memory is spent:
+uncompressed array stored in one piece is read where it lies. An expression
+matrix stored by cell is laid out by gene from there, `X` at once and a layer
+when you first color by it or analyze it: 8 bytes a stored value with float32
+values, and as much again while that lasts, for the decoded copy, which is then
+removed. A layer you do not look at takes no space. Memory is spent:
 
 - by your own `adata`, when you pass an in-memory object: the store reads its
-  arrays and copies none of them, but a cell-major (CSR) sparse `X` is laid
-  out gene-major once, in the background from the start (a layer when it is
-  first read), into memory-mapped files in the system temporary folder, which
-  need disk space for one uncompressed copy of the matrix and are removed when
+  arrays and copies none of them, but each expression matrix is laid out
+  gene-major once, in the background from the start, into memory-mapped files in
+  the system temporary folder, which need disk space for one uncompressed copy
+  of it and are removed when
   the viewer stops; a MuData is written to a Cellucid-ready `.h5mu` by
   `prepare()`;
 - by the obs table and the other small elements (`var`, `uns`, `varm`,
   `varp`), held in memory in priority order.
 
 Gene values are held by the browser, not by Python.
+
+That disk space is taken when each file is made. A temporary folder without
+enough of it is refused as a `WriteError` (`"write-cut"`) that names the folder and
+what is needed, from `show_anndata()` or `serve()` itself for what they copy at once;
+free some space there, or set `TMPDIR` to a folder on a larger disk and start
+Python again.
 
 ## The browser becomes slow
 

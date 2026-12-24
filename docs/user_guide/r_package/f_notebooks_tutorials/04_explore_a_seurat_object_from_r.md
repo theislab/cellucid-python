@@ -21,12 +21,12 @@ viewer <- cellucid_view(pbmc_small)
 ```
 
 ```text
-Dataset id 'pbmc_small' (sessions are kept under it); name it with dataset_id = , or in misc$cellucid / metadata(x)$cellucid.
+Dataset id 'pbmc_small' (community annotations go by it); name it with dataset_id = , or in misc$cellucid / metadata(x)$cellucid.
 ```
 
 The viewer opens in the RStudio or Positron Viewer pane (elsewhere, in your
-browser). The first time, the Cellucid web app is downloaded once (about 40
-MB, under a minute on a typical connection) and kept for later viewers. The 80 cells appear on the t-SNE, the PCA
+browser). The first time, the Cellucid web app is downloaded once
+(about 7 MB) and kept for later viewers. The 80 cells appear on the t-SNE, the PCA
 beside it under **Data mapping**, and every `meta.data` column under
 **Coloring & filtering** (`groups`, `RNA_snn_res.1`, …, and `active_ident`).
 

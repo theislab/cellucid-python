@@ -23,11 +23,11 @@ data("pbmc_small")
 
 viewer <- cellucid_view(pbmc_small)   # RStudio / Positron Viewer pane, else the browser
 cellucid_color_by(viewer, field = list(source = "obs", key = "groups"))
-cellucid_stop(viewer)
 ```
 
 **What success looks like:** the 80 cells of `pbmc_small` on their t-SNE in the
 Viewer pane, colored by `groups`. A SingleCellExperiment works the same way.
+When you are done, `cellucid_stop(viewer)` closes it.
 More: {doc}`../d_viewing_loading/04_view_in_rstudio_positron`.
 
 ## Level 2 — Write a store to share (5 minutes)

@@ -19,12 +19,19 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ._anndata_files import AnnDataContents
-from ._contracts import _require_native_boolean, _require_positive_native_integer
+from ._contracts import (
+    Argument,
+    ArgumentError,
+    _require_native_boolean,
+    _require_positive_native_integer,
+)
 from .data_mapping import (
     DIMENSION_SLOTS,
     DataMappingError,
     EmbeddingKeySpec,
     ObsmEntry,
+    UniqueNames,
+    column_gene_names,
     default_columns,
     default_modality,
     enabled_embedding_keys,
@@ -34,6 +41,16 @@ from .data_mapping import (
 )
 
 
+def named_genes(var: Any, column: str) -> UniqueNames:
+    """The genes of ``var`` by its column ``var_gene_id_column`` names, which
+    ``var`` has; refused when that column cannot name them (decimals,
+    true/false values)."""
+    try:
+        return column_gene_names(var, column)
+    except DataMappingError as error:
+        raise ArgumentError("argument-gene-column-unusable", Argument("var_gene_id_column"), f": {error}") from error
+
+
 def _require_expression_source(value: object) -> str:
     """Validate ``expression_source``: ``"X"``, ``"raw"`` or ``"layer:<name>"``,
     the layer's name holding no ``/`` (the web app's ``defaults.expression``,
@@ -41,8 +58,10 @@ def _require_expression_source(value: object) -> str:
     takes the same)."""
     layer = value[len("layer:") :] if isinstance(value, str) and value.startswith("layer:") else None
     if not isinstance(value, str) or not (value in ("X", "raw") or (layer and "/" not in layer)):
-        raise ValueError(
-            f"expression_source must be 'X', 'raw', or 'layer:<name>' (a layer's name, without '/'), got {value!r}."
+        raise ArgumentError(
+            "argument-expression-source",
+            Argument("expression_source"),
+            f" must be 'X', 'raw', or 'layer:<name>' (a layer's name, without '/'), got {value!r}.",
         )
     return value
 
@@ -54,27 +73,29 @@ def _require_embedding_defaults(
     if value is None:
         return {}
     if isinstance(value, str | bytes) or not isinstance(value, Mapping):
-        raise TypeError(
-            f"{label} must map '1d', '2d', or '3d' to an obsm key or to a "
+        raise ArgumentError(
+            "argument-embedding-defaults",
+            Argument(label), " must map '1d', '2d', or '3d' to an obsm key or to a "
             "(key, columns) pair, for example {'2d': 'X_tsne'}."
         )
     resolved: dict[str, tuple[str, list[int] | None]] = {}
     for slot, spec in value.items():
         if slot not in DIMENSION_SLOTS:
-            raise ValueError(f"{label} key {slot!r} must be '1d', '2d', or '3d'.")
+            raise ArgumentError("argument-embedding-defaults", Argument(label), f" key {slot!r} must be '1d', '2d', or '3d'.")
         if isinstance(spec, str):
             key, columns = spec, None
         elif isinstance(spec, tuple) and len(spec) == 2 and isinstance(spec[0], str):
             key = spec[0]
             if isinstance(spec[1], str | bytes) or not isinstance(spec[1], Sequence):
-                raise TypeError(f"{label}[{slot!r}] columns must be a sequence of integers.")
+                raise ArgumentError("argument-embedding-defaults-columns", Argument(f"{label}[{slot!r}]"), " columns must be a sequence of integers.")
             columns = list(spec[1])
         else:
-            raise TypeError(
-                f"{label}[{slot!r}] must be an obsm key or a (key, columns) pair."
+            raise ArgumentError(
+                "argument-embedding-defaults",
+                Argument(f"{label}[{slot!r}]"), " must be an obsm key or a (key, columns) pair."
             )
         if not key:
-            raise ValueError(f"{label}[{slot!r}] must name a non-empty obsm key.")
+            raise ArgumentError("argument-embedding-defaults", Argument(f"{label}[{slot!r}]"), " must name a non-empty obsm key.")
         resolved[slot] = (key, columns)
     return resolved
 
@@ -83,20 +104,20 @@ def _optional_key(value: object, *, label: str) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str) or not value or not value.strip():
-        raise ValueError(f"{label} must be None or one non-blank string.")
+        raise ArgumentError("argument-text", Argument(label), " must be a non-blank string, or left unset.")
     return value
 
 
 def _require_obsm_key(contents: AnnDataContents, key: str, *, label: str) -> int:
     """The width of ``obsm[key]``, which must be a 2-D array."""
     if key not in contents.obsm:
-        raise ValueError(
-            f"{label} names obsm[{key!r}], which this store does not have. "
-            f"obsm holds: {sorted(contents.obsm)}."
+        raise ArgumentError(
+            "argument-embedding-unknown",
+            Argument(label), f" names obsm[{key!r}], which this store does not have. obsm holds: {sorted(contents.obsm)}."
         )
     width = contents.obsm[key]
     if width is None:
-        raise ValueError(f"{label} names obsm[{key!r}], which is not a 2-D array.")
+        raise ArgumentError("argument-matrix-shape", Argument(label), f" names obsm[{key!r}], which is not a 2-D array.")
     return width
 
 
@@ -119,9 +140,11 @@ def launch_defaults(
     Only metadata is consulted: each named element must exist and have a shape
     the choice can use. A choice left at None is not written: the viewer then
     takes it from the store's own ``uns['cellucid']['defaults']``, else applies
-    its default rule. Messages name the arguments as ``prepare()``,
-    ``serve_anndata()`` and ``show_anndata()`` all take them
-    (``embedding_defaults``, ``var_gene_id_column``).
+    its default rule. A choice the store cannot honor is refused with a
+    :class:`ArgumentError`, whose message names the arguments as
+    ``prepare()``, ``serve_anndata()`` and ``show_anndata()`` all take them
+    (``embedding_defaults``, ``var_gene_id_column``); ``cellucid serve`` says
+    it with its flags (``--embedding-2d``, ``--var-gene-id-column``).
 
     ``contents`` is None for a store Python does not read (an R object, a
     MatrixMarket folder, Loom, a 10x file, served as bytes for the browser to
@@ -142,14 +165,19 @@ def launch_defaults(
         if contents is not None:
             modalities = contents.modalities
             if modalities is None:
-                raise ValueError(
-                    f"modality names {chosen!r}, and this data has one feature space: a "
-                    "modality is one of a MuData's mdata.mod. Leave modality unset."
+                raise ArgumentError(
+                    "argument-modality-one-space",
+                    Argument("modality"),
+                    f" names {chosen!r}, and this data has one feature space: a modality is one of a MuData's "
+                    "mdata.mod. Leave ",
+                    Argument("modality"),
+                    " unset.",
                 )
             if chosen not in modalities:
-                raise ValueError(
-                    f"modality names {chosen!r}, which this data does not have. Its "
-                    f"modalities: {list(modalities)}."
+                raise ArgumentError(
+                    "argument-modality-unknown",
+                    Argument("modality"),
+                    f" names {chosen!r}, which this data does not have. Its modalities: {list(modalities)}.",
                 )
         defaults["modality"] = chosen
 
@@ -167,16 +195,19 @@ def launch_defaults(
                 width=width,
             )
         except DataMappingError as error:
-            raise ValueError(f"embedding_defaults[{slot!r}] (obsm[{key!r}]): {error}") from error
+            raise ArgumentError("argument-embedding-defaults-columns", Argument(f"embedding_defaults[{slot!r}]"), f" (obsm[{key!r}]): {error}") from error
         defaults[f"embedding{slot}"] = {"key": key, "columns": resolved}
 
     knn = _optional_key(knn_key, label="knn_key")
     if knn is not None:
         if contents is not None and knn not in contents.obsp:
-            raise ValueError(
-                f"knn_key names obsp[{knn!r}], which this store does not have. "
-                f"obsp holds: {sorted(contents.obsp)}. Compute the neighbor graph "
-                "with sc.pp.neighbors(adata), or leave knn_key unset."
+            raise ArgumentError(
+                "argument-graph-unknown",
+                Argument("knn_key"),
+                f" names obsp[{knn!r}], which this store does not have. obsp holds: {sorted(contents.obsp)}. "
+                "Compute the neighbor graph with sc.pp.neighbors(adata), or leave ",
+                Argument("knn_key"),
+                " unset.",
             )
         defaults["knn"] = knn
 
@@ -185,15 +216,19 @@ def launch_defaults(
         expression = _require_expression_source(expression_source)
         if contents is not None:
             if expression == "X" and not contents.has_x:
-                raise ValueError("expression_source 'X' names X, which this store does not have.")
+                raise ArgumentError("argument-expression-unknown", Argument("expression_source"), " 'X' names X, which this store does not have.")
             if expression == "raw":
                 if contents.raw_var_columns is None:
-                    raise ValueError("expression_source 'raw' names raw.X, which this store does not have.")
+                    raise ArgumentError(
+                        "argument-expression-unknown",
+                        Argument("expression_source"), " 'raw' names raw.X, which this store does not have."
+                    )
                 gene_axis_columns = contents.raw_var_columns
             if expression.startswith("layer:") and expression[len("layer:") :] not in contents.layers:
-                raise ValueError(
-                    f"expression_source {expression!r} names a layer this store does not have. "
-                    f"layers holds: {sorted(contents.layers)}."
+                raise ArgumentError(
+                    "argument-expression-unknown",
+                    Argument("expression_source"),
+                    f" {expression!r} names a layer this store does not have. layers holds: {sorted(contents.layers)}.",
                 )
         # The viewer names matrices by their place in the store.
         defaults["expression"] = (
@@ -208,9 +243,10 @@ def launch_defaults(
     if column is not None:
         if gene_axis_columns is not None and column not in gene_axis_columns:
             axis = "raw.var" if expression_source == "raw" else "var"
-            raise ValueError(
-                f"var_gene_id_column names {axis}[{column!r}], which this store does not have. "
-                f"{axis} holds: {sorted(gene_axis_columns)}."
+            raise ArgumentError(
+                "argument-gene-column",
+                Argument("var_gene_id_column"),
+                f" names {axis}[{column!r}], which this store does not have. {axis} holds: {sorted(gene_axis_columns)}.",
             )
         defaults["geneIdColumn"] = column
 
@@ -228,20 +264,22 @@ def launch_defaults(
 
     if obs_keys is not None:
         if isinstance(obs_keys, str | bytes) or not isinstance(obs_keys, Sequence):
-            raise TypeError("obs_keys must be None or a sequence of obs column names.")
+            raise ArgumentError("argument-obs-keys", Argument("obs_keys"), " must be None or a sequence of obs column names.")
         names = list(obs_keys)
         if not names:
-            raise ValueError("obs_keys must name at least one obs column, or be None.")
+            raise ArgumentError("argument-obs-keys-none", Argument("obs_keys"), " must name at least one obs column, or be None.")
         for name in names:
             if not isinstance(name, str) or not name:
-                raise ValueError("obs_keys must hold non-empty strings.")
+                raise ArgumentError("argument-obs-keys", Argument("obs_keys"), " must hold non-empty strings.")
             if contents is not None and name not in contents.obs_columns:
-                raise ValueError(
-                    f"obs_keys names obs[{name!r}], which this store does not have. "
-                    f"obs holds: {sorted(contents.obs_columns)}."
+                raise ArgumentError(
+                    "argument-obs-key-unknown",
+                    Argument("obs_keys"),
+                    f" names obs[{name!r}], which this store does not have. "
+                    f"obs holds: {sorted(contents.obs_columns)}.",
                 )
         if len(set(names)) != len(names):
-            raise ValueError("obs_keys names a column more than once.")
+            raise ArgumentError("argument-obs-key-twice", Argument("obs_keys"), " names a column more than once.")
         defaults["obsKeys"] = names
 
     if normalize_embeddings is not None:
@@ -294,16 +332,19 @@ def _require_drawn_vector_field(contents: AnnDataContents, field: str, defaults:
             drawn = parsed.embedding_key in shown
             declared[parsed.field] = declared.get(parsed.field, False) or drawn
     if field not in declared:
-        raise ValueError(
-            f"vector_field_default names field {field!r}, which this store does not "
-            f"declare. Its vector fields (obsm '<field>_<basis>' as wide as "
-            f"'X_<basis>'): {sorted(declared)}."
+        raise ArgumentError(
+            "argument-vector-field-default",
+            Argument("vector_field_default"),
+            f" names field {field!r}, which this store does not declare. Its vector fields "
+            f"(obsm '<field>_<basis>' as wide as 'X_<basis>'): {sorted(declared)}.",
         )
     if not declared[field]:
-        raise ValueError(
-            f"vector_field_default names field {field!r}, whose embeddings "
-            f"(obsm 'X_<basis>' of each '{field}_<basis>') the viewer does not show "
-            "when the store opens, so the field is not drawn. Show one of them "
-            "(embedding_defaults), or choose a field drawn on a shown embedding: "
-            f"{sorted(name for name, drawn in declared.items() if drawn)}."
+        drawn_fields = sorted(name for name, drawn in declared.items() if drawn)
+        raise ArgumentError(
+            "argument-vector-field-default-undrawn",
+            Argument("vector_field_default"),
+            f" names field {field!r}, whose embeddings (obsm 'X_<basis>' of each '{field}_<basis>') the viewer "
+            "does not show when the store opens, so the field is not drawn. Show one of them (",
+            Argument("embedding_defaults"),
+            f"), or choose a field drawn on a shown embedding: {drawn_fields}.",
         )

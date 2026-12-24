@@ -2,19 +2,21 @@
 
 ## At a glance
 
-- **What it is.** The budgets every Compute step is held to on this machine (Suo, 561,947 cells, in three engines,
-  on shared memory and on handed-over buffers), and the acceptance walks of waves 3 and 4 that run the methods as a
-  person or an agent does. The budgets belong to this machine. They are not limits of the product. What was asked of
+- **What it is.** How every Compute step is held at scale (Suo, 561,947 cells, in three engines, on shared memory
+  and on handed-over buffers): its time to the price the page said before it, its memory to the model's count, and
+  its frames where the page draws on a GPU; the budgets this machine was measured against; and the acceptance
+  walks of waves 3 and 4 that run the methods as a person or an agent does. The budgets belong to this machine and
+  are recorded, not tested. They are not limits of the product. What was asked of
   Compute, with the evidence for each item and what still waits, is {ref}`compute-record-done-means`.
-- **Where it lives.** `tests/browser/compute-scale.spec.mjs` (its `BUDGETS`), run only in the set of tests run
-  alone. The walks are `compute-workflow-refine.spec` (workflow 3) and `agent-workflow4.spec` (workflow 4),
+- **Where it lives.** `tests/browser/compute-scale.spec.mjs`, run only in the set of tests run alone, with
+  `tests/browser/helpers/compute-run-measure.mjs` (`timeHeldToPrice`). The walks are `compute-workflow-refine.spec` (workflow 3) and `agent-workflow4.spec` (workflow 4),
   with helpers in `tests/browser/helpers/` (`compute-run-measure.mjs`, `suo-sample.mjs`).
-- **What binds it.** A budget is about 1.6 times a measured time: the prototypes' for the first wave's rows, the median
-  of three runs alone in a fresh browser for the Prepare rows. Times are held by the scale spec alone, never
-  by a walk. The page's longest frame is under 50 ms during any run. A price is within a factor of 2 of the run, or,
-  said "up to", never under it; its memory is never under what the model counts, and the count is within the
-  planner's room.
-- **Numbers now.** The tables of the first part: each row's budget with the median it was set from.
+- **What binds it.** A price is within a factor of 2 of the run, or, said "up to", never under it, and what it says most runs take is within the factor; its memory is
+  never under what the model counts, and the count is within the planner's room. Times are held to prices by the
+  scale spec alone, never by a walk; the seconds are recorded, not judged. Where the page draws on a GPU, its
+  longest frame is under 50 ms during any run. A budget in the tables below was about 1.6 times a measured time: the
+  prototypes' for the first wave's rows, the median of three runs alone in a fresh browser for the Prepare rows.
+- **Numbers now.** The tables of the first part: each row's budget with the median it was set from, as measured.
 - **Related.** The frame bar, the GPU the scale spec draws on, and the one Suo opener are in
   {doc}`06_frames`. The price is in {doc}`11_run_queue_and_price`.
 
@@ -23,9 +25,10 @@
 
 The scale bar is that dataset at full size, in three engines, on a page that
 shares memory with its workers and on one that does not. They are budgets of
-this machine, held by `compute-scale.spec` (which no hosted runner runs, and
+this machine, what `compute-scale.spec` measured (which no hosted runner runs, and
 which runs only in the set of tests run alone,
-{doc}`../38_decisions_testing_and_hosted_runners`), not limits of the product. Seconds; Chromium / Firefox / WebKit.
+{doc}`../38_decisions_testing_and_hosted_runners/03_hosted_runners_and_engines`), not limits of the product:
+the spec holds each time to its price, not to these numbers. Seconds; Chromium / Firefox / WebKit.
 
 The first wave's rows were set from prototypes of each kernel measured on
 2026-11-12, at about 1.6 times the prototype's time, to hold the noise of a
@@ -39,7 +42,7 @@ busy machine and a cold page:
 | The chain: neighbors, UMAP, Leiden | 75 / 85 / 55 | 115 / 135 / 85 |
 | The model's count for a step's computations | within the planner's room, never over the price | the same |
 | The page's longest frame during any run | 50 ms | 50 ms |
-| The price said before a run | the run's time within a factor of 2 (an "up to" price: never under it); its memory never under the count, under twice it | the same |
+| The price said before a run | the run's time within a factor of 2 (an "up to" price: never under it, and what it says most runs take within the factor); its memory never under the count, under twice it | the same |
 
 The Prepare rows are set from the time a person waits for the step, from Run
 to the result landed, storing included: 1.6 times the median of runs alone in
@@ -288,8 +291,8 @@ row but four handed ones, and the first price was within a factor of 2 of the ti
 each miss has its cause, none of them a limit of an engine. The bar is gone since ("Memory over 5 GiB" below):
 
 - *Handed over, batch mixing's neighbors count 7.48 GiB, over 5 GiB, by design*: each
-  handed member holds every buffer but a pair's partner and a graph held by rows
-  whole ({doc}`05_engine_and_worker_gang`). Label propagation (3.86 GiB) and condition
+  handed member holds every buffer but a pair's partner, its own parts of owned state and a
+  graph held by rows whole ({doc}`05_engine_and_worker_gang`). Label propagation (3.86 GiB) and condition
   enrichment (4.93) are under the bar since 2026-12-09. Earlier ({doc}`ledger`): 6.51,
   7.86 and 5.05 GiB.
 
@@ -390,7 +393,7 @@ each transport (before, a first UMAP on shared memory was priced at 2.1 to
   index at least the reference's mean less twice its spread over seeds, and a
   marker of each population in the first 20 of its cluster. A second test of
   each file holds each computed step to its price (within twice it, or under an "up to" price), timed from Run to
-  the landing on the machine's own cores; it compares times, so it is tagged
+  the landing on the cores the run may use; it compares times, so it is tagged
   alone and runs only on a machine running nothing else
   (`CELLUCID_BROWSER_SET=alone`, {doc}`../14_testing_ci_and_release_process`),
   never in CI.
@@ -483,7 +486,7 @@ hard, in the three engines.
 
 `compute-workflow-embeddings.spec` walks the three methods on Pancreas as a
 person does, in Chromium, Firefox and WebKit: t-SNE from the Neighbors and
-embeddings row (its 91 neighbours made first, the row saying "Needs neighbors"
+embeddings row (its 91 neighbours made first, the row saying "First neighbors"
 before Run); PAGA by the clusters, then ForceAtlas2 started from it; the density
 by cluster on each; the view colored by a density and exported as SVG (a point a
 cell, the colorbar named by the field); undo back past a density step and redo
@@ -520,9 +523,9 @@ same runs were priced 39.0 s and 10.7 s.
 **Workflow 1** (Chromium, the machine's own ten cores, a fresh browser):
 synthetic — 95 cells flagged, equal to the reference's; ARI 1 (bar 1); subspace
 ≥ 0.9999; Python and R apply equal. PBMC — 1,204 flagged, equal to the
-reference's; 4,000 of 4,000 genes shared; ARI 0.841 against a bar of 0.729 (the
+reference's; 4,000 of 4,000 genes shared; ARI 0.805 against a bar of 0.743 (the
 reference's Louvain spread); the six canonical populations' markers in their
-clusters' top 20; PCA's first variance ratio 0.1393 against ARPACK's 0.13929;
+clusters' top 20; PCA's first variance ratio 0.1393 against ARPACK's 0.13928;
 Python and R apply equal.
 
 **The tutorial quotes the reference.** The counts-to-clusters tutorial
@@ -557,9 +560,9 @@ rows that hold every wave 3 method at Suo to this machine's budgets. The budgets
 #### Workflow 3
 
 `tests/browser/compute-workflow-refine.spec.mjs` walks Suo (561,947 cells) colored by `cell_type` in its stored 2-D
-UMAP: Draw on the plot, a Cut across the largest cell types in turn until one splits (`cutSomeCluster`, up to ten
-tries; a miss records nothing), its split `leiden_R` colored; doublets by `sample_ID` from the Quality row (25
-samples, each on its own), each sample's rate read from `compute.result` with `by` and from the score distribution.
+UMAP: Draw on the plot, a Cut across a cell type along a line computed to split it (`cutCluster`), its split
+`leiden_R` colored; doublets by `sample_ID` from the Prepare row (25 samples, each on its own), each sample's rate read
+from `compute.result` with `by` and from the score distribution.
 Then the dataset is saved with that state:
 
 - **Chromium** opens Suo from its Zarr folder (the private file system, through the interface a folder of this
@@ -579,7 +582,7 @@ Then the dataset is saved with that state:
 - **Firefox and WebKit** open Suo by its link: the Save dialog's Into the folder is off, its description the
   browser's reason; the `.zarr.zip` copy is read by anndata cell by cell and drawn by scanpy.
 
-The walk runs on the machine's cores. Doublets search every simulated cell's neighbours in each sample: on the test
+The walk runs on the cores the run may use. Doublets search every simulated cell's neighbours in each sample: on the test
 device's default four cores (a pool of two) that alone took over ten minutes at Suo; on the machine's ten, 5.2 to
 5.5 minutes in the walk. A cut found its split in the first types tried (one miss at most), and doublets called 168
 of the 561,947 cells, a threshold found in all 25 samples, the same in three engines.
@@ -590,8 +593,9 @@ of the 561,947 cells, a threshold found in all 25 samples, the same in three eng
 search and step, a gene score of 100 genes in each flavour, the dendrogram; doublets, a test of their own; layout quality (one layout, two),
 purity, propagation (its usual α, and at α 0.99 its most steps, which the "up to" price is of), agreement, batch mixing
 and condition enrichment, each with its own neighbours made first; the save into the folder of a graph, a layout and
-a column. Each row holds its time to its budget, its first price to its time (`timeHeldToPrice`), its memory price
-never under the count and the count within the planner's room, and the page's main-thread frames under 50 ms. The cut's sides are a planted line made in the page
+a column. Each row holds its time to its first price (`timeHeldToPrice`), its memory price
+never under the count and the count within the planner's room, and, where the page draws on a GPU, its main-thread
+frames under 50 ms. The cut's sides are a planted line made in the page
 from the stored 2-D UMAP (Mid erythroid's centroid, across its principal axis, a band of 10% of its 5-95% extent each
 side: 2,856 and 3,574 cells), so the search's work is the same in every run, whatever the view.
 
@@ -600,7 +604,7 @@ side: 2,856 and 3,574 cells), so the search's work is the same in every run, wha
 - **Times are held by the scale spec alone.** The workflow logs its doublets' time: a walk is not run alone, and a
   time held under another job's load would be a flaky bar.
 - **An "up to" price is held both ways only against a run of its most work**; a run the data stopped sooner is held
-  under it. One function holds both judges, the scale spec's and the workflow walks'
+  under it, and to the time the line said most runs take, where it says one. One function holds both judges, the scale spec's and the workflow walks'
   (`compute-run-measure.mjs` `timeHeldToPrice`): a run did its most work when its outcome says it did not converge
   (label spreading, Palantir's refinements; the others have no data-decided work). Propagation at its usual α
   (11 steps, converged) is priced at its 30 and held under it; at α 0.99 it runs its 30 and is held within 2×. The
@@ -621,8 +625,9 @@ side: 2,856 and 3,574 cells), so the search's work is the same in every run, wha
   gate, in condition enrichment, so that row was never measured there.
 - **The cut's row uses a planted line**, not the gesture's: the line a walk draws depends on the view, and with it the
   search's work; the walks hold the gesture.
-- **Every timed spec sets the machine's cores**, so a budget is never measured on the test device's four (a pool of
-  two): the scale spec, the never-blocking spec and the workflow walks.
+- **Every timed spec sets the cores the run may use** (`os.availableParallelism()`: a Slurm job's or a container's
+  cores, never the whole node's), so a price is never held on the test device's four (a pool of two), nor on a
+  cluster node's every core with a few to run on: the scale spec, the never-blocking spec and the workflow walks.
 
 ### Measurements that justify it
 
@@ -634,7 +639,8 @@ minutes (doublets 5.2 to 5.5), WebKit 10.5 and 12.2 (doublets 8.5 and 9.7), Fire
 ### Known limits and open items
 
 - The miss of the scale rows that is left, traced to its cause ({ref}`compute-record-budgets`): the handed memory of batch
-  mixing's neighbours (each handed member holds every buffer but a pair's partner and a graph held by rows whole). The
+  mixing's neighbours (each handed member holds every buffer but a pair's partner, its own parts of owned state and a
+  graph held by rows whole). The
   ladder's first price (half its time), handed doublets' first-run frames (60 to 94 ms) and agreement's first price
   (2.1 to 2.3 times its time, now 1.4 to 1.7) are fixed.
 - Firefox's and WebKit's wave 3 budgets were set at the gate from three runs alone each ({ref}`compute-record-budgets`).
@@ -648,9 +654,9 @@ minutes (doublets 5.2 to 5.5), WebKit 10.5 and 12.2 (doublets 8.5 and 9.7), Fire
 
 | What | Code | Tests |
 | --- | --- | --- |
-| Workflow 3 | `tests/browser/helpers/suo-sample.mjs`, `helpers/private-folder.mjs`, `helpers/drawing-gestures.mjs` (`cutSomeCluster`), `helpers/compute-workflow.mjs` | browser `compute-workflow-refine.spec` (three engines; CI `viewers`, part `suo`) |
+| Workflow 3 | `tests/browser/helpers/suo-sample.mjs`, `helpers/private-folder.mjs`, `helpers/drawing-gestures.mjs` (`cutCluster`), `helpers/compute-workflow.mjs` | browser `compute-workflow-refine.spec` (three engines; CI `viewers`, part `suo`) |
 | The scale rows | `tests/browser/helpers/compute-run-measure.mjs` (`watchFrames`, `runMeasured`), `scripts/lib/browser-launch.mjs` | browser `compute-scale.spec` (alone set), `compute-run-measure-contract` |
-| The viewer job's two parts | `.github/workflows/test.yml` (`viewers`, `part: [packages, suo]`) | `browser-workflow-sharding-contract` |
+| The viewer job's four parts | `.github/workflows/test.yml` (`viewers`, `part: [1/2, 2/2, files, suo]`) | `browser-workflow-sharding-contract` |
 
 (compute-record-workflow-agent-atlas)=
 ## Workflow 4: an agent clusters an atlas and shows it
@@ -691,8 +697,11 @@ The walk holds, in each engine:
    `figures/f2.jpg`, each decoded at its recipe's size and not blank;
 6. shared with Conversations, Results Include and Intermediates Include: the file reads back two `figure` chunks
    (`image/jpeg`); another browser context opens He and the file and shows both pictures. Shared with Results Compute
-   on open: the other context shows both pictures from the file while it computes every result again (the layout
-   shown, the clusters colored by, the PAGA drawn on the view), and the diagnostic's card is "After step 7" once it has;
+   on open: the other context shows the conversation and both pictures from the file before it computes any result
+   again, and keeps them shown while it computes every result again (the layout shown, the clusters colored by, the
+   PAGA drawn on the view): each make the load starts finds the history `loading` and both cards showing the file's
+   picture (the history's `loading` event and the compute queue's `started`, recorded in the page); the diagnostic's
+   card is "After step 7" once it has;
 7. the AnnData copy (History ⋯ › Save AnnData with this state…) and the Include session applied by cellucid-python to
    He as anndata reads it (back in its original order) and by cellucid-r to the same cells as a SingleCellExperiment
    and as a Seurat object (every stored embedding a reduction, the stored graph a graph): `obsp` connectivities and
@@ -738,7 +747,9 @@ down, not retried.
   `show` (`compute/landing.js`); He stores a graph, so UMAP, Leiden and PAGA with no `graph` follow the file's
   `connectivities`, not the scVI graph the person asked for (the first run of the walk showed it: PAGA's note "The
   neighbor graph has no distances beside it", Leiden 23 clusters on the stored graph, 22 on the scVI graph). An agent
-  that reads its results names the graph, as the instructions now say.
+  that reads its results names the graph, as the instructions now say. The graph's own outcome says it too, in `notes`:
+  which graph the next steps read, and how to have them read this one. In a script written as scanpy's is
+  (neighbors, then UMAP) nothing else would, before the UMAP is seen to be of the old graph.
 - **One test, in order.** Each part stands on the one before it (the reload on the chain, the share on the reload's
   state, the replay on the history); the whole walk takes about two minutes in Chromium on this machine, so it is one
   test, not a serial chain of files.
@@ -746,6 +757,14 @@ down, not retried.
   clusters, PAGA for its graph on the view) while the card asks for its picture; which comes first is the machine's.
   Both end "After step 7" with the picture drawn; the walk says which path it took (Firefox and WebKit: "Not made
   here", then Make).
+- **The conversation shows before the results are made again.** A load put its file's head back whole before it read
+  the rest of the file, where the conversations and the pictures are, so a share computed on open showed its chat only
+  once every left-out result was made again: more than the walk's minute on a Xeon 6248R node of the server, whose
+  gate run failed there. The rest is read as soon as the head asks for heavy work (`heavy`, a result made again from
+  its recipe), and the histories, their conversations and the pictures are shown before that work starts
+  (`history.js` `readSaved`, {doc}`../10_sessions_persistence_and_serialization`); a load whose head asks for none
+  reads the rest once the head is back, as before, so no load is slower. Nothing shown is then refused: the rest is
+  checked whole first, and a load stopped during the work puts back the histories there were.
 - **Make draws when the values are here already.** The page had made PAGA by the time the person clicked Make, so
   `compute.make` was refused `already-made` and the card read "Could not draw" (the first runs of the walk). Make's end
   is the values here: the card takes that refusal as done and draws (`figure-card.js`); `agent-figure-cards.spec.mjs`
@@ -791,6 +810,7 @@ Each figure's picture in the share: 50 KB (the view, 930 × 540) and 32 KB (the 
 | The live run | `tests/browser/live-agents/workflow4.spec.mjs`, `live-harness.mjs` (`openLiveChat`) | run by hand, once per model (`npm run test:live-agents`) |
 | The instruction lines | `app/agent/instructions.js` | `agent-bridge`, `compute-methods-contract` (the methods named) |
 | The card's Make, the mounts | `app/agent/chat/figure-card.js`, `app/compute/computed-data.js` (`subscribe`) | `agent-figure-cards.spec` |
+| The load's order: the conversation before the results made again | `app/history/history.js` (`readSaved`), `app/session/session-serializer.js` (`received`) | `history-v2-core` (a load's order), `history-autosave`, the walk's share computed on open |
 
 (compute-record-done-means)=
 ## Done means: what was asked of Compute, and what holds it
@@ -809,8 +829,8 @@ states, as of 2026-12-12:
 | Workflow 2: a trajectory on Pancreas | `compute-workflow-trajectory.spec`: a root named and clicked, Palantir's fates, PAGA drawn and exported, gene trends, checked against the stored velocity; an agent's walk of the same | Held |
 | Workflow 3: refine Suo at full size and save into its folder | `compute-workflow-refine.spec`: the cut, doublets by sample, the save (into the folder in Chromium, a copy elsewhere), scanpy and both packages reading it | Held, with two limits: automation cannot grant write permission on a real folder, so that check is by hand; and "read by Seurat" is the AnnData read into R by anndataR as an `.h5ad` and turned into a Seurat object (anndataR 1.2.3 leaves out the arrays of the Zarr format 2 stores Cellucid writes), or the session applied to a Seurat object of the same cells, since Seurat itself reads no AnnData |
 | Workflow 4: an agent does it, shown as live figures | `agent-workflow4.spec` with a scripted model: on He, reopened, exported, shared, applied in Python and R and replayed on Garcia | Held. The live walk (`tests/browser/live-agents/workflow4.spec.mjs`, run by hand in Chromium) passed once on each of Haiku, Sonnet and Opus 5.5 on 2026-12-12: each computed neighbors, Leiden and PAGA, ran its methods on the graph it had computed, and showed a view card and a diagnostic card |
-| The scale bar, measured in three engines | `compute-scale.spec` and its budgets (above), `compute-never-blocking.spec` | Held where a row exists, but for the rows red by design (Known limits of this page, {doc}`05_engine_and_worker_gang` and {doc}`06_frames`): handed over, the diffusion map, t-SNE and Palantir hold copies handed over (batch mixing's count over 5 GiB is reasonable); Firefox's and WebKit's handed `layoutQualityTwo` is priced under its count; Firefox's handed doublets repeat goes over its budget through the driver; WebKit's frames during handed doublets, Palantir's landing frame in Chromium, and pictures over 50 ms in Firefox and WebKit ({doc}`21_pictures_and_figure_cards`). The trajectory and the embeddings on handed-over buffers hold in Chromium and Firefox; in WebKit their prices and memory hold, and their frames over 50 ms fall with its content process's memory pressure ({doc}`06_frames`). Safari itself is timed by hand: the engine here is Playwright's WebKit. Ten million cells (the prototypes' kernels, {doc}`04_neighbor_search`): Firefox 445 s and Chromium at 50 dimensions 529 s; WebKit loses its page at 10 million near 9.1 GB and holds 7.5 million in 251 s |
-| The budgets are tests | the scale spec's `BUDGETS`; each step held to its price in the workflow specs' alone runs; `compute-run-contract` | Held for every row that exists, the handed rows of the trajectory and the embeddings among them, each run alone in three engines; the rows red by design are in the row above |
+| The scale bar, measured in three engines | `compute-scale.spec` (each time held to its price), `compute-never-blocking.spec` | Held where a row exists, but for the rows red by design (Known limits of this page, {doc}`05_engine_and_worker_gang` and {doc}`06_frames`): handed over, the diffusion map, t-SNE and Palantir hold copies handed over (batch mixing's count over 5 GiB is reasonable); Firefox's and WebKit's handed `layoutQualityTwo` is priced under its count; Firefox's handed doublets repeat goes over its budget through the driver; WebKit's frames during handed doublets, Palantir's landing frame in Chromium, and pictures over 50 ms in Firefox and WebKit ({doc}`21_pictures_and_figure_cards`). The trajectory and the embeddings on handed-over buffers hold in Chromium and Firefox; in WebKit their prices and memory hold, and their frames over 50 ms fall with its content process's memory pressure ({doc}`06_frames`). Safari itself is timed by hand: the engine here is Playwright's WebKit. Ten million cells (the prototypes' kernels, {doc}`04_neighbor_search`): Firefox 445 s and Chromium at 50 dimensions 529 s; WebKit loses its page at 10 million near 9.1 GB and holds 7.5 million in 251 s |
+| The prices are tests | the scale spec's `timeHeldToPrice`; each step held to its price in the workflow specs' alone runs; `compute-run-contract` | Held for every row that exists, the handed rows of the trajectory and the embeddings among them, each run alone in three engines; the rows red by design are in the row above |
 | Every method validated for correctness and quality | a `compute-validation-<method>` test for each of the 28 methods, required by `compute-methods-contract` | Held for all 28 |
 | The same result in every engine, at any number of workers, on both transports | the `compute-determinism-*` specs and `scripts/compare-determinism.mjs` | Held on one processor and operating system; another is not run |
 | Covered by tests that fail when something is missing | `compute-methods-contract`, `compute-registry-contract` | Held; every format, method and structure has a round-trip case |

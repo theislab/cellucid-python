@@ -24,6 +24,11 @@ velocity uncertainty.
 The overlay is off by default. It becomes available only when the loaded
 dataset declares a vector field for the selected 1D, 2D, or 3D embedding.
 
+A dataset with spliced and unspliced counts and no velocity needs no other
+tool: **Compute › Trajectory › RNA velocity**
+({ref}`compute-velocity`) computes one on the layout shown and turns the overlay
+on.
+
 ---
 
 ## Recommended reading order

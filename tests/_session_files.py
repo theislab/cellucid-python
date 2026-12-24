@@ -1,4 +1,4 @@
-"""Session files of format 4 (the history model's shape), made in the tests.
+"""Session files of format 5 (the history model's shape), made in the tests.
 
 The shared golden fixture (``tests/fixtures/history_golden``) holds every kind
 of record the history model has; these helpers write files of the same format
@@ -16,6 +16,7 @@ eager and everything else lazy, every record the model's
 
 from __future__ import annotations
 
+import copy
 import gzip
 import hashlib
 import json
@@ -31,7 +32,7 @@ from cellucid._history_model import DOMAINS as DOMAIN_ORDER
 from cellucid.session import _ARRAY_TYPES, SESSION_SIGNATURE, _Array, _hash_value, _js_stringify
 
 CREATED_AT = "2026-11-03T12:00:00.000Z"
-#: The time of a test tracker's opening (2026-01-01T00:00:00Z).
+#: The time of a test history's opening (2026-01-01T00:00:00Z).
 START = 1_767_225_600_000
 #: The skeleton text from which an object or a list is stored as a part (``PART_MIN_CHARS``).
 PART_MIN_CHARS = 512
@@ -78,8 +79,9 @@ def mapping(**changes: Any) -> dict[str, Any]:
 def fingerprint(*, cell_count: int, var_count: int, dataset_id: str | None = "demo", data_mapping: dict[str, Any] | None = None,
                 embedding: str = "X_umap", digest: str = "0123456789abcdef") -> dict[str, Any]:
     """A dataset fingerprint; ``digest`` is the cell-order digest of ``embedding``'s
-    columns 0 and 1 over the cells (an apply checks it when the object has that
-    embedding: ``cellucid.anndata_session._apply.cell_order_digest``)."""
+    columns 0 and 1 over the cells (an apply refuses an object whose digest is
+    another or that lacks that embedding, so a session to apply is given its
+    object's own: ``cellucid.anndata_session._apply.cell_order_digest``)."""
     return {
         "datasetId": dataset_id,
         "name": "Demo",
@@ -107,16 +109,17 @@ def user_category(field_id: str, key: str, categories: list[Any], codes: Any, *,
         "createdAt": 1_767_225_600_000, "sourceField": None, "operation": {"type": "annotation"},
         "categories": categories,
         "codes": {"cells": None if cells_of is None else cells(cells_of), "values": typed(code_type, codes)},
-        "sourcePages": [], "overlapStrategy": "first", "overlapLabel": None, "intersectionLabels": None,
+        "groups": ["0123456789abcdef"] * (len(categories) + 1), "sourcePages": [], "overlapStrategy": "first", "overlapLabel": None, "intersectionLabels": None,
         "uncoveredLabel": None, "palette": None,
     }
 
 
-def user_values(field_id: str, key: str, values: Any, *, cells_of: Any = None, deleted: bool = False) -> dict[str, Any]:
+def user_values(field_id: str, key: str, values: Any, *, cells_of: Any = None, deleted: bool = False,
+                dtype: str = "Float32Array") -> dict[str, Any]:
     return {
         "id": field_id, "source": "obs", "kind": "continuous", "key": key, "deleted": deleted, "purged": False,
         "createdAt": 1_767_225_600_000, "sourceField": None, "operation": {"type": "notebook-push"},
-        "values": {"cells": None if cells_of is None else cells(cells_of), "values": typed("Float32Array", values)},
+        "values": {"cells": None if cells_of is None else cells(cells_of), "values": typed(dtype, values)},
     }
 
 
@@ -238,8 +241,56 @@ def _json(value: Any) -> bytes:
 
 def frame(manifest: dict[str, Any], chunks: list[bytes]) -> bytes:
     """A session file of ``manifest`` and its stored chunks, framed."""
-    manifest_bytes = _json(manifest)
-    out = bytearray(SESSION_SIGNATURE + struct.pack("<I", len(manifest_bytes)) + manifest_bytes)
+    return framed(SESSION_SIGNATURE, _json(manifest), chunks)
+
+
+def json_patch(document: Any, operations: list[dict[str, Any]]) -> Any:
+    """RFC 6902 JSON Patch (add, remove, replace, copy, move) applied to a
+    copy of ``document``, as the web app's test of the shared damaged
+    sessions applies it (``tests/session-history-file.test.mjs``)."""
+    root = {"document": copy.deepcopy(document)}
+
+    def locate(pointer: str) -> tuple[Any, str]:
+        keys = ["document", *(key.replace("~1", "/").replace("~0", "~") for key in pointer.split("/")[1:])]
+        key = keys.pop()
+        node: Any = root
+        for each in keys:
+            node = node[int(each)] if isinstance(node, list) else node[each]
+        return node, key
+
+    def remove(pointer: str) -> Any:
+        parent, key = locate(pointer)
+        return parent.pop(int(key)) if isinstance(parent, list) else parent.pop(key)
+
+    def add(pointer: str, value: Any) -> None:
+        parent, key = locate(pointer)
+        if isinstance(parent, list):
+            parent.insert(len(parent) if key == "-" else int(key), value)
+        else:
+            parent[key] = value
+
+    for operation in operations:
+        op, path = operation["op"], operation["path"]
+        if op == "add":
+            add(path, copy.deepcopy(operation["value"]))
+        elif op == "remove":
+            remove(path)
+        elif op == "replace":
+            remove(path)
+            add(path, copy.deepcopy(operation["value"]))
+        elif op == "copy":
+            parent, key = locate(operation["from"])
+            add(path, copy.deepcopy(parent[int(key)] if isinstance(parent, list) else parent[key]))
+        elif op == "move":
+            add(path, remove(operation["from"]))
+        else:
+            raise ValueError(f'JSON Patch has no operation "{op}".')
+    return root["document"]
+
+
+def framed(signature: bytes, manifest: bytes, chunks: list[bytes]) -> bytes:
+    """A session file of these bytes: ``signature``, then the manifest and each chunk after its length."""
+    out = bytearray(signature + struct.pack("<I", len(manifest)) + manifest)
     for chunk in chunks:
         out += struct.pack("<I", len(chunk)) + chunk
     return bytes(out)
@@ -312,8 +363,8 @@ def restore_sizes(manifest: dict[str, Any], chunks: list[bytes]) -> None:
         entry["uncompressedBytes"] = len(gzip.decompress(chunk)) if entry["codec"] == "gzip" else len(chunk)
 
 
-def tracker_id(label: str) -> str:
-    """A tracker id (``t-<uuid>``) for a test's short name (``"t1"``), the same every time."""
+def history_id(label: str) -> str:
+    """A history id (``t-<uuid>``) for a test's short name (``"t1"``), the same every time."""
     if re.fullmatch(r"t-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", label):
         return label
     digest = hashlib.sha256(label.encode("utf-8")).hexdigest()
@@ -335,7 +386,7 @@ def session_file(
     path: Path,
     *,
     fingerprint_record: dict[str, Any],
-    trackers: list[dict[str, Any]],
+    histories: list[dict[str, Any]],
     active: str | None = None,
     requires: dict[str, list[str]] | None = None,
     cells_record: dict[str, Any] | None = None,
@@ -347,24 +398,28 @@ def session_file(
     piece_chars: int = CHUNK_TEXT_CHARS,
     codec: str = "auto",
     computed: list[dict[str, Any]] | None = None,
+    genes: dict[str, list[str]] | None = None,
     intermediates: str = "recompute",
     stale: list[dict[str, Any]] | None = None,
 ) -> Path:
-    """Write a session file of format 4 (every record the model's).
+    """Write a session file of format 5 (every record the model's).
 
     ``stale`` is the manifest's list of the steps stale at each head (the
     model's ``StaleStep``), as the web app's history writes it; none by
     default, which the file says by leaving the key out, as the web app
     writes a history no comparison makes stale.
 
-    ``computed`` lists the computed results the trackers' ``computed`` values
+    ``genes``: the gene names of every gene axis the values of ``computed``
+    lie on, by the axis (``X``, ``raw``, ``mod/<modality>``, ``mod/<modality>/raw``).
+
+    ``computed`` lists the computed results the histories' ``computed`` values
     name, as the file carries them (``manifest.computed``): each ``{"id",
-    "cells": ascending original positions or None for every cell,
+    "code"?, "cells": ascending original positions or None for every cell,
     "elements": [{"slot", "key", "modality"?, "role"?, "literals"?,
     "parts"?: {part: an array of ``typed``}}]}``; an element without
     ``parts`` travels as its recipe (every element of a result, or none).
 
-    Each tracker is ``{"id", "name", "root": {domain: value}, "steps": [...],
+    Each history is ``{"id", "name", "root": {domain: value}, "steps": [...],
     "head"?, "branchNames"?: {branch id: name}, "activeBranch"?, "chats"?,
     "notes"?}``; each step ``{"id"?, "parent"?, "type"?, "set": {domain:
     value}, "params"?, "outcome"?, "origin"?, "agent"?, "host"?, "turn"?,
@@ -373,12 +428,12 @@ def session_file(
     those that differ from its parent's are its touches) and its ``before``
     its parent's; its branch ``b0`` unless named; a step with ``squashed``
     (``{cause, count, by}``, ``carried`` empty unless given) is a squashed
-    step, with no action. A tracker's ``groups`` are ``[{"id", "name"}]``,
+    step, with no action. A history's ``groups`` are ``[{"id", "name"}]``,
     its ``recording`` ``False`` pauses it (``paused`` since its opening, by
     the person).
     Branches are made from the steps on them, and turns from the steps' turn
     ids. ``content="steps"`` writes the steps only (no values); ``"state"``
-    marks a file holding a state without its history (its one tracker must be
+    marks a file holding a state without its history (its one history must be
     the root and one squashed step of cause ``share``).
 
     The chunks are laid out as the web app's writer lays them out: JSON cut
@@ -391,28 +446,28 @@ def session_file(
     held: dict[str, Any] = {}
     records: list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, dict[str, str]]]] = []
     types: set[tuple[str, int]] = set()
-    for index, tracker in enumerate(trackers):
-        identifier = tracker_id(tracker["id"])
+    for index, history in enumerate(histories):
+        identifier = history_id(history["id"])
         hashes_at: dict[str, dict[str, str]] = {}
         stored_steps: list[dict[str, Any]] = []
         created = START + 1_000_000 * index
         root_after = {}
         for domain in DOMAIN_ORDER:
-            if domain in tracker["root"]:
-                value_hash = _hash_value(tracker["root"][domain])
-                held[value_hash] = tracker["root"][domain]
+            if domain in history["root"]:
+                value_hash = _hash_value(history["root"][domain])
+                held[value_hash] = history["root"][domain]
                 root_after[domain] = value_hash
         root = {
             "id": "s0", "parent": None, "children": [], "branch": "b0", "kind": "root", "type": None, "params": None,
             "v": None, "code": None, "label": "Opened", "by": by(), "at": created, "until": created, "merged": 1, "ms": None,
-            "touches": [], "before": {}, "after": root_after, "reads": {}, "status": "applied", "reason": None,
+            "touches": [], "before": {}, "after": root_after, "reads": {}, "readAt": None, "status": "applied", "reason": None,
             "outcome": None, "coalesceKey": None, "replayOf": None, "squashed": None, "notes": [], "bookmark": None,
             "group": None,
         }
         stored_steps.append(root)
         hashes_at["s0"] = dict(root_after)
         by_id = {"s0": root}
-        for number, step in enumerate(tracker.get("steps", []), start=1):
+        for number, step in enumerate(history.get("steps", []), start=1):
             parent = step.get("parent", stored_steps[-1]["id"])
             after: dict[str, str] = {}
             before: dict[str, str] = {}
@@ -445,7 +500,7 @@ def session_file(
                 "by": by(origin, agent=step.get("agent"), model=step.get("model"), host=step.get("host"), turn=step.get("turn")),
                 "at": created + number * 1000, "until": created + number * 1000, "merged": 1, "ms": 1.5,
                 "touches": [domain for domain in DOMAIN_ORDER if domain in after], "before": before, "after": after,
-                "reads": step.get("reads", {}), "status": step.get("status", "applied"), "reason": step.get("reason"),
+                "reads": step.get("reads", {}), "readAt": step.get("readAt"), "status": step.get("status", "applied"), "reason": step.get("reason"),
                 "outcome": _split(step.get("outcome"), arrays, parts), "coalesceKey": None, "replayOf": None, "squashed": squashed,
                 "notes": list(step.get("notes", [])), "bookmark": step.get("bookmark"), "group": step.get("group"),
             }
@@ -457,8 +512,8 @@ def session_file(
             by_id[record["id"]] = record
             stored_steps.append(record)
             hashes_at[record["id"]] = {**hashes_at[parent], **after}
-        head = tracker.get("head", stored_steps[-1]["id"])
-        names = tracker.get("branchNames", {})
+        head = history.get("head", stored_steps[-1]["id"])
+        names = history.get("branchNames", {})
         branches = []
         for branch_id in dict.fromkeys(step["branch"] for step in sorted(stored_steps, key=lambda item: int(item["id"][1:]))):
             own = [step for step in stored_steps if step["branch"] == branch_id]
@@ -474,31 +529,31 @@ def session_file(
         for turn_id in dict.fromkeys(step["by"]["turn"] for step in stored_steps if step["by"]["turn"] is not None):
             taken = [step for step in stored_steps if step["by"]["turn"] == turn_id]
             turns.append({
-                "id": turn_id, "by": dict(taken[0]["by"]), "label": tracker.get("turnLabels", {}).get(turn_id, "A turn"),
+                "id": turn_id, "by": dict(taken[0]["by"]), "label": history.get("turnLabels", {}).get(turn_id, "A turn"),
                 "conversation": None, "message": None, "startedAt": taken[0]["at"], "endedAt": taken[-1]["at"],
                 "branch": taken[0]["branch"], "notes": [],
             })
-        notes = list(tracker.get("notes", []))
+        notes = list(history.get("notes", []))
         every_note = [*notes, *(item for step in stored_steps for item in step["notes"])]
         manifest_record = {
-            "id": identifier, "name": tracker["name"],
+            "id": identifier, "name": history["name"],
             "dataset": {"id": "demo", "name": "Demo", "cellOrder": None}, "createdAt": created, "by": by(),
             "start": {"kind": "opened", "from": None, "report": None, "mapping": None}, "removed": None,
             "rootId": "s0", "headId": head,
-            "activeBranch": tracker.get("activeBranch", by_id[head]["branch"]), "mainBranch": "b0",
-            "paused": None if tracker.get("recording", True) else {"at": created, "by": [by()], "draft": None},
+            "activeBranch": history.get("activeBranch", by_id[head]["branch"]), "mainBranch": "b0",
+            "paused": None if history.get("recording", True) else {"at": created, "by": [by()], "draft": None},
             "branches": branches,
-            "groups": [{"id": item["id"], "name": item["name"], "createdAt": created, "by": by(), "notes": []} for item in tracker.get("groups", [])],
+            "groups": [{"id": item["id"], "name": item["name"], "createdAt": created, "by": by(), "notes": []} for item in history.get("groups", [])],
             "turns": turns, "notes": notes,
             "nextStep": max(int(step["id"][1:]) for step in stored_steps) + 1,
             "nextBranch": max(int(branch["id"][1:]) for branch in branches) + 1,
-            "nextGroup": max([int(item["id"][1:]) + 1 for item in tracker.get("groups", [])], default=0),
+            "nextGroup": max([int(item["id"][1:]) + 1 for item in history.get("groups", [])], default=0),
             "nextNote": max([int(item["id"][1:]) + 1 for item in every_note], default=0),
             "nextJournal": 0, "steps": [], "journal": None, "chats": [],
         }
         stored_steps.sort(key=lambda item: int(item["id"][1:]))
         records.append((manifest_record, stored_steps, hashes_at))
-    active_id = tracker_id(active) if active is not None else records[0][0]["id"]
+    active_id = history_id(active) if active is not None else records[0][0]["id"]
     active_record = next(record for record in records if record[0]["id"] == active_id)
     referenced = {
         value_hash for _, steps, _ in records for step in steps for value_hash in [*step["before"].values(), *step["after"].values()]
@@ -512,36 +567,42 @@ def session_file(
     )
     eager_arrays, eager_parts = _reach(eager_skeletons.values(), parts)
     # The computed results: the cells of each scope and each carried element's arrays, among the first chunks.
+    from cellucid._history_rules import gene_axis
+    from cellucid.anndata_session._apply import gene_order_digest
     from cellucid.subsample import cell_set_digest
 
     n_cells = cells_record["spec"]["nObs"] if cells_record is not None else fingerprint_record["cellCount"]
-    carried: dict[str, Any] = {"results": [], "scopes": {}}
+    carried: dict[str, Any] = {"results": [], "scopes": {}, "genes": {}}
 
     def hold(array: _Array) -> str:
         arrays.setdefault(array.digest, array)
         eager_arrays.add(array.digest)
         return array.digest
 
-    for result in sorted(computed or [], key=lambda item: item["id"]):
+    for result in sorted(computed or [], key=lambda item: (item["id"], item.get("code", ""))):
         scope = None
         if result.get("cells") is not None:
             scope = cell_set_digest(n_cells, np.asarray(result["cells"]))
             carried["scopes"][scope] = hold(cells(result["cells"]))
         carried["results"].append({
-            "id": result["id"], "scope": scope,
+            "id": result["id"], "code": result.get("code", ""), "scope": scope,
             "elements": [{
                 "slot": element["slot"], "key": element["key"], "modality": element.get("modality"), "role": element.get("role", "final"),
                 "literals": element.get("literals") if "parts" in element else None,
                 "arrays": {part: hold(array) for part, array in element["parts"].items()} if "parts" in element else None,
             } for element in result["elements"]],
         })
+        for element in result["elements"]:
+            axis = gene_axis(element["slot"], element.get("modality"))
+            if "parts" in element and axis is not None:
+                carried["genes"][axis] = gene_order_digest((genes or {})[axis])
 
     chunk_entries: list[tuple[dict[str, Any], bytes]] = []
     for index, (manifest_record, steps, _) in enumerate(records):
         for piece, body in enumerate(pieces("list", steps, piece_chars)):
             chunk_id = f"steps/{index}/{piece}"
             manifest_record["steps"].append(chunk_id)
-            chunk_entries.append(({"id": chunk_id, "kind": "steps", "tracker": manifest_record["id"], "priority": "eager"}, body))
+            chunk_entries.append(({"id": chunk_id, "kind": "steps", "history": manifest_record["id"], "priority": "eager"}, body))
     for priority in ("eager", "lazy"):
         own_parts = [(name, skeleton) for name, skeleton in parts.items() if (name in eager_parts) == (priority == "eager")]
         for piece, body in enumerate(pieces("map", own_parts, piece_chars)):
@@ -551,11 +612,11 @@ def session_file(
         own_values = eager_skeletons if priority == "eager" else lazy_skeletons
         for piece, body in enumerate(pieces("map", list(own_values.items()), piece_chars)):
             chunk_entries.append(({"id": f"values/{priority}/{piece}", "kind": "values", "priority": priority}, body))
-    for index, tracker in enumerate(trackers):
-        for position, (conversation, transcript) in enumerate(tracker.get("chats", [])):
+    for index, history in enumerate(histories):
+        for position, (conversation, transcript) in enumerate(history.get("chats", [])):
             chunk_id = f"chat/{index}/{position}"
             records[index][0]["chats"].append(chunk_id)
-            chunk_entries.append(({"id": chunk_id, "kind": "chat", "tracker": records[index][0]["id"],
+            chunk_entries.append(({"id": chunk_id, "kind": "chat", "history": records[index][0]["id"],
                                    "conversation": conversation, "priority": "lazy"}, _json(transcript)))
     metas = []
     chunks = []
@@ -568,12 +629,12 @@ def session_file(
         "app": {"version": app_version, "catalog": "ab" * 32},
         "actions": [{"type": action, "version": version, "params": "cd" * 32} for action, version in sorted(types)],
         "scope": {
-            "trackers": [record[0]["id"] for record in records],
-            "branches": [{"tracker": record[0]["id"], "branches": [branch["id"] for branch in record[0]["branches"]]} for record in records],
+            "histories": [record[0]["id"] for record in records],
+            "branches": [{"history": record[0]["id"], "branches": [branch["id"] for branch in record[0]["branches"]]} for record in records],
             "content": content, "results": "include" if values else "recompute",
             # A file says its intermediates only when they are included, and its computed results only when it names one.
             **({"intermediates": "include"} if values and intermediates == "include" else {}), "notes": content != "state",
-            "chats": any(tracker.get("chats") for tracker in trackers), "journal": False, "times": times, "source": "full",
+            "chats": any(history.get("chats") for history in histories), "journal": False, "times": times, "source": "full",
         },
         "datasetFingerprint": fingerprint_record,
         "source": source,
@@ -582,8 +643,8 @@ def session_file(
         **({"cells": cells_record} if cells_record is not None else {}),
         **({"genes": genes_record} if genes_record is not None else {}),
         **({"computed": carried} if carried["results"] or carried["scopes"] else {}),
-        "activeTracker": active_id,
-        "trackers": [record[0] for record in records],
+        "activeHistory": active_id,
+        "histories": [record[0] for record in records],
         **({"stale": stale} if stale else {}),
         "chunks": metas,
     }

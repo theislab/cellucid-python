@@ -44,7 +44,11 @@ below.
 ```
 
 :::{important}
-The synthetic benchmark **loads synthetic data into the viewer**.
+The synthetic benchmark **loads synthetic data into the viewer**. It replaces
+the dataset that was open, which is closed: the dataset menu offers a choice
+("Choose a sample…", None clears the cells), the Dataset box names the cells
+instead ("Synthetic · Atlas-like · 300K"), and a figure exported of them is
+titled and named by that name.
 
 Use it when:
 - you want to test rendering limits without needing a real dataset, or
@@ -88,6 +92,7 @@ It is especially useful for answering questions like:
 5) If it feels slow, click **Analyze performance** and read the “What to do” list.
 
 If you want a copy/paste summary for a bug report, click **Copy situation report**.
+It is off while an analysis runs, which switches the drawing's settings on and off.
 
 ---
 
@@ -101,7 +106,9 @@ If you’re comparing two builds or changes, make the benchmark comparable:
    they are different workloads, not “more of the same one”.
 3) Start in points mode (smoke mode is a different workload).
 4) Use the same preset count and the same pattern.
-5) Let FPS stabilize for ~5–10 seconds, then record the metric.
+5) Let FPS stabilize for ~5–10 seconds, then record the metric. Every frame is
+   measured; the numbers are written five times a second, so that writing them
+   does not slow the frames they describe.
 6) Wait for **Timing details** to appear before trusting p95 — it needs at least
    30 sampled frames.
 
@@ -148,12 +155,12 @@ generation time.
 
 | Field | Unit / format | What it means |
 |---|---|---|
-| **Points** | count | How many synthetic points were published |
+| **Points** | count | How many points the dataset has, yours or the synthetic one |
 | **FPS** | whole frames per second | Derived from recent frame times |
-| **Frame time** | `X.XX ms`, sometimes with a `CPU Y.YY ms` line under it | Wall time for a frame; the second line is the main-thread time spent issuing the last frame's draw calls (not GPU time), shown only when the browser's coarse timer resolves it above zero |
+| **Frame time** | `X.XX ms`, with a line for `CPU Y.YY ms` under it | Wall time for a frame; the second line is the main-thread time spent issuing the last frame's draw calls (not GPU time), empty while the browser's coarse timer reads it as zero |
 | **GPU memory** | `N.N MB`, or `~N.N MB (estimate)` | Reported where the browser exposes it; otherwise estimated from the point count |
 | **LOD level** | `Full`, or `Level N` | Which level of detail the renderer settled on |
-| **Visible points** | count | How many points survived LOD and culling |
+| **Points drawn** | count | How many of them the renderer draws after level of detail and culling; cells a filter hides still count, since they are handed to the GPU and hidden there |
 | **Timing details → min / p95 / max** | `X.XX ms` each | Frame-time distribution. Appears only once at least 30 frames have been sampled |
 | **Generated in … ms** | whole ms | How long the synthetic set took to build |
 
@@ -189,12 +196,12 @@ GPU specifically, that is the tool — not the headline FPS.
   and it is an estimate derived from the point count. Do not compare an
   estimate against a measured value.
 
-**LOD level and visible points**
+**LOD level and points drawn**
 
 - LOD exists to reduce the number of rendered points when zoomed out.
-- If LOD reduces **Visible points** and FPS improves, the renderer is adapting
+- If LOD reduces **Points drawn** and FPS improves, the renderer is adapting
   successfully.
-- If **Visible points** stays high and FPS stays low, try LOD in Visualization —
+- If **Points drawn** stays high and FPS stays low, try LOD in Visualization —
   and lower `Force LOD level` too when you need to go past `Auto`'s floor of
   `min(2,000,000, cells ÷ 8)` points,
   a smaller window, a smaller point size, or turning antialiasing off. Shader
@@ -224,10 +231,13 @@ If you’re filing an issue, follow {doc}`09_reporting_performance_bugs`.
 
 ## “Analyze performance” (why is it slow?)
 
-The **Analyze performance** button runs a short measurement and produces:
-- a **Problems found** list naming one primary bottleneck and any contributing
-  ones,
-- a prioritized **What to do** checklist,
+The **Analyze performance** button runs a short measurement (about 7 seconds
+where frames are smooth, about 20 where they are slow: it then draws fewer) and
+produces:
+- a **Problems found** list naming what limits slow frames, where that could be
+  measured, and any contributing factors,
+- a prioritized **What to do** checklist, empty when frames are smooth and
+  nothing was found,
 - and a collapsed **Detailed stats** block with the per-phase overheads.
 
 The bottleneck names it can print are `GPU`, `CPU`, `Fragment/Fill Rate`,
@@ -244,25 +254,16 @@ triage assistant:
   GPU-limited at all; look at filtering, analysis and category accounting.
 
 :::{note}
-Earlier builds printed a `Shader Complexity` bottleneck and a
-`Shader overhead:` figure, and suggested switching to `Ultra-light`. **They are
-gone**, and the detailed stats now report `Point size response:` in that row
-instead — the multiplier by which frame time grows as the point size is swept,
-computed from a sweep the analysis already performs.
-
-The shader figure was removed rather than corrected because the instrument
-cannot support it. It timed the three qualities in a fixed order, one run each,
-for about sixteen frames apiece, and compared the spread against fixed
-thresholds. The effect itself is not there — the three qualities are within
-noise at every point size, because nearly every rasterized fragment dies at the
-depth test before the fragment shader runs. Adding counterbalancing and a
-measured noise floor was tried and still produced a false positive on a busy
-machine, so no threshold on that instrument is trustworthy.
+The detailed stats report `Point size response:`, the multiplier by which frame
+time grows as the point size is swept. They report no shader cost: the three
+shader qualities are within noise of each other at every point size, because
+nearly every rasterized fragment dies at the depth test before the fragment
+shader runs.
 
 **Point size** is the rendering setting that responds, and **antialiasing** is
 the largest single lever left on the plain path. Both are measured in
 {doc}`02_performance_considerations_what_gets_slow_and_why`. Running the
-analysis no longer changes your shader quality as a side effect.
+analysis leaves your shader quality as it was.
 :::
 
 ---
@@ -272,16 +273,16 @@ analysis no longer changes your shader quality as a side effect.
 - Synthetic benchmark data is not your real dataset. Reload the page to restore your original data.
 - Don’t start with 20M or 40M points on a laptop. Ramp up: 500K → 1M → 5M → 10M.
 - If you hit “WebGL context lost”, reduce point count and/or reduce GPU load (smaller window, no snapshots, no smoke).
-- The custom point count is capped at 250,000,000. A value outside
-  1–250,000,000 is rejected with a **Point count out of range** notice rather
-  than attempted. Below it, no texture size limits the count: per-point
+- The custom point count is capped at 250,000,000. A field left empty means
+  1,000,000, and shows it once you load. A value outside
+  1–250,000,000 is refused at the field, which says the range, and nothing is
+  loaded. Below it, no texture size limits the count: per-point
   textures are stacked in layers of `MAX_TEXTURE_SIZE` rows, so a GPU that
   reports 8,192 (Firefox) holds as many points as one that reports 16,384, and
   every draw is split into calls of at most 16,777,216 points, below the
   30,000,000 vertices Firefox accepts in one call. No GPU buffer limits it
   either: positions and colors are stored in segments of 16,777,216 points,
-  one buffer each (one buffer of 3D positions used to stop at 178.8 million
-  points). Nor does the browser's largest single array: an engine grants one
+  one buffer each. Nor does the browser's largest single array: an engine grants one
   `ArrayBuffer` up to a size of its own, which changes between builds
   (Chromium 151 allocated at most 2,145,386,496 bytes, 3D positions of 178.8
   million points), so positions it refuses are made in a WebAssembly memory

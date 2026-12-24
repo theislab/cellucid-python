@@ -47,10 +47,11 @@ meanwhile go together in the next.
 ## Where the app comes from
 
 The browser loads the app from `web_source_url`, `https://www.cellucid.com`
-by default: the build the site publishes, as every visitor gets it. The
-protocol between the app and the kernel is negotiated when the viewer opens
-(`_cellucid/protocol`), so an app newer than the installed package uses only
-what the package understands. An institution can host a copy of the app and
+by default: the build the site publishes, as every visitor gets it. The app
+and the kernel compare the number of their protocol when the viewer opens
+(`_cellucid/protocol`): with the same number, an app newer than the installed
+package uses only what the package understands; with another, no viewer opens
+and the page says which of the two to update. An institution can host a copy of the app and
 pass its address:
 
 ```python
@@ -79,7 +80,7 @@ host of the app sends. What follows:
   hands each worker a copy. The results are the same; it costs memory and
   time, more with the size of the dataset. What shares memory is Compute
   ({doc}`../../web_app/h_analysis/14_compute_methods`): on the largest
-  sample dataset (561,947 cells) on a 16 GB laptop, neighbors, a UMAP and
+  sample dataset (about 560,000 cells) on a 16 GB laptop, neighbors, a UMAP and
   Leiden clusters took 45 to 62 s together in a tab that shares memory and
   65 to 106 s where memory is not shared, as in a widget. For the largest
   datasets, a viewer in a browser tab ({class}`~cellucid.AnnDataViewer`,
@@ -106,7 +107,9 @@ runs cells. Hence:
   `show_anndata(...)` in the same cell delays it;
 - while any later cell runs, the viewer waits for bytes it has not read yet
   (a new gene, a new embedding); what it shows stays interactive;
-- hooks run, and `viewer.state` updates, whenever the kernel is idle;
+- hooks run, and `viewer.state` updates, whenever the kernel is idle; a hook
+  that fails, and a refused action nobody collects, are printed at the end of
+  the next cell you run;
 - `wait_for_ready()`, `wait_for_event()`, an action's, a session request's
   and a session load's `result()` (and `apply_session_to_anndata(adata,
   request)`) wait for an answer that cannot arrive while their own cell runs: they raise at
@@ -132,10 +135,11 @@ Actions (`highlight_cells`, `color_by`, …) are sent at once.
 `show_anndata(...)` prepares the dataset with output suppressed, so the
 numbered report a terminal server prints never appears. Nothing reads an
 array there: the dataset's metadata is read and the launch choices you passed
-are checked; the viewer then reads what each view needs. Writing a temporary
-`.h5ad` (`.h5mu`) for an in-memory `AnnData` (`MuData`), once, is what can
-take a while. To see the report, run the same object through a terminal
-server once — `serve_anndata(..., quiet=False)` prints the four steps.
+are checked; the viewer then reads what each view needs. The snapshot of a
+large in-memory `AnnData` or `MuData` (its small arrays copied, the values of
+its expression matrices checked) is what can take a while. To see the report,
+run the same object through a terminal server once —
+`serve_anndata(..., quiet=False)` prints the four steps.
 
 ## The neighbor graph
 
@@ -189,8 +193,12 @@ It waits for nothing, and reports:
 - The output says the page “has not answered as a Cellucid viewer” → the
   browser cannot load `web_source_url` (offline, a blocked network), or it is
   not a Cellucid build that can be embedded.
-- The output says it is waiting for the notebook kernel → a cell is still
-  running; the viewer connects when it finishes.
+- The output says it is waiting for the notebook kernel, or that the kernel has
+  not answered → a cell is still running; the viewer connects when it finishes.
+  In a page exported from the notebook (`jupyter nbconvert --to html`) there is
+  no kernel, and the viewer never opens: put a picture in the notebook
+  ({ref}`keep-a-picture-of-a-view`) for those who read the export, or share the
+  session ({doc}`../../web_app/m_state_history/index`).
 - A waiting call raised “… hears the viewer only between cells” → run it in a
   later cell, use a hook, or keep the request (`request.result()` in a later cell).
 - The edge overlay is missing although `adata.obsp['connectivities']` exists →
@@ -199,7 +207,7 @@ It waits for nothing, and reports:
 - Construction raised “knn_key names obsp['connectivities'],
   which this store does not have.” → run `sc.pp.neighbors(adata)` first, or
   construct without the parameter.
-- The viewer says “No embedding yet” → no `obsm` array can be plotted
+- The viewer says “No map yet” → no `obsm` array can be plotted
   ({ref}`no-cell-embedding`). The line under it lists every `obsm` entry and
   why it was not used; compute one (`viewer.compute_umap()`), or name a usable
   one with `embedding_defaults={"2d": "<key>"}`.

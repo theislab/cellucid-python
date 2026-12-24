@@ -162,7 +162,7 @@ computes one).
 ### `action_result`
 
 The viewer's answer to one action ({doc}`06_python_to_frontend_commands`): one
-binary frame, header `{"type": "action_result", "requestId": …, "step": …, "unrecorded": …}`,
+binary frame, header `{"type": "action_result", "requestId": …, "step": …, "unrecorded": …, "said": …}`,
 then the action's outcome as UTF-8 JSON -- a read's result can be as large as
 it asks for (a picture of a view, the values of many cells), so it never
 travels as a text frame. Python decodes the body and builds this record:
@@ -172,21 +172,23 @@ travels as a text frame. Python decodes the body and builds this record:
     "requestId": "exact-request-id",
     "step": {"id": "s4", "label": "Color: cell_type"},       # or None: a read, or a change that made none
     "unrecorded": None,                                       # why a change made no step ("unchanged", "paused", ...)
+    "said": [],                                               # what a gene's other name was read as, a sentence each
     "outcome": None,                                          # a change's outcome, or a read's result
 }
 ```
 
 It completes the `ActionRequest` of that `requestId`: `request.result()`
 returns `outcome` (and warns `ActionNotRecordedWarning` when `unrecorded` is
-not `None`), `request.step` is `step` and `request.unrecorded` is
-`unrecorded`. The body must be UTF-8 JSON
+not `None`, `ActionNamesWarning` when `said` holds anything), `request.step` is
+`step`, `request.unrecorded` is `unrecorded` and `request.said` is `said`. With
+`save_to`, `outcome` also says where the file is (`saved`). The body must be UTF-8 JSON
 with finite numbers; anything else closes the channel (1008).
 
 ### `session_bundle`
 
 The viewer sends the session `viewer.request_session()` asked for as one
 binary frame (header `{"type": "session_bundle", "requestId": …}`, then the
-`.cellucid-session` bytes of format 4: the whole history). Python streams it
+`.cellucid-session` bytes of format 5: the whole history). Python streams it
 to a temporary file, reads and checks it whole
 ({class}`~cellucid.CellucidSession`), consumes the one pending request it
 answers, and builds this record:
@@ -225,7 +227,9 @@ Text frame:
   "type": "command_error",
   "command": "action",
   "requestId": "exact-request-id",
-  "reason": "There is no field \"cell_typ\"; fields like it: cell_type."
+  "reason": "There is no field \"cell_typ\"; fields like it: cell_type.",
+  "code": "no-such-field",
+  "kind": "no-target"
 }
 ```
 
@@ -236,23 +240,38 @@ Hook payload:
     "command": "action",
     "requestId": "exact-request-id",
     "reason": "There is no field \"cell_typ\"; fields like it: cell_type.",
+    "code": "no-such-field",
+    "kind": "no-target",
 }
 ```
 
 `command` must be one of the command types in
 {doc}`06_python_to_frontend_commands` (`action`, `load_session`,
-`requestSessionBundle`, `freeze`, `ping`, `debug_snapshot`); a record naming anything else is
+`requestSessionBundle`, `take_files`, `freeze`, `ping`, `debug_snapshot`); a record naming anything else is
 rejected, so no browser-supplied text reaches your notebook as a command name.
 `requestId` is the failed command's request -- an action's
 `request.request_id` -- or `None` for a command that names none (`freeze`).
 `reason` is one line: the viewer shortens it to 1000 characters, and Python
-accepts at most 4000.
+accepts at most 4000. `code` names the rule the command broke (an action's
+`"no-such-field"`, the protocol's `"protocol-action-type"`) and `kind` the kind
+of refusal (an action's `"no-target"`, `"bad-params"`, `"unavailable"`, ...),
+each one word or `None` when the viewer named none: tell refusals apart by
+`code`, never by `reason`'s words.
 
 The event completes the request it names: the action's `request.result()`
-raises `ActionError` with `reason`.
+raises `ActionError` with `reason`, `code` and `kind`.
+
+One `code` is no refusal: with `"viewer-answer-not-sent"` the viewer carried the
+command out, and by a fault of its own could not send the answer. The error and
+the printed line say so ("The viewer applied color.by, but its answer could not
+be sent: ..."); do not send the command again. It is a defect of the viewer:
+please report it.
 
 **If no `command_error` hook is registered, Cellucid prints the failure to
-`sys.stderr`, naming the method that sent it:**
+`sys.stderr`, naming the method that sent it**, unless a call collects it
+(`request.result()` raises it, and nothing else says it). In IPython (a
+notebook, a terminal) it is printed at the end of the next cell you run, else as
+soon as it arrives:
 
 ```text
 [cellucid] viewer.color_by(...) did not take effect in the viewer: There is no field "cell_typ"; fields like it: cell_type.
@@ -349,7 +368,7 @@ viewer.data_mapping_origin   # why it is what it is
 The viewer tells every change of its history: a step recorded (by the
 person, an agent or this notebook), the step shown moved (undo, redo, a jump,
 another branch), the history's structure edited (a rename, a note, a
-bookmark, a delete, a restore), a tracker started, used, renamed or removed,
+bookmark, a delete, a restore), a history started, used, renamed or removed,
 or a session loaded.
 
 Text frame:
@@ -358,7 +377,7 @@ Text frame:
 {
   "type": "history_changed",
   "kind": "step",
-  "tracker": "t1",
+  "history": "t1",
   "head": "s5",
   "step": "s5",
   "branch": "b1"
@@ -367,8 +386,8 @@ Text frame:
 
 Hook payload: the record without `type`.
 
-- `kind` is one of `step`, `moved`, `edited`, `tracker` and `loaded`.
-- `tracker` is the id of the tracker in use; `head` the step shown.
+- `kind` is one of `step`, `moved`, `edited`, `history` and `loaded`.
+- `history` is the id of the history in use; `head` the step shown.
 - `step` is the step recorded for `kind: "step"`, else `None`.
 - `branch` is the id of the active branch, or `None` when the viewer names
   none.
@@ -385,8 +404,9 @@ viewer.history.last_change    # the same, through LiveHistory
 
 ### `session_loaded`
 
-The viewer's answer to `viewer.load_session(path)`, once the file's trackers
-are in its history.
+The viewer's answer to `viewer.load_session(path)`, once the file's histories
+are in its history, and to `viewer.replay_session(path)`, once its steps were
+applied.
 
 Text frame:
 
@@ -394,22 +414,29 @@ Text frame:
 {
   "type": "session_loaded",
   "requestId": "exact-request-id",
-  "tracker": {"id": "t3", "name": "Annotation"},
-  "head": "s7"
+  "history": {"id": "t3", "name": "Annotation"},
+  "head": "s7",
+  "report": null
 }
 ```
 
+`report` is `null` for a load. For a replay it is a list with every step: its
+`label`, `outcome`, `reason`, `missing` and `note` ({ref}`history-replay-another-dataset`).
+
 It completes the `LoadSessionRequest` of that `requestId`:
-`request.result()` returns `{"tracker": ..., "head": ...}`. A refusal is a
+`request.result()` returns `{"history": ..., "head": ...}`, and `"report"` for a
+replay. A refusal is a
 `command_error` naming `load_session` and the request, and `result()` raises
-`RuntimeError` with its reason. There is no decorator for it;
+{class}`~cellucid.ViewerError` with its reason. There is no decorator for it;
 `viewer.register_hook("session_loaded", callback)` and `@viewer.on_message`
 see it.
 
 ## Delivery and failure semantics
 
 - A text frame holds at most 1 MiB of UTF-8 JSON; `selection`, `result`,
-  `action_result` and `session_bundle` arrive only as binary frames.
+  `action_result`, `action_file` and `session_bundle` arrive only as binary
+  frames. An `action_file` is written where its action's `save_to` says and
+  reaches no hook.
 - The channel was opened by a registered viewer with its exact token.
 - The event name, full field set, and every payload value are validated before
   hook dispatch; a record that fails closes the channel (1008) and dispatches
@@ -425,6 +452,32 @@ see it.
 Hook callbacks run on the viewer channel's thread, one event at a time, so
 the next event waits for the current hook. Keep them short and move expensive
 analysis out of the callback path.
+
+(where-a-hook-prints)=
+### Where a hook's output appears
+
+What a hook prints, and the traceback of one that fails, appears as lines
+**under the viewer**, in every notebook that shows it. They stay while the
+output does and are not saved with the notebook. A viewer in a browser tab
+(`AnnDataViewer`) has no output of its own: its hooks print where the program
+prints.
+
+Only text appears there. For a table or a plot, make an output once and let the
+hook fill it:
+
+```python
+from IPython.display import display
+
+shown = display("Select cells in the viewer", display_id=True)
+
+@viewer.on_selection
+def count_clusters(event):
+    shown.update(adata.obs["clusters"].iloc[event["cells"]].value_counts().to_frame())
+```
+
+JupyterLab and Jupyter Notebook 7 show each change at once. Another notebook may
+treat an output that changes after its cell differently: try it there once
+before you rely on it.
 
 ## Troubleshooting
 

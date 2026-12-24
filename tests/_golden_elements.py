@@ -28,12 +28,16 @@ def element(obj: Any, name: str) -> Any:
 def same_number(have: Any, want: Any) -> bool:
     if want is None:
         return have is None or have is pd.NA or (isinstance(have, float) and math.isnan(have))
+    # A number of the golden is a double, whatever JSON's spelling of it: a large one is written without a point, and an
+    # infinity, which JSON has no number for, by its name ("-Infinity").
+    if isinstance(want, (int, str)) and isinstance(have, float):
+        want = float(want)
     return bool(have == want)
 
 
 def assert_record(have: Any, want: Any, where: str) -> None:
-    """A record as scanpy keeps it: its arrays (``{shape, values}``, NaN as null) as numpy arrays of the type the session
-    carries, a sparse matrix (``{$sparse, shape, indptr, indices, data}``) as scipy's."""
+    """A record as scanpy keeps it: its arrays (``{shape, values}``, by ``same_number``) as numpy arrays of the type the
+    session carries, a sparse matrix (``{$sparse, shape, indptr, indices, data}``) as scipy's."""
     if isinstance(want, dict) and "$sparse" in want:
         assert sp.issparse(have) and have.format == want["$sparse"] and list(have.shape) == want["shape"], where
         assert have.indptr.tolist() == want["indptr"] and have.indices.tolist() == want["indices"], where
@@ -75,6 +79,17 @@ def assert_element(obj: Any, name: str, want: dict[str, Any], *, relabel: dict[s
     elif "dtype" in want:
         assert str(have.dtype) == want["dtype"], name
         assert all(same_number(value, expected) for value, expected in zip(have.tolist(), want["values"], strict=True)), name
+    elif "of" in want:
+        # Counts without their ambient RNA: float32, in whatever layout the object's own counts are.
+        assert have.dtype == np.float32 and list(have.shape) == want["shape"], name
+        rows = sp.csr_matrix(have)
+        rows.sort_indices()
+        assert rows.nnz == want["nnz"], name
+        assert float(rows.data.astype(np.float64).sum()) == pytest.approx(want["data_sum"], rel=1e-9), name
+        for cell, row in want["rows"].items():
+            line = slice(rows.indptr[int(cell)], rows.indptr[int(cell) + 1])
+            assert rows.indices[line].tolist() == row["indices"], f"{name} row {cell}"
+            assert all(same_number(value, wanted) for value, wanted in zip(rows.data[line].tolist(), row["data"], strict=True)), f"{name} row {cell}"
     elif "rows" in want and isinstance(want["rows"], list):
         if "columns" in want:
             # A table: a data frame indexed by the object's names on its axis, its columns named.
@@ -85,7 +100,20 @@ def assert_element(obj: Any, name: str, want: dict[str, Any], *, relabel: dict[s
             if expected is None:
                 assert np.isnan(row).all(), name
             else:
-                assert row.tolist() == expected, name
+                assert all(same_number(value, wanted) for value, wanted in zip(row.tolist(), expected, strict=True)), name
+    elif "table" in want:
+        # A table of rows of its own: its columns in their order, text as text and numbers in their own type; a column of
+        # a labeling's categories by the names an apply gave them.
+        assert isinstance(have, pd.DataFrame) and have.columns.tolist() == [column["name"] for column in want["table"]], name
+        for column in want["table"]:
+            held, where = have[column["name"]], f"{name}[{column['name']}]"
+            if column["dtype"] == "text":
+                names = (relabel or {}) if column["name"] in want["labels"] else {}
+                assert pd.api.types.is_string_dtype(held), where
+                assert held.tolist() == [names.get(value, value) for value in column["values"]], where
+            else:
+                assert str(held.dtype) == column["dtype"], where
+                assert all(same_number(value, expected) for value, expected in zip(held.tolist(), column["values"], strict=True)), where
     elif "nnz" in want:
         assert sp.issparse(have) and have.format == "csr" and have.dtype == np.float32, name
         assert list(have.shape) == want["shape"] and have.nnz == want["nnz"], name
@@ -108,6 +136,24 @@ def codec_record(value: Any) -> Any:
         frame = value["$frame"]
         return pd.DataFrame({column["name"]: column["values"] for column in frame["columns"]}, index=pd.Index(frame["index"]))
     return value
+
+
+def assert_analysis(held: Any, want: dict[str, Any], where: str) -> None:
+    """An analysis's record in ``uns``, as the shared expected values say: scanpy's of a Marker genes result, or an
+    enrichment's."""
+    (assert_enrichment if "table" in want else assert_rank_genes_groups)(held, want, where)
+
+
+def assert_enrichment(held: Any, want: dict[str, Any], where: str) -> None:
+    """A record ``uns['enrichment']``: its settings, its library file and its table, text as text, a number there is
+    none of NaN."""
+    assert isinstance(held, dict) and sorted(held) == sorted(want), where
+    assert_record({key: item for key, item in held.items() if key != "table"}, {key: item for key, item in want.items() if key != "table"}, where)
+    frame, expected = held["table"], codec_record(want["table"])
+    assert isinstance(frame, pd.DataFrame) and frame.index.tolist() == expected.index.tolist(), where
+    assert frame.columns.tolist() == expected.columns.tolist(), where
+    for name in frame.columns:
+        assert all(same_number(value, item) for value, item in zip(frame[name].tolist(), expected[name].tolist(), strict=True)), f"{where}.{name}"
 
 
 def assert_rank_genes_groups(held: Any, want: dict[str, Any], where: str) -> None:

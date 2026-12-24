@@ -44,7 +44,7 @@ Everything on this page happens inside one sidebar accordion,
 **Coloring & filtering**. Open it once and keep it open.
 
 ```{figure} ../../../_static/screenshots/filtering/panel-clusters-unfiltered.png
-:alt: The Coloring & filtering panel with the clusters field selected: Color by with its three field selectors, Show cell info, the Legend group with Show centroids, Show labels and the Outlier filter at 100 percent, the Show all and Hide all buttons above the eight-category legend, and Filters reading Showing all 3,696 cells above No filters active.
+:alt: The Coloring & filtering panel with the clusters field selected: Color by with its three field selectors, the Legend heading with Show all and Hide all, Show centroids and Show labels, the eight-category legend with the Outlier filter at 100 percent below it, Show cell info, and Filters reading Showing all 3,696 cells above No filters active.
 :width: 532px
 
 The panel in its resting state on the Pancreas sample. The three selectors at

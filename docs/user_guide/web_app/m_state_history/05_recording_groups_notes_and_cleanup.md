@@ -34,7 +34,7 @@ session file, loading one and opening a saved state do the same first, so a
 file never holds unfinished changes.
 
 **Going back while paused.** Undo, redo, showing another step, switching
-branch or tracker and the tour would lose those changes, so Cellucid asks
+branch or history and the tour would lose those changes, so Cellucid asks
 first:
 
 > **Keep your changes first?** You changed Filters, Colors while recording was paused. Keep and go makes them one step, then moves. Discard and go drops them.
@@ -42,10 +42,10 @@ first:
 **Keep and go** (the default) records them as one step, then moves; **Discard
 and go** drops them; closing the question stays where you are. Tick **Don't
 ask again while paused** to keep the answer until you resume, or turn **Ask
-before going back while paused** off in History settings to always keep them.
+before going back** off in History settings to always keep them.
 
-With **Record history for new datasets** off (History settings), a dataset you
-open starts paused.
+With **New datasets** off (History settings), a dataset you open starts
+paused.
 
 ---
 
@@ -53,15 +53,19 @@ open starts paused.
 ## History settings
 
 The sliders button in the **History** header opens **Record**, the history's
-settings in this browser. Each row has an **i** button saying what it does,
-and the **History** header's own **i** tip links here (**History settings…**).
+settings in this browser. Each row has an **i** button saying what it does.
 
-| Setting | On (the default) | Off |
+Every setting is on by default but **Panels and theme**: opening a
+section, a row of **Analysis** or its **More options**, or moving a window, is
+finding your way, so
+**Ctrl+Z** goes straight to your last change of the analysis.
+
+| Setting | On | Off |
 |---|---|---|
 | **Camera moves** | Every camera move (and the navigation mode) is a step | Camera moves make no step and undo never moves the camera; the steps made meanwhile still keep the camera, and their rows dim |
-| **Panels, windows and theme** | Docking, floating and resizing panels and analysis windows, opening sidebar sections and the theme are steps | They make no step and undo never moves them |
-| **Record history for new datasets** | A dataset you open starts recording | It starts paused |
-| **Ask before going back while paused** | The question above | Changes made while paused are kept as one step without asking |
+| **Panels and theme** | Docking, floating and resizing panels and analysis windows, opening sidebar sections, rows of **Analysis** and their options, and the theme are steps, named as their headers are ("Opened Compare views") | They make no step and undo never moves them; a session file and every step still keep them. |
+| **New datasets** | A dataset you open starts recording | It starts paused |
+| **Ask before going back** (while paused) | The question above | Changes made while paused are kept as one step without asking |
 | **Autosave in this browser** | Every step is kept in this browser as you make it ({doc}`03_saved_states_and_autosave`) | Nothing more is written; named saves still are |
 | **Your name in shared histories** | Empty: nobody is named | Your name, recorded with your steps and notes and shown in a shared file |
 
@@ -106,20 +110,20 @@ reverses it, and each is listed in **Recently deleted**.
 
 ## Notes and bookmarks
 
-- **Notes.** A step, a branch, a group, a turn and a tracker each take notes
+- **Notes.** A step, a branch, a group, a turn and a history each take notes
   (**Add note** in the details; an agent's turn calls its first note its
   **Summary**). A note is plain text with a little Markdown (`*emphasis*`,
   `` `code` ``, `[links](https://…)`); `Ctrl+Enter` saves it. Each note keeps
-  who wrote it and when, and can be edited or removed. The tracker's first
+  who wrote it and when, and can be edited or removed. The history's first
   note is the abstract of the methods paragraph and the report; a step's
   first note is its caption's second line in the tour.
 - **Bookmarks.** **Bookmark…** in a step's menu names the step (`★ name`), to
-  find it by: a bookmark is unique on its tracker, a jump can name it, and the
+  find it by: a bookmark is unique on its history, a jump can name it, and the
   printed report pictures bookmarked steps by default. An empty name removes
   it.
 
 Notes and bookmarks are shared in a session file only when you tick **Notes
-and bookmarks** in **Share…** (it is ticked by default).
+and bookmarks** in **Save…** (it is ticked by default).
 
 ---
 
@@ -145,20 +149,22 @@ flagged**. `Escape` closes the search.
 
 Ctrl+Z undoes changes to the data and the view. **⋯ › Recently deleted…** is
 undo for the history itself: every edit of the history that can still be
-undone, newest first, across the trackers of the dataset (deleted steps and
-branches, removed trackers, merges, groups, renames, notes, loaded files),
+undone, newest first, across the histories of the dataset (deleted steps and
+branches, removed histories, merges, groups, renames, notes, loaded files),
 each with who did it and when.
 
-- **Restore** puts it back exactly. When later edits changed what it made, it
-  comes back as new steps or branches named "… (restored)", applied again by
-  name.
+- **Restore** puts back exactly what the edit took out. When later edits changed
+  what it made, it comes back as new steps or branches named "… (restored)",
+  applied again by name. An edit that took nothing out (a rename, a new group, a
+  loaded file) has **Undo** there; what you restored or undid has **Undo restore**
+  or **Redo**, which does the edit again.
 - `✕` empties one entry, and **Empty…** all of them, after a question: they can
   no longer be restored, and the memory they hold is freed.
 
-Each history edit also shows a notification with **Undo**, the same as
-**Restore** on its entry; a new edit's notification replaces the previous
+Each history edit also shows a notification with **Undo**, the same as the
+button on its entry; a new edit's notification replaces the previous
 one. Recently deleted is kept in this browser with the history, and shared in
-a session file only when you tick **Recently deleted** in **Share…**.
+a session file only when you tick **Recently deleted** in **Save…**.
 
 ---
 

@@ -60,12 +60,18 @@ Calling `viewer.stop()`:
 - and releases what it served: the store of an in-memory `AnnData` or
   `MuData` (or of a file not in priority order) with the files its expression
   matrices were laid out in (a file is read in place and left untouched).
-  A notebook widget is stopped so by itself when the cell that showed it runs
-  again (unless another cell shows it too), and when it is closed
-  (`viewer.close()`). The cell is known by the id JupyterLab, Notebook 7 and
-  VS Code send with each run; where none is sent, showing the same dataset id
-  again stops the widget shown before, and a printed line says so (as
-  cellucid-r's `cellucid_view()` does).
+
+A viewer is stopped so by itself:
+- when the cell that showed it (a widget, or a browser-tab viewer's link) runs
+  again, unless another cell shows it too. The cell is known by the id
+  JupyterLab, Notebook 7 and VS Code send with each run,
+- where no cell is known (a console, a script, a front end that sends no
+  id), when the same dataset id is shown again, and a printed line says so.
+  Give two datasets you compare a `dataset_id` each: they stay side by side,
+- and a widget when it is closed (`viewer.close()`).
+
+A browser-tab viewer made with `auto_open=False` was never shown, so it stays
+until you stop it. cellucid-r's `cellucid_view()` keeps the same rules.
 
 ```{note}
 Cellucid registers an interpreter-exit cleanup handler that logs shutdown
@@ -148,10 +154,15 @@ viewer = show_anndata(
 
 ### If you lost the reference
 
-If you lost the `viewer` object reference, your safest reset is often:
-- `from cellucid.jupyter import cleanup_all; cleanup_all()` (stops every viewer
-  of this kernel), or
-- restart the notebook kernel.
+A viewer whose variable was reused, or never set, runs on. Take it from the
+list of the running ones, or stop them all:
+
+```python
+import cellucid
+
+viewer = cellucid.viewers()[-1]  # the last one started
+cellucid.stop_all()              # stops every viewer of this kernel; returns how many
+```
 
 ## Troubleshooting
 

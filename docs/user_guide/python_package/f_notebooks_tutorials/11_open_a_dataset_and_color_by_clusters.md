@@ -27,8 +27,8 @@ It assumes **zero knowledge** of Cellucid, and only minimal Python.
   - a `.h5ad` file
   - a Zarr store (a folder, or zipped as `.zip`)
   - (also opened by path, without conversion: a MuData `.h5mu` or MuData Zarr,
-    a `.loom` file, a 10x `.h5` file or Cell Ranger `outs/` folder, a
-    MatrixMarket folder, an R object `.rds`/`.rda`; see
+    a `.loom` file, a 10x `.h5` file or Cell Ranger `outs/` folder, a Xenium output folder, a
+    SpatialData store, a MatrixMarket folder, an R object `.rds`/`.rda`; see
     {doc}`24_citeseq_mudata_prepare_and_show` and
     {doc}`25_serve_loom_10x_and_matrixmarket`)
 
@@ -65,7 +65,7 @@ viewer
 ```
 
 Then inside the viewer UI:
-- open **Coloring & filtering**; under **Color by**, open **Categorical obs**
+- open **Coloring & filtering**; under **Color by**, open **Categorical fields**
 - choose your cluster column (often called `leiden`, `louvain`, `cell_type`, `seurat_clusters`, etc.)
 
 If you don’t have a cluster column or UMAP, continue with the step-by-step sections below.
@@ -157,9 +157,8 @@ import scanpy as sc
 sc.pp.normalize_total(adata, target_sum=1e4)
 sc.pp.log1p(adata)
 sc.pp.highly_variable_genes(adata, n_top_genes=2000)
-adata = adata[:, adata.var["highly_variable"]].copy()
 
-sc.pp.pca(adata)
+sc.pp.pca(adata)  # reads the highly variable genes; adata keeps every gene
 sc.pp.neighbors(adata)
 sc.tl.umap(adata)
 ```
@@ -241,14 +240,15 @@ If you want Cellucid to use a specific gene identifier column (e.g. gene symbols
 In the viewer:
 
 1) Open **Coloring & filtering**; under **Color by** sit three selectors,
-   **Categorical obs**, **Continuous obs** and **Gene expression**
-2) Open **Categorical obs** and find your cluster column (e.g. `leiden`)
+   **Categorical fields**, **Numeric fields** and **Gene expression**
+2) Open **Categorical fields** and find your cluster column (e.g. `leiden`)
 3) Select it
 
 ### What success looks like
 
-- points change from neutral gray to a category palette
-- a legend appears showing cluster names and colors
+- the points take the colors of your column's categories (a dataset with a
+  cell type or cluster column opens colored by one already)
+- the legend shows the cluster names and colors
 - the number of categories matches what you expect (roughly)
 
 ### Optional: set color-by from Python (only if you want automation)
@@ -326,8 +326,9 @@ See web-app docs:
 ### Symptom: “The viewer output is empty or says it can’t load”
 
 Likely causes (most common first):
-1) `show_anndata` raised (an exception in the cell output: a missing
-   embedding, a dataset name or id it needs)
+1) `show_anndata` raised (an exception in the cell output: an option that
+   names something the dataset does not hold, an expression value that is not
+   finite)
 2) the notebook cannot show widgets (JupyterLab or Notebook 7 without
    `anywidget` where the notebook server runs)
 3) the browser cannot load the app from www.cellucid.com

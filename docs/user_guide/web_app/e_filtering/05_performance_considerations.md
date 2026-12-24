@@ -18,10 +18,10 @@ Every time you change a filter, Cellucid recomputes a per-cell visibility mask
 and then uploads the result to the GPU. Those are two different costs and they
 scale differently.
 
-**Recomputing the mask** is roughly **O(n_cells × n_enabled_filters)**. A cell
-that is already hidden short-circuits — the mask is tested before any filter
-predicate — so the constant is smaller than the formula suggests, but the
-sweep is still over every cell.
+**Recomputing the mask** is a sweep over every cell, **O(n_cells)**, for the
+filter that changed. What the other filters show is kept (one byte a cell), so
+a slider costs the same with one filter on as with five; only the first move of
+another filter sweeps the cells once for each filter that is on.
 
 **Uploading the mask** costs what actually changed, not what the dataset
 contains. The upload compares row by row and sends only runs of changed rows,
@@ -40,33 +40,15 @@ million-cell datasets: it is the mask sweep, not the upload.
 ## Filtering makes drawing cheaper
 
 :::{important}
-**A heavily filtered view now renders faster than an unfiltered one.** With
+**A heavily filtered view renders faster than an unfiltered one.** With
 ninety percent of the cells hidden, drawing is close to six times faster than
 drawing all of them.
 :::
 
-This has not always been true, and the reason it was not is worth knowing if
-you are comparing against an older recollection or an older screenshot.
-
-Hidden points used to be shrunk to zero size in the vertex shader. That is not
-enough: the driver clamps point size to a minimum of one pixel, so every hidden
-point was still assembled, rasterized and shaded before being thrown away in
-the fragment stage. Filtering therefore made rendering *slower*. Hidden points
-are now rejected in clip space instead, before rasterization, so they cost
-essentially nothing.
-
-The same change fixed a **correctness** bug that matters more than the speed:
-
-:::{warning}
-In the **Ultra-light (square points)** shader quality, the fragment shader has
-no discard, so a hidden point still wrote depth and could **occlude visible
-points behind it**. Filtering could silently remove cells you had asked to see.
-
-If you have an older screenshot, exported figure, or memory of a filtered view
-taken in Ultra-light quality, it may show **fewer** cells than the same state
-shows now. The other quality modes were unaffected and are byte-identical
-before and after.
-:::
+Hidden points are rejected in clip space, before rasterization, so they cost
+essentially nothing to draw, and in every shader quality (**Ultra-light
+(square points)** too, whose fragment shader has no discard) a hidden point
+writes no depth: it never covers a visible point behind it.
 
 ---
 
@@ -117,7 +99,7 @@ So even if the filter computation is fast, “everything that reacts to it” ca
 
 ### 1) Use “apply once” workflows
 
-For continuous fields:
+For numeric fields:
 
 1) Turn **Live filtering** to `Off`
 2) Drag Min/Max to the rough range you want
@@ -125,7 +107,7 @@ For continuous fields:
 
 This avoids recomputing on every slider step.
 
-`Live filtering` then stays off for the page — every continuous field and gene,
+`Live filtering` then stays off for the page — every numeric field and gene,
 every view, every palette — until you turn it on again or reload the page, so
 a large dataset is not put back on live recomputation behind your back. It is
 not saved in a `.cellucid-session`.

@@ -46,8 +46,8 @@ def test_cellucid_serve_says_its_viewer_url_into_a_pipe_while_it_runs(tmp_path: 
     environment.pop("PYTHONUNBUFFERED", None)
     command = [
         sys.executable,
-        "-c",
-        "import sys; from cellucid.cli import main; sys.exit(main(sys.argv[1:]))",
+        "-m",
+        "cellucid",
         "serve",
         str(_tiny_h5ad(tmp_path / "tiny.h5ad")),
         "--no-browser",

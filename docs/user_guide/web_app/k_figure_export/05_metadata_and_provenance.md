@@ -41,7 +41,7 @@ For a Cellucid figure, that usually means recording:
 - figure width (millimetres, or the journal column) and text sizes (points)
 - format (SVG vs PNG)
 - DPI (for PNG)
-- SVG point strategy (Full vector, Optimized vector, or Hybrid)
+- the vector point strategy (Full vector, Optimized vector, or Hybrid)
 - include axes/legend/title/background
 - frame export crop rectangle (if used)
 
@@ -60,9 +60,9 @@ from — the camera and render state, the point positions, colors and
 transparency the viewer is drawing with, that view’s own filters, and its legend
 — so an export cannot stamp a figure with a view it did not draw. That snapshot
 carries the view itself into the figure rather than an approximation of it: the
-reference grid the viewer’s background draws, the atmospheric fog that carries
-depth, and, under **Background: Match viewer**, the viewer’s own paper — whose
-luminance also chooses the ink for the title, axes, legend, and selection badge.
+atmospheric fog that carries depth and, under **Background: Match viewer**, the
+viewer’s own paper with the grid, floor or look it draws. The paper’s luminance
+chooses the ink for the title, axes, legend, and selection badge.
 The bounded differences are listed in {doc}`06_edge_cases`.
 
 :::{important}
@@ -120,6 +120,16 @@ shows:
 Views: Live (Field: cell_type; Filters: none) • Cells: a subsample, 228,245 of 2,282,447 (uniform, seed 0; cell set 3f2a00c1d2e3f405) • Source: …
 ```
 
+What a view draws beside its cells' colors stands between its field and its
+filters: a vector field, a PAGA graph, the connectivity edges (how many of them
+the figure holds), the image of a tissue, and a view drawn as a smoke cloud:
+
+```text
+Views: Live (Field: cell_type; Connectivity edges: 250,000 of 1,204,113 visible edges; Filters: none) • Source: …
+Views: Live (Field: cell_type; Tissue image under the cells at 40%, as on screen; Filters: none) • Source: …
+Views: Live (Field: cell_type; Drawn as a volumetric smoke cloud (a density of the visible cells), as on screen; Filters: none) • Source: …
+```
+
 Read it as: `Views:` then one `Panel. Name (Field: …; Filters: …)` clause per
 panel joined by ` | `, then (for a subsample) the cells, then the source. `none` means exactly that — no color
 field, or no active filter. A panel's filters are the ones in force in that
@@ -143,14 +153,17 @@ so it is identical text for the same export.
   },
   "views": [
     {
-      "panel": "A", "id": "live", "label": "Live", "name": null,
+      "panel": "A", "id": "live",
+      "label": "cell_type • total_counts: 500.00 – 12000.00", "name": null,
       "field": { "key": "cell_type", "kind": "category" },
-      "filters": ["total_counts: 500.00 – 12000.00"]
+      "filters": ["total_counts: 500.00 – 12000.00"],
+      "vectorField": null
     },
     {
       "panel": "B", "id": "view_2", "label": "leiden", "name": "Endoderm",
       "field": { "key": "leiden", "kind": "category" },
-      "filters": []
+      "filters": [],
+      "vectorField": null
     }
   ],
   "export": {
@@ -179,11 +192,19 @@ Notes on reading it:
   field; `kind` is `"category"` or `"continuous"`.
 - `filters` lists only real restrictions; the app's “No filters active”
   placeholder never enters the record, so an unfiltered panel gets `[]`.
+- `vectorField` is the vector field drawn as arrows, as `{"name", "drawn"}`
+  (`drawn` says how the arrows were made), or `null`.
+- Four keys stand in a panel's entry only when it draws the thing: `edges`,
+  the connectivity edges, as `{"drawn", "visible", "total"}` (`visible` is
+  `null` while the visible ones are still counted); `paga`, the PAGA
+  graph and what it was computed on; `tissueImage`, how strong the image of the
+  tissue stands under its cells, up to 1; and `drawnAs`, which says that the
+  panel shows the volumetric smoke cloud in place of its points.
 - `export.dpi` is `null` for SVG jobs, and `export.strategy` is the explicit SVG
   point strategy (`null` for PNG-only requests).
 - `export.width` is the figure's width in figure pixels (1/96 inch: 692 is a
-  183 mm double column), which the figure fills, and `export.height` is `null`:
-  the figure is as tall as its plots make it. A picture of a view asked for in
+  183 mm double column), which the figure fills, and `export.height` its height,
+  or `null` where its plots make it. A picture of a view asked for in
   a box (`view.picture`) records the box's width and height.
 
 ### SVG metadata (RDF / Dublin Core + Cellucid JSON)
@@ -200,6 +221,13 @@ SVG exports include a `<metadata>` block with:
 
 Because both formats are built from one source — including the source line —
 the SVG and the PNG of a single export cannot disagree about what they show.
+
+### PDF metadata (XMP)
+
+A PDF is made of the figure's SVG and holds the SVG's record whole, as its XMP
+metadata: the same Dublin Core fields and `cellucid:json`, whose
+`export.format` says how the figure was drawn (`"svg"`). Its document
+properties say the figure's title and the version of Cellucid that made it.
 
 ### Filenames (also part of provenance)
 
@@ -280,7 +308,7 @@ To make a figure reproducible for a collaborator, share:
 
 1) the dataset file (or a stable URL), plus
 2) the session bundle, plus
-3) the exported artifact(s) (SVG/PNG), plus
+3) the exported artifact(s) (SVG/PDF/PNG), plus
 4) (optional but recommended) a short README describing export settings and any post-processing.
 
 :::{important}
@@ -294,7 +322,7 @@ branch. See {ref}`figure-export-source-file-privacy` below.
 
 ## Say it plainly: what an exported file can carry that you did not intend to share
 
-Every Cellucid figure — PNG and SVG, every time, with no opt-out in the panel —
+Every Cellucid figure — PNG, SVG and PDF, every time, with no opt-out in the panel —
 carries a machine-readable provenance record. Some of what goes into it is
 information a reader would not think of as part of a picture. Before a figure
 leaves your machine, know that it can contain:
@@ -379,6 +407,9 @@ Strip it after export rather than hunting for a switch that does not exist:
 - **SVG** — the record is one `<metadata>` element at the top of the file, plus
   a `cellucid:json` element inside it. Both are plain text and can be deleted in
   any editor.
+- **PDF** — the record is the file's XMP metadata, and its title and version are
+  its document properties. `qpdf --remove-metadata --remove-info figure.pdf
+  clean.pdf` writes the file without both.
 
 Removing the record does not change a single drawn pixel. Re-check the **Title**
 separately: that one is pixels.

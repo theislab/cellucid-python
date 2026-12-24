@@ -45,7 +45,7 @@ Before you do this:
   writes only the columns you name.
 
 If you need **private** sharing:
-- Use **Server Mode** ({doc}`04_server_tutorial`) on a private machine + VPN/SSH tunnel.
+- Use **server mode** ({doc}`04_server_tutorial`) on a private machine + VPN/SSH tunnel.
 - Or send the file and let each collaborator open it with **Open…**.
 
 ## The Catalog Folder Layout
@@ -93,7 +93,7 @@ cellucid.prepare(
 
 The arguments you should understand, even as a beginner:
 
-- `dataset_id`: a **stable** identifier; sessions and community annotations
+- `dataset_id`: a **stable** identifier; community annotations and catalogs
   are keyed by it. 1–180 ASCII letters, digits, `.`, `_` or `-`, starting
   with a letter or digit and not ending with `.`. Avoid changing it after you
   publish ({doc}`06_dataset_identity_why_it_matters`).
@@ -112,22 +112,23 @@ Every argument: {doc}`../../python_package/c_data_preparation_api/index`.
 
 ## Step 2 — Write `datasets.json`
 
-`datasets.json` names the datasets, where each file is, and which one opens
-first:
+`datasets.json` names the datasets, where each file is, what the list says of
+each, and which one opens first:
 
 ```json
 {
   "schema": 2,
   "default": "pbmc_demo",
   "datasets": [
-    { "id": "pbmc_demo", "path": "pbmc_demo.zarr/" },
-    { "id": "lung_atlas", "path": "lung_atlas.h5ad" }
+    { "id": "pbmc_demo", "name": "PBMC demo", "path": "pbmc_demo.zarr/", "cells": 2638, "dimensions": [2] },
+    { "id": "lung_atlas", "name": "Lung atlas", "path": "lung_atlas.h5ad", "cells": 84363, "dimensions": [2, 3] }
   ]
 }
 ```
 
 - `schema` is the integer `2`.
-- `default` is the id of the dataset the catalog opens on.
+- `default` is the id of the dataset the catalog opens on. Leave it out, and a
+  catalog of several datasets waits for a choice.
 - Each `id` is the dataset's stable id. When a file states its own id in
   `uns['cellucid']['id']` (every file `prepare()` writes does), the catalog
   must list it under that same id, or the file is refused when it is opened.
@@ -136,13 +137,13 @@ first:
   (`.h5mu`, `.loom`, `.h5`, `.rds`, …) ends in its own ending. Write each part in its canonical URL
   encoding (`cell%20atlas.h5ad`), without `.`, `..`, a query or a fragment.
 
-The dataset list shows each dataset's name and cell count, read from its
-file (closed, the picker names the open dataset alone: the Dataset box above
-says its cells): names, descriptions and citations are never written in the catalog.
-While the dataset Cellucid opens first is still loading, the list already
-offers every entry under the name its path gives it (`suo` for `suo.zarr/`),
-the one being opened marked *· opening…*; the names and counts follow once
-the files have been read.
+- `name`, `cells` and `dimensions` are what the dataset list says of each
+  dataset: `Lung atlas (84.4K cells · 2D + 3D)`. They are optional (`cells` and
+  `dimensions` go together); the list then takes the name from the `path`, and
+  a linked folder's name and cells from the file itself, which it reads for them.
+
+Closed, the picker names the open dataset alone: the Dataset box above says
+its cells.
 The full contract, including the optional default session, is in
 {doc}`07_file_format_expectations`.
 
@@ -208,10 +209,11 @@ The **Link or server** bar takes the catalog folder (or one file in it).
 Press **Open** beside it.
 ```
 
-Cellucid then reads `datasets.json`, describes every listed file from its
-metadata (name, cell and gene counts), lists them in the dataset dropdown
-(labeled "Dataset from <host>" while the catalog is connected), and opens the
-catalog's default dataset; each other dataset is opened when you choose it. A
+Cellucid then reads `datasets.json` and lists its datasets in the dataset
+dropdown (labeled "Dataset from <host>" while the catalog is connected); a dataset
+is opened when you choose it. (The one the catalog names as `default` opens by
+itself when nothing is open, when the catalog is the page's start link, as in the
+shareable URL below, or when the dataset on screen came from a link too.) A
 line under the bar reads **Link** with the address and **Disconnect**, which
 brings the samples back.
 
@@ -245,8 +247,8 @@ including range requests (`Range` request header; `Content-Range` and
 
 ## Edge Cases
 
-- **Changed dataset ids after publishing**: links break; saved sessions and
-  community annotations no longer match.
+- **Changed dataset ids after publishing**: links break, and community
+  annotations no longer match.
 - **A file whose `uns['cellucid']['id']` differs from its catalog id**: the
   file is refused when chosen; list it under the id it states.
 - **Wrong repository path or branch**: Cellucid reports that the folder holds
@@ -280,18 +282,18 @@ including range requests (`Range` request header; `Content-Range` and
 :alt: A Cellucid notification saying the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
 :width: 760px
 
-What a wrong repository path looks like: one notification, *The linked data
-could not be opened: … holds no datasets.json, so it is not a dataset
-catalog. …*, which names the folder to test by hand.
+What a wrong repository path looks like: one failed job, whose **(i)** says *The
+linked data could not be opened: … holds no datasets.json, so it is not a dataset
+catalog. …* and so names the folder to test by hand.
 ```
 
 ---
 
-### Symptom: “Invalid datasets.json: the catalog must contain exactly: datasets, default, schema (missing: schema)”
+### Symptom: “Invalid datasets.json: the catalog must contain datasets, schema and may also contain default (missing: schema)”
 
-The catalog has no `"schema"` key. A catalog holds exactly `"schema": 2`,
-`"default"` and `"datasets"`, and lists the files it serves (AnnData written
-with `prepare()` reads fastest).
+The catalog has no `"schema"` key. A catalog holds `"schema": 2`, `"datasets"`
+and, when it opens on one of them, `"default"`, and lists the files it serves
+(AnnData written with `prepare()` reads fastest).
 
 ---
 

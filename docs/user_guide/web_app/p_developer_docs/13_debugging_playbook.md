@@ -103,10 +103,11 @@ Fix:
 - Run `npm run serve` from `cellucid/` (see {doc}`02_local_development_setup`).
 - Fix server MIME types (see {doc}`03_build_run_and_deployment`).
 
-### Symptom: “WebGL2 is required but not supported”
+### Symptom: “This browser cannot run Cellucid”
 
 Likely causes:
-- WebGL disabled by browser or corporate policy
+- a browser older than Cellucid needs (the card names the versions)
+- WebGL2 turned off by the browser or a corporate policy
 - remote desktop environment without GPU support
 
 Fix:
@@ -159,20 +160,21 @@ Fix:
 
 ### Read the failure message before theorizing
 
-Four distinct load failures used to report themselves identically. They no
-longer do, and the wording identifies the cause:
+Four distinct load failures look alike; the wording identifies the cause:
 
-| Message contains | Cause | Error code |
+| Message contains | Cause | Kind (code) |
 |---|---|---|
 | “was canceled” | An abort — re-thrown untouched, never relabeled | (the original `AbortError`) |
-| “is longer than the longest text this browser can hold” | A metadata document exceeds the engine's longest string | `VALIDATION_ERROR` |
-| “response body transfer failed” | The connection dropped mid-body | `NETWORK_ERROR` |
-| “must contain valid JSON” | Genuinely malformed content | `INVALID_FORMAT` |
+| “is longer than the longest text this browser can hold” | A metadata document exceeds the engine's longest string | `TOO_LARGE` (`payload-too-large`) |
+| “response body transfer failed” | The connection dropped mid-body | `NETWORK_ERROR` (`server-request-failed`) |
+| “must contain valid JSON” | Genuinely malformed content | `INVALID_FORMAT` (`server-answer-json`) |
 
-The connection and catalog UI classifies these by **error code and HTTP
-status**, never by matching message text, so a message you rephrase will keep
-its user-facing sentence — but a code you get wrong will silently move the
-failure into the wrong bucket. Set the code deliberately.
+The connection and catalog UI classifies these by **kind and HTTP status**,
+never by matching message text, so a message you rephrase will keep its
+user-facing sentence. A failure names the rule it broke in `code`, and the
+one table of codes (`DATA_SOURCE_ERROR_CODES`, `data/data-source.js`) gives
+its kind: a code of the wrong kind silently moves the failure into the wrong
+bucket. Choose the code deliberately.
 
 Deep dive:
 - {doc}`09_data_loading_pipeline_and_caching`
@@ -376,7 +378,7 @@ Likely causes:
   call from a UI module)
 
 How to confirm:
-- `window._cellucidHistories.current().active` is the tracker in use; its
+- `window._cellucidHistories.current().active` is the history in use; its
   `steps` map holds each step's `touches`, `before` and `after`.
 - A step labeled **Changed outside the history** (type
   `history.outside-change`) names the domains that changed without an action;

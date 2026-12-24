@@ -9,8 +9,8 @@ natively) and carrying the dataset's name, citation and launch defaults in
 `uns['cellucid']`. Given a MuData it writes a Cellucid-ready MuData
 (`.h5mu`, or MuData Zarr) the same way
 ({doc}`12_prepare_from_anndata_or_mudata`). The web app opens other formats
-too — Loom, 10x Cell Ranger files and `outs/` folders, MatrixMarket folders,
-R objects — without preparation ({doc}`../d_viewing_apis/index`).
+too — Loom, 10x Cell Ranger files and `outs/` folders, Xenium output folders, SpatialData Zarr
+stores, MatrixMarket folders, R objects — without preparation ({doc}`../d_viewing_apis/index`).
 
 ```python
 import cellucid

@@ -10,7 +10,8 @@ private submodules:
 ``_records``
     The internal plan records (a column to write, a column a step holds).
 ``_primitives``
-    The exact value checks the rest of the package is built on.
+    :class:`RoundTripError`, which every refusal here is, and the exact value
+    checks the rest of the package is built on.
 ``_cells``
     Which cells a step's state knows (the cells the viewer had open).
 ``_labels`` / ``_highlights`` / ``_fields``
@@ -26,25 +27,37 @@ private submodules:
     The computed results of a step (a clustering, an embedding, a neighbor
     graph, an ``uns`` record), written by structure from the values the
     session file carries, and their record in ``uns['cellucid']['computed']``.
+``_analyses``
+    The analysis results of a step an apply writes into ``uns``, and their
+    record in ``uns['cellucid']['analyses']``; ``_rank_genes_groups`` makes a
+    Marker genes result's, as scanpy keeps it, ``_enrichment`` an Enrichment
+    result's.
 ``_columns``
     The ``obs`` columns Cellucid writes (one rule per kind) and the one writer
     sessions and pulls share.
+``_viewer_names``
+    The names a person gave the dataset's columns and categories in the
+    viewer, written by a pull as an apply writes them.
 ``_results``
     The viewer's results (highlights, fields, gene sets), the web
     app's exports (obs-column CSV, GMT, session files), and :func:`pull`, the
     one call that writes them onto an AnnData or MuData.
 """
 
+from ._analyses import analyses_applied
 from ._apply import ApplyPlan, ApplyReport, apply_cellucid_session_to_anndata, history_applied
 from ._computed import computed_applied
+from ._primitives import RoundTripError
 from ._results import PullSummary, Selection, ViewerResult, pull, read_gmt, write_gmt
 
 __all__ = [
     "ApplyPlan",
     "ApplyReport",
+    "analyses_applied",
     "computed_applied",
     "history_applied",
     "PullSummary",
+    "RoundTripError",
     "Selection",
     "ViewerResult",
     "apply_cellucid_session_to_anndata",

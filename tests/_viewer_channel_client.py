@@ -12,9 +12,13 @@ import contextlib
 import json
 import os
 import socket
+import socketserver
 import struct
-from typing import Any
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, TypeVar
 
+from cellucid._viewer_channel import PROTOCOL_SCHEMA
 from cellucid._websocket import accept_key
 
 TEXT = 0x1
@@ -22,6 +26,8 @@ BINARY = 0x2
 CLOSE = 0x8
 PING = 0x9
 PONG = 0xA
+
+T = TypeVar("T")
 
 
 class HandshakeRefused(Exception):
@@ -37,6 +43,21 @@ def binary_event(header: dict[str, Any], body: bytes) -> bytes:
     return struct.pack("<I", len(encoded)) + encoded + body
 
 
+#: What each end of a test's connection is asked to hold before it is read. The
+#: system decides otherwise how much that is: Linux held any message these tests
+#: send, macOS at times less than a session file. A test whose server writes a
+#: large message on the thread that reads it afterwards then waited for ever,
+#: on one system and now and then. With little room it waits everywhere, and
+#: :meth:`FakeViewer.command_while` reads as a page does.
+UNREAD_BYTES = 4096
+
+
+def hold_little_unread(server: socketserver.BaseServer) -> None:
+    """Have the connections ``server`` accepts from here on hold little that
+    their page has not read (they take the listening socket's option)."""
+    server.socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, UNREAD_BYTES)
+
+
 class FakeViewer:
     def __init__(
         self,
@@ -47,7 +68,10 @@ class FakeViewer:
         path: str = "/_cellucid/ws",
         timeout: float = 5.0,
     ) -> None:
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, UNREAD_BYTES)
+        self.sock.settimeout(timeout)
+        self.sock.connect(("127.0.0.1", port))
         key = base64.b64encode(os.urandom(16)).decode("ascii")
         host = host or f"127.0.0.1:{port}"
         origin = f"http://127.0.0.1:{port}" if origin is None else origin
@@ -126,7 +150,7 @@ class FakeViewer:
         self.send_frame(BINARY, payload)
 
     def hello(self, viewer_id: str, viewer_token: str) -> dict[str, Any]:
-        self.send_json({"type": "hello", "viewerId": viewer_id, "viewerToken": viewer_token})
+        self.send_json({"type": "hello", "viewerId": viewer_id, "viewerToken": viewer_token, "schema": PROTOCOL_SCHEMA})
         return self.receive_json()
 
     def receive(self) -> tuple[int, bytes]:
@@ -181,6 +205,18 @@ class FakeViewer:
             offset += size
         assert offset == len(body), "the body holds exactly the arrays the header lists"
         return {**header, "arrays": arrays}
+
+    def command_while(self, send: Callable[[], T]) -> tuple[T, dict[str, Any]]:
+        """What ``send`` returns, and the next command, read while ``send``
+        writes it: a command of any size, as a page takes it."""
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            sent = pool.submit(send)
+            try:
+                command = self.receive_command()
+            except BaseException:
+                self.sock.close()  # a send that still waits for its reader ends
+                raise
+            return sent.result(), command
 
     def receive_close(self) -> tuple[int, str]:
         """The server's close frame, its code and reason.

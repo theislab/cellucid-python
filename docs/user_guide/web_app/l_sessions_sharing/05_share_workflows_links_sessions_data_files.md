@@ -22,22 +22,23 @@ What you send:
   ({doc}`13_share_links_badges_and_embeds`).
 
 What the recipient gets:
-- the dataset, but **not** your work on it unless you also send a session file.
+- the dataset, and your work on it where the link names a session file too
+  ({ref}`a-link-that-opens-a-session`).
 
 Best for:
 - "Here is the dataset, go explore."
 - demos/tutorials where the dataset is public and hosted.
 
-Not enough for:
+Without a session, not enough for:
 - "Please see exactly what I see."
 
 ### 2) Share a session file (`.cellucid-session`)
 
 What you send:
-- a single file downloaded with **Share…** under **State › Session**.
+- a single file downloaded with **Save…** under **State › Session**.
 
 What the recipient gets:
-- what you chose in **Share…**: by default the trackers with their main
+- what you chose in **Save…**: by default the histories with their main
   branch and the branch shown, every step of them (including steps you undid),
   and the step you were on, with the views, filters, highlights and analyses
   of each; or the current state only; or the steps only, to replay on their
@@ -87,15 +88,15 @@ If you share only one of them, the recipient will usually be missing something.
 
 A session file holds history, not only the view on screen: the steps you undid
 on the branches you share, their settings and the time each was taken.
-**Share…** decides what goes in, and **What's inside** lists it before you save:
+**Save…** decides what goes in, and **What's inside** lists it before you save:
 
-- tick only the trackers and branches you mean to share, or share the
+- tick only the histories and branches you mean to share, or share the
   **Current state** only, without how you got there;
 - notes and bookmarks are in it by default; conversations with agents and
   Recently deleted only when you tick them; **Times** can be dates only or
-  none, and **Dataset** its name only;
-- name the tracker and branches so the recipient knows what each line of work
-  is ({doc}`../m_state_history/02_branches_trackers_and_comparing`); and
+  none, and **Dataset** its name only (without where it opens from and how it is cited);
+- name the history and branches so the recipient knows what each line of work
+  is ({doc}`../m_state_history/02_branches_histories_and_comparing`); and
 - check the labels you typed (highlight groups, pages, renamed categories)
   against {doc}`08_security_privacy_and_trust`.
 
@@ -108,7 +109,7 @@ This is the default 1:1 collaboration workflow.
 ### Sender steps
 
 1) Confirm the dataset is loaded and looks correct.
-2) Save a session: **State → Session → Share… → Save file**.
+2) Save a session: **State → Session → Save… → Save file**.
 3) Package the dataset:
    - If it's already hosted somewhere your colleague can access (a sample, a
      link, a server), the session opens it by itself.
@@ -122,7 +123,7 @@ This is the default 1:1 collaboration workflow.
 
 1) For a dataset from a file, open that file first. A session saved on a
    sample, a link or a server opens its dataset by itself when it is loaded.
-2) Load the session file: **State → Session → Load… → Open a session file…** → pick the
+2) Load the session file: **State → Session → Open… → Open a session file…** → pick the
    `.cellucid-session` file.
 3) Wait for **Session fully restored.**
 
@@ -158,7 +159,7 @@ This is common for private datasets.
 2) Open the dataset in Cellucid with **Open…** (**File…** for a file such as an
    `.h5ad`, `.zarr.zip` or `.rds`, **Folder…** for a folder), or drop it on the
    page.
-3) Load the session file with **Load… › Open a session file…**.
+3) Load the session file with **Open… › Open a session file…**.
 
 ---
 
@@ -170,11 +171,11 @@ For papers, your goal is usually:
 
 Recommended package:
 - the dataset file (archived, versioned)
-- the `.cellucid-session` file (one file holds every step; name its trackers
+- the `.cellucid-session` file (one file holds every step; name its histories
   and branches by what they are)
 - the methods paragraph or the printable report of the steps
   ({doc}`../m_state_history/04_tour_methods_and_report`)
-- exported figures (SVG/PNG) from the figure export module
+- exported figures (SVG/PDF/PNG) from the figure export module
 - a short `README.md` describing what each file corresponds to
 
 Why:
@@ -188,24 +189,21 @@ Related: {doc}`../k_figure_export/index`
 
 ## Common sharing pitfall: dataset identity refusal
 
-This happens when the recipient loads the dataset via a different identity than the session expects.
+This happens when the recipient's dataset does not hold what the session was
+saved on. How each of you opened it, and what the file is called, makes no
+difference.
 
 Common causes:
-- the dataset has no stable id of its own (no `uns['cellucid']['id']`), so
-  its id comes from the link it was opened from, or, for a file, from its
-  format, its file name, its cell and gene counts and its gene names: a
-  renamed copy has another id
-  ({doc}`../b_data_loading/06_dataset_identity_why_it_matters`),
-- the dataset was written again and its dataset id changed,
-- the dataset contents changed but kept the same id. A re-ordering or a
-  re-computed embedding *is* caught (the fingerprint digests the stored
-  coordinates of one embedding), but changed field values, categories or gene
-  identities under unchanged counts are not. See
-  {doc}`07_versioning_compatibility_and_dataset_identity`.
+- cells or genes were added or left out since;
+- the cells were written again in another order, or the embedding was computed
+  again (the fingerprint digests the stored coordinates of one embedding).
+
+Changed field values or categories under unchanged counts are not refused: the
+load names the fields the session rests on that carry other values. See
+{doc}`07_versioning_compatibility_and_dataset_identity`.
 
 How to resolve:
-- give the dataset a stable id (`prepare(..., dataset_id=...)` writes it into
-  `uns['cellucid']`), or open the same file on both sides, or
+- open the same version of the file on both sides, or
 - create a new session file from the recipient's dataset.
 
 Cellucid never loads part of a session: the dataset fingerprint and the whole

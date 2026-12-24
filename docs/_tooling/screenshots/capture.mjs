@@ -2,22 +2,25 @@
 // Deterministic documentation screenshots for the Cellucid web app.
 //
 // USAGE
-//   node capture.mjs list
+//   node capture.mjs list                 (each scenario, and the pages that show it)
 //   node capture.mjs shoot --all              --out DIR
 //   node capture.mjs shoot <scenario-id> ...  --out DIR
 //   node capture.mjs shoot <scenario-id> ...  --emit
 //   node capture.mjs check  <scenario-id> ...
 //
 //   --out DIR   write the images under DIR (required unless --emit)
-//   --emit      write into docs/_static/screenshots/<topic>/<name>.<png|webp>
-//               (refused while the web repository has uncommitted changes)
+//   --emit      publish: write docs/_static/screenshots/<topic>/<name>.<png|webp>,
+//               its record in `captures.json`, and its width and description
+//               in every page that shows it (`pages.mjs`); a picture no page
+//               shows is not captured (refused while the web repository has
+//               uncommitted changes)
 //   --check     recapture and compare against the recorded digest; write
 //               nothing and exit non-zero on any difference
 //
 // Ports: the application is served by the web repository's own browser-test
 // server, so this honors the same two variables it does —
 // CELLUCID_BROWSER_TEST_PORT and CELLUCID_BROWSER_TEST_SAMPLE_PORT — and adds
-// CELLUCID_DOCS_CATALOG_PORT (default: main port + 2) for the sample catalog
+// CELLUCID_DOCS_CATALOG_PORT (default: a free one) for the sample catalog
 // host (`cellucid-datasets/anndata/`, read through `?sampleCatalog=`).
 // Set them when another run already owns the default 4173/4174.
 //
@@ -109,7 +112,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { clearOverlay, OVERLAY_ROOT_ID, paintOverlay } from './overlay.mjs';
-import { beginScenarioRequirements, checkRequirements, SCENARIOS } from './scenarios.mjs';
+import { pagesByPicture, placePicture } from './pages.mjs';
+import { beginScenarioRequirements, checkRequirements, freePort, SCENARIOS } from './scenarios.mjs';
 import { startCatalogServer } from './serve-catalog.mjs';
 
 const run = promisify(execFile);
@@ -118,8 +122,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DOCS_ROOT = path.resolve(HERE, '..', '..');
 const PUBLISHED_SCREENSHOTS = path.join(DOCS_ROOT, '_static', 'screenshots');
 const MANIFEST_PATH = path.join(HERE, 'captures.json');
-/** The topic of the scenarios that prove the tool and are never published. */
-const PROOF_TOPIC = '_proof';
 
 // The workspace layout is a sibling checkout per repository. Both are
 // overridable so the tool is not welded to one machine's directory names.
@@ -204,7 +206,7 @@ async function resolvePorts() {
   );
   const { host, port, samplePort, origin } = module.resolveBrowserTestPorts();
   const catalogPort = Number(
-    process.env.CELLUCID_DOCS_CATALOG_PORT ?? String(port + 2)
+    process.env.CELLUCID_DOCS_CATALOG_PORT ?? await freePort('the sample catalog')
   );
   if (
     !Number.isInteger(catalogPort) ||
@@ -364,6 +366,55 @@ function installSeededRandom(seed) {
 }
 
 /**
+ * Draw every cell, whatever this machine's speed. The page times a frame of
+ * every cell once per opening and, where that is slow (a machine without a
+ * GPU), turns levels of detail and culling on by itself: fewer, larger points
+ * than a reader's machine draws. A setting a caller of the viewer makes is
+ * that opening's choice (`viewer.onPerformanceSettingsChanged`), so each
+ * opening's own setting is stated again as its measurement starts: one a
+ * scenario or a session turned on stays on.
+ */
+function installEveryCellDrawn() {
+  Object.defineProperty(window, '_cellucidViewer', {
+    configurable: true,
+    get: () => undefined,
+    set(viewer) {
+      Object.defineProperty(window, '_cellucidViewer', {
+        configurable: true, writable: true, enumerable: true, value: viewer,
+      });
+      viewer.onFullDetailFrameCost(({ kind }) => {
+        if (kind !== 'measuring') return;
+        viewer.setFrustumCulling(viewer.debugRendererStatus().useFrustumCulling);
+      });
+    },
+  });
+}
+
+/**
+ * Refuse a picture taken with level of detail or culling on: its plot shows
+ * fewer cells than the dataset has.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function assertEveryCellDrawn(page) {
+  for (const frame of page.frames()) {
+    const on = await frame.evaluate(() => {
+      const status = window._cellucidViewer?.debugRendererStatus();
+      return [
+        ...(status?.useAdaptiveLOD ? ['level of detail'] : []),
+        ...(status?.useFrustumCulling ? ['frustum culling'] : []),
+      ];
+    });
+    if (on.length > 0) {
+      throw new Error(
+        `The picture was taken with ${on.join(' and ')} on, so it may not show every cell. ` +
+          'A scenario whose subject is those settings says `drawsFewerCells: true`.'
+      );
+    }
+  }
+}
+
+/**
  * The page's `performance.now()`, which a scenario can hold: `{ clock:
  * 'hold' }` stops it where it is, `{ clock: 'advance', ms }` moves the held
  * clock on by exactly `ms`, `{ clock: 'release' }` lets it run again at real
@@ -510,33 +561,20 @@ function anchorPoint(rect, at, dx, dy) {
 }
 
 /**
- * Wait until startup is either showing the welcome overlay or done without
- * it, and close the overlay unless it is to be kept (Escape, as a person
- * does). It must be *waited for* before Escape is sent: the overlay paints
- * before its key handler is wired, and an early Escape is swallowed, which
- * leaves the overlay covering every later capture. Startup holds what waits
- * for the welcome ("Continue where you left off?", a sample view's notices)
- * until it closes, so a page reloaded by a step settles through here too
- * (`{ reload: true }`).
+ * Wait until startup is done: a page opened by a link has no window over it.
+ * An ordinary visit begins with the start's window, which stays: it is the
+ * subject.
  *
  * @param {import('@playwright/test').Page} page
- * @param {{keep?: boolean}} [options]
- * @returns {Promise<boolean>} whether the overlay was shown
+ * @param {{ordinaryVisit?: boolean}} [options]
  */
-async function settleWelcome(page, { keep = false } = {}) {
-  const welcome = page.locator('#welcome-modal');
+async function settleStartup(page, { ordinaryVisit = false } = {}) {
   await page.waitForFunction(
-    () => document.getElementById('welcome-modal')?.open === true
-      || document.documentElement.dataset.startupPhase === 'ready',
+    () => document.documentElement.dataset.startupPhase === 'ready',
     undefined,
     { timeout: 120_000 }
   );
-  if (!(await welcome.isVisible())) return false;
-  if (!keep) {
-    await page.keyboard.press('Escape');
-    await welcome.waitFor({ state: 'hidden' });
-  }
-  return true;
+  if (ordinaryVisit) await page.locator('#welcome-modal[open]').waitFor({ state: 'visible' });
 }
 
 async function applyStep(page, step) {
@@ -647,9 +685,9 @@ async function applyStep(page, step) {
   }
   if ('reload' in step) {
     // The same page opened again in this browser, through startup as the
-    // first opening went (`settleWelcome`).
+    // first opening went.
     await page.reload({ waitUntil: 'domcontentloaded' });
-    return settleWelcome(page);
+    return settleStartup(page);
   }
   if ('wait' in step) {
     // Present for scenes with no observable ready signal. Every use is recorded
@@ -1173,6 +1211,7 @@ async function captureScenario(browser, scenario, urls) {
   context.setDefaultTimeout(45_000);
   await context.addInitScript(installSeededRandom, RANDOM_SEED);
   await context.addInitScript(installHoldableClock);
+  await context.addInitScript(installEveryCellDrawn);
   // A scenario whose image prints the time of day (a history step's
   // details, "Kept in this browser from …") pins the page's clock, or the
   // same scenario produces a different image every minute. Only `Date` is
@@ -1235,6 +1274,14 @@ async function captureScenario(browser, scenario, urls) {
     let url;
     if (typeof scenario.entry === 'function') {
       url = new URL(await scenario.entry(urls));
+    } else if (scenario.ordinaryVisit === true) {
+      // The site as a person opens it, its samples answered by this run's catalog.
+      const site = 'https://theislab.github.io/cellucid-datasets/anndata/';
+      await context.route(address => address.href.startsWith(site), async route => {
+        const response = await route.fetch({ url: route.request().url().replace(site, `${urls.catalogOrigin}/`) });
+        await route.fulfill({ response });
+      });
+      url = new URL('/index.html', appOrigin);
     } else {
       url = new URL('/index.html', appOrigin);
       url.searchParams.set('sampleCatalog', `${urls.catalogOrigin}/`);
@@ -1251,20 +1298,11 @@ async function captureScenario(browser, scenario, urls) {
     }
     await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
 
-    // The welcome overlay is part of first-run, and a scenario that wants it
-    // says so; every other scenario dismisses it the way the browser suite
-    // does (`settleWelcome`).
-    // A startup that names its data exactly (a `?data=` link, a server)
-    // keeps onboarding hidden, so the overlay is waited for only until
-    // startup is either showing it or done without it. A scenario whose
-    // subject is a startup that has not finished — the opening progress over
-    // the empty viewer — says `awaitStartup: false` and waits for its own
-    // subject instead.
+    // A scenario whose subject is a startup that has not finished — the
+    // opening progress over the empty viewer — says `awaitStartup: false` and
+    // waits for its own subject instead.
     if (scenario.awaitStartup !== false) {
-      const shown = await settleWelcome(page, { keep: scenario.keepWelcome === true });
-      if (!shown && scenario.keepWelcome === true) {
-        throw new Error(`${scenario.id}: the welcome overlay never opened.`);
-      }
+      await settleStartup(page, { ordinaryVisit: scenario.ordinaryVisit === true });
     }
 
     const steps = scenario.steps ?? [];
@@ -1293,6 +1331,7 @@ async function captureScenario(browser, scenario, urls) {
       scenario.settle
     );
     await assertCropStillFramed(page, scenario.shot, subject);
+    if (scenario.drawsFewerCells !== true) await assertEveryCellDrawn(page);
     await painted.undo();
 
     const targetWidth = await emitWidthFor(scenario, clip);
@@ -1415,12 +1454,22 @@ async function main() {
   const { command, ids, flags } = parseArguments(process.argv.slice(2));
 
   if (command === 'list') {
+    const shown = await pagesByPicture(DOCS_ROOT);
     for (const scenario of SCENARIOS) {
+      const pages = shown.get(`${scenario.topic}/${scenario.name}`) ?? [];
       process.stdout.write(
         `${scenario.id.padEnd(34)} ${scenario.topic}/${scenario.name}.` +
           `${formatOf(scenario).extension}\n` +
-          `${' '.repeat(35)}${scenario.describes}\n`
+          `${' '.repeat(35)}${scenario.describes}\n` +
+          `${' '.repeat(35)}${pages.map(page => path.relative(DOCS_ROOT, page)).join(', ') || 'NO PAGE SHOWS IT'}\n`
       );
+      shown.delete(`${scenario.topic}/${scenario.name}`);
+    }
+    // Every picture a page shows is a scenario's, a placeholder too: one
+    // without could not be captured again.
+    for (const [picture, pages] of shown) {
+      process.stderr.write(`no scenario captures ${picture}, shown by ${pages.map(page => path.relative(DOCS_ROOT, page)).join(', ')}\n`);
+      process.exitCode = 1;
     }
     return;
   }
@@ -1445,20 +1494,34 @@ async function main() {
   }
   if (!checking && !flags.emit && flags.out === null) {
     throw new Error(
-      'Pass --out DIR to write somewhere safe, or --emit to write into ' +
-        'docs/_static/screenshots/. An unreferenced PNG under ' +
-        '_static/screenshots/ fails the Python contract suite, so --emit is ' +
-        'only correct when the {figure} block lands in the same change.'
+      'Pass --out DIR to write somewhere safe, or --emit to publish into ' +
+        'docs/_static/screenshots/ and the pages that show the pictures.'
     );
   }
   // Before anything is started or captured: a refused run costs nothing.
   if (flags.emit && !checking) await requireCommittedWebTree();
 
+  // A picture is published only where a page shows it: the Python contract
+  // suite holds `_static/screenshots/` to exactly the pictures the pages
+  // name, so any other would be an orphan it refuses.
+  const pages = await pagesByPicture(DOCS_ROOT);
+  const publishing = flags.emit && !checking;
+  const captured = publishing ? selected.filter(scenario => isShown(scenario, pages)) : selected;
+  if (publishing) {
+    for (const scenario of selected.filter(entry => !captured.includes(entry))) {
+      process.stdout.write(
+        `  ${scenario.id}  not captured: no page shows ${scenario.topic}/${scenario.name}. ` +
+          'Write its figure block first (README, "Adding a figure to a page").\n'
+      );
+    }
+    if (captured.length === 0) return;
+  }
+
   // What the selected scenarios run besides the browser (`requires`:
   // `python3`, `Rscript`, `cellucid`, and what each must load) is checked
   // before anything starts, and a missing one is named here rather than as a
   // traceback inside the first scenario that runs it.
-  const programs = await checkRequirements(selected);
+  const programs = await checkRequirements(captured);
 
   const ports = await resolvePorts();
   const { chromium } = require('playwright');
@@ -1479,7 +1542,7 @@ async function main() {
     });
     await assertDecimalPointLocale(browser);
     for (const line of programs) process.stdout.write(`program: ${line}\n`);
-    await shootAll({ browser, ports, catalogServer, selected, flags, checking });
+    await shootAll({ browser, ports, catalogServer, selected: captured, flags, checking, pages });
   } finally {
     await browser?.close();
     await appServer?.close();
@@ -1602,12 +1665,18 @@ async function assertDecimalPointLocale(browser) {
   }
 }
 
-async function shootAll({ browser, ports, catalogServer, selected, flags, checking }) {
+/** Whether a page shows a scenario's picture. */
+function isShown(scenario, pages) {
+  return pages.has(`${scenario.topic}/${scenario.name}`);
+}
+
+async function shootAll({ browser, ports, catalogServer, selected, flags, checking, pages }) {
   const manifest = await loadManifest();
   const cellucidVersion = await servedCellucidVersion();
   const uncommitted = await uncommittedWebChanges();
   const capturedAt = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-  const failures = [];
+  /** Why a scenario failed, by its id. */
+  const failures = new Map();
 
   {
     process.stdout.write(
@@ -1637,7 +1706,7 @@ async function shootAll({ browser, ports, catalogServer, selected, flags, checki
       } catch (error) {
         // One broken scenario must not cost the whole sweep. The failure is
         // reported at the end and the exit status is non-zero.
-        failures.push(`${scenario.id}: ${error.message}`);
+        failures.set(scenario.id, error.message);
         process.stdout.write(`  ${scenario.id}  FAILED: ${error.message}\n`);
         for (const logged of error.loggedErrors ?? []) {
           process.stdout.write(`      console error: ${logged}\n`);
@@ -1654,22 +1723,14 @@ async function shootAll({ browser, ports, catalogServer, selected, flags, checki
 
       if (checking) {
         if (previous === undefined) {
-          failures.push(`${scenario.id}: no recorded capture to check against`);
+          failures.set(scenario.id, 'no recorded capture to check against');
         } else if (changed) {
-          failures.push(
-            `${scenario.id}: recaptured bytes differ from the recorded image ` +
+          failures.set(
+            scenario.id,
+            'recaptured bytes differ from the recorded image ' +
               `(${previous.sha256.slice(0, 12)} -> ${record.sha256.slice(0, 12)})`
           );
         }
-      } else if (flags.emit && record.topic === PROOF_TOPIC) {
-        // A `_proof` scenario shows that the tool works; no page shows it,
-        // so it is never published (an image of one under
-        // `_static/screenshots/` is an orphan the Python contract suite
-        // refuses). `--out` writes it; `check` compares it.
-        process.stdout.write(
-          `  ${scenario.id}  not emitted: a ${PROOF_TOPIC} scenario is never published.\n`
-        );
-        continue;
       } else {
         const directory = flags.emit
           ? path.join(PUBLISHED_SCREENSHOTS, record.topic)
@@ -1677,24 +1738,19 @@ async function shootAll({ browser, ports, catalogServer, selected, flags, checki
         await mkdir(directory, { recursive: true });
         const file = path.join(directory, `${record.name}.${record.format}`);
         await writeFile(file, bytes);
-        if (flags.emit) {
-          // Provenance describes the *published* bytes, so only a run that
-          // writes them may record it: a scratch iteration into `--out` would leave
-          // `captures.json` describing a file nobody can see.
-          manifest.captures[scenario.id] = record;
-        }
         process.stdout.write(`${file}\n`);
         if (flags.emit) {
-          // `test_every_documented_screenshot_uses_its_intrinsic_responsive_width`
-          // asserts `referenced == screenshots`: every PNG under
-          // `_static/screenshots/` must be named by a `{figure}` block, and
-          // every WebP by a page's markup. An emitted image with no reference
-          // fails `python -m pytest` for the whole repository until the
-          // reference lands, so the two are one change.
-          process.stdout.write(
-            `  NOTE: this ${record.format.toUpperCase()} now fails python -m ` +
-              'pytest until the reference below is pasted into a page.\n'
-          );
+          // Provenance describes the *published* bytes, so only a run that
+          // writes them may record it: a scratch iteration into `--out` would
+          // leave `captures.json` describing a file nobody can see. The
+          // record and the pages follow each picture at once, so a run that
+          // is stopped leaves every picture it wrote published whole.
+          manifest.captures[scenario.id] = record;
+          await writeFile(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+          const shownBy = pages.get(`${scenario.topic}/${scenario.name}`);
+          for (const page of await placePicture(DOCS_ROOT, shownBy, record)) {
+            process.stdout.write(`  placed in ${path.relative(DOCS_ROOT, page)}\n`);
+          }
         }
       }
 
@@ -1721,28 +1777,15 @@ async function shootAll({ browser, ports, catalogServer, selected, flags, checki
       for (const error of loggedErrors) {
         process.stdout.write(`      console error: ${error}\n`);
       }
-      if (!checking) {
-        process.stdout.write(
-          `\n${figureBlock(record, '../../../')}\n\n`
-        );
+      if (!isShown(scenario, pages)) {
+        process.stdout.write(`\n${figureBlock(record, '../../../')}\n\n`);
       }
-    }
-
-    // Only an `--emit` run changed anything worth persisting; `check` records
-    // nothing and a `--out` iteration is scratch work. Rewriting the file
-    // anyway would churn shared state that several units edit at once.
-    if (flags.emit && !checking) {
-      manifest.version = 1;
-      await writeFile(
-        MANIFEST_PATH,
-        `${JSON.stringify(manifest, null, 2)}\n`,
-        'utf8'
-      );
     }
   }
 
-  if (failures.length > 0) {
-    for (const failure of failures) process.stderr.write(`${failure}\n`);
+  if (failures.size > 0) {
+    for (const [id, reason] of failures) process.stderr.write(`${id}: ${reason}\n`);
+    process.stderr.write(`\n${failures.size} of ${selected.length} failed; again: ${[...failures.keys()].join(' ')}\n`);
     process.exitCode = 1;
   }
 }

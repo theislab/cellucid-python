@@ -177,10 +177,11 @@ class _Readable(Protocol):
     def readinto(self, buffer: memoryview) -> int: ...
 
 
-def read_exact_by_receipt(message: _Readable, size: int) -> bytearray:
-    """Exactly ``size`` bytes of a binary message, or a protocol error if it
-    ends first; the buffer grows at most :data:`_READ_AHEAD_BYTES` past what
-    has arrived (the WebSocket's and the notebook widget's messages alike)."""
+def read_up_to_by_receipt(message: _Readable, size: int) -> bytearray:
+    """The next ``size`` bytes of a binary message, fewer only when it ends
+    first (the reader says what a short read breaks); the buffer grows at most
+    :data:`_READ_AHEAD_BYTES` past what has arrived (the WebSocket's and the
+    notebook widget's messages alike)."""
     result = bytearray()
     while len(result) < size:
         filled = len(result)
@@ -189,7 +190,7 @@ def read_exact_by_receipt(message: _Readable, size: int) -> bytearray:
             count = message.readinto(view)
         del result[filled + count :]
         if count == 0:
-            raise WebSocketProtocolError(CLOSE_POLICY_VIOLATION, "Binary message ended early")
+            break
     return result
 
 
@@ -267,14 +268,15 @@ class BinaryMessage:
                 self.done = True
         return written
 
-    def read_exact(self, size: int) -> bytearray:
-        """Read exactly ``size`` bytes of the message, or raise if it ends first.
+    def read_up_to(self, size: int) -> bytearray:
+        """Read the next ``size`` bytes of the message, fewer only when it
+        ends first.
 
         The buffer grows with the bytes that arrive, never to the size the
         peer named: a header length of 4 GiB, said in four bytes, allocates
         nothing before the bytes it names are there.
         """
-        return read_exact_by_receipt(self, size)
+        return read_up_to_by_receipt(self, size)
 
     def read_rest(self, limit: int | None) -> bytearray:
         """Read the rest of the message into one buffer grown as it arrives,
@@ -349,6 +351,12 @@ class WebSocket:
         except OSError as error:
             self._mark_lost()
             raise WebSocketClosed(1006, "connection lost") from error
+        except BaseException:
+            # Stopped between two parts of a frame, as when a person interrupts
+            # the notebook's cell while a large one is written: the page would
+            # read the next frame as the rest of this one. It connects again.
+            self._mark_lost()
+            raise
 
     def _write_frame(self, opcode: int, payload: bytes | bytearray) -> None:
         with self._write_lock:

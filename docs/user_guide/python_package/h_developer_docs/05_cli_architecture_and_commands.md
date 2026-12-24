@@ -24,15 +24,16 @@ That’s why:
 
 `serve` **detects** the format of the file or folder you gave it, by the input
 format registry (see the internals below), and starts `AnnDataServer`, which
-serves it as it is on disk:
+serves it (as it is on disk where `prepare()` wrote it, else in priority order,
+made as the viewer reads it):
 
 - `.h5ad`, AnnData Zarr (folder or `.zip`), `.h5mu`, MuData Zarr, `.loom`, a
   10x `.h5` file or Cell Ranger `outs/` folder — read by the viewer in place,
   with range requests;
 - a MatrixMarket folder or an R object (`.rds`, `.rda`/`.RData`, gzipped or
-  not) — read by the viewer once from the start.
+  not) — served as it is, read by the viewer once from the start.
 
-The viewer reads every one itself; the server computes nothing.
+The viewer reads every one itself.
 
 Examples:
 
@@ -49,12 +50,12 @@ Common flags:
 - `--port/-p`: bind that exact port (default `8765`; `0` requests one operating-system-assigned port)
 - `--host/-H`: bind host (default `127.0.0.1`; use `0.0.0.0` for remote access)
 - `--allowed-host HOST` (repeatable): an extra exact `Host` name to answer to, behind a reverse proxy
-- `--cache-bytes BYTES`: what a store served in priority order keeps of what it makes (default a 64th of the machine's memory)
+- `--cache-bytes BYTES`: what a store served in priority order keeps of what it makes (default a 64th of the memory this process may use)
 - `--no-browser`: don’t auto-open a browser tab
 - `--quiet/-q`: less output
 - `--verbose/-v`: debug logging (mutually exclusive with `--quiet`)
-- `--no-web-ui`: serve the data routes without establishing the web build
-- `--web-source-url URL`, `--web-cache-dir PATH`: where the verified web build comes from and is kept
+- `--no-web-ui`: serve the data routes without the web app
+- `--web-source-url URL`, `--web-cache-dir PATH`: where the web app comes from and is kept
 
 Dataset flags:
 
@@ -128,11 +129,10 @@ in `cli._OPERATOR_ERROR_TYPES`:
 
 | Type | Reaches the CLI as |
 |---|---|
-| `ValueError` | a missing identity, an undetectable input, a launch choice the store does not have, an invalid `--allowed-host` |
-| `TypeError` | an argument of the wrong type |
-| `KeyError` | a named `obs` column, gene, or `obsm` key that is not in the data |
-| `RuntimeError` | no browser to open, a viewer-source generation that did not return HTTP 200 |
-| `OSError` | a taken port, an unbindable host, a privileged port, an unreadable file — including the `socket.gaierror` and `urllib` `URLError` subclasses |
+| `ValueError` (its subclasses {class}`~cellucid.ArgumentError`, {class}`~cellucid.WebCacheError` and the other coded errors too) | a missing identity, an argument of the wrong type, an undetectable input, a web app source that did not return HTTP 200, a launch choice the store does not have, an invalid `--allowed-host` |
+| `TypeError` | a value of a type a library underneath does not take |
+| `RuntimeError` (its subclass {class}`~cellucid.ViewerError` too) | no browser to open, a server that was stopped |
+| `OSError` | a taken port, an unbindable host, a privileged port, an unreadable file, a full disk — including the `socket.gaierror` and `urllib` `URLError` subclasses |
 | `ImportError` | an optional dependency such as `zarr` or `anndata` that is not installed |
 
 These are the types the package's own
@@ -172,8 +172,8 @@ Confirm:
 - a file's name ends as a registry format names it (`.h5ad`, `.zarr.zip`/`.zip`
   holding a Zarr store, `.h5mu`, `.loom`, `.h5`, `.rds[.gz]`,
   `.rda`/`.RData[.gz]`),
-- a directory is a Zarr v2/v3 root, a Cell Ranger `outs/` or a MatrixMarket
-  folder, as described above.
+- a directory is a Zarr v2/v3 root, a Cell Ranger `outs/`, a Xenium output folder, a SpatialData
+  store or a MatrixMarket folder, as described above.
 
 ### Symptom: “The port is busy”
 

@@ -95,6 +95,46 @@ The recipe records it (`columns_joined`, "Neighbors joined a round") beside
 price's model of a round's work follows it (`8·n·d·join^1.5`, equal to the one
 before while `join = kappa`).
 
+#### The search in several sets
+
+`numerics/programs/set-search.js` finds, for every query, its k nearest rows in
+each of several sets of other rows: every batch of a dataset (BBKNN), or the
+reference a dataset is mapped onto ({doc}`22_reference_mapping`). A set under
+4,096 rows (`PARTITIONS_FROM`) is compared whole. A larger one is cut by
+k-means into partitions, two square roots of its rows of them (two Lloyd steps from
+evenly spaced rows), where the queries are enough that comparing them all would
+cost twice what cutting and sampling do (`isCut`, `searchesWhole`).
+
+A query is then compared with the partitions that can hold a near row, from the
+nearest center on. Two limits say which can, and one past either is passed over:
+
+- **How many**: the partitions of the nearest centers, up to a number.
+- **How near one reaches.** A partition whose center is `D` from the query and
+  whose rows are `r` from that center (their root mean square) holds a row at
+  squared distance `D² + r² − 2·c·D·r`, `c` being the cosine between the row and
+  the query seen from the center. In 50 dimensions few rows have a `c` near 1, so
+  the largest `c` met in practice says how near a partition reaches; one that
+  reaches no nearer than the k rows the query holds is not looked in.
+
+Both are measured for each set: 2,000 of the queries are compared with the whole
+set, and each limit lets in the same share of their nearest rows, the smallest at
+which both together keep 99 % of them (`SHARE_WANTED`), or as much more, the same
+share in every set, as it takes for all but one query in a hundred to keep 80 %
+of its own over all sets (`RECALL_BAR.firstPercentile`). So a query among a set's
+rows looks in few partitions and one far from all of them in many, by the same
+rule. The sample is then searched as every query is, and what it finds is the
+recall the summary says: the mean, the percentiles, the least set's, and the sets
+of a query none of whose nearest rows it found. The sample is drawn under a fixed
+key, so the search has no seed.
+
+The sample also says what the partitions are worth. A row met in a partition costs
+about 2.5 of a set compared whole, whose rows are met block after block
+(`SCATTERED_COST`): where the sampled queries looked in so many that this comes to
+all of the set's rows, every query is compared with the whole set. So a search never
+does much more than comparing whole, and a mapping is priced at that most, as "up
+to": how far another dataset's cells lie nothing says before the sample. BBKNN's
+queries are the sets' own rows, and it is priced at the partitions expected of those.
+
 ### Decisions and why
 
 | Date | Decision | Why | Rules out |
@@ -121,6 +161,21 @@ before while `join = kappa`).
 | --- | --- | --- | --- |
 | 2026-12-03 | A round of the search joins `round(√(floor · kappa))` of each list | The join's candidates grew as `kappa`² for a recall far over the bar; the geometric mean grows them in proportion to the output, keeps k = 15 byte for byte and holds the recall bar at every k measured | Capping only the reverse lists; half the columns searched (0.958 / 0.817 at 50 dimensions and k = 61); a fixed width (20 misses the bar at k = 91); fewer trees at large k |
 | 2026-12-09 | `neighbor-search`'s `init` counts a leaf's cell as a distance and a place in a list (`d + kappa`), and the programs' rates are the page's: `init` 0.36 ns; `graph-order`'s `components` 2.2 (t-SNE's graph at Suo, the engine's parts taken out; it was 9.8) | `init`'s time over a count without `kappa` rose 2.7 times from k 15 to 91; `components` was priced at about 4 times its time | A rate a k |
+| 2026-12-22 | `join` counts the distances a round is expected to measure, a logarithm of the cells over those the forest looks at, in place of a number a cell whatever their number | Its rate a cell rose 2.5 times from the PBMC to Suo and Lung (He) while the time of a distance stayed: a first price was half the time (*Measurements*) | A rate for each size; a rate that follows the processor's cache, which the time of a distance does not |
+
+#### The search in several sets
+
+| Date | Decision | Why | Rules out |
+| --- | --- | --- | --- |
+| 2026-12-22 | A cell's neighbours in another batch, or another dataset, are found by partitions, not by the walk over that set's own neighbours | The walk enters a set where the query falls and follows near neighbours; between batches it ends at cells that are near only their own batch. Its mean recall on the heart atlas was 0.88 to 0.96 and its 1st percentile 0 in each of six donors; mapping one half of a dataset's donors onto the other, {doc}`22_reference_mapping`'s table | `neighbor-search` with `queries` |
+| 2026-12-22 | How far a query looks is held to two limits measured on the set: a number of partitions, and how near one reaches | Queries of one set need unlike numbers. In a mapping between donors some lie among the set's rows and some far from all: one number for all is what the farthest need, 40 % of the reference's rows on Heart, where both limits together compare 17 %. In a small batch the partitions are small and uneven, and some near row needs a cosine near 1, at which every partition reaches: there the number stops them | Either alone (*Tried and reverted*); a number fixed for every set (16 found 0.98 to 0.999 in five donors of the heart atlas and 0.867 in the sixth); a share of each partition's radius (0.6 of it found 0.75 to 0.95 from batch to batch) |
+| 2026-12-22 | Both limits let in the same share, the least at which they keep 99 % together | One statistic for both, with nothing to weigh between them. Choosing the pair that compares the fewest rows spared 2 to 15 % of them in a simulation on 400 queries, for a search over pairs | A share for each |
+| 2026-12-22 | The first percentile is held over a query's whole list, not a set at a time | It is what a run reports and what the bar is of. At k 3 one missed row of three is already under 0.8, so a set at a time it is a bar on every query: BBKNN on the lung atlas then compared a fifth more rows | Held a set at a time |
+| 2026-12-22 | A set whose partitions the sample finds to cost what all its rows do is compared whole | Rows that lie everywhere, or queries far from all of them, leave no partition out. The number of rows says it, not a clock, so the result is the same on every machine | Paying for partitions that spare nothing; a price with no most |
+| 2026-12-22 | A search of another dataset's queries is priced at its most, one of the sets' own rows at 35 partitions | Thirty-three mappings between studies of the pancreas atlas looked in 33 to 221 partitions, four between donors in 12 to 84 (*Measurements*): no one number prices both, and the search is a small part of a mapping's time. The thirty-five are said beside the most, for a ceiling to take one allowance and not two ({ref}`compute-record-run`) | The expected number for both, several times too low for a study that lies far; the most for BBKNN, whose searches would be priced at two to five times their time |
+| 2026-12-22 | One program, of queries and sets, reading any latent in any order | BBKNN and a mapping onto a reference ask the same question | A search only BBKNN can call; `neighbor-exact` and `neighbor-search` with queries of their own |
+| 2026-12-23 | Its order may name some of the latent's rows alone when it holds queries, and one row both in a set and as a query, which then finds itself | A mapping asks how far a sample of the reference's own cells lie from the reference, in the latent it stacked already | A second latent of the reference and the sample, 168 MB at Suo's |
+| 2026-12-22 | Its stated rates, and those of `balanced-lists` and `graph-trim`, are what two workers of a page measured on a Xeon Gold 6248R, over 1.85, and for the search between that and what fourteen measured on an EPYC 9745 | The page's pace on that Xeon after a PCA was 1.4 to 2.4: a rate measured there and multiplied by it would price a first run at up to three times its time | Rates as measured on the node |
 
 ### Measurements that justify it
 
@@ -237,21 +292,41 @@ at 50 dimensions with `kappa` 30.
 **The rates the two programs state** (one worker's nanoseconds for one count
 of a phase's stated work, shared / handed over): `neighbor-search`: `finite` 3.3 / 5.7,
 `orderTop` 0.74 / 0.74, `orderSub` 1.9 / 2, `permute` 2.1 / 2.7, `trees` 0.66 / 0.77,
-`init` 0.36 / 0.34, `reverse` 3.2 / 3.5, `join` 0.76 / 0.75, `settle` 2.9 / 5.9, `recall`
-0.081 / 0.073, `remap` 25 / 50; `neighbor-exact`: `finite` 3.3 / 4.2, `search` 0.29 / 0.29.
-The query phases' are on {doc}`22_reference_mapping`. `init` counts `trees · n · leafSize ·
+`init` 0.36 / 0.34, `reverse` 3.2 / 3.5, `join` 0.3 / 0.4, `settle` 2.9 / 5.9, `recall`
+0.16 / 0.16, `remap` 25 / 8 (handed over the first worker runs it alone, and nothing crowds it); `neighbor-exact`: `finite` 3.3 / 4.2, `search` 0.29 / 0.29.
+`init` counts `trees · n · leafSize ·
 (d + kappa)` (a leaf's cell is a distance and its place in a list of `kappa`): at Suo
 (24 dimensions) it took 0.347 to 0.375 ns at k 15, 30, 60 and 91, where its time over
 the count without `kappa` rose from 0.65 to 1.76 with k (2026-12-09). `recall` is flat in
 k there: 247 to 272 ms at k 15 to 91. Earlier ({doc}`ledger`), as the slowest of the
-three engines ran each phase on shared memory: `init` 0.63, `join` 1.8, `recall` 0.14. How true the stated work is,
+three engines ran each phase on shared memory: `init` 0.63, `recall` 0.14. How true the stated work is,
 each phase's measured time over its count across 45 Node runs (562,000 to 5
 million cells, 24 and 50 dimensions, `kappa` 14 to 45, 16 to 48 trees): the
 most over the least is 1.55 for `trees`, 1.81 for `init`, 2.26 for
-`reverse`, 1.78 for `join` and 3.00 for `recall` (which is not proportional
-to the dimensions, a small error on a phase of 4 to 9%). `reverse` and
-`join` assume 5 rounds; real runs took 3 to 6. A run of 4.5 million cells at
-50 dimensions was priced at 277 s from these and took 284.7 s.
+`reverse` and 3.00 for `recall` (which is not proportional
+to the dimensions, a small error on a phase of 4 to 9%). `reverse`
+assumes 5 rounds; real runs took 3 to 6.
+
+**What the rounds cost is how many distances they measure, not how long one
+takes** (2026-12-22, one thread of an EPYC 9745 in Node, k 14, parts of each
+dataset and the whole). A distance of the rounds took 30 to 37 ns at every size
+of every dataset (40 to 50 on a Xeon 6248R), while the distances a cell grew:
+
+| | 6,000 cells | The whole |
+| --- | --- | --- |
+| The PBMC (50 dimensions, `join` 30) | 554 | 745 (11,769 cells) |
+| Lung (He) (24, 20) | 537 | 830 (71,650) |
+| Suo (24, 20) | 163 | 693 (560,646) |
+
+`join` states them as `join^1.5 · log2(n / (trees · leafSize))` a cell
+(`neighbor-search.js` `roundDistances`): what a list brings to a round grows as
+its candidates do, and each doubling of the cells past those the forest looks at
+leaves the rounds as much more to find. Nothing in it is fitted: the distances
+measured over those stated are 1.12, 1.29 and 0.76 on the three whole datasets,
+and as near at k 29 and 89. A distance is counted as `d + kappa + 110`
+coordinates, the 110 for meeting the cell among the neighbours' neighbours. How
+near a dataset's cells lie, which no price can know before a run, is what is
+left between them.
 
 **Above this size, from prototypes of the kernels** (2026-11-15; Chromium,
 shared memory, 8 workers, 24 dimensions, k = 15, latents tiled in memory;
@@ -267,10 +342,8 @@ the machine's load was 7 to 170). The product's programs were not run above
 | 10M (a 64-bit memory) | 170 s | 17.5 s | 1,279 s | 255 s | 28.7 min | 6.6 GB |
 
 **Ten million cells in the other engines, and at 50 dimensions** (2026-12-10, the same
-prototypes' kernels, each run alone through the spike harness
-`.cellucid-maintenance/compute-spikes/scale/` with its memory guard: shared memory, 8
-workers, k = 15, UMAP 20 epochs, latents planted in memory; records `results/ten.jsonl`,
-`ten50.jsonl`, `ten75.jsonl`). These measure the kernels the product's search and layout
+prototypes' kernels, each run alone in a page of its own under a memory guard: shared
+memory, 8 workers, k = 15, UMAP 20 epochs, latents planted in memory). These measure the kernels the product's search and layout
 grew from, comparable with the table above, not with the product's budgets. The footprint
 is the browser's peak, as macOS counts it:
 
@@ -311,6 +384,43 @@ the time the load's), k = 31 8.51 → 7.67 s, k = 61 19.90 → 15.03 s, k = 91
 weights now hold half of the step (umap-learn's bisection, whose arithmetic
 k = 15's results keep). The longest frame stayed 17 ms.
 
+#### The search in several sets
+
+Every cell of a dataset against every batch, principal components of 50 columns,
+8 workers in Node on shared memory, an EPYC 9745 node; recall against every pair
+compared, over every cell's whole list. *None*: the share of a cell's batches
+where none of its nearest was found.
+
+| Data | k | Partitions | Every pair | Recall mean | 1st percentile | 10th | None | Least batch |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Lung atlas, 71,650 cells, 12 batches | 3 | 2.9 s | 5.8 s | 0.9961 | 0.944 | 0.972 | 0.00002 | 0.993 |
+| Heart atlas, 131,636, 10 | 3 | 7.7 s | 18.7 s | 0.9955 | 0.933 | 0.967 | 0.00003 | 0.991 |
+| The same | 15 | 12.1 s | 24.5 s | 0.9955 | 0.960 | 0.987 | 0.000001 | 0.993 |
+| Suo, 560,646, 25 | 3 | 35.8 s | 172 s | 0.9946 | 0.947 | 0.987 | 0.0002 | 0.991 |
+| 50,000 beside 200 | 3 | 1.2 s | 3.3 s | 0.9965 | 0.833 | 1.000 | 0 | 0.993 |
+
+One dataset mapped on another, against a walk: {doc}`22_reference_mapping`'s
+table.
+
+How many partitions a query of another dataset looks in: on each of three studies of
+the pancreas atlas, the eleven others with enough cells to be searched so (at most
+20,000 of each), k 15, centred by their own means and by the reference's:
+
+| Reference | Partitions | Looked in, own means | The reference's means |
+| --- | --- | --- | --- |
+| Espace, whole pancreas, 381,657 nuclei | 1,236 | 59 to 187 | 19 to 123 |
+| HPAP, islets, 164,820 cells | 812 | 33 to 121 | 1 to 24 |
+| Jimenez, 90,622 nuclei | 602 | 62 to 221 | 7 to 47 |
+
+What a row met in a partition costs beside one of a set compared whole (4 workers in
+Node, a Xeon Gold 6248R): with 14, 24, 25 and 37 % of the rows looked at, the search
+took 39, 58, 61 and 84 % of the time of comparing them all, so 2.3 to 2.9 times as
+much a row.
+
+bbknn's default search (annoy, 10 trees) on 5,000 cells of the same
+components: mean 0.678 (lung), 0.566 (heart), 0.661 (Suo); none of a batch's
+nearest found for 11, 17 and 10 % of a cell's batches.
+
 ### Tried and reverted
 
 | What | Why it went |
@@ -330,6 +440,18 @@ k = 15's results keep). The longest frame stayed 17 ms.
 | --- | --- |
 | Capping only the search's reverse lists at large k | 22–28 s at k = 91; the join still brought every column |
 | Half the columns searched as the join's width | 0.958 / 0.817 at 50 dimensions and k = 61, a hair over the bar |
+
+#### The search in several sets
+
+| What | Why it went |
+| --- | --- |
+| The graph walk of `neighbor-search` from each cell into every batch | The heart atlas by donor, 20,000 queries, k 3: mean recall 0.954, 0.945, 0.886, 0.897, 0.876 and 0.961 in donors of 2,676, 4,349, 5,728, 12,415, 17,553 and 61,376 cells, 1st percentile 0 in each; 65 to 501 µs a query beside 64 to 976 for comparing every pair |
+| The number of partitions alone, the fewest that hold 99 % of the sample's nearest rows | Heart mapped between donors 26,090 rows a query and 13.9 s beside 11,231 and 9.0 (4 workers, Xeon Gold 6248R); Pancreas 12.1 s beside 9.5 and BBKNN on Suo 43.3 beside 36.5 (8 workers, EPYC 9745). Only BBKNN on the lung atlas was faster by it, 2.4 s beside 2.6, at a recall of 0.993 beside 0.996 |
+| The reach alone | BBKNN at k 3 compared 20,811 rows a query on the lung atlas and about 67,000 on the heart atlas (simulated on 400 queries), beside 10,182 and 21,623 by both: as slow as every pair |
+| One, one and a half and three square roots of partitions | Seconds beside two roots' (4 workers): BBKNN on the lung atlas 10.1, 9.5 and 10.1 beside 9.7, on the heart atlas 30.1, 30.3 and 30.1 beside 28.7; Heart mapped 7.6, 8.1 and 8.6 beside 9.0; Suo 16.7, 14.2 and 12.5 beside 13.5; Pancreas 43.3 and 40.5 (one and a half, three) beside 39.1 |
+| A share of 95 % (`SHARE_WANTED`), the first percentile not held | It falls to 0.667 on Heart and Pancreas, for 25 to 35 % less time |
+| Queries taken in the order of their nearest centers | No less time a row compared: each partition's rows lie together already |
+| A distance given up once past the farthest row held | No gain: the branch costs what the columns it spares do |
 
 ### Known limits and open items
 
@@ -365,6 +487,20 @@ k = 15's results keep). The longest frame stayed 17 ms.
 - The search's join rule is measured at 24 and 50 dimensions on Suo's cells, at
   k up to 91.
 
+#### The search in several sets
+
+- A query's own recall is not promised: the bar holds for all but about one
+  query in a hundred of a set, as measured on 2,000 of them.
+- How many partitions a query looks in depends on how far it lies from the set,
+  which nothing says before the sample is measured. BBKNN's price expects 35
+  (`PARTITIONS_EXPECTED`): in Chromium its price on the lung, heart and Suo
+  atlases was 0.9 to 1.2 times the time of a first run, and 0.9 to 1.9 times that
+  of a second with 5 in each batch. A mapping's price is of the most its search
+  can take, so it lies well over a search of cells near their reference: on Suo
+  split by donor (280,486 cells onto 280,160) the search took 2.2 to 3 s, and the
+  run was priced at 2 times its time in Chromium where PCA was made on the
+  reference first, and at 4 times where that PCA was kept.
+
 ### Where the code and tests live
 
 | What | Code | Tests |
@@ -380,3 +516,10 @@ k = 15's results keep). The longest frame stayed 17 ms.
 | --- | --- | --- |
 | The search's join | `numerics/programs/neighbor-search.js` (`neighborSearchParams`), `scripts/wasm-numerics/neighbors.c`, `tests/helpers/neighbors-twin.mjs` | `numerics-neighbors`, `numerics-programs` |
 
+#### The search in several sets
+
+| What | Code | Tests |
+| --- | --- | --- |
+| The search, its partitions, how near they reach and its recall | `numerics/programs/set-search.js`; `row_distances` and `exact_rows` in `scripts/wasm-numerics/neighbors.c` | `numerics-neighbors` (against brute force, whole and cut; the recall it reports; queries apart from the set; its bytes on any gang), `numerics-programs` |
+| A mapping's search | `app/compute/kernels/ingest.js` | `compute-validation-ingest`, `compute-scale.spec` (Suo split by donor, at the recall bar) |
+| BBKNN's lists and its trimming | `numerics/programs/balanced-lists.js`, `graph-trim.js`, `app/compute/kernels/bbknn.js` | `compute-validation-bbknn` (bbknn's own lists, weights and trimmed edges), `numerics-programs` |

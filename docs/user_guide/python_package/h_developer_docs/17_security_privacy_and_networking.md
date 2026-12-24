@@ -38,9 +38,10 @@ Recommendation:
 `Host` validation (defeats DNS rebinding):
 - every request is checked before any route, file read or event delivery
 - accepted: exactly one well-formed `Host` naming `localhost` or a loopback IP
-  literal, on the port actually bound
-- refused: everything else, with `421 Misdirected Request` and a body that never
-  echoes the value; the header goes to the server log only
+  literal, on any port (an SSH tunnel's local port need not be the server's)
+- refused: everything else, with `421 Misdirected Request` and a body that names
+  `allowed_hosts` and never echoes the value; the header goes to the server log
+  only
 - enforced whenever the bound address is loopback
 
 Config:
@@ -53,17 +54,18 @@ Config:
 - declaring names also applies the `Host` check to a non-loopback bind
 - see {doc}`../b_concepts_mental_models/06_privacy_security_and_offline_vs_online`
 
-### 2) Exact viewer-generation delivery
+### 2) The web app
 
-At every start, before it binds, the server downloads the viewer UI declared
-by the inventory `cellucid-web-assets.json` from the web source:
+At every start, before it binds, the server asks the web source for the list
+of the app's files and fetches those it does not have:
 - `https://www.cellucid.com` (default; `--web-source-url` / `web_source_url=`)
 
-It byte-verifies the files and keeps them locally (`--no-web-ui` /
-`serve_web_ui=False` skips this and serves the data routes only).
+A file is kept and served only when its SHA-256 is the one the list declares
+({ref}`server-web-app`). `--no-web-ui` / `serve_web_ui=False` skips this and
+serves the data routes only.
 
 Privacy note:
-- the cached assets are UI code, not your dataset
+- the files are UI code, not your dataset; the request says nothing of it
 - but the cache directory location may appear in logs/debug reports; treat it as potentially sensitive.
 
 Config:
@@ -111,7 +113,9 @@ Implication:
 - arrive on the viewer channel as one binary frame, for notebook “no
   download” session capture; `viewer.load_session(path)` sends a file the
   other way, as one binary `load_session` command, which the viewer checks
-  whole as it checks a file the person opens
+  whole as it checks a file the person opens; one given by its web address is
+  downloaded first by Python, from the address as given and nowhere else, and no
+  message repeats that address
 
 Guards:
 - only on an authenticated channel, and only for a request Python registered
@@ -172,7 +176,7 @@ When adding screenshots to docs, follow:
 Python-side parsing and application takes a defensive stance:
 - the whole file read and checked before anything is applied: every chunk
   inflated to exactly its declared size, every array checked by its digest,
-  every value by its hash, every tracker's tree whole, trailing bytes refused
+  every value by its hash, every history's tree whole, trailing bytes refused
 - bounds checks on cells and codes
 - before an apply writes anything, the checks the chosen step needs: the cell
   and gene counts, the dataset id when `uns['cellucid']['id']` names one, the

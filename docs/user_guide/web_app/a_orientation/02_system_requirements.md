@@ -13,9 +13,9 @@
 
 Cellucid’s viewer is **WebGL2‑only**. If your browser/device cannot create a WebGL2 context, the app cannot run.
 
-Common on-screen message (exact):
+What you see then is a card headed **This browser cannot run Cellucid**:
 
-- `WebGL2 is required but not supported in this browser.`
+- `Cellucid draws with WebGL2, which this browser has turned off or does not have.`
 
 If you hit this, your fastest fix is usually:
 
@@ -127,7 +127,7 @@ that device.
   preset or the default view shows across what a landscape screen shows down,
   and nothing is cut off at the sides. A landscape screen is unchanged. Each
   view of a grid takes its own pane's shape the same way: two views side by
-  side make two upright panes, which show a wide 2-D map whole.
+  side make two upright panes, which show a wide 2D map whole.
 - On a touch screen the small icon buttons grow to fingertip size, and the
   controls that otherwise wait for a mouse to hover over them (the analysis
   rows' copy buttons, the highlight page tabs' buttons, plot toolbars) are always
@@ -234,13 +234,13 @@ adjust the iframe's permissions.
 
 This section is intentionally long. Use the symptom that matches what you see.
 
-### Symptom: “WebGL2 is required…” (app fails immediately)
+### Symptom: “This browser cannot run Cellucid” (app fails immediately)
 
 **Likely causes (ordered):**
 
 1) Browser does not support WebGL2 (old version, unusual browser). A
    browser older than the minimum versions above is refused at start with
-   **This browser cannot run Cellucid** and those versions.
+   the same heading and those versions.
 2) Hardware acceleration disabled (browser setting or corporate policy).
 3) GPU/driver blacklisted by the browser (stability protection).
 4) Remote desktop / VM environment without GPU passthrough.
@@ -297,9 +297,11 @@ When the browser takes the GPU context away (a GPU crash or reset, memory
 pressure), Cellucid shows a dialog, saves your session in the page at once
 (its Save session button writes it), and restores the graphics as soon as the
 browser gives the context back: your filters, selections, kept views and
-analyses are kept, and the view is drawn as before. Only if restoring fails
-does the dialog offer Reload, and the session is written to disk first so you
-can load it after reloading.
+analyses are kept, and the view is drawn as before. The dialog offers Reload
+from the start, for a browser that never gives the context back: it says
+whether this browser keeps the history (Autosave), so a reload continues where
+you were, or asks you to save the session first. If restoring fails, the
+session is written to disk at once, so you can load it after reloading.
 
 **Likely causes (ordered):**
 

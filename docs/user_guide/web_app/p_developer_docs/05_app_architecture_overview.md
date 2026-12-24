@@ -33,7 +33,7 @@ main.js (orchestrator: the start-up sequence, in order)
   ├─ initUI()           → app/ui/core/ui-coordinator.js (DOM + modules)
   ├─ data sources       → data/data-source-manager.js (sample catalog, files, server, links, viewer)
   ├─ data loaders       → data/data-loaders.js (AnnData adapters over the reader worker)
-  ├─ sessions           → app/session/session-serializer.js (.cellucid-session, format 4)
+  ├─ sessions           → app/session/session-serializer.js (.cellucid-session, format 5)
   ├─ histories          → app/history/dataset-history.js (a history per dataset shown)
   ├─ dataset shown      → app/dataset/ (publication.js, reload.js, published-state.js)
   ├─ viewer host        → app/viewer-host/host-view.js, host-channel.js (Python / R viewers)
@@ -74,6 +74,7 @@ synchronous factory that takes what exists and getters for what is made later:
 |---|---|
 | `app/dataset/publication.js` | The runtime the page shows (a dataset, a synthetic scene, or none): staged, committed in one synchronous step, put back when that fails, the interface settled on it; the connectivity owner and the data mapping's runtime are made here |
 | `app/dataset/reload.js` | One change of the dataset shown as a transaction (`reloadActiveDatasetInPlace`, `reloadActiveDatasetShown`, `clearActiveDatasetInPlace`); the startup's dataset is this same change |
+| `app/dataset/stores-ahead.js` | The GPU stores of the next cells shown, made and filled before anything is replaced: a dataset's, and the benchmark's generated cells |
 | `app/dataset/published-state.js` | The starting view a dataset's catalog publishes, restored one at a time, and how its outcome is said |
 | `app/viewer-host/host-view.js` | The page of a viewer a host opened: hover and click reach the host, the view's end leaves one still picture with the reason |
 | `app/viewer-host/host-channel.js` | The channel's side of the application: the session bundle, commands, results, history events, a local agent |
@@ -90,8 +91,9 @@ synchronous factory that takes what exists and getters for what is made later:
 The high-level startup flow is:
 
 1) `cellucid/index.html` declares its import map (every module at the URL
-   naming its bytes), runs its classic bootstraps (`ui/core/preconnect-init.js`,
-   `ga-init.js`, `theme-init.js`, `viewport-init.js`, `code-load-watch.js`,
+   naming its bytes), runs its classic bootstraps
+   (`agent/bridge/connect-fragment.js`, `ui/core/auth-fragment-init.js`,
+   `preconnect-init.js`, `ga-init.js`, `theme-init.js`, `viewport-init.js`, `code-load-watch.js`,
    `file-drop-guard.js`, `press-guard.js`), then loads `assets/js/app/main.js` as an ES module.
    The parser stops at the style gate (`<script id="cellucid-style-gate">`,
    CELLUCID_STYLE_GATE, straight after the stylesheet link) until the
@@ -113,7 +115,10 @@ The high-level startup flow is:
    privacy blocker refuses them. Then it sets up the `DataSourceManager`.
 5) The app decides what to load first — it resolves the startup selection
    (source, dataset id, load method) but loads nothing yet:
-   - URL params (`?remote=…`, `?data=gh:…`, `?dataset=…`) may override the default demo.
+   - URL params (`?remote=…`, `?data=gh:…`, `?dataset=…`) name the dataset.
+   - An address that names none shows the start window
+     (`ui/onboarding/start-window.js`, over the empty viewer) and selects no
+     dataset; no sample opens by itself.
    - A viewer page a host program opened (`?viewer=true&viewerId=…&viewerToken=…`,
      Python `show_anndata()` or R `cellucid_view()`) registers the `jupyter`
      data source and selects the dataset its server serves.
@@ -126,16 +131,17 @@ The high-level startup flow is:
 8) The startup selection loads as the first ordinary dataset change
    (`ui.loadStartupDataset` → `reloadActiveDatasetInPlace`), under the same
    transaction owner as every later change, so any choice the user makes while
-   it loads replaces it:
+   it loads replaces it. With none selected, the last dataset the person opened
+   opens the same way (`library/last-dataset.js` says which, and whether the
+   browser can open it with no click), with their latest work on it:
    - the AnnData file opened in the reader worker, then the identity, obs and
      var inventories and the graph description the AnnData adapter builds from
      it
    - points buffers (embedding positions, colors, outlier quantiles, etc.)
    - the dataset's history, made once the dataset is published; the starting
      view its catalog names, when it names one, put back without a step; then
-     the first tracker starts. A dataset the person chose (a link, a file, a
-     sample picked; not the startup's default sample) is recorded in My
-     datasets
+     the first history starts. A dataset the person opened (a link, a file, a
+     sample) is recorded in My datasets
    A failure of this load that nothing superseded is the terminal startup
    failure; otherwise startup publishes `ready` when it settles.
 
@@ -229,11 +235,11 @@ dispatcher that checks its parameters, orders it against the actions running
 on the same state, records it as one **step** of the history and rolls a
 failed one back. A control dispatches the action it stands for
 (`dispatchFromControl`); settings controls and camera gestures are recorded by
-observation. The state is split into seventeen **state domains** (`cells`,
+observation. The state is split into eighteen **state domains** (`cells`,
 `computed`, `mapping`, `expression`, `field-overlays`, … `layout`), each with one owner in
 `app/state/domains/` that captures and restores its value through the
 `DataState` methods the controls use. The **history** (`app/history/`) keeps
-trackers of step trees and every domain value by content hash, so undo, redo
+histories of step trees and every domain value by content hash, so undo, redo
 and a jump put values back instead of recomputing. Deep dive:
 {doc}`29_action_layer_domains_and_history`.
 
@@ -251,11 +257,11 @@ person's permissions decide whether it runs, asks or is refused
 
 Cellucid has multiple persistence-like mechanisms; they are different and must not be conflated:
 
-1) **Session file** (`.cellucid-session`, session format 4)
+1) **Session file** (`.cellucid-session`, session format 5)
    - A downloadable, shareable file holding the dataset's history: its
-     trackers, their steps and every state value they refer to (or, as
-     chosen in State › Session › **Share…**, the current state only, or the
-     steps only as a replay plan). **Load…** adds its trackers beside the
+     histories, their steps and every state value they refer to (or, as
+     chosen in State › Session › **Save…**, the current state only, or the
+     steps only as a replay plan). **Open…** adds its histories beside the
      person's and shows the active step.
    - Code: `cellucid/assets/js/app/session/` (the file) over
      `cellucid/assets/js/app/history/` (what it holds).
@@ -350,7 +356,9 @@ figure-export workers) follows the same three rules. A contract test
   the request, the read it failed in and the file it could not read. The surface that shows a failure marks it
   (`markReported`), and a caller further up skips a marked one
   (`isReported`): a gene that fails to load is said once, by its loading
-  card. Background work nobody awaits (a kept journal's removal) is observed
+  card, and a run that fails by its job (`app/jobs/cancellable-job.js`). An
+  error made from a marked one that says no more takes the mark over
+  (`sameFailure`). Background work nobody awaits (a kept journal's removal) is observed
   with `settleQuietly(promise, doing)`.
 
 A worker that never loaded (a page that outlived its deploy) is retired, and
@@ -360,7 +368,11 @@ back/forward cache keeps its reader worker, so the person comes back to reads
 still under way. Cellucid checks before startup that the browser has the
 newest platform features it calls (`BROWSER_FEATURES` in
 `app/startup-failure.js`: `AbortSignal.any`, which sets the floor at Chrome
-116, Firefox 124 and Safari 17.4).
+116, Firefox 124 and Safari 17.4). A signal joined that way is for reads, and
+for listeners of elements that go with it: Safari may collect one while only
+`addEventListener`'s `signal` option holds it, and the listeners then stay for
+good. A listener on the document, or on an element that stays, goes by the
+signal of one controller, which `onAbort(other, …)` aborts too.
 
 ## Troubleshooting: how to report a bug in a way that can be fixed
 

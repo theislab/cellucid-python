@@ -102,8 +102,8 @@ column.
 
 **Where an element may be is one table** (`data/anndata/element-slots.js`,
 layer L2, pure and import-free): `obs`, `var`, `raw.var`, `obsm`, `varm`,
-`raw.varm`, `obsp`, `uns`, each with its path (`raw/var`), the form an element
-takes there (`column`, `array`, `sparse`, `value`), the axis its rows are on
+`raw.varm`, `obsp`, `layers`, `uns`, each with its path (`raw/var`), the form an element
+takes there (`column`, `array`, `sparse`, `matrix`, `value`), the axis its rows are on
 (`cells`, `genes`, none) and whether a modality of a dataset of several holds
 its own element of it (every slot but `obsp`); beside it `slotOf`, `perCell`,
 `elementGroupPath({slot, modality})` (the group an element is in: `obs`,
@@ -151,6 +151,11 @@ element computed on a cell the modality did not measure. A mount's `added`,
 `removed`, `replaced` name a modality's per-cell element by its presented name,
 so the adapter's field list and the page follow it with no rule of their own.
 
+**A layer that holds no value of its own** (`layers`, form `matrix`) says the matrix it is
+made of and the elements of its result it is corrected by. The reader answers a read of it as a
+read of that matrix, corrected as it is read (`reader/corrected.js`;
+{ref}`compute-record-ambient-corrected`).
+
 **A var column read whole.** `AnnDataReader.readVarColumn(axis, column)`
 (worker, client, and `BaseAnnDataAdapter.readVarColumn(slot, key, {modality})`,
 slot `var` or `raw.var`) reads one column of numbers or true/false values whole,
@@ -184,13 +189,16 @@ reads the list again when another selection is put under the mapped key
 #### A result that is not here
 
 A result named by a request and not in this browser (never made here,
-removed for room, written by other code, found damaged) is mounted all the
+removed for room, laid out by other code, found damaged) is mounted all the
 same, from what the request says of each element (`about`: kind,
 categories, shape, data type). It is listed, and the data mapping shows it;
 a read of its values is refused with `ComputedNotMade`
 (`data/kept/not-made.js`, code `COMPUTED_NOT_MADE`, `details: {id, slot,
 key}`). The snapshot says which (`made: false`) and why (`reason`:
-`never`, `evicted`, `other-code`, `damaged`).
+`never`, `evicted`, `other-code`, `damaged`). One that is here says the code
+of the values presented (`code`), which are those of the code the request names
+or, where these are not kept, others of the same result
+({ref}`compute-record-result-code`).
 
 A damaged page of a result that is mounted is the same refusal: the store
 forgets the result, the reader closes its root so every later read of it is
@@ -486,14 +494,52 @@ the reader's chain opens: in a run of actions the reader's own plan, made at
 its turn, reads it from the store; a result made again sizes it from the
 record the run stored (`run.js` `sizedResults`, `abstractionOf`).
 
-A result made again is mounted nowhere, so a reader of it cannot read it by
-its key. A graph of groups is read by its result from what the run stored
-(`computedRead`, then its record's reader), and each
-cell's group from the field the PAGA was computed by, as the page shows it. A
-remake whose PAGA's groups were also replaced is refused with why ("the groups
-obs['leiden'] its PAGA was computed by are no longer here"). An element of the
-cells made on other cells than its reader is likewise refused in a remake:
-only a result the page shows can be read through another scope.
+A result made again that is mounted no more cannot be read by its key. A graph
+of groups is read by its result from what the run stored (`computedRead`, then
+its record's reader), and each cell's group from the labeling the PAGA was
+computed by: as the page shows it, or as its result keeps it when that one is
+replaced too.
+
+(compute-record-remade-from-replaced)=
+#### A result made again whose input another run replaced
+
+A run may take the name of the very result it reads: Leiden refining `leiden_R`
+writes `leiden_R`. The new result reads one that nothing shows, whose recipe the
+state keeps (`inputs`), and so does everything computed from a result before
+another run took its name: a label purity, a density, a UMAP started from a
+PAGA, gene trends along a pseudotime. When the values of such a result are not in
+this browser (a file without a version, no room, a session of recipes), it is
+made again as it was:
+
+- **What it reads of the cells is made first, in a run of its own**
+  (`resolve.js` `keptFirst`, `run.js` `makeFirst`), and so on down: a labeling
+  refined three times is three runs, the oldest first. A plan needs a labeling's
+  categories, a pseudotime's lineages and what a kernel is sized by before
+  anything runs, and those are the values of that first run.
+- **The values are read from the store by the result, not by a key**
+  (`kept-reads.js`, `computedRead`), and are handed to the run by the page as a
+  field of the person's own is (`own`), an embedding and a pseudotime's fates by
+  their rows (`rowsOwn`).
+- **A latent space, a graph and a gene selection are linked in the reader's own
+  run**, as in any chain. A latent space of other cells than the reader's is read
+  from the store too: a chain links rows of the same cells only.
+- **A run that waits for another lets it in.** What is made first is part of the
+  making that asked for it, so a run that already waits for that making is not
+  waited for in turn (`run.js` `waitsFor`).
+- **Clusters a recipe names by number are held to the values it read.** Where
+  they come out different, the result is refused (`rerun-clusters-changed`).
+
+Reading the replaced labeling in the same run as its reader was not taken: the
+plan of a refinement is sized by the categories it restricts to, which are known
+only once the first run has ended. Keeping the replaced result's values with the
+new one was not taken either: a store lets values go for room, and a recipe
+exists to do without them.
+
+Still refused, with why: a matrix a replaced result corrected (no step hands a
+whole matrix over; `rerun-result-gone`), a graph a replaced result made on other
+cells than its reader's (`rerun-result-other-cells`), an array a notebook pushed
+that is no longer in the dataset (`rerun-push-gone`), and a result whose recipe
+is no longer known (`rerun-input-unknown`).
 
 #### A stored set that cannot be read says why
 
@@ -839,5 +885,6 @@ judgement.
 | What | Code | Tests |
 | --- | --- | --- |
 | Parts, a feed read stored, the stored refusal | `app/compute/structures.js` (`parts`, `record`, `partsRecordOf`, `outputPart`), `resolve.js` (`storedFeed`, `abstractionsRead`), `run.js` (`fillAbstraction`, `abstractionOf`, `sizedResults`), `price.js` (`chainSplit`, `boundedPlans`, `partOfResult`, `resultPartsRecord`), `candidates.js` (`storedResultKeys`, `storedRefusalWords`), `data/anndata/paga-record.js` | `compute-run-contract`, `compute-resolve-contract`, `compute-registry-contract`, `paga-record-contract`; browser `compute-first-class-trajectory.spec` |
+| A result made again whose input another run replaced | `app/compute/kept-reads.js`, `resolve.js` (`keptFirst`, `keptRead`), `run.js` (`makeFirst`, `waitsFor`) | `compute-history-contract`, `compute-resolve-contract`, `changed-clusters-contract`, `compute-validation-gene-trends`, browser `computed-session.spec` |
 | A modality with no matrix | `data/anndata/elements.js` (`storedElement`); cellucid-python `_source_arrays.py` (`stored_element`); `scripts/formats-corpus/` | `formats-corpus-conformance`, `data-mapping-modality-contract`; browser `layout-view-formats.spec`; cellucid-python `test_serve_input_formats` |
 

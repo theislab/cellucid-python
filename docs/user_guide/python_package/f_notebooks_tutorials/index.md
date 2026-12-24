@@ -83,10 +83,10 @@ A real Pancreas notebook for embedding, Python↔frontend events, and session br
 :hidden:
 
 00_start_here
+06_cellucid_in_your_pipeline_python_and_r
 01_beginner_notebooks_wet_lab_friendly
 02_intermediate_notebooks_computational_workflows
 03_advanced_notebooks_expert_developer
 04_real_world_dataset_recipes_gallery
 05_jupyter_embedding_hooks_sessions_gallery
-06_cellucid_in_your_pipeline_python_and_r
 ```

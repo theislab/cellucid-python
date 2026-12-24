@@ -2,7 +2,7 @@
 
 This tutorial connects three things that often feel disconnected to new users:
 
-1) **Clusters/labels** (a categorical obs field)
+1) **Clusters/labels** (a categorical field)
 2) **Marker genes** (a ranked list you compute in Python)
 3) **A publication-grade figure** (exported from the Cellucid viewer)
 
@@ -32,7 +32,7 @@ It is intentionally explicit about:
 
 1) Compute marker genes for your clusters in Python.
 2) In the viewer, search one of those genes and color by expression.
-3) Export a figure (PNG/SVG).
+3) Export a figure (PNG/SVG/PDF).
 
 ---
 
@@ -158,7 +158,7 @@ In the viewer:
 
 1) Open **Coloring & filtering**; under **Color by**, click the
    **Gene expression** search box (the third selector, below
-   **Categorical obs** and **Continuous obs**)
+   **Categorical fields** and **Numeric fields**)
 2) Type a marker gene you picked (e.g. one from `top_markers_by_cluster`)
 3) Choose it in the list and confirm the expression pattern is biologically
    plausible

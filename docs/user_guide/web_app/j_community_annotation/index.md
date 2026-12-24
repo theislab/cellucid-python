@@ -65,7 +65,7 @@ You are contributing labels, votes, and comments. You do **not** manage the repo
 4) In the four-step wizard, use **Continue with GitHub**, install/authorize the
    app if needed, select a repository, and choose **Connect**.
 5) In **Sync**, click **Pull latest**.
-6) Pick a categorical column marked “(voting)” (e.g. `leiden`).
+6) In **Categorical fields**, pick a column under the heading **Voting** (e.g. `leiden`).
 7) Click a category (cluster) to open the voting modal.
 8) Vote, comment, and add suggestions; then **Publish** so others can see your work.
 
@@ -160,7 +160,7 @@ If your role cannot be determined (e.g., GitHub API access issue), Cellucid may 
 Community annotation is per **dataset**, per **categorical obs column**, per **category**:
 
 - **Dataset**: identified by its dataset id, `uns['cellucid']['id']` in the file (see the Author Guide for why this must be stable).
-- **Annotatable column**: a categorical obs field (e.g. `leiden`, `cluster`, `cell_type_coarse`) that the author enables for annotation.
+- **Annotatable column**: a categorical field (e.g. `leiden`, `cluster`, `cell_type_coarse`) that the author enables for annotation.
 - **Category**: one category/level within that column (e.g. Leiden cluster `"7"`). Each category gets its own vote/suggestion “bucket”.
 
 Annotations name a column and a category, never a cell, so they do not depend
@@ -190,7 +190,7 @@ Consensus status:
 
 - **Pending**: `voters < minAnnotators`, or nobody voted
 - **Consensus**: one suggestion leads after ranking first by net vote and then
-  by upvote count, and `confidence >= threshold`
+  by upvote count, somebody upvoted it, and `confidence >= threshold`
 - **Disputed**: otherwise. A top tie exists only when suggestions have both
   equal net vote and equal upvote count.
 
@@ -214,6 +214,7 @@ There are two different local storage layers (both scoped by dataset + repo + us
 2) **Downloaded files cache** (raw GitHub files)
    - Stores what each file fetched from the repo holds for this dataset (`annotations/users/*.json`, optional `annotations/moderation/merges.json`), by Git blob id, with the reason for any file a Pull left out.
    - Purpose: make Pull fast and deterministic without re-downloading unchanged files, and let an interrupted Pull resume.
+   - Opened again, the page shows everybody's votes and suggestions from it as your last Pull read them, with no request; **Pull latest** brings what is new since.
 
 The annotation repo is the shared source of truth. The exact local scope is
 dataset id + `owner/repo` + branch + numeric GitHub user id. If any component
@@ -232,7 +233,8 @@ comments, repository connection, or GitHub authentication.
   no index in local storage). The persistent raw-file cache requires
   IndexedDB, and annotation state requires local storage. Cellucid never
   switches to an in-memory cache. If either storage boundary is unavailable,
-  Pull fails without replacing the current annotation view.
+  Pull fails without replacing the current annotation view, and the repository
+  stays connected.
 
 Use **Publish** for collaboration, not session export. See
 {doc}`../l_sessions_sharing/02_what_gets_saved_and_restored`.
@@ -249,7 +251,7 @@ Use this as a first-stop map. Each row links to the page where the full troubles
 | Repo doesn’t appear at **Choose repository** | GitHub App not installed / repo not selected | **Add repo**, then **Reload** | {doc}`03_ui_reference` |
 | “Dataset mismatch” / can’t Pull | Dataset id missing in `annotations/config.json` | Ask an author to connect + Publish config | {doc}`02_author_guide` |
 | You voted, but others don’t see it | You didn’t Publish, or PR not merged | Publish (or check PR merge) → others Pull | {doc}`01_annotator_guide` |
-| Everything is disabled | Column is closed (“(voting closed)”), or you’re signed out | Check the column's name → re-sign-in → Pull | {doc}`01_annotator_guide` |
+| Everything is disabled | Column is closed (**voting closed** beside **Categorical fields**), or you’re signed out | Look beside the select's label → re-sign-in → Pull | {doc}`01_annotator_guide` |
 | Pull/Publish keeps failing | Network / rate limits / storage restrictions | Retry; then check browser storage and exact error text | {doc}`03_ui_reference` |
 | Pull warns that files were left out | Those contributor files are not valid annotation files | Open the warning's details; ask the author to fix them | {doc}`02_author_guide` |
 
@@ -270,6 +272,7 @@ This link never includes a token; users still need to sign in.
 
 - If you maintain the dataset/repo: start with the Author Guide ({doc}`02_author_guide`).
 - If you are contributing votes/suggestions: start with the Annotator Guide ({doc}`01_annotator_guide`).
+- If your dataset has no labels yet: let a model propose them, then vote ({doc}`../h_analysis/23_tutorial_labels_and_votes`).
 - If you want a button-by-button explanation: see UI Reference ({doc}`03_ui_reference`).
 
 :::{tip}

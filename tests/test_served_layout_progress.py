@@ -13,14 +13,17 @@ entries it copied -- never the time it took. cellucid-r does the same in C
 
 from __future__ import annotations
 
+import contextlib
 import threading
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 from scipy import sparse
 
-from cellucid._source_arrays import sparse_source
+from cellucid._scratch import Scratch
+from cellucid._source_arrays import SparseSource, Vector, sparse_source
 from cellucid.prepare_data import _gene_major
 from cellucid.prepare_data._gene_major import GeneMajorLayout
 
@@ -43,11 +46,13 @@ def _matrix(n_obs: int, n_vars: int, per_row: int, *, seed: int, canonical: bool
     return matrix
 
 
-def _layout(matrix: sparse.csr_matrix, *, as_stored: bool, genes: np.ndarray | None = None, seed: int = 7) -> GeneMajorLayout:
+def _layout(matrix: sparse.csr_matrix | SparseSource, *, as_stored: bool, genes: np.ndarray | None = None, seed: int = 7) -> GeneMajorLayout:
     order = np.random.default_rng(seed).permutation(matrix.shape[0]).astype(np.int64)
     new_row = np.empty_like(order)
     new_row[order] = np.arange(order.size, dtype=np.int64)
-    layout = GeneMajorLayout(sparse_source(matrix, None), order=order, new_row=new_row, label="X", genes=genes, as_stored=as_stored)
+    source = matrix if isinstance(matrix, SparseSource) else sparse_source(matrix, None)
+    levels = np.array([1, 2, 7, matrix.shape[0] // 3, matrix.shape[0]], dtype=np.int64)
+    layout = GeneMajorLayout(source, order=order, new_row=new_row, label="X", genes=genes, levels=levels, as_stored=as_stored)
     layout.count()
     return layout
 
@@ -113,6 +118,9 @@ def test_a_range_asked_halfway_is_made_from_the_progress_passing_over_only_the_r
             passed += matrix.shape[0] - rows
             copied += int(np.count_nonzero(expected.indices[start:end] < rows))
             assert (layout.request_rows, layout.request_copied) == (passed, copied), (start, end)
+        # The counts a subsample is read by, before the pass has them.
+        assert expected.prefix_counts is not None and expected.prefix_counts.any()
+        np.testing.assert_array_equal(layout.count_prefixes(), expected.prefix_counts)
     finally:
         halfway.finish()
     assert layout.result is not None
@@ -122,6 +130,38 @@ def test_a_range_asked_halfway_is_made_from_the_progress_passing_over_only_the_r
     indices, _ = layout.entries_now(5, 800)
     np.testing.assert_array_equal(indices, expected.indices[5:800])
     assert (layout.request_rows, layout.request_copied) == (passed, copied)
+
+
+def test_a_file_s_chunks_are_decoded_in_the_file_s_order(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The rows of the target order lie all over the file, and a network or
+    spinning disk reads a file here and there at a hundredth of its rate: every
+    chunk is read once, one after another, by the layout and the counts alike."""
+    monkeypatch.setattr(_gene_major, "PASS_ENTRIES", 400)
+    matrix = _matrix(1200, 31, 6, seed=1)
+    read: dict[str, list[int]] = {"indices": [], "data": []}
+
+    class Stored:
+        def __init__(self, part: str) -> None:
+            self.part, self.values = part, getattr(matrix, part)
+            self.shape, self.dtype, self.chunks = self.values.shape, self.values.dtype, (50,)
+
+        def __getitem__(self, rows: slice) -> np.ndarray:
+            read[self.part].append(rows.start // 50)
+            return self.values[rows]
+
+    expected = _layout(matrix, as_stored=True).place()
+    for ask in ("place", "count_prefixes"):
+        with contextlib.closing(Scratch(threading.Event())) as scratch:
+            source = SparseSource("csr", matrix.shape, lambda: matrix.indptr, Vector(Stored("indices"), scratch), Vector(Stored("data"), scratch))
+            layout = _layout(source, as_stored=True)
+            made = getattr(layout, ask)()
+            counts = made.prefix_counts if ask == "place" else made
+            np.testing.assert_array_equal(counts, expected.prefix_counts)
+            assert read["indices"] == list(range(144))
+            assert read["data"] == (list(range(144)) if ask == "place" else [])
+            assert ask != "place" or layout.progress() == (1.0, 0.0) and layout._done == layout.work
+            read["indices"].clear()
+            read["data"].clear()
 
 
 def test_a_range_asked_before_the_pass_begins_passes_over_every_row() -> None:
@@ -155,15 +195,59 @@ def test_the_pass_is_waited_for_once_requests_have_spent_what_it_has_left(monkey
     assert not layout.sooner()
 
 
-def test_every_pass_steps_by_one_size_taken_from_the_machine_s_memory() -> None:
-    from cellucid import _served_store
-    from cellucid._scratch import machine_memory_bytes
+def test_every_pass_steps_by_one_size_taken_from_the_memory_the_process_may_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cellucid import _scratch, _served_store
+    from cellucid._scratch import usable_memory_bytes
 
     # One definition: the served store's passes step by the layout's.
     assert _served_store.PASS_ENTRIES == _gene_major.PASS_ENTRIES
     assert not hasattr(_served_store, "_PASS_ENTRIES")
-    assert max(1, machine_memory_bytes() // 64 // _gene_major._BLOCK_BYTES_PER_VALUE) == _gene_major.PASS_ENTRIES
-    assert _served_store.default_cache_bytes() == machine_memory_bytes() // 64
+    assert max(1, usable_memory_bytes() // 64 // _gene_major._BLOCK_BYTES_PER_VALUE) == _gene_major.PASS_ENTRIES
+    assert _served_store.default_cache_bytes() == usable_memory_bytes() // 64
+
+    # A cgroup memory limit file: v2's "max" and v1's near 2^63 are no limit.
+    assert _scratch._cgroup_memory_limit("max\n") is None
+    assert _scratch._cgroup_memory_limit("9223372036854771712\n") is None
+    assert _scratch._cgroup_memory_limit("garbage") is None
+    assert _scratch._cgroup_memory_limit("17179869184\n") == 16 * 2**30
+    # A Slurm step's cgroup v2 tree: no limit on the task and the step, the
+    # job's limit on an ancestor; the smallest on the way up counts.
+    job = "system.slice/slurmstepd.scope/job_1"
+    limits = {
+        f"{job}/memory.max": str(100 * 2**30),
+        f"{job}/step_0/memory.max": "max",
+        f"{job}/step_0/user/memory.max": str(16 * 2**30),
+        f"{job}/step_0/user/task_0/memory.max": "max",
+        # cgroup v1, a memory tree of its own.
+        "memory/slurm/memory.limit_in_bytes": str(8 * 2**30),
+        "memory/slurm/uid_1/job_2/memory.limit_in_bytes": "9223372036854771712",
+    }
+    for name, text in limits.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text + "\n")
+    slurm = f"0::/{job}/step_0/user/task_0\n"
+    assert _scratch._cgroup_memory_bytes(slurm, tmp_path) == 16 * 2**30
+    assert _scratch._cgroup_memory_bytes("9:memory:/slurm/uid_1/job_2\n", tmp_path) == 8 * 2**30
+    # A container whose own cgroup is the root it sees.
+    (tmp_path / "memory.max").write_text(str(2 * 2**30))
+    assert _scratch._cgroup_memory_bytes("0::/\n", tmp_path) == 2 * 2**30
+    assert _scratch._cgroup_memory_bytes("0::/../../elsewhere\n", tmp_path) == 2 * 2**30
+    assert _scratch._cgroup_memory_bytes("", tmp_path) is None
+
+    # What the process may use: the smaller of physical memory and the limit,
+    # 8 GiB where neither is known.
+    (tmp_path / "memory.max").unlink()
+    monkeypatch.setattr(_scratch, "_CGROUP_ROOT", tmp_path)
+    monkeypatch.setattr(_scratch, "_process_cgroups", lambda: slurm)
+    monkeypatch.setattr(_scratch, "_physical_memory_bytes", lambda: 754 * 2**30)
+    assert usable_memory_bytes() == 16 * 2**30
+    monkeypatch.setattr(_scratch, "_physical_memory_bytes", lambda: 4 * 2**30)
+    assert usable_memory_bytes() == 4 * 2**30
+    monkeypatch.setattr(_scratch, "_process_cgroups", lambda: "")
+    monkeypatch.setattr(_scratch, "_physical_memory_bytes", lambda: None)
+    assert usable_memory_bytes() == 8 * 2**30
 
 
 @pytest.mark.parametrize("as_stored", [False, True])

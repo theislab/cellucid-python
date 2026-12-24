@@ -28,12 +28,13 @@ This is why the UI groups it as **Coloring & filtering**.
 
 ### What is colored, exactly?
 
-For a categorical obs field, each cell has a category code:
+For a categorical field, each cell has a category code:
 - If the code is valid, the cell is colored with that category’s RGB color.
 - If the code is missing/invalid, the cell uses a neutral gray “None” color.
 
-Category colors come from the file when it stores them, else from a fixed
-categorical palette, and can be overridden per category. A file colors a field
+Category colors come from the file when it stores them, else from Cellucid's
+categorical palette, and can be overridden per category, or all at once by a
+palette chosen in the legend ({ref}`choose-a-palette`). A file colors a field
 the way Scanpy keeps a plot's colors: `uns['<field>_colors']`, one hex color
 (`#rrggbb`) per category, in category order, as `sc.pl.umap(adata,
 color="leiden")` leaves it; `prepare()` and `cellucid_prepare()` keep them for
@@ -66,12 +67,12 @@ lists every category it stores, the unused ones too.
 A missing code is not a quiet variant of a category — it is outside the
 category system entirely, and that has two visible consequences:
 
-- Those cells are drawn in the neutral gray at **full opacity**, they get no
-  legend row, and they are counted in no per-category count. They still count
-  toward `Showing X of Y cells`.
-- **No categorical filter can hide them.** Unchecking every row, or clicking
-  `Hide all`, leaves them on screen. This is the usual explanation for “I hid
-  every category and gray points are still there”. See
+- Those cells are drawn in the neutral gray at **full opacity**, and they are
+  counted in no category's count. They still count toward
+  `Showing X of Y cells`.
+- **They have a row of their own.** **Missing**, under the categories in the
+  legend, counts them, and its checkbox hides and shows them. See
+  {doc}`04_legend_behavior` for the row and
   {doc}`../e_filtering/01_filtering_mental_model` for how that fits the rest of
   the filter stack.
 
@@ -87,16 +88,14 @@ This means you can:
 
 ### Category order (important for interpretation)
 
-The legend lists the categories in the field's own order: the order the file
-stores them in (`adata.obs[key].cat.categories`, the order Scanpy plots them
-in), the order Group categories made them in, the same order the figure
-export's legend and the analysis plots use. A trajectory stays in its order
+The legend lists the categories in the order you gave them
+({ref}`the-order-of-categories`), and until you give one in the field's own:
+the order the file stores them in (`adata.obs[key].cat.categories`, the order
+Scanpy plots them in), or the order Group categories made them in. The figure
+export's legend and the analysis plots use the same order. A trajectory stays in its order
 (Ductal → Ngn3 low EP → … on the Pancreas sample), a renamed category keeps
 its place, and a merged one goes where the merge put it. Also:
 - colors are attached to category **identity** (the category index), not the legend row order.
-
-To change the order, set it in the file (`adata.obs[key] = adata.obs[key].cat.reorder_categories([...])`)
-or make a field in the order you want with Group categories.
 
 ```{figure} ../../../_static/screenshots/web_app/legend-categorical-clusters.png
 :alt: The categorical legend for clusters: the Show all and Hide all buttons above eight rows, each holding a checkbox, a color swatch, a label, a cell count, a rename pencil and a delete bin.
@@ -112,7 +111,7 @@ not to the row position.
 
 ## Continuous color-by (numeric values)
 
-Continuous fields (continuous obs and gene expression) map numbers → colors using:
+Continuous values (numeric fields and gene expression) map numbers → colors using:
 - a **colormap** (palette), and
 - a **color domain** (min/max used for color mapping).
 
@@ -158,7 +157,7 @@ get a counted message naming what is wrong.
   expression layer.
 
 For a gene these arrive as a multi-line notification titled
-`Gene cannot be shown`. For a continuous obs field the same text arrives after
+`Gene cannot be shown`. For a numeric field the same text arrives after
 the prefix `Could not load the field:`. Both are walked through in
 {doc}`05_troubleshooting_fields_legends`.
 :::
@@ -166,10 +165,9 @@ the prefix `Could not load the field:`. Both are walked through in
 :::{note}
 In practice the log-scale case is the one you will meet. A file written by
 `prepare()` or `cellucid_prepare()` **cannot contain an infinity** in a
-continuous obs field, or any non-finite value in gene expression: both
-writers refuse one, with counts rather than a bare complaint. A `NaN` in a
-continuous obs column is kept: it is stored as a missing value and drawn in
-the neutral gray.
+numeric field or in gene expression: both writers refuse one, with
+counts rather than a bare complaint. A `NaN` is kept: it is stored as a
+missing value and drawn in the neutral gray.
 
 Every file is read as it is, however it is opened, so a `NaN` gray appears
 wherever the file holds one. An infinity is refused when the gene or column is
@@ -192,6 +190,9 @@ The **Log color scale** toggle affects the *color mapping*, not the filter math:
 
 - With log scale **off**: values map linearly across the color domain.
 - With log scale **on**: values map by `log10(value)` across the log-domain.
+
+It is on by default for a gene shown as raw counts, and off for every other
+field.
 
 Important consequences:
 - Values `<= 0` cannot be placed on a log axis, so they render as the neutral “None” gray.
@@ -252,7 +253,7 @@ The **Reset** button is clickable in both states and restores the full numeric
 range for that field: both bounds go back to the field's minimum and maximum.
 
 **`Live filtering` holds for the page.** Turned off, it stays off for every
-continuous field and gene, every view and every palette, until you turn it on
+numeric field and gene, every view and every palette, until you turn it on
 again or reload the page. It is not stored in a `.cellucid-session` (it is how
 you work, not what is shown). A bound moved but not yet filtered is dropped
 when you choose another field.
@@ -267,9 +268,10 @@ The rest of the filter inventory is in
 Each bound — **Minimum** and **Maximum** — has a slider and a number box:
 
 - **Type** a bound in the box (a decimal point or comma; `1e-3` too) and press
-  Enter or leave the box: it applies exactly as typed. A value past the
-  field's minimum or maximum is that end; text that is not a number is not
-  applied.
+  Enter or leave the box: it applies exactly as typed. *20,000* is twenty
+  thousand in a field that reaches 1,000, and 20 in one that does not. A value
+  past the field's minimum or maximum is that end; text that is not a number is
+  not applied: it stays in the box, framed, with the reason on it.
 - **Drag** the slider: it moves in thousandths of the field's range (spaced in
   log units when **Log color scale** is on, the zeros at its first step), and
   the bound it sets is the shortest decimal that tells one step from the next,
@@ -286,7 +288,7 @@ single value rather than being refused.
 
 ## Gene expression specifics (var fields)
 
-Gene expression fields behave like continuous fields with a few practical differences:
+Gene expression fields behave like numeric fields with a few practical differences:
 
 - Genes are selected via search and **loaded on demand** (first selection can be slower).
 - A gene is colored in the values **Session › Data mapping › Expression
@@ -295,17 +297,18 @@ Gene expression fields behave like continuous fields with a few practical differ
   (`ln(1 + x · target / cell total)` with both on, scanpy's
   `normalize_total(target_sum=1e4)` + `log1p`). The legend names the units
   (`Values: log1p(norm.)`) and a figure's legend titles the gene with them
-  (`Ins1 · log1p(norm.)`). Changing them reads the gene again and drops its
+  (`Ins1 · log1p(norm.)`, `Ins1 · raw counts`). Changing them reads the gene again and drops its
   color range and filter, which were in the old units; see
   {doc}`../b_data_loading/13_data_mapping` (Expression values). Obs fields are
   never transformed.
-- Many genes are sparse: a large fraction of cells can be exactly zero. By
-  default a gene's 0 is a value like any other and takes the color scale's
-  lowest color. The legend's **Gray for zero** switch (off by default; see
-  {ref}`gray-for-zero`) draws the cells where the gene is 0 (the cells that do
-  not express it, for a gene with no negative value) in the neutral gray of a
-  missing value instead, so the colors show only where the gene is
-  expressed. The gray is the gene's zero, never the color range's minimum:
+- Many genes are sparse: a large fraction of cells can be exactly zero. A
+  gene opens with the legend's **Gray for zero** switch
+  on (see {ref}`gray-for-zero`); off, a 0 is a
+  value like any other that takes the color scale's lowest color. On, it
+  draws the cells where the gene is 0 (the cells that do not express it, for a
+  gene with no negative value) in the neutral gray of a missing value instead,
+  so the colors show only where the gene is expressed, and the scale starts at
+  its first color that stands out more than that gray. The gray is the gene's zero, never the color range's minimum:
   with **Rescale to range** following a filter of "≥ 1" on counts, the cells
   at 1 keep the lowest color, and any cell below a moved-up minimum takes the
   lowest color, as scanpy's `vmin` clamps it.
@@ -345,7 +348,7 @@ distance to its category's center in a latent space (an `obsm` array such as
 `X_scVI` or `X_pca`, never the 2D/3D layout), as the share of its category at
 that distance or closer. The **Legend** box shows:
 
-- an **Outlier filter** slider, below **Show centroids**, with a line under it
+- an **Outlier filter** slider, below the categories, with a line under it
   when there is something to say.
 
 Semantics:

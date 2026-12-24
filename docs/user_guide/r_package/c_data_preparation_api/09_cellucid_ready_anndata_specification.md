@@ -34,12 +34,15 @@ name.zarr/
   obsp/                                 dict
     connectivities/                     csr_matrix (only with connectivities)
   varm/                                 dict: cellucid_prefix_counts (sparse X, priority order)
-  varp/  layers/                        empty dicts
+  layers/<name>/                        the layers asked for, each stored as X
+  varp/                                 an empty dict
   uns/                                  dict
     title                               string
     cellucid/                           dict: the dataset's description
     neighbors/                          dict: Scanpy's record of the graph (only with
                                         its record: neighbors, or the object's)
+    spatial/                            dict: the images of tissue sections and their scale
+                                        factors (from spatial, or the object's images)
     <column>_colors                     string-array: Scanpy's colors of a categorical
                                         obs column (from obs_colors, or the object's)
 ```
@@ -57,7 +60,7 @@ metadata.
 | root | `anndata` / `0.1.0` | |
 | `X` (sparse input) | `csc_matrix` / `0.1.0`, `shape: [n_obs, n_vars]` | `data` `<f4` (`<f8` for integer counts above 2^24), `indices` `<i4`, `indptr` `<i4` (length `n_vars + 1`); no stored zeros |
 | `X` (dense input) | `array` / `0.2.0` | `<f4` (`<f8` for integer counts above 2^24), shape `[n_obs, n_vars]` |
-| `obs`, `var` | `dataframe` / `0.2.0`, `_index: "_index"`, `column-order: [...]` | `_index` (`string-array`) and one element per column |
+| `obs`, `var` | `dataframe` / `0.2.0`, `_index: "_index"`, `column-order: [...]` | `_index` (`string-array`) and one element per column; in `var`, `cellucid_original_name` where gene names were made unique |
 | factor or repeating/missing character column | `categorical` / `0.2.0`, `ordered` | `codes` (`array`, the type pandas gives them: `\|i1` for fewer than 127 categories, `<i2` for fewer than 32,767, else `<i4`; -1 is missing), `categories` (`string-array`) |
 | unique character column | `string-array` / `0.2.0` | `\|O` with the `vlen-utf8` filter |
 | logical column | `array` / `0.2.0` | `\|b1` |
@@ -72,6 +75,7 @@ metadata.
 | a text value in `uns` | `string` / `0.2.0` | 0-dimensional `\|O`, `vlen-utf8` |
 | a number or flag in `uns` | `numeric-scalar` / `0.2.0` | 0-dimensional `<i8` or `\|b1` |
 | a list in `uns` | `string-array` or `array` / `0.2.0` | `\|O` or `<i8` |
+| `uns/spatial/<section>/images/<name>` | `array` / `0.2.0` | `\|u1`, shape `[rows, columns, 3]`, or `[rows, columns]` in gray, chunks of 256 pixels a side |
 | `uns/cellucid/outlierQuantiles/fields/<column>` | `array` / `0.2.0` | `<f4`, shape `[n_obs]` |
 
 The arrays inside a sparse matrix (`data`, `indices`, `indptr`) carry no
@@ -112,7 +116,7 @@ files carry one) show it too.
 
 In Python:
 
-```python
+```pycon
 >>> adata.uns["cellucid"]
 {'schema': 1, 'id': 'pbmc-3k', 'name': 'PBMC 3k',
  'citation': {'text': 'Doe et al. 2026', 'url': 'https://example.org/paper'},
@@ -142,7 +146,7 @@ app follow bit for bit.
 Every array's `.zarray` (Zarr format 2) declares, for `X/indices` for example:
 
 ```json
-{"chunks": [16384], "compressor": {"id": "zlib", "level": 6},
+{"chunks": [65536], "compressor": {"id": "zlib", "level": 6},
  "dimension_separator": ".", "dtype": "<i4", "fill_value": 0,
  "filters": [{"elementsize": 4, "id": "shuffle"}], "order": "C",
  "shape": [450000], "zarr_format": 2}
@@ -152,13 +156,13 @@ and its `zarr.json` (Zarr format 3):
 
 ```json
 {"shape": [450000], "data_type": "int32",
- "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [16384]}},
+ "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [65536]}},
  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
  "fill_value": 0,
  "codecs": [{"name": "bytes", "configuration": {"endian": "little"}},
             {"name": "blosc", "configuration": {"typesize": 4, "cname": "zlib", "clevel": 6,
                                                 "shuffle": "shuffle", "blocksize": 0}}],
- "attributes": {}, "zarr_format": 3, "node_type": "array", "storage_transformers": []}
+ "attributes": {"cellucid-every-chunk-stored": true}, "zarr_format": 3, "node_type": "array", "storage_transformers": []}
 ```
 
 - **Shuffle:** every chunk of an array of values wider than one byte is
@@ -177,17 +181,27 @@ and its `zarr.json` (Zarr format 3):
   one-byte values (`|b1`, `|i1`) are not shuffled either; the `.zarray` of
   such an array declares `"filters": null`.
 - **Compressor:** every chunk is then DEFLATE level 6, made in C by the zlib
-  the package links, a batch of chunks at a time on every core (each chunk
+  the package links, a batch of chunks at a time on every core the process
+  may use (each chunk
   alone, so its bytes never depend on the number of cores; what base R's
   `memCompress(type = "gzip")` writes): a zlib stream (RFC 1950) in format 2, what
   numcodecs' `Zlib` codec reads and writes; in format 3 the same deflate data
-  in gzip framing (RFC 1952), or, for a shuffled array, one zlib stream per
-  byte plane of each Blosc block. Browsers inflate all of them natively.
+  in gzip framing (RFC 1952: the ten-byte header `1f 8b 08 00 00 00 00 00 00
+  ff`, no name, modification time 0, operating system 255, that the Python
+  writer and the web app write too), or, for a shuffled array, one zlib stream
+  per byte plane of each Blosc block. Browsers inflate all of them natively.
 - **Strings:** dtype `|O`, `filters: [{"id": "vlen-utf8"}]`, `fill_value: ""`
   (format 3: `data_type` `"string"` and the `vlen-utf8` codec).
 - **Fill values:** `0` for numbers, `false` for `|b1`, `""` for strings. Every
   chunk is stored at the full chunk shape; the last chunk along an axis is
   padded with the fill value, as both Zarr formats require.
+- **Every chunk is stored,** also one that holds the fill value alone, and every
+  array says so in its attributes: `"cellucid-every-chunk-stored": true`
+  (`.zattrs` in format 2). To Zarr a chunk that is not there is a run of the
+  fill value, so a chunk lost by an upload or a copy would read as zeros; the
+  web app refuses to read it, naming the file. The rule, and what a program
+  that changes such an array has to do, is in
+  {ref}`the shared specification <every-chunk-stored>`.
 - **Chunk keys:** format 2: `0`, `1`, ... for one dimension, `<row>.<column>`
   for two (`0.0`, `1.0`, ...), and `0` for a 0-dimensional value; format 3:
   `c/0`, `c/1`, ..., `c/<row>/<column>`, and `c` for a 0-dimensional value.
@@ -197,7 +211,7 @@ reads each array:
 
 | Array | Chunk |
 |---|---|
-| `X/data` and `X/indices` (read one gene's range, or its first values, at a time) | 16,384 values (2^14) |
+| `X/data` and `X/indices` (read one gene's range, or its first values, at a time) | 65,536 values (2^16) |
 | every array with one row per cell: `obs` columns and index, categorical codes, nullable values and masks, the stored outlier quantiles, MuData's masks and cell maps | 65,536 values (2^16) |
 | `obsm` arrays (read a block of rows, every column) | `[rows, n_columns]`, rows = 65,536 / n_columns (rounded down) |
 | `X/indptr`, every array of `obsp/connectivities`, `var` columns and index, categories, `uns` lists (read whole) | 262,144 values (2^18) |
@@ -213,7 +227,7 @@ A store a server presents for data it holds (`serve_anndata`, `show_anndata`,
 `cellucid_serve`, `cellucid_view`) is not a file: it holds the same arrays,
 uncompressed, chunked alike except an expression matrix's `data` and `indices`,
 which it serves in chunks of 262,144 values (2^18): over loopback a request
-costs more than a chunk of 2^14 values moves, and a viewer reads an
+costs more than a smaller chunk moves, and a viewer reads an
 uncompressed chunk in part (a `Range`), so a gene or a subsample's first
 entries of one read no more than with smaller chunks.
 
@@ -252,8 +266,8 @@ enclosing folder):
 - ZIP64 records are written only where a size, an offset, or the entry count
   needs them.
 
-Python opens it with `zarr.storage.ZipStore(path, mode="r")` and
-`anndata.read_zarr()`; the web app opens it as a file or a link
+Python opens it with
+`anndata.read_zarr(zarr.storage.ZipStore(path, mode="r"))`; the web app opens it as a file or a link
 ({doc}`../d_viewing_loading/01_open_stores_in_cellucid_web_app`).
 
 ## Priority order
@@ -290,7 +304,7 @@ writes.
 ## Writing
 
 The store is written under a temporary hidden name beside `out_path`
-(`.<name>.<process id>.partial`) and renamed to `out_path` only when complete;
+(`.<name>.<computer>.<namespace>.<process id>.partial`) and renamed to `out_path` only when complete;
 see {doc}`01_cellucid_prepare_overview`.
 
 (r-cellucid-ready-mudata)=

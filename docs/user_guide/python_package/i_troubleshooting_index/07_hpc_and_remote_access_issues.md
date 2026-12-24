@@ -92,12 +92,11 @@ tunnel, always use the loopback Viewer URL including its query —
 
 ### `421 Misdirected Request`
 
-The `Host` header does not name this server. This is the reverse-proxy case, not
-the tunnel case: declare the proxy's host with `--allowed-host hub.example.org`.
-A tunnel sends `Host: 127.0.0.1:<port>`, which a loopback bind already accepts
-when the local and remote port numbers are the same (`-L 8765:…:8765`); a
-forward to a different local port gets this 421 from a loopback bind, so keep
-the numbers equal.
+“This server does not answer to the name it was opened by.” This is the
+reverse-proxy case, not the tunnel case: declare the proxy's host with
+`--allowed-host hub.example.org`. A tunnel sends `Host: 127.0.0.1:<port>`, which
+is accepted on any port, so the local and remote port numbers may differ
+(`-L 9000:127.0.0.1:8765`).
 
 ## The server itself
 
@@ -107,30 +106,14 @@ Compute nodes are shared, and popular ports collide. Choose another
 (`--port 12765`), or use `--port 0` and read the port from the banner -- but
 then start the tunnel *after* you know the number.
 
-### Startup prints nothing for minutes
+### Startup says that the web app could not be downloaded
 
-A direct AnnData server reads only the store's metadata before it binds, so
-steps 1 to 3 are short. Two waits are labeled. A store holding arrays the
-browser cannot decode is read once with anndata and written to a temporary
-`.h5ad`; step 1 says so:
-
-```text
-[1/4] Detecting format...
-      Path: /scratch/you/atlas.zarr
-      Format: AnnData Zarr, Zarr v2 folder
-      Browser cannot decode: X/data (bz2), obsm/X_umap (bz2)
-      Serving: a Zarr store in priority order, made as the browser reads it
-```
-
-And `[4/4] Starting server...` downloads and verifies the viewer generation,
-every asset, at every start, which on a node with slow outbound network access
-takes a while each time.
-
-### Startup aborts while establishing the web build
-
-Every viewer-serving start downloads and verifies the current web build from
-its configured source, and a node with no outbound network access cannot. Serve the data
-endpoints alone with `--no-web-ui`, or run on a node with access. See
+The first viewer-serving start of a user downloads the web app (about 7 MB),
+and a node with no outbound network access cannot. Start once on a node that
+has it, such as the login node (`python -c "from cellucid.web_cache import
+ensure_web_ui_cached; ensure_web_ui_cached()"`): later starts on any node that
+sees the same home folder serve what is kept. Or serve the data endpoints
+alone with `--no-web-ui`. See
 {doc}`../b_concepts_mental_models/06_privacy_security_and_offline_vs_online`.
 
 ### Cellucid says a package is missing that is definitely installed
@@ -158,20 +141,21 @@ matrix it opened with under **Session › Data mapping › Neighbor graph**, or
 name one at launch with `--knn connectivities` (`knn_key="connectivities"` in
 Python); that costs no startup time.
 
-### `knn_key names obsp['connectivities'], which this store does not have`
+### `--knn names obsp['connectivities'], which this store does not have`
 
-You named a graph the store does not carry. Compute one with
-`sc.pp.neighbors(adata)` and save the file again, or leave `knn_key` unset.
+You named a graph the store does not carry (Python names the argument:
+`knn_key names …`). Compute one with `sc.pp.neighbors(adata)` and save the
+file again, or leave `--knn` (`knn_key`) unset.
 
-### The wrong embedding is shown, or the view says `No embedding yet`
+### The wrong embedding is shown, or the view says `No map yet`
 
 A single UMAP of 1, 2, or 3 columns under a conventional name (`X_umap`, then
 `X_UMAP`, `X_wnn.umap`, `X_ref.umap`) fills the slot of its own width. Without
 any of them, the viewer guesses a slot and reports it as guessed; name
 the array you want with `--embedding-2d KEY` (or `--embedding-2d KEY:0,1` for
 chosen columns). When nothing can be plotted, the viewer opens to an empty
-view that lists every `obsm` entry and why it was not used: press **Compute
-one** there (or `viewer.compute_umap()`), or name an array.
+view that lists every `obsm` entry and why it was not used: press **Make
+a UMAP** there (or `viewer.compute_umap()`), or name an array.
 
 ## Related pages
 

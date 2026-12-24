@@ -1,6 +1,7 @@
 # Troubleshooting Index
 
-Pick the row that matches the last thing that happened.
+Pick the row that matches the last thing that happened. If no page here solves
+it, {ref}`report it <report-a-problem>`.
 
 | Where you are stuck | Page |
 |---|---|

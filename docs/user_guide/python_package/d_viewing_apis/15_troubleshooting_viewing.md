@@ -30,7 +30,7 @@ http://127.0.0.1:<port>/_cellucid/health
 
 If this doesn’t load, the viewer can’t load either.
 
-### 3) Is the exact viewer generation being served? (server mode)
+### 3) Is the viewer's page being served? (server mode)
 
 Open the exact **Viewer URL** printed by the server:
 
@@ -86,37 +86,38 @@ viewer.debug_connection()
 
 ---
 
-## Symptom: viewer startup cannot establish the web generation
+## Symptom: a start says that the web app could not be downloaded
 
-This failure occurs before the viewer server is published.
+The start stops before it serves anything, and says why the source gave no web
+app and why none can be served from this computer.
 
 ### Likely causes (ordered)
-- your environment cannot reach the configured `web_source_url`
-- the inventory or a declared object has an invalid MIME type, length, hash,
-  file set, or build identity
-- the selected `web_cache_dir` is not writable
+- your environment cannot reach `https://www.cellucid.com` (or the configured
+  `web_source_url`), and no copy of the app is kept yet
+- what answers is not the app (a proxy's own page): the error names the file
+- the error says that the web app of this version **is not published yet**: you
+  installed a release in the minutes before its web app went live. Start again
+  a few minutes later
 
 ### How to confirm
-- read the exception raised by `cellucid serve`, `serve_anndata(...)` or
-  `AnnDataViewer(...)` (a notebook widget keeps no web build: the browser loads
-  the app)
-- exercise the same establishment contract directly with
-  `cellucid.web_cache.ensure_web_ui_cached(force=True)` (or
-  `viewer.ensure_web_ui_cached()`)
+- read the error of `cellucid serve`, `serve_anndata(...)` or
+  `AnnDataViewer(...)` (a notebook widget keeps no web app: the browser loads
+  it)
+- fetch the app by itself with `cellucid.web_cache.ensure_web_ui_cached()`
 
 ### Fix
-- allow access to the configured source and correct the exact response failure
-- pass a writable generation location:
+- start again when the error says how many files are here: the download goes on
+  from there
+- allow access to the source once: later starts work without it
+- or name a folder copied from a computer that has the app
+  (`cellucid.get_web_cache_dir()` says where it is):
 
 ```bash
 cellucid serve /path/to/data --web-cache-dir /path/to/cache
 ```
 
 ### Prevention
-- verify source access and destination permissions before a workshop or job
-- start once where the source is reachable (or copy a verified cache folder
-  and pass it as the web cache directory): a later start with no network serves
-  that build
+- on a cluster, run `ensure_web_ui_cached()` once on a login node
 
 ---
 
@@ -157,6 +158,20 @@ file another program holds open: a write to the served path from another
 process can fail with "unable to lock file" after HDF5 has emptied the file,
 so write to a new path and move it over the old one instead.
 
+A served `.zarr` folder that was moved, renamed or removed says "… is gone from
+disk since the server opened it": serve it again from where it is now.
+
+## Symptom: “… is open for writing in another program, which keeps it locked”
+
+### Cause
+HDF5 locks an `.h5ad` or `.h5mu` file while a program has it open for writing:
+another notebook that opened it with `backed="r+"`, or a script that is still
+writing it. The file is not damaged.
+
+### Fix
+Close it there (`adata.file.close()`, or stop that kernel or script), then open
+it in Cellucid again.
+
 ## Symptom: the viewer shows a different embedding than I expected
 
 ### What decides it
@@ -187,7 +202,7 @@ Full rules: {doc}`08_anndata_mode_show_anndata_and_serve_anndata`.
 
 ---
 
-## Symptom: the view says “No embedding yet”
+## Symptom: the view says “No map yet”
 
 ### Likely causes (ordered)
 - no embedding ever computed: `obsm` empty, or only tables and sparse arrays
@@ -206,7 +221,7 @@ obsm holds: X_df (table), spatial (3,696 × 2, not representable as float32 at c
 ```
 
 ### Fix
-- compute one in the viewer: **Compute one**, or `viewer.compute_umap()`
+- compute one in the viewer: **Make a UMAP**, or `viewer.compute_umap()`
   ({doc}`../../web_app/h_analysis/14_compute_methods`)
 - or compute an embedding in Python (`sc.tl.umap(adata)`), or repair the array
   the line names (the first cell past float32 is given)
@@ -218,11 +233,12 @@ obsm holds: X_df (table), spatial (3,696 × 2, not representable as float32 at c
 
 ---
 
-## Symptom: “Observation field '…' has unsupported dtype”
+## Symptom: “obs: not stored, no AnnData encoding Cellucid writes: […]”, and the column is not listed
 
 ### Likely causes (ordered)
-- `adata.obs` carries a `datetime64`, timedelta, or period column; Cellucid
-  shows categorical, boolean, numeric, and string columns only
+- `adata.obs` carries a `datetime64`, timedelta, or period column, or one that
+  mixes text and numbers; Cellucid shows categorical, boolean, numeric, and
+  string columns only, so it leaves this one out and shows the rest
 
 ### How to confirm
 
@@ -232,18 +248,8 @@ print(adata.obs.dtypes)
 
 ### Fix
 - convert the column: `adata.obs["collection_date"] = adata.obs["collection_date"].astype(str)`
-- or leave it out by naming the columns to show:
-
-```python
-show_anndata(
-    adata,
-    dataset_name="My study",
-    dataset_id="my-study-v1",
-    obs_keys=["cell_type", "leiden", "total_counts"],
-)
-```
-
-- from the CLI, repeat `--obs-key` once per column
+- or ignore the note: nothing else of the object is affected, and the object
+  itself is not changed
 
 ---
 
@@ -282,7 +288,8 @@ A color scale needs a finite minimum and maximum. `NaN` is drawn as the
 neutral gray meaning “no value here”, but one `+Inf` makes a field's range
 infinite and collapses every other cell onto one color, so the viewer refuses a
 gene or continuous `obs` column holding an infinity. It checks each column as it
-reads it, one column at a time, as you select it.
+reads it, one column at a time, as you select it. (An object in memory is
+checked whole as it is shown.)
 
 ### How to confirm
 
@@ -294,8 +301,8 @@ indices, and gives a repair one-liner:
 Gene "A2ML1" contains 12 infinite values, so it has no color scale.
 Of 18,142,044 cells: 12 +Infinity.
 First affected cells: 4,127, 88,301, 250,994, 1,004,112, 7,730,015, ….
-NaN is drawn as missing; an infinity is not a value on any scale.
-Repair the expression matrix before serving or preparing it — for example `adata.X.data[~np.isfinite(adata.X.data)] = 0` for a sparse matrix, or `np.nan_to_num(adata.X, copy=False)` for a dense one — then reload.
+NaN is drawn as missing; an infinity is not a value on any scale, and a number past ±3.4e38 counts as one (values are drawn as 32-bit floats).
+Repair the expression matrix before serving or exporting it — for example `adata.X.data[np.isinf(adata.X.data)] = np.nan` for a sparse matrix, or `adata.X[np.isinf(adata.X)] = np.nan` for a dense one — then reload.
 ```
 
 Read the counts before acting: twelve cells out of eighteen million and every
@@ -310,9 +317,9 @@ Repair the values in the object, then reload:
 ```python
 import numpy as np
 
-adata.X.data[~np.isfinite(adata.X.data)] = 0          # sparse expression
-np.nan_to_num(adata.X, copy=False)                    # dense expression
-adata.obs["score"] = adata.obs["score"].replace([np.inf, -np.inf], np.nan).fillna(0)
+adata.X.data[np.isinf(adata.X.data)] = np.nan          # sparse expression
+adata.X[np.isinf(adata.X)] = np.nan                    # dense expression
+adata.obs["score"] = adata.obs["score"].replace([np.inf, -np.inf], np.nan)
 ```
 
 Serving a `.h5ad` or Zarr path rather than an in-memory object? Re-save after
@@ -377,8 +384,8 @@ Deep dive: {doc}`10_notebook_widget_mode_advanced`.
 ### Likely causes (ordered)
 - vectors not present (no `<field>_<basis>` key beside an `X_<basis>` in `obsm`)
 - naming mismatch: the key names no embedding the object holds (e.g.
-  `velocity_umap_2d` beside a bare `X_umap` with no `X_umap_2d` — this no
-  longer binds; scVelo's `velocity_umap` does)
+  `velocity_umap_2d` beside a bare `X_umap` with no `X_umap_2d` — this does
+  not bind; scVelo's `velocity_umap` does)
 - width mismatch: the vector does not have as many columns as its embedding
 - the view shows another embedding (you have vectors for `X_umap` but are
   viewing `X_umap_3d`)

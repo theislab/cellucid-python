@@ -33,15 +33,18 @@ what each control does.
 | Control | Current behavior |
 |---|---|
 | Views list | One row per open view: its number, what it shows (`UMAP · 3D`), and under that the field it is colored by. Select a row to edit that view. |
-| `View 2 shows` | The embedding the selected view shows, chosen from the embeddings turned on under **Session › Data mapping**, grouped by dimension. With a single view it reads `Shows`. |
-| `Keep view` | Adds a view: a copy of the selected one, with its own colors, filters and embedding. The new view is selected. |
+| `Keep view` | Adds a view: a copy of the selected one, with its own colors, filters and embedding. The new view is selected, and what you do after the press applies to it, even before it is drawn. A field or gene still loading is waited for first, so the copy holds it: a card says **Waiting for 1 change**, with **Cancel**. |
+| `Split by` | Keeps one view for each category of the field you choose, showing that category's cells alone and named by it, beside the selected view, which stays as it is. See [One view for each condition](#one-view-for-each-condition). |
 | `Link cameras` | Views that show the same embedding share one camera and navigation mode. Available only when two open views show the same embedding; see [Linked cameras](#linked-cameras). |
 | `Layout: Grid compare` | Shows the visible views together. |
 | `Layout: Edit selected view` | Shows only the selected view at full canvas size for editing. |
 | `Clear` | Removes every kept view and returns to the live view. |
 
-`Layout` and `Clear` appear once a view has been kept. `Keep view` is available
-only in `Render mode: Points`. Smoke disables it and forces the live,
+What the selected view shows is chosen at the top of **Coloring & filtering**,
+in the line `View 2 map` ({doc}`05_dimension_switching_1d_2d_3d`).
+
+`Layout` and `Clear` appear once a view has been kept. `Keep view` and `Split` are
+available only in `Render mode: Points`. Smoke disables them and forces the live,
 single-view layout; see {doc}`03_render_modes_points_vs_volumetric_smoke`.
 
 You can keep any number of views. A grid takes the arrangement whose panels
@@ -61,25 +64,45 @@ memory is refused.
    transparency, and filters you want to preserve.
 2. Frame the cells of interest.
 3. Click `Keep view`. View 2 is added and selected.
-4. Under `View 2 shows`, choose the embedding it should show, or change its
-   field or filters. Each change applies to view 2 only.
+4. In `View 2 map` (**Coloring & filtering**), choose the embedding it should
+   show, or change its field or filters. Each change applies to view 2 only.
 5. Select row 1 to go back to editing the live view.
 
 After step 3 the layout is `Grid compare`.
+
+(one-view-for-each-condition)=
+## One view for each condition
+
+A UMAP split by condition, sex or donor:
+
+1. Color the view as every panel should be (a cell type, a gene).
+2. In **Compare views**, choose the field under **Split by** and click **Split**.
+
+Each category that the selected view shows cells of gets a view of its own: the
+same coloring, filters, embedding and camera, with the other categories of that
+field and the cells without one hidden. It carries the category's name on its row,
+on its panel and in an exported figure (`B. Treated`). The selected view stays as
+it is; remove it with its `×` when the figure needs the conditions alone. One undo
+takes all the new views back.
+
+A view keeps its own coloring from then on, so to see the split in another color,
+press **Clear**, color the view and split again.
 
 ## What a kept view preserves
 
 A kept view starts as a copy of the selected view's:
 
-- active categorical or continuous field and its rendered colors;
+- active categorical or numeric field and its rendered colors;
 - category transparency and filter-derived visibility;
 - continuous/outlier filter state and filter summary;
 - embedding (see {doc}`../b_data_loading/13_data_mapping`);
 - camera and navigation mode;
-- centroid labels.
+- centroid points and labels, shown or not.
 
 From then on these belong to that view: coloring, filtering or switching the
-embedding of one view does not change the others. The fields themselves are
+embedding of one view does not change the others. A gene that takes a while to
+load colors the view it was chosen in, also when you select another view meanwhile.
+The fields themselves are
 the dataset's: renaming, deleting or restoring a field, or editing the
 categories of a field you made (merging or deleting a category, rebuilding a
 consensus column), changes it in every view, and each view keeps its own
@@ -112,9 +135,9 @@ where you can see it.
 ## Select and edit the intended panel
 
 Select a row of the Views list (click it, or focus it with `Tab` and press
-`Enter`) to make that view active. Field selectors, filters, `View N shows`
-and **Navigation** then describe the selected view; the label of the
-embedding picker names the view it edits. Clicking inside a panel in
+`Enter`) to make that view active. Field selectors, filters, `View N map`
+and **Navigation** then describe the selected view; the label of the line
+`View N map` names the view it edits. Clicking inside a panel in
 `Grid compare` selects it too. A drag or a wheel zoom that starts in another
 panel moves that panel's camera at once; the sidebar switches to the panel
 when the gesture ends (on release, or once the wheel has rested), so the
@@ -172,10 +195,15 @@ name of its own: `Early`, `Day 7, treated`. Type it and press `Enter` (or click
 elsewhere); `Escape` leaves the view as it was, and an empty name takes the
 name away. The name shows beside the view's number wherever the view is shown:
 
-- its row (`2 · Early`, then what it shows);
-- its panel's title chip on the plot (`2 · Early · UMAP 3D · cell_type`);
-- the **Applies to** row of **Navigation** and the embedding picker's label
-  (`View 2 "Early" shows`);
+- its row (`2 · Early`);
+- its panel's title chip on the plot (`2 • Early • cell_type`); where the open
+  views show different embeddings, the row and the chip say which after the
+  name (`2 • Early • UMAP 3D • cell_type`), and,
+  where the view is filtered, its first filter that the name does not say
+  already: a view split off for a category is named by it;
+- the **Applies to** row of **Navigation**, and the **Map** line of
+  **Coloring & filtering**, which reads `View 2 map` and names the view when you
+  point at it;
 - the history: `Named View 2 "Early"`, and every later step on that view
   (`Moved the camera of View 2 "Early"`);
 - a figure: each panel of **Export all views** is titled by its view's name
@@ -247,7 +275,7 @@ single) or remove an unneeded kept view, and retry.
 1. Stop changing controls.
 2. Select the intended row.
 3. Choose `Edit selected view`.
-4. Confirm its embedding (`View N shows`), field and filter summary before
+4. Confirm its embedding (`View N map`), field and filter summary before
    continuing.
 
 ### The wrong panel moves

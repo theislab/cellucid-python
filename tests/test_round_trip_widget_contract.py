@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import json
 import struct
+import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +23,9 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 
+from cellucid._viewer_channel import PROTOCOL_SCHEMA
 from cellucid.jupyter import Widget
 
 NAMES = list("wxyz")
@@ -57,7 +62,7 @@ class Page:
         self.post({"t": "attach"})  # the kernel hands the widget's messages to this thread
         self.post({"t": "open", "s": 0})
         self.post({"t": "text", "s": 0, "text": json.dumps(
-            {"type": "hello", "viewerId": self.widget._viewer_id, "viewerToken": self.widget._viewer_token})})
+            {"type": "hello", "viewerId": self.widget._viewer_id, "viewerToken": self.widget._viewer_token, "schema": PROTOCOL_SCHEMA})})
 
     def text(self, event: dict[str, Any]) -> None:
         self.post({"t": "text", "s": 0, "text": json.dumps(event)})
@@ -73,6 +78,21 @@ def _settle(predicate, timeout: float = 5.0) -> None:
         if time.monotonic() > deadline:
             raise AssertionError("the widget did not take the page's messages")
         time.sleep(0.01)
+
+
+@contextmanager
+def _waiting_refused(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Fail what waits on this thread, the one a cell runs on: the kernel reads
+    no message before the cell ends, so what a wait is for could not arrive."""
+    cell, wait = threading.get_ident(), threading.Condition.wait
+
+    def refused(self: threading.Condition, timeout: float | None = None) -> bool:
+        assert threading.get_ident() != cell, "a cell waits for a message the kernel reads after it"
+        return wait(self, timeout)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(threading.Condition, "wait", refused)
+        yield
 
 
 @pytest.fixture
@@ -97,7 +117,9 @@ def widget(tmp_path: Path, adata: ad.AnnData):
         made.close()
 
 
-def test_a_lasso_then_pull_in_the_next_cell_needs_no_waiting(widget: Widget, adata: ad.AnnData) -> None:
+def test_a_lasso_then_pull_in_the_next_cell_needs_no_waiting(
+    widget: Widget, adata: ad.AnnData, monkeypatch: pytest.MonkeyPatch
+) -> None:
     page = Page(widget)
     page.connect()
     # Cell 1 ends; the page opened its dataset and sends its snapshot.
@@ -117,9 +139,8 @@ def test_a_lasso_then_pull_in_the_next_cell_needs_no_waiting(widget: Widget, ada
     _settle(lambda: widget._results_inventory is not None and len(widget._results) == 3)
 
     # Cell 2: everything reads what arrived, at once, on the cell's thread.
-    started = time.monotonic()
-    summary = widget.pull(adata)
-    assert time.monotonic() - started < 1.0
+    with _waiting_refused(monkeypatch):
+        summary = widget.pull(adata)
     assert adata.obs["cellucid_highlight__Page_1__Lasso"].tolist() == [False, True, False, True]
     assert adata.obs["annotation"].astype(object).where(adata.obs["annotation"].notna(), None).tolist() == [
         "B", "T", None, "B"]
@@ -139,7 +160,7 @@ def test_a_lasso_then_pull_in_the_next_cell_needs_no_waiting(widget: Widget, ada
         m["t"] == "text" and json.loads(m["text"]).get("action") == "gene-set.save" for m in page.sent
     )
     # Its answer arrives between cells: this cell cannot wait for it.
-    with pytest.raises(RuntimeError, match="later cell"):
+    with refused("viewer-between-cells"):
         request.result(timeout=30)
     request.cancel()
 
@@ -150,12 +171,12 @@ def test_a_lasso_then_pull_in_the_next_cell_needs_no_waiting(widget: Widget, ada
     assert "cellucid_highlight__Page_1__Lasso" not in adata.obs
 
 
-def test_before_the_snapshot_a_pull_says_what_to_do_at_once(widget: Widget, adata: ad.AnnData) -> None:
+def test_before_the_snapshot_a_pull_says_what_to_do_at_once(
+    widget: Widget, adata: ad.AnnData, monkeypatch: pytest.MonkeyPatch
+) -> None:
     Page(widget).connect()
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="has not sent what it holds yet"):
+    with _waiting_refused(monkeypatch), refused("pull-not-sent-yet"):
         widget.pull(adata)
-    assert time.monotonic() - started < 1.0
 
 
 def test_a_widget_refuses_results_of_a_dataset_it_did_not_serve(widget: Widget, adata: ad.AnnData) -> None:
@@ -165,23 +186,24 @@ def test_a_widget_refuses_results_of_a_dataset_it_did_not_serve(widget: Widget, 
     # The person opened another dataset in the viewer: a new epoch, no host dataset.
     page.text({"type": "results", "epoch": "1111111111111111", "dataset": None, "revision": 0, "nObs": 2700, "items": []})
     _settle(lambda: widget._results_epoch == "1111111111111111")
-    with pytest.raises(RuntimeError, match="did not open: another one was opened in it.*'demo'"):
+    with refused("pull-dataset-not-opened"):
         widget.pull(adata)
     page.text({"type": "results", "epoch": "2222222222222222", "dataset": "other", "revision": 0, "nObs": 4, "items": []})
     _settle(lambda: widget._results_epoch == "2222222222222222")
-    with pytest.raises(RuntimeError, match="describe the dataset 'other', and this viewer serves 'demo'"):
+    with refused("pull-other-dataset"):
         widget.gene_sets()
 
 
-def test_in_a_widget_a_session_is_asked_for_in_one_cell_and_applied_in_the_next(widget: Widget, adata: ad.AnnData) -> None:
+def test_in_a_widget_a_session_is_asked_for_in_one_cell_and_applied_in_the_next(
+    widget: Widget, adata: ad.AnnData, monkeypatch: pytest.MonkeyPatch
+) -> None:
     Page(widget).connect()
     request = widget.request_session()
-    started = time.monotonic()
-    with pytest.raises(RuntimeError, match="later cell|next cell"):
-        widget.apply_session_to_anndata(adata, request)
-    with pytest.raises(TypeError, match="request_session"):
-        widget.apply_session_to_anndata(adata, "a session")
-    assert time.monotonic() - started < 1.0
+    with _waiting_refused(monkeypatch):
+        with refused("viewer-between-cells"):
+            widget.apply_session_to_anndata(adata, request)
+        with refused("apply-request-type"):
+            widget.apply_session_to_anndata(adata, "a session")
     request.cancel()
 
 
@@ -199,19 +221,19 @@ def test_a_request_collected_in_a_later_cell_says_it_has_not_arrived_yet(
         monkeypatch.setattr(module, "_execution_count", lambda: cell["count"])
     request = widget.request_session()
     cell["count"] = 2
-    with pytest.raises(RuntimeError, match="session has not arrived yet: the viewer is not shown"):
+    with refused("viewer-not-answered"):
         request.result()
     widget._displayed = True
-    with pytest.raises(RuntimeError, match="the viewer has not connected"):
+    with refused("viewer-not-answered"):
         request.result()
     Page(widget).connect()
     _settle(lambda: widget.debug_connection()["channel_connected"])
-    with pytest.raises(RuntimeError, match="the viewer is still working on it.*Run this cell again"):
+    with refused("viewer-not-answered"):
         widget.apply_session_to_anndata(adata, request)
     # Collected in the cell that asked: the two-cell advice.
     cell["count"] = 3
     again = widget.request_session()
-    with pytest.raises(RuntimeError, match="next cell"):
+    with refused("viewer-between-cells"):
         again.result()
     request.cancel()
     again.cancel()
@@ -223,24 +245,25 @@ def test_a_viewer_given_another_dataset_id_takes_its_own_session_back(
 ) -> None:
     """A viewer given dataset_id= serves the data under that id, and saves
     its session under it; applied back through the viewer, the session goes
-    to the object it served, which declares its own id. An object
-    declaring another id is refused."""
+    to the object it served, which declares its own id. An object of other
+    cells is refused, whatever its id."""
     import _session_files as files
 
     from cellucid.anndata_session._apply import cell_order_digest
 
     adata.uns["cellucid"] = {"id": "pancreas"}
+    adata.obsm["X_umap"] = np.arange(8, dtype=np.float32).reshape(4, 2)
     path = tmp_path / "pancreas.h5ad"
     adata.write_h5ad(path)
     made = Widget(path if served == "file" else adata, dataset_name="Pancreas", dataset_id="pancreas-notebook")
     try:
-        assert (made._served_dataset_id, made._served_declared_id) == ("pancreas-notebook", "pancreas")
+        assert made._served_dataset_id == "pancreas-notebook"
         record = files.fingerprint(cell_count=4, var_count=2, dataset_id="pancreas-notebook",
                                    digest=cell_order_digest(adata.obsm["X_umap"]))
         made_field = files.user_category("user_cat_1", "stage", ["early", "late"], [0, 1, 0, 1])
         session = files.session_file(
             tmp_path / "viewer.cellucid-session", fingerprint_record=record,
-            trackers=[{"id": "t1", "name": "Tracker 1", "root": files.state(),
+            histories=[{"id": "t1", "name": "History 1", "root": files.state(),
                        "steps": [{"set": {"field-overlays": files.overlays(user_fields=[made_field])}}]}],
         )
         from cellucid import read_session
@@ -254,11 +277,10 @@ def test_a_viewer_given_another_dataset_id_takes_its_own_session_back(
         assert [row.status for row in plan.rows] == ["write"]
         plan.apply()
         assert adata.obs["stage"].tolist() == ["early", "late", "early", "late"]
-        other = adata.copy()
-        other.uns["cellucid"] = {"id": "garcia"}
+        other = adata[::-1].copy()
         request = made.request_session()
         answered(request)
-        with pytest.raises(ValueError, match="saved on the dataset 'pancreas-notebook', and this object is 'garcia'"):
+        with refused("apply-other-cell-order"):
             made.apply_session_to_anndata(other, request, cleanup_file=False)
     finally:
         made.stop()

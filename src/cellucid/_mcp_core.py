@@ -19,17 +19,18 @@ viewer can take a call. cellucid-r's ``cellucid_mcp()`` has the same core
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import itertools
 import json
+import os
 import re
-import secrets
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import cache
-from importlib import resources
+from pathlib import Path
 from typing import Any
 
+from ._agent_files import AgentFiles
+from ._agent_find import BEST, MORE, find_tools, named_tools
 from ._agent_link import (
     AgentsFolderError,
     RemoteViewerLink,
@@ -39,52 +40,170 @@ from ._agent_link import (
     discover_viewers,
     not_open_sentence,
 )
+from ._agent_viewer import OPENING, PAGE_ALONE, AgentViewer, Kept, Opening, data_of
+from ._refusal import CodedError
 
 #: The version of ``mcp_tools.json`` this package reads.
 MCP_TOOLS_SCHEMA = 1
 
-#: What the server calls itself to an agent app.
-SERVER_NAME = "cellucid"
-SERVER_TITLE = "Cellucid"
-
 #: How long a page may take to list its tools.
 LIST_TIMEOUT_SECONDS = 30.0
+
+#: The mark of a tool an agent app shows its model from the start (``mcp-tools.js`` ``ALWAYS_LOAD``).
+ALWAYS_LOAD = "anthropic/alwaysLoad"
 
 #: What a call is answered with when no viewer can take it.
 NO_VIEWER = (
     "No Cellucid viewer is open on this computer. Ask the person to open their dataset in a viewer "
-    "(cellucid mcp --open <file>, or cellucid serve <file>; cellucid.show_anndata(...) in Python; "
+    "(cellucid mcp --open FILE, or cellucid serve FILE; cellucid.show_anndata(...) in Python; "
     "cellucid::cellucid_view(...) in R), "
     "then try again (a viewer opened before this server first started on this computer must be opened again); "
     "cellucid_status says which viewers are found."
 )
 
+#: Said by a server that opens datasets itself, while none is open in its page.
+NOTHING_OPEN = (
+    "No dataset is open here yet. To open the one the person names, call cellucid_open with its path on this computer or its name alone, "
+    "a link, or a sample's name (datasets_list names the samples)."
+)
+
+#: The same where no page is there either, before :data:`NO_VIEWER`.
+OPEN_ONE = NOTHING_OPEN + " Or, when they mean one they have open themselves: "
+#: The same of a server that shows no window: what its person set up is an app that opens files, not a viewer.
+OPEN_ONE_UNSEEN = NOTHING_OPEN + " When they mean one they look at in a Cellucid viewer of their own, none was found: cellucid_status says what is."
+
 #: What a viewer chosen by ``--viewer`` that is not found is answered with.
 NOT_FOUND = "No Cellucid viewer on this computer is {choice}. cellucid_status lists the viewers found."
 
 
-class McpToolsDocumentError(RuntimeError):
-    """``mcp_tools.json`` is missing, damaged, or of another schema."""
+#: What an agent reads when the person must be asked and nobody can be: the
+#: page is unseen, and the app shows no question or the person left it.
+NOT_ASKED = (
+    "Cellucid does this only on the person's word, and no answer came from them here. Nothing was done. "
+    "The question was: {question} Tell the person what you wanted to do and why; do not try again unless they say so."
+)
+
+#: What the person is asked when an agent names a file or folder outside those they allowed.
+ALLOW_PATHS = "{agent} wants to {use} {paths}, outside the folders you let it use. Allow it until {agent} ends Cellucid?"
+
+#: The same of the first dataset, while no folder takes its results.
+ALLOW_FIRST = "{agent} wants to open {paths} and put its results into {results}. Allow both until {agent} ends Cellucid?"
+
+#: Said of the files a call wrote, and of one that did not arrive.
+WRITTEN = "[Cellucid: written to {paths}.]"
+NOT_WRITTEN = "[Cellucid: {name} was not written: the browser could not write all of it, most likely because the disk is full.]"
+
+#: Where the files of a window go.
+WINDOW_FILES = "The viewer is in a window of the person's browser, which puts the files it writes into its own downloads folder."
+
+#: Said with the first result of an unseen page, as the notice of a viewer's window says it to the person.
+UNSEEN_NOTICE = (
+    "[Cellucid: no window tells the person this, so say it once, in a sentence: what you read of their dataset goes to the provider of the "
+    "model you run on; with --summaries-only the server shows agents names and summaries only.]"
+)
+
+#: Said with the first answer from a window this server opened in the person's browser.
+WINDOW_OPENED = "[Cellucid: it opened in a window of the person's browser, and you work in that window. Tell them so, in one sentence.]"
+
+#: Said with the next answer, by what became of the history of a page that went (:meth:`AgentViewer.said_next`).
+HISTORY_NOW = {
+    "page ended": "[Cellucid: the unseen page ended (for want of memory, or for another file that did not open) and was opened again. It goes "
+    "on with the history it had kept (steps: {steps}); a change of its last moment can be missing, so read history_get before you build on the last steps.{differs}]",
+    "rested": "[Cellucid: the unseen page was closed while nothing was asked of it, and was opened again with its history (steps: {steps}).{differs}]",
+    "opened again": "[Cellucid: this file was open before, and goes on with the history kept then (steps: {steps}): history_get lists them.{differs}]",
+    "opened unread": "[Cellucid: this file was open before, but the history kept of it could not be gone on with: {reason} It is shown as the file has it. "
+    "history_saved_list lists what is kept, and history_saved_open goes on with it.]",
+    "opened anew": "[Cellucid: this file was open already, with work in it. It is opened anew as the file has it: that work is not in its history now.]",
+}
+NOT_RESTORED = " Not all of it could be restored: {what}"
+
+#: What ``cellucid_status`` says between the end of an unseen page and the next call.
+UNSEEN_ENDED = "The unseen page ended. The next call of a tool opens it again and goes on with the history it kept; the person has nothing to do."
+
+#: The page's tool that opens a dataset by its name.
+OPENS_DATASET = "dataset_open"
+
+#: This server's own tool that opens one: a file by its path, and through the page's tool a sample or a link.
+OPENS_FILE = "cellucid_open"
+
+#: The tools that need no dataset open: where no page is there, this server opens its own for them.
+OPENS_PAGE = frozenset({OPENS_FILE, OPENS_DATASET, "datasets_list"})
+
+#: The answer of ``cellucid_show``.
+IN_WINDOW = "It is open in a window of the person's browser, with its whole history. Go on there: they see what you do and answer your questions in it."
+
+#: The same after the window before was closed, by whether its browser had kept the history.
+IN_WINDOW_AGAIN = {
+    True: "It is open in a window of the person's browser again, and goes on with the history kept of the window that was closed (steps: {steps}); a change of its "
+    "last moment can be missing, so read history_get before you build on the last steps.{differs}",
+    False: "It is open in a window of the person's browser again, but no history was kept of the window that was closed: the steps made in it are gone, and the "
+    "dataset is shown as its file has it. Tell the person.",
+}
+IN_WINDOW_UNREAD = (
+    "It is open in a window of the person's browser again, but could not go on with the history kept of the window that was closed: {reason} The steps are not said to "
+    "be lost: history_saved_list lists what is kept, and history_saved_open goes on with it. Until then they are not in the page. If the dataset itself did not open, open "
+    "it again first (cellucid_open)."
+)
+
+#: The answer of a call sent again with an answer to a question that is not open (any more).
+QUESTION_GONE = "The question this answers is not open any more, so nothing was done. Call the tool again."
+
+
+class McpToolsDocumentError(CodedError, RuntimeError):
+    """``mcp_tools.json`` is missing, damaged, or of another schema or
+    catalog: ``code`` says which (``"agent-tools-catalog"``)."""
+
+
+def _package_file(name: str) -> bytes:
+    try:
+        return Path(__file__).with_name(name).read_bytes()
+    except OSError as error:
+        raise McpToolsDocumentError("agent-tools-missing", f"This cellucid installation lacks its agent tools: {error}") from error
 
 
 @cache
 def mcp_tools_document() -> dict[str, Any]:
-    """The generated document: the tools, the instructions, the status tool,
-    the app names (checked against the action catalog it was made from)."""
-    package = resources.files("cellucid")
-    try:
-        text = package.joinpath("mcp_tools.json").read_text(encoding="utf-8")
-        catalog = package.joinpath("action_catalog.json").read_bytes()
-    except OSError as error:
-        raise McpToolsDocumentError(f"This cellucid installation lacks its agent tools: {error}") from error
-    document = json.loads(text)
+    """The generated document: the protocol's words, the tools, the
+    instructions, the status tool, the app names."""
+    document = json.loads(_package_file("mcp_tools.json"))
     if type(document) is not dict or document.get("schema") != MCP_TOOLS_SCHEMA:
-        raise McpToolsDocumentError("mcp_tools.json is not of the schema this cellucid reads")
-    if document["catalogDigest"] != hashlib.sha256(catalog).hexdigest():
+        raise McpToolsDocumentError("agent-tools-schema", "mcp_tools.json is not of the schema this cellucid reads")
+    return document
+
+
+@cache
+def _catalog_actions() -> list[dict[str, Any]]:
+    """The actions the tools were made from, checked to be those. Read with the
+    first call and not with the list of tools, which an app waits for."""
+    import hashlib
+
+    catalog = _package_file("action_catalog.json")
+    if mcp_tools_document()["catalogDigest"] != hashlib.sha256(catalog).hexdigest():
         raise McpToolsDocumentError(
+            "agent-tools-catalog",
             "mcp_tools.json was made from another action catalog than this cellucid's: reinstall cellucid"
         )
-    return document
+    actions: list[dict[str, Any]] = json.loads(catalog)["actions"]
+    return actions
+
+
+@cache
+def file_tools() -> frozenset[str]:
+    """The tools that write a file for the person (``confirm`` of their action)."""
+    return frozenset(action["tool"] for action in _catalog_actions() if action["confirm"] == "writes-file")
+
+
+@cache
+def reading_tools() -> frozenset[str]:
+    """The tools that change nothing, in the view or the history (``effect`` of their action)."""
+    return frozenset(action["tool"] for action in _catalog_actions() if action["effect"] in {"read", "outside"})
+
+
+@cache
+def dataset_arguments() -> dict[str, tuple[str, ...]]:
+    """The arguments of each tool that name a dataset (``x-dataset`` of its action's parameters)."""
+    named = {action["tool"]: tuple(name for name, schema in action["params"]["properties"].items() if schema.get("x-dataset")) for action in _catalog_actions()}
+    return {tool: names for tool, names in named.items() if names}
 
 
 def agent_name_of(client_name: str | None, client_title: str | None = None) -> str:
@@ -158,29 +277,42 @@ def _matches(record_or_description: dict[str, Any], choice: str) -> bool:
 class LocalAgentSession:
     """One agent connection (one ``cellucid mcp`` process and its app).
 
-    ``opened`` is the viewer this process serves itself (``--open``), or None;
-    ``choice`` names the viewer to drive among those published on this
+    ``own`` is the viewer this process opens itself (``--open``,
+    ``--headless``), or None; ``choice`` names the viewer to drive among those published on this
     computer (its viewer id, dataset id or dataset name), or None for the most
     recently opened one whose page is open (else the most recent).
+    ``files`` is what the person lets the agent open and where results go.
+    With ``summaries_only`` agents see names and summaries only of every
+    dataset it works on: each call says it (:attr:`connection`), and the page,
+    unseen or a window, turns its switch on before it runs the call.
     ``discover`` lists the published viewers (tests give their own).
     """
 
     def __init__(
         self,
         *,
-        opened: ViewerLink | None = None,
+        own: AgentViewer | None = None,
         choice: str | None = None,
+        files: AgentFiles | None = None,
+        summaries_only: bool = False,
         discover: Callable[[], list[dict[str, Any]]] = discover_viewers,
     ) -> None:
-        self.connection_id = f"local-{secrets.token_hex(6)}"
+        self.connection_id = f"local-{os.urandom(6).hex()}"
         self._client_name: str | None = None
         self.agent = mcp_tools_document()["agentFallback"]
-        self._opened = opened
-        self._opening: str | None = None
+        self._own = own
         self._choice = choice
+        self.files = AgentFiles([]) if files is None else files
+        self._summaries_only = summaries_only
+        #: The files of the unseen page given their names so far, by where they arrived.
+        self._placed: set[Path] = set()
+        self._place_lock = threading.Lock()
+        self._noticed = False
         self._discover = discover
         self._lock = threading.Lock()
-        self._link: ViewerLink | None = opened
+        #: Held while it is decided whether this process's page is opened, so two calls at once open one.
+        self._page_lock = threading.Lock()
+        self._link: ViewerLink | None = None
         self._remote_viewer: str | None = None
         #: Why the agents folder was refused, when it was (its sentence).
         self._folder_error: str | None = None
@@ -191,31 +323,26 @@ class LocalAgentSession:
     def adopt_client(self, name: str | None, title: str | None = None) -> None:
         """The app this connection serves (its ``clientInfo``)."""
         self._client_name = None if name is None else " ".join(name.split()) or None
-        self.agent = agent_name_of(name, title)
+        self.agent = self.files.agent = agent_name_of(name, title)
 
     @property
     def connection(self) -> dict[str, Any]:
-        """The connection as agent commands carry it (``{id, client}``)."""
-        return {"id": self.connection_id, "client": self._client_name}
+        """The connection as agent commands carry it (``{id, client, summariesOnly}``)."""
+        return {"id": self.connection_id, "client": self._client_name, "summariesOnly": self._summaries_only}
 
     # -- which viewer ----------------------------------------------------------
 
-    def set_opened(self, link: ViewerLink | None, *, opening: str | None = None) -> None:
-        """The viewer this process serves itself, once it started (``--open``);
-        ``opening`` says it is still starting (its file), or why it failed."""
+    def link(self, tool: str | None = None) -> ViewerLink | None:
+        """The viewer this connection drives now, by a call of ``tool``: the
+        one it opened, else one published on this computer, found again when
+        the one it had stopped, or, when none was named, when its page is not
+        open and another viewer's is. The page it opened with nothing in it yet
+        takes the calls that open a dataset, and every call where no other
+        viewer is there."""
+        own = None if self._own is None else self._own.link()
+        if own is not None and self._own is not None and (tool == OPENS_DATASET or not self._own.empty):
+            return own
         with self._lock:
-            self._opened = link
-            self._opening = opening
-            self._link = link
-
-    def link(self) -> ViewerLink | None:
-        """The viewer this connection drives now: the one it opened, else one
-        published on this computer, found again when the one it had stopped,
-        or, when none was named, when its page is not open and another
-        viewer's is."""
-        with self._lock:
-            if self._opened is not None:
-                return self._opened
             current = self._link
         if (
             isinstance(current, RemoteViewerLink)
@@ -235,7 +362,7 @@ class LocalAgentSession:
         with self._lock:
             if chosen is None:
                 self._drop_link_locked()
-                return None
+                return own
             if self._remote_viewer == chosen["viewer"] and self._link is not None:
                 return self._link
             self._drop_link_locked()
@@ -255,25 +382,38 @@ class LocalAgentSession:
         return records[0]
 
     def _drop_link_locked(self) -> None:
-        if self._link is not None and self._link is not self._opened:
+        if self._link is not None:
             self._link.close()
         self._link = None
         self._remote_viewer = None
 
     # -- what it lists -----------------------------------------------------
 
-    def tools(self) -> list[dict[str, Any]]:
-        """The tools: the open page's list, else the generated one (the same
-        tools when the page is of this package's Cellucid version), and the
-        status tool. Neither depends on the person's settings, and the server
-        never says the list changed: an agent app lists it once."""
-        document = mcp_tools_document()
-        tools: list[dict[str, Any]] = document["tools"]
+    def page_tools(self) -> list[dict[str, Any]]:
+        """The tools of the viewer: the open page's list, else the generated
+        one (the same tools when the page is of this package's Cellucid version)."""
         link = self.link()
         if link is not None and link.connected():
             with contextlib.suppress(ViewerUnavailableError, TimeoutError, ValueError, OSError):
-                tools = link.list_tools(self.connection, LIST_TIMEOUT_SECONDS)
-        return [*tools, document["statusTool"]]
+                return link.list_tools(self.connection, LIST_TIMEOUT_SECONDS)
+        tools: list[dict[str, Any]] = mcp_tools_document()["tools"]
+        return tools
+
+    def tools(self, *, every: bool) -> list[dict[str, Any]]:
+        """The tools an app is told of: ``every`` one, for an app that finds
+        those it needs by a search of its own; else the everyday ones and the
+        two that find and call the others. None depends on the person's
+        settings, and the server never says the list changed: an agent app
+        lists it once."""
+        document = mcp_tools_document()
+        tools = self.page_tools()
+        if not every:
+            tools = [tool for tool in tools if (tool.get("_meta") or {}).get(ALWAYS_LOAD) is True] + document["findTools"]
+        return [*tools, document["guideTool"], *document["localTools"], document["statusTool"]]
+
+    def seen(self, link: ViewerLink | None) -> bool:
+        """Whether a person sees the page of ``link``, and with it a question it asks."""
+        return self._own is None or not self._own.unseen or link is not self._own.link()
 
     @property
     def instructions(self) -> str:
@@ -281,10 +421,66 @@ class LocalAgentSession:
 
     # -- what it answers ---------------------------------------------------
 
+    def guide_result(self) -> dict[str, Any]:
+        """``cellucid_guide``: the instructions a server's own have no room for,
+        as they hold for a viewer a person sees or for a page nobody does."""
+        guide = "guideUnseen" if self._own is not None and self._own.unseen else "guide"
+        return {"content": [{"type": "text", "text": mcp_tools_document()[guide]}], "isError": False}
+
+    def find_result(self, args: dict[str, Any]) -> dict[str, Any]:
+        """``cellucid_find_tools``: the tools that fit ``words`` (the best
+        whole, the next by name and title), the definitions of ``names`` (and what is nearest to one there is not),
+        or every name."""
+        words, names = args.get("words"), args.get("names")
+        if words is not None and not isinstance(words, str):
+            raise ValueError("cellucid_find_tools takes a text as words.")
+        if names is not None and not (isinstance(names, list) and all(isinstance(name, str) for name in names)):
+            raise ValueError("cellucid_find_tools takes a list of tool names as names.")
+        tools = self.page_tools()
+        near: dict[str, list[str]] = {}
+        more: list[dict[str, Any]] = []
+        if names:
+            found, near = named_tools(tools, names)
+            if not found:
+                unknown = ", ".join(quote_name(name) + (f" (nearest: {', '.join(nearest)})" if nearest else "") for name, nearest in near.items())
+                raise ValueError(f"No tool is named {unknown}. cellucid_find_tools finds tools by words, and lists every name without any.")
+        elif words:
+            ranked = find_tools(tools, words, BEST + MORE)
+            found, more = ranked[:BEST], ranked[BEST:]
+        else:
+            return {"content": [{"type": "text", "text": _js_json({"names": [tool["name"] for tool in tools]})}], "isError": False}
+        told = [{key: tool[key] for key in ("name", "description", "inputSchema")} for tool in found]
+        answer = {
+            "run_with": "cellucid_call",
+            "tools": told,
+            **({"more": {tool["name"]: tool["title"] for tool in more}} if more else {}),
+            **({"no_such_tool": near} if near else {}),
+        }
+        return {"content": [{"type": "text", "text": _js_json(answer)}], "isError": False}
+
+    @staticmethod
+    def called(args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """``cellucid_call``: the tool it calls, and with what. Arguments
+        given beside ``arguments`` are refused, not dropped: the tool would act
+        on its defaults and not say so."""
+        tool, given = args.get("name"), args.get("arguments")
+        if not isinstance(tool, str) or tool in ("", "cellucid_call"):
+            raise ValueError("cellucid_call takes the tool's name as name, as cellucid_find_tools lists it.")
+        if isinstance(given, str):
+            # An object written as its JSON text.
+            with contextlib.suppress(ValueError):
+                given = json.loads(given)
+        if not isinstance(given, dict | None) or args.keys() - {"name", "arguments"}:
+            raise ValueError("cellucid_call takes the tool's arguments as an object: arguments.")
+        return tool, dict(given or {})
+
     def status(self) -> dict[str, Any]:
         """``cellucid_status``: the viewer driven, every viewer found, and what to tell the person."""
         link = self.link()
         driven = None if link is None else link.describe()
+        own = self._own if driven is not None and self._own is not None and link is self._own.link() else None
+        if driven is not None and own is not None and own.page_dataset is not None:
+            driven = {**driven, "dataset": {"name": own.page_dataset}}
         found = []
         try:
             records = self._discover()
@@ -300,29 +496,41 @@ class LocalAgentSession:
                     "driven": driven is not None and driven.get("viewer") == record["viewer"],
                 }
             )
+        advice: str | None
         if driven is None:
             # Inside the status's data already: the name quoted as JSON, not marked again.
             advice = self._unavailable_sentence(quote=lambda name: json.dumps(name, ensure_ascii=False))
         elif not driven.get("connected"):
-            advice = not_open_sentence(driven)
+            closed = None if self._own is None or link is not self._own.link() else self._own.window_closed()
+            advice = closed or (not_open_sentence(driven) if self.seen(link) else UNSEEN_ENDED)
         else:
-            advice = None
+            advice = NOTHING_OPEN if own is not None and own.empty else None
         return {
             "agent": self.agent,
             "connected": driven is not None and bool(driven.get("connected")),
             "viewer": driven,
             "viewers": found,
             "advice": advice,
+            "window": None if driven is None else self.seen(link),
+            "folders": [str(folder) for folder in self.files.allowed],
+            "results": self._results_folder(),
         }
 
+    def _results_folder(self) -> str | None:
+        """Where the files the tools write go, or None where that is not known here."""
+        return None if self._own is None or not self._own.unseen or self.files.results is None else str(self.files.results)
+
     def _unavailable_sentence(self, quote: Callable[[str], str] = quote_name) -> str:
-        if self._opening is not None:
-            return self._opening
+        if self._own is not None:
+            if self._own.opening is not None:
+                return OPENING.format(name=PAGE_ALONE if self._own.opening == PAGE_ALONE else quote(self._own.opening))
+            if self._own.failure is not None:
+                return self._own.failure
         if self._folder_error is not None:
             return self._folder_error
         if self._choice is not None:
             return NOT_FOUND.format(choice=quote(self._choice))
-        return NO_VIEWER
+        return NO_VIEWER if self._own is None else OPEN_ONE_UNSEEN if self._own.unseen else OPEN_ONE + NO_VIEWER
 
     def status_result(self) -> dict[str, Any]:
         # The viewers' and datasets' names in it were written by others: marked as data, as the tab's results are.
@@ -331,15 +539,210 @@ class LocalAgentSession:
     def next_request_id(self) -> str:
         return f"{self.connection_id}-{next(self._numbers)}"
 
-    def start_call(self, request_id: str, tool: str, args: dict[str, Any], listener: Callable[[str, dict[str, Any]], None]) -> ViewerLink:
+    def start_call(
+        self,
+        request_id: str,
+        tool: str,
+        args: dict[str, Any],
+        listener: Callable[[str, dict[str, Any]], None],
+        given_up: threading.Event | None = None,
+    ) -> ViewerLink:
         """Send one call to the viewer this connection drives; raise
         :class:`ViewerUnavailableError` with the sentence an agent reads when
-        none can take it."""
-        link = self.link()
+        none can take it. A viewer this process opens is waited for until its
+        page takes calls: ``listener`` hears what for (``"waiting"``), and
+        ``given_up`` ends the wait when the app no longer wants the answer."""
+        if self._own is not None and tool in file_tools() and self._own.unseen:
+            self._own.save_into(self.files.make_results())
+        if self._own is not None:
+            self._own.ready(lambda words: listener("waiting", {"message": words}), given_up or threading.Event())
+        link = self.link(tool)
         if link is None:
-            raise ViewerUnavailableError(self._unavailable_sentence())
+            raise ViewerUnavailableError("agent-viewer-none", self._unavailable_sentence())
+        if self._own is not None and link is self._own.link() and tool not in reading_tools():
+            self._own.worked_in()
         link.start_call(request_id, tool, args, self.agent, self.connection, listener)
         return link
+
+    # -- the tools the server answers itself --------------------------------
+
+    @staticmethod
+    def local_arguments(tool: str, args: dict[str, Any]) -> dict[str, str]:
+        """The arguments of a local tool's call, which name files and folders,
+        held to its schema: a ``ValueError`` says which one is not."""
+        schema = next(each for each in mcp_tools_document()["localTools"] if each["name"] == tool)["inputSchema"]
+        for name, value in args.items():
+            if value is not None and name not in schema["properties"]:
+                raise ValueError(f"{tool} takes no {name}; it takes {', '.join(schema['properties']) or 'nothing'}.")
+        # In the schema's order: a dataset before the session of it.
+        given = {name: args[name] for name in schema["properties"] if args.get(name) is not None}
+        for name, value in given.items():
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{tool} takes a path as {name}.")
+        for name in schema.get("required", []):
+            if name not in given:
+                raise ValueError(f"{tool} needs {name}.")
+        return given
+
+    def paths_meant(self, tool: str, args: dict[str, str]) -> dict[str, Path]:
+        """The files and folders a call of a local tool names, each looked for
+        where only its name is said; the folder of the results may not be there yet."""
+        if tool == "cellucid_results":
+            return {name: self.files.named(text) for name, text in args.items()}
+        return {name: self.files.meant(text, session=name == "session") for name, text in args.items()}
+
+    def paths_to_allow(self, tool: str, paths: dict[str, Path]) -> list[Path]:
+        """Of the files and folders a call of a local tool names, or opens by a
+        link in a folder it names, those the person has not allowed. Whether
+        one is there is said only once it is allowed."""
+        if tool == "cellucid_results":
+            return [path for path in paths.values() if not self.files.allows(path)]
+        return [outside for path in paths.values() for outside in self.files.outside(path)]
+
+    def datasets_named(self, tool: str, args: dict[str, Any]) -> dict[str, Path]:
+        """The arguments of a page's tool that name a dataset by its path on
+        this computer, with the path; none for a viewer another program
+        opened, whose page reads no paths."""
+        own = self._own
+        if own is None or (own.opening is None and tool != OPENS_DATASET and (own.link() is None or self.link(tool) is not own.link())):
+            return {}
+        given = {name: args[name] for name in dataset_arguments().get(tool, ()) if isinstance(args.get(name), str)}
+        return {name: self.files.meant(text) for name, text in given.items() if self.files.written_as_path(text) is not None}
+
+    def _results_beside(self, tool: str, paths: Sequence[Path]) -> Path | None:
+        """Where the results go of the dataset asked about, the first of
+        ``paths``, once the person allows it; None where they have a place, as
+        those of a window do."""
+        if tool not in {OPENS_FILE, OPENS_DATASET} or self._own is None or not self._own.unseen:
+            return None
+        return self.files.results_beside(paths[0])
+
+    def allow_question(self, tool: str, paths: Sequence[Path]) -> str:
+        results = self._results_beside(tool, paths)
+        if results is not None:
+            return ALLOW_FIRST.format(agent=self.agent, paths=self.files.listed(paths), results=results)
+        use = "write its results into" if tool == "cellucid_results" else "open"
+        return ALLOW_PATHS.format(agent=self.agent, use=use, paths=self.files.listed(paths))
+
+    def allow(self, tool: str, paths: Sequence[Path]) -> None:
+        """The person answered :meth:`allow_question` with yes."""
+        results = self._results_beside(tool, paths)
+        for path in paths:
+            self.files.allow(path)
+        if results is not None:
+            self.files.allow_results(results)
+
+    def not_allowed(self, paths: Sequence[Path]) -> dict[str, Any]:
+        return _tool_error(self.files.not_allowed(paths))
+
+    def start_page(self, tool: str) -> Opening | None:
+        """The page of this process, being opened with nothing in it for a call
+        of ``tool`` that needs no dataset open, or None where it is not needed:
+        a page is there, or another viewer takes the call. ``cellucid_open``
+        opens in this process's own page, and so does ``dataset_open`` where
+        nobody sees it: never in place of what the person has open elsewhere
+        on this computer."""
+        own = self._own
+        if own is None or tool not in OPENS_PAGE:
+            return None
+        with self._page_lock:
+            if own.opening is not None or own.link() is not None:
+                return None
+            if tool != OPENS_FILE and (self._choice is not None or (self.link() is not None and not (own.unseen and tool == OPENS_DATASET))):
+                return None
+            return own.start_page()
+
+    def go_on_from(self, session: Path) -> None:
+        """Go on from a session file in the dataset the page just opened by its name."""
+        assert self._own is not None
+        self._own.go_on_from(session)
+
+    def page_answered(self, link: ViewerLink | None, tool: str, args: dict[str, Any], result: dict[str, Any]) -> None:
+        """A page's answer to a call: the dataset it opened is what its viewer shows from now on."""
+        if tool != OPENS_DATASET or result.get("isError") or self._own is None or link is not self._own.link():
+            return
+        opened = data_of(result["content"][0]["text"])
+        if not opened["already_open"]:
+            self._own.page_opened(args, str(opened["name"]))
+
+    def start_opening(self, path: Path, session: Path | None) -> Opening:
+        """``cellucid_open``: open a dataset the person allowed, and go on from a session file."""
+        assert self._own is not None
+        return self._own.start_opening(self.files.existing(str(path)), None if session is None else self.files.existing(str(session)))
+
+    def wait_opened(self, opening: Opening, tell: Callable[[str], None], given_up: threading.Event) -> None:
+        """Wait until ``opening`` is open; raise with why it is not."""
+        assert self._own is not None
+        self._own.wait_for(opening, tell, given_up)
+        if opening.failure is not None:
+            raise ViewerUnavailableError("agent-viewer-not-opened", opening.failure)
+
+    def results_result(self, folder: Path | None) -> dict[str, Any]:
+        """``cellucid_results``: where the files go, once ``folder`` is chosen, and those written."""
+        if folder is not None:
+            self.files.choose_results(folder)
+        here = self._results_folder()
+        text = result_data_text(_js_json({"folder": here, "written": [str(path) for path in self.files.written]}))
+        return {"content": [{"type": "text", "text": text if here is not None or self._own is None or self._own.unseen else f"{text}\n{WINDOW_FILES}"}], "isError": False}
+
+    def show_result(self) -> dict[str, Any]:
+        """``cellucid_show``: the work goes on in a window of the person's."""
+        link, text = self.link(), IN_WINDOW
+        if link is None or not self.seen(link) or not link.connected():
+            assert self._own is not None
+            if self._own.unseen:
+                # A page that ended is opened again first: its history goes to the window.
+                self._own.ready(lambda words: None, threading.Event())
+            again = self._own.show_in_window()
+            if again is not None:
+                text = (IN_WINDOW_AGAIN[again.opened is not None] if again.unread is None else IN_WINDOW_UNREAD).format(**self._history_of(again))
+        return {"content": [{"type": "text", "text": refusal_text(text)}], "isError": False}
+
+    @staticmethod
+    def _history_of(kept: Kept) -> dict[str, Any]:
+        """What a sentence says of a history that was kept."""
+        opened = kept.opened or {"steps": 0, "not_restored": None}
+        differs = opened["not_restored"]
+        return {"steps": opened["steps"], "differs": "" if differs is None else NOT_RESTORED.format(what=quote_name(differs)), "reason": kept.unread}
+
+    def with_files(self, link: ViewerLink | None, result: dict[str, Any]) -> dict[str, Any]:
+        """A result of this process's page, and what the page does not say of
+        itself: that a window opened, or that the page went and goes on; and
+        of an unseen one where the files written meanwhile are, and once where
+        what is read goes."""
+        if self._own is None or link is None or link is not self._own.link():
+            return result
+        notes = [WINDOW_OPENED] if self._own.window_opened() else []
+        said = self._own.said_next()
+        if said is not None:
+            notes.append(HISTORY_NOW[said[0]].format(**self._history_of(said[1])))
+        failed = self._own.unseen and self._note_files(notes)
+        if not notes:
+            return result
+        told = [{"type": "text", "text": refusal_text(note)} for note in notes]
+        return {**result, "content": [*result["content"], *told], "isError": bool(result.get("isError")) or failed}
+
+    def _note_files(self, notes: list[str]) -> bool:
+        """Say in ``notes`` where the files an unseen page wrote are, each once; whether one did not arrive whole."""
+        assert self._own is not None
+        failed = False
+        with self._place_lock:
+            arrivals = [arrival for arrival in self._own.arrivals() if arrival.file not in self._placed]
+            placed = []
+            for arrival in arrivals:
+                self._placed.add(arrival.file)
+                if arrival.whole:
+                    placed.append(self.files.place(arrival.file, arrival.name))
+                else:
+                    failed = True
+                    notes.append(NOT_WRITTEN.format(name=quote_name(arrival.name)))
+            if placed:
+                notes.append(WRITTEN.format(paths=", ".join(quote_name(str(path)) for path in placed)))
+            if not self._noticed:
+                self._noticed = True
+                if not self._summaries_only:
+                    notes.append(UNSEEN_NOTICE)
+        return failed
 
     def close(self) -> None:
         with self._lock:

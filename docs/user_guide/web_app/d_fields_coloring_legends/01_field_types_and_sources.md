@@ -15,7 +15,7 @@
 In Cellucid, a **field** is simply “one value per cell”:
 
 - A **categorical field** assigns each cell a label (e.g., `B cell`, `T cell`, `cluster_7`).
-- A **continuous field** assigns each cell a number (e.g., `n_counts`, `pct_mito`, `pseudotime`).
+- A **numeric field** (a continuous one) assigns each cell a number (e.g., `n_counts`, `pct_mito`, `pseudotime`).
 
 The viewer then uses the active field to drive:
 - how points are **colored** (color-by),
@@ -45,8 +45,8 @@ Obs fields are cell-level columns such as:
 - pseudotime / diffusion pseudotime / latent dimensions (if exported as obs)
 
 In the UI, obs fields appear in two dropdowns:
-- **Coloring & filtering → Categorical obs**
-- **Coloring & filtering → Continuous obs**
+- **Coloring & filtering → Categorical fields**
+- **Coloring & filtering → Numeric fields**
 
 ### Var (variables) = per-gene (feature) values per cell
 
@@ -105,9 +105,9 @@ then with the categorical fields; its legend says so in one line ("IDs past
 2^53, read as text."), the reason in full on the line's tooltip. Whole numbers
 all within 2^53 stay numbers, exactly.
 
-### Continuous fields
+### Numeric fields
 
-Continuous fields have:
+Numeric fields have:
 - a per-cell numeric value (float-like),
 - a color mapping (a **colormap**), and
 - a visible numeric range filter (min/max).
@@ -132,10 +132,11 @@ The (i) beside each color-mapping toggle answers two questions this page
 would otherwise need paragraphs for:
 
 - **Gray for zero** (a gene with no negative value): Off, a 0 takes the color
-  scale's lowest color; On, the cells where the gene is 0 are gray beneath
-  the expressing ones ({ref}`gray-for-zero`).
-- **Log color scale**: zero, negative and missing values have no logarithm and
-  take the None color.
+  scale's lowest color; On (the default), the
+  cells where the gene is 0 are gray beneath the expressing ones
+  ({ref}`gray-for-zero`).
+- **Log color scale** (on by default for a gene shown as raw counts): zero,
+  negative and missing values have no logarithm and take the None color.
 - **Rescale to range**: On, the color map stretches across the visible range;
   Off, colors span the field's full data range.
 :::
@@ -157,6 +158,7 @@ From a user perspective, a field can come from:
 This matters because derived fields are still “real fields”:
 - they appear in selectors,
 - can be filtered and saved in session bundles,
+- can be computed on: PAGA, a dendrogram, label purity, condition enrichment and every other method that takes a column of the cells takes yours ({ref}`compute-own-fields`),
 - and can be deleted/restored like anything else.
 
 ---
@@ -176,12 +178,29 @@ as NumPy indexes it and as the app names the columns of a layout:
 `X_pca[3]` is `adata.obsm['X_pca'][:, 3]` (scanpy's PC4). A column of a data
 frame is `<key>[<name>]`, by its name, as pandas indexes it:
 `palantir_fate_probabilities[Beta]`. A one-dimensional array is one column,
-`<key>[0]`. A modality's element of a MuData file is `rna:X_pca[3]`.
+`<key>[0]`. An array whose columns the file names in `uns` is named by them:
+`denoised_proteins[CD3]`, not `denoised_proteins[0]`. The names are read from
+`uns['<key>_columns']` (Palantir's, for a table it stores as an array) and from
+where scvi-tools' totalVI keeps them: `uns['protein_names']` for
+`protein_expression` and `denoised_proteins`, `uns['totalVI_proteins']` for
+`denoised_proteins`, `uns['totalVI_genes']` for `denoised_genes`. A list names
+the columns when it holds one name a column, each once; otherwise they keep
+their numbers. The measured proteins themselves (`protein_expression`) are no
+columns of `obsm` in the menus: they are a modality of their own, found by the
+gene search ({ref}`anndata-protein-tables`). To name the columns of any array of your own, write that list:
+`adata.uns['my_scores_columns'] = ['tumor', 'stroma']`. A modality's element of a MuData file is `rna:X_pca[3]`.
 
-**Where they are.** In the Continuous obs menu (and, for a data frame's
-categorical column, the Categorical obs menu), after the columns of `obs` and
+A column of an `obsm` element keeps the name it has, but for one case: the
+columns Compute could only number, such as the programs of
+{ref}`gene programs <compute-gene-programs>`. Name one as you name any field, and
+it is `X_cnmf[Interferon]` everywhere.
+
+**Where they are.** In the Numeric fields menu (and, for a data frame's
+categorical column, the Categorical fields menu), after the columns of `obs` and
 your own fields, under one heading an element: `obsm['X_pca']` holds its 50
-columns. A diffusion map you compute adds its components under
+columns. A column of `obs` whose name starts with `_`, which a tool keeps for
+itself (scvi-tools' `_scvi_batch` and `_scvi_labels`), comes after the other
+columns of `obs`, before the headings. A diffusion map you compute adds its components under
 `obsm['X_diffmap']`; computed again with fewer components under the same key,
 the columns past the new width leave the menu (a view colored by one is
 colored by nothing), and Undo brings them back.
@@ -199,9 +218,9 @@ sparse matrix, each read into a dense column when you use it. Nothing is read
 when the file opens: a column's values are read when you first color or
 filter by it. There is no limit on how many: an `obsm` of 2,000 columns
 offers 2,000 fields. A column of `obsm` is never chosen for you: the coloring a
-dataset opens with, the fields Quick shows before you choose, an analysis's
-default field and a computation's Automatic pseudotime take columns of `obs`,
-as a dataset's launch defaults name them.
+dataset opens with, the fields Quick shows before you choose and an analysis's
+default field take columns of `obs`, as a dataset's launch defaults name them,
+and a computation's Automatic pseudotime one of `obs` or a field of your own.
 
 **When a name is taken.** A column of `obs` of the same name wins: if `obs`
 holds a column named `X_pca[0]`, that column is the field `X_pca[0]`, and
@@ -231,8 +250,9 @@ the element itself is the data. A copy of one (**Duplicate**) is written as an
 **Computations.** A pseudotime input ({ref}`gene trends <compute-gene-trends>`)
 may be given a column of `obsm`, `X_diffmap[1]`: the recipe records the
 element and the column, so the result goes out of date when the element is
-replaced. A computation groups the cells by a column of `obs`: a data frame's
-categorical column is not offered as a grouping.
+replaced. A computation groups the cells by a column of `obs` or a field of your
+own: a data frame's categorical column is not offered as a grouping.
+**Duplicate** it, and group by the copy.
 
 **Agents.** `fields_list` names each element's columns once (`X_pca`, 50
 columns, `0-49`), never a key a column; `dataset_summary` counts them apart
@@ -249,7 +269,7 @@ from the columns of `obs`.
 
 ### All-constant or all-missing fields
 
-- A continuous field with no finite value in any cell has no color scale, and
+- A numeric field with no finite value in any cell has no color scale, and
   Cellucid says so rather than inventing a range: `Field "<key>" has no value
   in any of <n> cells, so it has no color scale.`
 - If every cell holds the same value there is no range at all, and none is

@@ -11,8 +11,8 @@
 
 ## Turning it on
 
-**Show cell info** is in **Coloring & filtering**, under the field selectors
-and above **Legend**. It is on by default; untick it to turn the card off. A
+**Show cell info** is in **Coloring & filtering**, between **Legend** and
+**Filters**. It is on by default; untick it to turn the card off. A
 saved session remembers it.
 
 Rest the pointer on a cell and a card appears beside it. Move to
@@ -28,12 +28,17 @@ as before.
 From top to bottom:
 
 - **The value the view is colored by**, beside a dot in the cell's own color.
-  For a category it is the category label; for a gene or a continuous field it
+  For a category it is the category label; for a gene or a numeric field it
   is the number, to six significant figures (a count up to 999,999 is
   written whole). The field's name is under it; a gene's carries the units of
   its values when they are not as stored (`Ins1 · log1p(norm.)`: Data mapping ›
   Expression values).
-- **Where that value sits on the color scale**, for a continuous field or a
+- **What a model said of the cell**, where the view is colored by cell types a model
+  predicted ({ref}`compute-celltypist`): the cell's own label, how sure the model is,
+  and what came next: `Predicted: Tcm/Naive helper T cells · 0.93, then Treg · 0.21`. The
+  category above it may be another one: it is the label the cell's cluster voted for. Once
+  you rename or merge a label the labels are yours, and the line goes.
+- **Where that value sits on the color scale**, for a numeric field or a
   gene: the active color map with a marker at the cell's value and the scale's
   ends below it. A log color scale is placed on the log axis.
 - **How many cells of that category are visible in the view**, for a
@@ -58,8 +63,10 @@ never picked.
 
 The card is designed to cost nothing you can see, even on millions of cells:
 
-- **It never loads anything.** It reads only fields that are already in
-  memory. A field that is not loaded is not shown, rather than fetched.
+- **It downloads nothing.** It reads only fields that are already in
+  memory. A field that is not loaded is not shown, rather than fetched. What a
+  model said of the cells is the one thing it asks for: short columns this browser
+  computed and keeps, read once, when the page is idle.
 - **It never redraws the plot.** The card is a page element moved over the
   canvas; the scene is not rendered again for it.
 - **A lookup only when the pointer rests.** Moving the pointer only records

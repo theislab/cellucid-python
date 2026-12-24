@@ -67,11 +67,16 @@ value is unique; logical and integer columns with `NA` become nullable. Convert
 the column before calling. See
 {doc}`../c_data_preparation_api/04_obs_cell_metadata`.
 
-## Symptom: “there is a hidden `.<name>.<pid>.partial` next to my store”
+## Symptom: “there is a hidden `.<name>.<computer>.<namespace>.<pid>.partial` next to my store”
 
 The store is written there first and renamed into place when complete. A
-leftover one means R was killed during the write; it is not a store, so delete
-it.
+leftover one means R (or Python's `prepare()`, which names it the same) was
+killed during the write; it is not a store. `<namespace>` is the process-id
+namespace on Linux (a number; a container has its own) and empty elsewhere.
+The next write of the same store from the computer and namespace it names
+removes it; from another computer (a cluster's nodes share a folder) or
+another container whether its process still writes cannot be known, so
+delete it yourself once nothing writes there.
 
 ## Symptom: “the `.zarr.zip` does not open”
 

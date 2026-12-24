@@ -5,9 +5,9 @@ Serves one dataset to the Cellucid viewer, which reads it itself.
 
 The web app reads every format of the input format registry in the browser
 (``input_formats.json``): AnnData (``.h5ad``, Zarr), MuData (``.h5mu``, MuData
-Zarr), Loom, 10x Cell Ranger ``.h5`` files and ``outs/`` folders, MatrixMarket
-folders, and R objects (``.rds``, ``.rda``/``.RData``, gzipped or not). The
-formats that allow it are read with HTTP range requests -- only the bytes a
+Zarr), Loom, 10x Cell Ranger ``.h5`` files and ``outs/`` folders, Xenium output folders,
+SpatialData Zarr stores, MatrixMarket folders, and R objects (``.rds``, ``.rda``/``.RData``,
+gzipped or not). The formats that allow it are read with HTTP range requests -- only the bytes a
 view needs are transferred -- and the single-stream ones (R objects,
 MatrixMarket text) are read once from the start. This server therefore
 computes nothing per request. It serves:
@@ -57,11 +57,12 @@ Usage:
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import logging
-import math
 import re
+import secrets
 import threading
 import webbrowser
 from collections.abc import Callable, Mapping, Sequence
@@ -71,8 +72,9 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
+from ._addresses import CELLUCID_WEB_URL, DEFAULT_HOST, DEFAULT_PORT
 from ._anndata_files import (
     ANNDATA_KINDS,
     MUDATA_KINDS,
@@ -88,18 +90,19 @@ from ._anndata_files import (
 )
 from ._console import console_print
 from ._contracts import (
+    ArgumentError,
+    ViewerError,
+    WebCacheError,
     _require_dataset_id,
     _require_dataset_name,
 )
 from ._file_versions import file_version, open_shared, path_version
-from ._launch_defaults import launch_defaults
+from ._launch_defaults import launch_defaults, named_genes
 from ._plural import plural
+from ._refusal import CodedOSError
 from ._served_store import NotReady, SourceChanged, StoreBody, require_cache_bytes
 from ._server_base import (
-    CELLUCID_WEB_URL,
-    DEFAULT_HOST,
-    DEFAULT_PORT,
-    WEB_ASSET_INVENTORY_FILENAME,
+    REFUSAL_HEADER,
     CellucidThreadingHTTPServer,
     CORSMixin,
     _web_cache_dir,
@@ -115,9 +118,11 @@ from ._server_base import (
     public_viewer_url,
     require_allowed_hosts,
     require_server_port,
+    web_asset_path,
 )
 from ._viewer_channel import CHANNEL_ROUTE, accept_viewer_channel
-from .data_mapping import EmbeddingKeySpec
+from .data_mapping import EmbeddingKeySpec, default_modality
+from .prepare_data._data import say_note
 
 if TYPE_CHECKING:
     import anndata
@@ -125,8 +130,12 @@ if TYPE_CHECKING:
     import pandas as pd
 
     from ._served_store import PriorityStore
+    from .web_cache import WebBuild
 
 logger = logging.getLogger("cellucid.anndata_server")
+
+#: An ``Accept-Encoding`` that takes gzip: names it, and not at quality 0.
+_TAKES_GZIP = re.compile(r"(?:^|[\s,])gzip(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))", re.IGNORECASE)
 
 #: The one query a direct-AnnData viewer URL carries, in every place such a
 #: URL is built, so the loopback form and the network form cannot drift.
@@ -192,16 +201,81 @@ class _ServedStore:
     generated_etag: str = ""
 
 
+#: Given in place of data: the server serves the viewer's page with no dataset,
+#: and the page opens what is asked for in it (a sample, a link), as
+#: www.cellucid.com does. For ``cellucid mcp`` (:mod:`cellucid._agent_viewer`);
+#: None is refused as data, since a person passes that by mistake.
+NO_DATASET: Any = object()
+
 #: The formats a server serves by path in priority order besides AnnData,
 #: read on the kernel (:mod:`cellucid._served_store`, :mod:`cellucid._served_formats`):
 #: MuData, Loom, 10x Cell Ranger files and ``outs/`` folders.
-PRIORITY_SOURCE_KINDS = MUDATA_KINDS | frozenset({"loom", "tenx-h5", "tenx-outs"})
+PRIORITY_SOURCE_KINDS = MUDATA_KINDS | frozenset({"loom", "tenx-h5", "tenx-outs", "xenium-outs"})
+
+
+#: What the system says of a name no file has: gone, or a name it cannot hold.
+_NO_SUCH_FILE = frozenset({errno.ENOENT, errno.ENOTDIR, errno.ENAMETOOLONG, errno.EINVAL})
 
 
 def _unreadable(error: OSError) -> str:
     """What a dataset list says of a file served as it is that is gone."""
     name = Path(error.filename).name if error.filename else "The served file"
     return f"{name} is no longer readable"
+
+
+class _UnreadableKey(Exception):
+    """A key of a served Zarr folder whose file the system does not let be reached."""
+
+    def __init__(self, name: str, error: OSError) -> None:
+        super().__init__(name)
+        self.answer = _unreadable_answer(name, error)
+
+
+def _unreadable_answer(name: str, error: OSError) -> tuple[int, dict[str, str], bytes]:
+    """The answer for a file that could not be opened: ``404`` where there is
+    none, else ``500`` with the system's reason (never its path). A Zarr reader
+    takes a ``404`` as "absent", and a chunk that is there but cannot be read
+    (no permission, too many open files, a network drive's fault) is not its
+    fill value."""
+    absent = error.errno in _NO_SUCH_FILE
+    reason = error.strerror or "the system gave no reason"
+    message = f"{name} is no longer readable" if absent else f"{name} could not be read: {reason}"
+    return _refusal_answer(404 if absent else 500, "viewer-file-unreadable", message)
+
+
+def _refusal_answer(status: int, code: str, message: str) -> tuple[int, dict[str, str], bytes]:
+    """The answer that refuses a request by a rule of this server: the
+    sentence a person reads in the page, and the code of the rule
+    (:data:`~cellucid._server_base.REFUSAL_HEADER`), by which the page tells
+    it from an error of a host that is not Cellucid's
+    (``formats/io/byte-source.js``, ``ownFaultOf``)."""
+    body = message.encode("utf-8")
+    return status, {"Content-Type": "text/plain", "Content-Length": str(len(body)), REFUSAL_HEADER: code}, body
+
+
+def _failure_answer(error: Exception, path: str) -> tuple[int, dict[str, str], bytes]:
+    """The answer to a request for ``path`` that ended with ``error``, over
+    HTTP and to a widget alike.
+
+    A :class:`ViewerError` is written for the person, and is the answer. The
+    words of any other error may name files of this computer: they go to the
+    log, and the answer says where that is."""
+    if isinstance(error, NotReady):
+        return _not_ready_answer(error)
+    if isinstance(error, SourceChanged):
+        return _source_changed_answer(error)
+    if isinstance(error, _UnreadableKey):
+        return error.answer
+    if isinstance(error, ViewerError):
+        logger.debug("Refused %s: %s", path, error)
+        return _refusal_answer(500, error.code, str(error))
+    logger.error("Error handling %s", path, exc_info=error)
+    return _refusal_answer(
+        500,
+        "viewer-fault",
+        "Cellucid's server in Python failed on this request for a reason it did not foresee. "
+        "The terminal or the notebook it runs in shows the error.",
+    )
 
 
 def _canonical_store_key(text: str) -> str | None:
@@ -223,8 +297,12 @@ def _resolve_store_route(served: _ServedStore, route: str) -> Path | tuple[Store
 
     A Zarr store folder is answered key by key; an absent key is None, which
     a Zarr reader reads as "absent" (an unwritten chunk is its fill value). A
-    key may not leave the store.
+    key may not leave the store. So a key is absent only in a store that is
+    there: a folder gone from its place raises :class:`SourceChanged`, and a
+    file the system does not let be reached :class:`_UnreadableKey`.
     """
+    if served.store is None and served.priority is None:
+        return None
     if served.layout != "folder":
         assert served.store is not None
         return served.store.path if route == served.route_name else None
@@ -243,7 +321,14 @@ def _resolve_store_route(served: _ServedStore, route: str) -> Path | tuple[Store
     path = served.store.path.joinpath(*PurePosixPath(key).parts)
     try:
         resolved = path.resolve(strict=True)
-    except (OSError, RuntimeError):
+    except OSError as error:
+        if error.errno not in _NO_SUCH_FILE:
+            raise _UnreadableKey(path.name, error) from error
+        if not served.store.path.is_dir():
+            raise SourceChanged(
+                f"{served.store.path.name} is gone from disk since the server opened it (moved, renamed "
+                "or removed): serve it again from where it is now."
+            ) from error
         return None
     if not resolved.is_file() or not resolved.is_relative_to(served.store.path):
         return None
@@ -252,27 +337,23 @@ def _resolve_store_route(served: _ServedStore, route: str) -> Path | tuple[Store
 
 def _source_changed_answer(changed: SourceChanged) -> tuple[int, dict[str, str], bytes]:
     """The answer to a key of a store in priority order whose file changed on
-    disk since it was opened (:class:`~cellucid._served_store.SourceChanged`):
+    disk since it was opened, or of a Zarr folder that is gone
+    (:class:`~cellucid._served_store.SourceChanged`):
     ``409``, as a file served as it is answers one that changed while it was
     read, with the message. The viewer refuses the store's reads from then on
     and says it changed on disk (``formats/zarr/stores/http.js``)."""
-    body = str(changed).encode("utf-8")
-    return 409, {"Content-Type": "text/plain", "Content-Length": str(len(body))}, body
+    return _refusal_answer(409, "viewer-file-changed", str(changed))
 
 
 def _not_ready_answer(waiting: NotReady) -> tuple[int, dict[str, str], bytes]:
-    """The answer to a key of a file's matrix the store has not counted yet
-    (:class:`~cellucid._served_store.NotReady`): ``503``, ``Retry-After`` the
-    whole seconds left at its pace (one second, its resolution, before it has
-    one), and the message saying how far it is. The viewer waits exactly that
-    long and shows the message; a wait the server names is never counted as a
-    failure there (``formats/io/byte-source.js``, ``withRetries``), so a
-    count of any length is waited for."""
+    """The answer to a key whose bytes the store is still making
+    (:class:`~cellucid._served_store.NotReady`): ``503``, ``Retry-After`` one
+    second, and the message saying how far it is. The viewer shows the message
+    and asks again then; a wait the server names is never counted as a
+    failure there (``formats/io/byte-source.js``, ``withRetries``), so what
+    takes any time to make is waited for."""
     body = str(waiting).encode("utf-8")
-    headers = {"Content-Type": "text/plain", "Content-Length": str(len(body))}
-    seconds = 1 if waiting.seconds is None else max(1, math.ceil(waiting.seconds))
-    headers["Retry-After"] = str(seconds)
-    return 503, headers, body
+    return 503, {"Content-Type": "text/plain", "Content-Length": str(len(body)), "Retry-After": "1"}, body
 
 
 class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
@@ -282,6 +363,9 @@ class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
     Routes:
         /_cellucid/anndata/<name>[/<key>] - The store's bytes (GET, HEAD, Range)
         /_cellucid/datasets - The dataset, its store, and its launch choices
+        /_cellucid/dataset?name=<path> - The address of another dataset of this
+            computer, by its path; only of a server that reads them
+            (:attr:`AnnDataServer.dataset_at`), and only for its viewer's page
         /_cellucid/health - Health check
         /_cellucid/info - Server info
         /_cellucid/protocol - The viewer channel, and the commands and events it carries
@@ -305,19 +389,20 @@ class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
         server_info: dict,
         health: dict,
         datasets: Callable[[], dict[str, Any]],
-        serve_web_ui: bool,
-        web_cache_dir: Path,
+        web: WebBuild | None,
         allowed_hosts: frozenset[str],
+        dataset_at: tuple[str, Callable[[str], dict[str, str]]] | None = None,
         **kwargs,
     ):
         self.served = served
+        self.dataset_at = dataset_at
         self.server_info = server_info
         self.health = health
         #: The dataset list, made at each request: a file served as it is is
         #: described as it is then (its size and validator).
         self.datasets = datasets
-        self.serve_web_ui = serve_web_ui
-        self.web_cache_dir = web_cache_dir
+        #: The build of the web app this server serves, None when it serves none.
+        self.web = web
         # Read by CORSMixin.parse_request, which runs inside super().__init__().
         self.allowed_hosts = allowed_hosts
         super().__init__(*args, **kwargs)
@@ -342,15 +427,12 @@ class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
         raw_path = self._request_path()
         assert raw_path is not None
         try:
-            if self.serve_web_ui and self.handle_web_asset_get(raw_path, head_only=head_only):
-                return
-            if self.serve_web_ui and (
-                raw_path == f"/{WEB_ASSET_INVENTORY_FILENAME}"
-                or raw_path == "/assets"
-                or raw_path.startswith("/assets/")
-            ):
-                self.send_error_response(404, "Web asset is not declared by the active build")
-                return
+            if self.web is not None:
+                if self._answer_web_file(self.web, web_asset_path(raw_path), head_only=head_only):
+                    return
+                if raw_path == "/assets" or raw_path.startswith("/assets/"):
+                    self.send_error_response(404, "The web app has no such file")
+                    return
             path = raw_path.lstrip("/")
             if path in ("", "index.html"):
                 self.send_error_response(503, "Cellucid viewer UI unavailable")
@@ -363,9 +445,11 @@ class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
                     datasets = self.datasets()
                 except OSError as error:
                     # The file served as it is is gone (or unreadable).
-                    self.send_error_response(404, _unreadable(error))
+                    self.send_error_response(404, _unreadable(error), refusal="viewer-file-unreadable")
                     return
                 self.send_json(datasets, head_only)
+            elif path == "_cellucid/dataset" and self.dataset_at is not None:
+                self._handle_dataset_at(*self.dataset_at, head_only=head_only)
             elif path == "_cellucid/protocol":
                 self.send_json(_protocol_capability_document(), head_only)
             elif path == CHANNEL_ROUTE:
@@ -379,37 +463,34 @@ class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
             # canceled read. There is no socket left to answer on.
             self.close_connection = True
             logger.debug("Client disconnected while receiving %s", raw_path)
-        except Exception:
-            logger.exception("Error handling %s", raw_path)
-            self.close_connection = True
-            self.send_error_response(500, "Internal server error")
+        except Exception as error:
+            # A store's bytes are made before any header is sent; an error
+            # not foreseen may come after some were, so the connection ends.
+            if not isinstance(error, (NotReady, SourceChanged, _UnreadableKey, ViewerError)):
+                self.close_connection = True
+            self._send_answer(_failure_answer(error, raw_path))
 
     def _handle_store(self, route: str, *, head_only: bool) -> None:
-        try:
-            resolved = _resolve_store_route(self.served, route)
-            if resolved is None:
-                self.send_error_response(404, f"Not found: {ANNDATA_ROUTE_PREFIX}{route}")
-            elif isinstance(resolved, Path):
-                self._send_file(resolved, head_only=head_only)
-            else:
-                self._send_bytes(resolved[0], resolved[1], head_only=head_only)
-        except NotReady as waiting:
-            # Raised before any header is sent: the bytes are made first.
-            self._send_not_ready(waiting)
-        except SourceChanged as changed:
-            # Raised before any header is sent, as NotReady is.
-            status, headers, body = _source_changed_answer(changed)
-            self.send_response(status)
-            for name, value in headers.items():
-                self.send_header(name, value)
-            self.end_headers()
-            if self.command != "HEAD":
-                self._response_writer().write(body)
+        resolved = _resolve_store_route(self.served, route)
+        if resolved is None:
+            self.send_error_response(404, f"Not found: {ANNDATA_ROUTE_PREFIX}{route}")
+        elif isinstance(resolved, Path):
+            self._send_file(resolved, head_only=head_only)
+        else:
+            self._send_bytes(resolved[0], resolved[1], head_only=head_only)
 
-    def _send_not_ready(self, waiting: NotReady) -> None:
-        """``503``: a file's matrix the store has not counted yet; ``Retry-After``
-        the seconds left at its pace (none before it has one), the body how far it is."""
-        status, headers, body = _not_ready_answer(waiting)
+    def _handle_dataset_at(self, token: str, at: Callable[[str], dict[str, str]], *, head_only: bool) -> None:
+        """Another dataset of this computer by its path, for the viewer's page alone."""
+        given = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
+        if not secrets.compare_digest(given.encode("utf-8", "replace"), token.encode()):
+            self.send_error_response(403, "Only the viewer's page may ask for a dataset by its path")
+            return
+        name = parse_qs(urlparse(self.path).query).get("name", [""])[0]
+        self.send_json(at(name), head_only)
+
+    def _send_answer(self, answer: tuple[int, dict[str, str], bytes]) -> None:
+        """Send a whole answer: its status, headers and body (no body to a ``HEAD``)."""
+        status, headers, body = answer
         self.send_response(status)
         for name, value in headers.items():
             self.send_header(name, value)
@@ -445,12 +526,46 @@ class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
         tags = {tag.strip().removeprefix("W/") for tag in condition.split(",")}
         return etag in tags or "*" in tags
 
-    def _not_modified(self, etag: str) -> bool:
+    def _answer_web_file(self, web: WebBuild, path: str, *, head_only: bool) -> bool:
+        """Answer the web app's file at ``path``; False when the build has none there.
+
+        A file is sent compressed as its source sent it, to a browser that
+        takes gzip, so a page opened through an SSH tunnel costs a third of
+        the bytes and this process compresses nothing. Its tag is the digest
+        of its content: a page loaded again is sent nothing it holds.
+        """
+        try:
+            file = web.file(path)
+        except WebCacheError as error:
+            self.send_error_response(HTTPStatus.SERVICE_UNAVAILABLE, str(error))
+            return True
+        if file is None:
+            return False
+        gzipped = file.gzipped and _TAKES_GZIP.search(self._request_headers().get("Accept-Encoding", "")) is not None
+        etag = f'"{file.asset.sha256}{"-gzip" if gzipped else ""}"'
+        if self._not_modified(etag, Vary="Accept-Encoding"):
+            return True
+        body = file.data if gzipped else file.plain()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", file.asset.content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("ETag", etag)
+        self.send_header("Vary", "Accept-Encoding")
+        if gzipped:
+            self.send_header("Content-Encoding", "gzip")
+        self.end_headers()
+        if not head_only:
+            self._response_writer().write(body)
+        return True
+
+    def _not_modified(self, etag: str, **headers: str) -> bool:
         """Answer 304 when the browser already holds this version (``If-None-Match``)."""
         if not self._holds_version(etag):
             return False
         self.send_response(HTTPStatus.NOT_MODIFIED)
         self.send_header("ETag", etag)
+        for name, value in headers.items():
+            self.send_header(name, value)
         self.end_headers()
         return True
 
@@ -489,8 +604,8 @@ class AnnDataRequestHandler(CORSMixin, BaseHTTPRequestHandler):
         """
         try:
             file = open_shared(path)
-        except OSError:
-            self.send_error_response(404, f"{path.name} is no longer readable")
+        except OSError as error:
+            self._send_answer(_unreadable_answer(path.name, error))
             return
         try:
             size, etag = file_version(file.fileno())
@@ -565,6 +680,22 @@ def _names_version(store: AnnDataStore) -> Any:
     return path_version(store.path)
 
 
+def _require_own_files(store: AnnDataStore) -> None:
+    """Refuse a folder of files one of which is a link to a file elsewhere.
+
+    Only what the folder holds is served (``_store_body``): such a file would
+    be listed and then not found.
+    """
+    linked = [name for name in store.files or () if not (store.path / name).resolve().is_relative_to(store.path)]
+    if linked:
+        more = f" (and {len(linked) - 1} more)" if len(linked) > 1 else ""
+        raise ArgumentError(
+            "argument-folder-link",
+            f"{linked[0]}{more} in {store.path} is a link to {(store.path / linked[0]).resolve()}, which is outside "
+            "the folder and is not served. Give the folder the files themselves are in, or put a copy of each in this one."
+        )
+
+
 def _describe_layout(store: AnnDataStore) -> str:
     label = str(input_formats_label(store.kind))
     if store.layout == "zip":
@@ -618,7 +749,8 @@ class _HostViewer:
     def __init__(self, server: AnnDataServer) -> None:
         import secrets
 
-        from ._agent_link import ViewerAgentPort, publish_viewer
+        from ._agent_endpoint import publish_viewer
+        from ._agent_link import ViewerAgentPort
         from ._viewer_channel import (
             register_event_callback,
             send_viewer_command,
@@ -655,13 +787,10 @@ class _HostViewer:
         publish_viewer(self.viewer_id, self.port, runtime=server.runtime)
 
     def _deliver(self, message: dict[str, Any]) -> None:
-        from ._viewer_channel import ViewerProtocolError
         from .jupyter._wire import _AGENT_EVENT_TYPES, _require_inbound_jupyter_event
 
-        try:
-            event, data = _require_inbound_jupyter_event(message)
-        except (TypeError, ValueError) as error:
-            raise ViewerProtocolError(str(error)) from error
+        # An event that breaks a rule raises ViewerProtocolError: the channel closes.
+        event, data = _require_inbound_jupyter_event(message)
         if event in _AGENT_EVENT_TYPES:
             self.port.deliver(event, data)
         elif event == "command_error" and data["command"].startswith("agent_"):
@@ -672,7 +801,7 @@ class _HostViewer:
 
     def close(self) -> None:
         """The server stops: agents hear it, the page keeps its last view."""
-        from ._agent_link import withdraw_viewer
+        from ._agent_endpoint import withdraw_viewer
         from ._viewer_channel import unregister_event_callback
 
         self.port.stopped("the viewer was stopped")
@@ -682,13 +811,12 @@ class _HostViewer:
         unregister_event_callback(self.viewer_id, self.viewer_token)
 
 
-class ServerBindError(OSError):
+class ServerBindError(CodedOSError):
     """The server could not bind its address: an ``OSError`` of the
-    operating system's ``errno``, said in one sentence (``bind_refusal``),
-    without the ``[Errno n]`` prefix."""
-
-    def __str__(self) -> str:
-        return str(self.strerror)
+    operating system's ``errno``, said in one sentence (``bind_refusal``).
+    ``code`` names what failed, as cellucid-r's ``cellucid_viewer_error``
+    names it: ``"viewer-host"``, ``"viewer-port-taken"`` or
+    ``"viewer-port-refused"``."""
 
 
 def _argument_spelling(name: str, value: object) -> str:
@@ -696,8 +824,9 @@ def _argument_spelling(name: str, value: object) -> str:
     return f"{name}={value!r}"
 
 
-def bind_refusal(error: OSError, host: str, port: int, *, spelled: Callable[[str, object], str]) -> str | None:
-    """Why the server could not bind ``host:port``, with the setting that
+def bind_refusal(error: OSError, host: str, port: int, *, spelled: Callable[[str, object], str]) -> tuple[str, str] | None:
+    """Why the server could not bind ``host:port``, as the code of the reason
+    (:class:`ServerBindError`) and the sentence with the setting that
     resolves it, or None for another failure. One sentence for the API and
     ``cellucid serve``; ``spelled(name, value)`` writes a setting as the
     caller gives it (``port=9000``, ``--port 9000``). cellucid-r's
@@ -706,20 +835,20 @@ def bind_refusal(error: OSError, host: str, port: int, *, spelled: Callable[[str
     import socket
 
     if isinstance(error, socket.gaierror) or error.errno == errno.EADDRNOTAVAIL:
-        return (
+        return "viewer-host", (
             f"Host {host!r} is not an address this machine can serve from. Use {spelled('host', '127.0.0.1')} to "
             f"serve only this computer, which is the default, or {spelled('host', '0.0.0.0')} to accept "
             "connections from other machines."
         )
     if error.errno == errno.EADDRINUSE:
-        return (
+        return "viewer-port-taken", (
             f"Port {port} is already in use on {host}, so Cellucid could not start its server there. Another "
             "program is listening on that port, often an earlier Cellucid that was never stopped. Serve on a "
             f"different port with {spelled('port', 9000)}, or let the operating system pick a free one with "
             f"{spelled('port', 0)} and use the Viewer URL it prints."
         )
     if error.errno in {errno.EACCES, errno.EPERM} and error.filename is None:
-        return (
+        return "viewer-port-refused", (
             f"The operating system refused to let Cellucid bind {host}:{port}. Ports below 1024 need "
             f"administrator rights on most systems, so choose a higher port such as {spelled('port', 8765)}, "
             f"or {spelled('port', 0)} for any free port."
@@ -792,9 +921,9 @@ class AnnDataServer:
         data : str, Path, AnnData or MuData
             A file or folder in any format Cellucid reads (``.h5ad``, a zipped
             Zarr store, a Zarr store folder, ``.h5mu`` or MuData Zarr,
-            ``.loom``, a 10x ``.h5`` file or ``outs/`` folder, a MatrixMarket
-            folder, ``.rds``/``.rda``/``.RData``, gzipped or not), or an
-            AnnData or MuData object. A leading ``~`` in a path is expanded to
+            ``.loom``, a 10x ``.h5`` file or ``outs/`` folder, a Xenium output folder, a
+            SpatialData store, a MatrixMarket folder, ``.rds``/``.rda``/``.RData``, gzipped or
+            not), or an AnnData or MuData object. A leading ``~`` in a path is expanded to
             the user's home directory. An AnnData object, and an AnnData,
             MuData, Loom or 10x file whose cells are not in priority order,
             are served as a Zarr store in priority order made from them as
@@ -834,7 +963,7 @@ class AnnDataServer:
             Portable 1-180 byte ASCII identifier beginning with a letter or
             digit and otherwise using only letters, digits, ``.``, ``_``, or
             ``-``; it cannot end in ``.`` or use a Windows device name.
-            Sessions and community annotations are keyed by it. Defaults to
+            Community annotations are keyed by it. Defaults to
             ``uns['cellucid']['id']``, else made from the file's name without
             its extension, or from the object's label (``AnnData (N cells)``) (said in one line).
         obs_keys : sequence of str, optional
@@ -877,14 +1006,15 @@ class AnnDataServer:
             the first). Set only
             for multimodal data.
         serve_web_ui : bool
-            Establish and serve the exact current web build, its own files
+            Serve the web app, the build its address publishes now, its files
             with the cross-origin isolation headers a host of the app sends
             (:meth:`cellucid._server_base.CORSMixin.isolation_headers`); the
             data routes carry none.
         web_source_url : str
             Origin publishing the web asset inventory.
         web_cache_dir : str or Path, optional
-            Directory holding the active verified web build.
+            The folder that keeps the web app on this computer
+            (:func:`~cellucid.get_web_cache_dir` when None).
         allowed_hosts : sequence of str, optional
             Extra ``Host`` names this server answers to, needed only behind a
             reverse proxy such as ``jupyter-server-proxy``. Each entry is one
@@ -895,14 +1025,13 @@ class AnnDataServer:
             What a store served in priority order (an object, or a file not in
             priority order) keeps of what it makes, in bytes, least recently used
             first out: the genes it renumbered and sorted for the chunks it
-            answers. None keeps a 64th of the machine's memory (256 MiB on a 16 GB
+            answers. None keeps a 64th of the memory this process may use (256 MiB on a 16 GB
             machine), at most the share the web app gives its decoded chunks, and
             cellucid-r's ``cache_bytes`` keeps; 0 keeps nothing (each gene is made
             again when it is read again).
         """
         self.dataset_name: str = ""
         self.dataset_id: str = ""
-        self.declared_dataset_id: str | None = None
         given_name = (
             None if dataset_name is None else _require_dataset_name(dataset_name, label="dataset_name")
         )
@@ -913,13 +1042,13 @@ class AnnDataServer:
         #: What a store served in priority order keeps of what it makes (bytes).
         self.cache_bytes = require_cache_bytes(cache_bytes)
         if type(open_browser) is not bool:
-            raise TypeError("open_browser must be a boolean")
+            raise ArgumentError("argument-flag", "open_browser must be a boolean")
         if type(quiet) is not bool:
-            raise TypeError("quiet must be a boolean")
+            raise ArgumentError("argument-flag", "quiet must be a boolean")
         self.open_browser = open_browser
         self.quiet = quiet
         if type(serve_web_ui) is not bool:
-            raise TypeError("serve_web_ui must be a boolean")
+            raise ArgumentError("argument-flag", "serve_web_ui must be a boolean")
         self.serve_web_ui = serve_web_ui
         self.web_source_url = web_source_url
         self.web_cache_dir = (
@@ -927,6 +1056,8 @@ class AnnDataServer:
             if web_cache_dir is not None
             else _web_cache_dir()
         )
+        #: The build of the web app served, from the start to the end of this server.
+        self.web: WebBuild | None = None
         self._server: CellucidThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._running = False
@@ -946,8 +1077,8 @@ class AnnDataServer:
         #: What opened the viewer, as ``/_cellucid/info`` names it and every
         #: sentence of the viewer names it (the shared protocol's
         #: ``runtimes``): "python" (a script or session), "jupyter" (a notebook
-        #: kernel), "cellucid-serve" (``cellucid serve``), "cellucid-mcp"
-        #: (``cellucid mcp --open``); set by what opens it
+        #: kernel), "cellucid-serve" (``cellucid serve``), "cellucid-replay"
+        #: (:func:`cellucid.replay`), "cellucid-mcp" (``cellucid mcp --open``); set by what opens it
         #: (:func:`serve_anndata`, :class:`AnnDataViewer`, the CLI).
         self.runtime = "python"
         #: Whether the page this server opens holds a viewer channel of its
@@ -956,6 +1087,10 @@ class AnnDataServer:
         #: agent apps on this computer (``cellucid mcp``). A notebook viewer's
         #: server leaves it off: :class:`AnnDataViewer` holds the channel.
         self.viewer_channel = False
+        #: The token of the viewer's page and what answers it of a path of this
+        #: computer (:meth:`cellucid._datasets_beside.DatasetsBeside.at`), where
+        #: the page may read other datasets than its own; None: it reads none.
+        self.dataset_at: tuple[str, Callable[[str], dict[str, str]]] | None = None
         self._host_viewer: _HostViewer | None = None
 
         try:
@@ -995,13 +1130,9 @@ class AnnDataServer:
         name, or ``AnnData (2,638 cells)`` for an object); ``id_label``: what
         its id is made from (:func:`_label_id`; a file's name without its
         extension). An id made so is said in one line, with how to set it:
-        sessions are kept under it.
+        community annotations go by it.
         """
         declared_id, declared_name = declared
-        # The id the data declares, whatever id it is served under: a session
-        # saved under the id given is applied back to it (the viewer's
-        # apply_session_to_anndata names the id it served it under).
-        self.declared_dataset_id = declared_id if isinstance(declared_id, str) and declared_id else None
         if given_id is None and declared_id is not None:
             given_id = _require_dataset_id(declared_id, label="uns['cellucid']['id']")
         if given_name is None and declared_name is not None:
@@ -1013,7 +1144,7 @@ class AnnDataServer:
             if not self.quiet:
                 print_detail(
                     "Dataset id",
-                    f"{given_id} (sessions are kept under it; name it with dataset_id=, "
+                    f"{given_id} (community annotations go by it; name it with dataset_id=, "
                     "--dataset-id on the command line, or uns['cellucid']['id'])",
                 )
         self.dataset_id = given_id
@@ -1027,6 +1158,12 @@ class AnnDataServer:
         **choices: Any,
     ) -> None:
         quiet = self.quiet
+        if data is NO_DATASET:
+            self._served = _ServedStore("", "", "file")
+            self.contents: AnnDataContents | None = None
+            self.defaults: dict[str, Any] = {}
+            self.server_info = self._information(None, None)
+            return
         if not quiet:
             print_step(1, 4, "Detecting format")
         if isinstance(data, str | Path):
@@ -1064,14 +1201,17 @@ class AnnDataServer:
                 self._serve_foreign_file(store, undecodable=bool(undecodable))
             else:
                 # Read once from the start by the browser (an R object, a
-                # MatrixMarket folder): served as it is.
+                # MatrixMarket folder), or in place (a SpatialData store, one
+                # of whose tables is asked for there): served as it is.
+                _require_own_files(store)
                 self._served = _ServedStore(_route_name(store, self.dataset_id), store.kind, store.layout, store=store)
         else:
             import anndata as ad
 
             mudata = is_mudata(data)
             if not mudata and not isinstance(data, ad.AnnData):
-                raise TypeError(
+                raise ArgumentError(
+                    "argument-data-type",
                     "data must be a path to a file or folder Cellucid reads, or an AnnData "
                     f"or MuData object; got {type(data).__name__}."
                 )
@@ -1094,7 +1234,11 @@ class AnnDataServer:
             )
             from ._served_store import PriorityStore
 
-            self._serve_priority(PriorityStore.of_mudata(data, cache_bytes=self.cache_bytes) if mudata else PriorityStore.of_anndata(data, cache_bytes=self.cache_bytes))  # type: ignore[arg-type]
+            # A malformed obs_keys is refused with the launch choices (below).
+            named = choices["obs_keys"]
+            obs_keys = named if isinstance(named, Sequence) and not isinstance(named, str | bytes) else None
+            of_object = PriorityStore.of_mudata if mudata else PriorityStore.of_anndata
+            self._serve_priority(of_object(data, cache_bytes=self.cache_bytes, obs_keys=obs_keys))  # type: ignore[arg-type]
         if not quiet:
             print_success("Format detected")
         served = self._served
@@ -1112,7 +1256,7 @@ class AnnDataServer:
             contents = read_anndata_contents(served.store)
         if contents is not None and contents.n_obs <= 0:
             noun = "MuData" if served.kind in MUDATA_KINDS else "AnnData"
-            raise ValueError(f"{noun} datasets must contain at least one observation")
+            raise ArgumentError("argument-cells-none", f"{noun} datasets must contain at least one observation")
         self.contents = contents
         if not quiet:
             self._print_contents()
@@ -1121,6 +1265,12 @@ class AnnDataServer:
         if not quiet:
             print_step(3, 4, "Checking launch choices")
         self.defaults = launch_defaults(contents, **choices)
+        if "geneIdColumn" in self.defaults and not isinstance(data, str | Path):
+            # An object's column is read here; a file's when the browser opens it.
+            opened: Any = data
+            if is_mudata(data):
+                opened = opened.mod[self.defaults.get("modality") or default_modality(list(opened.mod))]
+            named_genes((opened.raw if self.defaults.get("expression") == "raw/X" else opened).var, self.defaults["geneIdColumn"])
         generated = (
             consolidated_zarr_metadata(served.store)
             if served.store is not None and served.layout == "folder" and served.store.files is None
@@ -1139,12 +1289,16 @@ class AnnDataServer:
                 generated_etag=f'"{hashlib.sha256(generated[1]).hexdigest()[:32]}"',
             )
 
+        self.server_info = self._information(served.kind, contents)
+
+    def _information(self, kind: str | None, contents: AnnDataContents | None) -> dict[str, Any]:
+        """``/_cellucid/info``: the server and what it serves; ``format`` is null where it serves no dataset."""
         from . import __version__
 
-        self.server_info = {
+        return {
             "version": __version__,
             "type": "anndata",
-            "format": served.kind,
+            "format": kind,
             "host": self.host,
             "port": self.port,
             # Null when only the browser can read the data (see above).
@@ -1213,10 +1367,12 @@ class AnnDataServer:
         self._serve_priority(priority)
 
     def _serve_priority(self, priority: PriorityStore) -> None:
-        """Serve a store in priority order; it is closed when the server stops or Python exits."""
+        """Serve a store in priority order, saying what it leaves out; it is closed when the server stops or Python exits."""
         kind = "mudata-zarr" if priority.layout == "mudata" else "zarr"
         self._served = _ServedStore(f"{self.dataset_id}.zarr", kind, "folder", priority=priority)
         self._release = priority.close
+        for note in priority.notes:
+            say_note(note)
 
     def _print_contents(self) -> None:
         contents = self.contents
@@ -1247,7 +1403,13 @@ class AnnDataServer:
         """
         if method not in ("GET", "HEAD"):
             return 405, {"Content-Type": "text/plain"}, b"Only GET and HEAD are answered"
-        route = unquote(urlparse(path).path).lstrip("/")
+        try:
+            return self._answer_read(unquote(urlparse(path).path).lstrip("/"), range_header, head_only=method == "HEAD")
+        except Exception as error:
+            return _failure_answer(error, path)
+
+    def _answer_read(self, route: str, range_header: str | None, *, head_only: bool) -> tuple[int, dict[str, str], bytes]:
+        """:meth:`answer_request`'s answer for one route; what it raises is answered there."""
         documents = {
             "_cellucid/health": self._health_document,
             "_cellucid/info": lambda: self.server_info,
@@ -1258,29 +1420,22 @@ class AnnDataServer:
             try:
                 document = documents[route]()
             except OSError as error:
-                body = _unreadable(error).encode()
-                return 404, {"Content-Type": "text/plain", "Content-Length": str(len(body))}, body
+                return _refusal_answer(404, "viewer-file-unreadable", _unreadable(error))
             body = json.dumps(document).encode("utf-8")
             headers = {"Content-Type": "application/json", "Content-Length": str(len(body))}
-            return 200, headers, b"" if method == "HEAD" else body
-        try:
-            resolved = (
-                _resolve_store_route(self._served, route[len(ANNDATA_ROUTE_PREFIX) :])
-                if route.startswith(ANNDATA_ROUTE_PREFIX)
-                else None
-            )
-        except NotReady as waiting:
-            return _not_ready_answer(waiting)
-        except SourceChanged as changed:
-            return _source_changed_answer(changed)
+            return 200, headers, b"" if head_only else body
+        resolved = (
+            _resolve_store_route(self._served, route[len(ANNDATA_ROUTE_PREFIX) :])
+            if route.startswith(ANNDATA_ROUTE_PREFIX)
+            else None
+        )
         if resolved is None:
             body = f"Not found: {route}".encode()
             return 404, {"Content-Type": "text/plain", "Content-Length": str(len(body))}, body
         try:
             file = None if not isinstance(resolved, Path) else open_shared(resolved)
-        except OSError:
-            body = f"{route} is no longer readable".encode()
-            return 404, {"Content-Type": "text/plain", "Content-Length": str(len(body))}, body
+        except OSError as error:
+            return _unreadable_answer(PurePosixPath(route).name, error)
         try:
             if file is not None:
                 size, etag = file_version(file.fileno())
@@ -1308,27 +1463,21 @@ class AnnDataServer:
             if interval is not None:
                 headers["Content-Range"] = f"bytes {start}-{end}/{size}"
             status_code = 206 if interval is not None else 200
-            if method == "HEAD" or length == 0:
+            if head_only or length == 0:
                 return status_code, headers, b""
             if file is None:
                 assert not isinstance(resolved, Path)
-                # Only the bytes asked for are made (a file's matrix not counted yet: 503).
-                try:
-                    data = resolved[0].read(start, start + length)
-                    # Bytes made while the file was written again are not answered.
-                    if self._served.priority is not None:
-                        self._served.priority.require_unchanged()
-                    return status_code, headers, data
-                except NotReady as waiting:
-                    return _not_ready_answer(waiting)
-                except SourceChanged as changed:
-                    return _source_changed_answer(changed)
+                # Only the bytes asked for are made (still being made: 503).
+                data = resolved[0].read(start, start + length)
+                # Bytes made while the file was written again are not answered.
+                if self._served.priority is not None:
+                    self._served.priority.require_unchanged()
+                return status_code, headers, data
             file.seek(start)
             body = file.read(length)
             if len(body) != length:
                 # The file shrank after its size was read.
-                message = f"{route} changed while it was read".encode()
-                return 409, {"Content-Type": "text/plain", "Content-Length": str(len(message))}, message
+                raise SourceChanged(f"{route} changed while it was read")
             return status_code, headers, body
         finally:
             if file is not None:
@@ -1342,12 +1491,17 @@ class AnnDataServer:
 
     def _datasets_document(self) -> dict[str, Any]:
         served = self._served
+        if served.store is None and served.priority is None:
+            return {"datasets": []}
         file: dict[str, Any] = {
             "url": self.file_route,
             "kind": served.kind,
             "layout": served.layout,
         }
         store = served.store
+        if served.priority is not None and served.priority.version is not None:
+            # What the browser computes on the store is found again by it.
+            file["version"] = served.priority.version
         if store is not None and served.layout != "folder":
             # The file as it is now: its size, and the validator its bytes are
             # answered with, which names this version of it to the viewer
@@ -1422,7 +1576,7 @@ class AnnDataServer:
         machines use are reported separately by ``network_urls``.
         """
         if not self._running or self._server is None:
-            raise RuntimeError("AnnDataServer URL is unavailable because the server is not running")
+            raise ViewerError("viewer-not-running", "AnnDataServer URL is unavailable because the server is not running")
         if bind_host_is_wildcard(self.host):
             return loopback_origin_for_bind(self.host, self.port)
         return format_http_origin(self.host, self.port)
@@ -1466,11 +1620,12 @@ class AnnDataServer:
     def start(self, blocking: bool = True):
         """Start this single-use server."""
         if type(blocking) is not bool:
-            raise TypeError("blocking must be a boolean")
+            raise ArgumentError("argument-flag", "blocking must be a boolean")
         if self._running:
-            raise RuntimeError("Server is already running.")
+            raise ViewerError("viewer-running", "Server is already running.")
         if self._started or self._closed:
-            raise RuntimeError(
+            raise ViewerError(
+                "viewer-single-use",
                 "AnnDataServer is single-use and has been closed. Create a new server instance."
             )
         self._started = True
@@ -1480,30 +1635,36 @@ class AnnDataServer:
                 print_step(4, 4, "Starting server")
 
             if self.serve_web_ui:
-                from .web_cache import WEB_APP_OFFLINE_NOTICE, ensure_web_ui_cached
+                from .web_cache import (
+                    WEB_APP_KEPT_NOTICE,
+                    WEB_APP_UNKEPT_NOTICE,
+                    ensure_web_ui_cached,
+                )
 
                 if not self.quiet:
                     print_detail(
-                        "Viewer UI generation",
-                        "establishing exact configured source",
+                        "Web app",
+                        f"checking the copy of {self.web_source_url}",
                     )
-                established = ensure_web_ui_cached(
+                self.web = ensure_web_ui_cached(
                     cache_dir=self.web_cache_dir,
                     source_url=self.web_source_url,
                     force=True,
                     show_progress=not self.quiet,
                 )
-                if established.unreachable is not None:
+                if self.web.unreachable is not None:
                     # Said even when quiet, as the R package says it: the app is
-                    # the cached build, not what the source publishes now.
+                    # the kept build, not what the source publishes now.
                     console_print(
                         "      "
-                        + WEB_APP_OFFLINE_NOTICE.format(
-                            source=established.source_url, build_id=established.build_id
+                        + WEB_APP_KEPT_NOTICE.format(
+                            source=self.web.source_url, reason=self.web.unreachable, build_id=self.web.build_id
                         )
                     )
                 elif not self.quiet:
-                    print_success("Viewer UI generation established")
+                    print_success("Web app ready")
+                if self.web.unkept is not None:
+                    console_print("      " + WEB_APP_UNKEPT_NOTICE.format(cache_dir=self.web.cache_dir, reason=self.web.unkept))
 
             self._server = self._bind()
             self.port = require_server_port(self._server.server_address[1])
@@ -1525,7 +1686,7 @@ class AnnDataServer:
 
             if blocking:
                 if self.open_browser and webbrowser.open(self.viewer_url) is not True:
-                    raise RuntimeError(self._browser_not_opened())
+                    raise ViewerError("viewer-browser", self._browser_not_opened())
                 self._serving = True
                 try:
                     self._server.serve_forever()
@@ -1541,7 +1702,7 @@ class AnnDataServer:
                 self._thread.start()
                 self._serve_entered.wait()
                 if self.open_browser and webbrowser.open(self.viewer_url) is not True:
-                    raise RuntimeError(self._browser_not_opened())
+                    raise ViewerError("viewer-browser", self._browser_not_opened())
         except BaseException:
             self._rollback_failed_start(shutdown=self._thread is not None)
             raise
@@ -1564,10 +1725,11 @@ class AnnDataServer:
                 if self.next_free_port and taken and 0 < port < 65535:
                     port += 1
                     continue
-                said = bind_refusal(error, self.host, port, spelled=_argument_spelling)
-                if said is None:
+                refusal = bind_refusal(error, self.host, port, spelled=_argument_spelling)
+                if refusal is None:
                     raise
-                raise ServerBindError(error.errno, said) from error
+                code, said = refusal
+                raise ServerBindError(code, error.errno, said) from error
 
     def _handler(self) -> Any:
         return partial(
@@ -1576,9 +1738,9 @@ class AnnDataServer:
             server_info=dict(self.server_info),
             health=self._health_document(),
             datasets=self._datasets_document,
-            serve_web_ui=self.serve_web_ui,
-            web_cache_dir=self.web_cache_dir,
+            web=self.web,
             allowed_hosts=self.allowed_hosts,
+            dataset_at=self.dataset_at,
         )
 
     def _serve_in_background(self) -> None:
@@ -1589,7 +1751,7 @@ class AnnDataServer:
         try:
             server = self._server
             if server is None:
-                raise RuntimeError("AnnDataServer lost its bound HTTP server before serving")
+                raise ViewerError("viewer-not-running", "AnnDataServer lost its bound HTTP server before serving")
             server.serve_forever()
         except BaseException as error:
             serving_error = error
@@ -1692,7 +1854,7 @@ class AnnDataServer:
             console_print("AnnData server stopped")
         if failures:
             details = "; ".join(f"{type(error).__name__}: {error}" for error in failures)
-            raise RuntimeError(f"AnnData server shutdown failed: {details}") from failures[0]
+            raise ViewerError("viewer-shutdown", f"AnnData server shutdown failed: {details}") from failures[0]
 
     def is_running(self) -> bool:
         """Check if the server is running."""
@@ -1756,8 +1918,8 @@ def serve_anndata(
     data : str, Path, AnnData or MuData
         A file or folder in any format Cellucid reads (``.h5ad``, AnnData
         Zarr folder or ``.zip``, ``.h5mu``, MuData Zarr, ``.loom``, a 10x
-        ``.h5`` file or ``outs/`` folder, a MatrixMarket folder,
-        ``.rds``/``.rda``/``.RData``, gzipped or not), or an AnnData or MuData
+        ``.h5`` file or ``outs/`` folder, a Xenium output folder, a SpatialData store, a
+        MatrixMarket folder, ``.rds``/``.rda``/``.RData``, gzipped or not), or an AnnData or MuData
         object. A leading ``~`` in a path is expanded to the user's home
         directory. An AnnData or MuData object, and an AnnData, MuData, Loom
         or 10x file not in priority order, are served as a Zarr store in
@@ -1818,14 +1980,14 @@ def serve_anndata(
     modality : str, optional
         The modality a multimodal dataset opens on (as for ``AnnDataServer``).
     serve_web_ui : bool
-        Establish and serve the exact current web build, its own files with
+        Serve the web app, the build its address publishes now, its files with
         the cross-origin isolation headers a host of the app sends (a viewer
         in a browser tab at a loopback address is cross-origin isolated); the
         data routes carry none.
     web_source_url : str
         Origin publishing the web asset inventory.
     web_cache_dir : str or Path, optional
-        Directory holding the active verified web build.
+        The folder that keeps the web app on this computer.
     allowed_hosts : sequence of str, optional
         Extra ``Host`` names this server answers to, needed only behind a
         reverse proxy such as ``jupyter-server-proxy``. Each entry is one bare
@@ -1835,7 +1997,7 @@ def serve_anndata(
         What a store served in priority order (an object, or a file not in
         priority order) keeps of what it makes, in bytes, least recently used
         first out: the genes it renumbered and sorted for the chunks it
-        answers. None keeps a 64th of the machine's memory (256 MiB on a 16 GB
+        answers. None keeps a 64th of the memory this process may use (256 MiB on a 16 GB
         machine), at most the share the web app gives its decoded chunks, and
         cellucid-r's ``cache_bytes`` keeps; 0 keeps nothing (each gene is made
         again when it is read again).

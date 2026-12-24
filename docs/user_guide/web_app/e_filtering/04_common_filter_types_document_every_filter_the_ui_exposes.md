@@ -20,9 +20,9 @@ Cellucid’s current “visibility stack” is built from these filter types:
 |---|---|---|---|
 | Category visibility filter | Categorical legend checkboxes | obs categorical fields | Hide clusters/samples/batches you don’t want to see |
 | Filter by cell count | Categorical legend: click a category's count, type a number | one category of a categorical field | Keep a random N cells of a category that crowds out the others |
-| Numeric range filter | Continuous legend Min/Max sliders (Filter / Live filtering) | obs continuous fields | QC gating (e.g., `n_counts`, `pct_mito`, scores) |
+| Numeric range filter | Continuous legend Min/Max sliders (Filter / Live filtering) | numeric fields | QC gating (e.g., `n_counts`, `pct_mito`, scores) |
 | Gene expression range filter | Gene legend Min/Max sliders | the active gene (var) | “Show only cells expressing gene X above Y” |
-| Outlier filter | Legend → **Outlier filter** slider | categorical obs fields of the file, once a latent space is chosen | Hide fringe/outlier-like cells within categories |
+| Outlier filter | Legend → **Outlier filter** slider | categorical fields of the file, once a latent space is chosen | Hide fringe/outlier-like cells within categories |
 
 :::{important}
 Every filter applies until it is removed, whatever the view is colored by:
@@ -41,7 +41,7 @@ cells after you color by another field, and **Filters** lists each of them.
 
 ### What it does
 
-For a categorical obs field (clusters, sample, batch, etc.):
+For a categorical field (clusters, sample, batch, etc.):
 
 - a category checkbox unchecked → cells in that category become **not visible** (when category filtering is enabled)
 - checked → cells in that category can be visible (subject to other filters)
@@ -103,7 +103,7 @@ In the continuous legend:
 
 ### What it does
 
-For a continuous obs field (QC metric/score):
+For a numeric field (QC metric/score):
 
 - sets a visible range `[min, max]`
 - cells are visible only if their value is inside the range
@@ -119,8 +119,8 @@ The complete numeric-range control, with `Live filtering` switched **off** so
 ### Semantics (exact)
 
 - **Inclusive range**: values `min ≤ v ≤ max` are kept.
-- **Missing values**: `NaN` is treated as “outside range” and is filtered out whenever the filter is active. A `NaN` in a continuous obs column is a missing value (both writers store one as `NaN`); gene expression written by `prepare()` or `cellucid_prepare()` never holds one.
-- The filter stack is an **AND** with other filters (categories, other continuous fields, etc.).
+- **Missing values**: `NaN` is treated as “outside range” and is filtered out whenever the filter is active. A `NaN` in a continuous obs column or in a gene is a missing value (both writers store one as `NaN`).
+- The filter stack is an **AND** with other filters (categories, other numeric fields, etc.).
 
 ### Sliders and number boxes
 
@@ -129,9 +129,12 @@ the exact bound applied:
 
 - **Type a bound** in the box (a decimal point or a decimal comma; `1e-3`
   works too) and press Enter or leave the box: it is applied exactly as
-  typed, so `≥ 1500` on `total_counts` from 500 to 100,000 is one entry.
+  typed, so `≥ 1500` on `total_counts` from 500 to 100,000 is one entry
+  (*1,500* too: a comma before three digits separates thousands in a field
+  that reaches 1,000).
   A value past the data's minimum or maximum is that end; text that is not
-  a number is not applied, and the box shows the bound again.
+  a number is not applied: it stays in the box, framed, with the reason on
+  it, until you type a number or the bound changes.
 - **Drag a slider** for the feel: it moves in thousandths of the track, and
   the bound it sets is the shortest decimal that tells one step from the
   next (`1500`, `50250`, `0.0485`), which the box then shows. The track's
@@ -198,9 +201,12 @@ again to change its range.
 The range is in the values the gene is shown in (**Session › Data mapping ›
 Expression values**: as stored, normalized, `log1p` or both), and when they
 are not as stored the row names them: `Ins1 · log1p(norm.): 0.5 – 2.1`.
-Changing them drops the gene's range filter and color range — a range of
-counts says nothing of log-normalized values — and the view stays colored by
-the gene, read again in the new values. A highlight made from a range keeps
+Changing them removes every gene's range filter and color range — a range of
+counts says nothing of log-normalized values — and one notice says which; the
+view stays colored by its gene, read again in the new values. Another matrix or
+other gene names keep a gene's filter where they can, whatever the view is
+colored by: see {doc}`../b_data_loading/13_data_mapping` (Genes and
+expression). A highlight made from a range keeps
 the cells it took, and its name keeps the units it was made in
 (`Ins1 · log1p(norm.): 0.5 – 2.1`; an annotation group drawn on a gene,
 `Ins1 · log1p(norm.) 0.5 – 2.1`).
@@ -220,8 +226,8 @@ hides them until you remove or disable it.
 
 ### UI name / where it lives
 
-When the active field is a categorical obs field of the file, the **Legend**
-box shows, below **Show centroids**:
+When the active field is a categorical field of the file, the **Legend**
+box shows, below the categories:
 
 - the `Outlier filter` label with its (i), and then one of:
   - a single **Choose latent space** button, with no slider, until a latent

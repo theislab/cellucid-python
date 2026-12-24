@@ -56,7 +56,9 @@ Depending on your state, the panel can show:
   the repository files it under (this id must match `annotations/config.json`).
 - **GitHub**: whether you’re connected, and your GitHub login.
 - **Repo**: the connected repo (optionally including `@branch`).
-- **Copy share link** (icon action): copies a link with `?annotations=owner/repo@branch` prefilled.
+- **Copy share link** (icon action): copies a link that opens the dataset with
+  `?annotations=owner/repo@branch` prefilled. It leaves out an access key the
+  data link carries, and says so ({ref}`link-access-keys`).
 
 Below the rows, one line at a time says what needs you:
 
@@ -191,6 +193,13 @@ part of it says so instead, naming the files GitHub accepted, and asks you to
 Pull before publishing again. One stopped because the connection was lost is
 reported as failed. Only a completed transaction reports its success text.
 
+A Pull and a Publish show a notification with **Cancel** while they run. When
+GitHub names a wait (its hourly limit of requests is reached), the
+notification says `Waiting` and its (i) for how long, and the same words stand
+in the wizard while it lists your repositories. A failed Pull or Publish keeps
+the connection and your unpublished changes, unless GitHub refused your access
+to the repository.
+
 When GitHub cannot be reached while Cellucid checks your role on the
 repository (each request already asked again while that could help), the
 status line says so and the connection is kept; the role is checked again with
@@ -236,6 +245,7 @@ Pull:
   stopped; Cellucid never switches to an in-memory cache
 - compiles the merged view in the browser
 - applies author settings from `annotations/config.json` (annotatable columns, thresholds, closed fields)
+  and the authors' merges; an author's own settings and merges that are not published yet stay
 
 One file never stops a Pull. A user file or merges file that is not valid is
 left out of the consensus on its own and reported in one warning (how many
@@ -290,7 +300,9 @@ reused. An agent's vote or suggestion, published alone, is added to the file
 the open pull request already proposes, so it never drops that pull request's
 other changes.
 
-If the connection drops while a write is under way, GitHub may or may not
+GitHub can take several seconds over a write. The card then says how long it has
+not answered (`GitHub has not answered for 4 s; still waiting.`), and **Cancel**
+stops the wait. If the connection drops while a write is under way, GitHub may or may not
 have it: Cellucid says `GitHub may already have applied this change;
 Cellucid pulls now to see.` and pulls at once, so what it knows of your file is
 GitHub's again before the next Publish. **Stop** on an agent's vote while it
@@ -331,6 +343,10 @@ The “Your identity” modal includes:
 Notes:
 
 - These fields are optional and are written to your GitHub user file only on Publish.
+- Your first **Publish** to a repository opens this modal if the fields are
+  empty, over the one you pressed it in. **Save and publish** goes on, with the
+  fields filled or not; closing it publishes nothing. It is asked once: later
+  Publishes do not open it.
 - Annotation repo validation disallows email fields (privacy).
 - For eligible exact input with no surrounding whitespace (of any length),
   typing at least three Unicode code points in either
@@ -353,7 +369,7 @@ You must be an **author** (GitHub maintain/admin on the repo) to use these contr
 
 Controls:
 
-- Dropdown: **Categorical obs** (choose a categorical column)
+- Dropdown: **Categorical fields** (choose a categorical column)
 - Buttons:
   - **Add**: add the selected column to the annotatable list
   - **Remove**: remove the selected column from the annotatable list
@@ -362,7 +378,8 @@ Controls:
 Per-column **Consensus settings** (shown only when the column is annotatable):
 
 - **Threshold** slider (maps to `annotations/config.json` threshold)
-- **Min annotators** numeric input
+- **Min annotators** numeric input: a whole number, 0 or more; anything else
+  is framed in the box, and **Apply** goes to it instead of applying
 - **Apply** (apply locally)
 - **Reset** (discard local edits)
 
@@ -382,12 +399,13 @@ The defaults, for a column with no explicit settings, are **1** minimum
 annotator and a **0.5** threshold.
 
 ```{figure} ../../../_static/screenshots/community_annotation/lifecycle-08-votable-badge.png
-:alt: The Categorical obs select holding clusters, prefixed by a ballot-box badge marking it open for voting, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
+:alt: The Categorical obs select holding clusters, the word voting beside its label, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
 :width: 496px
 
-A column that is open for annotation says “(voting)” after its name wherever
-it is offered. A column an author has closed says “(voting closed)” instead,
-and a column that was never opened says neither.
+While a column that is open for annotation is chosen, **voting** stands beside
+the select's label. A column an author has closed says **voting closed**
+instead, and a column that was never opened says neither. The open list has the
+columns under the same words.
 ```
 
 ---
@@ -396,7 +414,7 @@ and a column that was never opened says neither.
 
 Collapsible title: **Consensus column**
 
-This section builds a local categorical obs column for visualization:
+This section builds a local categorical field for visualization:
 
 - Dropdown: **Annotatable column**
 - Input: **New column key**
@@ -447,12 +465,13 @@ Two different clears exist (they do different things):
     of each file read from `annotations/users/*` and
     `annotations/moderation/merges.json`, the reasons files were left out, and
     the record of the last completed Pull; the next Pull reads everything again
-  - use this if Pull behavior seems wrong due to a corrupted cache
+  - use this if what Pull shows seems wrong; files that are damaged are read
+    again by the next Pull without it
   - safe: does not remove your local votes/suggestions/comments
 
 The annotation “session” above is separate from Cellucid's portable
 `.cellucid-session` files. Community Annotation is intentionally excluded from
-the session files **Share…** and **Load…** handle. GitHub tokens remain tab-scoped in
+the session files **Save…** and **Open…** handle. GitHub tokens remain tab-scoped in
 `sessionStorage` and expire after 8 hours; annotation intent and pulled-file caches retain their own
 dataset/repo/branch/user scope. See
 {doc}`../l_sessions_sharing/02_what_gets_saved_and_restored`.
@@ -475,7 +494,8 @@ the **New suggestion** form beneath them.
 
 - A **consensus status line** (Consensus / Disputed / Pending)
 - A list of suggestion cards
-- A **New suggestion** form
+- A **New suggestion** form, with a button for each cell type prediction of the
+  dataset ({ref}`suggest what a model predicted <annotation-from-a-prediction>`)
 
 The status line is exact about which of the three states applies and why:
 
@@ -563,7 +583,9 @@ Comments:
 - **Shift+Enter** inserts a newline without submitting
 - unsent comments and suggestions, and open edits of your own comments,
   suggestions, and merge notes, keep their text, cursor, and focus when the
-  modal refreshes (a Pull, a change from another tab, your own vote)
+  modal refreshes (a Pull, a change from another tab, your own vote). The text
+  is also kept when the modal, a list of comments or of merged suggestions is
+  closed and opened again, until you leave the page; **Cancel** drops an edit
 - if the item you were editing is deleted, merged away, or no longer on the
   page you are viewing, or voting closes, the editor closes and warns
   `Edit not saved: the … you were editing is no longer shown here (deleted,
@@ -690,10 +712,15 @@ This section is organized by “what you’re trying to do”. Always start by c
 - What Publish does: it pulls (your file on GitHub and what is here are
   merged), then publishes once more, by itself; an agent's publication does
   the same. Cellucid never replaces a remote file it has not read.
-- Only when you are an author with repository settings or merges not yet
-  published does Publish stop with "Remote user file changed since your last
-  Pull", because a Pull would bring the repository's settings over yours:
-  note them, Pull latest, check them, then Publish again.
+
+#### “Others are publishing at the same moment; trying again…”
+
+- Cause: GitHub writes one file at a time to a branch, and somebody else's
+  landed first, as when a class publishes together. Your own file is not
+  concerned.
+- What Publish does: it asks again until yours is written, which takes about a
+  second for each person publishing. **Cancel** keeps your changes in this
+  browser.
 
 #### “Your published file … is not a valid annotation file”
 
@@ -708,7 +735,7 @@ This section is organized by “what you’re trying to do”. Always start by c
 Checklist:
 
 - confirm you’re on the same `owner/repo@branch` as the rest of the group
-- confirm the author did not close the column (“(voting closed)”)
+- confirm the author did not close the column (**voting closed** beside **Categorical fields**)
 - confirm you’re clicking the correct category in the correct column
 - confirm the other person actually Published (or their PR merged)
 
@@ -760,11 +787,12 @@ Checklist:
 - Some environments block `localStorage` and/or IndexedDB (private browsing, strict privacy settings, embedded contexts).
 - Symptoms:
   - cannot acquire cross-tab lock
-  - `LOCAL_RAW_CACHE_UNAVAILABLE` or another local persistence error during Pull
-  - local persistence/integrity errors that disconnect the repo
+  - a Pull that ends with *Nothing was pulled, and the connection is as it was*, after the reason: the browser refuses the storage, or gives no answer
 - Result: Pull fails without replacing the current annotation view; it does not
-  continue with a transient raw-file cache.
+  continue with a transient raw-file cache. The repository stays connected, and
+  the next Pull tries again.
 - Fix:
+  - if the storage gives no answer, Pull again; if that lasts, restart the browser
   - use a standard browser profile
   - allow site storage
   - avoid running in restricted embedded iframes for annotation work

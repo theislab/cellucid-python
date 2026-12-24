@@ -34,7 +34,8 @@ my_dataset.zarr/
   var/                           gene metadata data frame (_index = gene names)
   obsm/                          every embedding, every vector field (float32)
   obsp/connectivities/           neighbor graph (float32 csr_matrix), when supplied
-  varm/ varp/ layers/            empty, as anndata writes them
+  layers/                        the layers named in layers =, each as X; else empty
+  varm/ varp/                    empty, as anndata writes them
   uns/title                      the dataset name
   uns/cellucid/                  schema, id, name, description, citation, source, defaults
 ```
@@ -59,8 +60,8 @@ my_dataset.zarr/
 
 ### What the viewer reads from `uns['cellucid']`
 
-`uns['cellucid']` is what the store says about itself: its `id` (sessions and
-community annotations are keyed on it), `name`, `description`, `citation`,
+`uns['cellucid']` is what the store says about itself: its `id` (dataset catalogs
+and community annotations are keyed on it), `name`, `description`, `citation`,
 `source`, the **launch defaults** you set (which embedding each view shows
 first, the latent space for outlier quantiles, the gene-name column, …), and,
 with `latent_key`, the **outlier quantiles** of every categorical `obs` column
@@ -78,9 +79,9 @@ the viewer chooses for itself. See
   `{"id": "zlib", "level": 6}`, after numcodecs' `shuffle` filter on every
   array of values wider than one byte except the expression values; format 3
   uses the specification's `blosc` codec (shuffle, zlib level 6) for those
-  arrays and `gzip` for the others. Arrays with one row per cell hold up to
-  65,536 values per chunk, the other arrays read whole 262,144, the data and
-  indices of the expression matrix 16,384.
+  arrays and `gzip` for the others. Arrays with one row per cell, and the data
+  and indices of the expression matrix, hold up to 65,536 values per chunk,
+  the other arrays 262,144.
 - A `.zarr.zip` stores every entry uncompressed (the chunks are compressed
   already), with the store at the top level of the archive.
 - The same inputs give a byte-identical store, folder or ZIP.

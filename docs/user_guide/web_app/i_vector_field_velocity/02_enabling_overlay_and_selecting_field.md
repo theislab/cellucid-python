@@ -11,8 +11,8 @@ vector values or allocate the particle overlay until you enable it.
 1. Load the dataset and open **Visualization**.
 2. Set `Render mode` to `Points`.
 3. Show an embedding the field is bound to (the embedding the vectors were
-   computed on): choose it under **Compare views → View N shows** (with a
-   single view, **Shows**), or press `1`, `2` or `3` for its dimension.
+   computed on): choose it in **Map**, at the top of **Coloring &
+   filtering**, or press `1`, `2` or `3` for its dimension.
 4. Find **Vector field**.
 5. If `Vector field` is already visible, choose a field. This is required when
    the dataset has multiple fields and does not declare a default.
@@ -37,8 +37,8 @@ from **Visualization**.
 :alt: The Connectivity block of the Visualization panel with the Kanemaru heart sample loaded, and no Vector field block under it, because the dataset has none.
 :width: 496px
 
-**Kanemaru** — no vector field. Of the six built-in samples only the Pancreas
-sample ships one, so this is what five of the six look like.
+**Kanemaru** — no vector field. Of the twelve built-in samples only the
+Pancreas sample ships one. This is what the others with an embedding look like.
 ```
 
 ```{figure} ../../../_static/screenshots/vector_field_velocity/read-dataset-with-vector-field.png
@@ -50,7 +50,9 @@ is the only difference; if you are looking for the overlay and this block is not
 there, the dataset does not have one.
 ```
 
-Add a field using the exact preparation contract in
+Where the dataset holds spliced and unspliced counts, compute its RNA velocity
+here ({ref}`compute-velocity`): the block appears with its arrows. Otherwise,
+add a field using the exact preparation contract in
 {doc}`../../python_package/c_data_preparation_api/08_vector_fields_velocity_displacement`,
 then reload the dataset.
 
@@ -60,10 +62,11 @@ Read the message beneath the controls:
 
 - `Vector fields are bound to UMAP · 2D, UMAP · 3D. Show one of them in this view to enable.`
   means no field is bound to the embedding the selected view shows. The list
-  names every embedding some field is bound to as **View N shows** names it
+  names every embedding some field is bound to as the menu of **Map** names it
   (two embeddings named alike there add their `obsm` key: `UMAP · 2D (X_umap_raw)`),
   so it tells you which embedding to show — another dimension, or another
-  embedding of the same dimension in **View N shows** under **Compare views**.
+  embedding of the same dimension in **Map**, at the top of **Coloring &
+  filtering**.
   The dimmed `Show overlay` says the same when you point at it.
 - `Available on UMAP · 2D, UMAP · 3D. Select a vector field before enabling the overlay.`
   means several fields are bound to the embedding the view shows and none is

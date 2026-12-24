@@ -56,7 +56,10 @@ SpatialData, OME-TIFF and OME-Zarr, among other formats
 
 - **Browsing curated public atlases**: CELLxGENE Discover gives you its corpus
   ready to explore.
-- **Spatial and multimodal data with images**: Vitessce is designed for it.
+- **Spatial data with images**: Vitessce is designed for it, with OME-TIFF and
+  OME-Zarr images, their channels, and segmentations. Cellucid draws the image a
+  Visium AnnData keeps of each section under its cells
+  ({doc}`../c_core_interactions/10_tissue_sections`).
 - **Publishing a lab's datasets as static files**: both the UCSC Cell Browser
   and Cellucid produce them. Cellucid opens AnnData files and Zarr folders from a GitHub repository in
   the hosted app, so you need no web server or site of your own.

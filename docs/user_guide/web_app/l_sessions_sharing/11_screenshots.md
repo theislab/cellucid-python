@@ -16,8 +16,8 @@ starting view. Your dataset will differ; the controls and messages will not.
 :alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Share… and Load…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
 :width: 540px
 
-The **State** section holds the session's **Share…** and **Load…** above the
-history. **Share…** writes the history you choose to one file; **Load…** puts
+The **State** section holds the session's **Save…** and **Open…** above the
+history. **Save…** writes the history you choose to one file; **Open…** puts
 a file's history back beside yours, at the step it showed.
 ```
 
@@ -29,7 +29,7 @@ a file's history back beside yours, at the step it showed.
 :alt: The Session group of the State section with its (i), Share… and Load… side by side, and the pointer on Share….
 :width: 504px
 
-**Share…** chooses what the file holds and downloads it. There is no upload and no server round trip.
+**Save…** chooses what the file holds and downloads it. There is no upload and no server round trip.
 ```
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-03-save-confirmation.png
@@ -44,11 +44,11 @@ The one confirmation a share produces.
 ## Loading
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-04-restore-confirmation.png
-:alt: The one notification a completed load leaves, titled "Loaded "Tracker 1 (shared)" beside yours" and reading "Session fully restored.", with an Undo button.
+:alt: The one notification a completed load leaves, titled "Loaded "History 1 (shared)" beside yours" and reading "Session fully restored.", with an Undo button.
 :width: 676px
 
-A completed load ends in one notice: it says which trackers it added beside
-yours, reads **Session fully restored.**, and offers **Undo**.
+A completed load ends in one notice: it reads **Session fully restored**, says
+which histories it added beside yours, and offers **Undo**.
 ```
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-07-restored-view.png
@@ -85,7 +85,7 @@ The state that was saved.
 :width: 496px
 
 The same four values after the session was loaded into a freshly started app. See
-{doc}`03_save_restore_ux` for why this particular check is worth doing once.
+{doc}`02_what_gets_saved_and_restored` for why this check is worth doing once.
 ```
 
 ---
@@ -117,11 +117,11 @@ Wrong dataset. The message names both sizes so you can tell which one you meant.
 ```
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/refusal-02-not-a-session-file.png
-:alt: A Cellucid notification reading "This file is not a Cellucid session file of format 4 (it does not start with CELLUCID_SESSION/4).", with a dismiss button at its right, after a file that is not a session file was chosen in Load.
+:alt: A Cellucid notification reading "This file is not a Cellucid session file of format 5 (it does not start with CELLUCID_SESSION/5).", with a dismiss button at its right, after a file that is not a session file was chosen in Load.
 :width: 760px
 
-Wrong file. `This file is not a Cellucid session file of format 4 (it does not
-start with CELLUCID_SESSION/4).` means the file does not begin with the session
+Wrong file. `This file is not a Cellucid session file of format 5 (it does not
+start with CELLUCID_SESSION/5).` means the file does not begin with the session
 file's signature, so it is not a session file at all, regardless of what it is
 named.
 ```

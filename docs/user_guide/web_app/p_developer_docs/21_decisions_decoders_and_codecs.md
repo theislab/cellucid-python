@@ -106,15 +106,23 @@ disagrees replaces the row, it does not sit beside it.
    once per thread on first need from its address in
    `cellucid/assets/workers/scripts.js` (`codecsWasm()`, `?v=` the first 12
    hex digits of its SHA-256, so the service worker keeps it like any
-   script). It is built by `scripts/build-wasm-codecs.mjs` from the release
-   tarballs pinned by SHA-256 with zig 0.13.0 (the build is byte-for-byte
+   script), fetched as a dataset's bytes are (`formats/io/page-file.js`,
+   compiled by `wasm-module.js` `compileWasmModule`: a request that stays silent is made again, and one
+   that keeps failing fails the read, naming the file). It is compiled from
+   its bytes read whole, not streamed: it is below the 128 KiB from which
+   Chromium keeps a streamed module for the next visit, and compiling it from
+   the bytes took no longer than from the stream in Chromium, Firefox and
+   WebKit, cold and warm, within one timer step. It is built by
+   `scripts/build-wasm-codecs.mjs` from the release tarballs pinned by SHA-256 with zig 0.13.0 (the build is byte-for-byte
    reproducible; `tests/wasm-codecs-contract.test.mjs` pins the module's
    digest and rebuilds it where the build cache holds the inputs), licenses
    in `assets/wasm/LICENSES/`. One instance per thread, its memory grown to the largest chunk
    so far. An instance that grew past `DECODE_WORKER_BYTES` is let go after
    its call, since WebAssembly memory never shrinks. Each call is given the
    size the format declares and writes no byte past it (`WasmCodecError`
-   otherwise).
+   otherwise). A call that gets no memory says nothing of the bytes: it is a
+   refused allocation (`refusedAllocation`, `utils/large-arrays.js`), and the
+   file is not called damaged.
 8. **Blosc frames of zlib streams** (what `prepare()` and
    `cellucid_prepare()` write for shuffled Zarr v3 arrays): c-blosc parses
    the frame, the DEFLATE family's decoder inflates each stream in place
@@ -134,7 +142,8 @@ disagrees replaces the row, it does not sit beside it.
     Where WebAssembly is refused (Lockdown Mode, a policy), data that needs
     the WebAssembly decoders fails with a message naming the cause and what
     to do (`formats/io/wasm-codecs.js`).
-11. **Off the reader thread.** A large gzip stream (1 MiB or more) is
+11. **Off the reader thread.** A large gzip or zlib stream (1 MiB or more: an
+    R file, a matrix a `.h5` file holds as one chunk) is
     decompressed on a worker of its own (`formats/rds/gunzip-worker.js`),
     since `DecompressionStream` inflates on the thread that calls it; a
     MatrixMarket file's entry lines go to the decode workers in blocks of
@@ -305,7 +314,7 @@ says Node).
 | Concern | Module(s) | Tests |
 |---|---|---|
 | WebAssembly build, pins, licenses | `cellucid/scripts/build-wasm-codecs.mjs`, `cellucid/scripts/wasm-codecs/`, `cellucid/assets/wasm/codecs.wasm`, `cellucid/assets/wasm/LICENSES/` | `cellucid/tests/wasm-codecs-contract.test.mjs` |
-| Loading and calling the module | `formats/io/wasm-codecs.js`, `cellucid/assets/workers/scripts.js` | `wasm-codecs-contract`, `cellucid/tests/worker-bundles-contract.test.mjs` (the module among the workers' assets) |
+| Loading and calling the module | `formats/io/wasm-codecs.js`, `formats/io/wasm-module.js`, `cellucid/assets/workers/scripts.js` | `wasm-codecs-contract`, `cellucid/tests/wasm-module-contract.test.mjs` (a silent or failing fetch), `cellucid/tests/worker-bundles-contract.test.mjs` (the module among the workers' assets) |
 | Decoder lists, priors, probe | `formats/io/decoder-choice.js` | `cellucid/tests/formats-decode-pool.test.mjs` |
 | Kept decisions | `formats/io/decoder-memory.js`, `app/ui/modules/kept-stores-dialog.js` | `formats-decode-pool`, `cellucid/tests/kept-stores-dialog.test.mjs` |
 | Pool, batching, priority, idle exploration | `formats/io/decode-pool.js`, `formats/io/decode-worker.js` | `formats-decode-pool`, `cellucid/tests/codec-layer-contract.test.mjs` |
@@ -314,7 +323,7 @@ says Node).
 | HDF5 filters | `formats/hdf5/filters.js` | `codec-layer-contract` (fixtures `cellucid/tests/fixtures/codecs/hdf5plugin-bitshuffle.h5`, `cellucid/tests/fixtures/codecs/bitshuffle.h5ad`) |
 | R zstd streams | `formats/rds/stream.js` | `cellucid/tests/rds-corpus-conformance.test.mjs` |
 | Script policy | `cellucid/index.html` | `cellucid/tests/seo-head-contract.test.mjs`, `cellucid/tests/browser/content-security-policy.spec.mjs` |
-| Served as `application/wasm` by Python and R | inventory from `cellucid/scripts/generate-web-asset-inventory.mjs` | `cellucid-python/tests/test_web_asset_delivery_contract.py`, `cellucid-r/tests/testthat/test-web-cache.R` |
+| Served as `application/wasm` by Python and R | inventory from `cellucid/scripts/generate-web-asset-inventory.mjs` | `cellucid-python/tests/test_web_asset_delivery_contract.py`, `cellucid-r/tests/testthat/test-viewer-server.R` (a file is sent with the media type its build's list declares) |
 | Measuring harness | `cellucid/scripts/efficiency-floor/cpu-browser.mjs`, `cellucid/scripts/efficiency-floor/app-run.mjs` | — |
 
 ## Related pages

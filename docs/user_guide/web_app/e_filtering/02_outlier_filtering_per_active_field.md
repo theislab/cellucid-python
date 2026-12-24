@@ -10,7 +10,7 @@
 
 **Prerequisites:**
 - A dataset loaded
-- A categorical obs field selected (clusters, cell types)
+- A categorical field selected (clusters, cell types)
 
 ---
 
@@ -36,7 +36,7 @@ The slider hides every cell whose quantile is above its value.
 This filter is **not**:
 - measured in the 2D/3D layout you see (UMAP, t-SNE): the latent space is
   where the biology is, the layout only draws it;
-- a min/max range filter on a continuous field;
+- a min/max range filter on a numeric field;
 - a “global outlier” score across the entire dataset: it is relative to each
   category, so every category loses its own farthest share.
 
@@ -46,7 +46,7 @@ This filter is **not**:
 
 Use this when your clusters/regions look “fuzzy” and you want to hide fringe points.
 
-1) Pick a categorical field (clusters/cell types) in **Coloring & filtering → Categorical obs**.
+1) Pick a categorical field (clusters/cell types) in **Coloring & filtering → Categorical fields**.
 2) Look in the **Legend** box for **Outlier filter**. What it shows says
    what it can do for this field:
    - the slider alone: it works at once;
@@ -61,7 +61,7 @@ Use this when your clusters/regions look “fuzzy” and you want to hide fringe
 :alt: The Outlier filter with its (i), its slider moved left of the end stop and its readout showing 95 percent, with the pointer on the slider.
 :width: 496px
 
-The control lives in the **Legend** box, below **Show centroids**. It starts
+The control lives in the **Legend** box, below the categories. It starts
 at `100%`, which means no outlier filtering at all.
 ```
 
@@ -86,8 +86,8 @@ colored groups, and the legend counts: Alpha 481, Ductal 916, Pre-endocrine
 :width: 1440px
 
 **At `95%`** — the same camera, the same coloring, 190 fewer cells drawn.
-Every category has lost roughly its own top 5%: Alpha 481 → 456, Ductal
-916 → 870, Pre-endocrine 592 → 562. That per-category proportionality is the
+Every category has lost roughly its own top 5% (point at its legend row for
+the count): Alpha 481 → 456, Ductal 916 → 870, Pre-endocrine 592 → 562. That per-category proportionality is the
 signature of this filter, and it is what distinguishes it from a global
 threshold.
 ```
@@ -138,7 +138,7 @@ Cellucid therefore gets them in one of two ways, with the same bytes either
 way:
 
 - **Stored.** `prepare()` and `cellucid_prepare()` compute the quantiles of
-  every categorical obs field in the latent space they are given and store
+  every categorical field in the latent space they are given and store
   them in the file (`uns['cellucid']['outlierQuantiles']`, one float32 array
   per field, about 1.8 MB per field for 562,000 cells). The browser reads only
   the field you filter, on the slider's first move: one small read, no line
@@ -157,9 +157,9 @@ way:
   field’s first use reads X_scVI (…).”*).
 
 While the distances are read or computed, a bar under the slider and a
-progress notification show how much of how much is read, how fast and how
-long is left (also in the read log, `[cellucid:read]` in the browser
-console). **Cancel** — under the slider or on the notification — stops the
+progress notification show how far it is, how fast it reads and how long is
+left; the notification's (i) adds how much of how much is read (also in the
+read log, `[cellucid:read]` in the browser console). **Cancel** — under the slider or on the notification — stops the
 read at once, keeps nothing, and puts the slider back at `100%`; moving it
 again starts over. The slider stays usable while you wait: the filter applies
 at the value it holds when the distances arrive.
@@ -235,7 +235,7 @@ categories.
 
 ### When the outlier control appears
 
-The outlier control appears for every **categorical obs field of the file**;
+The outlier control appears for every **categorical field of the file**;
 the line under it says whether it can filter and why not.
 
 - It never appears for a **continuous** field or a **gene**: outlier quantiles

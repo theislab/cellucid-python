@@ -37,6 +37,10 @@ trails as one still picture ({doc}`05_performance_and_quality`); the
 documentation's images are captured that way.
 ```
 
+The flow lies over the cells, the rings of the highlighted cells and the
+neighbor-graph edges (**Show connectivity edges**), and under the PAGA graph
+and the centroids. A figure draws its arrows in the same place.
+
 ---
 
 ## Fast path (wet lab / non-technical)
@@ -162,7 +166,7 @@ computed on, and is drawn only in a view that shows that embedding.
 - a 3D vector field can be shown only in a view showing its 3D embedding
 
 If your dataset only contains a 2D field and you switch the view to 3D, or show
-another 2D embedding in it (in **View N shows** under **Compare views**, or
+another 2D embedding in it (in **Map**, at the top of **Coloring & filtering**, or
 with keys `1`, `2` and `3`), the overlay is expected to become unavailable in
 that view (or auto-disable). Other views that still show the bound embedding
 keep drawing it.
@@ -265,12 +269,13 @@ The flow is read by eye. An agent (or a notebook: Python
 per category of a field with **Summarize where cells are heading**
 (`vector-field.summary`): for each category, its mean speed against the
 average cell, how aligned its arrows are (0 every way, 1 all one way), the
-mean direction (in words on a 2-D view), and which categories its arrows lead
+mean direction (in words on a 2D view), and which categories its arrows lead
 into. Each cell's arrow is shared among its 30 nearest cells in the
 embedding by how directly it points at each, as scVelo's velocity graph
-shares it among neighbors in gene space. It is read from the arrows as drawn
+shares it among neighbors in gene space. It takes the cells the view shows and
+says how many the view hides. It is read from the arrows as drawn
 in the embedding the view shows, so it inherits what that embedding does to
-the flow: compare it with a 3-D or another embedding before trusting a
+the flow: compare it with a 3D or another embedding before trusting a
 direction. An agent tuning the overlay also takes pictures of the screen
 (`view.picture` with `source: "screen"`), the flow included, since a figure
 leaves the flow out.

@@ -61,6 +61,15 @@ Key invariant:
 
 ### Field data + caches
 
+Each view has a field list of its own, whose records hold how that view colors
+and filters by a field. A dataset lists tens of thousands of genes, so what
+asks a view about its genes (a step of the history, a session, the filter
+list, a kept view's copy) asks `field/genes-read.js` (`genesRead`,
+`fieldsOfView`) and never walks `varData.fields`: a view can color or filter by
+a gene only once it is read, so `ensureVarFieldLoaded` notes the gene there, one
+record for every view. A gene not read is one bare object in every view's list; do not
+write on it.
+
 Loaded field values live in `_fieldDataCache` (obs fields) and
 `_varFieldDataCache` (gene-expression fields), shared across views. They are
 bounded in **bytes**, not entries (`field/residency.js`): once inactive fields
@@ -77,6 +86,12 @@ batch (a session restore staging the fields it shows next), whose fields are
 trimmed at the next field change.
 (An entry-count bound did not bound memory: browsing genes kept every one at
 4 bytes per cell.)
+
+Everything kept of a field is kept under what the field is, never under the
+name it is shown as (`app/utils/field-identity.js` `fieldIdentity`): a field of
+the dataset is the name the dataset gave it, and one the person or a notebook
+made is its id. A rename moves no kept value, and a name used again finds
+none of the field that had it.
 
 (memory-budgets)=
 ### Memory budgets
@@ -138,7 +153,8 @@ to disk or read again, never what can be opened or shown.
   (obs payloads not handed to a view, coordinates, the neighbor graph while
   nothing draws it) 1/16, a latent space held for outlier quantiles 1/16,
   decoded chunks of every open store 1/32, bytes of remote files the page
-  keeps for its reader workers 1/32 (`data/byte-range-cache.js`), decode
+  keeps for its reader workers 1/32 (`data/byte-range-cache.js`, held in a
+  worker of its own), decode
   workers 1/32 (about 40 MB each; with the cores they size the pool),
   selection undo history 1/32, and the typed arrays of the action history's
   steps that no shown state uses 1/32 (`history`; beyond it they live in the
@@ -237,8 +253,15 @@ colors array too: the viewer and renderer keep it by reference, and once
 published it is never written again, so whichever view recolors first writes
 a copy. A filter writes the transparency alone: colors carry no visibility
 (their alpha byte layers a field's no-value gray beneath the colored cells,
-`BENEATH_ALPHA_BYTE`, and a gene sample's cells not read beneath both,
-`UNREAD_ALPHA_BYTE`). A context handed
+`BENEATH_ALPHA_BYTE`, a gene sample's cells not read beneath both,
+`UNREAD_ALPHA_BYTE`, and with Small groups on top each group over the larger
+ones, `RAISED_ALPHA_BYTE` and below). So a legend click writes and uploads no color: a
+category unchecked there is gray only while its filter is off, when its cells are
+drawn, and colors a view already holds and has published are not written again
+(`holdsPublishedCategoryColors`). Making a view active gives the viewer its arrays
+again, and the viewer is sent only what it does not hold (`_pushColorsToViewer`,
+`_pushTransparencyToViewer`): each view's transparency and the live view's colors by
+identity and write count, a kept view's colors by identity. A context handed
 to `restoreContext` is copied, because its caller may still hold it. So never
 write a per-cell array directly — always take it through a `writable*` helper.
 A kept view added about 6–7.4 bytes per cell instead of 26, measured while it
@@ -271,7 +294,7 @@ Highlights are modeled as:
 The key point:
 - **highlights are layered on top of visibility** (filtered-out points can still “be in a highlight group”).
 
-Selections in progress (the annotation, lasso, KNN and proximity candidates)
+Selections in progress (the annotation, lasso and box, KNN and proximity candidates)
 are `CellSet`s (`data/cell-set.js`): one bit a cell, with word-wise union,
 intersection and difference. Never hold a set of cells in a JavaScript `Set`
 or `Map`: V8 refuses more than 16,777,216 entries, so a selection of a large
@@ -304,6 +327,21 @@ dimension. Cellucid tracks them via:
   `getDefaultLayout`). The layout a view shows is
   `dimensionManager.getViewLayout(viewId)`; nothing stores a view's dimension
   beside it (`state.getViewDimensionLevel(viewId)` reads the layout's).
+- `state/managers/tissue.js`: which layouts are a tissue, shown the way up
+  of its image (`getViewTissue`, `getTissueArray`, `setTissueSettings`), the
+  length of its unit (`getScaleBarLengths`), the width of its spots
+  (`getSpotWidth`) and the images under its cells (`getTissueImages`);
+  `readTissue` asks what the file says of them. The
+  settings are the adapter's, which gives the reader `turned` with each read;
+  `tissue:changed` says they changed. A turned array is read again and its
+  centroids are let go (`dropLayoutCentroids`).
+- `state/managers/views-change.js`: a change of what the views show that takes
+  several turns (a section turned over, a computed embedding replaced, a data
+  mapping applied, a state put back, the open cells grown) says so for as long
+  as it lasts (`beginViewsChange`): between two of its steps the state already
+  says what a view does not draw yet. Code that reads the state and what the
+  viewer presents together, as a figure does, takes both in one turn through
+  `takeViewsWhole`.
 - `state.getEnabledRepresentations()` lists what the picker offers, and
   `state.getDataMapping()` / `state.applyDataMapping()`
   (`state/managers/mapping-manager.js`) read and change the mapping.
@@ -362,7 +400,7 @@ Vector fields (velocity/drift overlays) are optional and use:
   action's implementation, provided by the module that owns the state
   (`app/state/actions/field-actions.js` for the state's own, the control's
   module for its orchestration), resolves the names its parameters give and
-  calls the `DataState` method the control used to call. A UI module calls no
+  calls the `DataState` method. A UI module calls no
   mutating `DataState` method itself. Settings controls and camera gestures
   change their owner first and are recorded after (`recordObserved`).
 - **By a state domain's owner** (`app/state/domains/`), when the history puts
@@ -375,7 +413,7 @@ Vector fields (velocity/drift overlays) are optional and use:
 
 **Cells to open** (Session › Subsampling) is the action `cells.open`
 (`ui/modules/subsample-control.js`): one step of the history, on the same
-tracker, that reads the dataset again with other cells and keeps what was made
+history, that reads the dataset again with other cells and keeps what was made
 by original cell position. Undoing it puts the `cells` domain's value back,
 which reads the cells shown before again (`state/domains/cells.js`), and the
 history captures every other domain again after it (`REREADING_DOMAINS`);
@@ -401,6 +439,7 @@ that throws is reported once on the console ("[cellucid] A listener of DataState
 | `highlight:changed` | none | Highlight groups changed (membership/colors/enabled) |
 | `page:changed` | none | Highlight page set changed (add/remove/rename/switch) |
 | `view:representation-changed` | `{ viewId, layoutKey, dimension, previousLayoutKey }` | The representation a view shows changed (any view, active or not), or focus moved to a view showing another one; `layoutKey` and `dimension` are null while the live view shows no layout (a dataset whose mapping enables no embedding), and `previousLayoutKey` null for its first layout |
+| `view:removed` | `{ viewId }` | A kept view was closed; what it showed is shown no longer |
 | `expression:changed` | `{ asked, shown, dropped }` | The Expression values setting asked or shown changed (normalize, log1p, the target: 10,000 or a frozen median) |
 | `highly-variable:changed` | `{}` | The mapping's highly variable genes column was replaced under its key (a gene selection made again); a form that lists them asks again |
 | `mapping:changed` | `{ mapping, cause, origin }` | The data mapping was applied; `origin` is `user` (Session › Data mapping, the action `mapping.set`), `session` (the `mapping` domain's restore: an undo, a jump, a session or saved state loaded) or `notebook` (a host program's `mapping.set`) |
@@ -425,7 +464,8 @@ Common patterns:
   - `visibility:changed` (if outlier defaults/filters change)
 - A history restore (an undo, a jump, a session load) puts back only the
   domains that differ, each through its owner; an owner may fire fewer events
-  by using batch mode.
+  by using batch mode. The fields' owner sends one `field:changed` for each
+  source it changed, with `fieldIndex` -1: ask the state for its fields again.
 
 If you are debugging a double-render / double-recompute:
 - Confirm whether the UI is subscribed in multiple modules.
@@ -504,6 +544,10 @@ Two consequences for contributors:
     already shows only records `followsDefault`
   - loads that layout's positions, pinned while the change is staged, and
     stages its centroids, with rollback for every owner on failure
+  - reads the view's coloring and the focused view once the positions are in:
+    both may change while it waits. Only another dataset, other open cells, a
+    view that is gone or shows another layout by then, or a closed viewer ends
+    it as a `superseded` cancellation
   - updates `positionsArray` and `positionsDimension` (live view)
   - calls `viewer.updatePositions(newPositions, dimensionLevel)` (or
     `viewer.setViewPositions` for a kept view), which drops that view's LOD,

@@ -12,7 +12,7 @@ repository is the reference implementation. It contains a catalog of five
 deterministic synthetic datasets: three AnnData Zarr folders written by
 `cellucid.prepare(..., format="zarr")`, a CITE-seq MuData Zarr folder written by
 `cellucid.prepare(data=mdata, format="zarr")`, and the same CITE-seq cells as a
-Seurat object saved as `saveRDS()` saves it; the 2-D AnnData again as an
+Seurat object saved as `saveRDS()` saves it; the 2D AnnData again as an
 `.h5ad` and a `.zarr.zip`; the `.nojekyll` file GitHub Pages needs, a wet-lab-friendly README, one root-level
 `generate_datasets.py` file that reproducibly renews them, and the policy files
 any public repository needs (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`,
@@ -56,7 +56,9 @@ other), as GitHub resolves `HEAD`, without a request to find it; Cellucid never
 probes branch names.
 
 On success the dataset dropdown lists the catalog's datasets in place of the
-samples, labeled "Dataset from <host>", and the catalog's default one opens.
+samples, labeled "Dataset from <host>". What is on screen stays until you choose
+one of them; a dataset that came from a link too gives way to the catalog's
+default one.
 One line appears under the bar reading **Link**, the address and
 **Disconnect** — that line is how you tell a live connection from a path you
 merely typed. **Disconnect** brings the samples back.
@@ -83,7 +85,7 @@ https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog
 ```
 
 Without `dataset=`, a link opens on the dataset the catalog names as its
-`default`.
+`default`, or lists the datasets for a choice where it names none.
 
 ## The repository contract
 
@@ -106,7 +108,7 @@ own data repository may use a notebook or another preparation workflow
 instead; Cellucid itself only reads the catalog folder.
 
 `datasets.json` is the exact catalog. Its top-level object contains only
-`schema`, `default`, and `datasets`:
+`schema`, `datasets` and, optionally, `default`:
 
 ```json
 {
@@ -117,13 +119,15 @@ instead; Cellucid itself only reads the catalog folder.
       "id": "study-a",
       "name": "Study A (lung)",
       "path": "study-a.zarr/",
+      "cells": 26136,
+      "dimensions": [2, 3],
       "session": {
         "path": "study-a.cellucid-session",
         "bytes": 3256,
         "sha256": "9465cfc1cd2dca59c0e9cc9c3ff3f4a26aac8dc57004eb51a641a2e437693c80"
       }
     },
-    { "id": "study-b", "path": "study-b.zarr/" }
+    { "id": "study-b", "name": "Study B (skin)", "path": "study-b.zarr/", "cells": 8400, "dimensions": [2] }
   ]
 }
 ```
@@ -131,12 +135,24 @@ instead; Cellucid itself only reads the catalog folder.
 The rules are deliberately strict:
 
 - `schema` is exactly `2`.
-- `default` is an exact dataset id present in `datasets`.
+- `default`, when present, is an exact dataset id present in `datasets`: the
+  dataset the catalog opens on. Without it a catalog of several datasets waits
+  for a choice.
 - `datasets` is a non-empty array of entries holding `id`, `path` and,
-  optionally, `name`, `version` and `session`; nothing else. `name` is the dataset's
+  optionally, `name`, `cells` and `dimensions`, `version`, `session`,
+  `citation` and `license`; nothing
+  else. `name` is the dataset's
   name as a person reads it (best its file's own, `uns['cellucid']['name']`):
   the sample picker lists it and the opening card says it before the file is
-  read (without it, both show the id until the file's own name is read).
+  read (without it, both show a name taken from the path until the file's own
+  name is read). `cells` (a positive whole number) and `dimensions` (the
+  dimensions of its embeddings, `[2]`, `[2, 3]`, or `[]` for none) go together:
+  the picker lists them beside the name, `Study A (lung) (26.1K cells · 2D +
+  3D)`, without reading the file.
+  `citation` (`{"text": …, "url": …}`, `url` an absolute `http(s)` address and
+  optional) and `license` (the licence's name or SPDX id) say how to cite a
+  file that states no citation of its own (a raw `.h5` has no
+  `uns['cellucid']`); a file's own citation wins.
 - Every `id` is unique and follows the portable id rule (1–180 ASCII letters,
   digits, `.`, `_` or `-`, starting with a letter or digit, not ending with
   `.`). A file that states its own id (`uns['cellucid']['id']`) is listed under
@@ -152,9 +168,9 @@ The rules are deliberately strict:
 - `session`, when present, names a `.cellucid-session` file with its exact
   `bytes` and lowercase `sha256`.
 
-Names, descriptions, citations and counts are not in the catalog: the dataset
-list reads them from each file's metadata and `uns['cellucid']` when the
-catalog is opened, and a dataset's file is opened when it is chosen. The full
+Descriptions and citations stay in the files. A dataset's file is opened when it
+is chosen; for a linked catalog's entry that states no `cells`, the list reads
+the name and cells from the file's metadata when the catalog is opened. The full
 contract, including `uns['cellucid']`, is in
 {doc}`07_file_format_expectations`.
 
@@ -188,7 +204,7 @@ The complete guide explains every argument:
 {doc}`../../python_package/c_data_preparation_api/index`.
 
 Then write `datasets.json` by hand (it is a few lines), listing each file under
-the id it states.
+the id it states, with its cells and the dimensions of its embeddings.
 
 ### From R
 
@@ -208,9 +224,9 @@ Test the exact files, not just the script that was meant to create them.
 
 ### 1. Test one file in the browser
 
-Open Cellucid, expand **Session**, click **Open…** under **File or folder**,
-then **Folder…** (or **File…** for an `.h5ad` or `.zarr.zip`), and choose
-`catalog/study-a.zarr`. Confirm:
+Open Cellucid, press **Open a folder…** in the window it begins with (or **Open a
+file…** for an `.h5ad` or `.zarr.zip`), and choose `catalog/study-a.zarr`.
+Confirm:
 
 - the reported cell and gene counts;
 - every intended dimension and its default navigation mode;
@@ -333,19 +349,19 @@ it read, which you can paste straight into a browser tab.
 :width: 760px
 
 Connecting to a repository with the catalog folder left off. Opening the URL
-the notification names yourself confirms whether the problem is your path,
+the job's **(i)** names yourself confirms whether the problem is your path,
 your branch, or your network.
 ```
 
 | Symptom | Check first |
 |---|---|
 | … holds no datasets.json, so it is not a dataset catalog | The value must point at the catalog folder (or link one file or Zarr store folder instead); open `datasets.json` under the folder the notification names. |
-| `Invalid datasets.json: …` | The message names the key or value: an unknown key, a missing `default`, a path that names neither a store folder nor a file Cellucid reads, a repeated id or path. |
-| A dataset cannot be listed or opened | The message names the dataset and the reason: a missing file (404), an id that differs from the file's `uns['cellucid']['id']`, or a file in no format Cellucid reads. |
+| `Invalid datasets.json: …` | The message names the key or value: an unknown key, a `default` that names no listed dataset, `cells` without `dimensions`, a path that names neither a store folder nor a file Cellucid reads, a repeated id or path. |
+| A dataset is missing from the list, or cannot be opened | The others stay listed. The notice under the list names each dataset that could not be read and the reason: a missing file (404), an id that differs from the file's `uns['cellucid']['id']`, or a file in no format Cellucid reads. Correct the file and press **Try again**, which reads only those datasets again; after a change to `datasets.json` itself, reload the page. |
 | A request returns tiny text | Check whether Git LFS stored a pointer instead of the file. |
 | A Zarr store opens locally but not from Pages | Add `.nojekyll`, so Pages publishes the store's dot-files. |
 | It works locally but not on the lab network | Test `raw.githubusercontent.com`; a firewall or content blocker may require another host or server mode. |
-| A saved session refuses the dataset | Confirm the exact dataset id, cell count, and cell ordering are the same as when it was saved. |
+| A saved session refuses the dataset | Confirm the cell count, the gene count and the cell ordering are the same as when it was saved. |
 
 Continue with {doc}`08_troubleshooting_data_loading` for browser, CORS, memory,
 embedding, and server diagnostics. The reference repository's

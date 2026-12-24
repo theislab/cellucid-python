@@ -24,6 +24,7 @@ import pandas as pd
 import pytest
 
 import cellucid.jupyter._wire as wire
+from cellucid._viewer_channel import PROTOCOL_SCHEMA
 from cellucid.anndata_server import AnnDataServer
 
 PROTOCOL_PATH = "/_cellucid/protocol"
@@ -99,20 +100,16 @@ def test_the_server_publishes_the_declaration_the_validator_reads() -> None:
     assert json.loads(body) == expected
 
 
-def test_the_capability_document_carries_only_growable_capability_lists() -> None:
+def test_the_capability_document_says_its_number_and_what_may_grow_under_it() -> None:
     with _anndata_server() as address:
         _status, body, _type, _length = _request(address, PROTOCOL_PATH)
     document: Any = json.loads(body)
 
-    # The key set is fixed on purpose. A viewer validates payloads against exact
-    # key sets, so a later capability has to arrive inside these lists rather
-    # than as a new key, which would break the builds this route exists to
-    # protect. There is deliberately no version to compare against either.
-    # `binaryCommands` is the one key beside them: commands that name cells
-    # are binary frames, a form an older viewer cannot read, so an older
-    # viewer refuses this host at once rather than misread its commands.
-    assert set(document) == {"channel", "commands", "binaryCommands", "events"}
-    assert set(document["binaryCommands"]) <= set(document["commands"])
+    # The key set is fixed on purpose: a viewer of this number validates it
+    # exactly, so a later capability arrives inside these lists. A viewer of
+    # another number reads the number alone.
+    assert set(document) == {"schema", "channel", "commands", "events"}
+    assert document.pop("schema") == PROTOCOL_SCHEMA
     # Where the viewer opens its channel, relative to the server's address.
     assert document.pop("channel") == "_cellucid/ws"
     for key, names in document.items():

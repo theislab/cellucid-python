@@ -1,4 +1,4 @@
-"""Session format 4's chunk layout, read as the web app writes it.
+"""Session format 5's chunk layout, read as the web app writes it.
 
 The web app's writer (``app/session/history-file.js``) cuts steps, parts and
 values into pieces, stores each chunk gzip'd or as it is, keeps every
@@ -52,7 +52,7 @@ def _write(path: Path, **options: Any) -> Path:
     ]
     return files.session_file(
         path, fingerprint_record=_fingerprint(),
-        trackers=[{"id": "t1", "name": "Tracker 1", "root": root, "steps": steps}], **options,
+        histories=[{"id": "t1", "name": "History 1", "root": root, "steps": steps}], **options,
     )
 
 
@@ -124,15 +124,15 @@ def test_parts_are_stored_once_and_joined_once(tmp_path: Path) -> None:
     assert sorted(skeleton[0] for skeleton in parts.values()) == ["GENE0000", "OTHER0000"]
 
     session = read_session(path)
-    tracker = session.tracker()
-    assert tracker.step("s0").state()["gene-sets"] == _gene_sets("Markers")
-    assert tracker.step("s3").state()["gene-sets"] == _gene_sets("Markers", "More", "Third")
+    history = session.history()
+    assert history.step("s0").state()["gene-sets"] == _gene_sets("Markers")
+    assert history.step("s3").state()["gene-sets"] == _gene_sets("Markers", "More", "Third")
     # Joined once: every value that names the part holds the same joined sub-value.
     values = session._contents.values
     held = [item["genes"] for value in values.values() if isinstance(value, dict) and value.get("sets")
             for item in value["sets"] if item["name"] != "Third"]
     assert len(held) == 5 and all(item is held[0] for item in held)
-    assert tracker.step("s1").params == {"name": "More", "genes": GENES}
+    assert history.step("s1").params == {"name": "More", "genes": GENES}
 
 
 def test_a_part_that_names_itself_through_others_is_refused(tmp_path: Path) -> None:
@@ -257,11 +257,11 @@ def test_a_malformed_part_reference_is_refused(tmp_path: Path, placeholder: dict
 
 def _reading(path: Path) -> Any:
     session = read_session(path)
-    tracker = session.tracker()
+    history = session.history()
     return (
-        tracker.steps.drop(columns=[]).to_dict("records"),
-        {step: tracker.step(step).state() for step in ("s0", "s1", "s2", "s3")},
-        tracker.step("s2").params["cells"].tolist(),
+        history.steps.drop(columns=[]).to_dict("records"),
+        {step: history.step(step).state() for step in ("s0", "s1", "s2", "s3")},
+        history.step("s2").params["cells"].tolist(),
     )
 
 
@@ -277,8 +277,8 @@ def test_steps_and_values_in_many_pieces_read_as_one(tmp_path: Path) -> None:
     cut = _write(tmp_path / "cut.cellucid-session", piece_chars=600)
     manifest, _ = files.unframe(cut.read_bytes())
     ids = [entry["id"] for entry in manifest["chunks"]]
-    assert len(manifest["trackers"][0]["steps"]) > 1
-    assert manifest["trackers"][0]["steps"] == [chunk_id for chunk_id in ids if chunk_id.startswith("steps/")]
+    assert len(manifest["histories"][0]["steps"]) > 1
+    assert manifest["histories"][0]["steps"] == [chunk_id for chunk_id in ids if chunk_id.startswith("steps/")]
     assert len([chunk_id for chunk_id in ids if chunk_id.startswith("values/")]) > 2
     assert len([chunk_id for chunk_id in ids if chunk_id.startswith("parts/")]) > 1
     _same(_reading(cut), _reading(whole))
@@ -304,7 +304,7 @@ def test_parameters_naming_a_lazy_array_are_joined(tmp_path: Path) -> None:
     digest = files.cells([0, 1, 2, 3]).digest
     entry = next(entry for entry in manifest["chunks"] if entry["kind"] == "array" and entry["digest"] == digest)
     assert entry["priority"] == "lazy"
-    step = read_session(path).tracker().step("s2")
+    step = read_session(path).history().step("s2")
     assert step.params["cells"].tolist() == [0, 1, 2, 3]
     assert str(step.params["cells"].dtype) == "uint32"
 
@@ -312,13 +312,13 @@ def test_parameters_naming_a_lazy_array_are_joined(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("edit", "message"),
     [
-        pytest.param(lambda manifest, chunks: manifest["trackers"][0].__setitem__("steps", []),
-                     "tracker 0 steps must list its steps chunks.", id="no-steps-chunk"),
-        pytest.param(lambda manifest, chunks: manifest["trackers"][0].__setitem__("steps", "steps/0/0"),
-                     "tracker 0 steps must list its steps chunks.", id="steps-as-text"),
-        pytest.param(lambda manifest, chunks: manifest["trackers"][0]["steps"].append("values/eager/0"),
+        pytest.param(lambda manifest, chunks: manifest["histories"][0].__setitem__("steps", []),
+                     "history 0 steps must list its steps chunks.", id="no-steps-chunk"),
+        pytest.param(lambda manifest, chunks: manifest["histories"][0].__setitem__("steps", "steps/0/0"),
+                     "history 0 steps must list its steps chunks.", id="steps-as-text"),
+        pytest.param(lambda manifest, chunks: manifest["histories"][0]["steps"].append("values/eager/0"),
                      "names a steps chunk that is not its own.", id="names-another-chunk"),
-        pytest.param(lambda manifest, chunks: manifest["trackers"][0]["steps"].append(manifest["trackers"][0]["steps"][0]),
+        pytest.param(lambda manifest, chunks: manifest["histories"][0]["steps"].append(manifest["histories"][0]["steps"][0]),
                      "names a steps chunk that is not its own.", id="names-a-chunk-twice"),
     ],
 )
@@ -331,11 +331,11 @@ def test_steps_chunks_named_in_another_order_than_the_file_holds_them_are_refuse
     cut = _write(tmp_path / "cut.cellucid-session", piece_chars=600)
 
     def swap(manifest: dict[str, Any], chunks: list[bytes]) -> None:
-        steps = manifest["trackers"][0]["steps"]
+        steps = manifest["histories"][0]["steps"]
         steps[0], steps[1] = steps[1], steps[0]
 
     message = _refused(_rewrite(cut, swap, tmp_path / "swapped.cellucid-session"))
-    assert message.endswith(f'tracker "{files.tracker_id("t1")}" names its steps chunks in another order than the file holds them.')
+    assert message.endswith(f'history "{files.history_id("t1")}" names its steps chunks in another order than the file holds them.')
 
 
 def test_a_steps_only_file_holds_the_parts_and_arrays_its_steps_name(tmp_path: Path) -> None:
@@ -344,9 +344,9 @@ def test_a_steps_only_file_holds_the_parts_and_arrays_its_steps_name(tmp_path: P
     manifest, _ = files.unframe(path.read_bytes())
     kinds = {entry["kind"] for entry in manifest["chunks"]}
     assert "values" not in kinds and {"parts", "array"} <= kinds
-    tracker = read_session(path).tracker()
-    assert tracker.step("s1").params["genes"] == GENES
-    assert tracker.step("s2").params["cells"].tolist() == [0, 1, 2, 3]
+    history = read_session(path).history()
+    assert history.step("s1").params["genes"] == GENES
+    assert history.step("s2").params["cells"].tolist() == [0, 1, 2, 3]
 
 
 def test_a_file_without_values_of_the_step_it_shows_is_refused(tmp_path: Path) -> None:

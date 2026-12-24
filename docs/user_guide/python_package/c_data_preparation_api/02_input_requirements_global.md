@@ -16,22 +16,37 @@ input with a different count is refused with both counts named:
 obs has 40 rows, but embedding 'X_umap' has 41.
 ```
 
-`prepare()` cannot check that the rows *mean* the same cells, only that they
-count the same. Pass every array from one AnnData (or subset them together)
-so the order is the same by construction.
+Inputs that name their cells must name **the same cells in the same order**:
+`obs` by its index, a data frame given as `gene_expression`, an embedding or a
+vector field by its own, and `data` by its `obs_names`. A different order means
+the rows are of different cells, and is refused:
+
+```text
+The row names of data and obs disagree at row 0 ('AAACATACAACCAC-1' and 'AAACATTGAGCTAC-1'). Every input must list the same cells in the same order: put the rows of one in the other's order by name (.loc[...]), or, where the order is the same already, give both the same names (or pass an array's values alone, .to_numpy()).
+```
+
+`var` is held to the genes of `data`, and to the column names of a data frame
+given as `gene_expression`, the same way.
+
+An array has no names, so `prepare()` cannot check what its rows *mean*, only
+that they count the same. Pass every array from one AnnData (or subset them
+together) so the order is the same by construction.
 
 ## Everything is checked first
 
 Every input is validated before the first byte is written: a defect anywhere
 fails the call and leaves nothing on disk, not even a partial file. The output
 is then written beside its target under a temporary hidden name
-(`.<name>.<process id>.partial`) and moved into place only when complete.
+(`.<name>.<computer>.<namespace>.<process id>.partial`) and moved into place only when complete.
 
 ## Values
 
-- Numbers must be finite and fit in float32. An expression matrix or a graph
-  holding NaN, an infinity, or a magnitude above float32's range is refused
-  with a count of what was found and the first positions affected.
+- Numbers must fit in float32. An infinity, or a magnitude above float32's
+  range, is refused with a count of what was found and the first positions
+  affected; so is a NaN in a graph.
+- An expression matrix may hold NaN, a missing value (a gene one of two joined
+  datasets did not measure): it is stored, drawn neutral gray and left out of
+  every analysis ({doc}`06_gene_expression_matrix`).
 - An embedding or a vector field may hold rows of NaN (or an infinity): a cell
   the array has no value for, written as given and not drawn in that
   embedding (or drawn without an arrow). Every other value fits float32, and
@@ -43,15 +58,21 @@ is then written beside its target under a temporary hidden name
 ## Names
 
 - **Cells** are named by `obs.index`. Without `obs`, or with pandas' default
-  `0 … n-1` index, they are named `"0"` … `"n - 1"`, as anndata names them.
-- **Genes** are named by `var.index`; when `var` has the default index,
-  `var_gene_id_column` names them.
+  `0 … n-1` index, the first other input that names them does (`data`, then a
+  data frame); with no names at all they are `"0"` … `"n - 1"`, as anndata
+  names them.
+- **Genes** are named by `var.index`; when `var` has the default index, by
+  `data`'s genes or the columns of a `gene_expression` data frame, else by
+  `var_gene_id_column`.
 - Repeated cell or gene names are made unique with anndata's rule
   (`MATR3`, `MATR3-1`) and the change is printed:
 
   ```text
   Gene names: 1 duplicate name was made unique, e.g. 'MATR3' → 'MATR3-1'.
   ```
+
+  The gene names as given are kept in `var['cellucid_original_name']`
+  ({ref}`python_package-make-unique-gene-names`).
 
 - Index values must be text; convert other types first
   (`obs.index = obs.index.astype(str)`).

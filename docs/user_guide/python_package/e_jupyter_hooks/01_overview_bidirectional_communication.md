@@ -44,7 +44,7 @@ Once you have a `viewer` (from `show_anndata(...)`), you can:
   - highlight cells by row, mask or obs name (`viewer.highlight_cells(cells=...)`)
   - clear highlights (`viewer.highlight_clear_all()`)
   - hide/show cells (`viewer.cells_visibility_set(cells=..., visible=...)`)
-  - reset the camera (`viewer.camera_reset(view="live")`)
+  - reset the camera (`viewer.camera_reset(view="View 1")`)
   - read what the viewer holds (`viewer.fields_list()`, `viewer.history_get()`, …:
     `request.result()` in a later cell)
   - group several actions into one turn of the history
@@ -58,21 +58,22 @@ Once you have a `viewer` (from `show_anndata(...)`), you can:
   - `@viewer.on_command_error`: an action you sent was refused by the viewer
   - `@viewer.on_data_mapping`: the viewer resolved or changed its data mapping
   - `@viewer.on_history_change`: the viewer's history changed (a step, a move,
-    an edit, a tracker, a loaded session)
+    an edit, a history, a loaded session)
   - `@viewer.on_message`: one envelope stream for every current event type
 
 - **Pull results back (one call)**
   - `viewer.pull(adata)` writes every highlight group, label, cluster, score
     and gene set the viewer holds onto `adata.obs` / `adata.uns`
     ({doc}`../g_api_reference_coverage/api/round_trip`)
-  - `viewer.push(adata.obs["leiden"])` and `viewer.gene_set_save(...)` send
-    columns and gene sets the other way
+  - `viewer.push(adata.obs["leiden"], key="leiden_notebook")` and
+    `viewer.gene_set_save(...)` send columns and gene sets the other way
+    (`key` is a name the viewer does not hold yet)
 
 - **Capture durable state (sessions: the whole history)**
   - `request = viewer.request_session()`, then `session = request.result()`
     in the next cell (no browser download required); `session.apply(adata)`
     plans what applying a step would change, `plan.apply()` writes it
-  - `viewer.load_session(path)` adds a saved session's trackers to the
+  - `viewer.load_session(path)` adds a saved session's histories to the
     viewer's history
 
 If you want the minimal working loop, start with {doc}`02_quickstart_minimal_roundtrip`.
@@ -128,7 +129,7 @@ If you want to trace the implementation:
   registry; `_widget.py` and `static/widget.js` are the notebook widget)
 - Python: `cellucid-python/src/cellucid/_viewer_channel.py` (the channel:
   handshake, command outbox, events, sessions)
-- Python: `cellucid-python/src/cellucid/_server_base.py` (verified web-generation delivery)
+- Python: `cellucid-python/src/cellucid/web_cache.py` (the web app a server serves)
 - Web app: `cellucid/assets/js/data/viewer-embed.js` (the embedded page's
   transport), `data/viewer-channel.js` (the channel) and
   `data/viewer-host-source.js` (ViewerHostDataSource; commands and events)

@@ -49,7 +49,15 @@ Zarr store (`format="zarr"` or `"zarr.zip"`), what `mudata.write_h5mu` /
 `write_zarr` would write: the shared cells' `obs`, `obsm`, `obsp` and
 `uns['cellucid']` at the root, and each modality under `mod/<name>` as a
 Cellucid-ready AnnData without `uns['cellucid']` (`_mudata.py`). One modality
-(`modalities=["rna"]`) is written as a plain Cellucid-ready AnnData.
+(`modalities=["rna"]`) is written as a plain Cellucid-ready AnnData, its own
+`obs` columns beside the root's. The name the viewer shows a modality's column
+or array by, `<modality>:<key>`, is made and taken apart by one pair of
+functions, `shown_name()` and `own_name()` (`data_mapping.py`, the web app's
+`modalityKey`), here and in every reader; `_names_beside()` makes of it the
+name a column takes in the one table of an AnnData, `_obsm_beside()` an array's.
+The record of the object (`uns['cellucid']`) names columns and arrays as the
+viewer shows them, so `mudata_record()` gives it the names of the file before
+its launch defaults become arguments.
 
 ---
 
@@ -61,8 +69,10 @@ Cellucid-ready AnnData without `uns['cellucid']` (`_mudata.py`). One modality
 |---|---|
 | `_prepare.py` | {func}`~cellucid.prepare`: the required `format` (a call without it is refused with the choices), the output target, argument checks, the launch defaults, `uns['cellucid']`, then one call to the writer |
 | `_data.py` | what `data=` supplies: the components of an AnnData, of a MuData's root, or of one of its modalities; and the notes `prepare()` says of it (`Note`: the argument the part belongs to, a reason code, the parts named, the sentence), each said through `say_note()` as a record of the logger `cellucid.prepare` (`NOTES_LOGGER`) whose attributes are the note's fields; `entries_not_read()`, `matrices_not_read()` and `graphs_not_read()` make the notes of what an AnnData, a MuData's root or a modality holds and is not read, one rule for every path. The codes are `NoteReason`, the list `prepare_note_reasons.json` holds for this package (shared byte for byte with cellucid-r, which gives the same code for the same case) |
+| `_record.py` | the record of `data`, `uns['cellucid']`: the arguments it fills (`record_components()`), a MuData's for the modalities written (`mudata_record()`), and what it names held to the file (`RecordedNames`: left out and said, where the caller's argument is refused; the cells' totals held to the matrix written, `totals_of()`). cellucid-r's `R/dataset-record.R` does the same |
 | `_inputs.py` | every input check and conversion: element keys, embeddings, vector fields, `obs`/`var` columns, cell and gene names, the expression matrix and its dtype, the graph, linked text |
 | `_outliers.py` | the latent-space outlier quantiles stored with `latent_key`: every categorical, text, boolean and nullable boolean `obs` column, by the rule the web app and cellucid-r compute to the same bytes |
+| `_tissue.py` | the images of tissue sections (`uns['spatial']`) as bytes, their scale factors, and the halved copies of a full-resolution one |
 | `_store.py` | the element writer (`h5py` or `zarr`), chunk sizes, codecs, consolidated metadata, the `.zarr.zip` packing, and the staged, atomic placement |
 | `_mudata.py` | the Cellucid-ready MuData layout: the root group, `obsmap`/`varmap`, `mod-order`, and each modality written with `_store.py`'s layout, converted one modality at a time while it is written |
 
@@ -93,8 +103,13 @@ diagnosis), `data_mapping.py` (making names unique, the shared rule).
    against an `AnnDataContents` built from the resolved elements, so `prepare`
    and the server refuse the same mistakes with the same messages.
 5) **Write** (`write_store`): into a hidden sibling
-   (`.<name>.<pid>.partial`), then `os.replace` into place; an existing output
-   is moved aside first and removed only after the new one is in place.
+   (`.<name>.<computer>.<namespace>.<pid>.partial`), then `os.replace` into place; an existing output
+   is moved aside first (`.replaced`) and removed only after the new one is in
+   place. What a killed writer left, Python's or R's, the next one on the same
+   computer and process-id namespace removes (`_owners.owner_gone`; the
+   namespace is the number of `/proc/self/ns/pid` on Linux, empty elsewhere);
+   another computer's or container's stays, because whether its process still
+   writes cannot be asked.
 
 Every input is checked before stage 5 creates the first path, so a refusal
 leaves nothing on disk. The one exception is a MuData modality's matrix, which
@@ -113,7 +128,7 @@ attributes, so it controls each array's chunks and codec:
   value of more than one byte, the expression values excepted, then
   `Zlib(6)`; Zarr v3: `BloscCodec` (zlib 6, byte shuffle) where v2 shuffles,
   `GzipCodec(6)` otherwise, since `numcodecs.shuffle` is outside the v3
-  specification), chunked by `SLICED_CHUNK_ELEMENTS` (2^14,
+  specification), chunked by `SLICED_CHUNK_ELEMENTS` (2^16,
   `X/data` and `X/indices`), `CELL_CHUNK_ELEMENTS` (2^16, every array with one
   row per cell) or `WHOLE_CHUNK_ELEMENTS` (2^18, everything else read
   whole); 2-D `obsm` arrays in row blocks across all columns; dense `X` in
@@ -135,21 +150,32 @@ attributes, so it controls each array's chunks and codec:
   order (`obs`, `obsm`, `obsp`, the outlier quantiles, the bulk of `X`
   last), each array flushed as it is written (HDF5 places a chunk smaller than
   its chunk cache only when its dataset is flushed);
-- an `.h5ad` is written in file format 1.10 with HDF5's metadata gathered
-  in blocks of `H5AD_META_BLOCK_BYTES` (256 KiB): every object header and
-  chunk index sits at the start of the file, so with the attributes' strings
+- an `.h5ad` is written in file format 1.10, and each of its arrays is declared
+  with a first chunk, which its values replace (`_Writer._place_index`): HDF5
+  places a chunk index with the first chunk, so every index sits with the
+  object headers at the start of the file, and with the attributes' strings
   and opening's values the web app reads all opening needs with its first
-  request of the file, its first 512 KiB (Suo's opening region is 431 KB);
+  request of the file, its first 512 KiB;
   anndata 0.8 through 0.12, scanpy and h5py read the file exactly as one
   anndata writes;
+- HDF5 writes an `.h5ad` through a Python file (`_FileUnderHDF5`) that keeps
+  what the disk refuses to itself, and `prepare()` raises it between two of
+  HDF5's calls (`write-cut`): HDF5 cannot close a file it could not write, and
+  ends the process at a later garbage collection, a notebook's kernel with
+  it. Such a driver has no metadata blocks, hence the indexes above;
 - Zarr writes run with `anndata.settings.override(auto_shard_zarr_v3=False)`:
   one chunk is one file, read with one request;
 - a Zarr store is consolidated (`zarr.consolidate_metadata`) so a browser
-  learns the whole store from one document; a `.zarr.zip` is the finished
-  folder packed with stored (uncompressed) entries at the archive root, every
+  learns the whole store from one document; a `.zarr.zip` is the same store
+  packed with stored (uncompressed) entries at the archive root, every
   chunk first (each array's chunks in grid order), then the metadata
   documents, the consolidated metadata last, so the archive's end -- read
-  when it opens -- describes the store.
+  when it opens -- describes the store. Its chunks are written as they come
+  into one spool file in the staged sibling (zarr writes them in no fixed
+  order), its metadata documents are held in memory, and the archive is
+  packed from them once the store is complete (`_store._SpooledEntries`):
+  never a folder of chunk files, which on a network filesystem costs a round
+  trip per file.
 
 The chunk and codec constants were chosen by measurement with the web app's
 reader; the numbers are in the specification page. Change them only with new
@@ -187,8 +213,8 @@ measurements, and keep cellucid-r's writer in step.
   leaving nothing on disk.
 - `tests/test_prepare_data_and_mudata_contract.py`: `prepare(data=...)` from
   an AnnData or MuData (explicit arguments overriding components, byte-equal
-  to the hand-passed output), the Cellucid-ready MuData in `.h5mu` and Zarr,
-  `modalities=`, and the R/Python cross-writer MuData fixtures.
+  to the hand-passed output), the record of the object by the names of the
+  file, the Cellucid-ready MuData in `.h5mu` and Zarr, `modalities=`, and the R/Python cross-writer MuData fixtures.
 - `tests/test_docs_current_api_contract.py`: the documented signature and the
   specification's key tables against the code.
 

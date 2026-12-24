@@ -55,9 +55,10 @@ options(repos = c(CRAN = "https://cloud.r-project.org"))
 install.packages("jsonlite")
 ```
 
-## Symptom: “The Matrix package is required to store connectivities.”
+## Symptom: “A sparse matrix or a neighbor graph needs the Matrix package”
 
-You passed `connectivities` as a base R matrix without `Matrix` installed.
+You passed a neighbor graph (`connectivities`, or to `cellucid_push_graph()`) as
+a base R matrix without `Matrix` installed.
 (`Matrix` is also what you need to hold a sparse `gene_expression` in the first
 place.)
 

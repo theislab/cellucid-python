@@ -7,28 +7,32 @@
 
 # Cellucid
 
-**See every cell. Query any gene. Explore in 2D and 3D. Interactive, GPU-accelerated single-cell visualization in the browser.**
+**Explore and analyze single-cell data in your browser.**
 
-Cellucid is a browser-first viewer for exploring large single-cell datasets in real time: fly through 2D/3D embeddings (UMAP/t-SNE/PCA), color by genes or metadata, filter and compare populations, and share reproducible views with collaborators.
+Cellucid is a free, open-source web app for single-cell data. Open a count matrix or an annotated file, find cell types, compare conditions and samples, and make figures. Your files are read in the browser and are not uploaded. This package prepares AnnData for it, opens it from a notebook, a script or a server, and brings what you made there back into Python.
+
+Never used Cellucid? [Start here](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/11_screenshots.html): one analysis on a built-in sample, from a
+click to a table.
 
 ## Highlights
 
-- **GPU-accelerated WebGL rendering** with level-of-detail culling; a built-in
-  synthetic benchmark measures what your own GPU sustains
-- **AnnData-first workflow** for the Scanpy ecosystem (`.h5ad` and Zarr), plus MuData (`.h5mu`, MuData Zarr), Loom, 10x Cell Ranger `.h5` and `outs/`, MatrixMarket folders and R objects (`.rds`, `.rda`), read by the browser itself
+- **AnnData-first workflow** for the Scanpy ecosystem (`.h5ad` and Zarr), plus MuData (`.h5mu`, MuData Zarr), Loom, 10x Cell Ranger `.h5` and `outs/`, Xenium output folders, SpatialData Zarr stores, MatrixMarket folders and R objects (`.rds`, `.rda`), read by the browser itself
 - **Cellucid-ready AnnData** (`prepare()`): one standard `.h5ad`, `.zarr` or `.zarr.zip`, laid out for fast browser reads, that you can host locally, on GitHub, on any web host, or behind a server
 - **Genes + metadata overlays** optimized for interactive querying, and Density ink, a look in which overlapping cells add up instead of covering one another
 - **Connectivity + dynamics**: KNN edges and animated vector fields (RNA velocity / drift)
+- **Maps**: UMAPs and other maps in 2D and 3D, and tissue sections, side by side, drawn on the
+  GPU; a built-in synthetic benchmark measures what your own sustains
 - **Collaboration**: community annotation voting with optional GitHub sync
-- **Publication export**: SVG (vector) and high-DPI PNG figures
+- **Publication export**: SVG and PDF (vector) and high-DPI PNG figures
 - **Works everywhere**: web app, local/remote server, and Jupyter notebooks
 - **Subsampled reading**: the viewer can open a seeded share of the cells
   (uniform, storage-aligned blocks, stratified, spatial), reading only the
   parts of the data that hold them; `cellucid.subsample_cells()` gives exactly
   the same cells in Python (and `cellucid_subsample_cells()` in R)
 - **Round trip**: `viewer.pull(adata)` writes every highlight, label, score and
-  gene set made in the viewer onto `obs` in one call; `viewer.push(adata.obs["leiden"])`
-  and `viewer.gene_set_save(...)` send yours to the viewer; without a notebook,
+  gene set made in the viewer onto `obs` in one call;
+  `viewer.push(adata.obs["leiden"], key="leiden_notebook")` and
+  `viewer.gene_set_save(...)` send yours to the viewer; without a notebook,
   `cellucid.pull(adata, "exports/")` reads the web app's CSV, GMT, `.h5ad` and
   session exports
 - **Every action is a method**: everything a person can do in the viewer --
@@ -39,32 +43,42 @@ Cellucid is a browser-first viewer for exploring large single-cell datasets in r
 - **Compute, from a notebook**: one `viewer.compute_<method>()` for each of
   Compute's methods (`viewer.compute_pca()`, `viewer.compute_umap()`, ...,
   generated from the web app's action catalog) has the viewer compute in the
-  browser, from the families Prepare, Neighbors and embeddings, Clustering,
-  Trajectory, Scores, Quality, Conditions and Reference mapping, with scanpy's and
-  Palantir's parameter names and keys (nothing is computed in Python); the methods, their options and keys
-  are listed in [the methods guide](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html);
+  browser, from the families Prepare, Integration (batch correction), Neighbors
+  and embeddings, Tissue, Clustering, Trajectory, Scores, Quality, Conditions,
+  Perturbation, Cell types and Ligand-receptor, with scanpy's and Palantir's parameter names and keys
+  (nothing is computed in Python); the methods, their options and keys are listed in [the methods guide](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html);
   `viewer.push_embedding(...)` and `viewer.push_graph(...)` send an embedding
   or a neighbor graph of yours to the viewer, where it is shown, mapped and
   saved like one it computed
 - **Sessions**: `viewer.request_session()` brings the viewer's whole history
-  (session format 4) into Python as a `cellucid.CellucidSession`, and
+  (session format 5) into Python as a `cellucid.CellucidSession`, and
   `cellucid.read_session(path)` reads any session file the web app saves
-  (trackers, branches, steps, notes, methods and pseudocode);
+  (histories, branches, steps, notes, methods and pseudocode);
   `cellucid.apply_cellucid_session_to_anndata(adata, session, step=...)` plans
   the labels, highlights, fields and gene sets of any step, what Compute made
   there (QC metrics and flags, a gene selection, PCA, clusters, a UMAP, the
-  neighbor graph, a trajectory, under scanpy's and Palantir's keys) and its Marker genes results (as
-  scanpy's `rank_genes_groups`), and writes them onto an AnnData or MuData on
+  neighbor graph, a trajectory, under scanpy's and Palantir's keys), its Marker genes results (as
+  scanpy's `rank_genes_groups`) and its Enrichment results (as
+  `uns['enrichment']`), and writes them onto an AnnData or MuData on
   `plan.apply()`, recorded in
   `uns['cellucid']['history_applied']`. What is written is tested by writing it
   to a file, reading it back and running scanpy's own calls on it
-- **Local agents**: `cellucid mcp` (`pip install 'cellucid[mcp]'`) lets Claude
-  Code, Claude Desktop or Cursor work in a viewer on your computer (a
-  notebook's, a script's, R's, or one it opens with `--open`) with the web
-  app's tools, under the permissions you set in the viewer: every change is a
+- **The same steps on the next sample**: `cellucid replay analysis.cellucid-session
+  new_donor.h5ad`, or `cellucid.replay()`, applies a saved history to another file
+  without a window and writes its figures, tables, session, methods text and a
+  report of every step into a folder
+  ([Replaying](https://docs.cellucid.com/en/latest/user_guide/web_app/m_state_history/06_sharing_and_replay.html#history-replay-code))
+- **Local agents**: `cellucid mcp` lets Claude
+  Code, Claude Desktop, Codex and others work on a file you name, or in a viewer open on
+  your computer (a notebook's, a script's, R's), with the web
+  app's tools and no API key. With `--headless` no window opens: figures, tables,
+  the session and a methods text land in a folder of yours. You set the
+  permissions, and every change is a
   step of your history you can stop or undo, and a dataset's "Agents see
   names and summaries only" switch applies to it too
-  ([Local agents](https://docs.cellucid.com/en/latest/user_guide/python_package/d_viewing_apis/18_local_agents_mcp.html))
+  ([Local agents](https://docs.cellucid.com/en/latest/user_guide/python_package/d_viewing_apis/18_local_agents_mcp.html)).
+  Claude, ChatGPT, Codex and others get it by
+  [one button or one sentence](https://docs.cellucid.com/en/latest/user_guide/web_app/g_agents/02_use_cellucid_in_your_ai_app.html)
 
 ## Install
 
@@ -84,10 +98,8 @@ pip install cellucid
 ```
 
 The [PyPI package page](https://pypi.org/project/cellucid/) is authoritative for
-registry availability. Until it lists the active version, `pip install cellucid`
-resolves only to the versions PyPI already holds, and those are earlier
-generations whose API differs from the one this README and the documentation
-describe.
+which versions it holds; this README and the documentation describe the one
+installed from GitHub.
 
 ## Quickstart
 
@@ -95,8 +107,8 @@ Try the web app (no setup):
 
 1. Open [cellucid.com](https://www.cellucid.com)
 2. Open a dataset file or folder: an `.h5ad`, a Zarr store (folder or
-   `.zarr.zip`), an `.h5mu`, a `.loom`, a 10x `.h5` or `outs/` folder, a
-   MatrixMarket folder, or an `.rds`/`.rda`
+   `.zarr.zip`), an `.h5mu`, a `.loom`, a 10x `.h5` or `outs/` folder, a Xenium output folder, a
+   SpatialData store, a MatrixMarket folder, or an `.rds`/`.rda`
 
 Or visualize an AnnData from Python/Jupyter:
 
@@ -111,8 +123,8 @@ pass `dataset_name=` and `dataset_id=` to name it (otherwise it is named
 `AnnData (<n> cells)`, its ID printed in one line).
 The viewer reads the data itself, as each view needs it: `cellucid serve`
 hands it any file or folder in place (`.h5ad`, a Zarr store, `.h5mu`, `.loom`,
-a 10x `.h5` or `outs/` folder, a MatrixMarket folder, an `.rds`/`.rda`). An
-in-memory `AnnData` or `MuData`, and an AnnData, MuData, Loom or 10x file
+a 10x `.h5` or `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder,
+an `.rds`/`.rda`). An in-memory `AnnData` or `MuData`, and an AnnData, MuData, Loom or 10x file
 `prepare()` did not write, are served with their cells in priority order, each
 chunk made from the source as the viewer asks for it, so a subsample opened in
 the viewer transfers only its cells, whatever the source's layout; expression
@@ -148,7 +160,7 @@ the specification's measured choices):
 from cellucid import prepare
 
 prepare(
-    "my_dataset.h5ad",
+    "my_dataset_cellucid.h5ad",
     format="h5ad",
     data=adata,
     dataset_id="my-dataset",
@@ -171,8 +183,10 @@ single-file hosts such as Zenodo, Figshare, Hugging Face, S3 or a lab server,
 local files, `cellucid serve` and Jupyter. The documentation's "Which format?"
 guide has the measurements.
 
-Then `cellucid serve my_dataset.h5ad`, `show_anndata("my_dataset.h5ad")`, or
-open the file in the web app.
+Write it beside the source, never over it: the copy holds one expression
+matrix, gene-major, with the layers you name (`layers=["spliced", "unspliced"]`), and leaves out `raw` and the other graphs. Then
+`cellucid serve my_dataset_cellucid.h5ad`,
+`show_anndata("my_dataset_cellucid.h5ad")`, or open the file in the web app.
 
 ## Documentation and ecosystem
 
@@ -183,6 +197,7 @@ open the file in the web app.
   [web viewer source](https://github.com/theislab/cellucid)
 - [R package](https://github.com/theislab/cellucid-r)
 - [Official public demo datasets](https://github.com/theislab/cellucid-datasets)
+- [Gene sets, networks, cell type models and gene names](https://github.com/theislab/cellucid-library)
 - [Custom dataset repository examples](https://github.com/theislab/cellucid-demo-custom-datasets)
 - [Community annotation repository](https://github.com/theislab/cellucid-annotation)
   and [annotation guide](https://docs.cellucid.com/en/latest/user_guide/web_app/j_community_annotation/index.html)
@@ -190,14 +205,12 @@ open the file in the web app.
 
 ## Citation
 
-<!-- BEGIN cellucid-citation (generated from CITATION.cff in theislab/cellucid; do not edit) source-sha256=763df407bd03460165ac0110d8abcf61a45268dd79420297ae5ad9263dc0ab13 body-sha256=5186fc40b9eddfb904fab52bee5362bf27a8d6c3713f9b67b1defa1c68c54d3f -->
-> **Placeholder citation.** The Cellucid preprint is in preparation for bioRxiv and has no DOI yet; the reference below is a placeholder and will be replaced when the preprint is published.
+<!-- BEGIN cellucid-citation (generated from CITATION.cff in theislab/cellucid; do not edit) source-sha256=4b12f9517a20c0e915bcfc2de6ea086f219d50316be1689c96bc0b8fffecf3ca body-sha256=e721926c2b021b04737611b6e36022204b765785262b709625d933ffaeb8d42c -->
+If you use Cellucid, please cite it with the version you used:
 
-If you use Cellucid, please cite:
+Inecik, K. *Cellucid*, version x.y.z. https://www.cellucid.com
 
-Inecik, K. PLACEHOLDER: Cellucid preprint, title to be announced (forthcoming on bioRxiv). *bioRxiv* (in preparation).
-
-BibTeX and other formats: [Citing Cellucid](https://docs.cellucid.com/en/latest/citing.html).
+**Cite** at the foot of the web app and `citation("cellucid")` in R give it with your version. BibTeX and other formats: [Citing Cellucid](https://docs.cellucid.com/en/latest/citing.html).
 <!-- END cellucid-citation -->
 
 ## Community

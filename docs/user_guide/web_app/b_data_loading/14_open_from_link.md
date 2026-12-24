@@ -78,21 +78,31 @@ decides which, by the same rules every time:
 | A provider's form: `hf:user/repo`, `GSE123456`, a DOI, `zenodo:<record>`, `owner/repo/path`, a CELLxGENE, Zenodo, Figshare, Google Drive, OneDrive, Dropbox, Hugging Face or GitHub link | That provider's data ([What you can paste](#what-you-can-paste)) |
 | A web address ending in a file or store name Cellucid reads (`.h5ad`, `.h5mu`, `.loom`, `.h5`, `.rds`, `.rda`, `.zip`, `.zarr`) or `datasets.json`, or one with a `?query` or `#fragment` | That file, store or catalog |
 | `http://localhost:8765` (this computer, no path) | The server |
+| The address of a session file, in any of these forms (`…/figure2.cellucid-session`) | That session, with the dataset it was saved on ({ref}`a-link-that-opens-a-session`) |
+| The link of a Cellucid page (`https://www.cellucid.com/?data=…`) | Nothing: the bar names the address that page opens, and you paste that one |
 | Any other web address | A server if one answers there (Cellucid asks its `/_cellucid/health` endpoint), otherwise the folder of datasets or the file at that address |
 
 While something is connected, a line under the bar names it (**Server** or
-**Link**, then its host and the end of its address; the whole address is its
-tooltip) with **Disconnect**. The bar stays free for the next address. The
+**Link**, then its host and the end of its address; point at it to read
+the whole address) with **Disconnect**, or **Forget** for a link to one file. The line
+goes with its dataset: choose a sample or a file of this computer and it is
+hidden while the connection stays open; open the address again and its
+dataset and the line come back. The bar stays free for the next address. The
 dataset on screen stays while another opens, with its progress (and Cancel)
 in a notification; the new one replaces it only once it is ready, and on a
-failure or Cancel the dataset on screen stays. A web address that is first
+failure or Cancel the dataset on screen stays. An address opened while another
+is still opening replaces that opening, as a file or a sample chosen meanwhile
+does. A web address that is first
 checked for a server shows that check as the opening's first step. A catalog
 that holds several datasets lists them in the dataset list above, whose label
 then names its host ("Dataset from theislab.github.io"); when the dataset on
-screen came from another link, the catalog's default dataset replaces it.
-Otherwise the dataset list offers the samples by name; while a link or a
-server is connected, their files (each sample's title and cell count) are read
-only once you open the list. **Disconnect** brings the samples back.
+screen came from another link, the catalog's default dataset replaces it, or
+the other link's dataset closes when the catalog names no default. A
+dataset of the catalog whose file cannot be read is not in the list: the notice
+under it names that dataset and the reason, with **Try again** for it alone.
+When that is the catalog's default, nothing opens in its place: the other link's
+dataset closes, a notification says why, and you choose from the list.
+Otherwise the dataset list offers the samples. **Disconnect** brings them back.
 
 ```{figure} ../../../_static/screenshots/data_loading/open-from-link-control.png
 :alt: The Link or server bar with "zenodo:23288289" typed into it, the pointer on its Open button.
@@ -136,12 +146,16 @@ A link is read as it is usually pasted: one without `https://`
 and one to something inside a Zarr store folder (its `.zmetadata`, a group, as
 a host's file listing gives it) opens the store.
 
-A link that holds several datasets (a catalog) opens on the dataset its
-`datasets.json` names as default and lists all of them in the dataset list
-(labeled "Dataset from <host>" while the catalog is connected); a share link
-adds `&dataset=<id>` to pick one. The list
-reads each dataset's name and cell count from its file's metadata; a dataset's
-file is opened when you choose it. A catalog that names a default session for a
+A link that holds several datasets (a catalog) lists all of them in the
+dataset list (labeled "Dataset from <host>" while the catalog is connected),
+and opens the dataset its `datasets.json` names as default when the dataset
+on screen came from a link too, or when the catalog is the page's start link
+(`?data=`); a sample or a file of yours on screen stays until you choose one. A
+share link
+adds `&dataset=<id>` to pick one, and a catalog that names no default waits for
+your choice. The list says each dataset's name, cells and dimensions as its
+catalog entry states them, and reads a file's metadata only where the entry
+does not; a dataset's file is opened when you choose it. A catalog that names a default session for a
 dataset applies it, exactly as the built-in samples do.
 
 (open-from-link-try-it)=
@@ -198,8 +212,9 @@ first-gene time ({doc}`21_subsampled_loading`).
 
 ### Zenodo
 
-A record with one openable file opens it; a record with several names them,
-and the link names one with `zenodo:<record>/<file>`.
+A record with one openable file opens it, under the record's title; a record
+with several names them, the link names one with `zenodo:<record>/<file>`, and
+the dataset carries that file's name (a Figshare item does the same).
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
@@ -207,7 +222,7 @@ and the link names one with `zenodo:<record>/<file>`.
 | Uninfected fibroblasts, RNA velocity (record 7608772) | Python | 1,545 | 193 MB | 1.6 MB | [Open](https://www.cellucid.com/?data=zenodo:7608772/uninfected_fibroblast.h5ad) |
 | AML atlas (record 15713160) | Python | 1,732 | 1.2 GB | 2.2 MB | [Open](https://www.cellucid.com/?data=zenodo:15713160/AML_Atlas.h5ad) |
 | Unwounded skin fibroblasts, integrated (record 10198892) | Python | 7,559 | 105 MB | 6.6 MB | [Open](https://www.cellucid.com/?data=zenodo:10198892/unwounded_fibroblast_merged.h5ad) |
-| Bradyzoite heterogeneity, with a 3-D embedding (record 23288289) | Python | 8,057 | 15 MB | 1.1 MB | [Open](https://www.cellucid.com/?data=zenodo:23288289) |
+| Bradyzoite heterogeneity, with a 3D embedding (record 23288289) | Python | 8,057 | 15 MB | 1.1 MB | [Open](https://www.cellucid.com/?data=zenodo:23288289) |
 | Ankylosing spondylitis T cells, TCR-DeepInsight (record 12741480) | Python | 15,065 | 22 MB | 3.7 MB | [Open](https://www.cellucid.com/?data=zenodo:12741480/Yi_2023_Ankylosing_Spondylitis.h5ad) |
 | Kang et al. 2018 PBMC, IFN-β (record 10850398) | Python | 24,562 | 264 MB | 9.9 MB | [Open](https://www.cellucid.com/?data=zenodo:10850398/kang18_counts_25k.h5ad) |
 | Liao et al. 2020 COVID-19 BALF (record 10850398) | Python | 65,792 | 828 MB | 37 MB | [Open](https://www.cellucid.com/?data=zenodo:10850398/liao20_sub.h5ad) |
@@ -265,7 +280,7 @@ formats side by side:
 
 A 10x Cell Ranger `.h5` on Drive ([this one](https://www.cellucid.com/?data=gdrive:1SLdms6shM74UV1leT2dsD--Qqf6X_rW5)) opens, as it does from any host,
 to an empty view: it holds counts and no embedding. The view says that the
-`outs/` folder beside it holds Cell Ranger's projections, and **Compute one**
+`outs/` folder beside it holds Cell Ranger's projections, and **Make a UMAP**
 computes an embedding in the browser
 ({doc}`../h_analysis/16_tutorial_counts_to_clusters`).
 
@@ -346,19 +361,19 @@ catalog.
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Synthetic cell-type islands, 2-D, as a Zarr folder (read through its consolidated metadata) |  | 72 | folder | 17 KB | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-cell-types-2d.zarr) |
+| Synthetic cell-type islands, 2D, as a Zarr folder (read through its consolidated metadata) |  | 72 | folder | 17 KB | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-cell-types-2d.zarr) |
 | The same dataset as an `.h5ad` | Python | 72 | 274 KB | 267 KB | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.h5ad) |
 | The same dataset as a Zarr ZIP |  | 72 | 38 KB | 51 KB | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/files/synthetic-cell-types-2d.zarr.zip) |
 | Synthetic CITE-seq, a MuData Zarr folder of two modalities (`rna`, `prot`) |  | 60 | folder | 27 KB | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-citeseq.zarr) |
 | The same cells as a Seurat object (assays `RNA`, `ADT`) | R | 60 | 8 KB | 7.8 KB, once | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog/synthetic-citeseq-seurat.rds) |
-| A catalog of the five (1-D, 2-D, 3-D, the MuData and the Seurat object; the 1-D and 3-D ones with velocity on their own embedding), opens on the 2-D one |  | 72 | folder | — | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog) |
-| Cellucid's own sample catalog, five atlases (opens on Suo et al.) |  | 561,947 | folder | — | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-datasets/anndata) |
+| A catalog of the five (1D, 2D, 3D, the MuData and the Seurat object; the 1D and 3D ones with velocity on their own embedding), opens on the 2D one |  | 72 | folder | — | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-demo-custom-datasets/catalog) |
+| Cellucid's own sample catalog, twelve datasets |  | 560,646 | folder | — | [Open](https://www.cellucid.com/?data=gh:theislab/cellucid-datasets/anndata) |
 
 ### Any web address
 
 | Dataset | Tag | Cells | File | Opening reads |  |
 |---|---|---|---|---|---|
-| Cellucid's sample catalog, from its GitHub Pages folder |  | 561,947 | folder | — | [Open](https://www.cellucid.com/?data=https%3A%2F%2Ftheislab.github.io%2Fcellucid-datasets%2Fanndata%2F) |
+| Cellucid's sample catalog, from its GitHub Pages folder |  | 560,646 | folder | — | [Open](https://www.cellucid.com/?data=https%3A%2F%2Ftheislab.github.io%2Fcellucid-datasets%2Fanndata%2F) |
 | A CELLxGENE Census file, by its bucket address | Python | 2,346 | 15 MB | 1.3 MB | [Open](https://www.cellucid.com/?data=https%3A%2F%2Fcellxgene-census-public-us-west-2.s3.us-west-2.amazonaws.com%2Fcell-census%2F2025-11-10%2Fh5ads%2Fa49d9109-1d0c-4b36-8139-19aa9a83428c.h5ad) |
 
 ## Where the bytes come from
@@ -399,16 +414,17 @@ catalog.
   `_gene_annotate.csv.gz` tables, as GSE119945's 2.06 million cells). Lists under a shorter shared prefix serve every matrix below it
   (`GSE1_barcodes.tsv.gz` for `GSE1_RNA_matrix.mtx.gz` and
   `GSE1_ADT_matrix.mtx.gz`), and tables of the sample's cells with the same
-  prefix are read with it for the embedding. A series with several datasets
+  prefix are read with it for the embedding. Several matrices of the same cells
+  and genes are one sample ({ref}`how they open <several-matrices-of-the-same-cells>`); a link
+  that names another than the one it opens on opens that one alone. A series with several datasets
   names each one's link, so you can open one: a sample by its matrix,
   `geo:GSE164378/GSM5008742_HTO_5P-matrix.mtx.gz`. Most GEO count matrices
-  have no embedding and are then refused with the lines that compute one
-  ({doc}`17_open_r_objects`): told from the first lines of the sample's
-  tables, before its lists or matrix are read (GSE158055, 1.46M cells and an
-  8.2 GB matrix with a table of cell types only: about 2 s and under 1 MB).
-  An `.rds.gz` whose object is not a Seurat object or a
-  SingleCellExperiment (a data frame of counts) is refused from its first
-  bytes too. Two kinds of file are refused by name, before any byte is read,
+  have no embedding: such a sample opens with every cell, field and gene and
+  the words **No map yet · Make a UMAP**
+  ({doc}`../h_analysis/14_compute_methods`).
+  An `.rds.gz` that holds a single-cell object or a matrix opens
+  ({ref}`a-matrix-alone`); one that holds a data frame of counts is refused
+  from its first bytes too. Two kinds of file are refused by name, before any byte is read,
   each with the steps that make it open:
   - **A matrix stored as text**, every gene of every cell written out
     (GSE131907's `…_raw_UMI_matrix.txt.gz`). No part of it can be read
@@ -417,8 +433,8 @@ catalog.
     `adata.T` when its rows are genes), or in R with
     `counts <- as.matrix(data.table::fread(path), rownames = 1)` and
     `Seurat::CreateSeuratObject(counts)`. Compute an embedding, save it with
-    `cellucid.prepare(path, format="h5ad", data=adata)` or
-    `cellucid::cellucid_prepare(path, data = obj)`, and open the file it
+    `cellucid.prepare(path, format="h5ad", data=adata, dataset_id="my-data", dataset_name="My data")` or
+    `cellucid::cellucid_prepare(path, data = obj, dataset_id = "my-data", dataset_name = "My data")`, and open the file it
     writes.
   - **An archive** (`.tar`, `.tar.gz`, `.zip`) other than a series'
     `_RAW.tar`, whose files GEO keeps in each sample's own folder. Download
@@ -460,7 +476,11 @@ catalog.
   change, and the commit, or a Git LFS object's hash, is its version. When
   the API does not answer (the hourly limit is reached), the file is read at
   its branch with no version, and nothing kept of it is used. A link that
-  names a commit (`owner/repo@<commit>/path`) asks the API nothing.
+  names a commit (`owner/repo@<commit>/path`) asks the API nothing. A folder
+  link whose folder holds no `datasets.json` asks the API once more, for the
+  branch's list of files, and the refusal names the folders below it that
+  hold a `datasets.json` and the Zarr stores outside them, each as a link
+  that opens.
 - **Dropbox.** The share link's content host (`dl.dropboxusercontent.com`),
   which serves range reads but states no version a page can read (no
   `Last-Modified`, and its `ETag` is not exposed to other sites): nothing of
@@ -477,9 +497,10 @@ catalog.
   minutes. Where a host says how many requests it has left and when they
   refill, Cellucid paces its requests by it, and waits for the refill
   instead of failing: a long read of a large file from Zenodo goes on after
-  the minute resets. The opening and a gene's notification say **Waiting for
-  the host** and when the next requests go; nothing is wrong, and **Cancel**
-  stops it. A host may block a network well within what its headers allow
+  the minute resets. The opening says **Waiting for the host** and a
+  card **Waiting**, with when the next requests go (on a card behind its
+  **(i)**); nothing is wrong, and **Cancel** stops it. While this computer has
+  no network both say **Waiting: offline**, and go on when it is back. A host may block a network well within what its headers allow
   (Zenodo showed this machine an "unusual traffic" page after about 550
   range reads in a few minutes; CELLxGENE's S3 after about a gigabyte in a
   quarter of an hour): after such a block, Cellucid sends
@@ -511,8 +532,9 @@ catalog.
   what failed) is kept in the notification center.
 - **Opening it again** (after **Disconnect**, or when a session reopens its
   dataset) asks the provider and the host again, as the first opening did:
-  a link always opens the version its source holds now, and only what this
-  browser kept of that version is used.
+  a link opens the version its source holds now, and only what this
+  browser kept of that version is used. When no answer comes, it opens from
+  what this browser keeps, and says so ([below](#open-link-with-no-network)).
 - **Opening** reads the file's structure, its cell metadata, its gene names
   and the default embedding, nothing else. On a typical connection this takes
   a few seconds for a small file and up to about half a minute for a large
@@ -543,7 +565,7 @@ catalog.
   opening), it starts in the background as soon as the file opens. Later
   genes are immediate. A file stored by gene (CSC) reads one gene at a time.
 - **A file with no embedding** (`obsm` empty, as many GEO files are) opens
-  to an empty view, with what `obsm` holds; **Compute one** computes an
+  to an empty view, with what `obsm` holds; **Make a UMAP** computes an
   embedding in the browser ({doc}`../h_analysis/14_compute_methods`). A file
   without a UMAP but with another embedding opens on a best guess
   ({doc}`13_data_mapping`).
@@ -597,6 +619,47 @@ been read in how many requests, and **Details** says how it is read and what
 the dataset holds.
 ```
 
+(open-link-with-no-network)=
+## With no network, or a host that does not answer
+
+A dataset you opened from a link before opens again when nothing can be asked
+of its host: with no network, when the host gives no answer for 3 seconds, or
+when a network's sign-in page answers in its place. That holds however the link
+is opened: the bar, the page's address, **My datasets**, a session, or a sample
+of the list. It opens as this browser keeps it, and the Dataset box says so in
+one line, *Not checked against zenodo.org* (*Kept copy, not checked* where the
+sidebar is too narrow for the host's name); its **(i)** says why, and when the
+host was last asked.
+
+- **What is there** is what earlier visits read: the embedding, the metadata,
+  the genes you looked at, and what was computed. A small file is usually held
+  whole. A gene that was never read says, when you choose it, *This browser
+  holds only part of atlas.h5ad, and this computer is offline.*, and what is on
+  screen stays. Where too little is held even to open it, the opening says the
+  same.
+- **When the network is back** the host is asked by itself, and **Check** asks it
+  at once. A host that stays silent for 3 seconds is said not to answer, and
+  **Check** can be pressed again; Cellucid goes on asking meanwhile, and takes the
+  answer when it comes. The same version: the line goes, and everything reads as always.
+- **Another version by then** is said once: *Changed at zenodo.org*, with **Open
+  new version**. Nothing changes under you: the view, its results and what you
+  save stay of the version you opened, and no part of the new one is mixed into
+  it. The new version opens when you choose it; what this browser kept of the
+  earlier one is removed then, as with any changed file.
+- **An answer is an answer.** A host that says the file is private, gone or that
+  it fails (HTTP 401, 403, 404, 5xx) opens nothing from the copy; the message is
+  the one below.
+- **A private Google Drive or OneDrive file** opens this way only under the
+  sign-in it was read with: never after a sign-out, once that sign-in has
+  expired, or under another one.
+- **Not kept for this:** a file whose host names no version (Dropbox), a Zarr
+  folder on a plain web host, a file this browser removed to make room, and
+  anything in a private window once it is closed. `cellucid serve` on this
+  computer needs no network.
+
+What is kept, and how to remove it: {ref}`stored-in-this-browser`.
+
+(open-from-link-refused)=
 ## Why a link can be refused
 
 ```{figure} ../../../_static/screenshots/data_loading/fail-data-link-unrecognised.png
@@ -622,7 +685,8 @@ with the kinds of link it opens.
 | `<provider>` (`<host>`) is refusing requests from this network for now (HTTP 403, forbidden) for …, which it gives everyone: a problem on `<provider>`'s side … | A host that answered this site refuses it now (often after many requests from one network), or a provider whose files are all public (NCBI GEO, the CELLxGENE Census) refuses one: an outage or a block, not the link's permissions | **Try again** later |
 | `<provider>` (`<host>`) is not answering (HTTP 500, a server error) for …: a problem on `<provider>`'s side, not with the link or with Cellucid … / … is limiting requests from this network (HTTP 429, too many requests) …: `<provider>`'s own limit … Try again in 30 s, as `<provider>` asks | The host failed on its own side (any HTTP 5xx, or 408), or limits your network (429; the wait it names is said), after Cellucid asked again (NCBI's GEO file service failed so on 2026-10-31) | **Try again** later. To tell an outage, open the host's address in a tab: for GEO, `ftp.ncbi.nlm.nih.gov/geo/README.txt` ({ref}`troubleshooting-host-failing`) |
 | … was not found at `<provider>` (`<host>`) (HTTP 404, not found): the link or record does not exist, or it moved … | Nothing is published at that address (HTTP 404 or 410) | Check the link, or ask its owner whether it moved |
-| This computer is offline, so … cannot be read from `<host>`: the connection on this side … | The browser reports no connection | Connect, then **Try again** |
+| This computer is offline, so … cannot be read from `<host>`: the connection on this side … | The browser reports no connection, and keeps no copy to open ({ref}`open-link-with-no-network`) | Connect, then **Try again** |
+| This browser holds only part of …, and this computer is offline / and `<host>` does not answer … | What you opened, or the gene you chose, was never read in this browser | Connect, then open or choose it again |
 | Zenodo (zenodo.org) is not answering this site: no answer arrived … / `<host>` stopped answering this site, which it answered before … | No answer a web page may read came: this computer's connection dropped, the host is failing, or it refuses requests from your network for a while. Zenodo, and Google for Drive downloads, answer a network that sent them many requests with an "unusual traffic" page that a web page cannot read. Cellucid asks each request once more, then leaves the file (or the store folder: every object of a Zarr folder counts as one) alone for a second, doubling up to a minute, instead of asking for every part of it. A read of a file or folder that already answered this read's requests waits it out instead (what was read is kept) | Try again later, or let a long read wait; from another network it may open at once |
 | … is not in the Census release … | The CELLxGENE dataset is newer than the Census copy | Download it from CELLxGENE and open the file |
 | A CELLxGENE collection holds several datasets … | You pasted a collection link | Open the collection, choose a dataset, paste its **Explore** link |
@@ -644,9 +708,9 @@ with the kinds of link it opens.
 | Your organization must approve Cellucid … | A work or school account opening a colleague's file, in an organization that lets only administrators grant `Files.Read.All` | Ask your administrator ({doc}`16_private_drive_onedrive`) |
 | Google has limited downloads of this file for now … | Google's per-file download quota | Try later, or ask the owner to share a copy |
 | … has 2 files Cellucid opens. Open one of them: … | A record, series or repository holds several openable files | Paste one of the links the message lists |
-| … holds no datasets.json, so it is not a dataset catalog | A folder link that points at a web page or the wrong folder | Link to the folder that holds `datasets.json`, to a Zarr store folder, or to one file |
+| … holds no datasets.json, so it is not a dataset catalog | A folder link that points at a web page or the wrong folder (a GitHub repository whose catalog is one folder down) | Link to the folder that holds `datasets.json`, to a Zarr store folder, or to one file. On GitHub the message names those below the link, the first three and the number of the others: "Below it, these open: owner/repo/catalog (a catalog), …" |
 | … answers, but it is not a Cellucid server … | A server address (a port, or `localhost:8000/…` without `http://`) where a web host serves a folder, not `cellucid serve` | Type the address of the folder's `datasets.json`, or start the server with `cellucid serve` |
-| Invalid datasets.json: the catalog must contain exactly: datasets, default, schema (missing: schema) | A `datasets.json` without `"schema"` | Its publisher writes `"schema": 2`, `"default"` and `"datasets"` |
+| Invalid datasets.json: the catalog must contain datasets, schema and may also contain default (missing: schema) | A `datasets.json` without `"schema"` | Its publisher writes `"schema": 2` beside `"datasets"` |
 | This .h5ad file uses something the browser cannot read: … filter … | A compression filter the browser has no decoder for (bzip2, SZIP, N-bit, scale-offset, Blosc2) | Save it again with gzip: `adata.write_h5ad(new_path, compression="gzip")` |
 
 Each refusal can be seen on real published data; paste one of these into the

@@ -1,6 +1,6 @@
 """Exact contract for the cross-repository version sweep.
 
-`scripts/sweep_versions.py` is the one command that answers "do all six
+`scripts/sweep_versions.py` is the one command that answers "do all the
 repositories declare the same release?". It cannot be a test — the repositories
 are separate checkouts with separate CI, and `cellucid-python`'s suite can only
 see its own tree — so this module guards the parts that *are* verifiable here:
@@ -19,11 +19,13 @@ released under the same version (`cellucid/.github/workflows/npm-publish.yml`).
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 SWEEP_PATH = REPOSITORY_ROOT / "scripts" / "sweep_versions.py"
@@ -54,6 +56,7 @@ def test_the_sweep_covers_every_cellucid_repository() -> None:
         "cellucid-python",
         "cellucid-r",
         "cellucid-datasets",
+        "cellucid-library",
         "cellucid-demo-custom-datasets",
         "cellucid-annotation",
     )
@@ -372,9 +375,44 @@ def test_the_sweep_flags_a_partial_workspace_instead_of_passing_quietly(
     assert set(result.missing_repositories) == set(sweep.REPOSITORIES) - {
         "cellucid-python"
     }
-    # A workspace that cannot see five of six repositories must not look like a
-    # clean release gate.
+    # A workspace that sees one repository alone must not look like a clean
+    # release gate.
     assert sweep.report(workspace) == 1
+
+
+def test_a_frame_of_the_viewer_protocol_changes_only_with_a_new_number(tmp_path) -> None:
+    released = {
+        "schema": 5, "commands": {"ping": ["type", "requestId"]}, "events": {"pong": ["type", "requestId", "t"]},
+        "history": {"changeKinds": ["step", "moved"]}, "refusalCodes": ["host-text"], "examples": {},
+        "action": {"unrecorded": {"off": "Recording is off."}, "body": "A sentence."},
+    }
+    root = tmp_path / "cellucid-python"
+    fixture = root / "tests" / "fixtures" / "viewer_protocol.json"
+
+    def verdict(**changed: Any) -> str | None:
+        _write(fixture, json.dumps({**released, **changed}))
+        return sweep.protocol_verdict(tmp_path, "0.9.9")[1]
+
+    _write(fixture, json.dumps(released))
+    _checkout(root)
+    # A release gate that has no release to compare with is no pass.
+    assert verdict() is not None
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "commit", "--quiet", "-m", "0.9.8"], check=True, capture_output=True)
+    subprocess.run([*git, "tag", "v0.9.8"], check=True, capture_output=True)
+    assert verdict() is None
+    # A new event, another code, another sentence: the number stays.
+    assert verdict(events={**released["events"], "later": ["type"]}, refusalCodes=[],
+                   action={"unrecorded": {"off": "Off."}, "body": "Another."}) is None
+    for changed in (
+        {"events": {"pong": ["type", "requestId"]}},
+        {"events": {}},
+        {"history": {"changeKinds": ["step", "moved", "edited"]}},
+        {"action": {"unrecorded": {"off": "Off.", "unchanged": "Nothing changed."}}},
+        {"page": {}},
+    ):
+        assert verdict(**changed) is not None, changed
+        assert verdict(**changed, schema=6) is None, changed
 
 
 def test_the_sweep_fails_when_it_can_not_read_the_release_version(tmp_path) -> None:

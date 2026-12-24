@@ -33,6 +33,7 @@ Cellucid is an ecosystem:
 - **cellucid-python (this repo)**: the Cellucid-ready AnnData writer + servers + notebook embedding + hooks + Python/CLI APIs.
 - **cellucid-annotation**: community annotation repo template + schema (web app feature, not primarily Python).
 - **cellucid-datasets**: demo datasets used for examples/hosting.
+- **cellucid-library**: gene sets, networks, ligand and receptor pairs, cell type models, gene names, gene positions and orthologs, each with its licence and citation.
 - **cellucid-r**: R writer of the same Cellucid-ready AnnData.
 
 This developer section focuses on **the Python repo** but links to the **web app developer docs** when the behavior is frontend-driven:

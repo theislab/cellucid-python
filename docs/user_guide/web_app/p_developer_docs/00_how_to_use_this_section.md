@@ -26,6 +26,7 @@ Cellucid is intentionally split across repos:
 - `cellucid/` (**web app**): the browser UI, state layer, actions and history, WebGL rendering, figure export, community annotation UI, session files.
 - `cellucid-python/` (**helper repo**): Python APIs + CLI (`prepare`, `serve`, `show_anndata`), plus these Sphinx docs.
 - `cellucid-annotation/` (**helper repo/template**): GitHub repo template for community annotation voting + validation.
+- `cellucid-library/` (**reference data**): gene sets, networks, ligand and receptor pairs, cell type models, gene names, gene positions and orthologs, each with its licence and citation.
 
 :::{important}
 When debugging a web app issue, always record whether it happened in:

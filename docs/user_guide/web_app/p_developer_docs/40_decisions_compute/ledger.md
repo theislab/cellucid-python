@@ -11,7 +11,7 @@ From {doc}`01_methods_and_registry`.
 % ledger: 01_methods_and_registry.md
 ### The agents' tools, wave 0 and wave 1
 
-Two bullets measured the Compute tools' size at wave 0 and after wave 1; the ceiling is now 59,828 characters for 37 tools. The page keeps the current figure and the trail.
+Two bullets measured the Compute tools' size at wave 0 and after wave 1. The page keeps the trail, and `compute-tools-budget.test.mjs` the current figure.
 
 ````{admonition} As it stood
 - **The agents' tools after wave 1.** Compute's fourteen tools take 18,633
@@ -40,15 +40,16 @@ Two bullets measured the Compute tools' size at wave 0 and after wave 1; the cei
 ````
 
 ````{admonition} On the page now
-- **The agents' tools.** Compute's 37 tools take 59,828 characters as compact JSON (2026-12-10), the
-  ceiling `compute-tools-budget.test.mjs` holds them to: it is
+- **The agents' tools.** `compute-tools-budget.test.mjs` states what Compute's tools take now, in characters of
+  compact JSON, and holds them to it: the ceiling is
   raised on purpose, in the change that adds a method or an option, by what that change measured. The
   trail: 11,016 characters for ten tools at wave 0 (10,957 before UMAP's `alpha`), 11,327 with the
   registry's vocabulary, 18,633 for fourteen after wave 1 ({ref}`compute-record-prepare-ui`), 29,085 for
   21 after the trajectory, 54,559 for 34 after wave 3, 58,351 for 36 after wave 4
   ({ref}`compute-record-pictures-cards`), 59,645 with size factors (`compute_normalize_total`, 1,258), 59,772
-  with reference mapping's neighbours left to Automatic, 59,828 with its list of labelings; {doc}`ledger` keeps
-  the wave 0 figures tool by tool.
+  with reference mapping's neighbours left to Automatic, 59,828 for 37 with its list of labelings, 66,776 for 40 before
+  ligand and receptor inference (`compute_liana`, 2,865), 74,150 for 43 with Harmony (`compute_harmony`, 2,065) and
+  cell type prediction (`compute_celltypist`, 2,177); {doc}`ledger` keeps the wave 0 figures tool by tool.
 ````
 
 ## Frames
@@ -220,8 +221,8 @@ Counted again on 2026-12-09, after two snapshots are held as a pair and a graph 
 
 ````{admonition} On the page now
 - *Handed over, batch mixing's neighbors count 7.48 GiB, over 5 GiB, by design*: each
-  handed member holds every buffer but a pair's partner and a graph held by rows
-  whole ({doc}`05_engine_and_worker_gang`). Label propagation (3.86 GiB) and condition
+  handed member holds every buffer but a pair's partner, its own parts of owned state and a
+  graph held by rows whole ({doc}`05_engine_and_worker_gang`). Label propagation (3.86 GiB) and condition
   enrichment (4.93) are under the bar since 2026-12-09. Earlier ({doc}`ledger`): 6.51,
   7.86 and 5.05 GiB.
 ````

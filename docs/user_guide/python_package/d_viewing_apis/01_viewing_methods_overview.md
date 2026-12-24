@@ -18,8 +18,8 @@ Cellucid always needs two things:
   reads the data from the kernel through the notebook's own connection. No
   port, no server, no URL to open.
 - **In a browser tab** (`cellucid serve`, `serve_anndata`, `AnnDataViewer`):
-  Python establishes the exact viewer generation and starts a **local HTTP
-  server** that serves both UI and data from the same origin. Open the exact
+  Python starts a **local HTTP server** that serves both the web app and the
+  data from the same origin. Open the exact
   **Viewer URL** printed by that server:
 
   ```text
@@ -66,7 +66,7 @@ Cellucid always needs two things:
 | Zarr store path (folder or `.zip`) | AnnData Zarr store | `show_anndata("…zarr", dataset_name="My dataset", dataset_id="my-dataset")` / `serve_anndata("…zarr", dataset_name="My dataset", dataset_id="my-dataset")` / `cellucid serve data.zarr --dataset-name "My dataset" --dataset-id my-dataset` | convenient + scalable: read in place, key by key |
 | In-memory `AnnData` | you already loaded it | `show_anndata(adata, dataset_name="My dataset", dataset_id="my-dataset")` / `serve_anndata(adata, dataset_name="My dataset", dataset_id="my-dataset")` | convenient; served in priority order, made from the object as the viewer reads it |
 | MuData (`.h5mu`, MuData Zarr, or in memory) | `mudata`, or `prepare(data=mdata, ...)` | the same calls; `modality="rna"` (`--modality rna`) picks the modality it opens on | several modalities over the same cells; an object is served as a MuData store made from it |
-| Loom, 10x `.h5` / `outs/`, MatrixMarket folder, `.rds`/`.rda` | other tools | a path, with `dataset_name`/`dataset_id` (Python reads no identity from these) | no conversion: the browser reads them itself ({doc}`02_loading_routes`) |
+| SpatialData Zarr, Loom, 10x `.h5` / `outs/`, Xenium, MatrixMarket folder, `.rds`/`.rda` | other tools | a path, with `dataset_name`/`dataset_id` (Python reads no identity from these) | no conversion: the browser reads them itself ({doc}`02_loading_routes`) |
 
 ## Where these fit among every loading route
 
@@ -86,8 +86,8 @@ a file) or through a Cellucid server, which these APIs start.
 - **Remote notebook (JupyterHub, VS Code Remote, Colab)?** `show_anndata()`
   needs no port or proxy: {doc}`10_notebook_widget_mode_advanced`.
 - **Viewer source blocked?** A notebook widget needs the browser to reach
-  `https://www.cellucid.com` (or `web_source_url`); a browser-tab server stops
-  at startup instead of using a previous generation. See {doc}`09_server_mode_advanced` and
+  `https://www.cellucid.com` (or `web_source_url`); a browser-tab server serves
+  the copy it keeps on the computer since its first start. See {doc}`09_server_mode_advanced` and
   {doc}`15_troubleshooting_viewing`.
 
 ## Next steps

@@ -11,12 +11,15 @@ modality did not measure are missing (NaN), never zero.
 :class:`MuDataSessionView` is that picture with the attributes the session
 checks and planners read from an AnnData, so a session is validated against
 exactly what it was saved on. What the session adds -- highlight groups and
-user-defined fields -- goes to the MuData's global ``obs``.
+user-defined fields -- goes to the MuData's global ``obs``; what it renames,
+relabels or recolors is changed in the frame it lies in
+(:class:`._columns.ShownColumns`).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -25,11 +28,14 @@ from scipy import sparse
 
 from .._exact_integers import as_exact_text, holds_unsafe_integers
 from .._plural import plural
+from .._source_arrays import columns_shape, placement_map
+from ..data_mapping import shown_name
+from ._primitives import RoundTripError
 
 
 def _placement(mdata: Any, name: str) -> np.ndarray:
     """Each global cell's 0-based row in modality ``name``, -1 where it measured none."""
-    return np.asarray(mdata.obsmap[name], dtype=np.int64) - 1
+    return placement_map(mdata.obsmap[name]).astype(np.int64) - 1
 
 
 def modality_rows(mdata: Any, name: str, cells: np.ndarray | None, what: str) -> np.ndarray:
@@ -44,7 +50,8 @@ def modality_rows(mdata: Any, name: str, cells: np.ndarray | None, what: str) ->
     rows = placement if cells is None else placement[np.asarray(cells, dtype=np.int64)]
     unmeasured = int(np.count_nonzero(rows < 0))
     if unmeasured:
-        raise ValueError(
+        raise RoundTripError(
+            "apply-computed-unmeasured",
             f"This session's {what} holds values of {unmeasured} {plural(unmeasured, 'cell')} the modality "
             f"'{name}' did not measure; a computation of one modality runs on the cells it measured."
         )
@@ -73,6 +80,7 @@ def _placed_column(values: pd.Series, rows: np.ndarray) -> Any:
 
 def _placed_rows(values: Any, rows: np.ndarray) -> np.ndarray:
     array = np.asarray(values.toarray() if sparse.issparse(values) else values, dtype=np.float64)
+    array = array.reshape(columns_shape(array.shape))
     shape = (len(rows),) if array.ndim == 1 else (len(rows), array.shape[1])
     placed = np.full(shape, np.nan, dtype=np.float64)
     present = rows >= 0
@@ -127,19 +135,43 @@ class _PlacedRaw:
         self.X = _PlacedMatrix(raw.X, rows)
 
 
+@dataclass(frozen=True)
+class ModalityGenes:
+    """One feature space of a dataset of several: its names and its matrices, a row a cell of the dataset."""
+
+    var: pd.DataFrame
+    n_vars: int
+    X: Any
+    raw: Any
+    layers: Mapping[str, Any]
+
+
+def genes_on(var: pd.DataFrame, X: Any, raw: Any, layers: Mapping[str, Any], rows: np.ndarray) -> ModalityGenes:
+    """A feature space whose matrices hold each dataset cell in the row ``rows`` says, -1 where it measured none."""
+    return ModalityGenes(
+        var=var, n_vars=len(var.index),
+        X=None if X is None else _PlacedMatrix(X, rows),
+        raw=None if raw is None else _PlacedRaw(raw, rows),
+        layers={key: _PlacedMatrix(value, rows) for key, value in layers.items()},
+    )
+
+
 class MuDataSessionView:
     """The MuData a session was saved on, as the viewer showed it with modality ``modality``."""
 
     def __init__(self, mdata: Any, modality: str) -> None:
         names = [str(name) for name in mdata.mod]
         if modality not in names:
-            raise ValueError(
+            raise RoundTripError(
+                "apply-modality-missing",
                 f"The session reads the modality {modality!r}, which this MuData does not have. "
                 f"Its modalities: {names}."
             )
         self.n_obs = int(mdata.n_obs)
         self.obs_names = mdata.obs_names
         self.uns = mdata.uns
+        #: Each modality's own ``uns``, which names the columns of its arrays.
+        self.modality_uns: dict[str, Any] = {name: mdata.mod[name].uns for name in names}
         self.isbacked = bool(getattr(mdata, "isbacked", False))
         rows = {name: _placement(mdata, name) for name in names}
 
@@ -149,7 +181,7 @@ class MuDataSessionView:
         for name in names:
             frame = mdata.mod[name].obs
             for column in frame.columns:
-                key = f"{name}:{column}"
+                key = shown_name(column, name)
                 if key not in obs.columns:
                     obs[key] = pd.Series(_placed_column(frame[column], rows[name]), index=obs.index)
                     self.obs_types[key] = frame[column].dtype
@@ -163,19 +195,23 @@ class MuDataSessionView:
                 if isinstance(value, pd.DataFrame):
                     continue
                 if np.dtype(getattr(value, "dtype", object)).kind in "iuf":
-                    obsm[f"{name}:{key}"] = _PlacedRows(value, rows[name])
+                    obsm[shown_name(key, name)] = _PlacedRows(value, rows[name])
             for key in modality_data.obsp:
-                obsp[f"{name}:{key}"] = modality_data.obsp[key]
+                obsp[shown_name(key, name)] = modality_data.obsp[key]
         self.obsm = obsm
         self.obsp = obsp
 
-        chosen = mdata.mod[modality]
-        own = rows[modality]
-        self.var = chosen.var
-        self.n_vars = int(chosen.n_vars)
-        self.X = None if chosen.X is None else _PlacedMatrix(chosen.X, own)
-        self.raw = None if chosen.raw is None else _PlacedRaw(chosen.raw, own)
-        self.layers: Mapping[str, Any] = {
-            key: _PlacedMatrix(value, own) for key, value in chosen.layers.items()
-        }
+        self._mdata, self._rows = mdata, rows
+        genes = self.genes_of(modality)
+        self.var, self.n_vars, self.X, self.raw, self.layers = genes.var, genes.n_vars, genes.X, genes.raw, genes.layers
+
+    @property
+    def modalities(self) -> list[str]:
+        """The names of its modalities, in their order."""
+        return list(self._rows)
+
+    def genes_of(self, modality: str) -> ModalityGenes:
+        """One modality's names and matrices, placed among the cells."""
+        own = self._mdata.mod[modality]
+        return genes_on(own.var, own.X, own.raw, own.layers, self._rows[modality])
 

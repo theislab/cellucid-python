@@ -41,6 +41,7 @@ column without a record names nothing.
 
 from __future__ import annotations
 
+import sys
 import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
@@ -49,6 +50,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from scipy import sparse
 
+from .._contracts import ArgumentError
 from .._plural import plural
 from ..subsample import SUBSAMPLE_SPEC_VERSION, _rank_argsort, _ranks, _require_uint32
 from ._gene_major import counts_below
@@ -114,14 +116,16 @@ def _require_positions(values: Any, n_cells: int) -> np.ndarray:
     """A given ``obs['cellucid_original_position']``: a permutation of ``0 .. n_cells - 1``."""
     array = np.asarray(values)
     if array.dtype.kind not in "iu" or array.shape != (n_cells,):
-        raise ValueError(
+        raise ArgumentError(
+            "argument-original-position-type",
             f"obs[{ORIGINAL_POSITION_COLUMN!r}] holds each cell's original position, a whole "
             f"number per cell; this one is {array.dtype} of shape {array.shape}. Rename the "
             "column, or drop it to store the cells' order as given."
         )
     inside = (array >= 0) & (array < n_cells)
     if not inside.all() or len(np.unique(array)) != n_cells:
-        raise ValueError(
+        raise ArgumentError(
+            "argument-original-position-order",
             f"obs[{ORIGINAL_POSITION_COLUMN!r}] must hold every position 0 to {n_cells - 1} once: "
             "it records the order the cells were first given in, and a subset or a "
             "concatenation of files no longer has one. Drop the column to store the cells' "
@@ -432,10 +436,11 @@ def without_positions(columns: dict[str, Any], what: str, *, verified: bool = Fa
     return {key: values for key, values in columns.items() if key != ORIGINAL_POSITION_COLUMN}
 
 
-def _rows_of(data: Any, rows: np.ndarray) -> Any:
-    """A new in-memory object of ``data``'s ``rows``, in that order (a backed AnnData read into memory)."""
-    view = data[rows]
-    return view.to_memory() if getattr(data, "isbacked", False) else view.copy()
+#: What reorders the cells of a MuData just read, in the releases that have the setting (mudata 0.3).
+_MUDATA_REORDERS = (
+    " mudata 0.3 puts the cells of a MuData it reads in an order of its own when a modality lacks some of them: "
+    "with mudata 0.3.8 or later, run mudata.set_options(pull_on_update=False), then read the file again."
+)
 
 
 def restore_original_order(data: Any) -> Any:
@@ -451,7 +456,8 @@ def restore_original_order(data: Any) -> Any:
     (both axes), ``X``, ``layers``, and in a MuData every modality's cells --
     in the original order, without the position column,
     ``uns['cellucid']['priority']`` and ``varm['cellucid_prefix_counts']``,
-    which describe the stored order only; the stored outlier quantiles
+    which describe the stored order only; a category no cell holds stays,
+    with its color. The stored outlier quantiles
     (``uns['cellucid']['outlierQuantiles']``, one value per cell) follow the
     cells, and so does a cell ``uns`` names by its row (scanpy's ``iroot``,
     and each such element of a computed result the record
@@ -464,7 +470,10 @@ def restore_original_order(data: Any) -> Any:
     cells -- it was subset, concatenated or reordered after it was read
     (anndata keeps ``uns`` through all three) -- which a warning reports.
     That is the rule the web app reads such a file by, so a session saved on
-    it applies to ``data`` as it is.
+    it applies to ``data`` as it is. mudata 0.3 reorders the cells of a MuData
+    whose modalities do not all hold the same ones as it reads it: with
+    mudata 0.3.8 or later, run ``mudata.set_options(pull_on_update=False)``
+    before reading.
 
     Parameters
     ----------
@@ -485,10 +494,11 @@ def restore_original_order(data: Any) -> Any:
     from ._data import is_anndata
 
     if not (is_anndata(data) or is_mudata(data)):
-        raise TypeError(f"data must be an anndata.AnnData or a mudata.MuData, got {type(data).__name__}.")
+        raise ArgumentError("argument-data-type", f"data must be an anndata.AnnData or a mudata.MuData, got {type(data).__name__}.")
     order = stored_order_of(data)
     if order.notice is not None:
-        warnings.warn(order.notice, UserWarning, stacklevel=2)
+        reordered = is_mudata(data) and hasattr(sys.modules["mudata"], "set_options")
+        warnings.warn(order.notice + (_MUDATA_REORDERS if reordered else ""), UserWarning, stacklevel=2)
     if order.positions is None:
         return data
     return _restored(data, order.positions)
@@ -497,9 +507,10 @@ def restore_original_order(data: Any) -> Any:
 def _restored(data: Any, positions: np.ndarray) -> Any:
     """``data`` (rows in verified priority order, ``positions`` each row's original position) in original order."""
     from .._anndata_files import is_mudata
+    from .._uns_copies import reordered
 
     order = np.argsort(positions, kind="stable")
-    restored = _rows_of(data, order)
+    restored = reordered(data, order)
     restored.obs = restored.obs.drop(columns=[ORIGINAL_POSITION_COLUMN], errors="ignore")
     # A cell named by its row: stored row r is row positions[r] of the original order.
     restored.uns = with_cell_rows(restored.uns, cell_row_keys(data.uns), positions)
@@ -520,7 +531,7 @@ def _restored(data: Any, positions: np.ndarray) -> Any:
             if ORIGINAL_POSITION_COLUMN not in modality.obs.columns:
                 continue
             rows = _require_positions(modality.obs[ORIGINAL_POSITION_COLUMN].to_numpy(), modality.n_obs)
-            modality = _rows_of(modality, np.argsort(rows, kind="stable"))
+            modality = reordered(modality, np.argsort(rows, kind="stable"))
             modality.obs = modality.obs.drop(columns=ORIGINAL_POSITION_COLUMN)
             # A cell its uns names by its stored row of the modality: that row's original row.
             stored_rows = _require_positions(data.mod[name].obs[ORIGINAL_POSITION_COLUMN].to_numpy(), data.mod[name].n_obs)

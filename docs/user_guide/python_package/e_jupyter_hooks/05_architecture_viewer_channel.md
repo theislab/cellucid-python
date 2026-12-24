@@ -110,17 +110,20 @@ and `Origin` checks of step 2 are the widget's own: it accepts the page's
 that origin only.
 
 1. The viewer reads `GET /_cellucid/protocol`:
-   `{"channel": "_cellucid/ws", "commands": [...], "binaryCommands": [...], "events": [...]}`.
-   A server without `channel`, or without `binaryCommands` (it sends the
-   cells of a highlight as JSON text), is an older `cellucid`; the viewer says
-   to upgrade the package.
+   `{"schema": 6, "channel": "_cellucid/ws", "commands": [...], "events": [...]}`.
+   When its `schema`, the protocol's number, is not the viewer's own (or there
+   is none), the page and the package are of different releases: the viewer
+   says which one to update and opens nothing.
 2. It opens a WebSocket at `<serverUrl>/_cellucid/ws`. The server checks the
    `Host` header (421 otherwise, as for every route) and the `Origin` header:
    the page must be this server's own host, a loopback name, or a name in
    `allowed_hosts` (403 otherwise).
-3. The first frame is `{"type": "hello", "viewerId": …, "viewerToken": …}`.
+3. The first frame is
+   `{"type": "hello", "viewerId": …, "viewerToken": …, "schema": 6}`.
    The server compares the token in constant time and answers
-   `{"type": "welcome"}`, or closes with 4401. Anything else first (a binary
+   `{"type": "welcome"}`, or closes with 4401. The hello of another number
+   closes with 1008, and every call that waits for this viewer says why
+   (`host-other-release`). Anything else first (a binary
    frame, refused from its header and never read; JSON that is not exactly
    the hello) closes with 1008, and so does a socket that says nothing for
    60 seconds (`HELLO_SECONDS`, R's `.viewer_hello_seconds`), so a socket
@@ -146,7 +149,14 @@ that origin only.
   `.cellucid-session` file.
 - A command sent before the viewer is connected (the cell output still
   loading, the page reconnecting) waits in the viewer's outbox and is sent,
-  in order, the moment it connects. Nothing is sent twice.
+  in order, the moment it connects. Nothing is sent twice. The page connects
+  first and opens the dataset then: an action, a session file or a session
+  request that arrives before waits there until the dataset is open, and is
+  refused when another one, or none, was opened instead.
+- A command interrupted while it is written (**Interrupt** of the cell during a
+  large one over a slow connection) is not sent, and the connection ends with
+  it: the page would read the next command as the rest of this one. The page
+  connects again by itself.
 - `viewer.send_message(...)` returns `True` when the command was sent now,
   `False` when it is waiting, and raises after `viewer.stop()`.
 
@@ -156,25 +166,32 @@ that origin only.
   `command_error`, `data_mapping`, `color_by`, `result_removed`, `results`,
   `history_changed` and `session_loaded`: exactly the keys of their type, and
   no viewer id.
-- Binary frames for `selection`, `result`, `action_result` and
+- Binary frames for `selection`, `result`, `action_result`, `action_file` and
   `session_bundle`: a little-endian uint32 header length, a UTF-8 JSON header
   (`{"type": "selection", "source": …}`, a result's header,
-  `{"type": "action_result", "requestId": …, "step": …, "unrecorded": …}`, or
+  `{"type": "action_result", "requestId": …, "step": …, "unrecorded": …}`,
+  `{"type": "action_file", "requestId": …, "name": …}`, or
   `{"type": "session_bundle", "requestId": …}`), then the body. A result's
   body is its cells and then its values ({doc}`../g_api_reference_coverage/api/round_trip`). A selection's
   body is the cell indices as little-endian uint32, strictly ascending; an
-  action's answer is its outcome as UTF-8 JSON; a session's is the
-  `.cellucid-session` file (format 4), streamed to a temporary file as it
+  action's answer is its outcome as UTF-8 JSON; an action's file is written
+  where its `save_to` says as it arrives; a session's is the
+  `.cellucid-session` file (format 5), streamed to a temporary file as it
   arrives.
 - The viewer sends only the event types `/_cellucid/protocol` lists.
 - Each event is checked (`_wire._require_inbound_jupyter_event`) and then
   delivered to the viewer's hooks on the socket's thread, one at a time and
   in order. A frame that breaks the rules closes the channel (1008) before
   any hook runs. A hook that raises is logged (logger
-  `cellucid.viewer_channel`, "A viewer event hook failed") and the channel
-  stays open. The event was recorded in `viewer.state` and handed to
+  `cellucid.viewer_channel`, "A viewer event hook failed"), its traceback shown
+  under a notebook's viewer, and the channel stays open. The event was recorded in `viewer.state` and handed to
   `wait_for_event` before any hook ran, and the hooks after the failing one
   still run.
+
+- What a hook of a notebook widget prints goes to the widget's own output, as
+  lines under the viewer: the kernel sends them as the widget message `printed`
+  (`src/cellucid/jupyter/_printed.py`). A notebook gives what is printed between
+  cells to no cell.
 
 ## Lifetime
 
@@ -224,9 +241,8 @@ none of this.
 
 A widget's page is the app at `web_source_url` (`https://www.cellucid.com` by
 default), loaded by the browser. A browser tab loads the app from its local
-server, which establishes a verified generation from `web_source_url` before
-it binds: every file is hash-checked on disk and published atomically.
-Controls: `web_cache_dir=`, `viewer.ensure_web_ui_cached(force=True)`,
+server, which keeps a copy of it on the computer ({ref}`server-web-app`).
+Controls: `web_cache_dir=`, `viewer.ensure_web_ui_cached()`,
 `viewer.clear_web_cache()`.
 
 ## Where to look in the code

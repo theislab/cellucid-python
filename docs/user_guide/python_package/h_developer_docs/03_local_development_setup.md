@@ -61,7 +61,7 @@ python -m pip install -e ".[dev,docs]"
 
 What this does:
 - installs runtime dependencies,
-- installs developer tooling (`pytest`, `pytest-cov`, `ruff`, `mypy`, `pre-commit`),
+- installs developer tooling (`pytest`, `pytest-xdist`, `pytest-cov`, `ruff`, `mypy`, `pre-commit`),
 - installs documentation tooling (Sphinx + MyST),
 - installs `mudata` through the `dev` extra, which brings the `mudata` extra
   with it: the MuData tests need it (CI installs `.[dev]`),
@@ -189,18 +189,11 @@ If the output is empty or hooks don’t work:
 
 ## Offline / airgapped development notes
 
-A notebook widget needs no web generation: the browser loads the app from
+A notebook widget keeps no copy of the web app: the browser loads it from
 `web_source_url`. The Python servers (browser-tab viewers, `cellucid serve`)
-establish the configured exact web generation before binding:
-
-- they fetch and parse `cellucid-web-assets.json`,
-- download every declared object to a staging directory,
-- byte-verify and atomically publish the complete generation, and
-- serve it from the same origin as the dataset API.
-
-Each startup requires source access. Select the destination explicitly with
-`--web-cache-dir` or `web_cache_dir=` (see
-{doc}`06_configuration_env_vars_and_logging`).
+fetch it before they bind, keep it, and start from what they keep when there
+is no network ({ref}`server-web-app`). Name the folder with `--web-cache-dir`
+or `web_cache_dir=` (see {doc}`06_configuration_env_vars_and_logging`).
 
 ---
 
@@ -232,11 +225,10 @@ Then rebuild:
 make -C docs clean html
 ```
 
-### Symptom: server startup reports a web-generation failure
+### Symptom: the server says that the web app could not be downloaded
 
-This means the source generation could not be fetched, verified, or published.
+The error says why the source gave none, and why what is kept cannot be served.
 
 Fix:
-- ensure access to the configured source,
-- correct the exact inventory/object error reported by startup, and
+- ensure access to the configured source, or
 - pass a writable `web_cache_dir`.

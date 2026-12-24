@@ -22,6 +22,7 @@ import pandas as pd
 
 from ._columns import membership_column
 from ._primitives import (
+    RoundTripError,
     _require_bool,
     _require_category_primitive,
     _require_cell_list,
@@ -32,6 +33,7 @@ from ._primitives import (
     _require_record,
     _require_source,
     _require_text,
+    _require_whole_number,
 )
 from ._records import _Candidate
 from ._schema import (
@@ -39,7 +41,9 @@ from ._schema import (
     FIELD_REF_KEYS,
     GROUP_KEYS,
     GROUP_TYPES,
+    GROUPS_KEYS,
     HIGHLIGHTS_KEYS,
+    KNOWN_KEYS,
     PAGE_KEYS,
     RANGE_GROUP_KEYS,
     RANGE_KEYS,
@@ -83,16 +87,22 @@ def _group_metadata(group: dict[str, Any], *, label: str) -> dict[str, Any]:
     """A group checked, and what a column of it records (no cells)."""
     group_type = group.get("type") if isinstance(group, dict) else None
     if group_type not in GROUP_TYPES:
-        raise ValueError(f"This session's {label}.type is not a highlight tool this version reads.")
+        raise RoundTripError("apply-value-choice", f"This session's {label}.type is not a highlight tool this version reads.")
     keys = CATEGORY_GROUP_KEYS if group_type == "category" else RANGE_GROUP_KEYS if group_type == "range" else GROUP_KEYS
-    _require_exact_keys(group, keys, label=label)
+    of_gene = group_type == "range" and isinstance(group.get("field"), dict) and group["field"].get("source") == "var"
+    if of_gene:
+        keys = keys | KNOWN_KEYS
+    _require_exact_keys(group, keys, optional=KNOWN_KEYS if group_type == "category" else (), label=label)
+    if "known" in group:
+        _require_whole_number(group["known"], label=f"{label}.known")
     metadata: dict[str, Any] = {
         "label": _require_text(group["label"], label=f"{label}.label"),
         "type": group_type,
         "enabled": _require_bool(group["enabled"], label=f"{label}.enabled"),
     }
     if group_type in ("category", "range"):
-        field = _require_exact_keys(group["field"], FIELD_REF_KEYS, label=f"{label}.field")
+        numbered = GROUPS_KEYS if group_type == "category" else ()
+        field = _require_exact_keys(group["field"], FIELD_REF_KEYS, optional=numbered, label=f"{label}.field")
         metadata["field"] = {
             "source": _require_source(field["source"], label=f"{label}.field.source"),
             "key": _require_field_key(field["key"], label=f"{label}.field.key"),
@@ -104,7 +114,7 @@ def _group_metadata(group: dict[str, Any], *, label: str) -> dict[str, Any]:
         low = _require_finite_number(bounds["min"], label=f"{label}.range.min")
         high = _require_finite_number(bounds["max"], label=f"{label}.range.max")
         if low > high:
-            raise ValueError(f"This session's {label}.range has its min above its max.")
+            raise RoundTripError("apply-range-reversed", f"This session's {label}.range has its min above its max.")
         metadata["range"] = {"min": bounds["min"], "max": bounds["max"]}
     return metadata
 
@@ -127,19 +137,19 @@ def _plan_highlights(
         page = _require_exact_keys(raw_page, PAGE_KEYS, label=page_label)
         page_id = _require_text(page["id"], label=f"{page_label}.id")
         if page_id in page_ids:
-            raise ValueError(f"This session's highlights value holds the page {page_id!r} twice.")
+            raise RoundTripError("apply-value-twice", f"This session's highlights value holds the page {page_id!r} twice.")
         page_ids.add(page_id)
         page_name = _require_text(page["name"], label=f"{page_label}.name")
         color = _require_text(page["color"], label=f"{page_label}.color")
         if _COLOR_RE.match(color) is None:
-            raise ValueError(f"This session's {page_label}.color must be a six-digit hex color.")
+            raise RoundTripError("apply-value-color", f"This session's {page_label}.color must be a six-digit hex color.")
         for group_index, raw_group in enumerate(_require_list(page["groups"], label=f"{page_label}.groups")):
             group_label = f"{page_label}.groups[{group_index}]"
             group = _require_record(raw_group, label=group_label)
             metadata = _group_metadata(group, label=group_label)
             group_id = _require_text(group["id"], label=f"{group_label}.id")
             if group_id in group_ids:
-                raise ValueError(f"This session's highlights value holds the group {group_id!r} twice.")
+                raise RoundTripError("apply-value-twice", f"This session's highlights value holds the group {group_id!r} twice.")
             group_ids.add(group_id)
             cells = _require_cell_list(group["cells"], n_obs, label=f"{group_label}.cells")
             checked.append((group_id, cells, {
@@ -147,7 +157,7 @@ def _plan_highlights(
             }))
     active = highlights["active"]
     if active is not None and active not in page_ids:
-        raise ValueError(f"This session's highlights value shows the page {active!r}, which it does not hold.")
+        raise RoundTripError("highlights-shown-page", f"This session's highlights value shows the page {active!r}, which it does not hold.")
     taken: set[str] = set()
     candidates: list[_Candidate] = []
     for group_id, cells, metadata in checked:

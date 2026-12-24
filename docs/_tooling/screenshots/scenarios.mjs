@@ -14,7 +14,8 @@
 //               what is visible, not what the reader should conclude.
 //   dataset     Dataset id in `cellucid-datasets/anndata/datasets.json`.
 //   query       Extra launch parameters, merged into the URL.
-//   keepWelcome Leave the first-run overlay up (default: dismiss it).
+//   ordinaryVisit  true: open the site with no address of its own, as a person
+//               does; it begins with the start's window.
 //   steps       Ordered actions. See `applyStep` in `capture.mjs` for the
 //               vocabulary; `{ act: type, params }` dispatches one action
 //               and waits for the page to be idle, `{ computed: method }`
@@ -32,8 +33,7 @@
 //               duration: { clock: 'hold' }, { clock: 'advance', ms },
 //               { clock: 'release' } (`installHoldableClock` in capture.mjs).
 //               { reload: true } opens the same page again in this browser,
-//               through startup as the first opening went (the welcome is
-//               closed again: `settleWelcome` in capture.mjs).
+//               through startup as the first opening went.
 //   viewport    { width, height, touch } — another window than 1440x1000,
 //               for a subject taller than the default window.
 //   emitWidth   Override the width rule. Never larger than the native capture.
@@ -48,8 +48,9 @@
 //   entry       async urls => address. Open this address (a Viewer URL
 //               `cellucid serve` or `cellucid_view()` printed) instead of the
 //               run's application with its sample catalog.
-//   awaitStartup false: do not wait for startup to finish or for the welcome
-//               overlay; the subject is a startup still under way.
+//   drawsFewerCells  true: level of detail or culling is on in the picture
+//               on purpose. Any other picture taken with one on is refused.
+//   awaitStartup false: do not wait for startup to finish; the subject is a startup still under way.
 //   fixedTime   An ISO time the page's `Date` reads throughout, for an image
 //               that prints the time of day; timers keep real time.
 //   requires    What the scenario runs besides the browser, by name (see
@@ -357,18 +358,53 @@ export async function checkRequirements(scenarios) {
 // re-opened above them. The root element's `data-startup-phase` reaches
 // `ready` only after that restore, so waiting for it is what makes "ready"
 // mean ready.
-const PANCREAS_READY = {
+const sampleReady = (cells, waiting = {}) => ({
   run: async page => {
-    await page.waitForFunction(() => (
-      document.querySelector('#filter-count')?.textContent
-        ?.includes('Showing all 3,696 cells') === true
-    ));
     await page.waitForFunction(
-      () => document.documentElement.dataset.startupPhase === 'ready'
+      counted => document.querySelector('#filter-count')?.textContent?.includes(counted) === true
+        && document.documentElement.dataset.startupPhase === 'ready',
+      `Showing all ${cells} cells`,
+      waiting
     );
     await waitForReadsSettled(page);
   },
+});
+const PANCREAS_READY = sampleReady('3,696');
+const FAILED_CARD = '#notification-center .notification[data-type="error"]';
+/** What a job card's (i) opened: at the end of the page while it is open. */
+const JOB_FACTS = '.info-tooltip:not([hidden]):has(.job-card-facts)';
+
+/**
+ * A failed job's card with its (i) open. The card's one line gives the reason
+ * only as far as it fits; all of it is behind the (i), whose text is in the
+ * page while it is closed, so `text` is waited for only once it shows.
+ *
+ * @param {string} text - words of the reason
+ */
+const failureReason = text => ({
+  run: async page => {
+    await page.locator(`${FAILED_CARD} .job-card-head .info-btn`).click({ timeout: 120_000 });
+    await page.locator(JOB_FACTS, { hasText: text }).waitFor({ state: 'visible' });
+  },
+});
+
+/** The crop of `failureReason`: the card and what its (i) opened. */
+const FAILURE_SHOT = { mode: 'region', selectors: [FAILED_CARD, JOB_FACTS], padding: 10 };
+
+/** The sidebar closed, or open, as its button says. */
+const SIDEBAR_CLOSED = { waitFor: '#sidebar-toggle[aria-expanded="false"]' };
+const SIDEBAR_OPEN = { waitFor: '#sidebar-toggle[aria-expanded="true"]' };
+/** The Session section open at the top of the sidebar, which a first visit opens further down, at Coloring & filtering. */
+const SESSION_AT_TOP = {
+  run: page => page.evaluate(() => {
+    const section = document.getElementById('session-section');
+    section.open = true;
+    section.scrollIntoView({ block: 'start' });
+  }),
 };
+/** Suo's cells as the app writes them: the one place of this file that follows a rebuild of the sample. */
+const SUO_CELLS = '560,646';
+const SUO_READY = sampleReady(SUO_CELLS, { timeout: 300_000 });
 
 /**
  * Wait until the Dataset box's read line has settled.
@@ -498,116 +534,6 @@ function holdLongTimersInPage() {
 
 /** @type {ReadonlyArray<Object>} */
 export const SCENARIOS = Object.freeze([
-  {
-    id: 'orientation-window-overview',
-    topic: '_proof',
-    name: 'window-pancreas-overview',
-    describes:
-      'The Cellucid web app with the Pancreatic endocrinogenesis sample ' +
-      'loaded in its 3D Orbit view, colored by the clusters field, with the ' +
-      'sidebar and legend visible.',
-    dataset: 'pancreas',
-    steps: [
-      PANCREAS_READY,
-      { waitForStable: '#categorical-field' },
-      { select: '#categorical-field', label: 'clusters' },
-      { waitForText: '#stats', text: 'Field: clusters (category)' },
-      { waitFor: '#legend' },
-      READS_SETTLED,
-    ],
-    shot: { mode: 'window' },
-  },
-
-  {
-    id: 'loading-panel-dataset-picker',
-    topic: '_proof',
-    name: 'panel-session-dataset-picker',
-    describes:
-      'The Session panel showing the Dataset box for the loaded Pancreatic ' +
-      'endocrinogenesis sample above the Sample dataset dropdown, with the ' +
-      'pointer on the dropdown.',
-    dataset: 'pancreas',
-    steps: [
-      PANCREAS_READY,
-      { openSection: '#session-section' },
-      { scrollIntoView: '#dataset-select' },
-    ],
-    shot: { mode: 'element', selector: '#session-section', padding: 6 },
-    cursor: { on: '#dataset-select', at: 'right', dx: -16, state: 'hover' },
-  },
-
-  {
-    id: 'coloring-panel-categorical-field',
-    topic: '_proof',
-    name: 'panel-coloring-categorical',
-    describes:
-      'The Coloring and Filtering panel with the clusters field selected as ' +
-      'the categorical coloring source.',
-    dataset: 'pancreas',
-    steps: [
-      PANCREAS_READY,
-      { openSection: '#coloring-filtering-section' },
-      { waitForStable: '#categorical-field' },
-      { select: '#categorical-field', label: 'clusters' },
-      { waitForText: '#stats', text: 'Field: clusters (category)' },
-      { scrollIntoView: '#categorical-field' },
-    ],
-    shot: { mode: 'element', selector: '#coloring-filtering-section', padding: 6 },
-  },
-
-  {
-    id: 'coloring-window-annotated-field-selector',
-    topic: '_proof',
-    name: 'window-annotated-color-by',
-    describes:
-      'The Cellucid web app with the categorical field selector ringed and ' +
-      'the pointer pressing it, showing where the coloring field is chosen.',
-    dataset: 'pancreas',
-    steps: [
-      PANCREAS_READY,
-      { openSection: '#coloring-filtering-section' },
-      { waitForStable: '#categorical-field' },
-      { select: '#categorical-field', label: 'clusters' },
-      { waitForText: '#stats', text: 'Field: clusters (category)' },
-      { scrollIntoView: '#categorical-field' },
-    ],
-    shot: { mode: 'window' },
-    cursor: { on: '#categorical-field', at: 'right', dx: -20, state: 'press' },
-    rings: [{ on: '#categorical-field-row', label: '1' }],
-  },
-
-  {
-    id: 'legend-region-categories',
-    topic: '_proof',
-    name: 'region-legend-categories',
-    describes:
-      'The legend listing every category of the selected clusters field ' +
-      'beside the reported visible-point count.',
-    dataset: 'pancreas',
-    steps: [
-      PANCREAS_READY,
-      { waitForStable: '#categorical-field' },
-      { select: '#categorical-field', label: 'clusters' },
-      { waitForText: '#stats', text: 'Field: clusters (category)' },
-      { waitFor: '#legend' },
-      { scrollIntoView: '#legend' },
-    ],
-    shot: { mode: 'region', selectors: ['#legend', '#filter-count'], padding: 10 },
-  },
-
-  {
-    id: 'orientation-welcome-first-run',
-    topic: '_proof',
-    name: 'window-welcome-first-run',
-    describes:
-      'The Cellucid welcome overlay as it appears on first load, over the ' +
-      'sample dataset behind it.',
-    dataset: 'pancreas',
-    keepWelcome: true,
-    steps: [PANCREAS_READY],
-    shot: { mode: 'window' },
-  },
-
   // --- benchmarking_performance -------------------------------------------
   // The Performance Benchmark accordion is the only interface the benchmarking
   // section documents. Opening it starts live performance monitoring
@@ -775,21 +701,15 @@ function buildFilteringScenarios() {
   // scenarios clusters is the only field that hides categories.
   const CLUSTERS_HIDING_ROW = '#active-filters [data-filter-id^="obs-category-"]';
   /**
-   * Navigation and Compare Views open, the sidebar scrolled so Navigation's
-   * Mode select and the Shows picker below it are both in the window.
+   * Navigation open, and the sidebar at its top, where the line Map is.
    */
-  const SHOWS_PICKER_IN_VIEW = [
+  const MAP_IN_VIEW = [
     { openSection: '#navigation-section' },
-    { openSection: '#compare-views-section' },
-    { waitFor: '#representation-controls:not([hidden])' },
-    {
-      run: page => page.locator('#navigation-section').evaluate(
-        element => element.scrollIntoView({ block: 'start' })
-      ),
-    },
+    { waitFor: '#map-controls:not([hidden])' },
+    { run: page => page.locator('#map-controls').evaluate(element => element.scrollIntoView({ block: 'center' })) },
   ];
   /**
-   * Show one representation in the selected view with the Shows picker, and
+   * Show one representation in the selected view with the menu of Map, and
    * wait for the view's navigation mode to follow it.
    */
   // The picker is rebuilt when the view takes the representation, so the
@@ -827,9 +747,22 @@ function buildFilteringScenarios() {
     { waitFor: '#legend' },
   ];
 
-  /** Uncheck one categorical legend row by its visible label. */
+  /**
+   * The pointer on one categorical legend row: a row shows its count, its
+   * pencil and its bin only while the pointer is on it or it holds the focus.
+   */
+  const onLegendRow = label => ({
+    on: `#legend .legend-item:has(input[aria-label="Show category ${label}"])`,
+    at: 'center',
+    state: 'hover',
+  });
+  /** Uncheck one categorical legend row by its visible label, and leave it: the row that holds the focus shows its count. */
   const hide = label => ({
-    run: page => page.uncheck(`#legend input[aria-label="Show category ${label}"]`),
+    run: async page => {
+      const box = page.locator(`#legend input[aria-label="Show category ${label}"]`);
+      await box.uncheck();
+      await box.blur();
+    },
   });
 
   /** Move a range input to an exact value and let the app commit it. */
@@ -843,7 +776,7 @@ function buildFilteringScenarios() {
   });
 
   /**
-   * A window in Density ink, on Suo (561,947 cells, so the ink has crowds
+   * A window in Density ink, on Suo (over half a million cells, so the ink has crowds
    * to add up) shown in 2D on its UMAP: the field colored, the theme set,
    * the Shader quality chosen, then the strength and the mix as asked, each
    * read back where it shows, with the Visualization panel's Render mode,
@@ -854,24 +787,17 @@ function buildFilteringScenarios() {
     dataset: 'suo',
     ...(theme === 'dark' ? { theme } : {}),
     steps: [
-      {
-        run: page => page.waitForFunction(
-          () => document.documentElement.dataset.startupPhase === 'ready'
-            && document.querySelector('#filter-count')?.textContent?.includes('Showing all 561,947 cells') === true,
-          undefined,
-          { timeout: 300_000 }
-        ),
-      },
+      SUO_READY,
       { act: 'view.embedding.set', params: { view: 'View 1', embedding: { key: 'X_umap_2d', columns: [0, 1] } } },
       { act: 'color.by', params: { field } },
       // A gene's zeros in gray beneath the ink, so the mix is of the cells
-      // that express it, and its colors spanned over the counts most of them
-      // have (1 to 12; a few cells reach 77), so the crowds hold low and high
-      // cells together and the two mixes differ.
+      // that express it, and its colors spanned over the counts 95% of them
+      // have (1 to 26 for CD14, which every build of Suo publishes), so the
+      // crowds hold low and high cells together and the two mixes differ.
       ...(field.source === 'var' ? [
         { act: 'color.continuous.zero-gray', params: { field, enabled: true } },
         { act: 'color.continuous.rescale', params: { field, enabled: true } },
-        { act: 'color.continuous.range', params: { field, min: 1, max: 12 } },
+        { act: 'color.continuous.range', params: { field, min: 1, max: 26 } },
       ] : []),
       READS_SETTLED,
       onlySections('#visualization-section'),
@@ -924,10 +850,10 @@ function buildFilteringScenarios() {
       name: 'panel-clusters-unfiltered',
       describes:
         'The Coloring & filtering panel with the clusters field selected: Color'
-        + ' by with its three field selectors, Show cell info, the Legend group '
-        + 'with Show centroids, Show labels and the Outlier filter at 100 '
-        + 'percent, the Show all and Hide all buttons above the eight-category '
-        + 'legend, and Filters reading Showing all 3,696 cells above No filters '
+        + ' by with its three field selectors, the Legend heading with Show all '
+        + 'and Hide all, Show centroids, Show labels, Palette and Order above the '
+        + 'eight-category legend, the Outlier filter at 100 percent below it, Show '
+        + 'cell info, and Filters reading Showing all 3,696 cells above No filters '
         + 'active.',
       dataset: 'pancreas',
       steps: [READY, ...clusters, { scrollIntoView: '#coloring-filtering-section' }],
@@ -992,8 +918,8 @@ function buildFilteringScenarios() {
       describes:
         'The same window after unchecking Ductal, Ngn3 high EP and Ngn3 low EP:'
         + ' those points are absent from the canvas, their legend rows are '
-        + 'unchecked and read 0 of their cell counts, and the Filters block reads'
-        + ' Showing 1,876 of 3,696 cells above one clusters row.',
+        + 'unchecked, the row under the pointer reads 0 / 916 cells, and the '
+        + 'Filters block reads Showing 1,876 of 3,696 cells above one clusters row.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -1007,6 +933,7 @@ function buildFilteringScenarios() {
         NOTIFICATIONS_DRAINED,
       ],
       shot: { mode: 'window' },
+      cursor: onLegendRow('Ductal'),
       settle,
     },
     {
@@ -1036,10 +963,10 @@ function buildFilteringScenarios() {
       topic: 'filtering',
       name: 'type-category-visibility',
       describes:
-        'The categorical legend for clusters: Show all and Hide all above eight'
-        + ' rows, three of them (Ductal, Ngn3 high EP, Ngn3 low EP) unchecked and'
-        + ' reading 0 of their cell counts, each row carrying a color swatch, a '
-        + 'label, a cell count, a rename pencil and a delete bin.',
+        'The categorical legend for clusters: Show all, Hide all, Palette and Order above eight'
+        + ' rows of a checkbox, a color swatch and a label, three of them (Ductal, '
+        + 'Ngn3 low EP, Ngn3 high EP) unchecked; the Ductal row, under the pointer, '
+        + 'reads 0 / 916 cells beside its rename pencil and delete bin.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -1050,7 +977,8 @@ function buildFilteringScenarios() {
         hide('Ngn3 high EP'),
         { scrollIntoView: '#legend' },
       ],
-      shot: { mode: 'element', selector: '#legend', padding: 6 },
+      shot: { mode: 'element', selector: '#display-options-container', padding: 6 },
+      cursor: onLegendRow('Ductal'),
       settle,
     },
     {
@@ -1133,8 +1061,7 @@ function buildFilteringScenarios() {
       name: 'window-outlier-95-applied',
       describes:
         'The same window with the Outlier filter at 95 percent: fewer '
-        + 'scattered cells between the clusters, every legend count reduced, '
-        + 'and the Filters block reading Showing 3,506 of 3,696 cells, its '
+        + 'scattered cells between the clusters, and the Filters block reading Showing 3,506 of 3,696 cells, its '
         + 'clusters: outlier ≤ 95% row cut off at the bottom edge.',
       dataset: 'pancreas',
       steps: [
@@ -1240,9 +1167,8 @@ function buildFilteringScenarios() {
       name: 'window-zero-visible-cells',
       describes:
         'The whole window with a completely empty canvas after pressing Hide '
-        + 'all in the clusters legend: every row unchecked and reading 0 of its '
-        + 'count, and the Filters block reading Showing 0 of 3,696 cells above '
-        + 'one clusters hiding row.',
+        + 'all in the clusters legend: every row unchecked, and the Filters block '
+        + 'reading Showing 0 of 3,696 cells above one clusters hiding row.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -1263,9 +1189,9 @@ function buildFilteringScenarios() {
       name: 'legend-category-unavailable',
       describes:
         'The clusters legend under a narrow S_score range filter: Alpha, '
-        + 'Ductal, Ngn3 high EP and Ngn3 low EP stay ticked with small counts, '
-        + 'while Beta, Delta, Epsilon and Pre-endocrine are grayed out with '
-        + 'disabled checkboxes and read 0 cells.',
+        + 'Ductal, Ngn3 high EP and Ngn3 low EP stay ticked, while Beta, Delta, '
+        + 'Epsilon and Pre-endocrine are grayed out with disabled checkboxes; '
+        + 'the Beta row, under the pointer, reads 0 cells.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -1276,6 +1202,7 @@ function buildFilteringScenarios() {
         { scrollIntoView: '#legend' },
       ],
       shot: { mode: 'element', selector: '#legend', padding: 6 },
+      cursor: onLegendRow('Beta'),
       settle,
     },
     {
@@ -1308,10 +1235,10 @@ function buildFilteringScenarios() {
       name: 'field-selectors-three-routes',
       describes:
         'The Color by heading with its (i), above the three field selectors '
-        + 'stacked in order — Categorical obs holding clusters, Continuous '
-        + 'obs holding None, and an empty Gene expression search box — the '
-        + 'Categorical obs row followed by six small icon buttons, the '
-        + 'Continuous obs row by five and the gene row by four, with the '
+        + 'stacked in order — Categorical fields holding clusters, Numeric '
+        + 'fields holding None, and an empty Gene expression search box — the '
+        + 'Categorical fields row followed by six small icon buttons, the '
+        + 'Numeric fields row by five and the gene row by four, with the '
         + 'pointer pressing the first selector.',
       dataset: 'pancreas',
       steps: [READY, ...clusters, { scrollIntoView: '#color-by-controls' }],
@@ -1328,12 +1255,14 @@ function buildFilteringScenarios() {
       topic: 'web_app',
       name: 'legend-categorical-clusters',
       describes:
-        'The categorical legend for clusters: the Show all and Hide all buttons'
-        + ' above eight rows, each holding a checkbox, a color swatch, a label, '
-        + 'a cell count, a rename pencil and a delete bin.',
+        'The categorical legend for clusters: Show all, Hide all and Palette'
+        + ' above eight rows, each holding a checkbox, a color swatch and a '
+        + 'label; the Ductal row, under the pointer, also shows its 916 cells, '
+        + 'a rename pencil and a delete bin.',
       dataset: 'pancreas',
       steps: [READY, ...clusters, { scrollIntoView: '#legend' }],
-      shot: { mode: 'element', selector: '#legend', padding: 6 },
+      shot: { mode: 'element', selector: '#display-options-container', padding: 6 },
+      cursor: onLegendRow('Ductal'),
       settle,
     },
     {
@@ -1525,7 +1454,7 @@ function buildFilteringScenarios() {
         + 'backdrop, with the Navigation Mode select reading Orbit and, under '
         + 'Compare views, the Shows picker reading UMAP · 3D.',
       dataset: 'pancreas',
-      steps: [READY, ...clusters, ...SHOWS_PICKER_IN_VIEW, NOTIFICATIONS_DRAINED],
+      steps: [READY, ...clusters, ...MAP_IN_VIEW, NOTIFICATIONS_DRAINED],
       shot: { mode: 'window' },
       settle,
     },
@@ -1542,9 +1471,9 @@ function buildFilteringScenarios() {
       steps: [
         READY,
         ...clusters,
-        ...SHOWS_PICKER_IN_VIEW,
+        ...MAP_IN_VIEW,
         ...show('UMAP · 2D', 'planar'),
-        ...SHOWS_PICKER_IN_VIEW,
+        ...MAP_IN_VIEW,
         NOTIFICATIONS_DRAINED,
       ],
       shot: { mode: 'window' },
@@ -1563,9 +1492,9 @@ function buildFilteringScenarios() {
       steps: [
         READY,
         ...clusters,
-        ...SHOWS_PICKER_IN_VIEW,
+        ...MAP_IN_VIEW,
         ...show('UMAP · 1D', 'planar'),
-        ...SHOWS_PICKER_IN_VIEW,
+        ...MAP_IN_VIEW,
         NOTIFICATIONS_DRAINED,
       ],
       shot: { mode: 'window' },
@@ -1682,23 +1611,23 @@ function buildFilteringScenarios() {
       id: 'core-window-density-ink-mix-values',
       name: 'window-density-ink-mix-values',
       describes:
-        'Density ink on the gene GATA1 (Gray for zero on, colors spanned '
-        + 'over 1 to 12) with Mix at Values: where cells overlap their '
+        'Density ink on the gene CD14 (Gray for zero on, colors spanned '
+        + 'over 1 to 26) with Mix at Values: where cells overlap their '
         + 'expression is averaged and the average colored, so every color is '
         + 'on the viridis map; the sidebar shows Ink strength and the Mix '
         + 'select at Values.',
-      field: { source: 'var', key: 'GATA1' },
+      field: { source: 'var', key: 'CD14' },
       mix: 'values',
     }),
     densityInk({
       id: 'core-window-density-ink-mix-colors',
       name: 'window-density-ink-mix-colors',
       describes:
-        'The same GATA1 view with Mix at Colors: the cells\' own colors '
+        'The same CD14 view with Mix at Colors: the cells\' own colors '
         + 'are mixed where they overlap, so where purple and yellow cells '
         + 'crowd the ink is a gray-green no cell has; the sidebar shows the '
         + 'Mix select at Colors.',
-      field: { source: 'var', key: 'GATA1' },
+      field: { source: 'var', key: 'CD14' },
       mix: 'colors',
     }),
     densityInk({
@@ -1807,7 +1736,7 @@ function buildAnnotationAndSessionScenarios() {
 
   // The State section and the history of the dataset shown
   // (`app/history/dataset-history.js`, published as `window._cellucidHistories`
-  // once the dataset's first tracker starts). Steps are taken through the
+  // once the dataset's first history starts). Steps are taken through the
   // page's own dispatcher, as a person's controls take them.
   const CELL_TYPE = { source: 'obs', key: 'cell_type' };
   const HISTORY_READY = {
@@ -1839,8 +1768,8 @@ function buildAnnotationAndSessionScenarios() {
     },
   });
   // The State panel's way to a session file, as a person takes it (the web
-  // repository's `tests/browser/helpers/session-buttons.mjs`): Share… › Save
-  // file downloads one; Load… › Open a session file… opens the file chooser.
+  // repository's `tests/browser/helpers/session-buttons.mjs`): Save… › Save
+  // file downloads one; Open… › Open a session file… opens the file chooser.
   const clickSaveSession = async page => {
     await page.click('#history-share-btn');
     await page.waitForSelector('#history-share-dialog', { state: 'visible' });
@@ -1851,10 +1780,9 @@ function buildAnnotationAndSessionScenarios() {
     await page.waitForSelector('#saved-states-dialog', { state: 'visible' });
     await page.click('#load-state-btn');
   };
-  // Opening or closing a sidebar section is a step of the history (the
-  // layout), so the State scenarios scroll to the section, open by default,
-  // instead of rearranging the sidebar: the graph shows only the steps the
-  // scenario takes.
+  // The State scenarios scroll to the section, open by default, and leave
+  // the sidebar as a person finds it. (Opening or closing a section is no
+  // step of the history unless History settings › Panels and theme is on.)
   const STATE_OPEN = [
     READY,
     HISTORY_READY,
@@ -1918,7 +1846,7 @@ function buildAnnotationAndSessionScenarios() {
   const selectClusters = [
     { openSection: '#coloring-filtering-section' },
     { waitForStable: '#categorical-field' },
-    { select: '#categorical-field', label: '🗳️ clusters' },
+    { select: '#categorical-field', label: 'clusters' },
     { waitFor: '#legend' },
   ];
 
@@ -1963,7 +1891,7 @@ function buildAnnotationAndSessionScenarios() {
       const download = page.waitForEvent('download');
       await clickSaveSession(page);
       const file = await download;
-      // Saved under the name the page gave it: the loaded tracker's toast
+      // Saved under the name the page gave it: the loaded history's toast
       // names the file it came from, and Playwright's own download path is a
       // fresh UUID each run.
       const { mkdtemp } = await import('node:fs/promises');
@@ -1972,10 +1900,6 @@ function buildAnnotationAndSessionScenarios() {
       const saved = join(await mkdtemp(join(tmpdir(), 'cellucid-docs-')), file.suggestedFilename());
       await file.saveAs(saved);
       await page.reload({ waitUntil: 'domcontentloaded' });
-      const welcome = page.locator('#welcome-modal');
-      await welcome.waitFor({ state: 'visible' });
-      await page.keyboard.press('Escape');
-      await welcome.waitFor({ state: 'hidden' });
       await PANCREAS_READY.run(page);
       // What was kept in this browser before the reload may make the dataset
       // opened again offer to continue it (a notification with no timer, so
@@ -2011,7 +1935,7 @@ function buildAnnotationAndSessionScenarios() {
       const chooser = page.waitForEvent('filechooser');
       await clickLoadSession(page);
       await (await chooser).setFiles(saved);
-      // A completed restore that added trackers beside the person's ends in
+      // A completed restore that added histories beside the person's ends in
       // one notice (`SessionSerializer._restore`): titled `Loaded "…" beside
       // yours`, reading "Session fully restored.", with Undo.
       await page.waitForFunction(() => {
@@ -2170,7 +2094,7 @@ function buildAnnotationAndSessionScenarios() {
       name: 'lifecycle-07-manage-annotation',
       describes:
         'Annotated columns open in the Community annotation panel: the '
-        + 'Categorical obs picker on the voting column clusters with Add, Remove '
+        + 'Categorical fields picker on the voting column clusters with Add, Remove '
         + 'and Close, and its consensus settings with a Threshold slider and a '
         + 'Min annotators field.',
       dataset: 'pancreas',
@@ -2187,7 +2111,7 @@ function buildAnnotationAndSessionScenarios() {
         // The consensus settings belong to whichever column is chosen in the
         // picker, so they do not appear until one is chosen.
         { waitForStable: `${PANEL} select[id^="community-annotation-categorical-obs"]` },
-        { select: `${PANEL} select[id^="community-annotation-categorical-obs"]`, label: '\u{1F5F3}\uFE0F clusters' },
+        { select: `${PANEL} select[id^="community-annotation-categorical-obs"]`, label: 'clusters' },
         { waitForText: PANEL, text: 'Min annotators' },
         // The open group makes the panel taller than the window, so the
         // crop is the group itself, down to the next group's header.
@@ -2211,8 +2135,8 @@ function buildAnnotationAndSessionScenarios() {
       topic: 'community_annotation',
       name: 'lifecycle-08-votable-badge',
       describes:
-        'The Categorical obs select holding clusters, prefixed by a '
-        + 'ballot-box badge marking it open for voting, and the legend '
+        'The Categorical fields select holding clusters, the word voting '
+        + 'beside its label, which marks a column open for voting, and the legend '
         + 'beneath it: each category with its consensus label (Beta cell '
         + 'under Beta, a dash under the others) and its up and down vote '
         + 'counts.',
@@ -2439,7 +2363,7 @@ function buildAnnotationAndSessionScenarios() {
       name: 'save-restore-01-session-controls',
       describes:
         'The State section with the Pancreatic endocrinogenesis sample open: '
-        + 'Session with Share… and Load…, and the History with the recording '
+        + 'Session with Save… and Open…, and the History with the recording '
         + 'switch, the branch shown and the graph of the steps taken so far, '
         + 'the step shown marked.',
       dataset: 'pancreas',
@@ -2452,8 +2376,8 @@ function buildAnnotationAndSessionScenarios() {
       topic: 'sessions_sharing',
       name: 'save-restore-02-save-state-action',
       describes:
-        'The Session group of the State section with its (i), Share… and '
-        + 'Load… side by side, and the pointer on Share….',
+        'The Session group of the State section with its (i), Save… and '
+        + 'Open… side by side, and the pointer on Save….',
       dataset: 'pancreas',
       steps: [...STATE_OPEN, { scrollIntoView: '#session-state-controls' }],
       shot: { mode: 'element', selector: '#session-state-controls', padding: 10 },
@@ -2497,7 +2421,7 @@ function buildAnnotationAndSessionScenarios() {
       name: 'history-branches',
       describes:
         'The State section after two undos and a new step: the branch button '
-        + 'reads Branch 1, and the branch picker under it shows the tracker '
+        + 'reads Branch 1, and the branch picker under it shows the history '
         + 'button, Map, Main (starred as the main branch) and Branch 1 (from '
         + 'step 1, the branch shown), each with its ⋯ menu, and Branch from the '
         + 'step shown; below, the graph with Main folded into a stub where '
@@ -2528,7 +2452,7 @@ function buildAnnotationAndSessionScenarios() {
         + 'steps…, Branch map…, Recently deleted…, Copy pseudocode, Copy '
         + 'methods, Print report…, Save AnnData with this state…, Replay a '
         + 'saved history…, Start another '
-        + 'tracker…, Show the state at… and Clear history, keep the state….',
+        + 'history…, Show the state at… and Clear history, keep the state….',
       dataset: 'pancreas',
       steps: [
         ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4), HISTORY_AT_TOP,
@@ -2561,13 +2485,12 @@ function buildAnnotationAndSessionScenarios() {
       topic: 'state_history',
       name: 'saved-states-dialog',
       describes:
-        'The Load dialog: under Saved in this browser, a state saved under '
+        'The Open dialog: under Saved in this browser, a state saved under '
         + 'the name "Without Ductal" and the autosave of the Pancreas '
-        + 'history, named by its latest step "Colored by clusters_coarse", '
-        + 'each with its kind (Named, Auto), size, dataset, steps and when; '
-        + 'Open and Replay here on the named state, Shown on the autosave, '
-        + 'and rename and delete on both; the name field, the History / '
-        + 'Current state only / Steps only choice and Save; and under From a '
+        + 'history, named by its latest step "Color: clusters_coarse", '
+        + 'each with its kind (Named, Auto), size, dataset and steps; Open '
+        + 'and Replay here on the named state, Shown on the autosave, which is '
+        + 'in use by this tab, and rename and delete buttons; and under From a '
         + 'file, Open a session file… and Replay a session file here….',
       dataset: 'pancreas',
       steps: [
@@ -2638,7 +2561,7 @@ function buildAnnotationAndSessionScenarios() {
           });
         } },
         // The same dataset opened again in this browser: its kept history
-        // is offered, never put back by itself, once the welcome is closed.
+        // is offered, never put back by itself.
         { reload: true },
         READY,
         { run: page => page.waitForFunction(() => (
@@ -2683,6 +2606,7 @@ function buildAnnotationAndSessionScenarios() {
         + '(LOD) checked with Force LOD level at 4, and Frustum culling '
         + 'checked.',
       dataset: 'pancreas',
+      drawsFewerCells: true,
       steps: [
         READY,
         { openSection: '#visualization-section' },
@@ -2705,6 +2629,7 @@ function buildAnnotationAndSessionScenarios() {
         + 'page: Shader quality Light, Level of detail (LOD) checked with Force '
         + 'LOD level 4, and Frustum culling checked, as they were saved.',
       dataset: 'pancreas',
+      drawsFewerCells: true,
       steps: [
         READY,
         { openSection: '#visualization-section' },
@@ -2745,7 +2670,7 @@ function buildAnnotationAndSessionScenarios() {
       name: 'save-restore-03-save-confirmation',
       describes:
         'A notification reading "Saved Pancreatic endocrinogenesis (scVelo)'
-        + '.cellucid-session." after Share… › Save file wrote the session file.',
+        + '.cellucid-session." after Save… › Save file wrote the session file.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -2772,21 +2697,19 @@ function buildAnnotationAndSessionScenarios() {
       topic: 'sessions_sharing',
       name: 'save-restore-04-restore-confirmation',
       describes:
-        'The one notification a completed load leaves, titled "Loaded '
-        + '"Tracker 1 (shared)" beside yours" and reading "Session fully '
-        + 'restored.", with an Undo button.',
+        'The one notification a completed load leaves, titled "Load the '
+        + 'session file" with an (i) and reading "Session fully restored", '
+        + 'with an Undo button.',
       dataset: 'pancreas',
       steps: [
         READY,
-        // No RENDERER_CHANGES here, unlike the scenarios either side. A
-        // restored state with LOD on raises "LOD node mappings ready (N ms)"
-        // as well, and that notification races the restore's own: across
-        // three otherwise identical runs it landed above or below the
-        // restore's entry, so the stack — and the bytes — changed from run to
-        // run, and its N is a timing of the capture host besides.
+        // No RENDERER_CHANGES here: a restored state with LOD on raises "LOD
+        // node mappings ready (N ms)" as well, which lands above or below the
+        // restore's own notification, and its N is a timing of the capture
+        // host.
         // `saveThenRestore` already waits for the one notice a completed
-        // restore publishes (`Loaded "…" beside yours`, "Session fully
-        // restored.").
+        // restore publishes ("Session fully restored", `Loaded "…" beside
+        // yours` behind its (i)).
         { openSection: '#session-section' },
         saveThenRestore({ holdNotifications: true }),
         // Under 1000 ms on purpose: `holdNotificationTimers` defers every
@@ -2807,11 +2730,8 @@ function buildAnnotationAndSessionScenarios() {
       dataset: 'pancreas',
       steps: [
         READY,
-        { openSection: '#visualization-section' },
-        { scrollIntoView: '#renderer-controls' },
-        ...RENDERER_CHANGES,
-        { closeSection: '#session-section' },
-        { openSection: '#state-section' },
+        HISTORY_READY,
+        ...FIRST_STEPS,
         saveThenRestore(),
         // The loaded history puts back which sections were open; the State
         // section is shown with it.
@@ -2870,9 +2790,9 @@ function buildAnnotationAndSessionScenarios() {
       name: 'refusal-02-not-a-session-file',
       describes:
         'A Cellucid notification reading "This file is not a Cellucid session '
-        + 'file of format 4 (it does not start with CELLUCID_SESSION/4).", with a'
+        + 'file of format 5 (it does not start with CELLUCID_SESSION/5).", with a'
         + ' dismiss button at its right, after a file that is not a session '
-        + 'file was chosen in Load.',
+        + 'file was chosen in Open….',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -2923,11 +2843,11 @@ function buildAnnotationAndSessionScenarios() {
       name: 'refusal-01-different-dataset',
       requires: ['format-fixtures'],
       describes:
-        'A notification titled "Loading failed" reading "Session file: This '
-        + 'session was saved on a different dataset than the one that is open '
-        + 'now (3,696 cells and 3,753 genes when it was saved, 219,731 cells and '
-        + '5,754 genes now). Open the dataset the session was saved on, then '
-        + 'load the session again."',
+        'The failed job Load the session file with its (i) open: "This session '
+        + 'is of other data. It was saved on "pancreas" (3,696 cells and 3,753 '
+        + 'genes), and "Developing human gonad (Garcia)" (219,731 cells and '
+        + '8,192 genes) is open now. Open "pancreas", then load the session '
+        + 'again."',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -2959,13 +2879,10 @@ function buildAnnotationAndSessionScenarios() {
           const chooser = page.waitForEvent('filechooser');
           await clickLoadSession(page);
           await (await chooser).setFiles(saved);
-          await page.waitForFunction(() => (
-            document.querySelector('#notification-center .notification[data-type="error"]') !== null
-          ), undefined, { timeout: 60_000 });
         } },
-        { waitForStable: '#notification-center', forMs: 1000 },
+        failureReason('is of other data'),
       ],
-      shot: { mode: 'element', selector: '#notification-center', padding: 10 },
+      shot: FAILURE_SHOT,
     },
 
     // -------------------------------- role cannot be determined (refusal)
@@ -3229,8 +3146,8 @@ function buildAnalysisScenarios() {
   const DIFFERENTIAL_RESULT = [
     ...ANALYSIS_READY,
     { run: page => openAnalysisMode(page, 'differential') },
-    // Compare is Pages by default and the test Wilcoxon rank-sum, so the two
-    // groups are the whole choice.
+    // Page 1 holds cells, so Compare opens on Pages, and the test is
+    // Wilcoxon rank-sum: the two groups are the whole choice.
     { waitForStable: '#analysis-panel-differential select[name="pageA"]' },
     { select: '#analysis-panel-differential select[name="pageA"]', value: 'page_1' },
     { waitForStable: '#analysis-panel-differential select[name="pageB"]' },
@@ -3373,8 +3290,8 @@ function buildAnalysisScenarios() {
       topic: 'analysis',
       name: 'detailed-categorical',
       describes:
-        'The Detailed panel with Variable set to Categorical obs then '
-        + 'cell_type, a Compare pages block with Page 1 and Rest of Page 1 '
+        'The Detailed panel with Variable set to Categorical fields then '
+        + 'cell_type, a Pages block with Page 1 and Rest of Page 1 '
         + 'both selected, a Plot type select reading Bar plot under a '
         + 'pointer, and a grouped bar plot of cell-type counts beneath it '
         + 'whose horizontal axis carries two category names, Ductal and '
@@ -3481,7 +3398,7 @@ function buildAnalysisScenarios() {
       steps: [
         ...markerGenes('clustered'),
         { run: page => expandAnalysisResult(page, 'genesPanel') },
-        // The summary table ends with a Duration row: the wall-clock time the
+        // The summary ends with a Duration row: the wall-clock time the
         // discovery took on the capture host ("82.1s", then "1m 32s" a day
         // later). That is a measurement of the machine, not of Cellucid —
         // the reason the benchmark scenario hides its live readout — and it
@@ -3490,12 +3407,12 @@ function buildAnalysisScenarios() {
         {
           run: page => page.evaluate(() => {
             const rows = [...document.querySelectorAll(
-              '.analysis-modal-content .analysis-stats-table tr'
-            )].filter(row => row.cells[0]?.textContent === 'Duration');
+              '.analysis-modal-content .fact-list > dt'
+            )].filter(row => row.textContent === 'Duration');
             if (rows.length !== 1) {
               throw new Error(`expected one Duration row, found ${rows.length}`);
             }
-            rows[0].style.display = 'none';
+            for (const part of [rows[0], rows[0].nextElementSibling]) part.style.display = 'none';
           }),
         },
       ],
@@ -3513,7 +3430,7 @@ function buildAnalysisScenarios() {
       topic: 'analysis',
       name: 'detailed-expanded',
       describes:
-        'The expanded Detailed modal headed Comparing: cell_type with a '
+        'The expanded Detailed modal headed Detailed analysis: cell_type with a '
         + 'grouped bar plot top-left whose horizontal axis prints five of the '
         + 'eight category names, an Export row and Plot options column on the '
         + 'right, a Summary statistics table bottom-left, and a Statistical '
@@ -3539,7 +3456,7 @@ function buildAnalysisScenarios() {
       name: 'autorun-vs-run-a',
       describes:
         'The Detailed panel holding a finished result — Variable set to '
-        + 'Categorical obs then cell_type, two pages selected, Bar plot '
+        + 'Categorical fields then cell_type, two pages selected, Bar plot '
         + 'chosen and a grouped bar plot drawn beneath — with no Run button '
         + 'anywhere in the panel.',
       dataset: 'pancreas',
@@ -3682,7 +3599,7 @@ function buildAnalysisScenarios() {
         + 'bar for clusters_coarse and one for clusters, each a single Ngn3 low '
         + 'EP segment named beneath at 100.0%, a Statistics section with the '
         + 'mean, median and standard deviation of S_score and G2M_score, and the '
-        + 'collapsed Page selection.',
+        + 'collapsed Pages.',
       dataset: 'pancreas',
       steps: [
         ...ANALYSIS_READY,
@@ -3697,9 +3614,8 @@ function buildAnalysisScenarios() {
       topic: 'analysis',
       name: 'analysis-empty-no-pages',
       describes:
-        'The Quick panel before any cells were confirmed into a page: it '
-        + 'reports Page 1 with 0 cells and has no composition or statistics to '
-        + 'show.',
+        'The Quick panel before any cells were confirmed into a page: one '
+        + 'line says to highlight cells first, in Highlighting.',
       dataset: 'pancreas',
       steps: [
         PANCREAS_READY,
@@ -3721,7 +3637,7 @@ function buildAnalysisScenarios() {
       name: 'correlation-results',
       describes:
         'The Correlation form with Page 1 and Rest of Page 1 selected, X axis '
-        + 'S_score and Y axis G2M_score (Continuous obs), More options open on '
+        + 'S_score and Y axis G2M_score (Numeric fields), More options open on '
         + 'Display with Color by cell_type, and the Run button.',
       dataset: 'pancreas',
       steps: CORRELATION_RESULT,
@@ -3843,17 +3759,15 @@ function buildAnalysisScenarios() {
       name: 'de-running',
       describes:
         'The Differential expression panel while it runs: the Run button '
-        + 'disabled, and under it a box naming the comparison (Page 1 against '
-        + 'Rest of Page 1, with their cell counts), the step under way with how '
-        + 'many genes of how many are done, a progress bar and a Cancel button.',
+        + 'disabled, the line above it saying Testing genes with the share '
+        + 'done, and Cancel on the button\'s right end.',
       dataset: 'pancreas',
       query: async () => ({ sampleCatalog: `${await gatedSampleCatalog()}/` }),
       steps: [
         ...DIFFERENTIAL_FORM,
         { run: () => { SAMPLE_CATALOG_GATE.hold = true; } },
         { run: page => page.evaluate(() => document.querySelector('#analysis-panel-differential .analysis-run-btn').click()) },
-        { waitFor: '#analysis-panel-differential .job-status' },
-        { waitForText: '#analysis-panel-differential .job-status', text: 'genes' },
+        { waitForText: '#analysis-panel-differential .analysis-run-reason', text: '%' },
         { wait: 1500 },
         { run: page => scrollAnalysisModeToTop(page, 'differential') },
       ],
@@ -3866,8 +3780,8 @@ function buildAnalysisScenarios() {
       name: 'de-canceled',
       describes:
         'The Differential expression panel after Cancel: the Run button '
-        + 'enabled again, and under it a box saying the run was canceled, '
-        + 'after how long, that nothing was kept, and a Run again button.',
+        + 'enabled again, and the line above it saying the run was canceled, '
+        + 'and after how long.',
       dataset: 'pancreas',
       query: async () => ({ sampleCatalog: `${await gatedSampleCatalog()}/` }),
       steps: [
@@ -3878,12 +3792,11 @@ function buildAnalysisScenarios() {
         // however fast the host ran the steps.
         { clock: 'hold' },
         { run: page => page.evaluate(() => document.querySelector('#analysis-panel-differential .analysis-run-btn').click()) },
-        { waitForText: '#analysis-panel-differential .job-status', text: 'genes' },
-        { wait: 1500 },
         { clock: 'advance', ms: 1500 },
-        { click: '#analysis-panel-differential .job-status-action' },
+        { waitForText: '#analysis-panel-differential .analysis-run-reason', text: 'genes' },
+        { click: '#analysis-panel-differential .run-cancel' },
         { clock: 'release' },
-        { waitForText: '#analysis-panel-differential .job-status', text: 'Run again' },
+        { waitForText: '#analysis-panel-differential .analysis-run-reason', text: 'Canceled' },
         { run: page => scrollAnalysisModeToTop(page, 'differential') },
       ],
       shot: { mode: 'region', selectors: ['#analysis-header-differential', '#analysis-panel-differential'], padding: 6 },
@@ -3959,17 +3872,17 @@ function buildAnalysisScenarios() {
         'The statistics table of an expanded differential expression result: '
         + 'Genes tested, Not tested, Significant at the adjusted-p and |log2FC| '
         + 'thresholds, Up in A, Down in A, the p-value convention, Multiple '
-        + 'testing (Benjamini–Hochberg), the expression matrix and the fold '
+        + 'testing (Benjamini-Hochberg), the expression matrix and the fold '
         + 'change.',
       dataset: 'pancreas',
       steps: [
         ...DIFFERENTIAL_RESULT,
         { run: page => expandAnalysisResult(page, 'differential') },
-        { waitFor: '.de-modal-stats' },
+        { waitFor: '.analysis-stats-content .fact-list' },
         // The statistics pane is short by default; its splitter is dragged up,
         // as a reader would, until the whole table shows.
         { run: async page => {
-          const box = await page.locator('.analysis-modal-resizer-horizontal').boundingBox();
+          const box = await page.locator('.analysis-modal-resizer-statistics').boundingBox();
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
           await page.mouse.down();
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 300, { steps: 12 });
@@ -3977,7 +3890,7 @@ function buildAnalysisScenarios() {
           await page.mouse.move(4, 995);
           await page.waitForTimeout(500);
         } },
-        { scrollIntoView: '.de-modal-stats' },
+        { scrollIntoView: '.analysis-stats-content .fact-list' },
       ],
       shot: { mode: 'element', selector: '.analysis-modal-stats-panel', padding: 0 },
     },
@@ -4106,9 +4019,10 @@ function buildDataLoadingRefusalScenarios() {
       topic: 'data_loading',
       name: 'fail-h5ad-wrong-file',
       describes:
-        'A Cellucid notification reading "The selected file is not a valid '
-        + 'HDF5 file, so it cannot be an AnnData (.h5ad) file. Save it again '
-        + 'with anndata…", with a dismiss button at its right.',
+        'The failed job Opening not-really.h5ad with its (i) open: "The '
+        + 'selected file is not a valid HDF5 file, so it cannot be an AnnData '
+        + '(.h5ad) file. Save it again with anndata…", then the step it failed '
+        + 'at and the details.',
       dataset: 'pancreas',
       steps: [
         ...AT_LOCAL_CONTROLS,
@@ -4128,8 +4042,9 @@ function buildDataLoadingRefusalScenarios() {
           },
           'not a valid HDF5 file, so it cannot be an AnnData (.h5ad) file'
         ),
+        failureReason('not a valid HDF5 file, so it cannot be an AnnData (.h5ad) file'),
       ],
-      shot: { mode: 'element', selector: '#notification-center', padding: 10 },
+      shot: FAILURE_SHOT,
       settle: REFUSAL_SETTLE,
     },
 
@@ -4197,10 +4112,9 @@ function buildDataLoadingRefusalScenarios() {
       name: 'best-guess-show-checklist',
       describes:
         'The Data mapping group after Show on the best-guess notification: '
-        + 'Embeddings open and summarized as 1 on · PCA 2D · guessed, its one '
-        + 'row, PCA in 2D, on and marked Default and guessed, above the collapsed'
-        + ' Genes, Neighbor graph, Latent space and Vector fields groups and the'
-        + ' Revert and Apply buttons.',
+        + 'Embeddings open with its one row, PCA in 2D, on and marked Default and '
+        + 'guessed, above the collapsed Genes, Expression values, Neighbor graph, '
+        + 'Latent space and Vector fields groups and the Revert and Apply buttons.',
       dataset: 'pancreas',
       steps: [
         ...AT_LOCAL_CONTROLS,
@@ -4552,7 +4466,8 @@ async function serveSampleStore(storeName) {
 // gestures are fixed CSS coordinates in the fixed 1440x1000 viewport over that
 // fixed view. A coordinate is only as good as the camera it was measured
 // against, so every gesture that completes asserts the step readout the panel
-// writes for it (`Step 1: 826 cells`, `Step 1: 591 cells`, …) and every
+// writes for it (`Step 1: 826 cells`, `Step 1: 591 cells`, …; the one lasso
+// over a 3D view follows its cells instead, `lassoAroundCategory`) and every
 // gesture that is photographed mid-drag asserts the drag class the renderer
 // puts on the canvas. A moved default camera therefore fails the capture
 // instead of photographing a different selection under an unchanged caption.
@@ -4627,6 +4542,40 @@ async function altGesture(page, path, { release }) {
 }
 
 /**
+ * A lasso around the cells of one category of the coloring, where the viewer
+ * draws them inside `within`: the hull of the places its own pick finds them
+ * (`placesOfCategories`). For a 3D view, whose camera is the sample's and moves with its preset.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string} category
+ * @param {{left: number, top: number, right: number, bottom: number}} within CSS pixels
+ * @returns {Promise<Array<{x: number, y: number}>>}
+ */
+async function lassoAroundCategory(page, category, within) {
+  const drawn = (await page.evaluate(placesOfCategories, 6))[category] ?? [];
+  const points = drawn.filter(({ x, y }) => (
+    x >= within.left && x <= within.right && y >= within.top && y <= within.bottom
+  ));
+  if (points.length < 3) throw new Error(`No cells of ${category} are drawn where the lasso goes.`);
+  // Andrew's monotone chain: the lower hull, then the upper one.
+  points.sort((a, b) => a.x - b.x || a.y - b.y);
+  const chain = ordered => {
+    const hull = [];
+    for (const point of ordered) {
+      while (hull.length > 1) {
+        const [a, b] = hull.slice(-2);
+        if ((b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x) > 0) break;
+        hull.pop();
+      }
+      hull.push(point);
+    }
+    return hull.slice(0, -1);
+  };
+  const hull = [...chain(points), ...chain([...points].reverse())];
+  return [...hull, hull[0]];
+}
+
+/**
  * Draw the pointer glyph where a canvas gesture is, plus any rings.
  *
  * `capture.mjs`'s own `cursor` field anchors to an element and, for `press`,
@@ -4691,7 +4640,6 @@ function buildHighlightingScenarios() {
       waitForText: '#stats',
       text: field === 'None' ? 'Field: None' : `Field: ${field} (category)`,
     },
-    { openSection: '#compare-views-section' },
     { waitForStable: '#view-representation-select' },
     { select: '#view-representation-select', label: 'UMAP · 2D' },
     { run: page => page.waitForFunction(
@@ -4729,11 +4677,12 @@ function buildHighlightingScenarios() {
       name: 'choose-highlight-mode',
       describes:
         'The Highlighting panel before anything is selected: the Selection (i) '
-        + 'and the four Tool buttons — Annotation (active), KNN drag, Proximity '
-        + 'drag and Lasso — ringed, with the pointer on Lasso; the Select mode '
-        + 'switch, off; Highlights with one page tab reading Page 1 (0) and the '
-        + 'empty list reading No cells highlighted; and the collapsed Create '
-        + 'categorical.',
+        + 'and the five Tool buttons — Same category (active), Neighbors, Within '
+        + 'radius, Lasso and Box — ringed, with the pointer on Lasso, and the line '
+        + 'that says the active one\'s gesture under them; the Select mode '
+        + 'switch, off; Highlights with one page tab reading Page 1 (0), the '
+        + 'empty list reading No cells highlighted, and Tint the other cells, on; '
+        + 'and the collapsed Create categorical.',
       dataset: 'pancreas',
       steps: [...READY, { scrollIntoView: '#highlighted-cells-section' }],
       shot: PANEL,
@@ -4749,7 +4698,8 @@ function buildHighlightingScenarios() {
         'The 2D planar Pancreas embedding mid-lasso: Alt is held, the pointer '
         + 'is pressed at the end of a dotted path drawn most of the way round the'
         + ' upper part of the left lobe, and the cells the path already encloses '
-        + 'are drawn in the highlight color while the panel shows no step yet.',
+        + 'are drawn in the highlight color and the others pale, while the panel '
+        + 'shows no step yet.',
       dataset: 'pancreas',
       steps: [
         ...READY,
@@ -4814,7 +4764,7 @@ function buildHighlightingScenarios() {
       topic: 'highlighting_selection',
       name: 'select-category-by-click',
       describes:
-        'Annotation selection after Alt+click on a cell of the green Beta arm: '
+        'The Same category tool after Alt+click on a cell of the green Beta arm: '
         + 'all 591 Beta cells are drawn in the highlight color, a tooltip by the'
         + ' pointer names Beta, 591 cells and cell_type, and the panel reads Step'
         + ' 1: 591 cells with the help line "Alt to replace, Shift+Alt to add, '
@@ -4833,7 +4783,7 @@ function buildHighlightingScenarios() {
       topic: 'highlighting_selection',
       name: 'drag-proximity-radius',
       describes:
-        'Proximity drag mid-gesture on the 2D embedding: a dashed circle '
+        'The Within radius tool mid-drag on the 2D embedding: a dashed circle '
         + 'centered on a dot at the seed cell in the left lobe, the cells '
         + 'inside it drawn in the highlight color, and the pointer pressed '
         + 'inside the circle, below and to the right of the seed.',
@@ -4857,7 +4807,7 @@ function buildHighlightingScenarios() {
       topic: 'highlighting_selection',
       name: 'drag-knn-degree',
       describes:
-        'KNN drag mid-gesture from the same seed cell, dragged upward by the '
+        'The Neighbors tool mid-drag from the same seed cell, dragged upward by the '
         + 'same distance: a small dashed circle labeled 3° around the seed, and '
         + 'the highlighted cells spreading through the left lobe along the '
         + 'neighbor graph rather than filling a disc, with the pointer pressed '
@@ -4891,7 +4841,7 @@ function buildHighlightingScenarios() {
         + 'blue swatch carrying 826, and the active Page 2 with a red swatch '
         + 'carrying 267, each with a combine (⋈) and a delete (×) control — '
         + 'the list reading 267 cells highlighted above CSV, .h5ad and Clear '
-        + 'buttons and one group row, Proximity, with its count 267, and the '
+        + 'buttons and one group row, Within radius, with its count 267, and the '
         + 'pointer on the button that adds another page.',
       dataset: 'pancreas',
       steps: [
@@ -4949,7 +4899,7 @@ function buildHighlightingScenarios() {
         { waitFor: '#camera-lock-btn[aria-pressed="false"]' },
         { click: '#highlight-mode-lasso' },
         { click: '#sidebar-toggle' },
-        { waitForText: '#sidebar-toggle', text: '☰' },
+        SIDEBAR_CLOSED,
         NOTIFICATIONS_DRAINED,
         {
           // Zoom out and orbit the focused right panel only. The pointer
@@ -4966,21 +4916,22 @@ function buildHighlightingScenarios() {
             await page.mouse.up();
           },
         },
-        // One lasso, in the left panel, around the Ductal flap.
-        {
-          run: page => altGesture(page, [
-            { x: 50, y: 370 }, { x: 200, y: 300 }, { x: 330, y: 285 },
-            { x: 425, y: 330 }, { x: 420, y: 420 }, { x: 300, y: 475 },
-            { x: 180, y: 515 }, { x: 60, y: 430 }, { x: 50, y: 370 },
-          ], { release: true }),
-        },
-        readout('Step 1: 1,265 cells'),
+        // One lasso, in the left panel, around the Ductal cells.
+        { run: async page => {
+          const path = await lassoAroundCategory(page, 'Ductal', { left: 20, top: 60, right: 700, bottom: 980 });
+          await altGesture(page, path, { release: true });
+          await page.waitForFunction(() => (
+            /Step 1: [1-9]/.test(document.querySelector('#highlight-mode-description')?.textContent ?? '')
+          ));
+        } },
         { click: '#sidebar-toggle' },
-        { waitForText: '#sidebar-toggle', text: '✕' },
+        SIDEBAR_OPEN,
         { click: '#lasso-confirm-btn' },
-        { waitForText: '#highlight-count', text: '1,265 cells highlighted' },
+        { run: page => page.waitForFunction(() => (
+          /^\s*[1-9][\d,]* cells highlighted/.test(document.querySelector('#highlight-count')?.textContent ?? '')
+        )) },
         { click: '#sidebar-toggle' },
-        { waitForText: '#sidebar-toggle', text: '☰' },
+        SIDEBAR_CLOSED,
         { run: page => page.mouse.move(720, 990) },
         NOTIFICATIONS_DRAINED,
       ],
@@ -4992,7 +4943,7 @@ function buildHighlightingScenarios() {
       topic: 'highlighting_selection',
       name: 'read-missed-click-notice',
       describes:
-        'A proximity Alt+click on empty space: the pointer is pressed above the'
+        'An Alt+click of the Within radius tool on empty space: the pointer is pressed above the'
         + ' embedding where no cell is drawn, and the ringed line in the '
         + 'Highlighting panel, under the tool buttons, reads "That click did not '
         + 'land on a cell, so there is nothing to select. Zoom in or raise Point '
@@ -5018,7 +4969,7 @@ function buildHighlightingScenarios() {
       topic: 'highlighting_selection',
       name: 'read-no-active-field-notice',
       describes:
-        'The Highlighting panel with the Annotation tool chosen and no field '
+        'The Highlighting panel with the Same category tool chosen and no field '
         + 'colored, and the Selection (i) tip open, its first line ringed: '
         + '"Color by a field first (Coloring & filtering), then Alt+click a '
         + 'cell."',
@@ -5177,8 +5128,7 @@ function buildMultiviewScenarios() {
         + 'recolored by S_score on a Viridis scale — each under a title chip '
         + 'naming its embedding and field. The sidebar shows Compare views with '
         + 'the two view rows, each marked linked and Orbit, View 2 shows UMAP · '
-        + '3D, Keep view, Link cameras, Layout Grid compare and Clear, and '
-        + 'Coloring & filtering with S_score in the Continuous obs select.',
+        + '3D, Keep view, Link cameras, Layout Grid compare and Clear.',
       dataset: 'pancreas',
       steps: [
         PANCREAS_READY,
@@ -5254,7 +5204,7 @@ function buildMultiviewScenarios() {
         },
         { waitForText: '#connectivity-width-display', text: '2.0' },
         { click: '#sidebar-toggle' },
-        { waitForText: '#sidebar-toggle', text: '☰' },
+        SIDEBAR_CLOSED,
         ZOOM_OUT,
         TWO_EQUAL_PANELS_IN_PRESENTED_AREA,
         NOTIFICATIONS_DRAINED,
@@ -5293,18 +5243,6 @@ function buildHomeScenarios() {
     { theme: 'light', background: 'studio', backdropName: 'Studio' },
     { theme: 'dark', background: 'nebula', backdropName: 'Nebula' },
   ];
-
-  const SUO_READY = {
-    run: async page => {
-      await page.waitForFunction(
-        () => document.documentElement.dataset.startupPhase === 'ready'
-      );
-      await page.waitForFunction(() => (
-        document.querySelector('#filter-count')?.textContent
-          ?.includes('Showing all 561,947 cells') === true
-      ));
-    },
-  };
 
   /** The app's theme and backdrop, set the way a reader sets them. */
   const look = ({ theme, background }) => [
@@ -5355,11 +5293,10 @@ function buildHomeScenarios() {
     },
   };
 
-  /** Show the 2D UMAP in the view, as the Shows picker does. */
+  /** Show the 2D UMAP in the view, by the menu of Map. */
   const TO_2D = [
     { openSection: '#navigation-section' },
-    { openSection: '#compare-views-section' },
-    { waitFor: '#representation-controls:not([hidden])' },
+    { waitFor: '#map-controls:not([hidden])' },
     { waitForStable: '#view-representation-select' },
     // The picker shows the view's embedding, so it reads 3D again until the
     // switch has landed; the switch is done when the view and the navigation
@@ -5389,7 +5326,7 @@ function buildHomeScenarios() {
 
   const CLOSE_SIDEBAR = [
     { click: '#sidebar-toggle' },
-    { waitForText: '#sidebar-toggle', text: '☰' },
+    SIDEBAR_CLOSED,
   ];
 
   const hero = (variant, width) => ({
@@ -5399,9 +5336,8 @@ function buildHomeScenarios() {
     describes:
       `Cellucid in the ${variant.theme} theme on the ${variant.backdropName} `
       + 'backdrop: a 3D UMAP of the developing human immune system atlas '
-      + '(Suo), all 561,947 cells colored by cell type, beside the Coloring '
-      + 'and filtering panel, whose legend lists each cell type with its '
-      + 'number of cells.',
+      + `(Suo), all ${SUO_CELLS} cells colored by cell type, beside the Coloring `
+      + 'and filtering panel, whose legend lists each cell type.',
     dataset: 'suo',
     theme: variant.theme,
     steps: [
@@ -5722,7 +5658,6 @@ async function serveFolder(root, { stallAt = null, gate = null, contentTypeOf = 
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-/** A free loopback port. */
 /**
  * A free loopback port that is the same on every run for the same `key`.
  *
@@ -5730,21 +5665,23 @@ async function serveFolder(root, { stallAt = null, gate = null, contentTypeOf = 
  * bar, a link's host in the Dataset box or the opening panel. A port the
  * system hands out (`listen(0)`) differs on every run, so those images could
  * never be captured twice with the same bytes. The port is instead derived
- * from the key (`20000`–`39999`), and the next one is taken only when that
- * one is busy on this machine.
+ * from the key, and the next one is taken only when that one is busy on this
+ * machine. The range (`5000`–`9999`) is below the ones other runs of a shared
+ * machine are given and have not bound yet: the maintainers' runner hands out
+ * browser-test ports from 10100 up, the system its own from 32768.
  *
  * @param {string} key - What the port is for, unique to its scenario
  * @returns {Promise<number>}
  */
-async function freePort(key) {
+export async function freePort(key) {
   if (typeof key !== 'string' || key === '') {
     throw new TypeError('freePort needs a key, so the port is the same on every run.');
   }
   const { createServer } = await import('node:net');
   const { createHash } = await import('node:crypto');
-  const start = createHash('sha256').update(key).digest().readUInt32BE(0) % 20000;
+  const start = createHash('sha256').update(key).digest().readUInt32BE(0) % 5000;
   for (let attempt = 0; attempt < 200; attempt += 1) {
-    const port = 20000 + ((start + attempt) % 20000);
+    const port = 5000 + ((start + attempt) % 5000);
     const free = await new Promise(done => {
       const probe = createServer();
       probe.once('error', () => done(false));
@@ -5896,7 +5833,7 @@ function buildFormatAndViewerScenarios() {
         NOTIFICATIONS_DRAINED,
         openFixture('file', 'pancreas.h5ad'),
         NOTIFICATIONS_DRAINED,
-        { openSection: '#session-section' },
+        SESSION_AT_TOP,
       ],
       shot: { mode: 'window' },
     },
@@ -5967,7 +5904,7 @@ function buildFormatAndViewerScenarios() {
         { select: '#categorical-field', label: 'gene_expression_clusters' },
         { waitForText: '#stats', text: 'gene_expression_clusters' },
         NOTIFICATIONS_DRAINED,
-        { openSection: '#session-section' },
+        SESSION_AT_TOP,
       ],
       shot: { mode: 'window' },
     },
@@ -6199,9 +6136,10 @@ function buildFormatAndViewerScenarios() {
       topic: 'data_loading',
       name: 'fail-github-catalog-not-found',
       describes:
-        'A Cellucid notification saying the linked data could not be opened '
-        + 'because the GitHub folder holds no datasets.json, after a repository '
-        + 'path rather than its catalog folder was opened.',
+        'The failed job Opening theislab/cellucid-annotation with its (i) open: '
+        + 'the linked data could not be opened because the GitHub folder holds '
+        + 'no datasets.json, after a repository path rather than its catalog '
+        + 'folder was opened.',
       dataset: 'pancreas',
       setup: async ({ context }) => {
         for (const host of ['https://raw.githubusercontent.com/**', 'https://api.github.com/**', 'https://cdn.jsdelivr.net/**']) {
@@ -6219,12 +6157,9 @@ function buildFormatAndViewerScenarios() {
         NOTIFICATIONS_DRAINED,
         { fill: '#data-address', value: 'theislab/cellucid-annotation' },
         { click: '#data-address-open-btn' },
-        { run: page => page.waitForFunction(() => (
-          document.querySelector('#notification-center .notification[data-type="error"]') !== null
-        ), undefined, { timeout: 120_000 }) },
-        { waitForStable: '#notification-center', forMs: 1000 },
+        failureReason('holds no datasets.json'),
       ],
-      shot: { mode: 'element', selector: '#notification-center', padding: 10 },
+      shot: FAILURE_SHOT,
       settle: SETTLE,
     },
 
@@ -6234,10 +6169,10 @@ function buildFormatAndViewerScenarios() {
       topic: 'data_loading',
       name: 'fail-remote-server-unreachable',
       describes:
-        'A Cellucid notification saying the Cellucid server could not be '
-        + 'reached because nothing readable came back, that the connection may '
-        + 'have failed or the address may not hold Cellucid data, and what to '
-        + 'check.',
+        'The failed job of opening a server address with its (i) open: the '
+        + 'Cellucid server could not be reached because nothing readable came '
+        + 'back, the connection may have failed or the address may not hold '
+        + 'Cellucid data, and what to check.',
       dataset: 'pancreas',
       steps: [
         PANCREAS_READY,
@@ -6245,11 +6180,9 @@ function buildFormatAndViewerScenarios() {
         NOTIFICATIONS_DRAINED,
         { run: async page => page.fill('#data-address', `127.0.0.1:${await freePort('nothing listening (server unreachable)')}`) },
         { click: '#data-address-open-btn' },
-        { run: page => page.waitForFunction(() => (
-          document.querySelector('#notification-center .notification[data-type="error"]') !== null
-        ), undefined, { timeout: 120_000 }) },
+        failureReason('could not be reached'),
       ],
-      shot: { mode: 'element', selector: '#notification-center', padding: 10 },
+      shot: FAILURE_SHOT,
       settle: SETTLE,
     },
     {
@@ -6289,9 +6222,9 @@ function buildFormatAndViewerScenarios() {
         'Cellucid opened at the Viewer URL of cellucid serve, the Pancreas '
         + 'sample colored by clusters: the Dataset box names Pancreatic '
         + 'endocrinogenesis (scVelo) with 3.7K cells and 3.8K genes, "Zarr v2 '
-        + 'folder · cellucid serve" and "98 KB read in 11 requests"; Sample '
-        + 'dataset reads "—", the Link or server bar is empty, and the State '
-        + 'section\'s history shows Opened and Colored by clusters.',
+        + 'folder · cellucid serve" and what was read so far; Sample dataset '
+        + 'reads "Choose a sample…", the Link or server bar is empty, and '
+        + 'Categorical fields shows clusters.',
       entry: async urls => startPythonServe(urls),
       steps: [
         { run: page => page.waitForFunction(
@@ -6317,7 +6250,7 @@ function buildFormatAndViewerScenarios() {
           return line !== null && !line.hidden && !/Reading/.test(line.textContent);
         }, undefined, { timeout: 120_000 }) },
         NOTIFICATIONS_DRAINED,
-        { openSection: '#session-section' },
+        SESSION_AT_TOP,
       ],
       shot: { mode: 'window' },
     },
@@ -6370,7 +6303,7 @@ function buildFormatAndViewerScenarios() {
         { run: () => rViewerDriven },
         { waitForText: '#stats', text: 'Field: clusters' },
         NOTIFICATIONS_DRAINED,
-        { openSection: '#session-section' },
+        SESSION_AT_TOP,
       ],
       shot: { mode: 'window' },
     },
@@ -6576,8 +6509,7 @@ function buildViewAndExportScenarios() {
   ];
   /** Show one representation in the selected view and wait for it to land. */
   const show = (label, mode) => [
-    { openSection: '#compare-views-section' },
-    { waitFor: '#representation-controls:not([hidden])' },
+    { waitFor: '#map-controls:not([hidden])' },
     { waitForStable: '#view-representation-select' },
     { run: async page => {
       const [value] = await page.selectOption('#view-representation-select', { label });
@@ -6591,7 +6523,7 @@ function buildViewAndExportScenarios() {
     } },
     { wait: 1500 },
   ];
-  const SUO_READY = {
+  const KANEMARU_READY = {
     run: page => page.waitForFunction(
       () => document.documentElement.dataset.startupPhase === 'ready'
         && document.getElementById('dataset-info')?.dataset.state === 'ready',
@@ -6599,7 +6531,6 @@ function buildViewAndExportScenarios() {
       { timeout: 300_000 }
     ),
   };
-  const KANEMARU_READY = SUO_READY;
   /** Orbit the camera by a real drag on the canvas, away from the sidebar. */
   const orbitBy = dx => ({
     run: async page => {
@@ -6670,11 +6601,10 @@ function buildViewAndExportScenarios() {
       topic: 'web_app',
       name: 'welcome-startup',
       describes:
-        'The Cellucid welcome overlay as a first visit opens it, with Start '
-        + 'exploring and Learn more, over the Suo atlas loaded behind it.',
-      dataset: 'suo',
-      keepWelcome: true,
-      steps: [SUO_READY, NOTIFICATIONS_DRAINED],
+        'The window a first visit to Cellucid begins with: Open a file, Open '
+        + 'a folder, and the sample datasets, each with its maps and its cells.',
+      ordinaryVisit: true,
+      steps: [{ waitFor: '#welcome-modal .start-sample-row[data-sample-id]' }],
       shot: { mode: 'window' },
       settle,
     },
@@ -6683,7 +6613,7 @@ function buildViewAndExportScenarios() {
       topic: 'web_app',
       name: 'startup-loaded-build',
       describes:
-        'The Suo atlas loaded after the welcome overlay is dismissed, with '
+        'The Suo atlas loaded, with '
         + 'every sidebar section collapsed so the footer shows, ending in the '
         + 'Version and Build line.',
       dataset: 'suo',
@@ -7012,7 +6942,7 @@ function buildViewAndExportScenarios() {
         openExportGroup('Download'),
         // SVG, so the point-strategy select (which PNG hides) is in the frame.
         { select: '#figure-export-section select[aria-label="Download format"]', value: 'svg' },
-        { waitFor: '#figure-export-section select[aria-label="SVG point strategy"]' },
+        { waitFor: '#figure-export-section select[aria-label="Vector point strategy"]' },
       ],
       shot: { mode: 'element', selector: '#figure-export-section', padding: 6 },
       cursor: { on: '#figure-export-all-views', at: 'center', state: 'hover' },
@@ -7038,28 +6968,60 @@ function buildViewAndExportScenarios() {
       settle: { attempts: 30, gapMs: 300 },
     },
     {
+      // The smoke still (`core-window-smoke-cloud` says why: a moving cloud
+      // never settles), then Export.
       id: 'export-blocked-dialog',
       topic: 'figure_export',
       name: 'read-export-blocked-dialog',
       describes:
-        'The Export blocked dialog over the app: "Cellucid will not create an '
-        + 'export that differs from the active view", Connectivity overlay not '
-        + 'exported with its reason, and the buttons Back and Turn off edges and export.',
+        'The Export blocked dialog over the app in Volumetric smoke cloud mode with the '
+        + 'download set to SVG in Full vector: '
+        + '"Cellucid will not create an export that differs from the active view", '
+        + 'The smoke cloud cannot be drawn as vector circles with its reason, and the Back button.',
       dataset: 'pancreas',
       steps: [
         PANCREAS_READY,
         onlySections('#visualization-section'),
-        { waitFor: '#connectivity-controls:not([hidden])' },
         { openSection: '#visualization-section' },
-        { run: page => page.check('#toggle-connectivity') },
-        { waitFor: '#connectivity-sliders:not([hidden])' },
-        VIEWER_SETTLED,
+        { run: page => {
+          smokeNoise.started = 0;
+          smokeNoise.ready = 0;
+          page.on('console', message => {
+            const text = message.text();
+            if (text.includes('[SmokeRenderer] Generating cloud noise textures')) smokeNoise.started += 1;
+            if (text.includes('[SmokeRenderer] Cloud noise textures ready')) smokeNoise.ready += 1;
+          });
+        } },
+        { select: '#render-mode', value: 'smoke' },
+        { waitFor: '#smoke-speed' },
+        {
+          run: async page => {
+            const speed = page.locator('#smoke-speed');
+            await speed.fill('0');
+            await speed.dispatchEvent('input');
+            await speed.blur();
+          },
+        },
+        { waitForText: '#smoke-speed-display', text: 'Still' },
+        { run: async page => {
+          const deadline = Date.now() + 120_000;
+          while (smokeNoise.started === 0 || smokeNoise.ready < smokeNoise.started) {
+            if (Date.now() > deadline) {
+              throw new Error(`smoke noise: ${smokeNoise.ready} of ${smokeNoise.started} generations finished in 120 s`);
+            }
+            await page.waitForEvent('console', { timeout: 120_000 }).catch(() => {});
+          }
+        } },
         NOTIFICATIONS_DRAINED,
         onlySections('#figure-export-section'),
+        openExportGroup('Download'),
+        { run: page => page.getByLabel('Download format').selectOption('svg') },
+        { run: page => page.getByLabel('Vector point strategy').selectOption('full-vector') },
         { click: '#figure-export-btn' },
         { waitFor: '.figure-export-warning' },
       ],
       shot: { mode: 'window' },
+      settle: { attempts: 40, gapMs: 250 },
     },
     {
       id: 'export-blocked-density-ink',
@@ -7082,7 +7044,7 @@ function buildViewAndExportScenarios() {
         onlySections('#figure-export-section'),
         openExportGroup('Download'),
         { run: page => page.getByLabel('Download format').selectOption('svg') },
-        { run: page => page.getByLabel('SVG point strategy').selectOption('full-vector') },
+        { run: page => page.getByLabel('Vector point strategy').selectOption('full-vector') },
         { click: '#figure-export-btn' },
         { waitFor: '.figure-export-warning' },
       ],
@@ -7271,7 +7233,7 @@ function buildPhoneScenarios() {
       describes:
         'Cellucid on a phone-sized touch screen with the Pancreas sample open: '
         + 'the sidebar fills the screen, with its close button (✕) in a strip '
-        + 'at the top right above the Session section.',
+        + 'at the top right above the Coloring & filtering section.',
       dataset: 'pancreas',
       viewport: PHONE_VIEWPORT,
       steps: [
@@ -7319,9 +7281,10 @@ function buildPhoneScenarios() {
 // columns of the field menu (`d_fields_coloring_legends/01`) and the median
 // of the expression values (`b_data_loading/13`).
 //
-// Three datasets of the sample catalog: the 10k PBMC sample (a raw Cell
+// Four datasets of the sample catalog: the 10k PBMC sample (a raw Cell
 // Ranger file, so the tutorial from counts starts at its empty view),
-// Pancreas (the trajectory) and Suo (the refined atlas). A state the
+// the 5k PBMC sample with surface proteins (another raw file), Pancreas
+// (the trajectory) and Suo (the refined atlas). A state the
 // picture does not show being done is reached through the action layer
 // (`{ act }`: the steps a person's controls take, each recorded) and its
 // results waited for (`{ computed }`); what the picture shows being done
@@ -7384,8 +7347,9 @@ function placesOfCategories(step) {
 /** @returns {Array<Object>} */
 function buildComputeScenarios() {
   const PBMC = Object.freeze({ id: 'pbmc10k', name: '10k PBMCs, healthy donor (10x Genomics)', cells: 11_769 });
+  const PROTEINS = Object.freeze({ id: 'pbmc5k-protein', name: '5k PBMCs with surface proteins (10x Genomics)', cells: 5_247 });
   const PANCREAS = Object.freeze({ id: 'pancreas', name: 'Pancreatic endocrinogenesis (scVelo)', cells: 3_696 });
-  const SUO = Object.freeze({ id: 'suo', name: 'Developing human immune system (Suo)', cells: 561_947 });
+  const SUO = Object.freeze({ id: 'suo', name: 'Developing human immune system (Suo)', cells: Number(SUO_CELLS.replaceAll(',', '')) });
 
   /** One action through the page's registry (`{ act }` in capture.mjs). */
   const act = (type, params = {}) => ({ act: type, params });
@@ -7537,6 +7501,28 @@ function buildComputeScenarios() {
     act('compute.umap', { cells: 'visible' }),
     act('compute.leiden', { cells: 'visible', show: true }),
   ];
+  /** A surface protein of the sample that holds them, as the page names it beside the mapped genes. */
+  const protein = name => ({ source: 'var', key: `Antibody Capture:${name}_TotalSeqB` });
+  /** The surface proteins' tutorial: the sample open, a UMAP of its RNA and proteins joined, the proteins as their CLR. */
+  const PROTEINS_JOINED = [
+    opened(PROTEINS), { waitFor: '#empty-view' },
+    act('compute.weighted-neighbors'), act('compute.umap'), act('expression.transform.set', { proteins: 'clr' }),
+  ];
+  /** The two gates of the tutorial, each a page: the cells high on one protein of the T cells and low on the other. */
+  const T_CELLS_GATED = {
+    run: page => page.evaluate(async fields => {
+      const dispatch = async (type, params) => (await window._cellucidActions.dispatch(type, params)).outcome;
+      const cells = Array.from({ length: window._cellucidState.pointCount }, (_, cell) => cell);
+      const { cells: read, columns } = await dispatch('cells.values', { cells, fields });
+      const [cd4, cd8] = columns.map(({ values }) => values);
+      const gate = inside => dispatch('highlight.cells', { cells: read.filter((_, at) => inside(at)), label: 'Lasso' });
+      await dispatch('highlight.page.rename', { page: 'Page 1', name: 'CD4 T cells' });
+      await gate(at => cd4[at] > 3.9 && cd8[at] < 1.5);
+      await dispatch('highlight.page.create', { name: 'CD8 T cells' });
+      await gate(at => cd8[at] > 2.5 && cd4[at] < 1.5);
+      await window._cellucidActions.idle();
+    }, [protein('CD4'), protein('CD8a')]),
+  };
   /**
    * The populations of the tutorial's table and the genes that name them,
    * in the order a person reads the markers.
@@ -7718,8 +7704,8 @@ function buildComputeScenarios() {
       name: 'compute-empty-view',
       describes:
         'The 10k PBMC sample just opened, a raw Cell Ranger file with no '
-        + 'embedding: in the view the line No embedding yet with its Compute '
-        + 'one button and (i), and the sidebar as it opens, its history at Opened.',
+        + 'embedding: in the view the line No map yet with its Make a '
+        + 'UMAP button and (i), and the sidebar as it opens, its history at Opened.',
       dataset: PBMC.id,
       steps: [...PBMC_OPEN, ...AT_REST],
       shot: { mode: 'window' },
@@ -7777,7 +7763,7 @@ function buildComputeScenarios() {
       name: 'compute-gene-selection-deviance',
       describes:
         'A gene selection result opened in Computed on the 10k PBMC sample: '
-        + 'the plot Deviance of each gene, every gene\'s binomial deviance '
+        + 'the plot Deviance of each gene, the binomial deviance of every gene in at least 20 cells '
         + 'against its rank, the 4,000 selected apart from the rest and the cut dashed.',
       dataset: PBMC.id,
       steps: [
@@ -7872,6 +7858,45 @@ function buildComputeScenarios() {
       ],
       shot: { mode: 'window' },
     },
+    // ----------------------- 23: surface proteins, from counts to gated cells
+    {
+      id: 'tutorial-cite-seq-protein-gene',
+      topic: 'analysis',
+      name: 'tutorial-cite-seq-protein-gene',
+      describes:
+        'The 5k PBMC sample with surface proteins in two views of its computed '
+        + 'UMAP: the first colored by the antibody CD3_TotalSeqB as its '
+        + 'centered log ratio, the second by the gene CD3E, with the legend of '
+        + 'the second in the sidebar.',
+      dataset: PROTEINS.id,
+      steps: [
+        ...PROTEINS_JOINED,
+        act('color.by', { field: protein('CD3') }), act('view.keep'), act('color.by', { field: { source: 'var', key: 'CD3E' } }),
+        onlySections('#coloring-filtering-section'),
+        { waitFor: '#legend' },
+        { scrollIntoView: '#gene-expression-search' },
+        ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
+    {
+      id: 'tutorial-cite-seq-gate',
+      topic: 'analysis',
+      name: 'tutorial-cite-seq-gate',
+      describes:
+        'The 5k PBMC sample with surface proteins with every cell at its CD4 '
+        + 'and its CD8a, two highlight pages named CD4 T cells and CD8 T cells, '
+        + 'and the cells of the second lit in the view.',
+      dataset: PROTEINS.id,
+      steps: [
+        ...PROTEINS_JOINED,
+        act('compute.value-axes', { x: { type: 'gene_expression', key: protein('CD4').key }, y: { type: 'gene_expression', key: protein('CD8a').key }, show: true }),
+        T_CELLS_GATED,
+        onlySections('#highlighted-cells-section'),
+        ...AT_REST,
+      ],
+      shot: { mode: 'window' },
+    },
     {
       id: 'data-mapping-expression-values-median',
       topic: 'data_loading',
@@ -7924,11 +7949,11 @@ function buildComputeScenarios() {
         'The Trajectory row open on DPT on the Pancreas sample at the narrowest '
         + 'sidebar: Root with the word Earliest cell, its field clusters and its '
         + 'category Ductal, Pick on the plot and By name under them, and the '
-        + 'status line Needs diffusion map above Run.',
+        + 'status line First diffusion map above Run.',
       dataset: PANCREAS.id,
       steps: [
         ...PANCREAS_2D, NARROWEST, ...trajectoryOn('dpt'), ...ROOT_NAMED,
-        statusSays('trajectory', /^Needs diffusion map/),
+        statusSays('trajectory', /^First diffusion map/),
         ...AT_REST,
       ],
       shot: { mode: 'element', selector: '.analysis-mode[data-mode="trajectory"]', padding: 6 },
@@ -7984,7 +8009,7 @@ function buildComputeScenarios() {
             for (const end of ENDOCRINE) await page.getByRole('checkbox', { name: new RegExp(`^${end}\\b`) }).check();
           },
         },
-        statusSays('trajectory', /^Needs Palantir map/),
+        statusSays('trajectory', /^First Palantir map/),
         ...AT_REST,
       ],
       // The categories' list stays open over the form, its four ends ticked: the closed picker says only "4 of 8".
@@ -8103,7 +8128,7 @@ function buildComputeScenarios() {
       topic: 'analysis',
       name: 'fields-obsm-columns',
       describes:
-        'The Continuous obs menu open on the Pancreas sample after Palantir, '
+        'The Numeric fields menu open on the Pancreas sample after Palantir, '
         + 'scrolled to its end: the last columns of obsm[\'DM_EigenVectors\'], the '
         + 'heading obsm[\'DM_EigenVectors_multiscaled\'] over its columns, and the '
         + 'heading obsm[\'palantir_fate_probabilities\'] over its four.',
@@ -8307,7 +8332,7 @@ function buildComputeScenarios() {
             await page.getByRole('menuitem', { name: 'Save AnnData with this state…' }).click();
             await page.locator('dialog.save-anndata-dialog[open]').getByRole('button', { name: 'Save', exact: true }).click();
             const question = page.locator('dialog.save-anndata-dialog[open]');
-            await question.locator('.confirm-dialog-title', { hasText: 'Save into suo.zarr?' }).waitFor();
+            await question.locator('h2', { hasText: 'Save into suo.zarr?' }).waitFor();
             await question.locator('.save-anndata-group', { hasText: /^Adds \d+/ }).locator('summary').click();
           },
         },

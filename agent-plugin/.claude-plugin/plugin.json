@@ -1,0 +1,22 @@
+{
+  "name": "cellucid",
+  "displayName": "Cellucid",
+  "version": "0.9.9",
+  "description": "Analyze a single-cell file on your computer with Cellucid: from counts to clusters, cell types, figures, tables and a methods text. No API key, no window.",
+  "author": {
+    "name": "Helmholtz Munich",
+    "url": "https://www.helmholtz-munich.de/en"
+  },
+  "homepage": "https://docs.cellucid.com",
+  "repository": "https://github.com/theislab/cellucid-plugin",
+  "license": "BSD-3-Clause",
+  "keywords": [
+    "single-cell",
+    "scRNA-seq",
+    "AnnData",
+    "bioinformatics"
+  ],
+  "metadata": {
+    "cellucid-version-marker": "CELLUCID_VERSION"
+  }
+}

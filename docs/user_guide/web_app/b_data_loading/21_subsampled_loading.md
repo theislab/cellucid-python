@@ -11,7 +11,7 @@ device it is less memory.
 
 How much of a dataset is read is chosen under **Session › Subsampling**, a
 section collapsed by default whose header says it in one line while collapsed
-("100% cells · genes 6%": the share of the dataset's cells open, and, for a
+("100% cells · genes read for 6%": the share of the dataset's cells open, and, for a
 file whose genes are read for a sample of the open cells, that sample's share
 of them; {ref}`genes-read-for`). Click it to open it; whether it is open is
 remembered in this browser (never in a session or the address). It holds
@@ -59,14 +59,19 @@ underlined with dots: its tooltip says why.
    the file already open. The control is yours again as soon as the new
    cells are open: what the views showed comes back on them behind it (a
    view colored by a gene reads that gene for the new cells, which on a
-   large atlas takes a while), and another share can be applied meanwhile.
-   Your
-   highlights, label fields, columns a notebook pushed and cells you hid stay
-   on the cells that are still open, matched by each cell's original
-   position: a highlight none of whose cells is open any more is named and
-   dropped, a label field you set by hand leaves the cells it never labeled
-   empty, and a pushed column has no value (NaN) on cells it never had one
-   for. What you made from the file's columns takes the newly open cells as
+   large atlas takes a while), and another share can be applied meanwhile:
+   what was not back yet comes back on its cells.
+   The names you gave to fields and categories, the order of the categories
+   and the fields you deleted stay as you left them, and so do the names and
+   colors of your highlight pages, which the analyses comparing them and the
+   figure page follow. Your
+   highlights keep their cells, matched by each cell's original position:
+   those open are the ones shown, counted and analyzed, and the closed ones
+   are back once they are open again (a highlight none of whose cells is open
+   says so, *0 of 60 open*, and counts for nothing until then). A label field you set by hand and a column a
+   notebook pushed likewise keep what they hold of closed cells, and stay
+   empty (NaN) on cells they never had a value for. Cells you hid stay hidden
+   while they are open. What you made from the file's columns takes the newly open cells as
    it does when the share is raised in place: a highlight made from a
    category or a range keeps that rule and takes the new cells in it that
    are visible, and a label field made from a column labels them from it.
@@ -102,12 +107,16 @@ Details the method and seed ("uniform, seed 0").
 | **File default** (shown as *File default (uniform)* or *File default (blocks)*) | for a file Cellucid wrote (stored in priority order): uniform under the file's own seed; for any other file: blocks aligned to how it is stored | always the first choice: either way only about the chosen share of the file is read |
 | **Blocks** | whole runs of neighboring cells | a file Cellucid did not write: parts of it that hold only left-out cells are never read. On a file Cellucid wrote, blocks are scattered through it and read more (Details says so: *Stored order*) |
 | **Uniform** | every cell equally likely | on a file Cellucid wrote, with its own seed (the default), it reads only its share; with another seed, or on any other file, its cells lie in most of the file's chunks, so it reads more (Details says how much: *Matrix read* "45% for 10% of the cells") |
-| **Stratified** | every category of a field in proportion, or the same count of each (*Same count per category*) | rare cell types must stay visible, or each sample should keep its share |
-| **Spatial** | cells on a grid over an embedding, dense regions thinned, sparse ones kept | the map's outskirts matter more than its crowded center |
+| **Stratified** | every category of a column of the file in proportion, or the same count of each (*Same count per category*) | rare cell types must stay visible, or each sample should keep its share |
+| **Spatial** | cells on a grid over an embedding of the file, dense regions thinned, sparse ones kept | the map's outskirts matter more than its crowded center |
 
+The cells are chosen from the file before any is open, so both menus list what
+is in the file. **Stratified**'s has the columns shown as categories, by the
+names you gave them, without those you deleted, and none a computation made or you made yourself: to keep
+your own groups in proportion, save the AnnData and open that.
 **Spatial**'s **Embedding** menu lists the embeddings **Data mapping** shows in
 2D or 3D, its 2D default first (columns 0 and 1 are thinned); a vector field,
-a table or an array the mapping does not show is not offered. Opened before any
+a table, a UMAP computed here or an array the mapping does not show is not offered. Opened before any
 mapping exists (a link that names `sample=spatial`), it thins the best-ranked
 array of two columns or more, by the same ranking as the mapping's defaults. A dataset with no embedding (a raw count matrix,
 shown in the empty view) has nothing to thin over: **Spatial** is off there
@@ -121,9 +130,12 @@ in percentage points), most useful with **Blocks**.
 Every method is **seeded**: the same dataset, method, size and seed always
 open the same cells, in this browser, in another one, and in Python and R
 (`cellucid.subsample_cells()`, `cellucid_subsample_cells()` give the same
-cells). With **Uniform** and **Blocks**, a smaller share keeps a subset of the
-cells a larger one keeps, so raising the slider adds cells and keeps the ones
-you saw.
+cells). One exception: how long the runs of **Blocks** are follows how fast the
+file is read, so on a file Cellucid did not write the same share and seed can
+open other cells in another browser, or in Python and R; a session and a copied
+link name the length, and open the same. With **Uniform** and **Blocks**, a
+smaller share keeps a subset of the cells a larger one keeps, so raising the
+slider adds cells and keeps the ones you saw.
 
 (raising-and-lowering-the-share)=
 ### Raising and lowering the share
@@ -148,12 +160,14 @@ read anew (through the parts of the file already open).
   takes them as opening the larger share would: a highlight made by
   clicking a category or brushing a range takes the new cells in it that
   are visible, and a label field made from a column (a copy, merged or
-  deleted categories, a consensus) labels them from that column. A highlight
-  or label you made by hand keeps its cells, and a selection under way
-  stays.
-- **Lowering** it reads nothing: the cells that stay keep everything; a
-  highlight keeps those of its cells that are still open (one left with none
-  is named and removed); a selection under way is canceled.
+  deleted categories, a consensus) labels them from that column. Cells
+  closed before are back in the highlights and under the labels you gave
+  them, and a selection under way stays.
+- **Lowering** it reads nothing: the cells that stay keep everything. A
+  highlight, and a label you set by hand, keeps its closed cells too, which
+  nothing shows, counts or analyzes until they are open again (a highlight
+  left with none open stays in the list as *0 of 60 open*). A selection under way is
+  canceled.
 
 On the graphics card the same holds: the cells kept stay where they are
 and only the cells added are sent (a lower sends nothing, or at most the
@@ -192,8 +206,8 @@ share opened in the file's block order, its cells in the blocks read so
 far), so the picture, the colors and filters are right from the first view;
 **Cells to open** says how many are open so far while it grows, and the
 collapsed **Subsampling** header says the share it grows to and the cells
-read so far ("100% cells · reading 197K"; Suo, the default sample, grows to
-all 561,947 cells this way in a few seconds). The first
+read so far ("100% cells · reading 197K"; the Suo sample grows to
+all 560,646 cells this way in a few seconds). The first
 view is sized from what reading is measured to cost here: the link's
 measured speed and latency, the stored bytes of the parts of the embedding
 its cells lie in (a file's parts are the least it can deliver), and how long
@@ -242,6 +256,11 @@ sample of the share (**Cells to open** says so); once every part is read,
 the cells are put in their order in place, and what is open is exactly what
 opening the share at once opens.
 
+What you run while it grows runs on the cells open so far, and is marked out of
+date once more are there. What a script or an agent asks to be computed, analyzed
+or saved begins once every cell asked for is open: it cannot see that the dataset
+still opens. `dataset_summary` says how many cells are to come.
+
 (why-one-gene-reads-every-open-cell)=
 ### Why one gene reads every open cell
 
@@ -254,14 +273,14 @@ How a file stores its expression matrix decides what one gene costs:
 | dense in strips of genes too wide to keep decoded, whose index fits the memory kept for gene indexes | the first gene reads every strip once and indexes them in memory; later genes read the index |
 | gene by gene (**CSC**, dense in gene strips: a Loom file's 64-gene strips, every file `cellucid.prepare()` or `cellucid_prepare()` writes) | only that gene's own values (its strip). A strip larger than the memory kept for decoded chunks is decoded anew for each of its genes: still a fraction of the matrix, never the whole of it |
 
-The first gene's notice is one short line (what it reads, how long at the
-speed Cellucid measured, how many cells) with **Cancel**; its **Details** say
-how the file stores the matrix, why that makes one gene read every open
+The first gene's notice is a job card with **Cancel**; its **(i)** says what it
+reads, how long at the speed Cellucid measured and how many cells, then how the
+file stores the matrix, why that makes one gene read every open
 cell, what later genes read, and what avoids it: fewer open cells, or a copy
 written gene-major (`cellucid.prepare()` in Python, `cellucid_prepare()` in
 R). What it reads and how long count only the bytes still to download: what
 this browser kept of the file from an earlier visit is read from this
-computer, and the Details say how much (*Kept here*).
+computer, and the (i) says how much (*Kept here*).
 
 ### Genes fill in as cells are read
 
@@ -369,9 +388,9 @@ the method's settings (`field` and `allocation` for Stratified, `embedding`
 for Spatial). A subsample asked for this way is exact: a field or an embedding
 the dataset lacks fails the opening, with the reason (a refusal of the request,
 never advice about the connection); it never switches to another method. On
-the dataset open, Spatial's `embedding` is one the data mapping shows in 2D or
-3D, the 2D default when none is named; another is refused, naming those it
-shows. Given to `dataset_open`, it applies to that one opening; datasets
+the dataset open, `field` and `embedding` are ones the menus offer (a field by
+the name it is shown as; the 2D default when no embedding is named); another is
+refused, naming those. Given to `dataset_open`, it applies to that one opening; datasets
 opened next still open with what **Cells to open** chose. A dataset already
 open is not opened again: asked for other cells, `dataset_open` says to use
 `cells_open`.
@@ -393,7 +412,7 @@ https://www.cellucid.com/?data=gh:me/atlas&cells=250000&sample=stratified&by=cel
 | `sample` | `uniform`, `blocks`, `stratified` or `spatial` (default: the file's, as above) |
 | `seed` | a whole number from 0 to 4294967295 (default: the file's own seed for a file Cellucid wrote, else 0) |
 | `block` | `blocks`: cells per block (default: the storage's block or a doubling of it, sized to the connection or kept from an earlier visit; the block used is shown and recorded, {doc}`../p_developer_docs/19_subsampling_specification`) |
-| `by`, `alloc`, `min` | `stratified`: the field, categorical or text (a text field's values are its categories, in code-point order); `balanced` for the same count per category; a first minimum per category |
+| `by`, `alloc`, `min` | `stratified`: the column of the file's `obs`, by its name there: categorical, text, or true and false (the values of the last two are its categories, in order); `balanced` for the same count per category; a first minimum per category |
 | `embedding`, `grid` | `spatial`: the embedding; boxes per axis |
 
 A link's subsample is used as given, even where the device could hold more
@@ -518,11 +537,12 @@ the map, with all its categorical fields, and a gene is read for a
 - **The other cells** have no value for the gene: they are drawn faded,
   almost to the background and never in the gray of 0, beneath every cell
   read. The cells read are drawn on top and larger, sized from how dense the
-  sample is on screen, so the pattern shows at once. Their zeros take the
-  color scale's lowest color, or, with the legend's **Gray for zero** on
-  ({ref}`gray-for-zero`), a gray beneath the expressing cells (made from the
-  background: light on a light background, mid-dark on a dark one,
-  {doc}`../d_fields_coloring_legends/03_color_by_behavior`). The legend names
+  sample is on screen, so the pattern shows at once. Their zeros take a gray
+  beneath the expressing cells (made from the background: light on a light
+  background, mid-dark on a dark one,
+  {doc}`../d_fields_coloring_legends/03_color_by_behavior`), or, with the
+  legend's **Gray for zero** off ({ref}`gray-for-zero`), the color scale's
+  lowest color. The legend names
   the states in one line, each beside a dot of its color — **Faded: not
   read**, and **· gray: 0** when the zeros are gray — and so does an exported
   figure. Under it one line, **Gene read for 40K of 2.3M cells** (the exact
@@ -538,8 +558,10 @@ the map, with all its categorical fields, and a gene is read for a
   group's cells among the sample, and say so in one warning line under the
   result (*Genes read for 40K of 2.3M cells*, the exact counts and each
   group's share in its (i)); the line links to Genes read for. A group with
-  fewer than two such cells is named with how many it has. Once genes are
-  read for more cells, a result run before is marked **Stale** (the Detailed
+  fewer than two such cells is named with how many it has, and donors or groups
+  with none are counted before Run and with the result
+  ({ref}`samples and groups that are not read <samples-and-groups-not-read>`). Once genes are
+  read for more cells, a result run before is marked **Out of date** (the Detailed
   view of a gene draws itself again); run it again to use them. Analyses of categorical and continuous
   fields (Composition, a field's Detailed view) use every open cell.
 - **Sessions** record the sample, and a viewer in a notebook hears it with
@@ -582,7 +604,8 @@ not shown. It applies to every gene read: the coloring, analyses and exports.
   full Human Lung Cell Atlas: about 15 GB), the last step is the most cells
   it does fit; when no more fit, the slider is still and the line says *no
   more fits here* (the reason on hover). A share typed in the box goes to
-  the nearest step.
+  the nearest step; what is no number from 0 to 100 stays there, framed, and
+  **Read** goes to it instead of reading.
 - **One line under it** says the chosen step's cells and, before they are
   read, what reading them downloads and takes at the connection's speed as
   measured now ("228K of 2.3M cells · 935 MB, ~2 min"; the exact counts and
@@ -596,12 +619,13 @@ not shown. It applies to every gene read: the coloring, analyses and exports.
   than reading that share from scratch: growing a sample tenfold read 0.88×
   the bytes, requests and time of a fresh read of the same cells
   ({doc}`../p_developer_docs/23_decisions_partial_reading` has the numbers). The gene shown and every gene loaded
-  fill in after each step; the line counts the cells read and the time left
+  fill in after each step, and a category cut from a gene and a highlight of
+  a gene's range take the cells read, after an Undo or a Redo too; the line counts the cells read and the time left
   (priced again after each step), and **Read** becomes **Stop**, which, like
   **Cancel** in its notification, keeps what is read. 100% reads every open
   cell; once every open cell's genes are read, the control goes and later
   genes read every open cell.
-- **Analyses** run before genes were read for more cells are marked **Stale**
+- **Analyses** run before genes were read for more cells are marked **Out of date**
   ({ref}`genes-on-a-sample-of-the-cells`); a kept view showing a gene takes
   the values read and is drawn from them when you focus it.
 - **Sessions** record the sample read: a session saved after a read opens the
@@ -636,7 +660,7 @@ the time every cell's graph takes, or less.
 Everything works on the cells open, as if the file held only them:
 
 - **Analyses** (Differential expression, Marker genes, Gene signature,
-  Correlation, Composition, Dot plot, Detailed, Quick Insights) compute on
+  Correlation, Composition, Dot plot, Detailed, Quick insights) compute on
   the open cells: a page, category or group is its open cells, and the
   counts they show are of open cells. A group with fewer than two open
   cells is not tested; a category with no open cell has nothing to test or
@@ -767,7 +791,8 @@ viewer opens is the first rows of every array and only its cells are sent,
 whatever the source's layout: an in-memory AnnData or MuData, an AnnData file
 (`.h5ad`, Zarr), and by path a MuData file (`.h5mu`, MuData Zarr), a Loom
 file and a 10x Cell Ranger `outs/` folder, each presented as the browser
-presents the file itself. R serves an R object in priority order; a file
+presents the file itself. A SpatialData store is served as it is, and a share
+of one of its tables reads the table's storage blocks. R serves an R object in priority order; a file
 given to R by path is served as it is (R has no HDF5 reader), so a share
 reads the file's storage blocks, as from a link, and R says so when it
 serves it — read it into R and view the object, write it once with

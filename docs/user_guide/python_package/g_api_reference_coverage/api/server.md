@@ -11,14 +11,14 @@ You have two equivalent entry points:
 - **Python:** {func}`~cellucid.serve_anndata` / {class}`~cellucid.AnnDataServer`
 
 The page either opens (the printed Viewer URL, with the viewer's id and
-token) holds a viewer channel, so an agent app on this computer can work in
+token) holds a viewer channel, so an AI app on this computer can work in
 it through `cellucid mcp` ({doc}`mcp`).
 
 Both take any file or folder Cellucid reads — an `.h5ad` file, an AnnData
 Zarr store (folder or zipped), an `.h5mu` or MuData Zarr store, a `.loom`
-file, a 10x `.h5` file or Cell Ranger `outs/` folder, a MatrixMarket folder
-(a `.mtx[.gz]` of any name, such as GEO's `GSM…_matrix.mtx.gz`), an `.rds`/`.rda`/`.RData` (gzipped
-or not) — or, in Python, an in-memory `AnnData` or `MuData`.
+file, a 10x `.h5` file or Cell Ranger `outs/` folder, a Xenium output folder, a SpatialData store,
+a MatrixMarket folder (a `.mtx[.gz]` of any name, such as GEO's `GSM…_matrix.mtx.gz`), an
+`.rds`/`.rda`/`.RData` (gzipped or not) — or, in Python, an in-memory `AnnData` or `MuData`.
 
 ---
 
@@ -185,8 +185,8 @@ A wildcard bind prints the loopback origin plus the machine's own name; see {doc
   app's build lists as served without them); see
   {ref}`served-app-isolation-headers`
 - `Host` validation ahead of routing: on a loopback bind (the default), only
-  one well-formed authority naming `localhost` or a loopback IP literal on the
-  bound port is served (421 otherwise), which is what defeats DNS rebinding.
+  one well-formed authority naming `localhost` or a loopback IP literal is
+  served, on any port (421 otherwise), which is what defeats DNS rebinding.
   Behind a reverse proxy, declare its host name with `--allowed-host HOST` or
   `allowed_hosts=[...]`; declaring names also applies the check to a
   non-loopback bind, which otherwise answers any `Host`; see
@@ -225,14 +225,14 @@ A wildcard bind prints the loopback origin plus the machine's own name; see {doc
 
 ### Viewer UI hosting and source requirements
 
-By default, Cellucid establishes and serves the exact verified **viewer UI**
-generation from the same server origin. This avoids mixed-content and
-cross-origin issues for the browser tab. (A notebook widget, `show_anndata`,
-uses no server: the browser loads the app from `web_source_url`.)
+By default, the server serves the web app beside the data, from a copy it keeps
+on this computer: one origin, so no mixed content and no CORS for the browser
+tab. (A notebook widget, `show_anndata`, uses no server: the browser loads the
+app from `web_source_url`.)
 
-If the runtime cannot fetch and verify the exact source generation, startup
-raises before binding the server. Use `--web-cache-dir PATH` or the
-`web_cache_dir=` argument to select its publication directory.
+A start fetches what is new of the app. When its source cannot be reached, the
+copy kept here is served and the start says so; with none it raises before
+binding. `--web-cache-dir PATH` or `web_cache_dir=` names the folder.
 
 ### Startup progress (direct AnnData: four steps)
 
@@ -258,9 +258,9 @@ server`. Steps 1 to 3 read metadata only, never an array. The transcript is in
   `outs/` folder print `Serving: a Zarr store in priority order, …` (or `a
   MuData Zarr store …`): the store holds what the browser presents from the
   file itself, cells in priority order (`cellucid._served_formats` mirrors the
-  browser's layout views). A Loom file with no embedding, and a 10x `.h5`
-  alone (its projections are in its `outs/` folder), are refused in the
-  browser's words.
+  browser's layout views). A file with no embedding (a 10x `.h5` alone, whose
+  projections are in its `outs/` folder) is served too: it prints `obsm: none`,
+  and the viewer opens it empty and offers to compute one.
 
 ---
 
@@ -272,12 +272,15 @@ server`. Steps 1 to 3 read metadata only, never an array. The transcript is in
 .. autofunction:: serve_anndata
 ```
 
-The viewer's web build is cached locally (see
+The web app is kept on this computer (see
 {doc}`../../d_viewing_apis/09_server_mode_advanced`):
 
 ```{eval-rst}
 .. autofunction:: get_web_cache_dir
 .. autofunction:: clear_web_cache
+
+.. autoexception:: WebCacheError
+   :show-inheritance:
 ```
 
 ### Classes
@@ -286,6 +289,12 @@ The viewer's web build is cached locally (see
 ```{eval-rst}
 .. autoclass:: AnnDataServer
    :members:
+   :show-inheritance:
+
+.. autoexception:: ViewerError
+   :show-inheritance:
+
+.. autoexception:: ServerBindError
    :show-inheritance:
 ```
 
@@ -358,13 +367,12 @@ Fix:
 
 ---
 
-### Symptom: web-generation startup failure
+### Symptom: a start says that the web app could not be downloaded
 Likely causes:
-- The configured source inventory or one of its declared objects could not be
-  fetched or verified.
+- The web source cannot be reached, and no whole copy is kept on this computer.
 
 Fix:
-- Ensure source access at startup and pass a writable `web_cache_dir`.
+- Ensure access to it once, or pass a `web_cache_dir` that holds a copy.
 
 ---
 

@@ -25,7 +25,7 @@ This page is the “UI map” for highlighting:
 - How to create/rename/recolor/delete pages
 - How to enable/disable/remove groups (and what “Clear” clears)
 - How to interpret the highlighted cell count (“visible” vs “total”)
-- How to turn your pages into a real categorical obs column with `Create categorical`
+- How to turn your pages into a real categorical field with `Create categorical`
 
 ---
 
@@ -34,10 +34,11 @@ This page is the “UI map” for highlighting:
 In the left sidebar, open the accordion section labeled **Highlighting**.
 
 Inside this section you will see four sub-areas, top to bottom:
-1) **Selection** — the **Tool** buttons (the four selection tools), then the
-   **Select mode** switch below them — an input setting, not a fifth tool
+1) **Selection** — the five **Tool** buttons, then the **Select mode** switch
+   below them, which is a setting and not a tool
 2) **Highlights** — the highlight page tabs
-3) the highlighted groups of the active page (the list + count + **Clear**)
+3) the highlighted groups of the active page (the list + count + **Clear**),
+   and **Tint the other cells** below them ({doc}`01_highlight_mental_model`)
 4) `Create categorical` (a collapsed accordion that turns pages into an obs column)
 
 On the plot itself, the **selection bar** repeats Select mode's switch and
@@ -48,47 +49,36 @@ combine choice, the active tool's step controls, and the page's count and
 
 ## 1) Selection tools (choose how you build a selection)
 
-The **Tool** buttons control *which selection tool is active*:
-- **Annotation**
-- **KNN drag**
-- **Proximity drag**
-- **Lasso**
+The **Tool** buttons choose the active tool: **Same category**, **Neighbors**,
+**Within radius**, **Lasso** or **Box**. Each builds a temporary selection, which
+**Confirm** saves as a new highlight group. What each tool does, the keys that
+add to a selection or subtract from it, and **Undo**, **Redo** and **Cancel**
+are in {doc}`02_selection_tools_document_each_tool`.
 
-All of these tools create a temporary **candidate set** and then let you **Confirm** it into a new highlight group.
-
-### Step controls appear after you start selecting
-Once you perform a selection gesture (e.g., finish a lasso), the UI shows “step controls” under the mode description:
-- **Confirm**: create a new group from the current candidate set
-- **Undo / Redo**: roll back steps (limited history)
-- **Cancel**: discard the candidate set
-
-These controls are tool-specific but behave consistently across tools.
-
-### Modifier keys (all tools)
-- `Alt` starts the selection gesture.
-- `Shift+Alt` usually means “add” (union).
-- `Ctrl+Alt` or `Cmd+Alt` usually means “remove” (subtract).
-
-For the annotation-based tool on categorical fields, `Alt` acts like “replace” (details in {doc}`02_selection_tools_document_each_tool`).
+Choosing a tool does not change what a plain drag does: it still turns the
+camera. While the tool has nothing in progress, the line under the buttons says
+its gesture, for example "Alt+draw around cells · or Select mode" for Lasso
+(with Select mode on: "Draw around cells"). Once a gesture ran, the same line
+shows its step or why it changed nothing.
 
 (select-mode)=
 ### Select mode (touch screens, or no `Alt` key)
 
-A touch screen has no `Alt` key, so the **Select mode** switch below the four
+A touch screen has no `Alt` key, so the **Select mode** switch below the
 **Tool** buttons stands in for holding it. It is drawn as a switch, not as
 another tool button, because it changes how every tool is triggered rather than
 choosing one:
 
 - While **Select mode** is on, a plain primary press runs the active tool
   exactly as an `Alt` press does: a one-finger tap (or a plain click) is an
-  `Alt+click`, and a one-finger drag is an `Alt+drag` — a lasso, a proximity
-  radius, a KNN degree, or a continuous range, whichever tool is active. It
+  `Alt+click`, and a one-finger drag is an `Alt+drag`, for whichever tool is
+  active. It
   works in every navigation mode and, in multiview, selects in the pane the
   finger lands on without moving view focus, as `Alt+click` does.
 - Turning it on shows a **Combine** choice of **Intersect**, **Add** and
   **Subtract** (one segmented control), which stands in for the modifiers a finger cannot press: **Intersect** is a
-  plain `Alt` gesture (and is the “replace” behavior of the annotation tool on
-  categorical fields), **Add** is `Shift+Alt`, **Subtract** is `Ctrl/Cmd+Alt`.
+  plain `Alt` gesture (so it replaces, with **Same category** on a categorical
+  field), **Add** is `Shift+Alt`, **Subtract** is `Ctrl/Cmd+Alt`.
   A held `Shift` or `Ctrl/Cmd` key still wins over the button.
 - Two fingers always navigate: pinch to zoom, move both to pan. A second finger
   that lands while a one-finger selection is still being drawn abandons that
@@ -181,7 +171,8 @@ Click it to open a color picker and choose a new color.
 
 The page color is used for:
 - quick visual identification of pages,
-- some analysis/UI components that reference pages.
+- the page in every analysis: its plots draw it in this color, and the color
+  square of a page there changes this one.
 
 ### Delete a page
 If you have more than one page, an **`×`** delete control appears on tabs.
@@ -189,9 +180,9 @@ If you have more than one page, an **`×`** delete control appears on tabs.
 Rules:
 - you cannot delete the last remaining page,
 - if you delete the currently active page, the UI switches to another page automatically,
-- the page goes at once, and a notification offers **Undo** for a few
-  seconds: it puts the very page back (its groups, its place, its id, so
-  analyses naming it find it again), unless the open cells changed since.
+- the page goes at once. It is a step of the history, so **Undo** in the
+  **History** header (`Ctrl+Z`) puts the very page back, with its groups and in
+  its place.
 
 ### Combine pages (union / intersection)
 You can create a derived page by dragging one page tab onto another, or by
@@ -225,8 +216,8 @@ Highlight groups live inside the currently active page.
 
 ### Create a group (the normal way)
 To create a new highlight group:
-1) choose a highlight mode (lasso/proximity/KNN/annotation)
-2) build a candidate set (possibly multi-step)
+1) choose a selection tool
+2) select cells, in one step or several
 3) click **Confirm**
 
 Result:
@@ -243,23 +234,15 @@ This is the safest way to temporarily remove a group from consideration without 
 ### Remove a group
 Click the **`×`** next to a group to remove it from the page.
 
-The group goes at once, and a notification offers **Undo** for a few seconds,
-putting it back in its place on its page (unless the open cells changed
-since). A session keeps your work across reloads.
+The group goes at once. **Undo** in the **History** header (`Ctrl+Z`) puts it
+back in its place on its page.
 
 ### After a reload
-Highlights are kept as a draft in this browser while you work (per dataset,
-each group's cells by their row in the file). When the same dataset opens
-again with nothing highlighted, a notification offers them back:
-*3 highlights from 14:32 on this dataset were not saved in a session* (*1
-highlight … was not saved* for one) with **Restore**. Highlights you saved in
-a session, or loaded from one, are not offered: the session file holds them,
-so their draft is removed until you change them. Restore puts the pages and groups back (a group made from a
-category or a value range comes back as a selection of the same cells and
-name); on another subsample of the dataset, the cells not open are left out
-and counted. Nothing is restored unless you press it, and a private window
-keeps no draft. A saved session is still the way to keep work for good or
-share it.
+Highlights are steps of the history, which this browser keeps as you work. Open
+the dataset again and press **Continue** in the notification that asks
+**Continue where you left off?**: the pages and groups are back
+({doc}`../m_state_history/03_saved_states_and_autosave`). To keep them for good,
+or to send them to someone, save a session file ({ref}`which-save`).
 
 ### Clear all groups (what “Clear” clears)
 The **Clear** button clears all groups on the **active page**.
@@ -285,13 +268,15 @@ Beside **Clear**, while cells are highlighted:
   categories are ordered, its labels in their own type -- integers stay
   integers, `True`/`False` stay booleans -- and the colors shown, as Scanpy's
   `uns['<field>_colors']`), each group as a boolean column, the genes, the
-  expression rows of the matrix the data mapping reads, and the embeddings
-  shown, as stored. Only the highlighted cells' names and embedding rows are
+  expression rows of the matrix the data mapping reads, and in `obsm` every
+  embedding and other element whose columns Cellucid lists (`X_pca`, `X_umap`),
+  whole and as stored: `X_pca` shown by two of its components is written with
+  all of them. Only the highlighted cells' names and rows of `obsm` arrays are
   read, and a field read for the export is let go again once written, so a
   few cells of a very large dataset cost their own rows. Before it reads, its
   card says how many bytes the expression rows take to read and, over a
-  link, about how long on this connection (the price the gene sample and **Read for all
-  cells** are given; the parts are under **Details**), and **Cancel** on the
+  link, about how long on this connection (the price **Genes read for** gives;
+  the parts are behind the card's (i)), and **Cancel** on the
   card stops it with nothing saved. The rows are one read of every
   highlighted cell, written to this browser's storage part by part as they
   arrive, so the export holds one part at a time while the next is
@@ -312,13 +297,13 @@ in: the order `viewer.subset()` (R: `cellucid_subset()`) gives.
 An export shows a progress card with **Cancel**, which stops it where it is:
 nothing is downloaded, and nothing is reported as failed. A CSV names every
 open cell, so on a large dataset it is large whatever is highlighted (10
-million cells: a few hundred MB). Its card says about how large it will be
-once its first rows are written (`Export the highlighted cells (CSV) · about
-312 MB…`), and the finished card says its size. Its rows are written a batch
+million cells: a few hundred MB). Its card's (i) says about how large it will be
+once its first rows are written (`About 312 MB in all`), and the finished card
+says its size. Its rows are written a batch
 at a time into this browser's storage, so the page never holds the file. While one export is
 being written, another click says so instead of starting a second.
 
-Each obs field's **Export** button (beside **Duplicate**) writes that field as
+Each obs field's **Export** button writes that field as
 a CSV of obs names and values; a gene set editor's **Export** writes its sets
 as GMT, genes by identifier. A Cellucid CSV declares each column in its second
 row -- `kind`, then `highlight`, `categorical` or `continuous` -- so labels
@@ -341,12 +326,19 @@ Above the group list, Cellucid displays a summary like:
 
 Interpretation:
 - **total** = membership in enabled groups on the active page
-- **visible** = how many of those highlighted cells are currently visible in the current view (after filters and, for very large datasets, LOD/downsampling)
+- **visible** = how many of those highlighted cells are currently visible in the current view (after the filters, in its embedding, and after the level of detail where it leaves cells out)
 
 Common reasons “visible < total”:
 - filters hide some highlighted cells ({doc}`../e_filtering/index`)
+- the embedding shown has no place for some of them (a UMAP computed on the cells left after quality control places those only)
 - multi-view snapshots may have stricter filters than the live view
-- LOD/downsampling is active (large datasets)
+- the level of detail leaves cells out: in a very large dataset, or on a slow graphics device, where a notice says so
+
+When a share of the cells is open, both numbers, and the count beside each
+group, are of the open cells. A group with none open stays in the list as
+“0 of 60 open”, and with no other group the summary reads “No highlighted cell
+is open”: it takes no part in an analysis until some of its cells are open
+({doc}`../b_data_loading/21_subsampled_loading`).
 
 ---
 
@@ -354,8 +346,8 @@ Common reasons “visible < total”:
 
 At the bottom of the **Highlighting** section there is a collapsed accordion
 headed `Create categorical`. It turns the pages you have built into an ordinary
-categorical observation field — one you can then color by, filter on, and use
-as the field for annotation-based selection.
+categorical observation field — one you can then color by, filter on, and
+select by with **Same category**.
 
 It is always present. It is grayed out only until a dataset is loaded.
 
@@ -370,7 +362,7 @@ It is always present. It is grayed out only until a dataset is loaded.
 
 A notification confirms it: `Created "<your name>" (<N> categories)`, and the
 new field appears alongside the dataset's own obs fields and is shown at once
-(the view is colored by it, as after **Group** or **Duplicate**; **Undo**
+(the view is colored by it, as by every {ref}`new field <new-field-from-this-one>`; **Undo**
 removes it and brings back the coloring before). The preview lists exactly
 the categories made, in the colors they take: each page's category in its
 page's color (the swatch on its row, which recolors the page), so one page is
@@ -380,6 +372,9 @@ place. A session keeps those colors with the field. Color by it and
 **Show centroids** / **Show labels** mark each category at the mean position of
 its cells, in whichever dimension the view shows; switching the dimension moves
 the labels with the embedding.
+
+The new column is a field like any other: analyze it, and compute by it (a PAGA
+of your groups, a trajectory from one of them: {ref}`compute-own-fields`).
 
 ### The two questions it asks you
 

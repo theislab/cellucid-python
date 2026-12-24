@@ -94,7 +94,8 @@ def _handle_selection(event):
     print(f"Selected {len(cells)} cells")
 ```
 
-Now select cells in the viewer (lasso, etc.) and confirm Python prints.
+Now select cells in the viewer (lasso, etc.) and press **Confirm**: the line
+appears under the viewer, where everything a hook prints does.
 
 ### 3) Highlight the selection back in the UI
 
@@ -103,7 +104,7 @@ Now select cells in the viewer (lasso, etc.) and confirm Python prints.
 def _highlight_selection(event):
     cells = event["cells"]
     if cells:
-        viewer.highlight_cells(cells=cells, color="#ff2d55")
+        viewer.highlight_cells(cells=cells, label="My selection")
     else:
         viewer.highlight_clear_all()
 ```
@@ -120,7 +121,7 @@ callback: select in the viewer, then read the selection in the next cell.
 ```python
 selection = viewer.selection          # None before the first selection
 print("Selected:", len(selection), "cells with the", selection.source)
-viewer.highlight_cells(cells=selection.obs_names, color="#00c853")
+viewer.highlight_cells(cells=selection.obs_names, label="My selection")
 ```
 
 `viewer.selection` carries the cells as rows of `obs` (`selection.cells`)
@@ -137,7 +138,7 @@ threads, `wait_for_event` does wait.
 
 ```python
 subset = viewer.subset(adata)                     # the last selection
-group = viewer.subset(adata, "Lasso selection")   # a highlight group, by label or id
+group = viewer.subset(adata, "Lasso")             # a highlight group, by label or id
 ```
 
 To keep every highlight group and label field as `obs` columns instead, pull
@@ -153,11 +154,10 @@ Best practice: treat `adata` as immutable after opening the viewer, or recreate 
 ### Pattern C — Validate callback input and surface failures
 
 Hooks run on the viewer channel's thread, not in your cell. An exception a hook
-raises is logged (logger `cellucid.viewer_channel`, "A viewer event hook
-failed") and the channel stays open. The event itself is not lost: it is
+raises is shown under the viewer, with its traceback, and the channel stays
+open. The event itself is not lost: it is
 recorded in `viewer.state` (and, in a browser-tab viewer, handed to
-`wait_for_event(...)`) before any hook runs, and the other hooks still run for it. Validate the exact input, and
-record failures where your notebook can see them:
+`wait_for_event(...)`) before any hook runs, and the other hooks still run for it. Validate the exact input:
 
 ```python
 @viewer.on_selection
@@ -166,7 +166,7 @@ def _validated_handler(event):
     if type(cells) is not list or any(type(index) is not int for index in cells):
         raise TypeError("selection cells must be a list of native integers")
     if cells:
-        # ... do analysis; an exception here is logged, not raised in a cell ...
+        # ... do analysis; an exception here is shown under the viewer, not raised in a cell ...
         print(f"Analyzing {len(cells)} cells")
 ```
 
@@ -191,25 +191,27 @@ Every action of the viewer is a method; each sends one action on the viewer's
 channel and returns its request:
 
 ```python
-viewer.highlight_cells(cells=[1, 2, 3], color="#ff0000")
+viewer.highlight_cells(cells=[1, 2, 3], label="Three cells")
 viewer.highlight_clear_all()
 viewer.color_by(field={"source": "obs", "key": "leiden"})   # an obs field by name
 viewer.cells_visibility_set(cells=[1, 2, 3], visible=False)  # hide
-viewer.camera_reset(view="live")
+viewer.camera_reset(view="View 1")
 ```
 
 For an action named in data, `viewer.act(type, **params)` is the same:
 
 ```python
-viewer.act("highlight.cells", cells=[1, 2, 3], color="#ff0000")
+viewer.act("highlight.cells", cells=[1, 2, 3], label="Three cells")
 ```
 
 ```{note}
 An action sent before the viewer is displayed waits and is delivered, in order, once the viewer connects. The `show_anndata(...)` helper displays automatically in notebook contexts.
 ```
 
-To show your own columns and gene sets in the viewer, push them:
-`viewer.push(adata.obs["leiden"])`, `viewer.gene_set_save(name="T cells", genes=genes)`
+To show your own columns and gene sets in the viewer, push them, a column under
+a name the viewer does not hold yet:
+`viewer.push(adata.obs["leiden"], key="leiden_notebook")`,
+`viewer.gene_set_save(name="T cells", genes=genes)`
 ({doc}`43_push_clusters_refine_and_pull`).
 
 ---

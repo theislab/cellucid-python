@@ -285,9 +285,10 @@ source layout.
 |---|---|
 | A file `prepare()` / `cellucid_prepare()` wrote | the file, as it is |
 | An AnnData or MuData object Python serves (`show_anndata`, `cellucid.Widget`, `serve_anndata`, `AnnDataViewer`) | a Zarr v2 store made from the object as the browser reads it (`cellucid._served_store.PriorityStore`; a MuData as a MuData store): `obs`, `uns` and the other small elements written once in memory; the object's arrays snapshotted into memory-mapped files removed with the server: expression matrices (`X`, layers, `raw/X`, sparse or dense) counted as the store is made and laid out gene-major in priority order by the store's background worker, `X` first, by the one layout pass `prepare()` writes with (`prepare_data/_gene_major.py`), stored as `prepare()` stores them (duplicates summed, zeros dropped, float32 unless integer counts need float64, non-finite refused), the arrays read-only while they are read; other dense arrays in priority order; every chunk made from that copy when it is asked for, a chunk of a matrix not laid out yet made from the snapshot at once, exactly as it will be laid out (cellucid-r's served store the same, its layout on a native thread) |
-| An AnnData file Python serves that is not in a verified priority order (`.h5ad`, Zarr folder or zip; `cellucid serve`) | the same store, made from the file's own arrays (h5py, zarr): a cell-major `X` laid out gene-major by the worker as above, its values as stored (layers and `raw/X` when first asked for), so a gene is one range; a gene-major one renumbered with `varm['cellucid_prefix_counts']` counted in one pass when first read |
+| An AnnData file Python serves that is not in a verified priority order (`.h5ad`, Zarr folder or zip; `cellucid serve`) | the same store, made from the file's own arrays (h5py, zarr): a cell-major `X` laid out gene-major by the worker as above, its values as stored (layers and `raw/X` when first asked for), so a gene is one range; a gene-major one renumbered with `varm['cellucid_prefix_counts']` counted in one pass when first read; what takes long is answered `503` with how far it is |
 | A MuData file Python serves that is not in a verified priority order (`.h5mu`, MuData Zarr folder or zip) | a MuData Zarr store made the same way: the shared cells in priority order, each modality an AnnData group as above with its rows in the order of its cells (`obsmap` renumbered; a modality's prefix levels are its rows of cells below each global level), so a prefix of the cells is a prefix of every modality |
-| A Loom file or a 10x Cell Ranger `outs/` folder Python serves (`cellucid._served_formats`) | the AnnData the browser's layout view presents from the file (`views/loom.js`, `views/tenx-h5.js`, `views/tenx-outs.js`: the same `obs`, `var`, embeddings, graphs and names), as the same store: a Loom matrix read transposed by row spans, a Cell Ranger matrix cell-major with its rows in priority order; several feature types (or genomes) are a MuData of modalities, each a column window of the one matrix. A Cell Ranger `.h5` alone, or a Loom file, with no embedding is served with an empty `obsm`, as the browser presents the file itself |
+| A Loom file, a 10x Cell Ranger `outs/` folder or a Xenium one Python serves (`cellucid._served_formats`) | the AnnData the browser's layout view presents from the file (`views/loom.js`, `views/tenx-h5.js`, `views/tenx-outs.js`, `views/space-ranger.js`, `views/xenium.js`: the same `obs`, `var`, embeddings, graphs, names and pictures of a slide), as the same store: a Loom matrix read transposed by row spans, a Cell Ranger matrix cell-major with its rows in priority order; several feature types (or genomes) are a MuData of modalities, each a column window of the one matrix. A Cell Ranger `.h5` alone, or a Loom file, with no embedding is served with an empty `obsm`, as the browser presents the file itself |
+| A SpatialData store, opened in the browser or served by either package | the store, as it is: the rows of its table in their own order, read in blocks |
 | An R object R serves (`cellucid_view`, `cellucid_serve`, the notebook widget) | the `cellucid_prepare()` plan in memory, in priority order |
 | An R object or MatrixMarket folder the browser converts | the converted store (origin-private file system), written in priority order with the same records (`transcode/priority.js`); an uncompressed R file, whose arrays are read in place and never copied, keeps the object's order and is read in blocks |
 
@@ -425,15 +426,20 @@ What the web app builds on it (`subsample-plan.js`, `views/cell-subset.js`,
 
 ## Edge cases
 
+A refusal carries the code of its rule, the same in the web app, Python
+(`SubsampleError.code`) and R (`cellucid_subsample_error$code`): the code
+stands in brackets below.
+
 | Case | Result |
 |---|---|
-| `k = 0` | refused |
+| `k = 0` | refused (`subsample-positive-integer`) |
 | `k ≥ n` | every cell (no subsample) |
-| a seed or position outside uint32 | refused |
+| a seed or position outside uint32 | refused (`subsample-uint32`) |
 | an empty category | takes no part |
-| a minimum per category that does not fit `k` | refused (fixture `refusals`) |
-| `gridSize^d ≥ 2^53` | refused (box numbers would not be exact) |
-| a spatial column that is negative or not an integer | refused |
+| a minimum per category that does not fit `k` | refused (`subsample-minimum-per-category`; fixture `refusals`) |
+| `gridSize^d ≥ 2^53` | refused (`subsample-grid-size`: box numbers would not be exact) |
+| a spatial column that is negative or not an integer | refused (`subsample-spatial-columns`) |
+| a spatial column past the embedding's last | refused (`subsample-column-past-width`) |
 | NaN or infinite coordinates | the last box |
 | every coordinate of an axis equal | that axis' box is 0 |
 | no cell with finite coordinates | every cell in the last box (`uniform` over them) |
@@ -468,7 +474,7 @@ under `cells.kept`, beside `cells.spec` (the specification: `method`, `nObs`,
 (`app/actions/definitions/mapping.js`, provided by
 `ui/modules/subsample-control.js`): `{mode: 'all'}` or `{mode: 'subsample',
 count | fraction, method, seed, …}`, one step of the dataset's history on the
-same tracker ({doc}`29_action_layer_domains_and_history`). Its cell parameters
+same history ({doc}`29_action_layer_domains_and_history`). Its cell parameters
 (`count` or `fraction`, one of them; `method`, `seed`, `field`, `allocation`,
 `embedding`) are defined once (`CELLS_TO_OPEN`, `definitions/params.js`) and
 `dataset.open` takes the same ones: opening another dataset with them makes

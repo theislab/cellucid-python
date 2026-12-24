@@ -51,8 +51,14 @@ in figures.
     kind's `{field, categories}` form uses (`isCategoriesOfField`). A rule
     between two options (a terminal state cannot hold the root's category) is
     the method's `check`, not the kind's.
+  - `comparison`: two categories of one field compared, `{field, reference,
+    test}`, each by what it is; null is none chosen yet. One of two is the
+    reference by name and never by its place in a list: the list of
+    `categories` is handed on in the field's order, whichever was checked
+    first, so an order there says nothing.
   - In words: "Not chosen"; "Ductal (clusters), its earliest cell"; "A cell of
-    Ductal (clusters)"; "Found automatically"; "Alpha, Beta (clusters)". The
+    Ductal (clusters)"; "Found automatically"; "Alpha, Beta (clusters)";
+    "after against before (time)". The
     position is never said as a number a person reads.
 - **`required`** (a generic flag of an entry): allowed on a kind whose null
   means "nothing chosen yet" (`REQUIRABLE_KINDS`: `cell`, `variable`), with a
@@ -67,7 +73,8 @@ in figures.
   `category` (`CATEGORY_LABEL`) and `cell` (an integer from 0 or null,
   `x-cell: true`, null by default (`ONE_CELL`), so a root named by its
   category alone, an agent's or a notebook's, reaches the plan in the form's
-  one form `{field, category, cell: null}`); `categories` is `{field, categories: [CATEGORY_LABEL, …]}`.
+  one form `{field, category, cell: null}`); `categories` is `{field, categories: [CATEGORY_LABEL, …]}`;
+  `comparison` is `{field, reference, test}`.
   The field is an `obs` array the step reads and a replay maps; each category
   is a label beside it, mapped by the sibling rule of `param-names.js`.
 - **The annotation `x-cell`** (`actions/schema.js`): `true` on one integer
@@ -135,7 +142,7 @@ The **root marker** (`rendering/overlays/cell-marker/cell-marker-overlay.js`):
 ring 14 CSS px across, 2 px wide, with a 1 px halo, and a dot at its centre,
 in every view whose layout places the cell. `cell-pick.js` `markCell` takes
 the original position and marks the cell when it is open. The marker is
-drawn last among the overlays (priority 1000), with no depth test and no fog,
+drawn over the other overlays (its layer, `cell-marker`), with no depth test and no fog,
 and never animates; inks black or white, whichever contrasts more with the
 background (`highlightRingColorFor`), in a halo of the other; marks a cell
 that is filtered out or not drawn at the level of detail, not one the view's
@@ -180,6 +187,12 @@ option's label.
   "Categories of…" uses it too (moved, not copied). Terminal states open on
   the root's field with nothing checked; unchecking the last one hands back
   null (found automatically).
+- **Two categories compared** (`comparison-control.js`): the field select,
+  then **Reference** and **Test**, two selects of its categories side by side.
+  A field chosen takes the category its legend lists first as the reference
+  and, of two, the other as the test; of more, the test is the person's to
+  name. Choosing for one side what the other holds exchanges them, so a field
+  of two categories is turned in one choice.
 - **A pseudotime** is one select like a labeling: Automatic first, in the
   words of what it reads now, then the numeric fields, stored and computed
   (`candidates.js` `pseudotimeCandidates`). Automatic
@@ -266,7 +279,8 @@ option's label.
   records two steps or more, they become one group of the history named by
   the show ("Show X_diffmap", a free name: `dispatchShowAction`, used by the
   Computed list's buttons and the run's notification), so the History panel
-  lists one Show as one run of steps.
+  lists one Show as one run of steps, and one Undo takes it back
+  (`Group.asOne`, [why](../33_decisions_actions_domains_and_history.md#history-one-press-one-undo)).
 - **The Computed list**: a result with a root (`uns['iroot']`) marks that
   cell while its details are open (`markCell`, owner `computed-details`), the
   details opened last winning. The root marker follows the store's record of
@@ -329,8 +343,8 @@ option's label.
 - **What each view says.** A line above the plot ("Genes 1–15 of 5,103", and
   "· 32 a row" zoomed out), the row axis's title (the order: "by strength",
   "by peak") and a bar right of the plot (the window's place in the whole).
-  These are the figure's own layout, so the PNG and SVG an image export lays
-  out again at 1200 × 800 say the same; the color bar is placed from the
+  These are the figure's own layout, and the window is of the view a file is
+  shown in (`plots/plot-view.js`), so the PNG and SVG say and show the same; the color bar is placed from the
   figure's foot (`yref: 'container'`) so it keeps its place at any size. The
   CSV is the table: every gene.
 - **The class.** The other diagnostics and previews of the wave draw every
@@ -476,7 +490,11 @@ publication and told each publication's stored graphs of groups.
   first source); a choice whose result left takes Automatic.
 - **Only an aligned PAGA is drawn**: a record whose groups are no longer the
   categories it ran on draws nothing, the line says "Not drawn: see (i)" and
-  the (i) says why in `pagaAligned`'s words. A record with no tree (or no
+  the (i) says why in `pagaAligned`'s words. A PAGA by a field of the person's
+  own is drawn by that field as it is now ({doc}`10_actions_and_computed_domain`,
+  `own-groups.js`), and one by numbered clusters while the column shows those
+  (`clusters-read.js`); else the line names the field: "Not drawn: Lineage changed".
+  A record with no tree (or no
   transitions) for the Edges chosen says so; the options a record lacks are
   disabled.
 - **Nodes at centroids**: computed by the one function the centroid labels
@@ -605,7 +623,7 @@ plan the screen draws**: it never makes a plan of its own.
   categories as the legend names them. Both renderers draw it over the vector
   field and under the centroids.
 - **The key**: "PAGA graph: paga of clusters, edges ≥ 0.01", a legend row, or,
-  without a legend, a box in the plot's bottom-left corner (`wrapWords`, now in
+  without a legend, a box in the plot's bottom-left corner (`wrapWords` in
   `utils/text-measure.js`).
 - **What the figure says**: its provenance names each panel's graph ("PAGA
   graph: paga of clusters (12 groups, 14 edges ≥ 0.01)" and a JSON member),
@@ -618,7 +636,7 @@ plan the screen draws**: it never makes a plan of its own.
 #### Agents
 
 - **Lean tools.** A Compute method's tool takes the form's essentials, the
-  four options every method has (said once in the agents' instructions) and
+  options methods share (said once in the agents' instructions) and
   each More option that says what it means to an agent (`means`: what a result
   is computed from, what null reads, a start). Every other More option is
   marked `x-tool: false` in the action's schema (`actions/definitions/
@@ -635,10 +653,10 @@ plan the screen draws**: it never makes a plan of its own.
   methods and the docs keep every option. `x-tool` is a word of the schema
   (`catalog.js` `SCHEMA_WORDS`), so no action version moves.
 - **`compute.options`** (a read, one parameter `method`) answers every option
-  of a method in the form's order, the options every method has last: key,
+  of a method in the form's order, the options methods share last: key,
   label, kind, the values it takes in words and, where only some, those, a
   number's bounds, the default and what it stands for, the (i) help, whether
-  the method's tool lists it (`in_tool`) and whether every method has it
+  the method's tool lists it (`in_tool`) and whether it is one methods share
   (`shared`). It is derived from the registry (`methods/index.js`
   `optionAnswers`), and the values an option takes in words are said once
   (`option-schema.js` `optionValuesWords`), for the methods' reference and the
@@ -736,7 +754,7 @@ switch stays as it is set. A draw that did not happen is no step, so no
 | 2026-11-24 | Visible counts from each view's visibility bytes | The legend's counts are the view in focus's; a grid's other views hide other cells. One pass a view, under a millisecond at Suo | The active legend's counts |
 | 2026-11-24 | One plan for the screen and the figure, read from the controls (`planFor`), which wait for the draw a setting started | Agreement is structural; a figure drawn between a setting and the frame that replans would disagree | A figure's own plan |
 | 2026-11-24 | The figure's opacity byte and one-pixel least line are the screen's; its JSON member only where drawn | A pixel of a PNG and of the screen match; existing figures keep their bytes (36 of 36 SVGs identical) | |
-| 2026-11-25 | A Compute tool takes the form's essentials, the four options every method has and each More option that says what it means to an agent (`means`); the rest are marked `x-tool: false` in the action and left out of the tool, and a call takes their defaults | Each word of a tool is sent with every request of every turn. The rule is `means`, not a list: an option the method's author gave words for an agent is one a call depends on, so a new method gets the rule for free. The tool is a subset and the action is not: leaving an option out of the action would break replay, sessions, Python and R | Every option in every tool (1,953 characters more); a hand list per option (drifts); words alone (Compute stays at 30,620 characters) |
+| 2026-11-25 | A Compute tool takes the form's essentials, the options methods share and each More option that says what it means to an agent (`means`); the rest are marked `x-tool: false` in the action and left out of the tool, and a call takes their defaults | Each word of a tool is sent with every request of every turn. The rule is `means`, not a list: an option the method's author gave words for an agent is one a call depends on, so a new method gets the rule for free. The tool is a subset and the action is not: leaving an option out of the action would break replay, sessions, Python and R | Every option in every tool (1,953 characters more); a hand list per option (drifts); words alone (Compute stays at 30,620 characters) |
 | 2026-11-25 | The root's cell defaults to null at the schema, not where it is read | Every reader (the plan, the recipe, the label, replay, the packages) sees one form | |
 | 2026-11-25 | A Show of several steps is one named group of the history; Undo still takes one step at a time | The History panel lists one Show as one run of steps; a group is a folder, not one step | A new action that shows in one step |
 | 2026-11-25 | `compute.options` answers every option of a method, derived from the registry (`optionAnswers`) | The lean tools leave out a solver's tuning; everything a person can do in Compute, an agent can do. One read of 718 characters, against 1,953 for every option in every tool | A longer description in each tool |
@@ -857,8 +875,9 @@ switch stays as it is set. A draw that did not happen is no step, so no
   advertised schema where a client checks calls strictly (OpenAI's strict
   mode refuses it, so the lean tools are not sent to it as strict); the action
   still takes it from a client that sends it.
-- The overlays are drawn under the highlights and the connectivity edges.
-  Node colours are the view in focus's legend's. A computed PAGA on a scope
+- The overlays are drawn over the highlights and the connectivity edges, and
+  under the centroids ({doc}`../28_decisions_rendering_layers`, "The order of
+  a pane's layers"). Node colours are the view in focus's legend's. A computed PAGA on a scope
   whose cells this browser no longer knows draws nothing and says so.
 - The preview asks for the graph at each of its draws; a change of a PAGA
   setting alone does not redraw an idle preview until its next draw. With no

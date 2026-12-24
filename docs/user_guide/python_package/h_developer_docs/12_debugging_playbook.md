@@ -63,16 +63,15 @@ the viewer (`"python"` or `"jupyter"`).
 
 ---
 
-## Step 2 — Confirm the viewer UI assets can load
+## Step 2 — Confirm the web app can load
 
-Start the viewer/server. Source-generation errors occur before the HTTP server
-binds and identify the failing inventory, object, verification, or filesystem
-operation.
+Start the viewer/server. A web app that can neither be downloaded nor served
+from the copy kept here stops the start before the HTTP server binds, and the
+error says why for both.
 
 Fix options:
-1) ensure access to the configured `web_source_url`,
-2) correct the exact source response or inventory contract, and
-3) pass a writable `web_cache_dir`.
+1) ensure access to the configured `web_source_url`, or
+2) pass a writable `web_cache_dir`, or one that holds a whole copy.
 
 See: {doc}`09_server_mode_architecture_endpoints_and_security` and {doc}`06_configuration_env_vars_and_logging`.
 
@@ -93,7 +92,7 @@ curl -sI -H 'Range: bytes=0-7' http://127.0.0.1:<port>/_cellucid/anndata/<datase
 ```
 
 The route ends in the file's own ending (`.h5ad`, `.h5mu`, `.loom`, `.h5`,
-`.rds.gz`, `.zarr.zip`, ...); a folder of files (`outs/`, MatrixMarket) is
+`.rds.gz`, `.zarr.zip`, ...); a folder of files (`outs/`, Xenium, MatrixMarket) is
 served file by file under `<dataset_id>/`, listed in `file.files`.
 
 For a Zarr store folder the route ends in `.zarr/`, and each key is its own
@@ -120,9 +119,10 @@ In browser DevTools → Network:
 2) filter for `_cellucid/anndata/`:
    - range requests should answer `206` with `Content-Range`
 3) look for 404s:
-   - for a Zarr store folder, a 404 on a chunk key is normal (an unwritten
-     chunk is its fill value); a 404 on `.zmetadata` or `zarr.json` means the
-     route is wrong
+   - for a Zarr store folder another program wrote, a 404 on a chunk key is
+     normal (an unwritten chunk is its fill value); in one Cellucid wrote it is a
+     file that was lost ({ref}`why <every-chunk-stored>`); a 404 on `.zmetadata`
+     or `zarr.json` means the route is wrong
 4) look for CORS errors:
    - “CORS blocked” usually means origin mismatch or a proxy issue
 
@@ -159,7 +159,8 @@ viewer refused. A browser-tab viewer's (`AnnDataViewer`) includes:
   each store's range-read answer or failure,
 - whether the viewer is displayed, and whether its channel is connected
   (`channel_connected`),
-- web UI cache status + build id,
+- the web app served: its build, its folder, and why it is a kept one when the
+  source gave none (`web_ui`),
 - a Python→frontend ping/pong roundtrip,
 - a frontend “debug snapshot” (URL/origin/userAgent as seen by the page),
 - and recent accepted-event counts grouped by exact event type, with the
@@ -200,14 +201,14 @@ arrive between cells.
 If it is not open (browser tab):
 - the page was not opened with the viewer's own URL (`viewer.viewer_url`,
   carrying `viewer=true`, `viewerId` and `viewerToken`),
-- the channel was closed `4401` (a stale page of a viewer that was stopped,
-  garbage-collected or replaced by a new one),
+- the channel was closed `4401` (a stale page of a viewer that was stopped or
+  replaced by a new one),
 - a proxy does not pass WebSockets (the viewer says so).
 
 If it is open and frames flow but a hook does not run:
 - the hook is registered on a different viewer object than the page's,
-- a hook raised: the `cellucid.viewer_channel` log says "A viewer event hook
-  failed".
+- a hook raised: the traceback is under the viewer, and the
+  `cellucid.viewer_channel` log says "A viewer event hook failed".
 
 Start with:
 - {doc}`11_hooks_events_protocol_and_schema`

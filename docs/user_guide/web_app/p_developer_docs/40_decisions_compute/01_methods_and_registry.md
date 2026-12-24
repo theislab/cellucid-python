@@ -4,9 +4,8 @@
 
 - **What it is.** A Compute method is declared once, by `defineMethod({...})`: its words in
   `app/compute/methods/<id>.js`, its numbers in `app/compute/kernels/<id>.js`, and one line in `METHODS`
-  (`methods/index.js`). The action, the agents' tool, the Python and R calls, the form and its tips, the kept kind,
-  the data guard and the user guide's method reference are derived from that declaration. `METHODS` holds 28
-  methods in eight families.
+  (`methods/index.js`) and in `kernels/index.js`, which gives it its numbers when the engine's code is here. The action, the agents' tool, the Python and R calls, the form and its tips, the kept kind,
+  the data guard and the user guide's method reference are derived from that declaration.
 - **Where it lives.** `app/compute/methods/define-method.js` and `methods/index.js`, `app/compute/kernels/`,
   `app/compute/structures.js`, `keys.js`, `recipe.js`; `app/actions/definitions/compute.js`. Tests:
   `compute-methods-contract`, `compute-resolve-contract`, `compute-tools-budget` (the table at the end of the page
@@ -15,8 +14,8 @@
   and a key the file has is never overwritten (2026-11-11). Words and numbers live in separate modules, so the
   kernel's closure is the code fingerprint of its results (2026-11-15). A result's bytes are a function of its
   recipe (2026-11-15).
-- **Numbers now.** Compute's 37 tools take 59,828 characters, the ceiling `compute-tools-budget.test.mjs` holds.
-  Each method is measured against its reference (scanpy 1.11.5, umap-learn 0.5.12, networkx's Louvain) under
+- **Numbers now.** What Compute's tools cost each turn of an agent is the ceiling `compute-tools-budget.test.mjs`
+  states. Each method is measured against its reference (scanpy 1.11.5, umap-learn 0.5.12, networkx's Louvain) under
   Measurements.
 - **Related.** How to add a method: {doc}`../17_extension_point_add_analysis_mode`. The run that executes a method:
   {doc}`11_run_queue_and_price`. The numeric code: {doc}`03_numeric_library`.
@@ -28,28 +27,41 @@
 
 A Compute method is declared once: `defineMethod({...})` in
 `app/compute/methods/<id>.js` (its words) with `app/compute/kernels/<id>.js`
-(its numbers), and one line in `METHODS` (`methods/index.js`). Twenty-eight
-exist, in eight families (a method's `family`): Prepare's `qc-metrics`
+(its numbers), and one line in `METHODS` (`methods/index.js`) and in
+`kernels/index.js`. The declarations are part of the page's start; the kernels,
+the programs they name and what plans, prices and runs them are the engine
+(`app/compute/engine.js`), loaded once the first view stands
+([why](#compute-engine-beside-the-start)). They stand in
+families (a method's `family`): Prepare's `qc-metrics`
 (scanpy's `pp.calculate_qc_metrics`), `qc-flags` (Single-cell Best Practices'
-outlier rule), `normalize-total` (`pp.normalize_total`'s size factors), `highly-variable-genes` (`pp.highly_variable_genes`, five
-flavours) and `pca` (`pp.pca`), {ref}`compute-record-prepare`; Neighbors and
-embeddings' `neighbors` (`pp.neighbors`), `umap` (`tl.umap`), `tsne`,
-`draw-graph`, `embedding-density`, `diffmap` and `palantir-diffmap`;
+outlier rule), `normalize-total` (`pp.normalize_total`'s size factors), `dsb` ({doc}`30_surface_proteins`), `highly-variable-genes` (`pp.highly_variable_genes`, five
+flavours) and `pca` (`pp.pca`), {ref}`compute-record-prepare`; Integration's
+`harmony`, `bbknn` and `combat` ({doc}`23_integration`); Neighbors and
+embeddings' `neighbors` (`pp.neighbors`), `weighted-neighbors`
+({doc}`30_surface_proteins`), `umap` (`tl.umap`), `tsne`,
+`draw-graph`, `embedding-density`, `diffmap` and
+`palantir-diffmap`; Tissue's `tissue-neighbors`, `neighborhood-enrichment`, `co-occurrence`, `neighborhood-change`, `spatial-genes`, `niches` and `arrange-sections`
+({doc}`26_tissue`);
 Clustering's `leiden` (`tl.leiden`), `dendrogram`, `label-propagation` and
-`label-agreement`; Trajectory's `dpt`, `paga`, `palantir` and `gene-trends`;
-Scores' `score-genes` and `score-genes-cell-cycle`; Quality's `scrublet`,
-`layout-quality`, `label-purity` and `batch-mixing`; Conditions'
-`condition-enrichment`; and Reference's `ingest`. The first build had seven,
-in two families: Prepare's four, and `neighbors`, `umap` and `leiden`. Everything
-else that knows a method reads the declaration:
+`label-agreement`; Trajectory's `dpt`, `paga`, `palantir`, `gene-trends` and `velocity`
+({doc}`33_rna_velocity`);
+Scores' `score-genes`, `score-genes-cell-cycle`, `ulm`, `gene-programs`
+({doc}`28_gene_programs`) and `copy-number` ({doc}`29_copy_number`); Quality's `scrublet`,
+`decontx` ({doc}`27_ambient_rna`), `layout-quality`, `label-purity` and `batch-mixing`; Conditions'
+`condition-enrichment`; Perturbation's `edistance` and `mixscape`
+({doc}`31_perturbation_screens`); Cell types' `celltypist`
+({doc}`25_cell_type_prediction`) and `ingest`; and Ligand-receptor's `liana`
+({doc}`24_communication`). The first build had seven, in two families: Prepare's
+four, and `neighbors`, `umap` and `leiden`. Everything else that knows a method
+reads the declaration:
 
 | What | Derived by |
 | --- | --- |
 | The action `compute.<id>`, its parameters, its description, its result | `app/actions/definitions/compute.js`, from the options (`optionParamSchema`), from `does`, `writes` and `inputs[].makes` (`methodSentence`), from `summary` |
 | The agent tool, the Python method (`viewer.compute_<id>`), the R function (`cellucid_compute_<id>`), the action reference ({doc}`../30_action_reference`) | the generators that exist, from the action catalog |
-| The form of its row, and the (i) tips | `renderOptionsForm` from the options; `methodTips()`, which the UI's tip registry imports from the methods (a downward import: the methods' words have one home, and no compute module but Compute's own rows reaches `info-tips.js`) |
+| The form of its row, and the (i) tips | `renderOptionsForm` (`app/analysis/ui/components/render-options-form.js`) from the options; `methodTips()`, which the UI's tip registry imports from the methods (a downward import: the methods' words have one home, and no compute module but Compute's own rows reaches `info-tips.js`) |
 | What it needs first (a graph the dataset lacks) | `inputs[].makes`: the action's `requires`, the price, the row's status line and the tool's description read the same entry |
-| The kept kind `compute:<id>` (the code stamp of its results) | `scripts/kept-code-fingerprints.mjs`, from `METHODS`: the kernel module and what it imports |
+| The kept kind `compute:<id>` (the code stamp of its results) | `scripts/kept-code-fingerprints.mjs`, from `METHODS`: the kernel module and what it imports, and, by what the method reads, the modules that hand it the cells, the genes and the library files ({ref}`compute-record-code-covers`) |
 | The user guide's method reference ({doc}`../../h_analysis/15_compute_method_reference`) | `scripts/generate-compute-reference.mjs` |
 | The data guard's classes (what an agent's tool may answer) | `app/agent/bridge/data-guard.js`, from `METHODS` |
 | How the saved AnnData, Python and R write an element | `STRUCTURES` (`app/compute/structures.js`), shared with the packages as `computed-structures.json` |
@@ -76,7 +88,7 @@ output any recipe can write), so a result's keys move as one set (QC on a file
 that stores `total_counts` writes `total_counts_2`, `n_genes_by_counts_2`, …
 together, whichever families run), and a given name is refused with the one
 that is free. Names are compared as a file system compares them (Unicode NFC,
-letter case folded: `write/names.js` `sameFolder`), so a computed `Means` beside
+letter case folded: `write/names.js` `folderKey`), so a computed `Means` beside
 a stored `means` takes `_2`. A computed element never takes a name Cellucid or
 anndata writes for itself (`data/anndata/reserved-names.js`,
 `write/names.js` `computedKeyRefusal`: `cellucid_original_position`,
@@ -87,9 +99,15 @@ another modality's key does not hold it, but the global column a MuData stores
 for it (`obs['rna:total_counts']`) does, because the page presents both under
 one name (`element-slots.js` `presentedRef`, `modalityKey`: the one rule the page,
 the mounted view, the MuData view, replay and the names rule read).
-`takenKeys({stored, computed})` is the one maker of the keys in use. Among
-computed keys the option *When the key exists* decides: Replace (the default),
-or Keep both; a result whose key a newer one holds leaves whole.
+`takenKeys({stored, holders})` is the one maker of the keys in use. A computed
+result gives its keys only to a run of its own method (`givesWay`), and then
+the option *When the key exists* decides: Replace (the default: it leaves
+whole, and the notes say so of one computed on other cells), or Keep both. A key held by another method's result, by a run that has
+not landed (`computed-data.js` `holders`, `expect`) or by an earlier step of
+the same run moves the name to the next number, a given name too, and the
+step's notes say whose it is (`beside`). A landing holds to the same rule: one
+whose key came to be another method's while it was computed (a history move) is
+refused, and nothing is added.
 
 Each element a method writes names its **structure** (`STRUCTURES`): its slot
 (`data/anndata/element-slots.js`: where an element is, its form and its axis),
@@ -106,15 +124,23 @@ The methods of a run share one chain of kernel programs
 (`app/compute/chain.js` `runChain`): a method after the one it needs reads
 that one's arrays where they lie.
 
-Every method has four options of its own kind (`SHARED_OPTIONS`): `cells`
-(every open cell, the visible ones, a highlight page, or categories of a
-field), `key_added`, `if_exists` and `show`.
+Methods share options of the registry's own (`SHARED_OPTIONS`): `cells`
+(Automatic, every open cell, the visible ones, a highlight page, or categories
+of a field), `key_added` and `if_exists`, which every method has, and `show`, which
+a method has where one of its outputs has something to show
+(`structures.js` `showsWhenDone`: it lands as a colour, an embedding,
+components, a graph, a gene selection or an overlay). A latent space, or an
+output the data mapping takes when it names none, is taken whether asked or
+not, and a record is read elsewhere: such a method asks no question whose
+answer changes nothing.
 
 **What a declaration can say** (`define-method.js`):
 
 - **Option kinds of the data**: `expression` (a matrix as Data mapping names it,
   `X`, `raw`, `layer:<name>`, or null for the counts), `labeling` (a categorical
-  obs key, or null for what its `automatic` says: `none` or `sample`), `genes` (a
+  obs key, or null for what its `automatic` says: `none`, `sample`, `cluster`, or
+  `identity`, cell types before a clustering by the one ranked order of
+  `field-roles.js`), `genes` (a
   boolean column of the gene axis read, or null for the newest gene selection)
   and `result` (a computed result as `slot/key`, `<modality>:slot/key` for a
   modality's own element). Each has one validation, one `describeValue` case, one
@@ -148,7 +174,8 @@ field), `key_added`, `if_exists` and `show`.
   it declares; a plot of points declares its `axes`
   ({ref}`compute-record-prepare-ui`); `notes(summary)` are its sentences. An
   output may declare `cellTotals` (each cell's total of the matrix read), which a
-  median target is taken from.
+  median target is taken from; `cellTotals: '<role>'` is of the matrix the method
+  makes as that output, which divides it too.
 - **References**: `scanpy` may be null or an `experimental.` function;
   `reference(params)` says what a method stands for where that is not one scanpy
   function (`{package, function}`, or a paper `{paper, words, call}`), and
@@ -188,12 +215,20 @@ the recipe's choices, numbers and lists (scalars and lists only, so the action's
 result schema stays closed: `definitions/compute.js` `resolvedSchema`), kept by
 the history beside `arrays`; `methods/index.js` `recipeOutcome(method, asked,
 recipe)` is the one place the run and the golden generator take `resolved` and
-`cite` from. The step's pseudocode line (`compute_pca()`) stays the options
-asked: it is the call that replays the step, and a replay resolves Automatic the
-same way on the same data. Gene selection's and PCA's labels name the values
+`cite` from. A step's sentence and its pseudocode line name what the run read as
+well: `saidParams(method, asked, outcome)` gives each input option left to
+Automatic the element its role read (the outcome's `reads`), so both say
+`X_pca_harmony` where the person left the space alone, and the line
+(`compute_neighbors(use_rep="X_pca_harmony")`) is a call that asks for the same
+again. What a method's own sentence does not say is added to it
+(`definitions/compute.js` `sentenceOf`): each option asked away from its default,
+by its label and value. The contract test holds every method to it, option by
+option. Gene selection's and PCA's labels name the values
 they read ("Selected 4,000 genes by seurat dispersion of values normalized to
 10,000 · log1p", "Computed PCA of values normalized to 2,471.5 · log1p", "… of
-Pearson residuals", "… of the values as stored"); QC flags' label says its
+Pearson residuals", "… of the values as stored"), and the column each cell's total
+was read from where it was not summed ("… normalized to 10,000 by
+obs['total_counts'] · log1p": `storedTotalsName`, which `resolved.totals` holds); QC flags' label says its
 mitochondrial outliers wherever the recipe flags them. A cite entry is `{text,
 doi, when?}`, `when(params)` saying the recipes it applies to:
 `define-method.js` `citesOf(method, params)` picks a recipe's, `methods/index.js`
@@ -217,8 +252,31 @@ pandas as pd, scanpy as sc` (and `palantir`). The pieces are said once in
   into the object it is handed, and two lines on `adata[mask]` would each
   write into a view that is thrown away; cells only the page knows are asked
   for in a comment;
-- the matrix: a layer by its argument, `adata.raw` as an object of its own, a
-  modality as `mdata.mod[...]`;
+- a category: by what its column holds, since pandas finds no cell by the text of
+  a number, and neither it nor R by that of yes and no. A recipe holds each category as its column
+  does (`1`, `2.5`, `true`), under the name the file has for it where the page calls it
+  otherwise (`kernels/labeling.js` `chosenRecipe`), and `pythonLiteral` and `rCategory`
+  write it so. What a result names by such a category is its text (`chosenNames`). The
+  cells of a run are not in its recipe by name: the result notes them as the
+  dataset holds them (`cellsBy`), and `candidates.js` `cellsHeld` gives them to
+  the lines. A function that takes text only (`sc.tl.leiden`'s `restrict_to`,
+  Palantir's `find_terminal_states`) is given a column of text beside the one of
+  the file (`asTextCode`). An action takes a category by its text, so what is
+  asked again (`askedNow`: Run again, Carry over, a replay) names it by that;
+- the matrix: a layer by its argument, `adata.raw` as an object of its own;
+- the object of a MuData, before a method's own lines (`codeOnFile`): the
+  modality its matrix, or else its graph or array, is of (`adata =
+  mdata.mod["rna"]`), else the whole object (scanpy's functions that read no
+  genes take a MuData). What the run read of the cells is put on it under the
+  name Cellucid shows: a modality's own `rna:n_counts` is `n_counts` in the
+  modality, and a column of the MuData's own is in no modality. What an earlier
+  run made has two places: where that run's lines wrote it, which is the
+  modality, and the whole object, where Cellucid's own files hold it, since a
+  graph or a clustering is of the page's cells; the lines ask which (`held`).
+  Of a result every element read comes along (a diffusion map's eigenvalues
+  with its array). So no method asks what the file
+  is, and one that names a new column is right on a MuData too, as long as the
+  column is one of its inputs;
 - the graph, by scanpy's neighbors record. What scanpy 1.11.5 needs of one:
   `tl.diffmap`, `tl.dpt` and `tl.paga` build `Neighbors`, which reads
   `params["n_neighbors"]` of every record that has params; `tl.umap` reads
@@ -239,12 +297,16 @@ pandas as pd, scanpy as sc` (and `palantir`). The pieces are said once in
   Cellucid's maps hold for a cell with no edge (the chain "Palantir, and gene
   trends along its lineages" runs it on Pancreas with four such rows);
 - what is run first, as a comment, when what is read is another method's
-  result.
+  result;
+- an option the package has not, set to another value than its usual one: by a
+  line that computes it, else by a comment that says the package takes none, so
+  the lines never pass for a recipe they leave part of out
+  (`compute-methods-contract` walks every method's options).
 
-`scripts/generate-method-lines.py` runs 34 chains of lines
-(`scripts/lib/method-line-cases.mjs`) on Pancreas and the PBMC and keeps the
-lines that ran, each with the packages it ran on: 33 in Python (batch mixing's
-in `palantir-ref`) and one in R (condition enrichment's, in `milor-ref`), each
+`scripts/generate-method-lines.py` runs chains of lines
+(`scripts/lib/method-line-cases.mjs`) on Pancreas and the PBMC, and on a MuData
+of two modalities made of Pancreas, and keeps the lines that ran, each with the
+packages it ran on. A chain is in Python or in R and runs
 in the first reference environment that holds its references
 ({ref}`compute-record-quality-graph-tools`, "Where the methods' lines run");
 `compute-method-lines-contract` holds the methods to them with no Python. The
@@ -252,8 +314,7 @@ lines are drawn with their breaks (`white-space: pre-wrap`), so a copied block
 is Python or R, as the method's reference. scry's R line is not run (scry is in no environment). PAGA's and
 Leiden's lines ran on scanpy 1.12 (`palantir-ref`; igraph is GPL and in neither
 1.11.5 environment): scanpy's `_paga.py` of the two versions differ in one line
-of model v1.0, which the app does not use. The lines of a MuData modality are
-not run. The normalisation lines change the object they run on, as scanpy's
+of model v1.0, which the app does not use. The normalisation lines change the object they run on, as scanpy's
 do, so a chain that normalises twice needs the counts back.
 
 **A kernel refuses by code.** A kernel throws `KernelRefusal(code, facts)`
@@ -262,7 +323,13 @@ it as "this recipe is refused"), and so does a program whose plan meets data it
 cannot compute; a method words each code in `refusals`, and the plan
 (`resolve.js`) refuses the run with `refusalSentence(method, refusal)`, or the
 run (`run.js`) says one a program met in the same words. The
-plan refuses a scope of no cells before any kernel is asked.
+plan refuses a scope of no cells before any kernel is asked. Data that can give
+no result (no neighbor, one place, one value, no category, no gene left) are
+such a refusal, never a result of missing values with a note, and never an
+engine's `RangeError`: a sentence says why, and which option to change.
+`compute-awkward-data` runs every kernel example with its inputs emptied, made
+constant, made `NaN` or infinite, or cut to one cell or one group, and fails on
+an end that is neither a result nor a code its method words.
 `kept-code-fingerprints-contract` holds that no module of a method's kept-code
 closure holds a phrase of three words or more of any of its refusals, so
 rewording a refusal remakes nothing kept.
@@ -278,6 +345,10 @@ read before the chain closes, `elements`, `summary`) and says it as digests
 code. `compute-kernel-examples` (in `npm test`) holds every example to one record
 in one thread with its units reversed and its matrix in blocks of 97 entries and
 by genes, and on the page's pool on 2 and 3 workers on both transports;
+`compute-properties` draws the examples by other seeds and holds all a method
+writes, its graphs, tables and records too, to the same answer with its cells or genes in another order, its categories listed
+otherwise, its counts at another scale where it normalizes them, and every cell
+twice where a cell's number is of itself, shares and means;
 the `compute-determinism-methods-*` specs run them in every engine (a test a
 kernel in each configuration, beside the programs' and the analyses' statistics) and `scripts/compare-determinism.mjs`
 holds the engines to one result in each section. A method added without examples
@@ -318,7 +389,7 @@ is missing:
   listed with the typed kinds, so it cannot pass unseen.
 - **Input kinds.** Every entry of `INPUT_KINDS` says whether the field it names
   groups the cells (`groups: true|false`, checked as the module loads). The data
-  guard derives a Compute step's grouping fields from it (`groupingField`). The
+  guard derives a Compute step's grouping fields from it (`groupingFields`). The
   resolver's lists of every kind (`KIND_ORDER`, and `FILE_HOLDS`, what a file
   must hold for a recipe's input to be made again, read by
   `fileInputMissing`) are held to `INPUT_KINDS` by `requireEveryInputKind` as
@@ -457,7 +528,10 @@ guard that names what to give when it is empty; a new layout is walked with no e
 | 2026-11-15 | `n_neighbors` has scanpy's meaning: it counts the cell itself | One number means one thing in the form, the scanpy line and the saved record | Counting the other cells only |
 | 2026-11-15 | A row of the latent space with a value that is not finite stays in the cells asked for; the programs leave it out themselves (no neighbors, no position, no cluster) and the result counts such rows | The cells of a result are then what was asked, read once, and the count is a function of the recipe and the data | Reading the latent first to take such cells out of the scope (a second read, and a count that belonged to one run) |
 | 2026-11-15 | An edgeless cell is in no cluster (a missing category); a cell a layout did not place has a row of NaN | The same value a cell outside the result's cells holds, by the element's structure; scanpy makes singletons, a documented difference | A cluster of one cell for every cell without an edge |
-| 2026-11-15 | The four options every method has carry no words in a tool; an annotation (`x-doc`) carries their words for the Python docstrings and the R help pages | They are said once in the agents' instructions: each word in a tool is sent with every request of every turn. The packages' pages still say what `cells`, `key_added`, `if_exists` and `show` do | A description of `cells` in every tool; help pages that give only a default |
+| 2026-11-15 | The options methods share carry no words in a tool; an annotation (`x-doc`) carries their words for the Python docstrings and the R help pages | They are said once in the agents' instructions: each word in a tool is sent with every request of every turn. The packages' pages still say what `cells`, `key_added`, `if_exists` and `show` do | A description of `cells` in every tool; help pages that give only a default |
+| 2026-12-23 | The shared options have a version of their own (`SHARED_OPTIONS_VERSION`), which every method's action version counts from | `cells` starts on Automatic ({ref}`which-cells-a-run-takes`; why is in {doc}`../37_decisions_analysis`): one default changed in every method's action. A version in each declaration would be the same edit in every method, and forgotten by the next one | A bump in every declaration |
+| 2026-12-22 | *Show when done* is an option of the methods whose outputs have something to show, by one rule over the declared outputs (`showsWhenDone`) | PCA, the three corrections of Integration, the dendrogram, gene trends and Ligand-receptor asked it and nothing followed: a question whose answer changes nothing | A switch each declaration sets, which could say other than its outputs do; the option shown off |
+| 2026-12-22 | A library file is called in a sentence by the title the library's list gives it, which the step's outcome holds | The methods repeated the titles: a new network or list had to be named in two repositories | Reading the list when a sentence is said, which would need it at every replay and in every package |
 | 2026-11-15 | A method's tool carries every option it has (since 2026-11-25 a tool is lean and `compute.options` lists every option, {ref}`compute-record-trajectory-page`) | An agent can do what a person can | Options hidden from agents |
 | 2026-11-15 | A string parameter that names an array says its slot (`x-array`), left out of a version's shape and of the tools; a result named as `slot/key` in one string is annotated `x-array: 'slot/key'` | A replay on another dataset names the array made there under another key; the annotation changes no value a parameter accepts, so it is no new version of an action | A list of such parameters kept beside the replay; an object form of a result's name |
 | 2026-11-15 | The best latent space is ranked by name only (`utils/field-roles.js` `latentRepresentation`), and a name no convention holds is not guessed | A 30-column array of unknown meaning is not a latent space to compare cells in; the method asks which | Neighbors of spatial coordinates or of a batch-effect matrix |
@@ -475,14 +549,18 @@ guard that names what to give when it is empty; a new layout is walked with no e
 | 2026-11-17 | A pushed embedding or graph follows the names rule of every computed key | Before, a push compared keys exactly and only against the mapping's candidates | A second rule for pushes |
 | 2026-11-17 | `code(params)` gets the asked params with the recipe's over them (since 2026-11-25 also what the run read, below); a paper reference names the call its code makes | A recipe holds no `cells` or `key_added`, and the resolved flavour is the one that ran; the drift test finds the call in the scanpy line as it finds `sc.<f>(` | The asked params alone |
 | 2026-11-25 | A method's lines read the recipe's inputs (`code(params, read)`) | From the options alone an input left to Automatic was said as scanpy's usual one: another latent space, another matrix, a graph with no record | The graph's key added to each recipe's params (every id of a result changes) |
+| 2026-12-24 | The lines compare a category with what its column holds, one maker a language | They named every category by its text, so `isin(["1"])` on a column of whole numbers, or `isin(["true"])` on one of yes and no, chose no cell and said nothing; and a result of such a column could not be run again, its action refusing the number it was handed | The column turned to text in every line: right too, and every reader of the lines would meet it for the few files that need it |
+| 2026-12-24 | One maker of the categories a recipe holds, and one of what a result calls them (`chosenRecipe`, `chosenNames`) | The fates of RNA velocity and copy number recorded the names asked, so their lines named a group by what the page calls it; Mixscape named its control by the number its column holds, which no labeling takes, and the run was lost; label propagation sought that number among names and kept the group read as no label, empty | Text everywhere in the recipe: then the lines, and a run made again from its recipe, would have to find out what the column holds |
 | 2026-11-25 | A record scanpy needs is added by the line, with `setdefault` | A comment that asks for it leaves the person to know the record's form; overwriting would lose the file's own | `"n_neighbors": 15`, a number nothing measured |
+| 2026-12-23 | An option the package has not is said by the lines where it is not at its usual value | The lines of a reference mapping with a weighed vote or its own epochs, of gene trends with other bins, of a purity, an enrichment or a batch mixing with another threshold or fewer columns were the package's default call, which gives other numbers, and said nothing | Saying it at the usual value too: a comment on every run that no choice of the person's made |
 | 2026-11-25 | The lines are proved by running them, offline (`generate-method-lines.py`) | Their text was asserted, and two of the guide's lines ran into `KeyError: 'n_neighbors'` | scanpy at test time |
 | 2026-11-25 | A UMAP of three dimensions from PAGA starts from an array | scanpy's PAGA start makes two columns whatever `n_components` says, and the layout comes out two-dimensional with no error (found by running it) | Leaving the line as scanpy's own two-dimensional start |
 | 2026-11-17 | `compute.result` has no version; `compute.remove` names a result by a modality's element or raw's gene axis too (version 1: no version of it was released before) | A read records no step; a removal's parameter widened | A version for a read |
 | 2026-11-17 | A method's title reads as it does inside a sentence ("gene selection") | The status line, the action's title and the guide put it in a sentence ("Needs gene selection") | Capitalised titles |
-| 2026-11-17 | A computed result that a newer run takes a key of leaves whole, whatever its method: `decideKeys` names the results it displaces (`replaces`), and `withResult` drops each one with every element it presents; Undo brings it back whole | A result's keys are one set: a partial result left beside the new one would be wrong data under the dataset's names (a seurat_v3 `variances_norm` beside a deviance selection, a modularity of clusters that are gone), whichever method wrote it | A per-element replacement (the first build, which left two flavours' columns mixed); a same-method `leaves` list beside `replaces` (it needs the computed index to answer a result's method and still leaves another method's partial set) |
+| 2026-11-17 | A computed result that a newer run takes a key of leaves whole (since 2026-12-22 only a run of its own method takes one): `decideKeys` names the results it displaces (`replaces`), and `withResult` drops each one with every element it presents; Undo brings it back whole | A result's keys are one set: a partial result left beside the new one would be wrong data under the dataset's names (a seurat_v3 `variances_norm` beside a deviance selection, a modularity of clusters that are gone), whichever method wrote it | A per-element replacement (the first build, which left two flavours' columns mixed); a same-method `leaves` list beside `replaces` (it needs the computed index to answer a result's method and still leaves another method's partial set) |
 | 2026-11-18 | Every Compute method's kernel gives examples of whole runs, run in Node on the page's engine path and in every engine | A method added later without one fails by name, and its examples reach Node and every engine with no other edit; one runner for Node and the page means only where the arrays come from differs between the witness and a person's run | Examples only of programs; a runner of the test's own |
 | 2026-11-18 | What a step says (its label, scanpy line, what it stands for and cites) is said of the recipe that ran, through one function (`resolvedParams`); the outcome carries `resolved` | `describe(params, outcome)` is the action layer's one interface for every action, and a step said again (for an agent under the data guard) needs nothing the step does not hold. The methods text never said the number every value was scaled to when Expression values was left at its default, and an Automatic choice was said as asked | The recorder passing the recipe; a label without the numbers |
+| 2026-12-23 | A step's sentence and pseudocode line name the inputs its run found (`saidParams`), and every option away from its default is in the sentence (`sentenceOf`) | A methods text said "computed neighbors" and "Leiden clusters" of a study with two graphs, one of them batch corrected: a reader could not tell which the clusters rest on, nor that the genes were selected by sample | The method's own sentence alone: a method added later forgets an option and nothing fails; the line as the options asked: it named nothing where everything was left to Automatic |
 | 2026-11-18 | A cite is of the recipes its `when` says | A gene selection cited every flavour's paper; PCA cited Pearson residuals' paper for log1p values | One citation a method |
 | 2026-11-18 | A kernel refuses by a code, worded by its method; the plan refuses an empty scope | A refusal's words in the kernel's closure made every kept result again when reworded; the kernels kept their own copies of the zero-cell refusal | Words in the kernel; wrapping `kernel.resolve` (it made `method.kernel` another object than the kernel's export) |
 | 2026-12-12 | A kernel's refusal met while a run is planned or sized is refused as `ActionRefused` (`bad-params`, the method's words) with the refusal itself as its `cause` (`resolve.js` `kernelRefused`), as `run.js` `ended` keeps one met while the run runs | What reads an action's refusal (an agent, a test) tells one from another by `error.cause.code` and its facts, never by the words; one rule now holds at planning and at running | A code field of its own on `ActionRefused` |
@@ -496,6 +574,7 @@ guard that names what to give when it is empty; a new layout is walked with no e
 | 2026-12-04 | The price reads an input's kind from `INPUT_KINDS`: rows of an obsm element where its slot is `obsm` (`readsObsmRows`), a gene axis read whole where it is `var`, codes where its field groups the cells | Each was a hand list of kinds; a later obsm kind would have been priced as a non-row read with no failure | Hand lists of kinds in the price |
 | 2026-12-04 | t-SNE's start is the PCA start of `layout-start.js` (`latentStartSteps`, `checkLatentStart`, `LATENT_START_PROGRAMS`), the steps and check UMAP's and ForceAtlas2's `pca` start take | t-SNE built the same steps from a copy, which followed a change of the start's rule only because both called the same programs. Its results are byte for byte the same (the history golden's `--check` and the kernel examples) | A copy of the start in a layout that offers no choice |
 | 2026-12-12 | Compute's actions are version 1 (`compute.dpt`, `compute.umap`, `compute.leiden`, `compute.palantir`, `compute.remove`), with no upgrader | Compute is new in 0.9.8: no step was ever recorded at an earlier version, so an upgrader of one is code for a history that cannot exist | Keeping each change made before the first release as a version |
+| 2026-12-22 | A computed result gives its keys to a run of its own method alone; under another method's name the new result is numbered, one a person typed too, and says so. Runs under way hold their keys | Neighbors and Leiden given one name both write `uns[<name>]`: the clusters took the graph they were computed on with them, and the data mapping went on naming it, so the next run failed on an array that was not there. Reference mapping's projection and PCA share `X_pca`, its placement and UMAP `X_umap`. Carry over already numbered past what it did not make | A typed name refused, as for a key the file stores (among computed results *Keep both* already numbers a typed name, and nothing of the person's is at stake); a run replacing whatever has its key; keys decided against the mounted results alone, which two runs queued together passed |
 
 #### A reference is named as its authors write it
 
@@ -521,6 +600,14 @@ guard that names what to give when it is empty; a new layout is walked with no e
 | 2026-12-02 | Manage annotation never defaults to an obsm frame's column | Where a dataset had no categorical obs column it started on a frame's column, which no other default does | |
 | 2026-12-02 | A push answers `notes` and, with `show`, `shown` | An agent never heard why a pushed result asked to be shown was not; the catalog's result schema refused both keys | |
 
+(compute-engine-beside-the-start)=
+#### The engine is loaded beside the start
+
+| Date | Decision | Why | Rules out |
+| --- | --- | --- | --- |
+| 2026-12-23 | The page starts with the methods' declarations only. What resolves, prices, runs and searches them, with every kernel and program, is one import (`actions.js` `loadComputeEngine`), asked for once the first view stands or by whatever needs it sooner | No first view needs it, and over a slow link its code was fetched before the page could paint | A static import of a kernel or a program from a module of the start (`startup-code-graph-contract`) |
+| 2026-12-23 | What the start needs of a kernel or a program stands in a module of facts beside it (`kernels/facts/`, `numerics/facts/`), which the kernel or the program itself imports | The declarations name a kernel's id, its reads and its sizes; one home keeps the two from drifting | A copy of a number in the declaration |
+
 #### One home for each rule
 
 | Date | Decision | Why | Rules out |
@@ -528,6 +615,8 @@ guard that names what to give when it is empty; a new layout is walked with no e
 | 2026-12-03 | The layout of a graph of groups is one rule in `force-layout.js`, which `paga` and `paga-start` call | Two copies of the threshold, the edges' order and the step size could drift: a record laid out by a start and by PAGA must be placed alike | |
 | 2026-12-03 | What two kernels share is a module of its own, never an export of one of them | A kernel's code fingerprint covers every module it imports: `listedOf` in `kernels/palantir.js`, imported by `palantir-diffmap`, would make every diffusion map again on a change to the fates | Exporting from a kernel |
 | 2026-12-03 | `openOriginalsOf` lives in `cell-priority.js`, not `cell-identity.js` | `cell-identity.js` is in the converted stores' fingerprint; a change to it makes every store a browser converted again | |
+| 2026-12-22 | What a page holds of the cells is laid out in a run's order in one module, `run-order.js`, which is in the code fingerprint of every method that reads a field of the cells | A page holds the cells in the order it opened them (a file stored in priority order, an order of blocks, a share), a run in ascending original position. Codes read in the first and handed over as the second gave condition enrichment, ComBat and BBKNN each cell another cell's sample, under the id of the right result. Which cell a value is of decides a result's bytes as its kernel does | The whole of `resolve.js` in the fingerprint (every refusal reworded would make every result again); a second reader of codes or values, also where only a count is taken |
+| 2026-12-22 | A kernel names an array of the cells as one (`given: {ofCells}`), and the chain holds it to the count it is laid out on | A price laid a chain out on every cell and handed it the codes of a part: ComBat, BBKNN and condition enrichment were refused on a part of the cells and on an opened share | A length each kernel checks by itself |
 
 #### What a method declares reaches its recipe, and drift says what is missing
 
@@ -539,15 +628,19 @@ guard that names what to give when it is empty; a new layout is walked with no e
 
 Node 26.11.1, M1 Pro, 2026-11-15.
 
-- **The agents' tools.** Compute's 37 tools take 59,828 characters as compact JSON (2026-12-10), the
-  ceiling `compute-tools-budget.test.mjs` holds them to: it is
+- **The agents' tools.** `compute-tools-budget.test.mjs` states what Compute's tools take now, in characters of
+  compact JSON, and holds them to it: the ceiling is
   raised on purpose, in the change that adds a method or an option, by what that change measured. The
   trail: 11,016 characters for ten tools at wave 0 (10,957 before UMAP's `alpha`), 11,327 with the
   registry's vocabulary, 18,633 for fourteen after wave 1 ({ref}`compute-record-prepare-ui`), 29,085 for
   21 after the trajectory, 54,559 for 34 after wave 3, 58,351 for 36 after wave 4
   ({ref}`compute-record-pictures-cards`), 59,645 with size factors (`compute_normalize_total`, 1,258), 59,772
-  with reference mapping's neighbours left to Automatic, 59,828 with its list of labelings; {doc}`ledger` keeps
-  the wave 0 figures tool by tool.
+  with reference mapping's neighbours left to Automatic, 59,828 for 37 with its list of labelings, 66,776 for 40 before
+  ligand and receptor inference (`compute_liana`, 2,865), 74,150 for 43 with Harmony (`compute_harmony`, 2,065) and
+  cell type prediction (`compute_celltypist`, 2,177), 78,567 for 45 with perturbation strength
+  (`compute_edistance`, 1,972), and 80,999 for 46 with perturbed cells (`compute_mixscape`, 2,432). Copy number added
+  4,116 (`compute_copy_number`: its positions may be a table of the agent's own, which is a third of it); {doc}`ledger`
+  keeps the wave 0 figures tool by tool.
 
 - **`alpha` at its default changes no byte.** One SHA-256 before and after
   the option for every example of the layout program and for the reference
@@ -583,6 +676,12 @@ Node 26.11.1, M1 Pro, 2026-11-15.
   at 1.
 - **The page.** The registry, the kernels and their programs added 95,849
   bytes of JavaScript to the page's bundles (+1.6%).
+
+**The start without the engine** (Chromium with software GL on an EPYC 9745, a link of 40 ms and 10 Mbit/s, five
+rounds, turn about; median, least and most): a first visit's first paint 2,980 ms (2,960 to 3,060) with the engine in
+the start and 2,604 (2,576 to 2,708) beside it. On a fast link, and on a later visit, nothing changed by more than the
+spread. A run asked for right after opening landed no later in any engine (Chromium 2,293 and 2,242 ms, Firefox 2,376
+and 2,332, WebKit 2,623 and 2,712).
 
 **t-SNE's price by its own neighbours** (Node, 50 columns, `holdMachine({cores: 8})`), at 40,000 / 100,000 /
 200,000 / 400,000 cells: with its own neighbours (k = 91) and at k = 15:
@@ -637,7 +736,7 @@ moved.
   `highly_variable` together names the column on the axis the mapping had before
   the step.
 - **The kernels and their programs are in the page's bundles as well as the
-  workers'**: the action catalog and the data guard read the methods.
+  workers'**: what plans and prices a run on the page reads them.
 - `compute-registry-contract` still lists the keys of `INPUT_KINDS` itself,
   which the checks at load already hold. `price.js` `readsOf` and `readWords`
   read any kind's key by default, and `run.js`'s fills and the two resolver
@@ -668,7 +767,7 @@ moved.
 
 | What | Code | Tests |
 | --- | --- | --- |
-| What a method is, and every method | `app/compute/methods/define-method.js` (`resolvedParams`, `citesOf`), `methods/index.js` (`recipeOutcome`, `citeText`, `citeLines`, `refusalSentence`), `methods/<id>.js`, `methods/shared.js`; `numerics/refusal.js` (`KernelRefusal`) | `compute-methods-contract` (the parameter grid; `tests/helpers/compute-example-method.mjs`; what a step says is said of the recipe that ran; every recipe cites something, a cite with `when` is of some recipes and not all), `compute-registry-contract`, `kept-code-fingerprints-contract` (no refusal's words in a kept-code closure) |
+| What a method is, and every method | `app/compute/methods/define-method.js` (`resolvedParams`, `citesOf`, `refusalSentence`), `methods/index.js` (`recipeOutcome`, `citeText`, `citeLines`), `methods/<id>.js`, `methods/shared.js`; `numerics/refusal.js` (`KernelRefusal`) | `compute-methods-contract` (the parameter grid; `tests/helpers/compute-example-method.mjs`; what a step says is said of the recipe that ran; every recipe cites something, a cite with `when` is of some recipes and not all), `compute-registry-contract`, `kept-code-fingerprints-contract` (no refusal's words in a kept-code closure) |
 | A kernel's examples | `app/compute/kernels/<id>.js` (`examples`), `tests/helpers/kernel-examples.mjs` | `compute-kernel-examples`, browser `compute-determinism-methods-*.spec` with `scripts/compare-determinism.mjs` |
 | A method's numbers | `app/compute/kernels/<id>.js` | `compute-validation-neighbors`, `compute-validation-umap`, `compute-validation-leiden` (against `tests/fixtures/compute/scanpy-records.json`, written by `scripts/generate-compute-fixtures.py`) |
 | Structures, names, recipes, the chain | `app/compute/structures.js`, `keys.js`, `recipe.js`, `describe.js`, `chain.js`; `data/anndata/element-slots.js`, `reserved-names.js`, `write/names.js` | `compute-registry-contract`; `shared-files-contract` (the packages' copies of `computed-structures.json`) |

@@ -17,7 +17,7 @@ Because the app is shipped as **native ES modules** (no bundler required), the s
 
 **Prerequisites**
 - A current stable Chrome, Edge, Firefox, or Safari release with WebGL2
-- Python 3 (for a simple local static server), or any equivalent local server
+- Node.js 26 or newer (`npm run serve` is the local server)
 
 ---
 
@@ -102,9 +102,9 @@ This is best for:
 Use **Open…** under **Open data → File or folder** to select:
 - a file (**File…**): `.h5ad`, `.h5mu`, `.loom`, a 10x Cell Ranger `.h5`, an
   R object (`.rds`, `.rda`/`.RData`, gzipped or not), or a `.zarr.zip`
-  archive holding one AnnData or MuData Zarr store, or
+  archive holding one AnnData, MuData or SpatialData Zarr store, or
 - a folder (**Folder…**): a `.zarr` store (AnnData or MuData), a Cell Ranger
-  `outs/` folder, or a MatrixMarket folder
+  `outs/` folder, a Xenium output folder, a SpatialData store, or a MatrixMarket folder
 
 or drop one of them anywhere on the page. The formats are the entries of
 `data/input-formats.js`.
@@ -164,12 +164,16 @@ Every script URL carries its content version (`?v=`, written by
 an edited module loads without running anything; once the generator has run,
 each changed module has a new URL.
 
-Workers start from their sources too while the page is served from this
-machine (`localhost`, `127.0.0.1`, `[::1]`), so an edited worker module is live
-on the next reload. A deployed site starts them from the bundles the generator
-builds into `assets/workers/`; to try those locally, run the generator and open
-the same server as `http://deployed.localhost:4173` (every browser resolves a
-`.localhost` name to this machine).
+`npm run serve` marks the page it serves under this machine's own names
+(`localhost`, `127.0.0.1`, `[::1]`) as the working tree's
+(`scripts/lib/working-tree-page.mjs`), and such a page runs its sources and
+starts its workers from theirs, so an edited worker module is live on the next
+reload. Any other page runs the page bundle and starts its workers from the
+bundles the generator builds into `assets/page/` and `assets/workers/`: a
+deployed site, a Python or R package's viewer, and a page another static
+server serves. To try them locally, run the generator and open the same server
+as `http://deployed.localhost:4173` (every browser resolves a `.localhost`
+name to this machine), where it serves the page as deployed.
 
 ### Keep reproducible datasets handy
 
@@ -195,8 +199,8 @@ not an application one.
 
 Likely causes (ordered):
 1) WebGL2 not available (browser/GPU issue) — you will get the card headed
-   “This browser cannot run Cellucid”, with “WebGL2 is required but not
-   supported in this browser.” under Details.
+   “This browser cannot run Cellucid”, with “The viewer got no WebGL2
+   context from the browser.” under Details.
 2) A JS exception during startup prevented viewer initialization.
 3) The app cannot fetch required files due to server/CORS/missing paths.
 

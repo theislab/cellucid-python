@@ -95,7 +95,7 @@ Every such key is found and listed by the viewer; nothing has to opt in.
 `vector_field_default` (optional) names the field the overlay opens on, by its
 field name: `vector_field_default="velocity"`, never `"velocity_umap"`; naming
 a field the store does not hold raises
-`ValueError` before the server starts — see the next section.
+{class}`~cellucid.ArgumentError` before the server starts — see the next section.
 
 ---
 
@@ -192,9 +192,9 @@ viewer
 Then in the UI:
 - open **Visualization → Vector field**
 - enable **Show overlay**
-- choose the field under **Vector field:** (for example, `velocity` or
+- choose the field under **Vector field** (for example, `velocity` or
   `T_fwd`)
-- tune **Particle density:**, **Flow speed:**, and **Trail length:** until
+- tune **Particle density**, **Flow speed**, and **Trail length** until
   the animated particle flow is clear without obscuring the cells
 
 Web-app docs for the overlay UI:
@@ -285,7 +285,7 @@ float(np.quantile(mag, 0.5)), float(np.quantile(mag, 0.95))
 
 Fix:
 - rescale vectors before storing them (multiply by a scalar)
-- use **Flow speed:** for presentation only; record any data-space rescaling in
+- use **Flow speed** for presentation only; record any data-space rescaling in
   the analysis that produced the vectors
 
 ### 4) Non-finite values (NaN/Inf)
@@ -310,7 +310,7 @@ Fix:
 Likely causes:
 - vector field keys don’t match the naming convention (no `X_<basis>` for the
   key's basis, e.g. `velocity_umap_2d` beside a bare `X_umap` with no
-  `X_umap_2d`, which no longer binds)
+  `X_umap_2d`, which does not bind)
 - vectors are stored in the wrong place (not in `obsm`)
 - the view shows an embedding other than the one the field is named for
 

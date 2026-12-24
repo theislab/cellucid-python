@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import pytest
 
+from cellucid._protocol_error import ProtocolError
 from cellucid.jupyter._wire import _require_inbound_jupyter_event
-from cellucid.session import _check_manifest, _decode_genes
+from cellucid.session import SessionFileError, _check_manifest, _decode_genes
 
 GENES = {"cells": 40, "order": {"method": "blocks", "seed": 0, "blockSize": 19}, "digest": "0123456789abcdef"}
 
@@ -26,21 +27,23 @@ def test_a_session_gene_sample_is_read_as_recorded() -> None:
 
 
 @pytest.mark.parametrize(
-    ("genes", "message"),
+    ("genes", "code"),
     [
-        ({**GENES, "cells": 100}, "genes cells must be a count of open cells from 1 to 99"),
-        ({**GENES, "cells": 0}, "genes cells must be a count of open cells from 1 to 99"),
-        ({**GENES, "cells": True}, "genes cells must be a count of open cells from 1 to 99"),
-        ({**GENES, "extra": 1}, "genes must contain exactly: cells, digest, order"),
-        ({**GENES, "order": {"method": "uniform", "seed": 0, "blockSize": 19}}, "genes order must be the priority order of a blocks subsample"),
-        ({**GENES, "order": {"method": "blocks", "seed": -1, "blockSize": 19}}, "genes order seed must be a uint32"),
-        ({**GENES, "order": {"method": "blocks", "seed": 0, "blockSize": 0}}, "genes order blockSize must be a positive count"),
-        ({**GENES, "digest": "ABC"}, "genes digest must be 16 lowercase hex digits"),
+        ({**GENES, "cells": 100}, "session-genes-cells"),
+        ({**GENES, "cells": 0}, "session-genes-cells"),
+        ({**GENES, "cells": True}, "session-genes-cells"),
+        ({**GENES, "extra": 1}, "record-keys"),
+        ({**GENES, "order": [0, 19]}, "record-type"),
+        ({**GENES, "order": {"method": "uniform", "seed": 0, "blockSize": 19}}, "cell-order-method"),
+        ({**GENES, "order": {"method": "blocks", "seed": -1, "blockSize": 19}}, "cell-order-seed"),
+        ({**GENES, "order": {"method": "blocks", "seed": 0, "blockSize": 0}}, "cell-order-block-size"),
+        ({**GENES, "digest": "ABC"}, "session-digest-format"),
     ],
 )
-def test_a_session_gene_sample_out_of_its_contract_is_refused(genes, message) -> None:
-    with pytest.raises(ValueError, match=message):
+def test_a_session_gene_sample_out_of_its_contract_is_refused(genes, code) -> None:
+    with pytest.raises(SessionFileError) as refused:
         _decode_genes(genes, 100)
+    assert refused.value.code == code
 
 
 def test_a_manifest_names_the_gene_sample_beside_its_other_keys() -> None:
@@ -54,17 +57,20 @@ def test_a_manifest_names_the_gene_sample_beside_its_other_keys() -> None:
     genes = {**GENES, "cells": 500}
     assert _check_manifest({**manifest, "genes": genes}).genes == genes
     # The gene sample is a known key; any other is still refused.
-    with pytest.raises(ValueError, match="unexpected: unexpected"):
+    with pytest.raises(SessionFileError) as refused:
         _check_manifest(json.loads(json.dumps({**manifest, "genes": genes, "unexpected": 1})))
+    assert refused.value.code == "record-keys"
 
 
 def test_color_by_says_the_cells_a_gene_is_read_for() -> None:
     event = {"type": "color_by", "field": "ENSG00000168484", "source": "var", "symbol": "SFTPC", "cells_read": 40_000}
     assert _require_inbound_jupyter_event(event)[1]["cells_read"] == 40_000
     assert _require_inbound_jupyter_event({**event, "cells_read": None})[1]["cells_read"] is None
-    with pytest.raises(ValueError, match="cells read only for a gene"):
-        _require_inbound_jupyter_event({"type": "color_by", "field": "leiden", "source": "obs", "symbol": None, "cells_read": 3})
-    with pytest.raises(ValueError, match="cells_read"):
-        _require_inbound_jupyter_event({**event, "cells_read": -1})
-    with pytest.raises(ValueError, match="missing cells_read"):
-        _require_inbound_jupyter_event({key: value for key, value in event.items() if key != "cells_read"})
+    for bad, code in [
+        ({"type": "color_by", "field": "leiden", "source": "obs", "symbol": None, "cells_read": 3}, "host-color-by-cells"),
+        ({**event, "cells_read": -1}, "host-integer"),
+        ({key: value for key, value in event.items() if key != "cells_read"}, "record-keys"),
+    ]:
+        with pytest.raises(ProtocolError) as refused:
+            _require_inbound_jupyter_event(bad)
+        assert refused.value.code == code

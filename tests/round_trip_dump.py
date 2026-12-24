@@ -13,7 +13,9 @@ which imports it from this checkout and calls:
   and without its consolidated metadata where it has some: the failures;
 - :func:`scanpy_reads`: each element's scanpy calls (``consumers.scanpy`` of
   the structure table, ``computed_structures.json``) run on what anndata
-  reads.
+  reads;
+- :func:`draw_groupings`: scanpy's records that name a column's categories,
+  read and drawn by scanpy on an object whose categories were renamed.
 
 The dump is one row per element, ``{path, encoding, dtype, shape, digest}``,
 sorted by path, made by the rules the web app's dump states (the header of
@@ -580,6 +582,13 @@ def _on_cells_with_values(adata: Any, key: str) -> Any:
     return adata[np.isfinite(rows).all(axis=1)].copy()
 
 
+def _on_cells_of_the_graph(adata: Any, key: str) -> Any:
+    """The cells of the graph ``obsp[key]``, whose record names the representation it was found in: scanpy's UMAP reads
+    every row of that one, so a person takes the cells it holds first. A record that names none is read whole."""
+    use_rep = adata.uns[_neighbors_key(adata, key)].get("params", {}).get("use_rep")
+    return _on_cells_with_values(adata, use_rep) if use_rep in adata.obsm else adata.copy()
+
+
 class _NothingToRead(Exception):
     """A call whose input the file holds none of for these cells (a labeling of no two groups of two cells or more, on
     an export of cells the labeling leaves out): the call reads nothing of the element, so it has no answer."""
@@ -620,20 +629,51 @@ def _dendrogram(sc: Any, adata: Any, key: str) -> None:
         raise AssertionError("scanpy computed a dendrogram of its own instead of reading this one")
 
 
+def cache_umap_kernels() -> None:
+    """Keep umap-learn's numba kernels in numba's cache on disk, as scanpy and pynndescent keep their own.
+
+    umap-learn compiles its kernels (``smooth_knn_dist``, ``compute_membership_strengths``, the layout's epochs) with
+    no cache, so each process that runs scanpy's neighbors or UMAP compiles them again: each pytest worker, and each
+    reader process the web app's cross-language driver starts. With the cache on, a process loads them from
+    ``NUMBA_CACHE_DIR`` (else beside their source), where numba keys each to its source and the CPU it was compiled
+    for, so what runs is what a compile makes. Call it before a process's first neighbors or UMAP, and only then: it
+    imports umap, which a process that runs neither has no need of. Calling it again changes nothing."""
+    import importlib
+
+    from numba.core.caching import NullCache
+    from numba.core.dispatcher import Dispatcher
+
+    for name in ("umap.umap_", "umap.layouts", "umap.utils", "umap.spectral", "umap.distances", "umap.sparse"):
+        for kernel in vars(importlib.import_module(name)).values():
+            if isinstance(kernel, Dispatcher) and isinstance(kernel._cache, NullCache):
+                kernel.enable_caching()
+
+
+def _umap_cached(run: Callable[[Any, str], Any]) -> Callable[[Any, str], Any]:
+    """``run``, a call that runs umap-learn's kernels, with those kept in numba's cache first (``cache_umap_kernels``)."""
+
+    def cached(adata: Any, key: str) -> Any:
+        cache_umap_kernels()
+        return run(adata, key)
+
+    return cached
+
+
 def _scanpy_calls(sc: Any) -> dict[str, Callable[[Any, str], Any]]:
     """Each scanpy call a consumer names, run on an AnnData for the element ``key`` of the slot it reads."""
     return {
         "get.obs_df(keys=)": lambda adata, key: sc.get.obs_df(adata, keys=[key]),
+        "get.obs_df(layer=)": lambda adata, key: sc.get.obs_df(adata, keys=[str(adata.var_names[0])], layer=key),
         "pl.embedding(color=)": lambda adata, key: sc.pl.embedding(adata, basis=_basis(adata), color=key, show=False),
         "tl.rank_genes_groups(groupby=)": lambda adata, key: _rank_genes_groups(sc, adata, key),
         "get.var_df(keys=)": lambda adata, key: sc.get.var_df(adata, keys=[key]),
         "pp.pca(mask_var=)": lambda adata, key: sc.pp.pca(adata.copy(), mask_var=key),
         "get.obs_df(obsm_keys=)": lambda adata, key: sc.get.obs_df(adata, obsm_keys=[(key, _first_column(adata.obsm[key]))]),
         "pl.embedding(basis=)": lambda adata, key: sc.pl.embedding(adata, basis=key, show=False),
-        "pp.neighbors(use_rep=)": lambda adata, key: sc.pp.neighbors(_on_cells_with_values(adata, key), use_rep=key),
+        "pp.neighbors(use_rep=)": _umap_cached(lambda adata, key: sc.pp.neighbors(_on_cells_with_values(adata, key), use_rep=key)),
         "get.var_df(varm_keys=)": lambda adata, key: sc.get.var_df(adata, varm_keys=[(key, _first_column(adata.varm[key]))]),
         "Neighbors(neighbors_key=)": lambda adata, key: sc.Neighbors(adata, neighbors_key=_neighbors_key(adata, key)),
-        "tl.umap(neighbors_key=)": lambda adata, key: sc.tl.umap(adata.copy(), neighbors_key=_neighbors_key(adata, key)),
+        "tl.umap(neighbors_key=)": _umap_cached(lambda adata, key: sc.tl.umap(_on_cells_of_the_graph(adata, key), neighbors_key=_neighbors_key(adata, key))),
         "pl.paga": lambda adata, key: sc.pl.paga(adata, show=False),
         "pl.dendrogram(groupby=)": lambda adata, key: _dendrogram(sc, adata, key),
         "tl.dpt": lambda adata, key: sc.tl.dpt(adata.copy()),
@@ -661,7 +701,7 @@ def _global_axis(mdata: Any) -> Any:
 
     obsm = {key: value for key, value in mdata.obsm.items() if key not in mdata.mod}
     for name, modality in mdata.mod.items():
-        rows = np.asarray(mdata.obsmap[name], dtype=np.int64)
+        rows = np.asarray(mdata.obsmap[name], dtype=np.int64).ravel()
         measured = rows > 0
         for key, value in modality.obsm.items():
             if not isinstance(value, np.ndarray) or value.ndim != 2:
@@ -698,9 +738,21 @@ def _on_modalities(mdata: Any, key: str, run: Callable[[Any, str], Any]) -> str 
     return "; ".join(failures) or None
 
 
+def _with_embedding(mdata: Any, modality: Any) -> Any:
+    """``modality`` with an embedding to draw its cells at: its own, else the MuData's placed on its cells by name, as
+    muon draws a modality's column on the MuData's embedding."""
+    two_columns = [key for key, value in mdata.obsm.items() if np.ndim(value) == 2 and np.shape(value)[1] >= 2]
+    if not two_columns or any(np.ndim(value) == 2 and np.shape(value)[1] >= 2 for value in modality.obsm.values()):
+        return modality
+    placed = modality.copy()
+    for key in two_columns:
+        placed.obsm[key] = np.asarray(mdata.obsm[key])[mdata.obs_names.get_indexer(placed.obs_names)]
+    return placed
+
+
 def scanpy_reads(where: str | Path, elements: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Each scanpy call that reads one of ``elements`` (``[{path, structure}]``, the structure's consumers; or
-    ``[{path, consumers}]``, the calls the case table states for an element no structure holds, a Marker genes
+    ``[{path, consumers}]``, the calls the case table states for an element no structure holds, an analysis's
     result), run on the file at ``where`` as anndata or mudata reads it:
     ``[{path, call, error}]``, ``error`` None where the call ran. A call that reads a fixed key of ``uns`` other than
     the element's reads another element, and is not run for it. A call no rule here runs is an error, so a structure
@@ -726,7 +778,7 @@ def scanpy_reads(where: str | Path, elements: list[dict[str, Any]]) -> list[dict
             continue
         mudata_own = modality is None and hasattr(data, "mod")
         if modality is not None:
-            adata = data.mod[modality]
+            adata = _with_embedding(data, data.mod[modality])
         elif mudata_own:
             adata = _global_axis(data)
         else:
@@ -754,3 +806,86 @@ def scanpy_reads(where: str | Path, elements: list[dict[str, Any]]) -> list[dict
                     plt.close("all")
             answers.append({"path": path, "call": call, "error": error})
     return answers
+
+
+def _names_in(record: Any, kind: dict[str, Any]) -> list[str]:
+    """The categories a record of ``kind`` (``computed_structures.json`` ``groupings``) names, each once, in order."""
+    names: list[str] = []
+    for member in kind["categories"]:
+        held = record
+        for part in member["path"]:
+            held = held.get(part)
+            if held is None:
+                break
+        if held is None:
+            continue
+        if member["as"] == "fields":
+            names.extend(held.dtype.names)
+        elif member["as"] == "text":
+            names.extend([] if str(held) == member["except"] else [str(held)])
+        else:
+            names.extend(str(name) for name in (held.columns if member["as"] == "columns" else held))
+    return list(dict.fromkeys(names))
+
+
+def draw_groupings(adata: Any) -> dict[str, list[str]]:
+    """Every record of scanpy's in ``adata.uns`` that says which obs column grouped the cells, read and drawn by
+    scanpy with that column as it is now: each key, to the categories the record names (none where it finds them by
+    their places). A record naming a category the column does not have fails in scanpy's own call or here."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import scanpy as sc
+
+    from cellucid.anndata_session._computed import computed_structures
+
+    drawn: dict[str, list[str]] = {}
+    genes = list(adata.var_names[:2])
+    for key, record in list(adata.uns.items()):
+        kinds = computed_structures()["groupings"].items() if isinstance(record, dict) else []
+        kind = next(((name, row) for name, row in kinds if row["names"] and all(_holds(record, path) for path in [*row["names"], *row["holds"]])), None)
+        if kind is None:
+            continue
+        name, row = kind
+        groupby = record
+        for part in row["names"][0]:
+            groupby = groupby[part]
+        groupby = str(np.atleast_1d(groupby)[0])
+        categories = [str(category) for category in adata.obs[groupby].cat.categories]
+        if name == "dendrogram":
+            _dendrogram(sc, adata, key)
+            for plot in (sc.pl.dotplot, sc.pl.matrixplot, sc.pl.stacked_violin):
+                shown = plot(adata, genes, groupby=groupby, dendrogram=True, show=False, return_fig=True)
+                shown.make_figure()
+                assert list(shown.categories_order) == list(record["categories_ordered"]), f"{plot.__name__} by {key}"
+            sc.pl.heatmap(adata, genes, groupby=groupby, dendrogram=True, show=False)
+        elif name == "rank_genes_groups":
+            _rank_genes_groups_plots(sc, adata, key)
+            for ranked in (sc.pl.rank_genes_groups_dotplot, sc.pl.rank_genes_groups_heatmap, sc.pl.rank_genes_groups_matrixplot):
+                ranked(adata, key=key, n_genes=1, dendrogram=False, show=False)
+            table = sc.get.rank_genes_groups_df(adata, group=None, key=key)
+            assert set(table["group"] if "group" in table else record["names"].dtype.names) <= set(categories), key
+        elif name == "paga":
+            sc.pl.paga(adata, color=groupby, show=False)
+            assert len(adata.uns[f"{groupby}_sizes"]) == len(categories), key
+        elif name == "embedding_density":
+            density = key.removesuffix("_params")
+            sc.pl.embedding_density(adata, basis=density.split("_density_")[0], key=density, show=False)
+        elif name == "scrublet":
+            sc.pl.scrublet_score_distribution(adata, show=False)
+        else:
+            raise AssertionError(f"no scanpy call here draws uns['{key}'], a record of the kind {name}")
+        plt.close("all")
+        drawn[key] = _names_in(record, row)
+        assert set(drawn[key]) <= set(categories), f"uns['{key}'] names {drawn[key]}, obs['{groupby}'] has {categories}"
+    return drawn
+
+
+def _holds(record: Any, path: list[str]) -> bool:
+    """Whether a record has a member at ``path``."""
+    for part in path:
+        if not isinstance(record, dict) or part not in record:
+            return False
+        record = record[part]
+    return True

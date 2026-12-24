@@ -87,7 +87,7 @@ What to do earlier to avoid this next time.
 - Clear snapshots and retry.
 
 ### Fix
-1) For continuous fields: **Live filtering off → adjust sliders → click Filter once**.  
+1) For numeric fields: **Live filtering off → adjust sliders → click Filter once**.  
    See {doc}`../d_fields_coloring_legends/03_color_by_behavior`.
 2) Disable/remove no-op filters (filters that don’t change counts given the other filters).
 3) Tune filters in a single view; snapshot after you stabilize.

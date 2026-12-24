@@ -1,4 +1,4 @@
-# Branches, trackers and comparing
+# Branches, histories and comparing
 
 **Audience:** everyone
 **Time:** 10 minutes
@@ -6,7 +6,7 @@
 - How a branch starts, and how to go back to one
 - The branch picker, the branch map, and what you can do with a branch
 - How to look at two branches side by side, and what differs between any two steps
-- When to start another tracker
+- When to start another history
 
 ---
 
@@ -22,7 +22,7 @@ history now has two branches:
 
 ```text
 Opening ─ Color: cell_type ─┬─ Hid Ductal ─ Kept 500 of Beta   (Main)
-                             └─ Hid Alpha                       (Branch 2)
+                             └─ Hid Alpha                       (Branch 1)
 ```
 
 In the graph, the line on the left is the path to the step shown. Where
@@ -30,12 +30,12 @@ another branch leaves it, a row marked `⑂` names that branch and its number of
 steps (hover it for where it starts and when it last changed); `▸` (or `→`) expands it to show its
 steps in a lane of its own, and double-clicking it shows its last step.
 
-- The first branch is **Main**. Later ones are **Branch 2**, **Branch 3**, …;
+- The first branch is **Main**. Later ones are **Branch 1**, **Branch 2**, …;
   a branch an agent starts is named after it and what it did
   (**Claude: Color: Ins1**).
 - **Branch here** (in a step's details or menu, `Ctrl+Shift+B`) starts the
   next change on a new branch from that step, even at the newest step. The
-  status line says so (*Next change starts "Branch 3" from step 4.*), and
+  status line says so (*Next change starts "Branch 2" from step 4 ("Hid Alpha").*), and
   **Cancel** beside it takes it back.
 
 A branch's name goes into the pseudocode, the methods paragraph and the
@@ -45,17 +45,17 @@ report, so a short, telling name ("Without Ductal") helps a reader later.
 
 **Main ▾** on the status line opens the branch picker under it:
 
-- the tracker in use, as a button (**Tracker 1 ▾**: switch, start, rename or
-  remove trackers; {ref}`history-trackers`), and **Map ⤢**, the branch map (below);
+- the history in use, as a button (**History 1 ▾**: switch, start, rename or
+  remove histories; {ref}`history-histories`), and **Map ⤢**, the branch map (below);
 - every branch with its color, `★` for the main branch and `🔒` for a locked
-  one, where it starts (`from step 3`), its steps and how long ago it last
-  changed; a click shows its last step;
+  one, its steps, how long ago it last changed and the step it starts from
+  (`from “Hid Alpha”`); a click shows its last step;
 - `⋯` beside each branch: its menu (below);
 - **Find a branch** when there are many, and the archived branches on request;
 - **⑂ Branch from the step shown**: the next change starts a new branch.
 
 ```{figure} ../../../_static/screenshots/state_history/history-branches.png
-:alt: The State section after two undos and a new step: the branch button reads Branch 1, and the branch picker under it shows the tracker button, Map, Main (starred as the main branch) and Branch 1 (from step 1, the branch shown), each with its ⋯ menu, and Branch from the step shown; below, the graph with Main folded into a stub where Branch 1 leaves it.
+:alt: The State section after two undos and a new step: the branch button reads Branch 1, and the branch picker under it shows the history button, Map, Main (starred as the main branch) and Branch 1 (from step 1, the branch shown), each with its ⋯ menu, and Branch from the step shown; below, the graph with Main folded into a stub where Branch 1 leaves it.
 :width: 540px
 
 After two undos and a new step: the branch picker with **Main** and **Branch 1**, the branch shown marked.
@@ -69,12 +69,13 @@ right-click on its `⑂` row):
 | Item | What it does |
 |---|---|
 | **Show** | Shows its last step |
-| **Rename…** (`F2`) | A new name, unique on this tracker |
+| **Rename…** (`F2`) | A new name, unique in its history |
 | **Compare with the shown branch** | Its last step beside the shown one, in kept views (below) |
 | **Make main** | The main branch is listed first, shared by default, and is the one a replay takes; it cannot be deleted or archived |
 | **Lock** / **Unlock** | A locked branch cannot be renamed or deleted, and a change made at its last step starts a new branch instead of growing it (*"Main" is locked; your change started "Branch 4".*) |
 | **Archive** / **Unarchive** | Hides it from the graph and the picker without deleting it; the map lists archived branches when asked |
 | **Copy pseudocode** | Its steps as pseudocode ({doc}`04_tour_methods_and_report`) |
+| **Copy script**, **Save script (.py)** | Its steps as a Python script that repeats them with scanpy ({ref}`history-script`) |
 | **Apply its steps here** | Applies its own steps again, by name, on the step shown, as a new branch ({ref}`history-apply-branch-here`) |
 | **Verify** | Replays it and checks that every part of the state comes out exactly as it was kept ({ref}`history-verify-branch`) |
 | **Delete…** | Deletes it (asks first, below) |
@@ -106,7 +107,7 @@ table, **Archived** lists the archived ones, and the boxes choose several for
 the two branches next to each other in the multiview: it keeps one view
 showing the branch shown at its last step, one view showing the other branch
 at its last step, and lays them out side by side. A notification says which
-views were kept (`Kept 2 views: Main and Branch 2, side by side.`).
+views were kept (`Kept 2 views: Main and Branch 1, side by side.`).
 
 - Each kept view shows what the selected view shows at that branch's last
   step: its coloring, filters and camera.
@@ -126,14 +127,14 @@ steps…** in the **History** header, **Compare…** in a step's details or menu
 or **What changed ›** beside a step's **Changed** (that step against the one
 before it).
 
-- **From** and **To** list every step of the tracker in use under its branch,
+- **From** and **To** list every step of the history in use under its branch,
   each once, by its number (`3 · Hid Alpha`).
 - **⋯ › Compare two steps…** starts with the step shown against the step
   before it; a step's **Compare…** starts with that step against the step
   shown.
 - The line under the choices says whether the two steps are on one line of
   steps or where their branches part, and how many parts of the state differ
-  (`“Main” and “Branch 2” part after step 1. 2 parts of the state differ.`),
+  (`“Main” and “Branch 1” part after step 1. 2 parts of the state differ.`),
   or that both show the same state.
 - Below it, each part that differs (*Filters*, *Colors*, *Fields and labels*,
   *Highlights*, *Views*, *Camera*, *Settings*, *Layout*, …) is listed with
@@ -151,39 +152,39 @@ were kept.
 
 ---
 
-(history-trackers)=
-## Trackers
+(history-histories)=
+## Histories
 
-A tracker is one whole, independent history of the dataset, with its own steps
-and branches. One tracker is enough for most work. Start another when you do
+A history is one line of work on the dataset, whole and independent of any
+other, with its own steps and branches. One is enough for most work. Start another when you do
 something separate on the same dataset (for example, annotating clusters in
-one tracker and preparing figures in another), so the two never mix.
+one history and preparing figures in another), so the two never mix.
 
-The tracker button at the top of the branch picker (**Tracker 1 ▾**) lists
-the trackers of the dataset:
+The history button at the top of the branch picker (**History 1 ▾**) lists
+the histories of the dataset:
 
 | To… | Do this |
 |---|---|
-| Switch tracker | Choose it in the list: Cellucid shows that tracker's step, as it was |
-| Start another | **Start another tracker…** (also in **⋯** of the **History** header): **From what is shown**, or **From the dataset as opened**. It is named **Tracker 2**, **Tracker 3**, … |
-| Rename it | **Rename tracker…** |
-| Remove it | **Remove tracker…**, then **Remove tracker** |
+| Switch history | Choose it in the list: Cellucid shows that history's step, as it was |
+| Start another | **Start another history…** (also in **⋯** of the **History** header): **From what is shown**, or **From the dataset as opened**. It is named **History 2**, **History 3**, … |
+| Rename it | **Rename history…** |
+| Remove it | **Remove history…**, then **Remove history** |
 
-A removed tracker, with its steps and branches, goes to **Recently deleted**,
-where it can be restored; the tracker used before it is shown. The only
-tracker of a dataset cannot be removed (start another first).
+A removed history, with its steps and branches, goes to **Recently deleted**,
+where it can be restored; the history used before it is shown. The only
+history of a dataset cannot be removed (start another first).
 
-A tracker belongs to its dataset. Every tracker is kept in this browser with
-the rest of the history and can be shared in a session file (you choose which
-trackers and branches, {doc}`06_sharing_and_replay`); the one in use is the
-one shown when the history is opened again. A tracker loaded from a file, and
+A history belongs to its dataset. Every history of the dataset is kept in this
+browser and can be shared in a session file (you choose which
+histories and branches, {doc}`06_sharing_and_replay`); the one in use is the
+one shown when the history is opened again. A history loaded from a file, and
 one a replay made, says where it comes from in a line above the graph.
 
 ---
 
 ## Next
 
-- {doc}`03_saved_states_and_autosave`: what this browser keeps, Load…, and
+- {doc}`03_saved_states_and_autosave`: what this browser keeps, Open…, and
   Continue.
 - {doc}`05_recording_groups_notes_and_cleanup`: the recording switch, groups,
   notes, search and Recently deleted.

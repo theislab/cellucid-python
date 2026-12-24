@@ -14,6 +14,8 @@ from __future__ import annotations
 import gzip
 import http.client
 import json
+import shutil
+import sys
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -24,6 +26,9 @@ import h5py
 import numpy as np
 import pandas as pd
 import pytest
+import zarr
+from _mudata_maps import with_column_maps
+from _refusals import refused
 
 from cellucid._anndata_files import (
     browser_undecodable,
@@ -109,6 +114,21 @@ def _mtx_folder(folder: Path, prefix: str = "", *, features: str = "features") -
     _write(folder / f"{prefix}barcodes.tsv.gz", gzip.compress(b"AAAC-1\nAAAG-1\nAAAT-1\n"))
     _write(folder / f"{prefix}{features}.tsv.gz", gzip.compress(b"ENSG1\tA\tGene Expression\nENSG2\tB\tGene Expression\n"))
     return folder
+
+
+def _spatialdata(path: Path, zarr_format: int = 3, *, says_so: bool = True) -> Path:
+    """A SpatialData store of one table and one region, whose shapes are a file of its own; ``says_so``: as spatialdata
+    marks its root since its version 0.3."""
+    attributes = {"spatialdata_attrs": {"version": "0.2"}} if says_so else {}
+    root = zarr.open_group(path, mode="w", zarr_format=zarr_format, attributes=attributes)  # type: ignore[arg-type]
+    root.create_group("tables")
+    root.create_group("shapes/cells")
+    table = ad.AnnData(np.eye(3, dtype=np.float32))
+    table.uns["spatialdata_attrs"] = {"region": "cells", "region_key": "region", "instance_key": "instance_id"}
+    with ad.settings.override(zarr_write_format=zarr_format):
+        table.write_zarr(path / "tables" / "table")
+    _write(path / "shapes" / "cells" / "shapes.parquet", b"PAR1" + bytes(range(200)) + b"PAR1")
+    return path
 
 
 def _rds(path: Path) -> Path:
@@ -210,14 +230,32 @@ def test_folders_are_named_by_their_files(tmp_path: Path) -> None:
 
     empty = tmp_path / "nothing"
     _write(empty / "notes.txt", b"")
-    with pytest.raises(ValueError, match="not a folder Cellucid reads.*matrix.mtx.gz"):
+    with refused("argument-folder-format"):
         classify_anndata_path(empty)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="making a link takes a right on Windows")
+def test_a_folder_served_as_it_is_holds_its_files_itself(tmp_path: Path) -> None:
+    folder = _mtx_folder(tmp_path / "sample")
+    (folder / "names").mkdir()
+    (folder / "barcodes.tsv.gz").rename(folder / "names" / "barcodes.tsv.gz")
+    (folder / "barcodes.tsv.gz").symlink_to(folder / "names" / "barcodes.tsv.gz")
+    with _serving(folder) as (server, _, _):
+        assert server._served.kind == "mtx"
+    # A file linked from elsewhere would be listed to the viewer, and then not found.
+    other = _write(tmp_path / "other" / "genes.tsv.gz", b"")
+    (folder / "features.tsv.gz").unlink()
+    (folder / "features.tsv.gz").symlink_to(other)
+    with refused("argument-folder-link") as refusal, _serving(folder):
+        pass
+    assert str(other) in str(refusal.value)
 
 
 def test_the_folder_rule_is_the_web_apps(tmp_path: Path) -> None:
     # Cases of the web app's folderFormatOfPaths (input-formats.js).
     assert folder_format_of_paths(["x.zarr/.zgroup"]) == "zarr"
     assert folder_format_of_paths(["outs/filtered_feature_bc_matrix.h5", "outs/matrix.mtx.gz"]) == "tenx-outs"
+    assert folder_format_of_paths(["region/cell_feature_matrix.h5", "region/experiment.xenium", "region/cell_feature_matrix/matrix.mtx.gz"]) == "xenium-outs"
     assert folder_format_of_paths(["f/matrix.mtx"]) == "mtx"
     assert folder_format_of_paths(["f/GSM1_matrix.mtx.gz", "f/GSM1_barcodes.tsv.gz"]) == "mtx"
     assert folder_format_of_paths(["f/GSM1-matrix.mtx.gz", "f/GSM1-features.tsv.gz"]) == "mtx"
@@ -298,21 +336,20 @@ def test_an_identity_that_cannot_be_read_is_needed_only_where_the_caller_names_n
     def serve(**identity: str) -> AnnDataServer:
         return AnnDataServer(path, host="127.0.0.1", port=0, quiet=True, serve_web_ui=False, **identity)
 
-    damaged_id = r"holds uns/cellucid/id and it cannot be read \(.*\)\. Write the store again, or give dataset_id= yourself\.$"
-    with pytest.raises(ValueError, match=damaged_id):
+    with refused("argument-file-identity"):
         read_cellucid_identity(store)
-    with pytest.raises(ValueError, match=damaged_id):
+    with refused("argument-file-identity"):
         serve()
-    with pytest.raises(ValueError, match=damaged_id):
+    with refused("argument-file-identity"):
         serve(dataset_name="F")
     assert read_cellucid_identity(store, named=["id"]) == (None, "Orig")
     server = serve(dataset_id="f")
     try:
-        assert (server.dataset_id, server.dataset_name, server.declared_dataset_id) == ("f", "Orig", None)
+        assert (server.dataset_id, server.dataset_name) == ("f", "Orig")
     finally:
         server.stop()
     (path / "uns" / "cellucid" / "name" / "0").write_bytes(b"not a zlib stream")
-    with pytest.raises(ValueError, match=r"holds uns/cellucid/name and it cannot be read .*give dataset_name= yourself\.$"):
+    with refused("argument-file-identity"):
         serve(dataset_id="f")
     server = serve(dataset_id="f", dataset_name="F")
     try:
@@ -325,7 +362,7 @@ def test_a_mudata_that_shares_features_is_refused_with_what_to_do(tmp_path: Path
     path = _mudata_h5mu(tmp_path / "axis.h5mu")
     with h5py.File(path, "r+") as file:
         file.attrs["axis"] = 1
-    with pytest.raises(ValueError, match=r"shares features, not cells.*axis=0"):
+    with refused("argument-mudata-axis"):
         read_anndata_contents(classify_anndata_path(path))
 
 
@@ -353,6 +390,29 @@ def test_an_r_object_is_served_as_its_bytes_with_ranges_and_null_counts(tmp_path
         assert status == 206
         assert headers["Content-Range"] == f"bytes 0-9/{path.stat().st_size}"
         assert body == path.read_bytes()[:10]
+
+
+@pytest.mark.parametrize(("zarr_format", "says_so"), [(3, True), (2, True), (2, False)])
+def test_a_spatialdata_store_is_told_by_its_root_and_served_as_it_is(tmp_path: Path, zarr_format: int, says_so: bool) -> None:
+    """The browser asks which table opens and reads the store in place, the shapes' own file too, in parts."""
+    path = _spatialdata(tmp_path / "slide.zarr", zarr_format, says_so=says_so)
+    store = classify_anndata_path(path)
+    assert (store.kind, store.layout, store.zarr_format) == ("spatialdata", "folder", zarr_format)
+    assert classify_anndata_path(path / "tables" / "table").kind == "zarr"
+    archive = Path(shutil.make_archive(str(tmp_path / "slide.zarr"), "zip", tmp_path, "slide.zarr"))
+    assert (classify_anndata_path(archive).kind, classify_anndata_path(archive).zip_root) == ("spatialdata", "slide.zarr")
+    with _serving(path) as (_server, host, port):
+        file = json.loads(_get(host, port, "/_cellucid/datasets")[2])["datasets"][0]["anndata"]["file"]
+        assert (file["kind"], file["layout"]) == ("spatialdata", "folder")
+        status, _headers, body = _get(host, port, f"/{file['url']}{'zarr.json' if zarr_format == 3 else '.zmetadata'}")
+        document = json.loads(body)
+        held = document["consolidated_metadata"]["metadata"] if zarr_format == 3 else document["metadata"]
+        assert status == 200
+        assert {"tables/table/X" if zarr_format == 3 else "tables/table/X/.zarray"} <= set(held)
+        shapes = path / "shapes" / "cells" / "shapes.parquet"
+        status, headers, body = _get(host, port, f"/{file['url']}shapes/cells/shapes.parquet", {"Range": "bytes=4-13"})
+        assert (status, headers["Content-Range"]) == (206, f"bytes 4-13/{shapes.stat().st_size}")
+        assert body == shapes.read_bytes()[4:14]
 
 
 @pytest.mark.parametrize("prefix", ["", "GSM4567_"])
@@ -420,11 +480,12 @@ def test_a_zipped_mudata_zarr_is_named_by_its_root(tmp_path: Path) -> None:
     assert (store.kind, store.layout, store.zip_root) == ("mudata-zarr", "zip", "cite.zarr")
 
 
-def test_an_in_memory_mudata_is_served_from_a_snapshot_in_priority_order() -> None:
+@pytest.mark.parametrize("maps", ["numbers", "columns"])
+def test_an_in_memory_mudata_is_served_from_a_snapshot_in_priority_order(maps: str) -> None:
     """A MuData object is served as its file would be (a MuData Zarr store in
     priority order), from a snapshot, as an AnnData object is: nothing
     written to disk but the layouts in the store's scratch folder, removed
-    with the server."""
+    with the server; its maps in either form mudata gives them (:mod:`_mudata_maps`)."""
     import mudata
     rng = np.random.default_rng(5)
     names = pd.Index([f"c{i}" for i in range(8)], dtype=object)
@@ -434,6 +495,8 @@ def test_an_in_memory_mudata_is_served_from_a_snapshot_in_priority_order() -> No
     adt.var_names = ["CD3", "CD4"]
     mdata = mudata.MuData({"rna": rna, "prot": adt})
     mdata.obsm["X_umap"] = rng.random((8, 2)).astype(np.float32)
+    if maps == "columns":
+        with_column_maps(mdata)
     server = AnnDataServer(
         mdata,
         host="127.0.0.1",

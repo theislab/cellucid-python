@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from _refusals import refused
 
 from cellucid.cli import _parse_embedding_flag, _run_serve, create_parser
 
@@ -38,7 +39,7 @@ def test_embedding_flag_grammar(value: str, expected: object) -> None:
 
 
 def test_an_empty_embedding_flag_names_the_flag() -> None:
-    with pytest.raises(ValueError, match="--embedding-3d needs an obsm key"):
+    with refused("argument-text"):
         _parse_embedding_flag("", flag="--embedding-3d")
 
 

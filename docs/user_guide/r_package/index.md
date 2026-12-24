@@ -10,20 +10,20 @@ of the viewer (`cellucid_color_by()`, `cellucid_highlight_cells()`, …,
 `cellucid_act()`) acts on it as a step of its history, `cellucid_on()` and its
 siblings receive events over the viewer's channel, `cellucid_pull()` writes every highlight, label, score and
 gene set made in the viewer onto the object and `cellucid_push()` sends a
-column into it, `cellucid_read_session()` reads a saved session's history
-(trackers, branches, steps, notes and turns) and `cellucid_apply_session()`
-applies any step of it back onto the object, a plan first
+column into it, `cellucid_read_session()` reads a saved session's histories
+(their branches, steps, notes and turns) and `cellucid_apply_session()`
+applies any step of one back onto the object, a plan first
 ({doc}`d_viewing_loading/index`). There is no Shiny or
 htmlwidgets integration.
 
 For the web UI experience after opening a store (filtering, analysis, sessions, community annotation), see {doc}`../web_app/index`.
 ```
 
-:::{admonition} Active package version — 0.9.8
+:::{admonition} Active package version — 0.9.9
 :class: note
 <!-- CELLUCID_VERSION -->
 
-Version **0.9.8** is the active Cellucid for R source and documentation <!-- CELLUCID_VERSION -->
+Version **0.9.9** is the active Cellucid for R source and documentation <!-- CELLUCID_VERSION -->
 version and the CRAN submission release. The
 [CRAN package index](https://cran.r-project.org/web/packages/available_packages_by_name.html)
 is authoritative for registry availability. Check an installed environment
@@ -52,7 +52,7 @@ matching CRAN and official-source installation paths.
 :link: installation
 :link-type: doc
 
-Install version 0.9.8 from the source currently available to you, verify the <!-- CELLUCID_VERSION -->
+Install version 0.9.9 from the source currently available to you, verify the <!-- CELLUCID_VERSION -->
 loaded package, and diagnose dependency or environment problems.
 :::
 
@@ -81,7 +81,7 @@ Deep documentation of `cellucid_prepare()` including shapes, dtypes, edge cases,
 :link: d_viewing_loading/index
 :link-type: doc
 
-How to open `.zarr` folders and `.zarr.zip` files in the Cellucid web app, and how to host them for sharing.
+`cellucid_view()` in RStudio, Positron, a browser or a notebook, over SSH from a cluster, events and sessions back in R; and how to open and host the stores `cellucid_prepare()` writes.
 :::
 
 :::{grid-item-card} {octicon}`versions;1.5em;sd-mr-1` Integrations & Recipes

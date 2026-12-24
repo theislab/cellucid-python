@@ -21,7 +21,7 @@ it describes.
   opening.
 
 **Time**
-- 30 minutes.
+- Not read whole: start at What it does now; each table can be read alone.
 
 **Prerequisites**
 - {doc}`20_read_path_architecture`, {doc}`19_subsampling_specification`.
@@ -209,7 +209,17 @@ All paths are under `cellucid/assets/js/`.
    Cells to open: 100% is every open cell, and a share lowered there lowers
    it. A session records the sample read (`genes.cells`,
    `session/cell-subset-record.js`): a growth stopped, or under way when the
-   session is saved, records the cells read by then.
+   session is saved, records the cells read by then. After each step every gene
+   some view holds is read on (`_fillGeneRows`): the one shown, those that filter,
+   a kept view's, a copy. The sample is what all of them hold, so a gene read
+   while the reader is ahead does not raise it; what is said of one gene, and its
+   colors and filter, go by how far its own values were read (`geneSampleOfField`).
+   What a rule on a gene's values made, a category cut from it and a highlight of
+   its range, follows every cell whose value was not known then: where a gene's
+   values are replaced (`_takeGeneValues`), those before and those now say which
+   cells they are (`open-cells.js` `takeInGeneValues`), and a gene nothing holds
+   is loaded for it (`followGenesRead`). A step of the history put back is as it
+   was then.
 10. **Unread cells** hold NaN, never 0, and are drawn faded beneath the read
     cells. The look is decided in {doc}`28_decisions_rendering_layers`.
 
@@ -407,8 +417,9 @@ All paths are under `cellucid/assets/js/`.
    it). Few cells of a large matrix go by cell, many cells, or any once the
    gene index is built, by gene. A subsample view's rows are priced at the
    stored chunks they lie in (`touchedChunkBytes`). An analysis's first pass
-   on the first cells of priority order reads those cells' part of each gene
-   the same way.
+   on the first cells of priority order reads those cells' part of each gene:
+   of a gene-major X its counted entries, by the genes' columns in the same
+   runs of genes as any other read.
 2. **A request is priced.** Every read of the cells' rows is priced at no
    less than a request of the store's link (`requestPriceOf` in
    `matrix-access.js`, from `formats/io/link.js`: its merge gap, and a round
@@ -518,9 +529,10 @@ one ahead. A MuData modality's graph is read the same way in its own rows
    discarded and the folder is opened anew.
 2. **What is carried.** The new reader also takes over
    (`AnnDataReader.open`'s `carry`) what the open one read that does not
-   depend on the cells — CSR row pointers, a CSC matrix's column pointers —
-   and the gene index of the open cells both share as a prefix: a
-   subsample's cells open in priority order (`subsample-plan.js`,
+   depend on the cells — CSR row pointers, a CSC matrix's column pointers,
+   the title and `uns['cellucid']`, whose stored outlier quantiles alone are
+   described again for the open cells (`readUnsCellucid`) — and the gene
+   index of the open cells both share as a prefix: a subsample's cells open in priority order (`subsample-plan.js`,
    `priorityOrder`), so a larger `uniform` or `blocks` subsample under the
    same seed begins with the smaller one, and its index (built in segments of
    that order, `anndata/prefix-column-index.js`) is extended for the new
@@ -539,8 +551,10 @@ one ahead. A MuData modality's graph is read the same way in its own rows
    the first view, a data-mapping change, cancellable jobs such as an
    analysis run or outlier quantiles; a run's result arrives and is marked
    stale; and the operations that hold the open cells in use until they
-   finish, `useOpenCells`: saving a session, the notebook's session request
-   and the CSV and `.h5ad` cell exports); the change begins in the same turn
+   finish, `useOpenCells`: saving a session, the notebook's session request,
+   the CSV and `.h5ad` cell exports, and a change of the expression values or a
+   median taken for it, which read totals of the open cells that a change of
+   them would cancel, and the plan of a Compute run); the change begins in the same turn
    as it sees no work under way (`beginCellsChangeOnceSettled`); from then
    until the commit, work about to start waits and starts on the cells after
    it (a field picked meanwhile loads on them). When the new opening's first
@@ -554,7 +568,11 @@ one ahead. A MuData modality's graph is read the same way in its own rows
    {doc}`10_sessions_persistence_and_serialization`), and the page reads only
    rows `[from, to)` of what it holds — every resident layout
    (`loadCoordinateRows`), every loaded obs field and gene (the loaders'
-   `readRows`; `BaseAnnDataAdapter`, "Rows of the open cells"). The reader
+   `readRows`; `BaseAnnDataAdapter`, "Rows of the open cells"). A gene shown
+   normalized needs the added cells' totals before the page has those cells:
+   they are summed over the matrix in those cells once for every gene held, or
+   read as rows of the obs column the totals come from
+   (`expression-values.js`, `shownVarLoader`). The reader
    answers `rows` reading only what those rows need where the layout allows:
    an obs column or embedding's row range, a cell-major matrix's index
    segments the rows lie in, a priority-ordered file's gene-major `X` between
@@ -578,8 +596,10 @@ one ahead. A MuData modality's graph is read the same way in its own rows
    as opening them would: a user-defined category made from a column (a copy,
    edits, a consensus) labels them as it labels its other cells of the same
    source category, and a category or range highlight group takes those in
-   its category or range that are visible; labels and groups made by hand
-   stay as they were. Each per-cell structure is bit for bit what opening at
+   its category or range that are visible. What was made by hand (a highlight's
+   cells, a label's, a pushed column's values) keeps the cells a cut closes,
+   not shown until they are open again
+   ([why](33_decisions_actions_domains_and_history.md#history-hand-made-keeps-closed-cells)). Each per-cell structure is bit for bit what opening at
    the new count directly holds after the same actions
    (`tests/open-cells-resize-state.test.mjs`). A dataset read again with
    other cells gives its newly open cells the same (`cell-subset-carry.js`,
@@ -636,7 +656,7 @@ one ahead. A MuData modality's graph is read the same way in its own rows
      brings the first gene sooner by more than the order costs the opening
      end to end: made and timed at opening, its runs found a block at a time
      (`blockOrderRuns`), and each of the `ORDER_OPENING_PASSES` passes over
-     the open cells it adds (its copy in the reply, the page's cell identity,
+     the open cells it adds (its copy in the reply, its check against the cells,
      the first view's embedding and codes gathered and scattered) priced at
      that time (`subsample-plan.js` `orderOpeningMs`, `orderPays`: the
      sample's priced first gene, `geneTimeFit` `sampleMs`, against every
@@ -672,7 +692,9 @@ one ahead. A MuData modality's graph is read the same way in its own rows
      while a smaller pass runs replace it). A completed larger share replaces
      the smaller, whose directory is let go once no reader reads it
      (`letGo`, `space.js` `letGoTranscodedStore`): one share kept a folder
-     version. Every other format read once into a store of its own opens
+     version. A folder's other matrices, its layers, are read whole when they
+     are first asked for, never at the opening
+     (`transcode/later-matrix.js`). Every other format read once into a store of its own opens
      progressively from that one store; a step reopens the same bytes, which
      the reader worker takes over (`sourceKey`). A file a host serves only
      whole is downloaded once by the page before it opens. The gene index of
@@ -830,19 +852,124 @@ when the page starts or before a conversion begins.
 **What the catalog does not know** (a directory written before the catalog
 existed, a catalog cleared alone, a writer that died before its intent) has
 one rule: found by `reconcileNames`, it is adopted when it is whole and
-stamped by this code, else removed. A realm without IndexedDB keeps its
+stamped by this code, else removed. The storage is listed a moment after the
+catalog was read, so each name found that way is asked of the catalog again
+before it goes: a result finished meanwhile, or a person's own gene list, is
+known by then, and stays. A realm without IndexedDB keeps its
 catalog in memory and nothing in the storage (what it reads is kept in
 memory for the tab): no later visit, and no other thread, would know of it.
 
+**When the storage gives no answer.** The browser's storage process can hang,
+or its disk, and the page is told nothing. Nothing a person asks for needs what
+is kept, so every question asked before it goes through one budget
+(`utils/storage-wait.js` `askStorage`; its length is `indexed-db-open.js`
+`ANSWER_WITHIN_MS`): the clock runs once for questions asked together and on
+for those asked one after another, and while one stays unanswered no other is
+waited for. The page sends what is left of it with an opening, and the reader
+worker goes on from there. Then the file is read from its host as if nothing
+were kept, and nobody is told of an error. What the storage answers later is
+used from then on: kept bytes are read, and what was fetched meanwhile is kept
+then, held in memory until the answer within the budget of fetched bytes
+(`fetchedRanges`). A pass that reads a source whole into the storage waits for
+each file it opens there by the same budget; without an answer it ends, and the
+source is read again from its start, into memory (`transcode/session.js`
+`passKept`). Only a "no" the browser said is remembered
+(`catalog.lasts`). A list of what is kept says that the storage gives no
+answer, never that nothing is there, and shows the answer when it comes. An
+agent that asks for one is told the same (`readMyDatasets`, `readSavedStates`),
+also where it names a dataset only that list could know. A removal
+that needs a list (a dataset of My datasets with its saved states) removes
+nothing until it can be read. Each of these waits by itself (`askOnPress`): by
+the budget they shared with the lists on the page, an agent that opened a saved
+state was refused at once for a silence that was over or another database's,
+with the list it needed there in 2 ms.
+What the page asks or tells once has no limit, since nobody waits for it: the
+file to reopen after a reload, the saved state to continue, the decoders
+measured, what a history refers to. An autosave whose write found the storage
+silent writes again once it answers.
+
+**A database is made by its first write.** A key-value store
+(`utils/indexed-db-store.js`) that is only read asks the browser first whether
+it holds the database (`indexedDB.databases()`), and finds nothing where it
+does not. The page looks at its start into the files of this computer, the
+decoders measured and the list of datasets, and an open would make each of
+them. Firefox makes a site's databases one after another, so on a first visit
+each one made for nothing holds up those that are needed. The catalog of kept
+data and the history are opened at once: the first bytes and the first step are
+written there.
+
 **Room.** One order for every kind (`makeRoom`): what other code wrote; what
-is kept by reference and nothing refers to; copies that only spare later work
-(gene index runs, downloaded parts) before converted stores and downloads;
+is kept by reference and nothing refers to; the app's own files (the code
+cache's, `data/kept/code-cache.js`: the host has them); copies that only spare
+later work (gene index runs, downloaded parts) before converted stores and downloads;
 within those the cheapest to make again per byte, by order of magnitude, then
 the least recently opened. Never from what a tab holds. The browser's
 estimate is read before a write of known size, and when it says the bytes do
 not fit only copies that spare later work make room; the write is then made,
 and a write the browser refuses is the limit, for which room is made in full
-order and the work run once more.
+order and the work run once more. A removal notes its intent before the
+bytes go; where the storage has no room even for that, the bytes go first.
+
+**What a person made comes first** (`writeMade`): the history and its saved
+states, My datasets, the handles of files to reopen, a library file of their
+own. Refused for room, its write is made again after one thing went, then after
+as many bytes as went so far, for as long as something that can be worked out
+again is left, one kind at a time: copies that only
+spare later work and that no tab holds, in the order above; the same that a tab
+holds and goes on without (`KeptRecord.gives`), the copy being written first,
+then the last written (of a gene index in parts, its last part), and no
+downloaded parts while the computer is offline; converted files and downloads no
+tab holds; and last a gene index that did not fit in memory. What a saved state
+names stays, and so does what an open tab cannot read its dataset without.
+Room is not what a kept thing asks for: a gene index refused for room, or asked
+for, is not kept again in that opening, or it would meet the same wall.
+
+A tab is asked over a channel (`data/kept/locks.js` `whileGiven`,
+`onAskedFor`), and answers by letting its lock go; the asker waits for the
+lock, no longer than it waits for the storage (`ANSWER_WITHIN_MS`), and asks a
+tab that let nothing go (one the browser put to sleep) for nothing more. The
+reader ends what it has under way first: a kept index is held whole in memory
+where memory holds it, else the genes being read are served and the next gene
+builds the index again from the file (`data/sparse-column-index.js`
+`_giveKept`, `_giveDisk`); a journal of parts goes once the reads that began on
+it ended (`data/kept/kept-parts.js` `_give`). The page lets its own hold go
+once its reader says `replaced`.
+
+WebKit asks for room at each open of a database, so a full one may open neither
+the history nor the catalog. The things in the storage are then found by their
+names and manifests (`room.js` `whatIsKept`), but no result, since the catalog
+alone says which a saved state names; and the catalog is asked again once room was
+made (`lasts`).
+
+A full browser may refuse the note of a removal too, so the catalog goes on listing
+what went. `writeMade` therefore remembers what it was given, asks for each thing
+once, and notes all of it when the write is through.
+
+A refused write takes room too. Chromium leaves what it wrote in the database's
+files until it tidies them up, which a busy machine does late (measured: about
+2.4 MB for each refusal of a 2 MB write). Gene indexes of 2 MB each that went one
+at a time then did not get ahead of the refusals: for two such writes on a busy
+machine 12 to 14 of 18 went, and of 11 all went and the history was refused.
+Asking each time for as much as went so far needs a handful of refusals however
+small the things are, and gives at most about twice what the write and its
+refusals took: 8 of the 18, and of the 11, with the history kept.
+
+Removed is not yet free. A browser keeps the files of a deleted cache while the page
+or the service worker has it open, until that is collected (seen in WebKit: 18 MB for
+half a minute); and Firefox, full to its last kilobyte, refuses to delete a cache but
+not the files in it. So the cache of Cellucid's own files is emptied as well as
+deleted (`data/kept/code-cache.js`).
+
+A refusal is told by the request first (`utils/indexed-db-open.js` `committed`). In a
+Firefox that full the aborted transaction says `UnknownError`, having no room to undo
+in either, and a write judged by that word would ask for no room.
+
+A refusal is heard in one place (`utils/indexed-db-open.js` `committed`),
+because each engine tells it differently. Chromium refuses the commit.
+Firefox and WebKit refuse the request, and at its `error` event
+`transaction.error` is still null; in WebKit it stays null at the `abort`
+where the transaction was told to commit. After a refusal, Firefox lets the
+next transaction that writes only delete (`tests/browser/saved-state-full-browser.spec.mjs`).
 
 **A file's journals of parts** are merged once an opening's reads went quiet
 (`data/kept/kept-parts.js` `_merge`): the journals only this tab uses are
@@ -859,9 +986,15 @@ free (`data/kept/locks.js`). A tab holds one lock for its life (`tabLock`),
 which a holder of results and a thing kept for the tab only name. A lock is
 free some tasks after its holder lets it go, so letting go answers a promise
 (`holdLock`'s `release()`), and whoever removes what it held next waits for
-it. The browser does not say which tab holds a lock: the Stored dialog says
-"this tab" of what the page holds itself and of what its reader worker told
-it it holds (`noteHeldHere`: a computed result), "another tab" of the rest.
+it. A reader asked to leave stops the gene index it is still keeping and
+removes what it wrote of it, then says it left once every lock of what it read
+is free (`locksLetGo`), so `readersLeft` is the moment all of it may be removed.
+The browser does not say which tab holds a lock: the Stored dialog says
+"this tab" of what a reader of this page reads (`noteHeldHere`), "another tab"
+of what is held besides this page's own hold. That hold, which keeps a
+finished directory from being removed to make room while the tab lives, is no
+use of it: a removal the person asks for lets it go first, so what a closed
+dataset kept can be removed at once.
 
 (partial-reading-strings)=
 ### Strings and categories at a share
@@ -935,6 +1068,7 @@ It is shared byte for byte with Python and R:
 | 2026-10-31 | the gene sample is grown from one control, **Genes read for** in Session › Subsampling (below Cells to open): a percent of the open cells on a slider snapping to steps (the share now, 1, 5, 10, 25, 50, 100%, held to the index's room), its cost said and priced again as the link changes, Read / Stop; 100% is the former *Read for all cells*, and the legend's and analyses' lines only link to it | owner, on HLCA ("Gene read for 3.8K of 2.3M cells", only *Read for all cells*, 9.1 GB, ~11 h): not reading all is fine, but the share must be choosable in the UI; reading changes coloring and analyses alike, so it sits with the reading controls, one place | a second size control (in the legend or an analysis); a count slider (the percent of the open cells reads as Cells to open does) |
 | 2026-10-31 | growing the gene sample reads only the rows of the cells it adds, in doubling steps, so it never costs more than reading that share from scratch (the share-cost rule applied to growth) | the cells already read are kept; a step that read them again would make a growth cost more than a fresh read of its size | regrowing from 0 to a new size |
 | 2026-11-06 | every rate measured of the machine or the link that a plan weighs is read through one module, `utils/machine.js` (`measureOf`): the link the reader plans on (`plannedLink`), the decoding rate, the order time, the kept-read rate, the index pass rates, the opening cost, the cores. A test or a benchmark holds them (`holdMachine`) on the page, and a thread hands what it holds to every worker it starts (`worker-script.js` `handToWorkers`) | the pins beside each measurement (`pinDecodingRate`, `pinOrderMadeMs`, `holdShownCells`) reached no worker from a page, and the link, the kept-read rate and the pass rates had none, so browser specs planned on whatever a loaded runner measured | a pin of its own beside a measurement; a spec asserting a plan on a measured link |
+| 2026-12-20 | a measure is read when a plan or a store needs it, never into a constant as its module loads: the chunks a Zarr store decodes at once are `decodeConcurrency()` (`formats/zarr/open.js`), read as each store opens | a test holds its machine after its modules loaded (`holdMachine`), so a constant took the host's cores: on a 32-CPU node `compute-run-contract`, held at 3 cores, read 16 chunks at once, whose 2 KB chunks together reached `POOL_MIN_BYTES` and went to a decode worker, where on the MacBook's 10 cores they were decoded in the thread | a hold that must come before any import |
 | — | the open cells a session, page address, Share link and Copy link name are read from the request the opening ends with, not from the step shown | a session saved while Suo grew reopened its first 131,072 cells, and its link named them (`data/cell-subset-policy.js`) | naming the step shown |
 | 2026-10-27 | the subsample specification is part of what a link shares: the one feature state that lives in the address (`app/subsample-url.js`) | the specification gives the same cells everywhere, so a link reproduces the opened cells | any other feature state in URL parameters |
 | 2026-11-01 | the gene-read cost is that of the matrix genes are actually read from (`defaultExpressionPath`) | pricing `X` while genes are read from `raw.X` opened every cell of a file whose first gene then read the whole of `raw.X` (an anndata 0.6 file on Dropbox: 122 MB for one gene) | pricing the matrix the file calls `X` |
@@ -942,7 +1076,7 @@ It is shared byte for byte with Python and R:
 | — | a raise to 100% (Apply, `{mode: 'all'}`) names no sample and is not fitted again over the link as measured then | a 50M-cell store's sample of 4.49M became every cell after a round trip (markers 15.4 → 62.3 s, a reader worker of 8.7 GB); a 2M-cell `.h5ad` over an emulated 40 MB/s link went from 1,690,543 to 352,680 cells in another block order | fitting a raise again at the link as it is |
 | — | while the matrix answers for cells newly open (a text matrix still arriving), the gene sample is the opening's, never every cell | the page said null (every cell read) and a gene picked then was refused as having no value in any cell (a browser-test run, Linux Firefox, `text-matrix-stream.spec.mjs`) | a null sample while the matrix is arriving |
 | — | a gene asked for before a text-matrix share arrives is read from the share, not from the map's `X` | the map's `X` held no entry, so the gene was NaN on every cell and the page refused it | reading a gene from the map's `X` |
-| 2026-11-10 | the Sample dataset listing is asked for once the open dataset has its first view | asked for as the interface was built it ran a millisecond before startup opened the default sample, so it read every sample's file, the one being opened too, against that first view | listing the samples beside the first view |
+| 2026-11-10 | the Sample dataset listing is asked for once the open dataset has its first view (superseded on 2026-12-23: it reads the catalog's own file alone, {doc}`22_decisions_link_model_and_request_planning`, and no sample opens by itself) | asked for as the interface was built it ran a millisecond before startup opened the default sample, so it read every sample's file, the one being opened too, against that first view | listing the samples beside the first view |
 
 ### Gene indexes and reads at a share
 
@@ -977,13 +1111,14 @@ It is shared byte for byte with Python and R:
 | 2026-10-28 | every read of the cells' rows is priced at no less than a request of the link (`requestPriceOf`) | unpriced, a two-group subset of a 10-million-cell uncompressed `.h5ad` (two categories, a million cells scattered through the file, about 10 entries each) put a read per cell in flight at once: a million requests, each with its promises, plan and pieces on the reader's heap, which grew to its 4 GB limit within ten seconds and took the tab down ({doc}`27_decisions_memory_model`) | a request per row |
 | by 2026-11-12 | an analysis's genes go from the reader to the analysis workers directly (`data/gene-delivery.js`), never through the page | relayed through the page, a run's genes had cost its main thread more than the messages: WebKit counts every array a worker sends the page as the page's own allocation, so a run over every gene drove the page's garbage collector, whole-heap collections included, while it ran | relaying genes through the page |
 | 2026-10-30 | a cell-subset run (differential expression) is priced over the run, not read by read: the gene stream passes the run's remaining genes (`runGenes`) down to `getMatrixCellSubset`, which prices rows every read, an index pass once, or the cells kept once, and takes the cheapest | read by read, every batch of a 10M run re-decoded the cells' rows (about 64 GB decoded for one run) | a second ask before keeping the cells; charging an unbuilt index's whole pass to every batch |
-| 2026-10-31 | a cell subset is read through the first rows of each gene (`_sparseColumnRows`) only where those rows are fewer than the gene's (`_readsFewerColumnRows`: segments ending before the last, or prefix counts below every row); any other read takes the route priced over the run, and a read within a gene sample takes it by the sample's columns (only its rows' pointers are read) | a share raised back to every cell opens in the share's order with its gene index in segments, and two groups of every cell read each batch through the first rows of every gene: whole columns, every gene of the read at once, unpriced (1M: DE 9.0 s against 1.5 s; with no gene index yet, a read of 8,610 genes failed after 3 min 50 s for lack of memory) | the first-rows read for cells that reach the last segment |
+| 2026-10-31 | a cell subset is read through the first rows of each gene only where those rows are fewer than the gene's: segments ending before the last (`_readsFewerColumnRows`, `_sparseColumnRows`), or prefix counts below every row (`_columnsOfFirstRows`); any other read takes the route priced over the run, and a read within a gene sample takes it by the sample's columns (only its rows' pointers are read) | a share raised back to every cell opens in the share's order with its gene index in segments, and two groups of every cell read each batch through the first rows of every gene: whole columns, every gene of the read at once, unpriced (1M: DE 9.0 s against 1.5 s; with no gene index yet, a read of 8,610 genes failed after 3 min 50 s for lack of memory) | the first-rows read for cells that reach the last segment |
 | 2026-10-31 | a run's cell subset is checked once (`_checkedCells`: distinct, in range, its largest) and compared on each later read | a 10M DE reads 1.9M cells about 400 times; checked, bounded by the gene sample, by the rows read and by a prefix each read, they were 8.5 of the reader's 9 s | walking the cells again each read |
 | 2026-10-31 | once a run's cells are kept (`_keptCellSubset`), a later read of them is a copy and nothing else (`_heldCellSubset`): no row view, pointer check or named rows again | every cell open with a gene sample (a local 10M CSR file: 8.1M sampled), a DE's groups reach past the sample; each of ~470 reads still made a row view of 2M rows and walked its pointers' coverage three times before copying (0.6 s a read): DE 4 s in the code before the change, 180–360 s with it | per-read work on kept cells |
 | 2026-10-31 | a gene stream over some cells starts a read once half the memory gate is free, or every task left fits (`gene-stream-runner.js` `roomToRead`) | a read over some cells costs its cells whatever its genes; started as each task left the gate, a 10M DE of two groups (1.9M cells) made ~15,000 reads: 54 s against 4 s when it read whole columns, a task a worker a read | a read a task |
 | 2026-10-31 | a subsample view's rows are priced at the stored chunks they lie in (`matrix-access.js` `touchedChunkBytes`: a view chunk touched costs the stored chunk it is part of, decoded whole) | priced at the view's part of each chunk, a 10% uniform share's groups (lying in every stored chunk) read by their rows cost 5× what was priced (10M CSR: 161 MB priced, 750 MB read and decoded) | pricing a view's rows at its own part of each chunk |
 | 2026-10-31 | a run keeping a subsample's cells by their rows reads them in store order (`reader/cell-subset-reads.js` `_subsetInStoreOrder`: the cells' file rows ascending through the open rows' store-order matrix, each stored chunk decoded once, the entries put back at the cells' positions) | read in open order, a spread share's rows made each read of the run's pipeline decode nearly every stored chunk again: a 50% uniform share's DE groups (944,727 cells) read 7.5 GB of a 2.6 GB 10M CSR file (39–41 s; now 0.18 GB, 5.7 s; every cell 0.22 GB, 5.2 s) | reading a share's rows in open order |
 | 2026-10-31 | a run's genes per task follow the genes' bytes as read (`run-tuner.js`: the densest form until a read is measured, sized again at each read and each shrink of the budget) | held at the densest form (8 B a cell of 1.9M) against what the run's context leaves of the share, a 10M-cell differential expression went one gene a task: 30,000 tasks, deliveries and page messages (traced: 30,040 against 168 before the change), every-cell DE 1.2x slower; marker genes likewise | a task size fixed at the run's start |
+| 2026-12-23 | the first rows of a priority-ordered file's gene-major X are read through its columns with each gene ending at its count (`columnsBelowLevel` in `priority-layout.js`): one column access for a subsample's genes, a computation's pass and an analysis's first pass (`_columnsOfFirstRows`), which reads it in runs of genes as the run's priced route does | a first pass reads every gene of the file; read one gene at a time, each took a read, two arrays and a search of its own, more than the entries it spared (Measurements) | a read a gene for a first pass |
 
 ### Opening, growth and reading again
 
@@ -1003,6 +1138,7 @@ It is shared byte for byte with Python and R:
 | 2026-10-30 | the cell-rows lookups trade memory for speed where the ranks are concerned: the ranks stay for the next size (no second rank pass) and are counted in the memory model (owner decision) | a second rank pass to save the bytes | a second rank pass |
 | 2026-10-30 | opening every cell costs no more than it did before gene samples and cell orders: a blocks order finds its runs a block at a time (no walk of 10M positions, twice); an embedding's display bounds are the transform of its stored bounds; its cell-order sums are taken after the payload is handed over | the opening of every cell is the baseline the share-cost rule is held to (the passes table below) | — |
 | 2026-11-06 | nothing of a kept directory is removed while a file of it is read | WebKit logs a read of a file removed or rewritten after the read began as a failed load ("WebKitBlobResource error 1"), whatever the caller does with the error: the Stored listing read directories a reader's opening had removed (two hosted macOS WebKit runs of the web contracts, `kept-parts.spec.mjs`), and the last-used time a later visit's reader wrote was logged in one run of 120. Held until 2026-11-15 by a second lock a directory, taken by every read and every removal; since the catalog, by the directory's own lock, which every reader of its files holds (the listing reads no file, and no file is rewritten in place) | a read racing a removal; a file rewritten in place |
+| 2026-12-23 | the order of the open cells is held to them (each once) in the reader worker as it opens, and the page that names cells by it takes its word (`requireOpenOrder`, `orderProven`, `data/cell-identity.js`) | the walk, a step a cell all over a table of a bit a cell, held the page for 82 ms at 10 million cells of a file stored in priority order; all holds over 50 ms of that opening together 1,088 (1,024 to 1,214) and 983 (924 to 1,126) ms (Xeon 8280L, six openings each) | a check of a worker's reply in the page that costs a step a cell |
 
 ### Kept data
 
@@ -1010,6 +1146,7 @@ It is shared byte for byte with Python and R:
 | --- | --- | --- | --- |
 | 2026-11-15 | one catalog of kept data in IndexedDB, a record a kept thing; every question about what is kept reads records, and a directory's manifest is read only by whoever is about to use that directory | every walk cost a manifest read a directory, and more in WebKit and Firefox: the Stored listing 7 to 35 s at 3,000 kept directories, the start-up sweep 2 to 9 s, `forgetOtherVersions` (awaited by the opening of every versioned remote file) 2 to 9.5 s, and Compute will keep dozens of results a session (Measurements) | a manifest a directory as the truth of every question; the catalog as the only truth (a database cleared alone would orphan gigabytes: the manifest stays, and names are compared once a day) |
 | 2026-11-15 | an intent before the bytes, the record after them, a removal's record first; a sweep of the intents whose lock nobody holds, when the page idles | a tab closes between any two writes; the sweep needs to know what was under way without listing directories | a sweep of every directory when the page starts and before each conversion (it did not finish in 40 minutes beside 2,000 journals in WebKit) |
+| 2026-12-23 | what a person removes while a tab uses it is marked with a removal's intent beside its record (`room.js` `removeOnceFree`), under the lock its user holds, and goes when that is free: where its place is listed, when a page idles, and at the start of the app, whose records go before anything is offered or opened (`forgetLeft`). A thing still being written is made whole for its tab and carries the mark in its write's intent (`leaving`), so it is never taken back as a finished one | the person was told that it stays until its tab closes, and it stayed after; the intents already outlive a closed tab, a closed browser and a crash | a second store of marks; the tab that uses it removing it as it closes (a killed one does not) |
 | 2026-11-15 | what the catalog does not know is adopted when whole and this code's, else removed (one rule; no migration step) | there are no users; the same rule serves a catalog cleared by hand and a writer that died before its intent | a migration of the directories written before the catalog |
 | 2026-11-15 | when a kept thing was last opened is its record's; no `used` file | the file was rewritten by every opening while the page's listing read it, which needed a lock of its own in WebKit, and cost a file read a directory to order removals | a file a directory rewritten in place |
 | 2026-11-15 | one order of removal for every kind, by rank, then what making it again costs per byte (by order of magnitude), then least recently opened; each kind records what making it took | a two-level rank cannot weigh a neighbor graph of seconds against a PCA of minutes, and Compute's results join the same room; compared by order of magnitude so that a few milliseconds between two passes decide nothing and recency does | a rank a kind alone; an exact cost ratio |
@@ -1018,6 +1155,11 @@ It is shared byte for byte with Python and R:
 | 2026-11-15 | a realm without IndexedDB keeps nothing in the storage | nothing would record it for a later visit or another thread, and a sweep could not tell its files from a dead tab's | kept files no catalog names |
 | 2026-11-22 | a record counts every file its directory holds (`keptBytesOf`): the blobs, their page-check tables, a journal's two files and the manifest; a computed result its blob's page-check table too | each record was made from its blobs alone (and a journal from its two files), so the manifest and the page checks were nowhere: a store whose documents and small arrays are all its manifest's entries was counted as taking nothing (a MatrixMarket folder's map: 0 of 157,255 bytes), and room made, the Stored dialog and the room estimate under-counted (Measurements) | measuring each directory on disk at every record: exact, but a journal is recorded after every piece written, so each piece would list its directory; the manifest names every file but its own size and a journal's two files, which the writer knows |
 | 2026-12-16 | a spilled gene index's `release()` (`data/column-store-placement.js` `openIndexFiles`) answers a promise that resolves once its directory is removed, its intent settled and its lock let go: true, or false when the storage or the catalog refused, and the intent then stays for the sweep. A directory already gone counts as removed, so its intent is settled. The store closes every handle before it calls `release()`; an opening that fails part way closes what it opened and lets the directory go itself. A mount, and the mount after a save, answers once the holds of the results it let go are released, so a removal asked after it finds them unheld. The test file system refuses to remove an entry with an open handle under it (`NoModificationAllowedError`, as Chromium and Firefox do) | the removal ran unobserved and swallowed every failure, so tests polled for its end; a directory found gone left its intent to a later sweep; an opening that failed part way left an open handle in a directory the sweep could then not remove; and the fake file system removed open files, so removing while open could not show in a contract test | reporting the refusal elsewhere (kept storage reports none: the intent left for the sweep is its recovery, the same as a crashed tab's); waiting for the release where a reader ends |
+| 2026-12-23 | a key-value store that is only read makes no database (`utils/indexed-db-open.js` `stored`) | a first visit made five databases where it needed two; what a person waits for waited behind the others (Measurements) | opening them side by side (they were asked for together already, and Firefox makes them in turn); one database for everything (a version of one part would close the others' connections, and their writes would wait for each other) |
+| 2026-12-22 | one budget for everything a person waits for of this browser's storage (`utils/storage-wait.js`), whichever part of it is silent: the private file system, IndexedDB's open or its transactions, a Web Lock. It comes back a millisecond for each that nothing is waited for. What cannot go on without an answer (a person's own library file, a Pull of community annotations, the lists of what is kept) asks the database by a budget of its own, and what a person pressed that then fails (a Pull, a state to save, a file of this computer to open again) or an agent called (a list, a saved state to open, a dataset by its name) by one of the press (`askOnPress`) | only IndexedDB's open had a limit: with any other part silent a link never opened, not one request having been made, and a person saw a dataset that did not load beside a host that answered; and a slow disk spent the limit once for each question asked in turn. The one "no" the page took from that silence was kept for the visit, so nothing was kept after the storage was back | a limit a question (they add up); a total a visit (the short waits of a healthy storage add up to it); the whole budget again after each answer (a storage that always answers late holds up every step); one shared budget for what must have an answer (another part's silence was said of a database that was fine); dropping what was fetched before the answer (on a disk of 300 ms a sync a first visit opened in time and kept nothing); a longer limit (Measurements: only a disk slow enough to be felt everywhere passes it, on a first visit, when nothing is kept yet); the databases' one budget for a press too (a Pull pressed again just as the storage came back was refused at once, unasked); a limit on what is asked once (after a reload on a slow disk the file was never offered again) |
+| 2026-12-23 | a reader asked to leave stops the gene index it is still keeping, removes what it wrote of it, and says that it left only then (`keptIndexes` `works`, `signal`); a kept index whose check the closing cut short is let go, not removed | the worker waited for its parts and its computed results, not for an index: it ended in the middle of the write, and the half-written folder stayed until a cleanup. Reads of a closed store fail, and the check took that for damage: a dataset closed soon after it was opened lost its kept index | finishing the index first (on a large file the worker, and the memory it holds, would stay for as long as that takes); a list of the runs on each reader object (an opening's runs begin under the reader that is then taken over, and were missed) |
+| 2026-12-23 | a file of the library that this browser has not kept (its storage refuses, or gives no answer yet) is held by the page until it has (`data/kept/library-files.js`), a downloaded one as a person's own; it is said as "downloaded", not "stored", and is kept once a storage that was silent answers | only a person's own file was held. One downloaded was nowhere after its run in a private window, on a full or a slow disk: the Run row went on saying "Up to 7 genes", as before a download, and each run downloaded the file again. What the page holds is asked first, so a silent storage is not waited for | holding every file for the page's life (kept, its bytes are read again in a moment); letting the control wait for the storage |
+| 2026-12-23 | the dialog, the tips and the docs say that a browser removes what a site keeps by itself; a saved state no file holds says **Only in this browser**, with **Save to a file** beside it (`inFile`, `app/history/autosave.js`), in every browser alike; how the page asks for its code is unchanged | saved states and My datasets are nowhere else, and nothing said that Safari removes script-written storage once it has been used on seven days without a click, tap or key on the site, nor that Firefox in Strict can after 45 days ("What a browser removes by itself", below) | a reminder that comes up by itself; a branch for Safari; asking for `navigator.storage.persist()` unasked: a granted one does not stop Firefox's rule, WebKit's pages name it only for a disk that runs low and exempt only home screen web apps from the seven days, and Firefox asks the person; the startup code asked for later, which every visitor would wait for |
 
 ### Opening other formats
 
@@ -1026,8 +1168,26 @@ It is shared byte for byte with Python and R:
 | 2026-10-26 | data with no cell embedding is refused, not shown with a computed one: a 10x matrix, a Loom file, a Seurat object, a MatrixMarket folder; the refusal says how to compute one in Python and in R, or to pass coordinates already at hand (`data/anndata/views/refusal.js`). Replaced on 2026-11-17 (next row) | Cellucid computed none; `prepare()` and `cellucid_prepare()` wrote one that exists and refused data without one | computing an embedding in the viewer |
 | 2026-11-17 | data with no cell embedding opens: every view and transcoder presents it with an empty `obsm`, the app shows an empty view that points to Compute, and `views/refusal.js` keeps only where an embedding of that input is kept (`embeddingHintOf`, computed with the opening). The MatrixMarket map is built as for any folder: its lists and tables read whole and, of a matrix larger than them, only its size line, where the refusal read the tables' first lines before the lists ({doc}`40_decisions_compute/15_prepare_methods`, "Opening a file with no embedding") | Compute computes the embedding (owner, 2026-11-16: "A file with no embedding opens everywhere"); an opening with no embedding reads exactly what its refusal had read | a refusal by format; an early table probe |
 | 2026-10-26 | a Cell Ranger `outs/` folder shows the folder's own analysis (UMAP, t-SNE and PCA projections, clusterings) as embeddings and obs columns (`views/tenx-outs.js`) | the matrix alone has no embedding | — |
+| 2026-12-23 | the pictures of a Space Ranger folder are decoded by a PNG reader of our own on a decode worker (`formats/png/decode.js`), whole when one is first shown, and kept with the store's decoded chunks (`views/image-file.js`) | a PNG has no part that can be decoded alone; a browser's own decoder answers through a canvas, with other bytes where a pixel is not opaque or the file names a color space, and Python's server must give the same pixels (`cellucid._png`) | the platform's `createImageBitmap` |
+| 2026-12-23 | a Xenium folder is a format of its own, told by its `experiment.xenium`, and opens through the 10x view of its matrix (`views/xenium.js`); its control probes and codewords are modalities, as their feature types say, and its photograph is not shown but named | the folder lies out its matrix as Cell Ranger does and nothing else; a control read as a gene would be offered in every search and counted in every analysis; the photograph is JPEG 2000, which no engine but Safari decodes, and a decoder of our own would be the largest one here for a picture the cells are read without |
+| 2026-12-23 | several samples open as one dataset by one pass over all of them into one kept store, by gene, whatever the samples are (`transcode/matrix-market.js` `transcodeSamples`, `joined-samples.js`, `store-samples.js`) | the kept store is the one matrix every reader, method and worker knows, and by gene it is the fastest for what comes next; the pass is bearable in every case measured (below) | a matrix of several files under one another, read in place: a kind each of them would have to know, for ever |
+| 2026-12-23 | what differs between samples is read and said before the choice (`transcode/samples-look.js`), and counts are joined with counts wherever each sample keeps them (`samples-values.js`) | a person cannot undo a choice they were not told about, and a test between counts and logged values finds nearly every gene | the notes of the open dataset alone, which come after the choice |
+| 2026-12-23 | a joined matrix whose samples hold values of other kinds says so of itself, in an attribute (`cellucid_mixed_values`), and is taken for neither counts nor a log1p | its first values are of the first sample alone, so they cannot tell; every reader of what a matrix holds (Data mapping, the analyses, an agent) then says the same | refusing the join: the maps and fields of such samples are still worth seeing together |
+| 2026-12-23 | the table of a study's samples is told by what it says: one of its columns names most of the samples (`transcode/sample-sheet.js`), by `data/category-table.js` or a word of their paths; samples called by numbers alone only by a column of a sample-like name | it is called `samples.csv`, `metadata.txt`, `aggregation.csv` or after the study, and has no fixed column; its first piece decides, so a table of cells is not read twice | a fixed name and column, which few folders have; asking at every opening, when the same can be said later in Analysis › Samples |
+| 2026-12-23 | the joined genes are those every sample has, by id, and the number left out stays with the dataset; more than one in ten is called what it is, samples counted against different references | what `anndata.concat` does unasked; an outer join writes zeros where nothing was measured, and a test reads them as measured | an outer join; refusing other references |
+| 2026-12-23 | of joined samples, clusters (by `utils/field-names.js`) and embeddings are kept only when one table gives them to all the samples | made for each sample alone, their numbers and places mean nothing beside another's; a study's own table was made of all the cells together | keeping them under a name a sample; a list of names beside the field roles |
+| 2026-12-23 | a sample of which only the raw droplets are there is named, and not joined | beside filtered samples it would be nearly all the cells, and empty ones | joining whatever matrix a folder has |
+| 2026-12-23 | Parquet is read by a reader of our own (`formats/parquet/`), a column at a time, with the decoders the page already has for gzip, Zstandard and LZ4 and a short one for Snappy; Brotli and columns of lists are refused by name | the tables beside a matrix are a few columns of a few megabytes; the libraries that read the format are larger than the whole of our container readers, and would bring decoders of their own beside ours; none of the writers met packs with Brotli unless asked |
+| 2026-12-23 | a Visium HD slide is one folder whose resolutions are asked for like samples, the 8 µm bins first (`views/space-ranger.js` `resolutionsOf`); its segmented cells stand at the centroid of their outlines, read a feature at a time (`formats/text/json-items.js`) | each resolution is a matrix with cells of its own, so they are datasets, not views of one; the file gives a segmented cell no place but its outline, and a slide's outlines are hundreds of megabytes of GeoJSON, more than an engine makes one string of |
+| 2026-12-23 | a SpatialData store opens as one of its tables, asked for, with the finest upright image of each region under its cells (`views/spatialdata.js`); the places stay in the region's own coordinates and an image is carried to them, by its scale or by four numbers (`tissue_<image>_placement`), which every reader and writer of `uns['spatial']` keeps; the packages serve the store as it is | each table has cells of its own; places moved to a shared system would not be those its `obsm['spatial']` holds; `tissue_<image>_scalef` can say neither where an image begins nor pixels that are not square, and MERFISH images have both; a key of its own is one scanpy does not take for a scale | drawing a turned image; the outlines and the molecules; a table in priority order from Python, which would need the shapes read there too |
+| 2026-12-23 | whole numbers of an image wider than a byte are drawn from the 0.2nd to the 99.8th percentile of its coarsest size, as whole ranks without interpolation (`reader/tissue.js` `drawnRange`; both writers alike) | a microscope counts to 65,535, and held to 255 its image is white; the coarsest size is the smallest read and gives one range to every tile; whole ranks give the same bytes in JavaScript, Python and R. In a real 16-bit nuclear stain (mouse liver, 6,432 pixels a side) the brightest pixel is twice the 99.8th percentile | a range of each tile, which would show seams; from the smallest to the largest: that stain's median pixel is drawn at 15 of 255 and not 29, and one hot pixel at 65,535 brings it to 4 |
 | 2026-10-26 | h5Seurat (SeuratDisk's own HDF5 layout of a Seurat object) is recognized and refused with what to do (`views/h5seurat.js`) | SeuratDisk has been unmaintained since 2023, and an `.rds` of the same object opens directly | — |
+| 2026-12-23 | the cells of a Seurat object are the rows of its `meta.data`; an assay of a part of them (`SketchData()`'s) is a modality of its own cells, and the reductions and graphs that name it (`assay.used`) and list its cells are that modality's (`transcode/seurat.js`) | Seurat's own `Cells()` of an object are those rows, whatever its default assay holds; an embedding of 300 of 2,000 cells under the name `X_umap` would open before the projected one of all of them | the default assay's cells as the dataset's; a sketch's embedding or graph as one of every cell; leaving its graphs out |
+| 2026-12-23 | an assay or an alternative experiment kept outside the file is left out and named where another is read; only the one the object is shown by is refused (`orLeftOut`, `transcode/refusals.js`) | the rest of the object is in the file, and the refusal's R line would load a matrix the person may not want | refusing the object for any part of it |
+| 2026-12-23 | an HDF5 matrix whose stored chunks are larger than what is kept of decoded chunks (the values and positions of one matrix together more than the `decodedBlocks` share, {doc}`27_decisions_memory_model`) is read once, as a stream, into a store of this browser in our own chunks, and read from there (`transcode/large-chunks.js`, by the pass an R object takes: its price, progress, storage and the next visit are the same); everything else of the file is read in place | R's HDF5 writers store a sparse matrix as one chunk by default (DropletUtils' `write10xCounts`, rhdf5), 2 to 4 GB of values once unpacked: a gene or a pass would unpack all of it, every time, into one array many engines refuse. As a stream its memory is that of a few pieces, whatever its size: shuffled bytes are written as they come and read back side by side | refusing such a file by its size; keeping the unpacked chunk in memory; a second way of keeping a converted matrix |
 | 2026-11-01 | when a file holds several single-cell objects the person picks one (`transcode/session.js`) | — | choosing for the person |
+| 2026-12-23 | a matrix saved alone in an R file opens as X, its rows the genes and its columns the cells (`transcode/r-bare-matrix.js`), and the Dataset box says so; a list is opened to its elements, each offered as an object of a `save()` file is; cellucid-r reads a matrix given as `data` the same way | GEO series hold such files; R's single-cell packages hold a matrix genes × cells, and nothing in the file says it | guessing which way round it is from its names; offering the matrices beside a single-cell object, which are its parts; a data frame, whose columns are not known to be cells before all of it is read |
+| 2026-12-23 | a read of the reader that another takes the place of with the same cells (a text matrix read further, `swapOnto`) is asked again of the one there now (`anndata-reader-worker.js` `handleMessage`), unless part of its answer was sent | a marker run pressed while a folder's matrix was being read in was refused as canceled, with nothing the person had done; the two readers hold the same cells, so the answer is the same |
 
 ## Measurements that justify it
 
@@ -1083,6 +1243,7 @@ named):
 | 3M Zarr, 1% uniform obs names | heap 931 → 8 MB |
 | a column of 1,029,016 categories (1.2M-cell CELLxGENE atlas, real S3), 1% uniform | labels sent to the page 1,029,016 → 12,050, worker heap 216 → 94 MB, same 38.9 MB downloaded |
 | 2,058,652-cell MatrixMarket stream (GEO, Node) | first view 19.8 s / 106 MB, against at least 7 min for the whole 3.95 GB stream |
+| Several samples as one dataset, files of this computer, Chromium, 12 CPUs (first view · every gene · storage · the renderer's peak memory) | 8 MatrixMarket samples of 10,000 cells 1.5 s · 21 s · 0.6 GB · 1.2 GB; 50 of them 6.9 s · 103 s · 3.8 GB · 1.4 GB; 100 of them 9.5 s · 120 s (genes of 787,829 cells) · 5.9 GB · 2.3 GB; 8 `.h5ad` of 100,000 cells 3.6 s · 66 s (787,514 cells) · 5.9 GB · 2.1 GB |
 
 Reads of genes and cells (Suo unless named; Node and a local `.h5ad` unless
 named):
@@ -1177,7 +1338,8 @@ not tied to one.
 | The inverse of the kept rows (`KeptPositions`) | every cell of a 50M-cell priority-ordered store | 1.07 GB as a table (2^27 slots of 8 bytes) against 200 MB as an array, used once an array holds fewer bytes than the table; its graph's first rows read in 2.26 s, then 0.18 s |
 | Placing each cell of an order by a bit per cell of the file instead of a search of `kept` (`data/cell-identity.js`) | 10M open cells of 20M, Node | 0.08 s against 3.3 s |
 | `keptRanks` (the bits of the open cells) against a search of `kept` a cell | a 50% share of 10M cells put in priority order in place | 2.4 s for the search |
-| The cell-order digest keeps its words in locals (`cell-order-digest.js`) | a 10M-cell opening | an array of three cost the digest a third of its time |
+| The digest of the cells and of an obs column is one fold over a block of 32-bit words (`foldWords`, `cell-order-digest.js`), its constants signed 32-bit integers and the original positions an array | a column of 1M numbers folded for the first time in a page | with constants past 2^31, which an engine adds as doubles, and a call a cell for its position: 76 ms in Firefox, 60 in Chromium, 130 in WebKit; so: 47, 36 and 85 |
+| An obs column's digest is folded in the reader worker, a part of 2^20 cells copied at a time (`fieldDigest`, `sumObsField`) | coloring by a number, Firefox, until the page is at rest | folded on the page's thread by the autosave that follows: 164 ms for 1M cells and 937 for 10M; in the worker 147 and 841. A copy of a part takes 2 to 3 ms |
 | Cell-order sums taken after the payload is handed over, a slice at a time (`embedding-payload.js`) | 10M cells | hashing each cell cost a first view 0.1-0.15 s, and the next request waited 154 ms behind the sums |
 | `placedBounds` as a loop a width with its bounds in locals | 10M-cell openings | a call and an array a value cost tens of milliseconds a pass |
 | Pointer lookups by bucket (`RowPointers`) | the pointers of 5M kept rows in view order, a 5M-cell induced subgraph | a binary search over millions of ranges misses the cache at nearly every step: 11 s of the build; bucketed (about one range a bucket) a lookup searches a few, and the pointers are read in one pass over the rows ascending, ranges a few pointers apart as one |
@@ -1226,6 +1388,7 @@ not tied to one.
 | Cost of a cell subset by genes against by rows (`sourceWeight`) | two large groups of a 1M-cell CSR `.h5ad` over 5 MB/s | read from the built index in memory, not as 400 MB of rows again |
 | A gene's kept entries alone | 100 genes of a 1% subsample, 150 ms at 5 MB/s | reading the values of the kept entries' runs (one round trip more) took 3.2 s against 2.7 s for 13% fewer bytes, so it is read only when the value chunks it would skip cost more than the round trip |
 | `subsetCells` orders the cells by row with a two-pass 16-bit radix sort | a million cells | a comparison sort took a quarter of a second |
+| An analysis's first pass read in runs of genes (`_columnsOfFirstRows`), against a read a gene | differential expression of two cell types, every gene, Chromium on 8 cores of a Xeon Gold 6142 beside other jobs, builds turn about: pbmc10k (11,769 cells, 33,538 genes; 4 rounds) and Garcia (219,731 cells, 8,192 genes; 3 rounds) | 1.96 s (1.93-2.12) against 3.16 s (3.07-3.21), and 1.19 s (1.17-1.20) against 1.82 s (1.76-1.87) |
 | Keeping a run's entries on a decode worker | every gene of the rebuilt Suo in its two largest cell types, a local file in Chromium | 305-326 ms with about 150 ms of it keeping entries on the reader thread, 206-215 ms with the workers keeping them, against 150 ms for reading the whole of `X` |
 | Nested `uns` entries are left to the reading that needs them | a CELLxGENE file's objects | about half of its objects are the children of nested `uns` entries (the HLCA's: 259), so opening loads an AnnData group to depth 2 |
 | A dense expression matrix is not indexed ahead of need (`reader/matrices.js` `prepareMatrix`) | one dataset of 28,317 x 3,136 float32 values, read from disk | its index holds every value: 663 MB resident when built at open, for a dataset whose genes may never be shown; built when the first gene is asked for it took 549 ms |
@@ -1237,6 +1400,7 @@ not tied to one.
 | What | Conditions | Result |
 |---|---|---|
 | A kept file rewritten in place while it is read (why none is: a kept thing's last use is its record's, `data/kept/catalog.js`) | WebKit, a file a worker rewrites through a synchronous access handle while the page reads it | 5 of 2,645 reads refused and logged without a lock around both, none of 3,001 under one; Chromium and Firefox refuse none either way |
+| A file's handle is held until its synchronous access handle is there (`formats/io/sync-access.js` `openSyncAccess`, the one place that asks for one) | Chromium 158, a 10,000-cell SingleCellExperiment `.rds` opened by link, a new profile each time, several browsers at once on few cores; the builds in turn on one node | let go, 32 of 1,255 openings stood without end; held, none of 630. In the 18 of them that were followed step by step the call without an answer was `createSyncAccessHandle()` on a file just made, in a folder of its own, with the files before it closed and room left. Why it is not answered is not known: on a bare page, 300 calls at once with garbage collected meanwhile lost 193 in one round, and none in 11,814 rounds after it, held or not |
 | The `names` attribute of an R matrix's numeric payload is never read (`transcode/r-object.js`) | a 100,000-cell SingleCellExperiment | arithmetic on `@x` in R leaves one name per stored value on it, and decoding those strings cost 7 of the 10.7 s pass |
 | Stage size of a transcode payload write (`transcode/entries.js`) | an origin-private file | a megabyte a write at 2.6 times the rate of 64 KB writes in Chromium (670 against 260 MB/s; Firefox 1.7 against 1.2 GB/s) |
 | A text table of cells read in one pass without keeping its bytes (`transcode/tables.js`) | a 2M-row table of 30 columns | 0.6 GB less than when its bytes were kept for a second pass |
@@ -1302,6 +1466,45 @@ took before the catalog: a record here is about 600 bytes with its `about`,
 and the page was not idle. Not measured: a mount of results beside these
 records (with the computed store), and these walks in a worker.
 
+**A storage that gives no answer** (2026-12-22, Playwright's engines on Linux,
+one node; seconds until the dataset's name showed):
+
+| Case | One clock a question, IndexedDB's open only | One budget for all |
+|---|---|---|
+| Chromium, a link opened before, the storage healthy | 7.9 | 4.6 |
+| Chromium, the same link, the private file system / IndexedDB's transactions / the Web Locks silent | never (20 s waited) | 9.3 / 9.6 / 8.7 |
+| Chromium, the same link, IndexedDB's open silent | 13.4 | 9.7 |
+| Firefox, a catalog's dataset on a first visit, each sync of the private file system's files delayed by 1 s | 13.5 | 10.8 |
+| Firefox, the same, delayed by 6 s | never (60 s waited) | 11.1 |
+
+The two healthy figures are one opening each on a shared node: they show no
+cost, not a gain. Firefox makes about 12 syncs one after another before the
+private file system answers a new site for the first time, so a disk of about
+400 ms a sync is silent for the whole budget.
+
+How long four databases asked for together take until the last is open, every
+sync of the browser delayed by 100 ms (seconds; a profile on disk). At 300 and
+1000 ms the times grow in proportion, except Firefox in a new browser session,
+which at 1000 ms had not opened them after 170 s:
+
+| Engine | A site's first visit | After a reload | In a new browser session | A sync that spends the five seconds, first visit |
+|---|---|---|---|---|
+| Chromium | 2.1 | 0.0 | 0.1 | 240 ms |
+| Firefox | 7.3 | 0.2 | 1.1 | 70 ms |
+| WebKit | 9.4 | 0.8 | 0.0 | 55 ms |
+
+So the limit is passed on a first visit, when nothing is kept yet, or later on
+a disk that takes about half a second a sync in Firefox and WebKit, several
+seconds in Chromium. A busy disk does reach it: in one test run the specs with
+a profile on one node's disk mostly took two to six times as long for four
+minutes, and in four of them the page had no answer within the five seconds
+(how long a sync took on that node was not measured).
+
+A first visit makes two databases since those that are only read are not made
+(2026-12-23). In Firefox at 200 ms a sync (one walk each, a profile on disk)
+the history's answered 5.9 s after the page asked for it, where it took 13.4 s
+among five.
+
 **What a record counts, against the files on disk** (2026-11-22;
 `compute-long-day.spec`'s two kept-data cases compare each record with every
 file of its directory in the origin-private file system, identical in
@@ -1321,6 +1524,37 @@ record with its directory's files; before the change it failed for the first
 four kinds it reaches (41,234 of 41,792; 70,000 of 70,290; 43,212 of 138,076;
 0 of 14,569). `computed-store-contract` compares a result's record with its
 file, its entries and its page checks (1,531,141 counted of 1,531,513 before).
+
+### What a browser removes by itself
+
+Firefox with Enhanced Tracking Protection on *Strict* takes a site for a bounce
+tracker when, 45 days or more after the last click, tap or key on it, a visit
+ends or a new one begins with the page's `load` not yet come, or come more than
+10 s after the page's answer, and an hour later removes what it keeps. The code
+the page asks for before `load` is what makes `load` late. Measured in
+Playwright's Firefox with that protection on and its waits cut to 2 s, the
+page over HTTP/1.1 on a line held to a rate; "removed" is `localStorage` and the
+private file system, both empty.
+
+| How the page asks for its code | 2.4 Mbit/s | 1 Mbit/s | 0.8 Mbit/s | 0.6 Mbit/s |
+| --- | --- | --- | --- | --- |
+| as it does (`modulepreload` links) | `load` at 4.2 s, kept | 9.9 s, kept | 12.3 s, removed | 16.3 s, removed |
+| the same links at a low priority | 4.0 s, kept | 8.5 s, kept | 10.6 s, removed | 13.9 s, removed |
+
+Three other ways of asking before `load` were tried with the code made 12 s
+late: `fetch()`, `import()` alone and `rel=preload as=script` are each removed.
+Two keep the site from being taken for a tracker, and both cost every visitor
+time to the first cells (medians of 6 visits against the page as it is):
+
+| How the page asks for its code | First visit at 2.4 Mbit/s | Second visit, or a fast line |
+| --- | --- | --- |
+| after `load` | 0.8 s later in Chromium, 0.5 s in WebKit | 0.07 s later in Chromium and Firefox |
+| by a worker | not measured | 0.14 to 0.26 s later in Chromium and Firefox |
+
+So only a line below about 1 Mbit/s, one setting of one browser and 45 days
+without a press meet the rule, and no way past it is free for the rest. A granted
+`navigator.storage.persist()` was tried too: everything was removed all the
+same. HTTP/2 was not measured.
 
 ## Tried and reverted
 
@@ -1489,7 +1723,7 @@ file, its entries and its page checks (1,531,141 counted of 1,531,513 before).
 | Segments, store order, every stored row's index restricted to a share (`wholeIsCheaper`, `PassRates`) | `data/anndata/prefix-column-index.js`, `data/anndata/reader/gene-segments.js` | `subsample-share-cost-contract`, `share-restricted-whole-contract`, `anndata-sparse-columns-contract`, `subsample-gene-read-memory` |
 | Two forms of a gene, gene delivery | `data/column-forms.js`, `data/gene-delivery.js`, `app/analysis/data/gene-route.js` | `gene-delivery-contract`, `expression-transform` |
 | Kept indexes, code fingerprints | `data/anndata/kept-column-index.js`, `data/anndata/transcode/space.js`, `data/anndata/transcode/kept-format.js`, `data/anndata/transcode/kept-journal.js`, `data/anndata/transcode/kept-code-fingerprints.js` | `kept-column-index-contract`, `transcode-cache-contract`, `kept-parts-contract`, `kept-code-fingerprints-contract` |
-| The catalog of kept data, its locks, room and idle collection; the merge of a file's journals | `data/kept/catalog.js`, `data/kept/locks.js`, `data/kept/room.js`, `utils/memory-database.js`, `data/anndata/transcode/space.js`, `data/kept/kept-parts.js`, `data/column-store-placement.js`, `app/ui/modules/kept-stores-line.js`, `app/ui/modules/kept-stores-dialog.js` | `kept-catalog-contract`, `kept-catalog-bounds`, `transcode-space-contract`, `transcode-cache-contract`, `kept-parts-contract`, `kept-store-file-locks-contract`, `kept-stores-dialog`, browser `kept-parts.spec` |
+| The catalog of kept data, its locks, room and idle collection; the merge of a file's journals | `data/kept/catalog.js`, `data/kept/locks.js`, `data/kept/room.js`, `utils/memory-database.js`, `data/anndata/transcode/space.js`, `data/kept/kept-parts.js`, `data/column-store-placement.js`, `app/ui/modules/kept-stores-line.js`, `app/ui/modules/kept-stores-dialog.js`, `utils/storage-wait.js` | `storage-silent-contract`, `kept-catalog-contract`, `kept-catalog-bounds`, `transcode-space-contract`, `transcode-cache-contract`, `kept-parts-contract`, `kept-store-file-locks-contract`, `kept-stores-dialog`, browser `kept-parts.spec` |
 | Page gene sample, top-up | `app/state/managers/field/gene-sample.js` | `gene-sample-contract`, browser `gene-sample.spec` |
 | Genes read for (steps, estimate, Read / Stop, the links to it), the Session sections | `app/ui/modules/gene-read-control.js`, `app/ui/modules/session-sections.js` | `gene-read-control-contract`, browser `gene-sample.spec` |
 | Reading again, growth in place, progressive opening | `data/anndata-reader-worker.js`, `data/anndata-file-source.js`, `data/open-cells-work.js`, `app/open-cells-resize.js`, `app/state/managers/open-cells.js`, `data/anndata/progressive-open.js`, `data/anndata/decoded-chunks.js`, `data/opening-cost.js` | `open-cells-resize-state`, `progressive-subsample`, browser `progressive-subsample.spec`, `open-cells-folder-reuse` |

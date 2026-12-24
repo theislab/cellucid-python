@@ -20,11 +20,19 @@ view: a node a group, at the group's centroid in the embedding the view
 shows, and an edge between two joined groups. Read on the cells, it shows
 which groups lead into which.
 
-```{figure} ../../../_static/screenshots/web_app/paga-overlay-block.svg
-:alt: Placeholder for two screenshots of the PAGA graph block of the Visualization panel, in the light and the dark theme: Show PAGA graph on, Edges Above threshold, Edge threshold 0.10, Node size, Edge width and Opacity, and the status line under them.
+```{figure} ../../../_static/screenshots/web_app/paga-overlay-block-light.svg
+:alt: Placeholder for a screenshot of the PAGA graph block of the Visualization panel: Show PAGA graph on, Edges Above threshold, Edge threshold 0.10, Node size, Edge width and Opacity, and the status line under them.
 :width: 480px
 
-The **PAGA graph** block, in the light and the dark theme.
+The **PAGA graph** block, with the edges of a connectivity of 0.10 and more
+drawn.
+```
+
+```{figure} ../../../_static/screenshots/web_app/paga-overlay-block-dark.svg
+:alt: Placeholder for a screenshot of the same PAGA graph block in the dark theme.
+:width: 480px
+
+The same block in the dark theme.
 ```
 
 ## When it is offered
@@ -71,6 +79,10 @@ short.
   **Transitions** are arrows that end at the rim of their target.
 - **Names.** The nodes carry no labels of their own. Turn on the centroid
   labels of the groups field: they sit at the same points.
+- **Over and under.** The graph lies over the cells, the rings of the
+  highlighted cells, the neighbor-graph edges (**Show connectivity edges**)
+  and the vector field, and under the centroids' points and labels: on screen
+  and in every figure.
 - **In 3D** the nearer node covers the farther one. A view switched to another
   embedding draws the graph at that embedding's centroids. A group none of
   whose cells has a place in the embedding has no node.
@@ -96,7 +108,9 @@ the nodes. Other things it says:
 - `Not drawn: clusters changed` (the groups field named) when the field's
   categories are no longer the ones PAGA was computed on: it was clustered
   again, or two categories were merged. A category you only renamed counts as
-  itself. Compute PAGA again on the field as it is now;
+  itself. Compute PAGA again on the field as it is now. A PAGA by a field of your
+  own follows that field, renamed or not, and is drawn again when you undo the
+  change or restore the field;
 - `Not drawn: it has no tree` (or `transitions`) when the result does not
   record the edges chosen: choose other **Edges**;
 - `Not drawn: see (i)` when the result could not be read, with the reason

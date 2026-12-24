@@ -47,9 +47,10 @@ process has one start and four ends. What the sample holds:
 
 ## 1. Open the sample
 
-In the **Session** panel, under **Sample dataset**, choose **Pancreatic
-endocrinogenesis (scVelo)**. It opens on its 3D UMAP; press `2` for the 2D
-UMAP (`X_umap`), the embedding its velocity was projected on. In
+Choose **Pancreatic endocrinogenesis (scVelo)** among the samples of the window
+Cellucid begins with (with another dataset open: **Session › Open data › Sample
+dataset**). It opens on its 2D UMAP (`X_umap`), an embedding
+its velocity was projected on; press `3` for the one in 3D. In
 **Coloring & filtering**, color by `clusters`.
 
 ## 2. DPT from the ductal cells
@@ -62,11 +63,11 @@ Under **Root**, choose the field `clusters` and the category **Ductal**. The
 word beside **Root** says **Earliest cell**: the run takes the Ductal cell at
 the end of the first diffusion component facing away from the other cells,
 the cell a scanpy tutorial picks by hand. The line now says
-`Needs diffusion map · about …`: the sample stores no diffusion map, so one is
+`First diffusion map · ~…`: the sample stores no diffusion map, so one is
 computed first, from the sample's neighbor graph. Press **Run**.
 
 ```{figure} ../../../_static/screenshots/analysis/compute-trajectory-root-ductal.svg
-:alt: Placeholder for a screenshot of the Trajectory row open on DPT on the Pancreas sample: Root with Earliest cell, clusters and Ductal, and the status line Needs diffusion map above Run.
+:alt: Placeholder for a screenshot of the Trajectory row open on DPT on the Pancreas sample: Root with Earliest cell, clusters and Ductal, and the status line First diffusion map above Run.
 :width: 280px
 
 DPT with its root set to the Ductal cells of `clusters`.
@@ -100,8 +101,8 @@ none; this sample stores one, so it changes nothing here):
 ```python
 adata.uns.setdefault("neighbors", {"connectivities_key": "connectivities", "distances_key": "distances", "params": {"method": "umap", "n_neighbors": int(adata.obsp["connectivities"].nnz / adata.n_obs)}})
 sc.tl.diffmap(adata, n_comps=15, random_state=0)
-cells = np.flatnonzero(adata.obs["clusters"] == "Ductal"); dc = adata.obsm["X_diffmap"][:, 1]
-root = int(cells[np.nanargmin(dc[cells])] if np.nanmean(dc[cells]) <= np.nanmean(np.delete(dc, cells)) else cells[np.nanargmax(dc[cells])])
+cells = np.flatnonzero(adata.obs["clusters"] == "Ductal"); first = adata.obsm["X_diffmap"][:, 1]
+root = int(cells[np.nanargmin(first[cells])] if np.nanmean(first[cells]) <= np.nanmean(np.delete(first, cells)) else cells[np.nanargmax(first[cells])])
 adata.uns["iroot"] = root
 sc.tl.dpt(adata, n_dcs=10)
 ```
@@ -127,11 +128,12 @@ position names another cell there, and the replay says so
 
 DPT orders the cells, but does not say which end each cell is heading to.
 Palantir does. In **Compute › Trajectory**, choose **Palantir**. Set **Root**
-as before (`clusters`, **Ductal**). Under **Terminal states**, choose the field
-`clusters` and the categories **Alpha**, **Beta**, **Delta** and **Epsilon**:
-the four ends of the process. (Left to Automatic, Palantir's rule finds too few
+as before (`clusters`, **Ductal**). Under **Terminal states**, choose
+**Categories of…**, the field `clusters` and its **Alpha**, **Beta**, **Delta**
+and **Epsilon**: the four ends of the process. (Left at **Found automatically**,
+Palantir's rule finds too few
 ends on this sample to tell fates apart; the result would say so.) The
-line says `Needs Palantir map · up to …`: Palantir's diffusion maps are
+line says `First Palantir map · up to …`: Palantir's diffusion maps are
 computed first, from the sample's PCA, and the time is of the most refinements
 the run can make. Press **Run**.
 
@@ -167,8 +169,8 @@ The same in Palantir, from the same root:
 ```python
 palantir.utils.run_diffusion_maps(adata, n_components=10, knn=30, pca_key="X_pca", seed=0)
 palantir.utils.determine_multiscale_space(adata)
-cells = np.flatnonzero(adata.obs["clusters"] == "Ductal"); dc = adata.obsm["DM_EigenVectors"][:, 1]
-root = int(cells[np.nanargmin(dc[cells])] if np.nanmean(dc[cells]) <= np.nanmean(np.delete(dc, cells)) else cells[np.nanargmax(dc[cells])])
+cells = np.flatnonzero(adata.obs["clusters"] == "Ductal"); first = adata.obsm["DM_EigenVectors"][:, 1]
+root = int(cells[np.nanargmin(first[cells])] if np.nanmean(first[cells]) <= np.nanmean(np.delete(first, cells)) else cells[np.nanargmax(first[cells])])
 early_cell = adata.obs_names[root]
 palantir_of = adata[np.isfinite(adata.obsm["DM_EigenVectors_multiscaled"]).all(axis=1)].copy()
 terminal_states = palantir.utils.find_terminal_states(palantir_of, ["Alpha","Beta","Delta","Epsilon"], "clusters")
@@ -206,7 +208,8 @@ clusters joined at 0.10 or more among the 14 PAGA joins at all. Choose
 PAGA's graph of the clusters at threshold 0.1, over the cells.
 ```
 
-In the **Figure export** panel choose **SVG** and press **Export**: the figure
+In the **Figure export** panel open **Download**, choose **SVG** and press
+**Export**: the figure
 draws the same graph, one node a cluster and the same edges, with a key in
 its legend ({doc}`../c_core_interactions/09_paga_graph_overlay`).
 
@@ -261,10 +264,12 @@ The velocity overlay over the pseudotime: the flow runs up the order.
 
 ## 8. Keep it
 
-Everything you computed is in the history and in this browser. To take it
-elsewhere:
+Everything you computed is in the history and in this browser. Choose the
+dataset under **My datasets** in the window Cellucid begins with, and it is
+back; chosen among the samples instead, press **Continue** under *Continue
+where you left off?*. To take it elsewhere:
 
-- **A session** (**State › Session › Share…**, then **Save file**): the whole
+- **A session** (**State › Session › Save…**, then **Save file**): the whole
   history with the computed results. The diffusion maps are intermediates:
   shared with **Compute on open**, they travel as their recipes and are
   computed again where the file is opened ({ref}`compute-kept`).
@@ -286,7 +291,8 @@ elsewhere:
   computed on: rename a category and it is still written; merge two and it is
   left out, saying why.
 - **Python or R**: `cellucid.apply_cellucid_session_to_anndata()` (Python) or
-  `cellucid_apply_session()` (R) writes the session's results onto your own
+  `cellucid_apply_session()` (R), called with `dry_run=False` (R:
+  `dry_run = FALSE`), writes the session's results onto your own
   object: the fates as a data frame (Python) or a reduction whose columns are
   the terminal states (R), the trends of each lineage, the root as scanpy's
   `iroot`, computing nothing

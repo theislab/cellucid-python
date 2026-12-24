@@ -8,7 +8,9 @@ made in it (origin ``computed``: Leiden's labels, a QC metric, a Gene
 signature's scores),
 gene sets, the filter's visible cells and the cells it opened. :func:`pull`
 writes them onto ``obs`` -- the global ``obs`` of a MuData -- and the gene
-sets into ``uns['cellucid']['gene_sets']``, from a live viewer
+sets into ``uns['cellucid']['gene_sets']``, and gives the object's own
+columns and categories the names the person gave them in the viewer
+(:mod:`._viewer_names`), from a live viewer
 (:class:`~cellucid.AnnDataViewer`) or from what the web app exports with no
 notebook at all: obs-column CSV files, GMT files and ``.cellucid-session``
 files.
@@ -53,12 +55,21 @@ import numpy as np
 import pandas as pd
 
 from .._anndata_files import is_mudata
-from .._contracts import _require_dataset_id
+from .._cell_names import index_names, row_names
 from .._exact_integers import as_exact_text, holds_unsafe_integers
 from .._plural import plural
-from ._columns import categorical_column, continuous_column, membership_column, write_columns
+from .._whole_file import replaced_whole
+from ._columns import (
+    categorical_column,
+    continuous_column,
+    membership_column,
+    whole_or_as_it_was,
+    write_columns,
+)
 from ._highlights import highlight_column
+from ._primitives import RoundTripError
 from ._records import _ColumnPlan
+from ._viewer_names import WrittenNames, write_viewer_names
 
 #: The ``uns['cellucid']`` key recording what :func:`pull` wrote.
 PULLED_KEY = "pulled"
@@ -74,12 +85,22 @@ KIND_ROW = "kind"
 #: What a column of an obs-column CSV holds (its kind row).
 CSV_KINDS = ("highlight", "categorical", "continuous")
 #: The first cell of an obs-column CSV's third row, which lists each
-#: categorical column's categories in the field's order (a JSON array of
-#: strings; empty for the other kinds).
+#: categorical column's categories as its legend lists them, an ordered
+#: column's in its own order (a JSON array of strings; empty for the other
+#: kinds).
 CATEGORIES_ROW = "categories"
 #: Where a pull read a result: the live viewer (a file's results carry the
 #: file's name).
 VIEWER_SOURCE = "viewer"
+
+#: Why a viewer's pull does not write what an ``unsent`` result names, and what does.
+_UNSENT_WORDS = {
+    "no-values": "computed earlier, and its values are not in the browser: color by it in the viewer, then pull again",
+    "not-obs": "no column of obs: apply the session to write it (viewer.request_session(), then viewer.apply_session_to_anndata())",
+}
+
+#: Why a pull does not write a field this session pushed: the object has it.
+_PUSHED_WORDS = "pushed from a notebook (include_pushed=True brings it back)"
 
 _CONFLICT_RULES = frozenset({"error", "replace", "suffix"})
 
@@ -143,18 +164,54 @@ class PullSummary:
 
     ``columns`` maps each ``obs`` column written to what it holds (``kind``,
     ``id``, ``pulled_from`` and the result's label, key or page);
-    ``removed`` lists the columns of an earlier viewer pull whose result the
-    viewer no longer holds; ``gene_sets`` maps each gene set brought to its
+    ``renamed_columns`` maps each column of the object's own that was renamed
+    to its new name, and ``renamed_categories``, by column (its name now), each
+    category to its new one; ``removed`` lists the columns of an earlier
+    viewer pull whose result the viewer no longer holds, and the computed
+    elements by groups that are no longer there (``uns/paga``, once two
+    clusters are one); ``gene_sets`` maps each gene set brought to its
     genes, and ``removed_gene_sets`` names the gene sets of an earlier viewer
-    pull the viewer no longer holds; ``skipped`` names results left out and
-    why.
+    pull the viewer no longer holds; ``skipped`` names what the viewer holds
+    and the pull did not write, and why.
     """
 
     columns: dict[str, dict[str, Any]] = field(default_factory=dict)
+    renamed_columns: dict[str, str] = field(default_factory=dict)
+    renamed_categories: dict[str, dict[str, str]] = field(default_factory=dict)
     removed: list[str] = field(default_factory=list)
     gene_sets: dict[str, list[str]] = field(default_factory=dict)
     removed_gene_sets: list[str] = field(default_factory=list)
     skipped: dict[str, str] = field(default_factory=dict)
+
+    def __repr__(self) -> str:
+        categories = sum(map(len, self.renamed_categories.values()))
+        counts = {
+            f"{plural(len(self.columns), 'column')} written": len(self.columns), "removed": len(self.removed),
+            f"{plural(len(self.renamed_columns), 'column')} renamed": len(self.renamed_columns),
+            f"{plural(categories, 'category', 'categories')} renamed": categories,
+            plural(len(self.gene_sets), "gene set"): len(self.gene_sets),
+            f"{plural(len(self.removed_gene_sets), 'gene set')} removed": len(self.removed_gene_sets), "not written": len(self.skipped),
+        }
+        lines = [f"PullSummary({', '.join(f'{count:,} {what}' for what, count in counts.items() if count) or 'nothing to write'})"]
+        for what, names in (
+            ("columns", self.columns), ("removed", self.removed), ("gene_sets", self.gene_sets), ("removed_gene_sets", self.removed_gene_sets),
+        ):
+            if names:
+                lines.append(f"{what}: {', '.join(names)}")
+        renames = [("renamed_columns", self.renamed_columns)]
+        renames += [(f"renamed_categories of {column}", names) for column, names in self.renamed_categories.items()]
+        lines += [f"{what}: {', '.join(f'{old} is now {new}' for old, new in names.items())}" for what, names in renames if names]
+        if self.skipped:
+            lines.append(f"skipped:{_left_out_lines(self.skipped)}")
+        return "\n".join(lines)
+
+
+def _left_out_lines(skipped: Mapping[str, str]) -> str:
+    """What a pull did not write, a line for each reason, naming every result it is the reason of."""
+    named: dict[str, list[str]] = {}
+    for name, why in skipped.items():
+        named.setdefault(why, []).append(name)
+    return "".join(f"\n  {', '.join(names)}: {why}" for why, names in named.items())
 
 
 # ---------------------------------------------------------------------------
@@ -213,22 +270,23 @@ def write_gmt(
         cellucid-r's ``cellucid_read_gmt()``.
     """
     if not isinstance(gene_sets, Mapping):
-        raise TypeError("gene_sets must map each set name to its genes")
+        raise RoundTripError("gmt-sets", "gene_sets must map each set name to its genes")
     descriptions = {} if descriptions is None else dict(descriptions)
     lines: list[str] = []
     taken: set[str] = set()
     for name, genes in gene_sets.items():
         clean_name = _clean_gmt_text(name)
         if not clean_name:
-            raise ValueError("A gene set needs a name")
+            raise RoundTripError("gmt-set-name", "A gene set needs a name")
         if isinstance(genes, str):
-            raise TypeError(f"Gene set {name!r} must list its genes, not one string")
+            raise RoundTripError("gmt-genes", f"Gene set {name!r} must list its genes, not one string")
         clean_genes = dict.fromkeys(gene for gene in (_clean_gmt_text(gene) for gene in genes) if gene)
         lines.append("\t".join([
             unique_gene_set_name(clean_name, taken), _clean_gmt_text(descriptions.get(name, "")), *clean_genes,
         ]))
     target = Path(path).expanduser()
-    target.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    with replaced_whole(target) as partial:
+        partial.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8", newline="\n")
     return target
 
 
@@ -262,13 +320,13 @@ def _uns_record(target: Any) -> dict[str, Any]:
     if cellucid is None:
         return {}
     if not isinstance(cellucid, Mapping):
-        raise TypeError("uns['cellucid'] must be a dictionary if present")
+        raise RoundTripError("object-uns", "uns['cellucid'] must be a dictionary if present")
     return dict(cellucid)
 
 
 def _require_conflict_rule(value: object) -> str:
     if value not in _CONFLICT_RULES:
-        raise ValueError(f"on_conflict must be one of {sorted(_CONFLICT_RULES)}, not {value!r}")
+        raise RoundTripError("pull-option-value", f"on_conflict must be one of {sorted(_CONFLICT_RULES)}, not {value!r}")
     return str(value)
 
 
@@ -366,12 +424,6 @@ def _result_candidates(
     skipped (with why)."""
     n_obs = int(target.n_obs)
     index = target.obs_names
-    for result in results:
-        if result.n_obs != n_obs:
-            raise ValueError(
-                f"The viewer shows a dataset of {result.n_obs} {plural(result.n_obs, 'cell')} and this object has {n_obs}: "
-                "pull into the object the viewer was opened on, with its cells in the same order."
-            )
     open_cells = _open_cells(results)
     candidates: list[_Candidate] = []
     skipped: dict[str, str] = {}
@@ -394,7 +446,7 @@ def _result_candidates(
         elif result.kind in {"categorical", "continuous"}:
             origin = meta["origin"]
             if origin == "notebook" and not include_pushed:
-                skipped[f"{result.kind}:{result.id}"] = "pushed from a notebook (include_pushed=True brings it back)"
+                skipped[f"{result.kind}:{result.id}"] = _PUSHED_WORDS
                 continue
             if not fields:
                 continue
@@ -422,6 +474,10 @@ def _result_candidates(
             wanted = VISIBLE_COLUMN
             values = membership_column(n_obs, result.cells, open_cells=open_cells, index=index)
             info = provenance
+        elif result.kind == "unsent":
+            if fields:
+                skipped[result.id] = _UNSENT_WORDS[meta["reason"]]
+            continue
         else:
             continue
         candidates.append(_Candidate(key=key, wanted=wanted, values=values, info=info, colors=colors))
@@ -436,7 +492,7 @@ def _name_candidates(
     record = _uns_record(target)
     previous = record.get(PULLED_KEY) or {}
     if not isinstance(previous, Mapping):
-        raise TypeError("uns['cellucid']['pulled'] must be a dictionary")
+        raise RoundTripError("object-record", "uns['cellucid']['pulled'] must be a dictionary")
     columns = set(map(str, target.obs.columns))
     ours: dict[_ResultKey, str] = {}
     written_by: dict[str, str] = {}
@@ -453,7 +509,8 @@ def _name_candidates(
         for candidate in candidates
     ]
     if naming.conflicts:
-        raise ValueError(
+        raise RoundTripError(
+            "pull-name-taken",
             "These obs columns exist already and no pull from the same source wrote them: "
             + ", ".join(repr(name) for name in naming.conflicts)
             + ". Pass on_conflict='replace' to overwrite them, on_conflict='suffix' to write "
@@ -541,26 +598,31 @@ def _write_pull(
     gene_sets: Sequence[tuple[_ResultKey, str, dict[str, Any]]] | None,
     held_gene_sets: set[_ResultKey] | None,
     skipped: dict[str, str],
+    names: WrittenNames,
 ) -> PullSummary:
     """Write the named columns and the gene sets (None: leave them) onto
-    ``target`` at once, and record what was written."""
-    write_columns(target, plans, remove=list(remove))
-    record = _uns_record(target)
-    pulled = {
-        str(name): info for name, info in previous.items() if name not in remove and name in target.obs.columns
-    }
-    pulled.update({plan.name: copy.deepcopy(plan.metadata) for plan in plans})
-    record[PULLED_KEY] = pulled
+    ``target`` at once, and record what was written. ``names``: what was
+    renamed before, which the summary says too."""
     removed_sets: list[str] = []
     brought: dict[str, list[str]] = {}
-    if gene_sets is not None:
-        record[GENE_SETS_KEY], removed_sets, brought = _merge_gene_sets(
-            dict(record.get(GENE_SETS_KEY) or {}), gene_sets, held=held_gene_sets
-        )
-    target.uns["cellucid"] = record
+    with whole_or_as_it_was(target):
+        write_columns(target, plans, remove=list(remove))
+        record = _uns_record(target)
+        pulled = {
+            str(name): info for name, info in previous.items() if name not in remove and name in target.obs.columns
+        }
+        pulled.update({plan.name: copy.deepcopy(plan.metadata) for plan in plans})
+        record[PULLED_KEY] = pulled
+        if gene_sets is not None:
+            record[GENE_SETS_KEY], removed_sets, brought = _merge_gene_sets(
+                dict(record.get(GENE_SETS_KEY) or {}), gene_sets, held=held_gene_sets
+            )
+        target.uns["cellucid"] = record
     return PullSummary(
         columns={plan.name: copy.deepcopy(plan.metadata) for plan in plans},
-        removed=list(remove),
+        renamed_columns=names.columns,
+        renamed_categories=names.categories,
+        removed=[*remove, *names.removed],
         gene_sets=brought,
         removed_gene_sets=removed_sets,
         skipped=skipped,
@@ -570,16 +632,28 @@ def _write_pull(
 def _require_pull_options(target: Any, flags: Mapping[str, object], prefixes: Mapping[str, object], on_conflict: object) -> str:
     for label, flag in flags.items():
         if type(flag) is not bool:
-            raise TypeError(f"{label} must be exactly True or False")
+            raise RoundTripError("pull-option-type", f"{label} must be exactly True or False")
     for label, prefix in prefixes.items():
         if not isinstance(prefix, str):
-            raise TypeError(f"{label} must be a string")
+            raise RoundTripError("pull-option-type", f"{label} must be a string")
     rule = _require_conflict_rule(on_conflict)
     if not hasattr(target, "obs") or not hasattr(target, "uns") or not hasattr(target, "n_obs"):
-        raise TypeError("pull writes into an AnnData or a MuData")
+        raise RoundTripError("pull-object-type", "pull writes into an AnnData or a MuData")
     if getattr(target, "isbacked", False) and not is_mudata(target):
-        raise ValueError("A backed AnnData cannot take new obs columns; load it with adata.to_memory() first")
+        raise RoundTripError("pull-object-backed", "A backed AnnData cannot take new obs columns; load it with adata.to_memory() first")
     return rule
+
+
+def _said(summary: PullSummary, *, stacklevel: int) -> PullSummary:
+    """The summary of a pull, what it left out said as a warning.
+
+    A pull whose summary nobody looks at leaves something the person made out
+    of the object (a result, or a name): it is said, with what writes it. A
+    field this session pushed is in the object already and is not named."""
+    left = {name: why for name, why in summary.skipped.items() if why != _PUSHED_WORDS}
+    if left:
+        warnings.warn(f"Not written:{_left_out_lines(left)}", UserWarning, stacklevel=stacklevel)
+    return summary
 
 
 def apply_results(
@@ -595,12 +669,13 @@ def apply_results(
     field_prefix: str = "",
     on_conflict: str = "error",
     prune: bool = True,
+    renames: bool = True,
 ) -> PullSummary:
     """Write a viewer's ``results`` onto ``target`` in place (see :func:`pull`)."""
     on_conflict = _require_pull_options(
         target,
         {"highlights": highlights, "fields": fields, "visibility": visibility,
-         "gene_sets": gene_sets, "include_pushed": include_pushed, "prune": prune},
+         "gene_sets": gene_sets, "include_pushed": include_pushed, "prune": prune, "renames": renames},
         {"highlight_prefix": highlight_prefix, "field_prefix": field_prefix},
         on_conflict,
     )
@@ -608,15 +683,25 @@ def apply_results(
         target, results, highlights=highlights, fields=fields, visibility=visibility,
         include_pushed=include_pushed, highlight_prefix=highlight_prefix, field_prefix=field_prefix,
     )
-    plans, previous = _name_candidates(target, candidates, on_conflict=on_conflict)
-    held = {(result.source, result.kind, result.id) for result in results}
-    remove = _pruned(target, previous, plans, held) if prune else []
-    return _write_pull(
-        target, plans, previous, remove,
-        gene_sets=_gene_sets_of(results) if gene_sets else None,
-        held_gene_sets=held if prune else None,
-        skipped=skipped,
-    )
+    # A computed column whose values the browser lacks is still the viewer's.
+    held = {
+        (result.source, kind, result.id)
+        for result in results
+        for kind in (("categorical", "continuous") if result.kind == "unsent" else (result.kind,))
+    }
+    given = next((result.meta for result in results if result.kind == "names"), None)
+    with whole_or_as_it_was(target):
+        # The object's own names first: the columns written next are named beside the ones it has then.
+        names = write_viewer_names(target, given, take_back=prune) if renames and given is not None else WrittenNames()
+        plans, previous = _name_candidates(target, candidates, on_conflict=on_conflict)
+        summary = _write_pull(
+            target, plans, previous, _pruned(target, previous, plans, held) if prune else [],
+            gene_sets=_gene_sets_of(results) if gene_sets else None,
+            held_gene_sets=held if prune else None,
+            skipped={**skipped, **names.skipped},
+            names=names,
+        )
+    return _said(summary, stacklevel=4)
 
 
 # ---------------------------------------------------------------------------
@@ -624,16 +709,27 @@ def apply_results(
 # ---------------------------------------------------------------------------
 
 
+#: A cell the web app wrote an apostrophe before, so that a spreadsheet does not run it as a formula
+#: (``csv-export.js`` ``csvText``).
+_CSV_FORMULA = re.compile(r"'(?='*\s*[=+\-@][\s\S]*[(|!])")
+
+
+def _csv_text(cell: str) -> str:
+    """A cell's text: without the apostrophe the web app writes before a formula."""
+    return cell[1:] if _CSV_FORMULA.match(cell) else cell
+
+
 def _csv_categories(listed: str, name: str, kind: str, source: str) -> list[str] | None:
     """A column's cell of the categories row: a categorical's categories in
-    the field's order (a JSON array of distinct strings), nothing for the
-    other kinds."""
+    the order the viewer wrote them (a JSON array of distinct strings),
+    nothing for the other kinds."""
     if kind != "categorical":
         if listed != "":
-            raise ValueError(f"{source}: the {kind} column {name!r} lists categories; only a categorical column does")
+            raise RoundTripError("pull-csv-categories-kind", f"{source}: the {kind} column {name!r} lists categories; only a categorical column does")
         return None
     if listed == "":
-        raise ValueError(
+        raise RoundTripError(
+            "pull-csv-categories-missing",
             f"{source}: the categorical column {name!r} lists no categories "
             f"(its cell of the {CATEGORIES_ROW!r} row holds them, as a JSON array of strings)"
         )
@@ -642,13 +738,14 @@ def _csv_categories(listed: str, name: str, kind: str, source: str) -> list[str]
     except ValueError:
         categories = None
     if not isinstance(categories, list) or not all(isinstance(category, str) for category in categories):
-        raise ValueError(
+        raise RoundTripError(
+            "pull-csv-categories-json",
             f"{source}: the categories of the categorical column {name!r} are not a JSON array of strings: {listed!r}"
         )
     seen: set[str] = set()
     for category in categories:
         if category in seen:
-            raise ValueError(f"{source}: the categorical column {name!r} lists the category {category!r} twice")
+            raise RoundTripError("pull-csv-category-twice", f"{source}: the categorical column {name!r} lists the category {category!r} twice")
         seen.add(category)
     return categories
 
@@ -676,7 +773,8 @@ def _csv_column_result(
         lowered = text.str.lower()
         unreadable = present & ~lowered.isin(["true", "false"]).to_numpy()
         if unreadable.any():
-            raise ValueError(
+            raise RoundTripError(
+                "pull-csv-highlight",
                 f"{source}: the highlight column {name!r} holds {text.iloc[int(np.flatnonzero(unreadable)[0])]!r}; "
                 "a highlight column holds true, false or nothing"
             )
@@ -693,7 +791,8 @@ def _csv_column_result(
         unreadable = present & np.isnan(numbers)
         if unreadable.any() or np.isinf(numbers).any():
             bad = int(np.flatnonzero(unreadable | np.isinf(numbers))[0])
-            raise ValueError(
+            raise RoundTripError(
+                "pull-csv-number",
                 f"{source}: the continuous column {name!r} holds {text.iloc[bad]!r}; "
                 "a continuous column holds finite numbers or nothing"
             )
@@ -709,7 +808,8 @@ def _csv_column_result(
     found = pd.Categorical(labels, categories=pd.Index(categories, dtype=object)).codes.astype(np.int64)
     unlisted = labeled & (found < 0)
     if unlisted.any():
-        raise ValueError(
+        raise RoundTripError(
+            "pull-csv-category-unlisted",
             f"{source}: the categorical column {name!r} holds {labels.iloc[int(np.flatnonzero(unlisted)[0])]!r}, "
             f"which its categories (the {CATEGORIES_ROW!r} row) do not list"
         )
@@ -726,18 +826,20 @@ def read_obs_csv(path: str | os.PathLike[str], obs_names: pd.Index) -> list[View
     """Read an obs-column CSV the web app exports: a header row (``obs_name``,
     then each column's name), a kind row (``kind``, then each column's kind:
     ``highlight``, ``categorical`` or ``continuous``), a categories row
-    (``categories``, then each categorical column's categories in the
-    field's order as a JSON array of strings, empty for the other kinds),
+    (``categories``, then each categorical column's categories as its legend
+    lists them, an ordered column's in its own order, as a JSON array of
+    strings, empty for the other kinds),
     then a row per cell. A categorical's categories are the categories row's,
     in its order, those no cell holds too; a label it does not list is
     refused. A cell the file does not list is unknown; a name this object
     does not have is refused."""
     path = Path(path).expanduser()
     with path.open(encoding="utf-8", newline="") as handle:
-        frame = pd.read_csv(handle, dtype=str, keep_default_na=False, header=None)
+        frame = pd.read_csv(handle, dtype=str, keep_default_na=False, header=None).map(_csv_text)
     if (frame.shape[0] < 3 or frame.shape[1] < 1 or frame.iloc[0, 0] != OBS_NAME_COLUMN
             or frame.iloc[1, 0] != KIND_ROW or frame.iloc[2, 0] != CATEGORIES_ROW):
-        raise ValueError(
+        raise RoundTripError(
+            "pull-csv-header",
             f"{path.name}: an obs-column CSV starts with a header row whose first cell is {OBS_NAME_COLUMN!r}, "
             f"a kind row whose first cell is {KIND_ROW!r} (then each column's kind: {', '.join(CSV_KINDS)}) "
             f"and a categories row whose first cell is {CATEGORIES_ROW!r} (then each categorical column's "
@@ -747,9 +849,9 @@ def read_obs_csv(path: str | os.PathLike[str], obs_names: pd.Index) -> list[View
     kinds = [str(value) for value in frame.iloc[1]]
     for name, kind in zip(header[1:], kinds[1:], strict=True):
         if kind not in CSV_KINDS:
-            raise ValueError(f"{path.name}: the column {name!r} is of kind {kind!r}, not one of {', '.join(CSV_KINDS)}")
+            raise RoundTripError("pull-csv-kind", f"{path.name}: the column {name!r} is of kind {kind!r}, not one of {', '.join(CSV_KINDS)}")
     if len(set(header)) != len(header):
-        raise ValueError(f"{path.name}: a column is named twice")
+        raise RoundTripError("pull-csv-column-twice", f"{path.name}: a column is named twice")
     categories = [
         _csv_categories(str(listed), name, kind, path.name)
         for name, kind, listed in zip(header[1:], kinds[1:], frame.iloc[2, 1:], strict=True)
@@ -757,13 +859,14 @@ def read_obs_csv(path: str | os.PathLike[str], obs_names: pd.Index) -> list[View
     rows = frame.iloc[3:].reset_index(drop=True)
     names = rows[0]
     if names.duplicated().any():
-        raise ValueError(f"{path.name}: the cell {names[names.duplicated()].iloc[0]!r} is listed twice")
+        raise RoundTripError("pull-csv-cell-twice", f"{path.name}: the cell {names[names.duplicated()].iloc[0]!r} is listed twice")
     if not obs_names.is_unique:
-        raise ValueError("This object's obs names are not unique; make them unique (obs_names_make_unique()) first")
+        raise RoundTripError("object-names-twice", "This object's obs names are not unique; make them unique (obs_names_make_unique()) first")
     positions = obs_names.get_indexer(names)
     if (positions < 0).any():
         unknown = names[positions < 0]
-        raise ValueError(
+        raise RoundTripError(
+            "pull-csv-cell-unknown",
             f"{path.name}: {len(unknown)} of its cells are not in this object (first: {unknown.iloc[0]!r})"
         )
     return [
@@ -798,7 +901,8 @@ def results_of_files(paths: Sequence[Path], target: Any) -> tuple[list[ViewerRes
         elif suffix.endswith(".cellucid-session"):
             sessions.append(path)
         else:
-            raise ValueError(
+            raise RoundTripError(
+                "pull-file-type",
                 f"{path.name}: pull reads the web app's exports -- .csv (obs columns), .gmt (gene sets) "
                 "and .cellucid-session files"
             )
@@ -823,7 +927,7 @@ def export_paths(source: str | os.PathLike[str] | Sequence[str | os.PathLike[str
         else:
             raise FileNotFoundError(f"{path} does not exist")
     if not paths:
-        raise ValueError(f"{source} holds no .csv, .gmt or .cellucid-session file to pull")
+        raise RoundTripError("pull-folder-empty", f"{source} holds no .csv, .gmt or .cellucid-session file to pull")
     return paths
 
 
@@ -847,7 +951,7 @@ def pull(
     field_prefix: str = "",
     on_conflict: str = "error",
     prune: bool = True,
-    dataset_id: str | None = None,
+    renames: bool = True,
 ) -> PullSummary:
     """Write what was made in Cellucid onto ``adata`` in one call, in place.
 
@@ -862,6 +966,15 @@ def pull(
     var index, ``adata.var_names`` -- and, from a viewer whose data mapping
     names the genes by a var column (such as ``feature_name``), the names it
     shows for them (``symbols``).
+
+    From a viewer, the object's own ``obs`` columns and their categories get
+    the names you gave them there (clusters given cell types), in place, as
+    :func:`~cellucid.apply_cellucid_session_to_anndata` renames them: their
+    colors and scanpy's records that name them follow, two categories given
+    one name become one, and a name another column has is never taken. The
+    summary says each (``renamed_columns``, ``renamed_categories``), a later
+    pull gives back a name you took back, and ``renames=False`` leaves every
+    name as it is.
 
     A column's colors go with it as Scanpy keeps them,
     ``uns['<column>_colors']`` under the name it is written to: a categorical
@@ -892,11 +1005,12 @@ def pull(
         then each column's name; a kind row, ``kind`` then each column's
         kind, ``highlight``, ``categorical`` or ``continuous``; a
         categories row, ``categories`` then each categorical column's
-        categories in the field's order as a JSON array of strings, empty
-        for the other kinds; a row per cell; each column written as named,
-        a categorical with the categories row's categories in its order), ``.gmt`` gene sets and
+        categories as its legend lists them, an ordered column's in its own
+        order, as a JSON array of strings, empty for the other kinds; a row
+        per cell; each column written as named, a categorical with the
+        categories row's categories in its order), ``.gmt`` gene sets and
         ``.cellucid-session`` files (the state the session shows, its active
-        tracker's head: its highlight groups, user-defined fields and gene
+        history's head: its highlight groups, user-defined fields and gene
         sets, checked against ``adata`` as an apply checks it;
         :func:`~cellucid.apply_cellucid_session_to_anndata` applies another
         step, and the session's renames) -- one file, a list, or a folder of
@@ -927,17 +1041,17 @@ def pull(
         viewer pull wrote whose result the viewer no longer holds (a
         highlight deleted since). A result left out of this pull
         (``highlights=False``, a pushed field) keeps its column, and files
-        never remove anything.
-    dataset_id : str, optional
-        For ``.cellucid-session`` files: the id the object was shown under,
-        when the viewer was given another than the one it declares
-        (``uns['cellucid']['id']``), as
-        :func:`~cellucid.apply_cellucid_session_to_anndata` takes it.
+        never remove anything. A name an earlier pull gave, and the viewer no
+        longer says, is taken back.
+    renames : bool
+        For a viewer: rename the object's own ``obs`` columns and their
+        categories as they are called there.
 
     Returns
     -------
     PullSummary
-        The columns written (``columns``), removed (``removed``), the gene
+        The columns written (``columns``), renamed (``renamed_columns``, and
+        ``renamed_categories``), removed (``removed``), the gene
         sets brought (``gene_sets``) and removed (``removed_gene_sets``),
         and the results left out (``skipped``).
 
@@ -949,12 +1063,12 @@ def pull(
     ``adata.uns['cellucid']['pulled']`` records each column written, with
     where it came from (``pulled_from``) and the result it holds (``kind``,
     ``id``); each gene set in ``uns['cellucid']['gene_sets']`` the same.
+    What a pull renames is recorded with every apply's renames
+    (:func:`~cellucid.history_applied`).
     """
     from ..jupyter._viewer import AnnDataViewer
 
     if isinstance(source, AnnDataViewer):
-        if dataset_id is not None:
-            raise TypeError("dataset_id names the id .cellucid-session files were saved under; a viewer's pull takes none.")
         source._require_viewer_order(adata)
         return apply_results(
             adata,
@@ -968,17 +1082,17 @@ def pull(
             field_prefix=field_prefix,
             on_conflict=on_conflict,
             prune=prune,
+            renames=renames,
         )
     from ._apply import session_columns
 
     on_conflict = _require_pull_options(
         adata,
         {"highlights": highlights, "fields": fields, "visibility": visibility,
-         "gene_sets": gene_sets, "include_pushed": include_pushed, "prune": prune},
+         "gene_sets": gene_sets, "include_pushed": include_pushed, "prune": prune, "renames": renames},
         {"highlight_prefix": highlight_prefix, "field_prefix": field_prefix},
         on_conflict,
     )
-    shown_as = None if dataset_id is None else _require_dataset_id(dataset_id, label="dataset_id")
     paths = export_paths(source)
     results, sessions = results_of_files(paths, adata)
     candidates, skipped = _result_candidates(
@@ -987,11 +1101,13 @@ def pull(
     )
     sets = _gene_sets_of(results)
     for path in sessions:
-        # The state the session shows (its active tracker's head), checked
+        # The state the session shows (its active history's head), checked
         # as an apply checks it; its names are then settled with every other
         # column of this pull (on_conflict, reuse). A pull writes results;
         # renaming the object's own columns is apply_cellucid_session_to_anndata's.
-        columns, session_sets = session_columns(path, adata, shown_as=shown_as)
+        columns, session_sets, left_out = session_columns(path, adata)
+        if fields:
+            skipped.update(left_out)
         for column in columns:
             kind = str(column.metadata["kind"])
             if (kind == "highlight" and not highlights) or (kind != "highlight" and not fields):
@@ -1015,9 +1131,11 @@ def pull(
                 {"genes": list(entry["genes"]), "description": entry["description"], "origin": "notebook"},
             ))
     plans, previous = _name_candidates(adata, candidates, on_conflict=on_conflict)
-    return _write_pull(
-        adata, plans, previous, [], gene_sets=sets if gene_sets else None, held_gene_sets=None, skipped=skipped
+    summary = _write_pull(
+        adata, plans, previous, [], gene_sets=sets if gene_sets else None, held_gene_sets=None, skipped=skipped,
+        names=WrittenNames(),
     )
+    return _said(summary, stacklevel=3)
 
 
 # ---------------------------------------------------------------------------
@@ -1085,7 +1203,63 @@ def _code_dtype(count: int) -> np.dtype:
     for dtype in (np.uint8, np.uint16, np.uint32):
         if count < np.iinfo(dtype).max:
             return np.dtype(dtype)
-    raise ValueError(f"{count} {plural(count, 'category', 'categories')} are more than a field holds")
+    raise RoundTripError("push-categories-many", f"{count} {plural(count, 'category', 'categories')} are more than a field holds")
+
+
+def push_matched_by(values: Any, *, columns: bool = False) -> str:
+    """How what is pushed is matched to the viewer's cells: ``"name"``, by the
+    names the index of a Series or a DataFrame gives (a graph's ``columns``
+    name cells too); ``"position"``, one value a cell in order: an array, or
+    an index that only counts its rows."""
+    named = row_names(values) is not None or (
+        columns and isinstance(values, pd.DataFrame) and index_names(values.columns) is not None
+    )
+    return "name" if named else "position"
+
+
+def _pushed_cells(given: pd.Index, obs_names: pd.Index | None, what: str) -> np.ndarray | None:
+    """The original position of the cell each name of ``given`` (``what``, a
+    refusal calls them) says; None where they are the viewer's cells, in order."""
+    if obs_names is None:
+        raise RoundTripError(
+            "push-viewer-names-unknown",
+            f"{what[0].upper()}{what[1:]} name cells, and this process cannot read the names of the viewer's cells (a format only the "
+            "browser reads), so which cell each is for is not known: push an array (.to_numpy()), one a cell in the file's order"
+        )
+    if given.equals(obs_names):
+        return None
+    if not obs_names.is_unique:
+        raise RoundTripError("push-viewer-names-twice", "The viewer's obs names are not unique: push an array in obs order instead")
+    positions = obs_names.get_indexer(given)
+    if (positions < 0).any():
+        raise RoundTripError(
+            "push-cell-unknown",
+            f"{int((positions < 0).sum())} of {what} are not cells of the viewer's dataset (first: {given[positions < 0][0]!r})"
+        )
+    if pd.Index(positions).has_duplicates:
+        raise RoundTripError("push-cell-twice", f"A cell is named twice by {what}")
+    return np.asarray(positions, dtype=np.int64)
+
+
+def _aligned(values: Any, *, n_obs: int, obs_names: pd.Index | None, thing: str, row: str) -> tuple[Any, np.ndarray | None]:
+    """A pushed Series or DataFrame (``thing``, of one ``row`` a cell) with its
+    rows by original position, and those positions (``uint32``), None for every
+    cell in order: by the names its index gives them (every cell, or some), or
+    as they are where it names none (:func:`.._cell_names.row_names`)."""
+    given = row_names(values)
+    if given is None:
+        if len(values) != n_obs:
+            raise RoundTripError(
+                "push-cell-count",
+                f"The {thing} has {len(values)} {plural(len(values), row)} for the viewer's {n_obs} {plural(n_obs, 'cell')}, and "
+                f"names none of them: push one {row} per cell in order, or name the rows by obs names (a pandas index)"
+            )
+        return values, None
+    positions = _pushed_cells(given, obs_names, f"the {thing}'s index names")
+    if positions is None:
+        return values, None
+    order = np.argsort(positions, kind="stable")
+    return values.iloc[order], None if positions.size == n_obs else positions[order].astype(np.uint32)
 
 
 def embedding_push_params(values: Any, key: str, *, n_obs: int, obs_names: pd.Index | None) -> dict[str, Any]:
@@ -1103,84 +1277,66 @@ def embedding_push_params(values: Any, key: str, *, n_obs: int, obs_names: pd.In
     else:
         array = np.asarray(values)
         if array.ndim != 2:
-            raise TypeError("push_embedding takes a 2-D array (adata.obsm['X_umap']) or a DataFrame indexed by obs names")
-        if array.shape[0] != n_obs:
-            raise ValueError(
-                f"The embedding has {array.shape[0]} {plural(array.shape[0], 'row')} and the viewer's dataset "
-                f"{n_obs} {plural(n_obs, 'cell')}"
-            )
+            raise RoundTripError("push-embedding-type", "push_embedding takes a 2-D array (adata.obsm['X_umap']) or a DataFrame indexed by obs names")
         frame = pd.DataFrame(array)
     if frame.shape[1] not in (2, 3):
-        raise ValueError(f"An embedding has 2 or 3 coordinates a cell; this one has {frame.shape[1]}")
-    cells: np.ndarray | None = None
-    index = frame.index
-    if obs_names is not None and index.equals(obs_names):
-        pass
-    elif obs_names is not None and not isinstance(index, pd.RangeIndex):
-        if not obs_names.is_unique:
-            raise ValueError("The viewer's obs names are not unique: push an array in obs order instead")
-        positions = obs_names.get_indexer(index)
-        if (positions < 0).any():
-            raise ValueError(
-                f"{int((positions < 0).sum())} of the embedding's index names are not cells of the viewer's dataset "
-                f"(first: {index[positions < 0][0]!r})"
-            )
-        if pd.Index(positions).has_duplicates:
-            raise ValueError("The embedding names a cell twice")
-        order = np.argsort(positions, kind="stable")
-        cells = positions[order].astype(np.int64)
-        frame = frame.iloc[order]
-        if cells.size == n_obs:
-            cells = None
-    elif len(frame) != n_obs or (isinstance(index, pd.RangeIndex) and not index.equals(pd.RangeIndex(n_obs))):
-        raise ValueError(
-            f"The embedding has {len(frame)} {plural(len(frame), 'row')} for the viewer's {n_obs} "
-            f"{plural(n_obs, 'cell')} and an index that names none "
-            "of them; push a DataFrame indexed by obs names, or one row per cell in order"
-        )
+        raise RoundTripError("push-embedding-width", f"An embedding has 2 or 3 coordinates a cell; this one has {frame.shape[1]}")
+    frame, cells = _aligned(frame, n_obs=n_obs, obs_names=obs_names, thing="embedding", row="row")
     try:
         rows = np.ascontiguousarray(frame.to_numpy(dtype=np.float32, na_value=np.nan))
     except (TypeError, ValueError) as error:
-        raise TypeError("An embedding holds numbers") from error
+        raise RoundTripError("push-embedding-numbers", "An embedding holds numbers") from error
     if np.isinf(rows).any():
-        raise ValueError("An embedding holds finite coordinates (NaN for a cell without a position)")
+        raise RoundTripError("push-embedding-infinite", "An embedding holds finite coordinates (NaN for a cell without a position)")
     return {
         "key": key,
         "n_obs": int(n_obs),
-        "cells": None if cells is None else cells.astype(np.uint32),
+        "cells": cells,
         "dimensions": int(rows.shape[1]),
         "values": rows.reshape(-1),
     }
 
 
-def graph_push_params(graph: Any, key: str, *, n_obs: int) -> dict[str, Any]:
+def graph_push_params(graph: Any, key: str, *, n_obs: int, obs_names: pd.Index | None) -> dict[str, Any]:
     """The parameters of the ``graph.push`` action of one neighbor graph over
     every cell of the viewer's dataset, in ``obs`` order: ``key``, ``n_obs``,
     ``cells`` (None: every cell), and the graph in compressed rows,
     ``indptr`` and ``indices`` as ``uint32`` and ``data`` as ``float32``.
 
     Takes a SciPy sparse matrix (``adata.obsp['connectivities']``) or a
-    square array. Stored zeros are left out and duplicate entries summed, as
-    SciPy holds a matrix in canonical form; the viewer checks the rest
-    (symmetric, weights finite and not negative).
+    square array, a row and a column a cell in order, or a DataFrame, aligned
+    by the obs names its index and columns give. Stored zeros are left out and
+    duplicate entries summed, as SciPy holds a matrix in canonical form; the
+    viewer checks the rest (symmetric, weights finite and not negative).
     """
     from scipy import sparse
 
     try:
         matrix = sparse.csr_matrix(graph)
-    except Exception as error:
-        raise TypeError("push_graph takes a SciPy sparse matrix (adata.obsp['connectivities']) or a square array") from error
+    except (TypeError, ValueError) as error:  # What SciPy raises for no matrix of numbers; a lack of memory is said as one.
+        raise RoundTripError("push-graph-type", "push_graph takes a SciPy sparse matrix (adata.obsp['connectivities']) or a square array") from error
     if matrix.shape != (n_obs, n_obs):
-        raise ValueError(
+        raise RoundTripError(
+            "push-graph-shape",
             f"The graph is {matrix.shape[0]} by {matrix.shape[1]} and the viewer's dataset has "
             f"{n_obs} {plural(n_obs, 'cell')}: a neighbor graph has a row and a column a cell"
         )
+    if isinstance(graph, pd.DataFrame):
+        # An axis nobody named lists the cells as the other does.
+        rows, columns = index_names(graph.index), index_names(graph.columns)
+        rows, columns = columns if rows is None else rows, rows if columns is None else columns
+        for axis, named in enumerate((rows, columns)):
+            positions = None if named is None else _pushed_cells(named, obs_names, "the graph's row and column names")
+            if positions is not None:
+                order = np.argsort(positions, kind="stable")
+                matrix = matrix[:, order] if axis else matrix[order]
     matrix = matrix.astype(np.float32)
     matrix.sum_duplicates()
     matrix.eliminate_zeros()
     matrix.sort_indices()
     if matrix.nnz > np.iinfo(np.uint32).max:
-        raise ValueError(
+        raise RoundTripError(
+            "push-graph-entries",
             f"The graph holds {matrix.nnz} {plural(matrix.nnz, 'entry', 'entries')}, more than the viewer's graphs hold"
         )
     return {
@@ -1201,8 +1357,8 @@ def field_push_params(values: Any, key: str, *, n_obs: int, obs_names: pd.Index 
     category, or ``float32`` with NaN for no value).
 
     A Series is aligned by its index: the viewer's obs names (every cell, or
-    some, the rest without a value), or a ``RangeIndex`` of every cell in
-    order. An array or list is one value per cell, in order. Categorical,
+    some, the rest without a value). An array or list, and a Series whose index
+    only counts its rows, is one value per cell, in order. Categorical,
     string, object and bool values make a categorical (a bool's labels are
     ``"false"`` and ``"true"``, as cellucid-r pushes them), and so do integers
     holding identifiers past 2^53 (their exact decimal texts, as the viewer
@@ -1212,39 +1368,9 @@ def field_push_params(values: Any, key: str, *, n_obs: int, obs_names: pd.Index 
         series = values
     elif isinstance(values, np.ndarray | list | tuple | pd.Index | pd.Categorical):
         series = pd.Series(values)
-        if len(series) != n_obs:
-            raise ValueError(
-                f"The column has {len(series)} {plural(len(series), 'value')} and the viewer's dataset "
-                f"{n_obs} {plural(n_obs, 'cell')}"
-            )
     else:
-        raise TypeError("push takes a pandas Series (e.g. adata.obs['leiden']), an array or a list")
-    cells: np.ndarray | None = None
-    index = series.index
-    if obs_names is not None and index.equals(obs_names):
-        pass
-    elif obs_names is not None and not isinstance(index, pd.RangeIndex):
-        if not obs_names.is_unique:
-            raise ValueError("The viewer's obs names are not unique: push an array in obs order instead")
-        positions = obs_names.get_indexer(index)
-        if (positions < 0).any():
-            raise ValueError(
-                f"{int((positions < 0).sum())} of the column's index names are not cells of the viewer's dataset "
-                f"(first: {index[positions < 0][0]!r})"
-            )
-        if pd.Index(positions).has_duplicates:
-            raise ValueError("The column names a cell twice")
-        order = np.argsort(positions, kind="stable")
-        cells = positions[order].astype(np.int64)
-        series = series.iloc[order]
-        if cells.size == n_obs:
-            cells = None
-    elif len(series) != n_obs or (isinstance(index, pd.RangeIndex) and not index.equals(pd.RangeIndex(n_obs))):
-        raise ValueError(
-            f"The column has {len(series)} {plural(len(series), 'value')} for the viewer's {n_obs} "
-            f"{plural(n_obs, 'cell')} and an index that names none "
-            "of them; push a Series indexed by obs names, or one value per cell in order"
-        )
+        raise RoundTripError("push-column-type", "push takes a pandas Series (e.g. adata.obs['leiden']), an array or a list")
+    series, cells = _aligned(series, n_obs=n_obs, obs_names=obs_names, thing="column", row="value")
     dtype = series.dtype
     if holds_unsafe_integers(series):
         # Identifiers past 2^53 are their exact decimal text, as the viewer
@@ -1261,9 +1387,9 @@ def field_push_params(values: Any, key: str, *, n_obs: int, obs_names: pd.Index 
         categorical = series if isinstance(dtype, pd.CategoricalDtype) else series.astype("category")
         categories = [str(category) for category in categorical.cat.categories]
         if len(set(categories)) != len(categories):
-            raise ValueError("Two categories read as the same text; rename them before pushing")
+            raise RoundTripError("push-category-twice", "Two categories read as the same text; rename them before pushing")
         if not categories:
-            raise ValueError("The column has no value to push")
+            raise RoundTripError("push-column-empty", "The column has no value to push")
         codes = categorical.cat.codes.to_numpy().astype(np.int64)
         code_dtype = _code_dtype(len(categories))
         out = np.where(codes < 0, np.iinfo(code_dtype).max, codes).astype(code_dtype)
@@ -1271,20 +1397,21 @@ def field_push_params(values: Any, key: str, *, n_obs: int, obs_names: pd.Index 
     elif dtype.kind in "iuf":
         numbers = series.to_numpy(dtype=np.float64, na_value=np.nan)
         if bool(np.isinf(numbers).any()):
-            raise ValueError("The column holds an infinity; the viewer takes finite numbers (NaN for no value)")
+            raise RoundTripError("push-column-infinite", "The column holds an infinity; the viewer takes finite numbers (NaN for no value)")
         if bool((np.abs(numbers[np.isfinite(numbers)]) > np.finfo(np.float32).max).any()):
-            raise ValueError(
+            raise RoundTripError(
+                "push-column-float32",
                 "The column holds a value beyond the float32 range the viewer takes (about 3.4e38); "
                 "scale it first, or push its logarithm"
             )
         kind, field_categories, field_values = "continuous", None, numbers.astype(np.float32)
     else:
-        raise TypeError(f"Values of dtype {dtype} cannot be pushed: push labels or numbers")
+        raise RoundTripError("push-column-type", f"Values of dtype {dtype} cannot be pushed: push labels or numbers")
     return {
         "key": key,
         "kind": kind,
         "categories": field_categories,
         "n_obs": n_obs,
-        "cells": None if cells is None else cells.astype(np.uint32),
+        "cells": cells,
         "values": field_values,
     }

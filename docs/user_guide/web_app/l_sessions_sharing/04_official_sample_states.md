@@ -5,7 +5,7 @@ recreate the same setup before you can explore. A dataset catalog
 (`datasets.json`) can therefore name one small, reviewed **starting view** for
 each dataset it lists, in its `session` entry. Cellucid puts it back by itself
 when the dataset is opened from that catalog; it is not a second dataset and
-it is not a manual **Load…** step. The built-in samples use this, and so can any
+it is not a manual **Open…** step. The built-in samples use this, and so can any
 catalog you publish ({doc}`../b_data_loading/02_local_demo_tutorial`).
 
 ## What happens when you choose a dataset from a catalog
@@ -29,8 +29,8 @@ Only a view that cannot be applied is reported, once, as **Sample view
 unavailable** ("The dataset is open, but its published sample view could not
 be applied.").
 
-A view of another session format, as can happen for minutes while a release is
-deployed, is not read and is no failure: the dataset opens on its default view
+A view of another session format, as can happen for some hours while a release
+is going out, is not read and is no failure: the dataset opens on its default view
 with one short line that its starting view isn't available right now.
 
 This order matters: an unverified view file is never treated as scientific
@@ -40,12 +40,12 @@ another filename or substitute a different view.
 
 ## What a starting view is
 
-A starting view is a session file of the current format (format 4) with **one
-tracker of one root and no step**: the state the dataset opens in, not a
+A starting view is a session file of the current format (format 5) with **one
+history of one root and no step**: the state the dataset opens in, not a
 history. Cellucid checks that on the file's manifest, before it reads any step
 or value:
 
-- **one tracker**, whose first entry is the step shown and its only one;
+- **one history**, whose first entry is the step shown and its only one;
 - **no source**: it ships beside its dataset, so it does not say where the
   dataset opens from;
 - **no cells**: it is captured on every cell and applies to any subsample of
@@ -77,17 +77,19 @@ The same dataset read again on other cells (**Cells to open**) keeps its
 history and puts no starting view back.
 
 There is no need to download a starting view and load it: opening the
-dataset from its catalog applies it. Loaded by hand (**Load… › Open a session
-file…**), it is read like any other session file, and its one tracker,
+dataset from its catalog applies it. Loaded by hand (**Open… › Open a session
+file…**), it is read like any other session file, and its one history,
 **Starting view**, is added beside yours. To share a view you made from a
-sample, choose the sample, work from its starting view, and use **Share…**.
+sample, choose the sample, work from its starting view, and use **Save…**.
 
 ## How a starting view is made and published
 
-A file from **Share…** is not a starting view: it holds your history (every
-tracker and step), the cells it was open on and your layout. Publishing turns
-the step it shows into the one state of a starting view and drops the rest.
-The sample repository
+**Save…** makes one of what is shown when **Keep** is on **Starting view**
+({ref}`below <own-catalog-starting-view>`): that is the way for a catalog of
+your own. Any other file from **Save…** is not a starting view: it holds your
+history (every history and step), the cells it was open on and your layout.
+Publishing turns the step it shows into the one state of a starting view and
+drops the rest. The sample repository
 ([`cellucid-datasets`](https://github.com/theislab/cellucid-datasets)) does
 this in two scripts, both using the viewer's own code rather than restating
 its rules:
@@ -99,7 +101,7 @@ its rules:
    (`--action '{"type": …, "params": …}'`, repeatable, for example to color
    by a field or set the camera), and saves the history as a session file. You
    can instead open the sample in the app, frame the view by hand and choose
-   **Share…** › **Save file**.
+   **Save…** › **Save file**.
 2. `scripts/publish_session_preset.mjs` checks the capture against the store
    and publishes it. It reads the store's cell and gene counts and default
    data mapping and recomputes the cell-order digest from the store's
@@ -112,8 +114,59 @@ its rules:
    you made), naming it, because dropping the steps would lose that content
    silently. The script writes the file and its catalog entry.
 
-If you maintain your own catalog, use those scripts rather than editing a file
-by hand, then check the file's new `bytes` and `sha256` in `datasets.json`.
+The starting views of the samples are captured together, with
+`scripts/recapture_session_presets.mjs`: it runs both steps for every sample,
+from the viewer's own opening (`--from-opening`), with the coloring and the
+direction each sample was reviewed in and the whole embedding in the frame.
+
+(own-catalog-starting-view)=
+### For your own catalog
+
+1. Open the dataset, from your catalog's link or its file with **Open…**, with
+   every cell open, and set up the view: coloring, filters, camera, kept views,
+   settings.
+2. Choose **State › Session › Save…**, and **Keep**: **Starting view**.
+   **Catalog id** is the id your `datasets.json` lists the dataset under; it is
+   filled in when the dataset has one a catalog can list.
+3. **Save file** writes `<id>.cellucid-session`, and the dialog shows the entry
+   that goes with it. Put the file beside `datasets.json`, and the entry
+   (**Copy**) into the dataset's own:
+
+   ```json
+   {
+     "id": "islets",
+     "path": "islets.zarr/",
+     "session": {
+       "path": "islets.cellucid-session",
+       "bytes": 6281,
+       "sha256": "<64 lowercase hexadecimal characters>"
+     }
+   }
+   ```
+
+Whoever opens the dataset from your catalog, by its link too, sees that view.
+Save it again when the dataset's cells change, or its coordinates: a view of
+other cells is not applied.
+
+It holds nothing a person made, so it is refused, saying why, while there are
+highlights, gene sets, a camera path, hidden cells, or renamed or added fields;
+while the view shows something computed in the browser; while some cells only
+are open; and in another data mapping than the dataset opens in (more
+embeddings may be shown beside the default ones).
+
+From Python, R or an agent it is `history_share(content="starting-view",
+dataset_id="islets")`: the browser saves the file, and the answer's
+`catalog_entry` holds the entry.
+
+With [`cellucid`](https://github.com/theislab/cellucid) and
+[`cellucid-datasets`](https://github.com/theislab/cellucid-datasets) checked
+out side by side, the second script above does the same of any saved session
+file and writes the entry itself, for a folder it is given:
+
+```bash
+node scripts/publish_session_preset.mjs --catalog ~/my-atlases \
+    --dataset islets --from ~/Downloads/islets.cellucid-session
+```
 
 ## The catalog entry
 
@@ -160,12 +213,15 @@ For what each sample is, what to cite, and how far its build is pinned, see
 
 ## What the reviewed view changes
 
-Each built-in sample's starting view:
+The starting view of each built-in sample that holds a map:
 
-- colors the view by the `cell_type` observation field;
-- shows the dataset's default 3-D embedding in the 3-D **Orbit** camera, at a
-  reviewed static position;
-- uses the `Points` render mode and the `Full (lighting + fog)` shader;
+- colors the view by the field the sample is about: `cell_type`, or
+  `layer` for Maynard, `target` for Papalexi, `clone_size` for Wu and `leiden`
+  for the clustered PBMCs;
+- shows its 2D embedding with **Planar** navigation, from the distance at which
+  every map fits;
+- uses the `Points` render mode and the `Full (lighting + fog)` shader, whose
+  lighting is off in 2D;
 - has one view, with no kept views, no filters, no highlights and no
   centroid labels; and
 - holds an empty camera path with **Autoplay** off.
@@ -176,7 +232,7 @@ theme is. The file holds the background it was captured on (**Studio
 (light)**), because a state lists every setting, but it is not put back; a
 background you never picked follows the theme.
 
-The Pancreas view also turns on the first two components of its PCA as a 2-D
+The Pancreas view also turns on the first two components of its PCA as a 2D
 embedding: that PCA is the dataset's latent space, which Cellucid does not
 list as an embedding on its own.
 
@@ -186,14 +242,14 @@ list as an embedding on its own.
 
 The Pancreas sample moments after it was chosen. Nothing was clicked beyond
 picking the sample: the dataset published first, then its verified starting
-view put the view into 3-D **Orbit** with `cell_type` active (the light
-theme's default background, **Studio (light)**, is the page's own), and the history started from it. **Share…** and **Load…**
+view colored it by `cell_type` (the light
+theme's default background, **Studio (light)**, is the page's own), and the history started from it. **Save…** and **Open…**
 were not involved.
 ```
 
 You can confirm these from the sidebar: **Visualization** shows the `Points`
-render mode, the dataset opens on its 3-D
-embedding with the navigation mode set to orbit, and **State › History**
+render mode, the dataset opens on its 2D
+embedding with the navigation mode set to planar, and **State › History**
 starts at **Opened**.
 
 These are deliberately **static** views. Their camera path is empty, so they

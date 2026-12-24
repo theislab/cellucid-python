@@ -13,14 +13,15 @@ library(SeuratObject)
 data("pbmc_small")
 
 viewer <- cellucid_view(pbmc_small)
-#> Dataset id 'pbmc_small' (sessions are kept under it); name it with dataset_id = , or in misc$cellucid / metadata(x)$cellucid.
+#> Dataset id 'pbmc_small' (community annotations go by it); name it with dataset_id = , or in misc$cellucid / metadata(x)$cellucid.
 #> Opened pbmc_small in the Viewer pane. If it stays blank (no WebGL in the pane), view it with pane = "browser".
 ```
 
 `cellucid_view()` takes a Seurat, SingleCellExperiment or SummarizedExperiment
-object, or the path of any file the web app opens (an `.h5ad`, a `.zarr` folder
-or `.zarr.zip`, a MuData, a Loom or 10x `.h5`, an `.rds`). In RStudio and
-Positron it opens in the Viewer pane; in a Jupyter notebook in the cell's
+object, a matrix (its rows the genes, its columns the cells), or the path of any file the web app opens (an `.h5ad`, a `.zarr` folder
+or `.zarr.zip`, a MuData or SpatialData store, a Loom or 10x `.h5`, an `outs/` or MatrixMarket
+folder, an `.rds`).
+In RStudio and Positron it opens in the Viewer pane; in a Jupyter notebook in the cell's
 output ({doc}`08_view_in_jupyter_notebooks`); elsewhere in your browser.
 Choose with `pane = "viewer"`, `"browser"`, `"notebook"` or `"none"` (the
 address to open is printed instead, as it is when R has no browser to open).
@@ -41,20 +42,22 @@ see {doc}`08_view_in_jupyter_notebooks`):
    address Google accepts for opening Google Drive files; the next free port
    when it is taken).
 3. The first time, the Cellucid web app is downloaded from www.cellucid.com
-   (about 1,200 files, 40 MB: under a minute on a typical connection) into
-   `file.path(tools::R_user_dir("cellucid", "cache"), "web")`, every file
-   checked against the build's SHA-256 inventory. Later viewers reuse it; a
-   new build published downloads only the files it changed.
+   (about 7 MB) into `file.path(tools::R_user_dir("cellucid", "cache"), "web")`,
+   every file checked against the published list's SHA-256. Later viewers reuse
+   it; a new build published downloads only the files it changed. The tab starts
+   the app as www.cellucid.com does: from its page bundle, a few dozen files
+   asked for at once, with each worker from its own bundle.
 4. The viewer reads the store with range requests; each chunk is made when it
    is asked for, uncompressed (the store declares no compressor: the browser
    reads it over loopback, where deflating on R's one thread cost far more than
    the bytes it saved; `cellucid_prepare()` files stay compressed). An object's
    expression matrix is laid out gene-major once, in the background from the
-   moment the viewer starts, on every core and into memory-mapped scratch
+   moment the viewer starts, on every core the process may use (a Slurm
+   job's or a container's cores, never the whole machine's) and into memory-mapped scratch
    files (never a copy in R's memory); a gene read before the layout ends is
    made from the layout's progress: the values already laid out are copied and
    those of the cells not reached yet are found by one scan of the matrix's
-   values in its own order (on every core, the layout standing meanwhile), so
+   values in its own order (on the same cores, the layout standing meanwhile), so
    the viewer never waits for it unless the layout ends sooner. Measured in
    Chromium on a 1,000,000-cell object (100 values a cell): first picture
    1.7 s, first gene 48 ms, 100 more genes 0.63 s and a differential
@@ -75,7 +78,7 @@ a browser may let the page share memory with its worker threads:
   buffers handed between threads, with the same results at a cost in memory
   and time that grows with the dataset. What shares memory is Compute
   ({doc}`../../web_app/h_analysis/14_compute_methods`): on the largest
-  sample dataset (561,947 cells) on a 16 GB laptop, neighbors, a UMAP and
+  sample dataset (about 560,000 cells) on a 16 GB laptop, neighbors, a UMAP and
   Leiden clusters took 45 to 62 s together on a page that shares memory and
   65 to 106 s on one that does not. For the largest datasets, prefer
   `pane = "browser"`.
@@ -114,8 +117,9 @@ viewer <- cellucid_view(
 )
 ```
 
-Sessions and community annotations are kept under the dataset id, so give a
-dataset you come back to a stable `dataset_id`.
+Community annotations are kept under the dataset id, so give a dataset you
+annotate with others a stable `dataset_id`. Sessions and saved states go by the
+cells and genes, whatever the id.
 
 Without one, an object is named by its own record (`misc$cellucid` of a Seurat
 object, `metadata(x)$cellucid` of a SingleCellExperiment), else after the
@@ -123,8 +127,8 @@ expression you passed (`seu`). A file is named by its own record only when it
 is a Zarr store (`uns['cellucid']`); an `.h5ad` or `.h5mu` is named after the
 file, because the R package reads no HDF5. Python's `serve_anndata()` and
 `show_anndata()` read that record from an `.h5ad` and `.h5mu` too, and refuse a
-file that names no dataset, so the same file can be kept under two ids: pass
-`dataset_id =` (and `dataset_name =`) to keep its sessions in one place.
+file that names no dataset, so the same file can go by two ids: pass
+`dataset_id =` (and `dataset_name =`) to keep its annotations in one place.
 
 ## A file given by path
 
@@ -144,11 +148,14 @@ from a link. For a subsample that reads only its own cells:
   `MuDataSeurat::ReadH5MU()` — which is served in priority order;
 - write it once in priority order with `cellucid_prepare()`, and serve that;
 - or serve the file from Python (`cellucid serve <path>`, `show_anndata()`),
-  which serves `.h5ad`, `.h5mu`, Loom, Cell Ranger `.h5`/`outs/` and AnnData
-  and MuData Zarr stores in priority order, read on the kernel.
+  which serves `.h5ad`, `.h5mu`, Loom, Cell Ranger `.h5`/`outs/`, Xenium folders and
+  AnnData and MuData Zarr stores in priority order, read on the kernel.
 
-An `.rds`, `.rda` or MatrixMarket folder is read whole once by the browser,
-into a store in priority order, and needs none of this.
+An `.rds` or `.rda` file and a MatrixMarket folder (`matrix.mtx.gz` with its
+barcodes and features) are read whole once by the browser, into a store in
+priority order, and need none of this. A Cell Ranger `outs/` folder opens with
+its projections and clusterings, a Space Ranger one with its slide, a Xenium one
+with its cells in the tissue: `cellucid_view("sample1/outs")`.
 
 The viewer is told the file's size and its version — a strong `ETag` made of
 its size, modification time, status-change time and identity (inode; on

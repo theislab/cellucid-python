@@ -15,7 +15,7 @@ compressed as one stream, so the browser reads all of it, once, before the
 first view, says so up front, and keeps what it read for the next visit
 ({ref}`which-formats-are-read-in-parts`). For a file you share, or one too
 large to read whole on every new computer, write it once with
-`cellucid_prepare(path, format = "zarr.zip", data = obj)`: every viewer then
+`cellucid_prepare(path, format = "zarr.zip", data = obj, dataset_id = "my-data", dataset_name = "My data")`: every viewer then
 reads only what each view needs.
 ```
 

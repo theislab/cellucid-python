@@ -24,7 +24,6 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
-from html.parser import HTMLParser
 from http import HTTPStatus
 from http.server import HTTPServer as _StandardHTTPServer
 from pathlib import Path
@@ -32,21 +31,27 @@ from socketserver import ThreadingMixIn
 from typing import TYPE_CHECKING, Any, BinaryIO, NoReturn, cast
 from urllib.parse import unquote, urlparse
 
+from ._addresses import CELLUCID_WEB_URL
 from ._console import console_print
+from ._contracts import Argument, ArgumentError, WebCacheError
 
 if TYPE_CHECKING:
     from http.client import HTTPMessage
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
+    from .web_cache import WebBuild
+
 logger = logging.getLogger("cellucid.server")
 
-DEFAULT_PORT = 8765
-DEFAULT_HOST = "127.0.0.1"
-CELLUCID_WEB_URL = "https://www.cellucid.com"
 # The origins the hosted app is served from, which may read a server's data
 # across origins (CORS): the canonical one and the bare apex, nothing else.
 HOSTED_APP_ORIGINS = frozenset({CELLUCID_WEB_URL, "https://cellucid.com"})
-WEB_ASSET_INVENTORY_FILENAME = "cellucid-web-assets.json"
+#: The header of an answer that refuses a request by a rule of this server:
+#: the rule's code, as the error a caller of the package meets has it
+#: (``viewer-layout-failed``). The body is the sentence for the person. The
+#: page says that sentence, and its general one ("is not answering") only of
+#: a host that names no code. cellucid-r sends the same.
+REFUSAL_HEADER = "Cellucid-Refusal"
 # What a host of the web app sends to make its tabs cross-origin isolated (the
 # web app's ``scripts/browser-test-ports.mjs`` ``ISOLATION_HEADERS``, and the
 # rule of the proxy in front of the hosted site): the opener and embedder
@@ -235,56 +240,6 @@ def parse_byte_range(value: str | None, size: int) -> tuple[int, int] | None:
 # Longest a refused request's unread body is drained before the socket closes.
 _UNREAD_BODY_DISCARD_SECONDS = 5.0
 
-_WEB_BUILD_META_NAME = "cellucid-web-build-id"
-_WEB_BUILD_ID_MAX_LEN = 200
-
-
-class _WebBuildMetaParser(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.build_ids: list[str] = []
-
-    def handle_starttag(
-        self,
-        tag: str,
-        attrs: list[tuple[str, str | None]],
-    ) -> None:
-        if tag != "meta":
-            return
-        names = [value for name, value in attrs if name == "name"]
-        if _WEB_BUILD_META_NAME not in names:
-            return
-        contents = [value for name, value in attrs if name == "content"]
-        if names != [_WEB_BUILD_META_NAME] or len(contents) != 1:
-            raise ValueError(
-                "cellucid-web-build-id meta must contain one name and one content attribute"
-            )
-        content = contents[0]
-        if content is None:
-            raise ValueError("cellucid-web-build-id meta content must have a value")
-        self.build_ids.append(content)
-
-
-def _extract_web_build_id(index_html_bytes: bytes) -> str:
-    """Require and return the single exact build stamp in ``index.html``."""
-    if not isinstance(index_html_bytes, bytes):
-        raise TypeError("index.html content must be bytes")
-    try:
-        text = index_html_bytes.decode("utf-8")
-    except UnicodeDecodeError as error:
-        raise ValueError("index.html must be valid UTF-8") from error
-
-    parser = _WebBuildMetaParser()
-    parser.feed(text)
-    parser.close()
-    if len(parser.build_ids) != 1:
-        raise ValueError("index.html must contain exactly one cellucid-web-build-id meta element")
-    build_id = parser.build_ids[0]
-    if not build_id or build_id != build_id.strip() or len(build_id) > _WEB_BUILD_ID_MAX_LEN:
-        raise ValueError("index.html contains an invalid cellucid-web-build-id")
-    return build_id
-
-
 def _require_web_cache_directory_or_missing(cache_dir: Path) -> bool:
     """Require an exact directory or a missing path without following the leaf."""
     try:
@@ -295,7 +250,8 @@ def _require_web_cache_directory_or_missing(cache_dir: Path) -> bool:
         getattr(metadata, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
     )
     if stat.S_ISLNK(metadata.st_mode) or is_reparse_point:
-        raise ValueError(
+        raise WebCacheError(
+            "web-cache-link",
             f"Web cache path must not be a symbolic link or reparse point: {cache_dir}"
         )
     if not stat.S_ISDIR(metadata.st_mode):
@@ -411,36 +367,37 @@ def require_server_port(port: object) -> int:
     Every nonzero port is bound exactly as supplied.
     """
     if type(port) is not int:
-        raise TypeError("port must be an integer")
+        raise ArgumentError("argument-port", Argument("port"), " must be an integer")
     if port < 0 or port > 65535:
-        raise ValueError("port must be between 0 and 65535")
+        raise ArgumentError("argument-port", Argument("port"), " must be between 0 and 65535")
     return port
 
 
-# The Cellucid servers only ever speak cleartext HTTP, so an authority that
-# omits its port names port 80.
-_HTTP_DEFAULT_PORT = 80
 _LOOPBACK_HOST_NAME = "localhost"
 
-
-def _parse_authority_port(text: str) -> int | None:
-    """Return one exact decimal authority port, or ``None`` when malformed."""
-    if not text or not text.isascii() or not text.isdigit():
-        return None
-    if len(text) > 1 and text.startswith("0"):
-        return None
-    port = int(text)
-    if port < 1 or port > 65535:
-        return None
-    return port
+# What a request that names this server by another name is answered: the way
+# in, and never the name it came with.
+_FOREIGN_HOST_ANSWER = (
+    "This server does not answer to the name it was opened by. Open it as localhost or 127.0.0.1. "
+    "If the name is your proxy's, start the server with that name in allowed_hosts "
+    "(on the command line: --allowed-host)."
+)
 
 
-def _parse_host_authority(value: object) -> tuple[str, int | None] | None:
-    """Split one ``Host`` header into ``(host, port)``, or ``None`` when malformed.
+def _is_authority_port(text: str) -> bool:
+    """Report whether one text is an authority's port, exactly as a browser writes it."""
+    if not text or not text.isascii() or not text.isdigit() or text.startswith("0"):
+        return False
+    return int(text) <= 65535
 
-    ``host`` is returned unbracketed so an IPv6 literal can be classified
+
+def _parse_host_authority(value: object) -> str | None:
+    """The host one ``Host`` header names, or ``None`` when it is malformed.
+
+    The host is returned unbracketed so an IPv6 literal can be classified
     directly. A bare ``split(":")`` cannot be used here because an IP-literal
-    authority is bracketed and contains colons of its own.
+    authority is bracketed and contains colons of its own. A port is checked
+    and left out: no rule depends on it.
     """
     if not isinstance(value, str) or not value or not value.isascii():
         return None
@@ -463,7 +420,7 @@ def _parse_host_authority(value: object) -> tuple[str, int | None] | None:
             return None
         remainder = value[closing + 1 :]
         if not remainder:
-            return host, None
+            return host
         if not remainder.startswith(":"):
             return None
         port_text = remainder[1:]
@@ -474,12 +431,9 @@ def _parse_host_authority(value: object) -> tuple[str, int | None] | None:
         if not host:
             return None
         if not separator:
-            return host, None
+            return host
 
-    port = _parse_authority_port(port_text)
-    if port is None:
-        return None
-    return host, port
+    return host if _is_authority_port(port_text) else None
 
 
 # A DNS name is at most 253 characters over dot-separated labels of at most 63.
@@ -531,7 +485,7 @@ def _require_allowed_host_entry(entry: str, *, label: str) -> str:
     """
 
     def refuse(reason: str) -> NoReturn:
-        raise ValueError(f"{label} entry {entry!r} {reason}")
+        raise ArgumentError("argument-allowed-hosts-name", Argument(label), f" entry {entry!r} {reason}")
 
     if not entry:
         refuse("is empty; give one host name such as 'hub.example.org'")
@@ -582,8 +536,8 @@ def require_allowed_hosts(
 ) -> frozenset[str]:
     """Validate the extra ``Host`` names one server is allowed to answer to.
 
-    Cellucid binds loopback and answers only its own loopback authority, which
-    is what stops DNS rebinding. A reverse proxy — ``jupyter-server-proxy`` in
+    Cellucid binds loopback and answers only to the loopback names, which is
+    what stops DNS rebinding. A reverse proxy — ``jupyter-server-proxy`` in
     particular — forwards the front-end's ``Host`` verbatim, and that ``Host``
     is indistinguishable from a rebound one: both arrive on loopback naming a
     foreign authority, and a rebound page is same-origin so it can forge any
@@ -597,16 +551,17 @@ def require_allowed_hosts(
     if value is None:
         return frozenset()
     if isinstance(value, str | bytes):
-        raise TypeError(
-            f"{label} must be a sequence of host names, not one string; "
+        raise ArgumentError(
+            "argument-allowed-hosts",
+            Argument(label), f" must be a sequence of host names, not one string; "
             f"pass [{value!r}] to allow exactly that name"
         )
     if not isinstance(value, Sequence):
-        raise TypeError(f"{label} must be a list or tuple of host names")
+        raise ArgumentError("argument-allowed-hosts", Argument(label), " must be a list or tuple of host names")
     names: set[str] = set()
     for entry in value:
         if type(entry) is not str:
-            raise TypeError(f"{label} entries must be strings, got {type(entry).__name__}")
+            raise ArgumentError("argument-allowed-hosts", Argument(label), f" entries must be strings, got {type(entry).__name__}")
         names.add(_require_allowed_host_entry(entry, label=label))
     return frozenset(names)
 
@@ -719,8 +674,7 @@ class CORSMixin:
         close_connection: bool
         command: str
         path: str
-        serve_web_ui: bool
-        web_cache_dir: Path
+        web: WebBuild | None
 
         def end_headers(self) -> None: ...
 
@@ -759,13 +713,21 @@ class CORSMixin:
         )
         self.send_error_response(
             HTTPStatus.MISDIRECTED_REQUEST,
-            "Host header does not name this server",
+            _FOREIGN_HOST_ANSWER,
         )
         self._discard_unread_request_body()
         return False
 
     def _host_header_is_authorized(self) -> bool:
-        """Report whether ``Host`` names this server's own or a declared authority."""
+        """Report whether ``Host`` names this machine's loopback or a declared host.
+
+        The port is not compared. A page cannot set ``Host``: the browser
+        writes the authority it opened, so what gives a rebinding page away is
+        its name, on whatever port. A loopback name with another port than the
+        bound one is this machine's own way here, such as an SSH tunnel whose
+        local port differs (``ssh -L 9000:127.0.0.1:8765``), and only a program
+        of this machine can serve a page there.
+        """
         server = self._request_server()
         allowed = self._allowed_host_names()
         # Without a declaration this is exactly the loopback-only rule: a
@@ -778,23 +740,10 @@ class CORSMixin:
         values = self._request_headers().get_all("Host", [])
         if len(values) != 1:
             return False
-        authority = _parse_host_authority(values[0])
-        if authority is None:
+        host = _parse_host_authority(values[0])
+        if host is None:
             return False
-        host, port = authority
-        if allowed:
-            normalized = _normalize_host_name(host)
-            # A declared name is matched on any port: the operator's proxy
-            # publishes a front-end port that has nothing to do with the
-            # loopback port bound here, and the port in an attacker's Host is
-            # attacker-chosen anyway, so pinning it would only misconfigure.
-            if normalized is not None and normalized in allowed:
-                return True
-        # ``server_port`` is read back from the bound socket, so a server that
-        # asked for port 0 is checked against the port it was actually given.
-        if (port if port is not None else _HTTP_DEFAULT_PORT) != server.server_port:
-            return False
-        return _host_authority_is_loopback(host)
+        return _host_authority_is_loopback(host) or _normalize_host_name(host) in allowed
 
     def _allowed_host_names(self) -> frozenset[str]:
         """Return the operator-declared extra authorities, empty unless declared.
@@ -940,22 +889,15 @@ class CORSMixin:
         process, which the CORS allow-list is there to refuse. A server that
         serves no web app (``serve_web_ui=False``) is nobody's page.
         """
-        if not getattr(self, "serve_web_ui", False):
+        web = getattr(self, "web", None)
+        if web is None:
             return ()
         path = self._request_path()
         if path is None:
             return ISOLATION_HEADERS
         if is_server_route(path):
             return ()
-        from .web_cache import cached_pages_without_isolation_headers
-
-        try:
-            unisolated = cached_pages_without_isolation_headers(self.web_cache_dir)
-        except (OSError, ValueError):
-            # A build that cannot be read serves no page (each request for one
-            # fails where it is read, and says so): there is none to leave out.
-            unisolated = frozenset()
-        return () if web_asset_path(path) in unisolated else ISOLATION_HEADERS
+        return () if web_asset_path(path) in web.inventory.pages_without_isolation_headers else ISOLATION_HEADERS
 
     def add_isolation_headers(self) -> None:
         """Add this answer's isolation headers (:meth:`isolation_headers`)."""
@@ -977,7 +919,7 @@ class CORSMixin:
         # from the compressed length.
         self.send_header(
             "Access-Control-Expose-Headers",
-            "Accept-Ranges, Content-Encoding, Content-Length, Content-Range, ETag, Retry-After",
+            f"Accept-Ranges, {REFUSAL_HEADER}, Content-Encoding, Content-Length, Content-Range, ETag, Retry-After",
         )
         if self.allow_caching:
             self.send_header("Cache-Control", "public, max-age=3600")
@@ -1012,10 +954,13 @@ class CORSMixin:
         if not head_only:
             self._response_writer().write(body)
 
-    def send_error_response(self, code: int, message: str):
-        """Send an error response with CORS headers."""
+    def send_error_response(self, code: int, message: str, *, refusal: str | None = None):
+        """Send an error response with CORS headers; ``refusal`` names the
+        rule whose sentence ``message`` is (:data:`REFUSAL_HEADER`)."""
         self.send_response(code)
         self.send_header("Content-Type", "text/plain")
+        if refusal is not None:
+            self.send_header(REFUSAL_HEADER, refusal)
         body = message.encode("utf-8")
         self.send_header("Content-Length", len(body))
         # The CORS and isolation headers are added by the subclass's end_headers().
@@ -1034,38 +979,3 @@ class CORSMixin:
         self.end_headers()
         if getattr(self, "command", "") != "HEAD":
             self._response_writer().write(body)
-
-    def handle_web_asset_get(self, url_path: str, head_only: bool = False) -> bool:
-        """Serve one verified inventory object from the active local generation."""
-        if not self.serve_web_ui:
-            return False
-        if not isinstance(url_path, str):
-            raise TypeError("Web request path must be a string")
-        asset_path = web_asset_path(url_path)
-        if url_path != "/":
-            if (
-                not url_path.startswith("/")
-                or "\\" in url_path
-                or "?" in url_path
-                or "#" in url_path
-                or any(character.isspace() for character in url_path)
-            ):
-                return False
-            if any(part in {"", ".", ".."} for part in asset_path.split("/")):
-                return False
-        if asset_path == WEB_ASSET_INVENTORY_FILENAME:
-            return False
-
-        from .web_cache import read_cached_web_asset
-
-        result = read_cached_web_asset(self.web_cache_dir, asset_path)
-        if result is None:
-            return False
-        data, content_type = result
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        if not head_only:
-            self._response_writer().write(data)
-        return True

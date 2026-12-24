@@ -16,8 +16,7 @@
   pictures are in the page's theme (2026-12-07). The tool list is measured and nothing trimmed, Compute's ceiling
   raised by what each change measures (2026-12-08, the owner). Figure ids are the chat's (2026-12-08).
 - **Numbers now.** A chat request's fixed part was 101,033 Anthropic tokens when it was last counted (2026-12-08, with
-  Compute's 36 tools of 58,351 characters); Compute's 37 tools take 59,828 characters now, the ceiling of
-  `compute-tools-budget`.
+  Compute's 36 tools of 58,351 characters); what Compute's take now is the ceiling `compute-tools-budget` states.
 - **Related.** Workflow 4, an agent clustering an atlas and showing it: {doc}`02_budgets_and_acceptance`. The agents'
   pages: {doc}`../32_agents_in_the_tab`, {doc}`../34_decisions_agents`. The diagnostics a picture draws:
   {doc}`12_rows_forms_and_diagnostics`.
@@ -49,17 +48,31 @@ by where its analysis is shown, and taking one does not touch a plot a person lo
 module queue): a reply that asks for five builds one Plotly graph at a time.
 
 `plotly-loader.js` `imageOf(graph, {format, width, height, scale})` is the one way a plot's image is taken. It hands
-the thread back before `Plotly.toImage`, takes the plot's SVG, and makes the PNG from it (`pngOfSvg`: a canvas
+the thread back before `Plotly.toImage`, takes the plot's SVG, and makes the PNG from it (`pngOfSvg`, `app/exports/figure/svg-png.js`: a canvas
 read back frequently, the SVG drawn whole, the PNG's bytes by `canvas.toBlob`, the bytes of Plotly's own image), with the
 SVG loaded as an image from a data URL in every
 engine (Plotly loads it from a Blob URL outside Safari, which Firefox loads on the page's thread). The one base64 text
-left is the agents' tool result's (`reads/pictures.js`), which needs it. The plot panel's PNG
-and SVG downloads take their image through it too (`Plotly.downloadImage` is gone), so a picture of a drawing and the
-panel's PNG of it at the same size are the same bytes; the download size is `IMAGE_FILE_SIZE` (1200 × 800) beside it.
+left is the agents' tool result's (`reads/pictures.js`), which needs it.
+
+A plot's file, the plot panel's PNG, SVG and PDF and `analysis.export`'s, is a picture made for paper
+(`plots/plot-file.js` `plotFileOf`): laid out at its printed size at 7/12 pt a CSS px (`PLOT_FILE_PX_PER_INCH`,
+`shared/plot-file-size.js`), where the plots' 9 to 12 px text is 5.25 to 7 pt, on white in a figure's font, a PNG at
+`dpi / PLOT_FILE_PX_PER_INCH` device pixels a CSS px with its `pHYs`, an SVG with its root's sides in millimetres and
+its `viewBox` in those px. A plot type that makes its names smaller to fit them goes down to `leastNameSize`
+(`plots/plot-paper.js`), 9 px on paper; an axis with fewer names than categories says so (`layout.meta.cellucidNote`). It is built in the
+paper's colors and font from its first draw (`shared/plot-theme.js` `inThemeOf`), so the file saved from the dark theme
+is, byte for byte, the one saved from the light. Plotly calls a trace and each drawing's ids by chance: a file's traces are
+called by their place and its ids are numbered (`app/exports/figure/svg-ids.js`), so a plot saved twice is one file. The window's plot is not copied: it is laid out for the window, and `Plotly.toImage` at another size
+stretches a plot that places its bands and labels for its size. What a person changed on it is read from it
+(`plots/plot-view.js`) and shown on the file's plot.
+Its points are drawn at that resolution (`point-layer.js`), an SVG's too. A plot type whose names stand on
+one another in a small box says the least one that holds them (`leastSize`), and its file is that large; every plot of rows and columns
+asks the frame it is laid out in (`plots/grid-frame.js` `leastGrid`, {ref}`its decision <analysis-grid-frame>`). A file says
+its plot's title, and that another version of Cellucid computed its result where one did (`compute/other-version.js`):
+the picture is the same, and the file still says it once it has left the page.
 
 Each analysis says what it draws: `figureOf(result)` in `form-based-analysis.js` (its plot type over its data with its
-plot options), `dotplot-ui.js` (`figureOf(result, size)`: the dots sized to the room a gene and a group get at that
-size), `genes-panel-ui.js` (none when no gene passes the filters) and `detailed-analysis-ui.js` (the committed view's
+plot options), `genes-panel-ui.js` (none when no gene passes the filters) and `detailed-analysis-ui.js` (the committed view's
 drawing). The preview and the expanded view draw through it, and `figure(size)` on a shown analysis answers it. Every
 plot type says what one of its marks stands for (`marks: 'cells' | 'groups'` on its definition, `marksOf`), and every
 Compute diagnostic does beside its builder (`DIAGNOSTIC_BUILDERS[id] = {draw, marks}`); the agents' data guard reads
@@ -73,7 +86,7 @@ register and the menus list them): the panel imports it, and a picture loads it 
 A plot type whose draw would hold the page does its heavy part before the draw, and each still draws the picture
 Plotly drew before:
 
-- **The scatter plot's density.** Past the density threshold a page not coloured by a category is drawn as its density
+- **The scatter plot's density.** With **Show density contours** on, a page not coloured by a category is drawn as its density
   with a sample of its points. The grid is the one Plotly's `histogram2dcontour` bins: `plotly-density-bins.js`
   (`scatterDensitySteps`) ports Plotly 2.27.0's arithmetic operation for operation (`Axes.autoBin` with
   `Lib.distinctVals`, `Axes.autoTicks`, `Lib.findBin`, the contour's padding by one bin each way). It runs on an
@@ -87,8 +100,7 @@ Plotly drew before:
   (`shared/category-counts.js` `categoryCountsSteps`), before `buildTraces`.
 - **A heavy plot draws once.** Plotly finds the room its axes' labels push for after drawing the whole plot, then
   draws it all again. A heavy type gives a light figure of the same axes (`marginFigure`: the composition bars, one
-  bar a sample at its total; the category heatmap, its cells and colour bar without the values' text);
-  `PlotFactory.settleMargins` draws it off the page and hands the plot the margins it came to.
+  bar a sample at its total); `PlotFactory.settleMargins` draws it off the page and hands the plot the margins it came to.
 - **A figure is built in one task and drawn in the next** (`PlotFactory.render`, the volcano's `render`); an update
   draws in the task that builds it, since a quick succession of updates builds each from the plot the last one drew.
 - **The dot plot's dots are the point layer's one image.** `point-layer.js` draws markers of their own sizes (Plotly's
@@ -104,8 +116,8 @@ Plotly drew before:
   and adds again and every purge deletes; adding or removing a style sheet makes WebKit restyle the whole document. The
   rules are upstream's, scoped by a class in place of the modebar's id, so they still outrank the bundle's own.
 
-**The bar is held in every engine by the thread's holds.** `analysis-picture.spec` "at Suo" times each picture by a
-message the page answers at every turn of its event loop (`watchFrames`' `held`,
+**The bar is held in every engine by the thread's holds.** `analysis-picture.spec` "at Suo" times each picture by the
+longest time the page's thread left the watch's beat unanswered (`watchFrames`' `held`,
 `tests/browser/helpers/compute-run-measure.mjs`) and asserts the longest hold under 50 ms in Chromium, Firefox and
 WebKit; Chromium's long animation frames are logged beside each row, with the script that held it. Not held: the
 composition bars in every engine (`NOT_HELD_AT_SUO`), and in WebKit the bar plot and the heatmap (`NOT_HELD_AT_SUO_IN`;
@@ -147,8 +159,8 @@ price of the plans it runs (`run.js` → `ctx.heavy`). It records no step, answe
 a result whose values are here (`already-made`). It declares `opensLinks`: a making of a reference mapping onto a link
 the person has not seen in this tab is asked first (`run.js` `openReference`, {ref}`compute-record-reference-mapping`).
 A picture of a diagnostic whose values are not here says to call it (`not-made`). `analysis.export` gains `format:
-csv | png | svg` and the diagnostic target: an image is drawn by the same engine at `IMAGE_FILE_SIZE` under the name the
-person's buttons give it (`plot-panel.js` `fileName()`, `diagnostics.js` `diagnosticFileName`); a diagnostic's CSV is
+csv | png | svg` and the diagnostic target: an image is made by the buttons' own road (`plot-file.js`) under the name
+they give it (`plot-panel.js` `fileName()`, `diagnostics.js` `diagnosticFileName`); a diagnostic's CSV is
 its table (`tableCsv`).
 
 #### Figures in the chat
@@ -165,7 +177,7 @@ is shown as the text written; nothing is loaded from outside the page.
   names-and-summaries switch) or a refusal is no figure.
 - **The recipe** is the tool and its parameters with the target the result named filled into what the call left out (a
   view picture gets its `view`; an analysis picture its `analysis` and `in`; a diagnostic its `result`, `diagnostic`
-  and resolved `pick`), the picture's size as drawn, the step and tracker the history showed, the time, and the hash of
+  and resolved `pick`), the picture's size as drawn, the step shown and its history, the time, and the hash of
   each state domain the picture depends on: a view picture the data and every view-state domain; an analysis picture
   `analysis`; Detailed `analysis`, cells, the active field and filters; a diagnostic `computed`. It is a table
   (`FIGURE_KINDS`): a new kind of picture is a row.
@@ -179,7 +191,10 @@ is shown as the text written; nothing is loaded from outside the page.
   differ on its domains) keeps no state.
 - **Where a card stands** (`figureStanding`): live, "After step 12"; changed, "Of step 12 · changed since" with **Show
   step 12** (`history.jump`, as the timeline does); "Of a step no longer in this history"; "Of another dataset or
-  tracker"; "Drawn while the view changed". The root step reads "the opening". The step's label is in the tooltip and
+  history"; "Of step 12 · loading…" while a load shows its history and still puts back the state it opened
+  (`history.loading`: nothing is compared yet, nothing drawn, and the card shows the picture it holds, a file's as
+  shared); "Drawn while the view changed"; "Of step 12" for the moment its state is compared. A card says what needs no
+  comparison as it is made (`standingUncompared`), never a standing it does not have. The root step reads "the opening". The step's label is in the tooltip and
   the (i), so the line never wraps.
 - **Drawing again.** A card draws its picture again only while live, by dispatching its recipe's read through the
   page's dispatcher as the person's own read: lazily, when it first scrolls into the chat's view (an
@@ -210,14 +225,14 @@ its step, each such step shown once and the step shown before restored after, ne
   stored entries (`formats/zip/writer.js`): `conversation.md` and `figures/fN.jpg`, each written where its reply shows
   it with its recipe line (`*Figure f3 · `view_picture {...}` · after step 7 (Leiden)*`) or that line with "not drawn:
   why". Without a picture it stays one `.md`.
-- **The session file**: a chunk kind `figure` (lazy; keys `tracker`, `conversation`, `figure`, `mimeType`; id
+- **The session file**: a chunk kind `figure` (lazy; keys `history`, `conversation`, `figure`, `mimeType`; id
   `figure/<n>/<m>/<figure>`) after the conversations (`KIND_ORDER` ends `chat, figure`). A file that holds
   conversations carries the pictures of their figures the page can give without showing another step (the share is
   written inside the history's exclusive save). The channel is `session/session-figures.js`: the chat provides
   (`provideFigurePictures`), the serializer asks (`figurePicturesOf`). The format stays 4: it refuses unknown kinds,
   and no file with this kind existed before it.
 - **Checked as untrusted input** in the web app, Python and R alike: a figure chunk's conversation is a chat chunk of
-  its tracker, its figure one of that transcript's `figures`, each once, its `mimeType` `image/jpeg`, its bytes starting
+  its history, its figure one of that transcript's `figures`, each once, its `mimeType` `image/jpeg`, its bytes starting
   as a JPEG's.
 - **Received**: a file's pictures are held in memory for the history they were opened into (`keepReceivedFigures`,
   memory part "received figures"), never stored; the figure store falls back to them, so a card the recipient cannot
@@ -256,6 +271,8 @@ Never in CI or a test (it spends the owner's keys).
 | Date | Decision | Why | Not chosen |
 | --- | --- | --- | --- |
 | 2026-12-07 | A picture draws its own graph from the drawing, off the page; it never copies a window's | A window may be closed, docked or another size; one path for every caller is one behaviour, and `Plotly.toImage` lays a graph out on a copy anyway | Reading the shown graph when there is one (two paths, a picture that depends on the window) |
+| 2026-12-22 | A plot's file is drawn from its drawing at a printed size, by the button and the agent alike, with one size for the page | A panel is placed at its size with its text at 5 to 7 pt; one road cannot give two files of one plot | Scaling the window's plot (its labels stand where the window had room); a size for each analysis (a figure's panels are sized on the figure page) |
+| 2026-12-23 | A plot's file has 7/12 pt a CSS px: its largest text prints at 7 pt and its smallest at 5.25 | Nature takes 5 to 7 pt. At a CSS px of 1/96 inch, titles printed at 9 pt and a heatmap's genes at 4.5; one scale brings every plot type within the range and leaves each more room for its marks and names | A size for each kind of text on paper (a second set of numbers in every plot type); the page's px as they are |
 | 2026-12-07 | The panel's downloads take their image through `imageOf` | A picture and a download of one drawing at one size are the same bytes | `Plotly.downloadImage` beside `toImage` |
 | 2026-12-07 | A diagnostic's `marks` lives beside its builder (`DIAGNOSTIC_BUILDERS[id] = {draw, marks}`) | One builder draws one id that several methods declare; the drift test holds each builder's marks to what it draws | The method's `diagnostics` entry (copies to check) |
 | 2026-12-07 | Pictures in the page's theme; no `theme` option | Every plot type reads its colours from the root's CSS; a picture in another theme needs the theme threaded through the factory and every type, and a global override reaches a preview redrawn meanwhile | A theme option; always-light exports (a follow-up if asked) |
@@ -264,24 +281,25 @@ Never in CI or a test (it spends the owner's keys).
 | 2026-12-07 | Refused before drawing, sent by marks after | A plot of cells is refused before any work; `toolResultOf` sends an image under the switch only for `marks: 'groups'` | A check of the image after drawing |
 | 2026-12-07 | `compute.make` priced as heavy work through `computed-data.js` `make({heavy})` | The maker already prices the exact plans it runs | An estimate of its own (a second copy of which recipes a make needs) |
 | 2026-12-07 | No hand list of plotted analyses | An analysis's UI says whether it draws (`figure`) | `PLOTTED_ANALYSIS` with a drift test |
-| 2026-12-08 | Figure ids are the chat's, told in a note after the result (LD 4) | One read serves the chat and the connector; only the chat numbers pictures, and the data stays what a connector receives | Ids from the read |
-| 2026-12-08 | Every card opens the plots' expanded view, drawn again at its size (LD 19 Q1) | A card holds a recipe whose read returns a PNG; the interactive panel would need a second read shape or wiring from the chat into the windows | The plot panel's interactive view for analysis and diagnostic cards |
-| 2026-12-08 | Equality per domain at the part the picture reads (LD 4 Q-A9, LD 19 Q3) | Recolouring another view, another window's change or another result made again must leave a card live | Whole-domain equality (every card "changed since" at any change) |
+| 2026-12-08 | Figure ids are the chat's, told in a note after the result | One read serves the chat and the connector; only the chat numbers pictures, and the data stays what a connector receives | Ids from the read |
+| 2026-12-08 | Every card opens the plots' expanded view, drawn again at its size | A card holds a recipe whose read returns a PNG; the interactive panel would need a second read shape or wiring from the chat into the windows | The plot panel's interactive view for analysis and diagnostic cards |
+| 2026-12-08 | Equality per domain at the part the picture reads | Recolouring another view, another window's change or another result made again must leave a card live | Whole-domain equality (every card "changed since" at any change) |
 | 2026-12-08 | The status line is "After step 12"; the label in the tooltip and the (i) | One short line that never wraps (the compact rule) | "After step 12 · label" |
 | 2026-12-08 | A waiting card redraws on the computed data's mounts, once its own result is made (FW) | Only a mount brings values into the page; values made with no step left a card "Not made here" and its Make refused | Placing every card again on every mount (flicker, refused reads); handing the chat Compute's `statusOf` |
-| 2026-12-08 | Exported and shared pictures are JPEG 0.85 on an opaque background (LD 7 F6, LD 4 Q-A4) | Every engine encodes it; WebKit has no WebP encoder; PNG is 2–4 times larger. No format gives the same bytes in two engines, so tests decode, never compare bytes | PNG; WebP |
-| 2026-12-08 | The pictures go with the conversations as a `figure` chunk; no `figures` scope key (LD 4 Q-A2, LD 21) | A key would change the model's `Scope` in three repositories and add a second checkbox; the dialog says their count and size | A scope key |
+| 2026-12-08 | Exported and shared pictures are JPEG 0.85 on an opaque background | Every engine encodes it; WebKit has no WebP encoder; PNG is 2–4 times larger. No format gives the same bytes in two engines, so tests decode, never compare bytes | PNG; WebP |
+| 2026-12-08 | The pictures go with the conversations as a `figure` chunk; no `figures` scope key | A key would change the model's `Scope` in three repositories and add a second checkbox; the dialog says their count and size | A scope key |
+| 2026-12-20 | A card of a load under way reads "Of step 12 · loading…" and compares nothing until the load ends | A load shows its histories, conversations and pictures before it makes the results its head left out again ({doc}`../33_decisions_actions_domains_and_history` is the load's record); the state then is neither the step's nor another's | Comparing during the load (a card "changed since", then live); holding the conversation back until the load ends |
 | 2026-12-08 | A share carries held or live pictures only; the export may draw others at their step | A share is written inside the history's exclusive save, which cannot show other steps; the export is a person's click | Drawing every step in a share |
-| 2026-12-08 | Received pictures live in memory only (LD 4 Q-A3) and in the session layer | The serializer (L4) receives them and the chat (L5) reads them; nothing a person keeps in this browser holds a picture | Storing them |
+| 2026-12-08 | Received pictures live in memory only and in the session layer | The serializer (L4) receives them and the chat (L5) reads them; nothing a person keeps in this browser holds a picture | Storing them |
 | 2026-12-08 | The connector's card knows its tool from the host's `toolInfo`, else by the arguments | MCP Apps sends only the arguments in `tool-input`; a refusal carries no data, so a rule on the result's shape fails there | The tab naming its tool in `_meta` |
 | 2026-12-08 | A scatter's density is a `contour` of Plotly's own grid, ported | `histogram2dcontour` sorts every value of each axis on the page's thread, in the draw and again in the image's copy; the browser spec compares grid, levels, ranges and pixels with no tolerance | Sampling before binning; a bin rule of our own (another picture) |
 | 2026-12-08 | The dot plot's dots on the point layer, its rows as ticks | Plotly's per-marker style of 2,760 bubbles and 69 annotations held the draw and the image's copy | A WebGL trace (no second context); keeping the annotations |
 | 2026-12-08 | The PNG from a data-URL SVG in every engine | One way an image is made, cheap in all three; Firefox's Blob-URL SVG load is its slow path | Plotly's engine switch; composing the point layer's bitmap onto the canvas (another resampling) |
 | 2026-12-08 | Every category axis says its type (FW) | Plotly makes an axis of numeric names linear: groups "0" … "21" stood at those numbers, out of order | `autotypenumbers: 'strict'` once (an axis given numbers still linear) |
-| 2026-12-08 | The composition bars at Suo's 69 × 25 are a measured row (owner, LD 21) | What is left is Plotly's one draw of 1,725 bars and a legend that forces a layout an entry; the fix is a Plotly legend patch | Drawing the bars as an image (changes the SVG download) |
+| 2026-12-08 | The composition bars at Suo's 69 × 25 are a measured row (owner) | What is left is Plotly's one draw of 1,725 bars and a legend that forces a layout an entry; the fix is a Plotly legend patch | Drawing the bars as an image (changes the SVG download) |
 | 2026-12-09 | A picture's PNG is taken as bytes (`canvas.toBlob`), and so is the still a viewer's page shows once its host stopped (`app/viewer-host/host-view.js`, shown through an object URL revoked once the image has loaded) | A data URL made a base64 text of every picture only to decode it again; the bytes are Plotly's own (`analysis-picture.spec`) | A data URL decoded |
 | 2026-12-10 | A modebar's style sheet shared by every modebar of the same colors, never removed | Each sheet added or removed restyles WebKit's whole page (34 to 37 ms at the app's 5,744 elements), so a picture's draw and purge held the thread over the frame budget for every plot type; a page draws a handful of sets of colors, so the kept sheets stay few | Hiding the modebar for pictures (a plot in the panel pays the same at every update); a shadow root a plot (Plotly's own styles are document-wide) |
-| 2026-12-08 | The tool list is measured, nothing trimmed (W4-Q1) | The owner's word; Compute's ceiling (`tests/compute-tools-budget.test.mjs`) is raised by what each change measures | Trimming the whole list; an A/B |
+| 2026-12-08 | The tool list is measured, nothing trimmed | The owner's word; Compute's ceiling (`tests/compute-tools-budget.test.mjs`) is raised by what each change measures | Trimming the whole list; an A/B |
 
 ### Measurements that justify it
 
@@ -310,7 +328,7 @@ random ids; the one exception the heatmap without values that `heatmapgl` drew d
 category axes changes no picture whose names are not numbers (bar, box, violin, category and gene heatmaps, composition
 bars: SVG and PNG equal both ways).
 
-**Exported pictures** (`encodeFigure` at 800 wide, S3's four pictures of Suo, five encodes, median, load 7.6–8.8):
+**Exported pictures** (`encodeFigure` at 800 wide, four pictures of Suo, five encodes, median, load 7.6–8.8):
 
 | Picture (Suo) | PNG as drawn (C / F / W) | JPEG 0.85 (C / F / W) | Encode (C / F / W) |
 | --- | --- | --- | --- |
@@ -390,13 +408,16 @@ already gives the draw and the image separate tasks.
   Firefox, three runs, the box 91, 72 and 69, the scatter 34, 39 and 60, the composition bars 101, 105 and 110, every
   other type under 50 ms.
 - **Since 2026-12-16 a Plotly draw hands the thread back between its steps** (`draw-slices.mjs`) **and `toImage` copies no box record** (the bundle's box calc makes them; {doc}`../37_decisions_analysis`, the 2026-12-16 rows and the pictures at Suo). Three runs each, alone: Chromium every type 8 to 36 ms; Firefox every type under 50 but one scatter of three (54) and the composition bars 43 to 46; WebKit the box 36 to 38, the heatmap 42 to 49, and still over 50 the bar plot, the dot plot, the scatter, the volcano and the composition bars (52 to 80), mostly a pass of about 30 ms once a picture that is no step of Plotly. The spec is red in WebKit on the dot plot, the scatter and the volcano.
+- **An enrichment's two plots at Suo's size** (2026-12-22, one run an engine, alone, EPYC 9745): the dots of 60 sets by 68
+  groups hold the thread at most 37 ms in Chromium, 20 in Firefox and 56 in WebKit, the dot plot of 40 genes beside them
+  33, 23 and 49; the running score 20, 22 and 28. In WebKit the box (51) and the pie (59) were over 50 too.
 - A picture is drawn in the page's theme; `Plotly.toImage` rasterises on the page's thread however it is drawn.
 - A picture of the screen (`view.picture` source `screen`) needs its view on screen to draw again.
 - The "taken while the state moved" check compares whole domains: another window's change during the call leaves the
   figure with no state, never a wrong one.
 - A share made after a reload carries the pictures of live figures and of those a card or the export drew; a figure of
   a step no longer shown that nothing drew goes as its recipe (the dialog says how many). A recipient's picture of
-  another tracker's figure is not redrawn after the recipient changes the theme.
+  another history's figure is not redrawn after the recipient changes the theme.
 - A person's Make in the frame between a mount and a waiting card's look is refused `already-made` and draws all the
   same.
 - The deployed relay shows the card on `analysis_picture` once the owner deploys the regenerated bundle; whether each
@@ -408,7 +429,7 @@ already gives the draw and the image separate tasks.
 
 | What | Code | Tests |
 | --- | --- | --- |
-| The picture engine, marks | `app/analysis/plots/plot-picture.js` (`pictureOfDrawing`, `marksOf`), `plotly-loader.js` (`imageOf`, `IMAGE_FILE_SIZE`), each analysis's `figureOf`, `app/compute/diagnostics.js` (`DIAGNOSTIC_BUILDERS`) | `plot-marks-contract`, `compute-diagnostics-contract`, `plot-panel-contract`, `analysis-picture.spec` |
+| The picture engine, marks | `app/analysis/plots/plot-picture.js` (`pictureOfDrawing`, `marksOf`), `plotly-loader.js` (`imageOf`), `plot-file.js` (`plotFileOf`), `plot-view.js`, `shared/plot-file-size.js`, each analysis's `figureOf` (`app/analysis/ui/analysis-types/base/form-based-analysis.js`), `app/compute/diagnostics.js` (`DIAGNOSTIC_BUILDERS`) | `plot-marks-contract`, `compute-diagnostics-contract`, `plot-panel-contract`, `analysis-picture.spec` |
 | Plots at Suo's size | `plots/plotly-density-bins.js` (`scatterDensitySteps`), `plots/types/scatterplot.js`, `shared/category-counts.js`, `plots/plot-factory.js` (`countCategoriesBeforeDraw`, `settleMargins`, `render`), `plots/point-layer.js`, `plots/types/dotplot.js` | `analysis-scatter-density-identity.spec`, `analysis-point-layer-identity.spec`, `analysis-dotplot.spec`, `analysis-plot-tick-anchor.spec`, `analysis-picture.spec` |
 | The reads | `app/reads/pictures.js`, `app/actions/definitions/reads.js` (`analysis.picture`), `app/actions/definitions/analysis.js` (`analysis.export`, `COMPUTED_RESULT`), `app/actions/definitions/compute.js` (`compute.make`), `app/compute/actions.js`, `app/compute/computed-data.js` (`make`), `app/main.js` (the owners handed in) | `analysis-picture-contract`, `analysis-picture.spec`, `compute-history-contract`, `agent-data-guard` |
 | The data guard | `app/agent/bridge/data-guard.js` (`SAID_FOR_THE_READER`, `SHAPED_INPUTS`), `app/agent/bridge/tool-call.js` (`toolResultOf`) | `agent-data-guard` |

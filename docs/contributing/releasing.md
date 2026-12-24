@@ -14,38 +14,110 @@ npm package is released under it too.
 Each workflow runs on `release: published` and on nothing else. Pushing a tag
 publishes nothing, none of them has a manual trigger, and none reads a stored
 token. The web app itself is not published by a release: `www.cellucid.com`
-serves `main` of `theislab/cellucid`.
+takes a commit of `main` of `theislab/cellucid` once its tests have passed
+({ref}`web-app-goes-live`).
 
-## Before releasing
+## What a push puts live
+
+| A push to `main` of | Puts live |
+|---|---|
+| `cellucid-library`, `cellucid-datasets` | The reference data and the sample datasets, within a minute |
+| `cellucid-python` | This documentation |
+| `cellucid-r` | The R help site, and what `install_github("theislab/cellucid-r")` installs |
+| `cellucid` | **Nothing.** The web app goes live once the tests of the commit have passed and, when the number of the viewer protocol moved, once PyPI has the package that speaks it ({ref}`web-app-goes-live`) |
+
+So the web app's `main` can be pushed long before the release, and it has to
+be: the Python release runs its whole test suite against it.
+
+## Before the push
 
 From a workspace that holds the repositories side by side:
 
-1. **Versions agree.** `python cellucid-python/scripts/sweep_versions.py`
+1. **Versions agree.** `python cellucid-python/scripts/generate_agent_apps.py`
+   writes the new version into what the AI apps install (the plugin, and the
+   Claude Desktop extension in `cellucid/cellucid.mcpb`) and the page that tells an
+   app how to set Cellucid up (`cellucid/setup.md`), and
+   `python cellucid-python/scripts/sweep_versions.py`
    ends with `VERDICT: OK`; every declaration, `cellucid/npm/package.json`
-   included, names the version being released.
-2. **CI is green on `main`** of each repository being released (`test.yml` and
-   `docs-check.yml` in `cellucid-python`, `R-CMD-check.yaml` in `cellucid-r`,
-   `test.yml` in `cellucid`), on the commit the release will tag.
-3. **The Python release contract holds.** In `cellucid-python`,
+   included, names the version being released. The same command compares the
+   viewer protocol with the last release's (it needs the tags:
+   `git -C cellucid-python fetch --tags`) and fails when a frame changed and
+   its number, `VIEWER_PROTOCOL_SCHEMA`, did not.
+2. **The Python release contract holds.** In `cellucid-python`,
    `python scripts/validate_release.py --tag vX.Y.Z` prints
    `Cellucid Python release contract is valid for vX.Y.Z.`
    ({doc}`/user_guide/python_package/h_developer_docs/14_release_process`).
-4. **The R package checks clean.** `testthat::test_local()` and
-   `R CMD check --as-cran` pass, and `cran-comments.md` is current
+3. **The R package checks clean.** `tools/test.R` and `tools/check-cran.R`
+   (the check as CRAN runs it) pass, and `cran-comments.md` is current
    ({doc}`/user_guide/r_package/h_developer_docs/03_release_process`).
-5. **The changelogs are ready and undated.** The current
+4. **The changelogs are ready and undated.** The current
    `cellucid-python/CHANGELOG.md` heading is `## [X.Y.Z]` with no date, and
    the current `cellucid-r/NEWS.md` heading is `# cellucid X.Y.Z`.
+5. **The list prices are looked at once.** `PRICES` in
+   `cellucid/assets/js/app/agent/providers/prices.js`, from which the
+   assistant's panel estimates what a chat cost, agrees with the providers'
+   pricing pages its header names, and `PRICES_AS_OF` is the day they were read.
 
 ## Order
 
-1. **Python and R**, in either order: `theislab/cellucid-python`, then
-   `theislab/cellucid-r` (or the reverse). They are peers; neither waits for
-   the other.
-2. **npm**, once both have published: `theislab/cellucid`. The placeholder
-   points at the Python and R packages, so it goes last.
+1. **Push `main` of every repository that changed**, within minutes:
+   `cellucid-library`, `cellucid-datasets`, `cellucid-annotation`,
+   `cellucid-python`, `cellucid-r`, and `cellucid` last. The tests of each read
+   the `main` of the others. A sample catalog the published page cannot read
+   goes out here too, with the code that reads it, and so only when the release
+   itself follows at once ({ref}`catalog-the-page-cannot-read`).
+2. **Wait until the tests on every `main` are green.** A run that started before
+   a repository it reads was pushed compared with the old one: **Re-run failed
+   jobs** makes it again (`cellucid-datasets` reads `cellucid`, which is pushed
+   after it).
+3. **Publish the Python release** in `theislab/cellucid-python`, and see the
+   version on PyPI.
+4. **Put the web app live**, at once: **Actions** → **Deploy www.cellucid.com**
+   → **Run workflow** in `theislab/cellucid`, both fields empty. It does so by
+   itself within about an hour of the Python release. When the viewer protocol
+   did not move it has been live since step 2.
+5. **Publish the R release** in `theislab/cellucid-r`, any time after step 2:
+   the packages are peers, and neither waits for the other. The web app does
+   not wait for CRAN, which may take days to accept a version; until it does,
+   the installation page of the R package gives the command that installs it.
+6. **The plugin's own repository**, any time after step 3:
+   `python cellucid-python/scripts/generate_agent_apps.py --repository cellucid-plugin`
+   writes `cellucid-python/agent-plugin/` into the checkout of
+   `theislab/cellucid-plugin` and names every other file there. Commit and push what
+   it changed. An installed plugin takes the new version at its app's next update; the
+   Cellucid it starts is the newest without that.
+7. **npm**, once both have published: the release in `theislab/cellucid`. The
+   placeholder points at the Python and R packages, so it goes last.
 
-When a session format changes, deploy `cellucid-datasets` before the web app.
+(catalog-the-page-cannot-read)=
+### When the published page cannot read the new sample catalog
+
+The page refuses a catalog with a key it does not know, or without one it needs.
+Such a catalog cannot wait for the new page: the web app goes live only once the
+tests of its commit are green, and those read `cellucid-datasets` from its
+`main`. So it takes two pushes:
+
+1. **The code of every repository, over the catalog that is published**, on any
+   day before the release: the new page reads the old catalog too. This run
+   shows what only Windows and macOS can show. The tests that need the new
+   stores fail in it, and only those.
+2. **The catalog with its stores and starting views, and with it the code** that
+   mends what the first push showed, on a day the whole order can be gone through.
+   From this push until step 4 the published page has no samples, so the steps
+   follow each other at once.
+
+### What people meet in between
+
+| Between | What they meet |
+|---|---|
+| Steps 1 and 3, once the web app is live | The Claude Desktop extension it offers asks for a release PyPI does not have yet: one installed then does not start until step 3 |
+| Steps 3 and 4, when the viewer protocol moved | The Claude Desktop extension and the plugin take the new package at their next start and find the page of the release before: they say so, and work again from step 4 on |
+| Steps 1 and 4, when the session format moved | The samples' new starting views are live and the page that reads them is not: a sample opens on its default view, with one line that its starting view isn't available right now |
+| Steps 1 and 4, when the published page cannot read the new sample catalog | The page lists no samples and says that they could not be loaded, and a link to a sample opens nothing; people's own files open as before |
+| Steps 1 and 4, when the viewer protocol moved | An R package installed from GitHub now opens no viewer; from step 3 on, neither does a Python package installed now. The start says that the web app of this version is not published yet and to try again in a few minutes, keeps nothing of the older one, and the next start after step 4 works. A notebook's widget, whose page comes from the site itself, says it in the page |
+| After step 4, when the viewer protocol moved | A package of the release before opens no viewer: the page and the package say which one to update |
+
+## Publishing one of the releases
 
 In each repository: **Releases** → **Draft a new release** → **Choose a tag**
 → type `vX.Y.Z` → **Create new tag**, target `main` → a title and the
@@ -92,8 +164,13 @@ the corrected source under the next version.
 
 ## One-time setup
 
-Done once per registry, by an owner, outside the repositories:
+Done once, by an owner, outside the repositories:
 
+- **The web app**: in `theislab/cellucid`, **Settings** → **Pages** →
+  **Source**: **GitHub Actions**, with the custom domain `www.cellucid.com`,
+  and an environment `github-pages` that only `main` may deploy to. While the
+  source is a branch, a push to it is live within a minute and no test is
+  waited for.
 - **PyPI**: the trusted publisher of the `cellucid` project names owner
   `theislab`, repository `cellucid-python`, workflow `pypi-publish.yml` and
   environment `pypi`, and the repository has a protected `pypi` environment

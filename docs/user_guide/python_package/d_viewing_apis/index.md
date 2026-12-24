@@ -9,8 +9,8 @@ There are two big “modes”:
 
 All of them take any file or folder Cellucid reads — AnnData (`.h5ad`, a Zarr
 store folder or `.zip`), MuData (`.h5mu`, MuData Zarr), Loom, a 10x `.h5` file
-or Cell Ranger `outs/` folder, a MatrixMarket folder, an R object
-(`.rds`/`.rda`/`.RData`, gzipped or not) — and `serve_anndata`/`show_anndata`
+or Cell Ranger `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder,
+an R object (`.rds`/`.rda`/`.RData`, gzipped or not) — and `serve_anndata`/`show_anndata`
 also an in-memory `AnnData` or `MuData` ({doc}`02_loading_routes`). The viewer
 reads a file in place, with range requests where the format allows it; an
 in-memory AnnData, and an AnnData file not in priority order, are served in
@@ -83,22 +83,17 @@ from cellucid import show_anndata
 viewer = show_anndata("pbmc_cellucid.h5ad", height=600)  # written by cellucid.prepare()
 ```
 
-## Read once: how the exact viewer generation is served
+## Read once: where the viewer's page comes from
 
 ```{important}
 By design, the Python server serves **both**:
 
 1) your data: the AnnData store's bytes under `/_cellucid/anndata/`, which the viewer reads itself with range requests, and
-2) the **viewer UI** (HTML/JS/CSS) by downloading it from `https://www.cellucid.com` and caching it locally.
+2) the **web app** (HTML/JS/CSS), from a copy of `https://www.cellucid.com` it keeps on this computer.
 
-This verified same-origin generation approach:
-- avoids HTTPS→HTTP mixed-content problems in notebooks and in strict browsers,
-- keeps the UI and data on the **same origin** (simplifies networking),
-- and requires the configured viewer source at every server startup.
-
-If the source generation cannot be fetched and verified, startup reports the
-exact failure and does not bind the viewer server. Configure the generation
-directory with `web_cache_dir=...`.
+One origin for both avoids HTTPS→HTTP mixed content and keeps the networking
+simple. The first start downloads the app (about 7 MB); later ones fetch what
+changed, and work with no network. `web_cache_dir=...` names the folder.
 ```
 
 ## Relationship to the web app + other repos

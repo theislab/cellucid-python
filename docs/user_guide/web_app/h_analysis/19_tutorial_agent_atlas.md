@@ -2,7 +2,8 @@
 
 **Audience:** anyone who wants an agent to run a standard analysis while they
 watch, and to keep what it showed
-**Time:** about 10 minutes, most of it reading the agent's reply
+**Time:** about 10 minutes, most of it reading the agent's reply; step 8
+computes on 219,731 cells and takes longer
 **What you'll do:** on the He lung atlas, ask the chat's agent to cluster the
 cells from the scVI latent, find each cluster's marker genes and how the
 clusters connect, and show you; read its reply's figures, see one go out of
@@ -40,7 +41,7 @@ The developing human lung, from
 picker's **Developing human lung (He)** sample publishes it: 71,650 cells,
 cell types (`cell_type`, and the levels `LVL0` to `LVL3`), samples
 (`sample_ID`), an scVI latent space (`scvi`), a PCA, a neighbor graph and
-UMAPs in one, two and three dimensions. Step 8 replays the workflow on the
+2D UMAPs. Step 8 replays the workflow on the
 **Developing human gonad (Garcia)** sample, from
 [Garcia-Alonso et al. (2022)](https://doi.org/10.1038/s41586-022-04918-4)
 (219,731 cells), which holds the same kinds of data.
@@ -50,10 +51,12 @@ UMAPs in one, two and three dimensions. Step 8 replays the workflow on the
 
 ## 1. Open the atlas and the chat
 
-In the **Session** panel, under **Sample dataset**, choose **Developing human
-lung (He)**. Click **Ask an agent** at the foot of the plot (or press `/`),
-open **Chat settings**, choose the provider, paste your key and choose a
-model ({doc}`../g_agents/01_chat_bar`).
+Choose **Developing human lung (He)** among the samples of the window Cellucid
+begins with (with another dataset open: **Session › Open data › Sample
+dataset**). Click **Ask Claude** at the foot of the plot, or press `/` (the
+button names the agent of the provider chosen: **Ask ChatGPT** with OpenAI).
+In **Chat settings** choose the provider, paste your key and choose a model
+({doc}`../g_agents/01_chat_bar`).
 
 ## 2. Ask
 
@@ -118,13 +121,16 @@ Each card follows what it shows:
 
 ## 4. Reload
 
-Reload the page and choose **Continue where you left off**. The chat comes
-back as you left it. What is kept in this browser is the conversation's text
+Reload the page and press **Continue** under *Continue where you left off?*. The
+chat comes back as you left it. What is kept in this browser is the conversation's text
 and each figure's recipe, never a picture: each card draws its picture again
 from its recipe, at the size it was drawn.
 
-The page computes again, from their recipes, the results the state shown
-needs (the layout shown, the clusters colored by, the PAGA graph drawn). A
+The results this browser keeps come back at once. One it does not hold is
+computed again from its recipe, where the state shown needs it (the layout
+shown, the clusters colored by, the PAGA graph drawn). The chat is back before
+that work starts: while it runs, each card says `Of step 7 · loading…`, and it
+draws its picture once the state is back. A
 diagnostic card whose result's values are not here yet says `Not made here`,
 with **Make**, which computes them from the recipe (no step) and draws the
 picture.
@@ -140,17 +146,22 @@ is put back. A chat without figures exports as one `.md` file.
 
 ## 6. Share it
 
-In the **State** panel, **Share…**, tick **Conversations**: the summary line
+In the **State** panel, **Save…**, tick **Conversations**: the summary line
 adds how many figures go and the size of their pictures. Choose the
 **Results**:
 
 - **Include**: the results' values go with the file. Whoever opens it sees
   the conversation with the pictures you saw, of the steps they were of.
 - **Compute on open**: the file is smaller; the page that opens it shows the
-  pictures as shared while it computes the results again, and each card is of
-  the step shown once it has.
+  conversation with the pictures as shared before it computes the results
+  again, keeps them shown while it does (each card says
+  `Of step 7 · loading…`), and each card is of the step shown once it has.
 
-**Save file** writes the `.cellucid-session`. Opened with **Load… › Open a
+**Intermediates** says the same of what a later step was computed from, here the
+neighbor graph: **Compute on open** unless you choose **Include**, which makes
+the file several times larger.
+
+**Save file** writes the `.cellucid-session`, named after the dataset. Opened with **Open… › Open a
 session file…**, the chat panel shows the shared conversation
 ({doc}`../m_state_history/06_sharing_and_replay`).
 
@@ -159,9 +170,12 @@ session file…**, the chat panel shows the shared conversation
 The History's **⋯ › Save AnnData with this state…** writes a copy of the atlas
 with every result under scanpy's keys
 ({ref}`history-save-anndata`). To write the same results onto your own
-AnnData, the session shared with **Include** is applied by cellucid-python,
-computing nothing; the figures in the file are read and left alone (a picture
-changes no data):
+AnnData, the session shared with **Include** for **Results** and for
+**Intermediates** (the graph is one) is applied by cellucid-python, computing
+nothing; the figures in the file are read and left alone (a picture changes no
+data). Here the file was saved as `he-workflow4.cellucid-session`. The names are
+those Cellucid gives; where the agent named a result itself, such as
+`scvi_leiden`, the report the function returns lists the name:
 
 ```python
 import anndata, cellucid
@@ -177,8 +191,9 @@ for conversation in session.conversations():
         open(f"{figure}.jpg", "wb").write(data)       # the pictures the reply showed
 ```
 
-In R, on a SingleCellExperiment or a Seurat object of the same cells, each of
-the atlas's embeddings a reduction:
+In R, on a SingleCellExperiment or a Seurat object of the same cells, with each of
+the atlas's embeddings as a reduction and its own neighbor graph,
+`connectivities`, as a column pair (in Seurat, a graph):
 
 ```r
 library(cellucid)
@@ -193,14 +208,18 @@ Each writes the values the copy holds
 
 ## 8. Run the same workflow on another atlas
 
-In the **State** panel, **Load…**, save the history as **Steps only**: a
-replay plan with no cells and no values. Open **Developing human gonad
-(Garcia)** from the sample picker, then **Load… › Replay here** on that saved
-state. Every step runs again on Garcia by name, in a new tracker: neighbors of
+In the **State** panel, press **Save…**, choose **This browser** and **Steps
+only**, and press **Save**: a replay plan with no cells and no values. Open
+**Developing human gonad (Garcia)** under **Session › Open data › Sample
+dataset**, then press **Open…** in **State** and **Replay here** beside that saved
+state. Every step runs again on Garcia by name, in a new history: neighbors of
 Garcia's own `scvi`, its UMAP, its Leiden clusters, the marker genes of those
 clusters, and PAGA of them, drawn over its cells
 ({ref}`history-replay-another-dataset`). The replay's line says
-`every step matched`.
+`every step matched`, or how many did not. Clusters are numbered anew in every
+dataset, so a step that names one by its number, such as a grouping of clusters
+the agent made, may name one Garcia does not have: the report that opens says
+so, and offers Garcia's clusters to use instead.
 
 ---
 

@@ -33,7 +33,7 @@ they can be checked against the interface and do not decay.
 
 ---
 
-## Acceptance samples (historical, one machine)
+## Acceptance samples (one machine, one build)
 
 ```{figure} ../../../_static/screenshots/benchmarking_performance/benchmark-panel.png
 :alt: The whole window after the Benchmark panel generated one million points of the Model surface pattern: the synthetic point cloud on the canvas and the panel's presets, point count, pattern and embeddings controls in the sidebar; the live readout is omitted.
@@ -44,8 +44,8 @@ synthetic data**, beside the panel that made them. The live readout is
 omitted: it would report the machine that took the picture, not Cellucid.
 ```
 
-The scripted 1440 × 1000 acceptance series recorded the following samples on
-that machine and that build:
+The scripted 1440 × 1000 acceptance series recorded these samples on one
+machine, with a build from before August 2026:
 
 | Browser engine | Points | Generation | FPS sample | Frame-time sample |
 |---|---:|---:|---:|---:|
@@ -58,18 +58,12 @@ Every row loaded its pattern exactly once, published the exact requested point
 count, returned WebGL error `0`, and emitted no browser error or warning.
 
 :::{warning}
-**These figures predate the renderer changes of 2026-08-01 and have not been
-re-measured since.**
+**The table is a record, not a current number.**
 
-Two of those changes move the numbers in opposite directions depending on the
-scene. Hidden points are now rejected before rasterization, and synthetic
-generation moved off the main thread. A synthetic acceptance run draws every
-point it generates, so the first change should barely touch these particular
-rows; the generation column is the one most likely to have moved.
-
-Treat the table as a historical acceptance record. If you need a current number,
-run the benchmark yourself — {doc}`04_benchmarking_methodology_and_metrics`
-explains how to make the result comparable.
+The build that made it did not yet reject hidden points before rasterization,
+and generated synthetic data on the main thread. For a current number, run the
+benchmark yourself: {doc}`04_benchmarking_methodology_and_metrics` explains how
+to make the result comparable.
 :::
 
 Compare measurements only on the same machine, browser build, viewport, and

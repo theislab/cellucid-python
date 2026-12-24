@@ -162,7 +162,7 @@ Fix:
 Likely causes:
 - The vector field is not in `obsm` under a `<field>_<basis>` key beside its
   `X_<basis>` (a `velocity_umap_2d` beside a bare `X_umap` with no
-  `X_umap_2d` no longer binds; scVelo's `velocity_umap` does).
+  `X_umap_2d` does not bind; scVelo's `velocity_umap` does).
 - The vector does not have as many columns as its embedding.
 - The view shows another embedding than the one the field is named for.
 

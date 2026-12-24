@@ -5,8 +5,8 @@ reads the data**: the browser itself, or a Cellucid server that Python starts.
 Every route reads with the same reader in the browser, and every route takes
 the formats of the input format registry ({doc}`../../web_app/b_data_loading/07_file_format_expectations`):
 AnnData (`.h5ad`, a Zarr store folder or `.zip`), MuData (`.h5mu`, MuData
-Zarr), Loom, 10x Cell Ranger `.h5` files and `outs/` folders, MatrixMarket
-folders, and R objects (`.rds`, `.rda`/`.RData`, gzipped or not); through
+Zarr), Loom, 10x Cell Ranger `.h5` files and `outs/` folders, Xenium output folders, SpatialData
+Zarr stores, MatrixMarket folders, and R objects (`.rds`, `.rda`/`.RData`, gzipped or not); through
 Python also an in-memory `AnnData` or `MuData`.
 
 If you want a decision tree instead of a table, go to {doc}`03_choose_your_workflow_decision_tree`.

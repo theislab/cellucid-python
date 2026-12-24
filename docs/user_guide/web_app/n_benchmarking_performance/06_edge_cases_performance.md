@@ -304,23 +304,22 @@ Related docs:
 
 ### Why it happens
 With Live filtering enabled, each slider movement triggers a full re-derivation
-of visibility across every cell, testing every enabled filter.
+of visibility across every cell, and of its color where the colors are rescaled
+to the range.
 
 The important detail: that cost depends on the dataset size, **not** on how much
 the filter changed. Nudging a slider so that eight more cells are hidden costs
 the same pass as hiding half the dataset. Only the resulting upload to the GPU
 is proportional to what moved, and the upload is not the part you feel.
 
-This is especially punishing when:
-- `n_cells` is large, and/or
-- many filters are enabled.
+This is especially punishing when `n_cells` is large. How many filters are
+enabled matters for the first move only: after it, what the others show is kept.
 
 ### How to confirm
 - Turn Live filtering off and apply once; if it becomes smooth, you found it.
 
 ### Fix
 - Live filtering off → stage slider changes → click `Filter` once.
-- Reduce enabled filters (disable or remove no-op filters).
 
 ### Prevention
 - Teach the “apply once” pattern for large datasets.
@@ -364,15 +363,14 @@ Related docs:
 
 ### What you see
 - The dataset opens, but the first gene you color by takes a while. Its
-  notification (`Loading gene: SFTPC`, with a **Cancel** button) says what it
-  costs before the read starts, in one line, e.g.
-  `Reading gene SFTPC: 4.7 GB · ~55 min 57 s · 2,480,956 cells to read`, and
-  why in its details: **Stored** (cell by cell), **One gene reads** (every
-  open cell's entries, 4.7 GB at the measured 1.4 MB/s), **Later genes** (only
-  their own values: they reuse the gene index the first gene builds) and
-  **Faster** (fewer cells, or a gene-major copy). A second notification
-  shows the read itself: `Reading X by gene (stored cell by cell, …): 20 MB of
-  4.7 GB (0%), 1.4 MB/s, ~56 min left`.
+  notification (`Load gene: SFTPC`, with a **Cancel** button) shows how far
+  the read is, how fast and how long is left (`1% · 1.4 MB/s · ~55 min left`).
+  Its **(i)** says what the gene costs before the read starts, e.g.
+  `4.7 GB · ~55 min 57 s · 2,480,956 cells to read`, and why: **Stored** (cell
+  by cell), **One gene reads** (every open cell's entries, 4.7 GB at the
+  measured 1.4 MB/s), **Later genes** (only their own values: they reuse the
+  gene index the first gene builds) and **Faster** (fewer cells, or a
+  gene-major copy).
 
 ### Why it happens
 A cell-major (CSR) matrix stores each gene spread across the whole file, so

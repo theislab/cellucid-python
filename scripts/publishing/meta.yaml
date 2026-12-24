@@ -1,5 +1,5 @@
 {% set name = "cellucid" %}
-{% set version = "0.9.8" %}
+{% set version = "0.9.9" %}
 # CELLUCID_VERSION
 
 package:
@@ -46,8 +46,8 @@ test:
 
 about:
   home: https://github.com/theislab/cellucid-python
-  summary: Interactive Single-Cell Data Visualization
-  description: See every cell. Query any gene. Fly through millions. GPU-accelerated WebGL rendering for 2D/3D embeddings with AnnData-first workflow and Jupyter integration.
+  summary: Explore and analyze single-cell data in your browser
+  description: Cellucid is a free, open-source web app for single-cell data. This package prepares AnnData for it, shows it in a notebook or from a script, and brings the labels, genes and sessions made in it back into Python.
   license: BSD-3-Clause
   license_family: BSD
   license_file: LICENSE

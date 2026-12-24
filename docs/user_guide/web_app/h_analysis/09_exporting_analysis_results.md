@@ -17,11 +17,15 @@
 
 Cellucid’s Analysis UI supports exporting **two kinds of artifacts**:
 
-1) **Plots** (PNG / SVG)  
+1) **Plots** (PNG / SVG / PDF)  
    A snapshot of *what you see* in the analysis result plot at the time you export.
 
 2) **Tables** (CSV)  
-   A machine-readable artifact you can load into R/Python/Excel.
+   A machine-readable artifact you can load into R/Python/Excel. A missing
+   value is an empty cell. An endless number is written `Inf` or `-Inf`, which R
+   (`read.csv`, readr, data.table) and pandas read back as it: the log2 ratio of
+   a cell type one condition has none of, the t of a gene that does not vary in
+   either group, the −log10 of a p-value of 0.
 
 Exports are **downloads from your browser**:
 - files typically land in your OS/browser “Downloads” location,
@@ -33,7 +37,7 @@ Exports are **not**:
 - a guarantee that you can reproduce the exact result later *without also recording settings*.
 
 :::{important}
-In the current build, most analysis CSVs do **not** embed full provenance (dataset id, page names, thresholds, etc.).
+Most analysis CSVs do **not** embed full provenance (dataset id, page names, thresholds, etc.); Enrichment's names its test, its gene sets and what to cite.
 
 If you need paper-grade reproducibility, export the CSV **and** save a session (and/or keep a lab notebook record of settings).
 :::
@@ -44,11 +48,12 @@ If you need paper-grade reproducibility, export the CSV **and** save a session (
 
 Goal: export **one plot** for reporting and **one table** for re-analysis.
 
-1) Run the analysis you care about (Detailed / Correlation / DE / Gene Signature / Marker Genes / Dot plot / Composition)
+1) Run the analysis you care about (Detailed / Correlation / DE / Enrichment / Gene signature / Marker genes / Dot plot / Samples / Composition / Clones / Communication / Genome heatmap)
 2) Open the expanded view
    - click **Expand** in the result's action row
 3) In the expanded view, use the export buttons
-   - `PNG` / `SVG` for plots
+   - `PNG` / `SVG` / `PDF` for plots, at the size set under the buttons
+   - `Add to figure`, under them, to put the plot on the figure page, beside your views and other plots ({doc}`../k_figure_export/10_figure_page`)
    - `CSV` for tables
 4) Immediately rename the downloaded files (recommended)
    - include dataset name, page names, method, and date, e.g.  
@@ -57,9 +62,20 @@ Goal: export **one plot** for reporting and **one table** for re-analysis.
 :::{tip}
 For wet lab / reporting workflows:
 - export `PNG` for slides and lab meeting decks,
-- export `SVG` only if you need vector editing (Illustrator/Inkscape),
+- export `SVG` for a figure you arrange in a drawing program (Illustrator, Inkscape),
+- export `PDF` for a manuscript or a journal's upload: the same figure with its fonts inside,
 - export `CSV` for anything you might re-plot or statistically analyze later.
 :::
+
+### What a press says
+
+The line beside **Add to figure** says what a press did: *PNG saved*, *Now panel b*
+with **Open** to see the figure page, or *CSV not saved*. Its (i) has the reason, or
+what else there is to know of the file. The buttons under **Summary statistics** and
+over a table answer in the same way, on a line after the last of them.
+
+A gene of a table colors the cells, which the view hides: the line of that table's
+files says *Map colored by CD3E*. An arm of the genome heatmap does the same.
 
 ---
 
@@ -68,7 +84,7 @@ For wet lab / reporting workflows:
 Exports are attached to the **analysis result view**, not to the overall app.
 
 Typical patterns:
-- **Detailed / Correlation / DE / Gene Signature / Marker Genes / Dot plot / Composition**: every
+- **Detailed / Correlation / DE / Enrichment / Gene signature / Marker genes / Dot plot / Samples / Composition / Clones / Communication / Genome heatmap**: every
   mode that produces an expandable result renders an **Expand** button in its
   action row; export from the modal it opens. The button is the only way in —
   the preview itself is not clickable.
@@ -77,15 +93,73 @@ Typical patterns:
 An agent writes the same table on request ("export that table as a CSV"): the
 action `analysis.export` (Python `analysis_export`, R
 `cellucid_analysis_export()`) writes the file the expanded view's `CSV` button
-writes, for Correlation, DE, Gene Signature, Marker Genes (the shown markers,
-or with `all` every gene of every group, as **All genes CSV**), Dot plot and
-Composition, after you allow writing a file. A result that is out of date is
-refused with the reason, as the button refuses it.
+writes, for Correlation, DE, Enrichment, Gene signature, Marker genes (the
+shown markers, or with `all` every gene of every group, as **All genes CSV**),
+Dot plot, Samples, Composition, Clones, Communication and Genome heatmap, after you allow writing a file. A result that is
+out of date because the page changed is refused with the reason, as the button refuses it.
+One that {ref}`another version of Cellucid made <analysis-other-version>` is written, by the
+button and by the agent, with a word that says so (`made_with` in the action's answer).
+From Python and R, `save_to` writes it to a path of yours instead of the browser's
+downloads ({ref}`how <keep-a-picture-of-a-view>`).
 
-In the expanded view you should see an `Export:` row with buttons:
+In the expanded view you should see an `Export` row with buttons:
 - `PNG`
 - `SVG`
+- `PDF`
 - `CSV`
+
+(analysis-file-names)=
+### What a file is called
+
+A file is named by what it shows, and by the cells when the run was not on
+every one (`Differential expression, stim vs ctrl, within CD14 monocyte of
+cell_type.png`, `Marker genes, cell_type in visible cells.png`), so the same
+analysis of two sets of cells makes two names. The table has the name of its
+picture (`Marker genes, cell_type in visible cells.csv`); where the picture is
+of one category or one map and the table of them all, it says so (`Differential
+expression, stim vs ctrl, in each cell_type.csv`). A file with another part of
+the result says which after it: `Marker genes, cell_type in visible cells, all
+genes.csv`.
+
+### The size of a saved plot
+
+Under the buttons stand the plot's printed width and height in millimetres and
+the PNG's resolution (150, 300 or 600 dpi). A journal's single column is 89 mm
+and its double column 183 mm. The size holds for every analysis plot and every
+Compute diagnostic until you change it or reload the page. A width or height
+that is no number over 0 is framed in its box, and the files keep the size they
+had.
+
+The file is a figure's panel, not a screenshot of the window:
+
+- the plot is laid out again at that size, so its labels, legend and thinned
+  ticks fit it, and its text prints at 5 to 7 pt at any size, as journals ask: a
+  smaller panel has fewer names, never smaller ones, and where an axis has fewer
+  names than categories the message and the file say how many ("36 of 108 names
+  fit below the plot");
+- it is on white, in black Arial, whatever the app's theme;
+- a plot whose names have no room at that size (a dot plot of many genes, an
+  enrichment plot of many groups, a heatmap of many groups, a legend of many
+  rows) is saved as large as they need, and the message says the size it has. A
+  heatmap names every group, up to a page of 183 × 247 mm, and as many genes as
+  its width holds;
+- in a plot of rows and columns (a heatmap, a dot plot) a long name is whole as
+  long as every row and column keeps a line. Past that it is cut with “…”, and
+  the message and the file say how many are ("3 names cut short"): a larger file
+  has them whole;
+- points are drawn at the file's resolution, in an SVG and a PDF as one image
+  beside the vector text, axes and lines;
+- a PNG says its resolution, an SVG its size in millimetres, and a PDF's page is
+  that size, so a layout or
+  drawing program places either at its printed size, and panels saved at their
+  own sizes stand beside each other with equal text;
+- it shows what you made of the plot in the window: the axes you zoomed, the
+  rows of a heatmap you scrolled to, the groups you switched off in the legend,
+  and the title, the names and the ends of its axes that you wrote
+  ({ref}`Title and axes of a plot <analysis-plot-names>`).
+
+An agent asks for a size with `width`, `height` (millimetres) and `dpi`;
+without them its file has the size set in the page.
 
 If you don’t see export controls, it usually means:
 - no result has been computed yet, or
@@ -98,19 +172,24 @@ If you don’t see export controls, it usually means:
 
 This section is deliberately explicit so you can build downstream tooling.
 
-### Detailed Analysis
+### Detailed analysis
 
-- **Plot export:** `PNG` / `SVG` of the currently selected plot type and options.
+- **Plot export:** `PNG` / `SVG` / `PDF` of the currently selected plot type and options.
 - **CSV export:** per-cell values for the selected variable.
-  - Filename: `detailed-analysis-data.csv`
   - Columns:
-    - `page`: the page name
+    - `page`: the page name; with a field in **Group by**, `group`: its
+      category; with one in **Split by** too, `split`: that field's category
     - `cell_index`: the cell's row in the whole dataset in its original order
       (0-based), also when a subsample is open
     - `<variable>`: the exported value: the number, or the category label for
       a categorical variable (empty for a missing value). A gene's column names
-      the values it holds when they are not as stored (Data mapping ›
-      Expression values): `Ins1 · log1p(norm.)`, `Ins1 · norm.`, `Ins1 · log1p`
+      the values it holds when they are raw counts or not as stored (Data
+      mapping › Expression values): `Ins1 · raw counts`, `Ins1 · log1p(norm.)`,
+      `Ins1 · norm.`, `Ins1 · log1p`
+  - With a field in **Samples**, one row per sample of each page or group:
+    `<the field>` (the sample's name; `<the field>_sample` where another column has that name) and `cells` (how many cells with
+    a value the mean is of) in place of `cell_index`, and the means under
+    `Mean <variable> per <the field>`
 
 :::{note}
 This is always the schema. The plot type on screen changes the picture, never
@@ -128,9 +207,8 @@ so even a half-million-row export does not hold up the page while it is built.
 
 ### Correlation
 
-- **Plot export:** `PNG` / `SVG` of the correlation scatter plot as rendered.
+- **Plot export:** `PNG` / `SVG` / `PDF` of the correlation scatter plot as rendered.
 - **CSV export:** one row per page with correlation statistics.
-  - Filename: `correlation_results.csv`
   - Columns:
     - `page`
     - `method` (`pearson` or `spearman`)
@@ -143,42 +221,74 @@ so even a half-million-row export does not hold up the page while it is built.
     - `n` (paired values used)
 
 :::{note}
-The exported plot may show a downsampled subset of points for rendering performance.
-The exported CSV statistics (`r`, `p_value`, `n`) are computed on the full paired data.
+The plot draws the same cells the CSV's statistics (`r`, `p_value`, `n`) are of; with
+**Show density contours**, about 500 of them over the density of all.
 :::
 
-### Differential Expression (DE)
+### Differential expression (DE)
 
-- **Plot export:** `PNG` / `SVG` of the volcano plot with the current filters and labels.
+- **Plot export:** `PNG` / `SVG` / `PDF` of the volcano plot with the current filters and labels.
 - **CSV export:** one row per gene — every gene tested or not, whatever the filters.
-  - Filename: `differential_expression.csv`
   - Columns (scanpy’s `rank_genes_groups_df` names where one exists):
     - `names` (the gene's identifier: the var index, what `adata.var_names`
       holds — Ensembl ids for a CELLxGENE file)
     - `symbols` (the name the viewer shows; only when it differs from the
       identifier for some gene)
-    - `scores` (Wilcoxon z, or Welch’s t; with **Replicates**, limma’s moderated t)
-    - `logfoldchanges` (as **Fold change from** chose)
-    - `pvals`, `pvals_adj` (Benjamini–Hochberg or Bonferroni)
-    - `pct_nz_group`, `pct_nz_reference` (share of Group A’s / Group B’s cells not zero, 0–1)
+    - `scores` (Wilcoxon z, or Welch’s t; with **Replicates**, limma’s moderated t; of any difference among several groups, its moderated F)
+    - `logfoldchanges` (as **Fold change from** chose; of a number, for one more of it; `log2_ratio_of_means` where that is **As stored**, `difference` where a model's change is of values that are not counts)
+    - `pvals`, `pvals_adj` (Benjamini-Hochberg or Bonferroni)
+    - `pct_nz_group`, `pct_nz_reference` (share of Group A’s / Group B’s cells not zero, 0–1; with **Replicates**, of the cells of the samples tested)
     - `auroc` (Wilcoxon; empty with **Replicates**)
     - `mean_a`, `mean_b`, `n_a`, `n_b` (each group’s mean, and its cells with a
       measured value; with **Replicates**, the mean of its samples’ values
       (log₂-CPM for counts) and its samples in the fit for that gene). With
-      cells as observations and Expression values on, the two means' columns
-      name the values they are in: `mean_a · log1p(norm.)`, `mean_b · log1p(norm.)`
-  - A gene that was not tested has empty statistics.
+      cells as observations, the two means' columns name the values tested when
+      they are not as stored, as for every matrix of counts:
+      `mean_a · log1p(norm.)`, `mean_b · log1p(norm.)`
+  - Of any difference among **Several groups**, and of **A number**, one mean and one share in place of each group's: `pct_nz` (the
+    largest of the groups), `mean`, `n` (the samples), and of any difference `highest` and `lowest`, the groups the
+    change is between
+  - Of **Several groups** with a **Reference**, every comparison in one table: which one in the column `comparison`
+    (`Salmonella over Control`), its `pvals_adj` corrected within it, and after them `pvals_any` and `pvals_any_adj`, the one
+    test of whether any group differs, the same for a gene in every comparison
+  - Of a run in **Each category of a field**, every category in one table: its name in the first column, named as
+    the field, and last `pvals_adj_all`, the correction over the tests of all categories
+  - Of a run kept to some cells (**Within**), last `within`, the same in every row: the field and every category of
+    it (`cell_type: T cells; B cells`), or `visible cells`
+  - Of a run with **Replicates** where genes were read for too few cells of some samples, `samples_compared`:
+    of how many samples the row is (`2 of 4 vs 10 of 14 samples`, {ref}`samples and groups that are not read <samples-and-groups-not-read>`). The CSVs of
+    Marker genes and Dot plot have `groups_tested` and `groups_drawn` (`10 of 47 groups`) likewise
+  - A gene that was not tested has empty statistics; of a run of several comparisons, only the tested genes of each are listed.
 
 :::{important}
 The DE CSV does not include the group names or the test options.
 Record them yourself (file rename, notes, or session).
 :::
 
-### Gene Signature
+### Enrichment
 
-- **Plot export:** `PNG` / `SVG` of the signature score plot.
+- **Plot export:** `PNG` / `SVG` / `PDF` of the plot shown (the groups' dots or bars, or
+  the set opened), with the gene sets, their version and their license at its
+  foot.
+- **CSV export:** one row per group and set, every set tested whatever the plot
+  shows, each group's strongest first.
+  - The first lines start with `#`: how it was tested, the library file with its
+    version and license, and the papers to cite. Read the table with
+    `pd.read_csv(path, comment="#")` or `read.csv(path, comment.char = "#")`.
+  - Columns: `group`, `set`, the method's numbers, and `genes`, those that make
+    it (`;` apart, by identifier, the strongest first).
+    - **Ranked**: `size`, `es`, `nes`, `pval`, `padj`, `log2err`
+    - **Gene list**: `size`, `overlap`, `fold_enrichment`, `pval`, `padj`
+    - **Activity**: `size`, `score`, `pval`, `padj`
+  - A set with no p-value has only its `size`, `es` and genes.
+- An AnnData saved with the state, and one a session is applied to in Python or
+  R, holds the same columns as a data frame
+  ({ref}`Enrichment results in a file <enrichment-in-a-file>`).
+
+### Gene signature
+
+- **Plot export:** `PNG` / `SVG` / `PDF` of the signature score plot.
 - **CSV export:** one row per scored cell and gene set.
-  - Filename: `gene_signature_scores.csv`
   - Columns:
     - `page` (the highlight page), or `group` (the category, when scored per
       category of a **Group by** field)
@@ -186,6 +296,9 @@ Record them yourself (file rename, notes, or session).
     - `cell_index` (the cell's row in the whole dataset in its original
       order, 0-based)
     - `score` (as computed: **Rescale** changes the plot, not the file)
+  - With a field in **Samples**, one row per sample of each page or group and
+    gene set: `<the field>` and `cells` in place of `cell_index`, and
+    `mean_score`
 
 `cell_index` joins the scores back to `adata.obs` (row `cell_index`) of the
 whole dataset in its original order, and each page's rows ascend by it: with
@@ -193,24 +306,23 @@ a subsample open it names rows of every cell, and a file Cellucid wrote
 (stored in priority order) is read back in that order with
 `cellucid.restore_original_order()` (R: `cellucid_restore_original_order()`).
 
-### Marker Genes (Genes Panel)
+### Marker genes
 
 From the expanded view:
 
 - **CSV** — the markers shown, one row per group and marker.
-  - Filename: `marker_genes.csv`
-  - Columns: `group`, `rank`, `names`, (`symbols`), `scores`, `logfoldchanges`, `pvals`,
+  - Columns: `group`, `rank`, `names`, (`symbols`), `scores`, `logfoldchanges`
+    (`log2_ratio_of_means` where **Fold change from** is **As stored**), `pvals`,
     `pvals_adj`, `pct_nz_group`, `pct_nz_reference`, `auroc`, `small_group`
 - **All genes CSV** — every gene of every group, whatever the filters, in dataset
-  gene order.
-  - Filename: `marker_genes_all.csv`
-  - Columns: `group`, `names`, (`symbols`), `scores`, `logfoldchanges`, `pvals`, `pvals_adj`,
+  gene order, the groups in the legend's order.
+  - Its name ends in `, all genes`.
+  - Columns: `group`, `names`, (`symbols`), `scores`, `logfoldchanges` (as above), `pvals`, `pvals_adj`,
     `pct_nz_group`, `pct_nz_reference`, `auroc`, `small_group`, `tested`
   - `tested` is `false` for a skipped group and for the reference group; their
     statistics are empty. A gene not tested in a tested group has empty
     statistics too.
 - **GMT** — the markers shown, one gene set per group.
-  - Filename: `marker_genes.gmt`
   - One line per group: the group name, `Cellucid marker genes`, then its genes,
     tab-separated (MSigDB’s format; Gene signature and Dot plot import it).
 
@@ -228,27 +340,90 @@ one group).
 ### Dot plot
 
 - **CSV export:** one row per group and gene, unscaled means.
-  - Filename: `dot_plot.csv`
-  - Columns: `group`, `gene`, `gene_group` (the gene set), `mean`,
-    `fraction_expressing`, `n_cells`, `n_measured` (the group's cells with a
-    value of the gene). With Expression values on, the means' column names
-    the values they are in: `mean · log1p(norm.)`
+  - Columns: `group`, `split` (only split by a second field: its category),
+    `gene`, `gene_group` (the gene set), `mean`, `fraction_expressing`, `n_cells`, `n_measured` (the group's cells with a
+    value of the gene). The means' column names the values averaged when they
+    are not as stored, as for every matrix of counts: `mean · log1p(norm.)`
+  - With numeric fields: a column `field`, a row per group and field, and
+    `fraction_above` for the share of cells above the cutoff
+  - With surface proteins: `modality`, `values` and `cutoff` of each row, then `mean` and `fraction_above`
   - See {doc}`13_analysis_mode_dot_plot`.
+
+### Samples
+
+- **CSV export** (expanded view): every map, one row per sample of it.
+  - Columns: `map` (the cell type, or `Cell type shares`), `sample`, `cells`,
+    `molecules` (of a map of counts), a column per field that says something of
+    the samples, and `component_1`, `component_2`, …
+- **Explained CSV** (`…, explained.csv`): one row per map, component and
+  field: `map`, `component`, `variance_share`, `field`, `explained` (the adjusted
+  R², 0 to 1; empty where the field can tell nothing of those samples)
+- **Weights CSV** (`…, weights.csv`): one row per map and gene (or cell type,
+  for the shares): `map`, `gene_or_type` and its weight in every component
+- See {doc}`23_analysis_mode_samples`.
 
 ### Composition
 
 - **CSV export** (expanded view): with a condition, one row per cell type.
-  - Filename: `composition_results.csv`
   - Columns: `cell_type`, `cells`, `proportion`, `mean_proportion_<condition>`
-    per condition, `log2_ratio`, `test`, `statistic`, `p_value`, `p_adjusted`,
+    per condition, `ratio_<second>_over_<first>` and its log2,
+    `log2_ratio_<second>_over_<first>` (two conditions),
+    `model_log2_difference_<second>_over_<first>` (two conditions, the linear model;
+    with a Reference, these of each other condition over it, with its own `test_`,
+    `statistic_`, `p_value_` and `p_adjusted_`; along a number one `mean_proportion`,
+    one `n_samples` and `model_log2_difference_per_1_of_<number>`), `test`, `statistic`, `p_value`, `p_adjusted`,
     `n_samples_<condition>` per condition (the samples its mean is over),
     `n_pairs` (paired tests: the samples the test took in each condition), and
     `proportion_<sample>` per sample (or condition); the rows and values of the
     result an agent reads, most significant first
   - Without a condition it downloads the counts instead.
-- **Counts CSV** (under the summary): `composition_counts.csv`, `cell_type` and
+- **Counts CSV** (under the summary, `…, counts.csv`): `cell_type` and
   one column of cell counts per sample (or condition).
+- **Points CSV** (under the summary, along a number, `…, points.csv`): one row per cell
+  type and sample, with its number, its share, its cells, the line there and its interval, then
+  each sample left out with why.
 - See {doc}`12_analysis_mode_composition`.
+
+### Clones
+
+- **CSV export** (expanded view): one row per group of cells.
+  - Columns: `group`, `cells` (with a clone), `clones`, `samples`, `same_clone` (the geometric mean over
+    the samples) and `expanded` (the mean); with a condition the last three per condition
+    (`same_clone_<condition>`), and for each of the two numbers its change
+    (`same_clone_ratio_<second>_over_<first>`, `expanded_odds_ratio_<second>_over_<first>`), its
+    `p_value` and `p_adjusted`. With a **Reference** among more than two conditions each other one has these
+    over it, and the test of them all at once ends in `_any`
+- **Samples CSV** (`…, samples.csv`): one row per group and sample: `cells`, `clones`,
+  `same_clone`, `expanded_at_<cells>_cells` (what is shown and tested) and `expanded_as_read` (the
+  plain share)
+- **Clones CSV** (`…, clones.csv`): one row per expanded clone, the largest first: `cells`, `samples`,
+  `most_in_a_sample`, `group` (the one most of its cells are of), `cells_of_group`, and its CDR3s where the dataset
+  has them
+- **Shared CSV** (`…, shared.csv`): one row per two groups: `shared` and the `samples` it is averaged over
+- See {doc}`26_analysis_mode_clones`.
+
+### Communication
+
+- **CSV export**: what the page shows. The lines before the header, each starting
+  with `#`, name the result, its list of pairs with the license and the citation,
+  and what the ranking says.
+  - **Pairs of types** (`…, pairs of types.csv`): `source`, `target`,
+    `interactions` (how many pass), the most first
+  - **Interactions** (`…, interactions.csv`): every interaction that passes, the
+    strongest first, with every column of LIANA's table
+    ({ref}`what each says <compute-liana>`)
+  - Two results side by side: a first column `result` says whose a row is
+- See {doc}`22_analysis_mode_communication`.
+
+### Genome heatmap
+
+- **CSV export**, `genome-heatmap.csv`: every window of the groups and chromosomes
+  shown: `group`, `chromosome`, `arm`, `start`, `end`, `genes`, `mean` (the
+  group's mean change from the normal cells, a natural log fold change). With
+  **Rows by** another field, every chromosome arm, `windows` in place of `genes`. The
+  lines before the header, each starting with `#`, name the result, its gene
+  positions with their license and citation, and what the numbers are not.
+- See {doc}`24_analysis_mode_genome_heatmap`.
 
 :::{note}
 Every CSV quotes any field that contains a comma, a quote or a newline, and
@@ -272,14 +447,14 @@ If you need to reproduce an export later, record:
 Recommended workflow:
 1) Save a session: {doc}`../l_sessions_sharing/index`
 2) Export CSV(s)
-3) Export plot(s) (PNG for sharing; SVG for editing)
+3) Export plot(s) (PNG for sharing; SVG for editing; PDF for a manuscript)
 4) Rename files with the important settings
 
 ---
 
 ## Troubleshooting exports
 
-### Symptom: “Nothing downloads when I click PNG/SVG/CSV”
+### Symptom: “Nothing downloads when I click PNG/SVG/PDF/CSV”
 
 Likely causes:
 - browser blocked automatic downloads,
@@ -310,19 +485,18 @@ Fix:
 ## Interface reference
 
 ```{figure} ../../../_static/screenshots/analysis/export-toolbar.png
-:alt: The export row of an expanded analysis result: an Export label followed by PNG, SVG and CSV buttons.
+:alt: The export row of an expanded analysis result: an Export label followed by its buttons, PNG, SVG and CSV among them.
 :width: 438px
 
-The export row, identical in every mode: **PNG**, **SVG**, **CSV**. There is no
-PDF export anywhere in the analysis panel.
+The export row, identical in every mode: **PNG**, **SVG**, **PDF**, **CSV**.
 ```
 
 ```{figure} ../../../_static/screenshots/analysis/marker-genes-expanded.png
 :alt: The expanded Marker genes view of cell_type with a clustered heatmap and dendrograms in the plot area, an Export row of PNG, SVG and CSV buttons above the plot options, the summary statistics naming the field, method and counts, and the table of top marker genes, with a pointer on the CSV button; the run-time Duration row is omitted.
 :width: 1440px
 
-The expanded Marker Genes result combines the heatmap, the method summary, the
-ranked table, and the PNG, SVG and CSV export actions. Exports exist **only**
+The expanded Marker genes result combines the heatmap, the method summary, the
+ranked table, and the export actions. Exports exist **only**
 here — the sidebar preview has none.
 ```
 
@@ -331,5 +505,6 @@ here — the sidebar preview has none.
 ## Next steps
 
 - {doc}`../k_figure_export/index` (publication-grade figure export for the full view)
+- {doc}`../k_figure_export/10_figure_page` (several plots and views as one figure)
 - {doc}`10_troubleshooting_analysis` (downloads missing, empty exports)
 - {doc}`../l_sessions_sharing/index` (saving/restoring analysis state)

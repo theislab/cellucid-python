@@ -31,7 +31,7 @@ Highlighting feels “simple” until you use multi-view snapshots, change filte
 | Thing | Scope | Persists? | Notes |
 |---|---|---|---|
 | **Filters / visibility mask** | Per view (live + each snapshot may differ) | Session (dataset-dependent) | Filters control which cells are selectable and drawn in that view. |
-| **Selection tool mode** (annotation / lasso / proximity / KNN) | Global UI choice | Session (dataset-dependent layout) | Affects how `Alt` gestures are interpreted. |
+| **Selection tool** (the **Tool** button pressed) | Global UI choice | Session | Decides what an `Alt` gesture does. |
 | **Select mode** and its Intersect / Add / Subtract choice | Global input setting | Not saved | Stands in for holding `Alt` (and `Shift`/`Ctrl`) on a touch screen; like a held key, it is not part of a session. |
 | **Selection candidate set** (in-progress selection) | Global (shared across tools) | No | Temporary; can be confirmed into a group or canceled. |
 | **Preview highlight** (while selecting) | Global, rendered per view | No | Shown only for visible cells in each view. |
@@ -84,19 +84,11 @@ embedding does not mark them in the plots under **Analysis**.
 **In-progress selection (candidate set + preview highlight)**
 - The candidate set is global (shared across selection tools).
 - The preview highlight is global, but rendered per view (visible cells only).
-- The gesture you perform is tied to the specific panel you start it in (especially for lasso).
-
-**Annotation in multi-view grid**
-- The click or drag is read on the field of the panel you press, not on the focused view's, and selects only the cells that panel shows. View focus stays where it was.
-- So with the focused view colored by a continuous field and another panel by `cell_type`, an `Alt+click` in that other panel selects the clicked cell's `cell_type` category.
-
-**Lasso in multi-view grid**
-- Lasso selection is anchored to the panel you started drawing in.
-- Keep the lasso path inside one panel to avoid “wrong panel” confusion.
-
-**Proximity/KNN in multi-view**
-- The seed click happens in one panel and is read with that panel's filters; view focus stays where it was. The resulting selected indices are global.
-- Filters in the target panel can affect which cells are selectable (filtered-out cells are excluded).
+- A gesture belongs to the panel you press, with that panel's field, filters and
+  cells, and the focus stays where it was. So with the focused view colored by a
+  gene and another panel by `cell_type`, an `Alt+click` with **Same category** in
+  that other panel selects the clicked cell's `cell_type`
+  ([Multi-view behavior](02_selection_tools_document_each_tool.md#multi-view-behavior)).
 
 ### The two reasons a panel does not draw a highlight
 
@@ -151,7 +143,7 @@ This is why the highlight count can show:
 ### Color-by and selection/highlighting
 Changing the active color-by field:
 - does not change group membership,
-- can change which selection tool behaviors are available for **annotation-based** selection (because that tool depends on the kind of the field of the view you click in: categorical vs continuous),
+- can change which selection tool behaviors are available for **Same category** selection (because that tool depends on the kind of the field of the view you click in: categorical vs continuous),
 - can change how easy it is to visually judge the correctness of your selection.
 
 ---
@@ -209,7 +201,6 @@ If you are debugging Python synchronization, start from:
 - Dataset mismatch (indices don’t refer to the same cells)
 - A cell still running: a notebook widget's events reach Python between cells
 - A browser-tab viewer whose server the page cannot reach (remote/HPC without tunneling), or a proxy that does not pass WebSockets: the viewer reports **Viewer disconnected**
-- A browser-tab viewer whose startup failed to establish its exact configured web generation
 
 First-line diagnostic:
 - `viewer.debug_connection()` in a new cell (channel state + accepted-event

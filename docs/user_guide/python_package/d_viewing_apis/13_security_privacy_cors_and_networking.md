@@ -36,19 +36,17 @@ A notebook widget's page is the app at `https://www.cellucid.com` (or your
 https://www.cellucid.com
 ```
 
-and publishes them as one verified local generation. This lets the UI and
-dataset API use the same origin.
+and keeps them on this computer. This lets the UI and dataset API use the same
+origin.
 
 Implications:
-- every viewer-serving startup reads the configured source's inventory,
-- the complete declared generation is verified before the server starts,
-- when the source cannot be reached, only a cached build whose every file
-  matches its checksums is served (and the start says so); otherwise the start
-  stops and says what is missing,
+- every start asks the source whether there is a newer app,
+- a file is served only when its SHA-256 is the one the source's list declares,
+- when the source cannot be reached, the copy kept here is served (and the
+  start says so); with none the start stops and says what is missing,
 - the local files are UI assets, not your dataset.
 
-Configure the local generation directory with `--web-cache-dir PATH` or the
-`web_cache_dir=` Python argument.
+`--web-cache-dir PATH` or `web_cache_dir=` names the folder.
 
 ## The biggest risk: exposing the dataset server
 
@@ -66,8 +64,8 @@ A loopback bind is still not the whole boundary. Any page you have open can
 re-point its own DNS name at `127.0.0.1` (DNS rebinding), after which the
 browser treats this server as same-origin and applies no CORS check. Cellucid
 closes that by validating `Host` on every request before routing: only one
-well-formed authority naming `localhost` or a loopback IP literal on the bound
-port is served, and everything else gets `421 Misdirected Request`.
+well-formed authority naming `localhost` or a loopback IP literal is served, on
+any port, and everything else gets `421 Misdirected Request`.
 
 Behind a reverse proxy (a JupyterHub or RStudio Server proxy route), the
 forwarded `Host` is the proxy's, so it must be declared:
@@ -188,8 +186,8 @@ cellucid serve /path/to/data.h5ad --dataset-name "My dataset" --dataset-id my-da
     --host 0.0.0.0 --allowed-host compute-node
 ```
 
-The server then answers `compute-node` on any port, plus loopback authorities on
-the bound port, and refuses everything else with `421 Misdirected Request`. The
+The server then answers `compute-node` and the loopback names, on any port,
+and refuses everything else with `421 Misdirected Request`. The
 tunnelled loopback URL keeps working either way, so the declaration never breaks
 the URL Cellucid printed.
 
@@ -318,4 +316,4 @@ Practical guidance:
 ## Troubleshooting security/networking issues
 
 - Remote access (SSH tunnels): {doc}`12_remote_servers_ssh_tunneling_and_cloud`
-- Viewer source/generation issues: {doc}`15_troubleshooting_viewing`
+- The web app could not be downloaded: {doc}`15_troubleshooting_viewing`

@@ -36,8 +36,8 @@ There are two viewer classes with one API:
 
 Both view an AnnData or MuData object, or any file or folder Cellucid reads,
 by path (`.h5ad`, AnnData or MuData Zarr, `.h5mu`, `.loom`, a 10x `.h5` file
-or Cell Ranger `outs/` folder, a MatrixMarket folder, or an R object
-`.rds`/`.rda`/`.RData`). A file written by `prepare(...)` names itself, so it
+or Cell Ranger `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder,
+or an R object `.rds`/`.rda`/`.RData`). A file written by `prepare(...)` names itself, so it
 needs no `dataset_name`/`dataset_id`:
 
 ```python
@@ -68,15 +68,14 @@ A notebook widget:
   bundles” for the no-download workflow.
 
 A browser-tab viewer does the same through a **local HTTP server** (by default
-on `127.0.0.1`), which also serves one exact inventory-verified web
-generation and accepts the channel as a WebSocket (`/_cellucid/ws`).
+on `127.0.0.1`), which also serves the web app and accepts the channel as a WebSocket (`/_cellucid/ws`).
 
 Both also own:
 - a **viewer ID** (`viewerId`) and **token** (`viewerToken`) the viewer page uses to open its channel,
 - hook registries for `on_selection`, `on_hover`, `on_click`, `on_ready`,
   `on_command_error` (a command this notebook sent was refused by the viewer),
   `on_data_mapping`, `on_history_change` (the viewer's history changed: a
-  step, a move, an edit, a tracker, a loaded session), and `on_message`,
+  step, a move, an edit, a history, a loaded session), and `on_message`,
 - a small, thread-safe **latest-event snapshot** (`viewer.state`) and every
   result the viewer holds (`viewer.results`, `viewer.pull(adata)`),
 - the viewer's history, live (`viewer.history`: its latest change; notebook
@@ -129,7 +128,7 @@ Hooks (frontend → Python):
 ```python
 @viewer.on_selection
 def handle_selection(event):
-    print("Selected cells:", len(event["cells"]))
+    print("Selected cells:", len(event["cells"]))   # shown under the viewer
 ```
 
 Actions (Python → frontend: every one a method) are sent at once, or delivered
@@ -137,7 +136,7 @@ in order when the viewer connects; each is a step of the viewer's history:
 
 ```python
 viewer.color_by(field={"source": "obs", "key": "cell_type"})
-viewer.highlight_cells(cells=[0, 1, 2], color="#ff00aa")
+viewer.highlight_cells(cells=[0, 1, 2], label="Three cells")
 ```
 
 ### 4) Pull results back
@@ -147,7 +146,7 @@ summary = viewer.pull(adata)   # highlights, labels, scores -> adata.obs
 summary.columns
 ```
 
-See {doc}`05_sessions_to_anndata_bridge` and
+See {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back` and
 {doc}`../g_api_reference_coverage/api/round_trip`.
 
 ### 5) Stop (cleanup)
@@ -159,15 +158,17 @@ viewer.stop()
 ```{note}
 `viewer.stop()` freezes the web app on its last view (the output stays
 visible but non-interactive), stops answering it, and removes the temporary
-`.h5ad` an in-memory AnnData was written to. A browser-tab viewer also stops
+files an in-memory object was laid out in. A browser-tab viewer also stops
 its server.
 ```
 
-To stop everything created in the current kernel:
+A viewer runs until it is stopped, whatever becomes of its variable:
 
 ```python
-from cellucid.jupyter import cleanup_all
-cleanup_all()
+import cellucid
+
+cellucid.viewers()    # the running ones, the first started first
+cellucid.stop_all()   # stop them all; returns how many
 ```
 
 ---
@@ -213,11 +214,11 @@ For durable state transfer, use `viewer.pull(adata)` or session files, and stabl
 
 ### “I re-ran a cell and now I have several viewers”
 
-This is expected. Each run creates a new viewer.
-
-Mitigations:
-- call `viewer.stop()` when done,
-- or call `cleanup_all()` occasionally during exploratory work.
+A notebook widget is stopped by itself when the cell that showed it runs again
+({doc}`../d_viewing_apis/11_viewer_lifecycle_cleanup_ports_and_multiple_viewers`).
+A browser-tab viewer is not: each `AnnDataViewer(...)` starts another, on its
+own port. Call `viewer.stop()` when you are done with one, or
+`cellucid.stop_all()` for all of them.
 
 ### “I created a viewer but didn’t see anything”
 

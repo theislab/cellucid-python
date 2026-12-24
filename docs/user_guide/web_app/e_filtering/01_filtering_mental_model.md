@@ -43,7 +43,8 @@ This is the single most useful thing to know before you touch a control.
 
 **After.** Three categories unchecked. The cells are *gone from the picture*,
 not faded — and the legend row for each still remembers how many cells the
-category holds (`0 / 916 cells`), which is how you know nothing was deleted.
+category holds (point at one: Ductal reads `0 / 916 cells`), which is how you
+know nothing was deleted.
 ```
 
 ---
@@ -75,7 +76,7 @@ and type a number to keep only that many of its cells, a random sample
 :width: 488px
 
 Narrowing the range creates a **numeric range** filter. The same block appears
-for a continuous obs field and for a gene.
+for a numeric field and for a gene.
 ```
 
 ### 3) Legend — Outlier filter
@@ -99,8 +100,12 @@ Every filter applies until you remove it, whatever the view is colored by:
 
 Each is listed under **Filters** with its field (`CD3E: 1.00 – 4.00`,
 `cell_type: outlier ≤ 90%`, `cell_type: keeping 200 of Beta`), where it can
-be disabled or removed, and **Visible cells** in an analysis is exactly the
-cells the view shows with all of them applied.
+be disabled or removed, and **Visible cells** in an analysis or a computation is
+exactly the cells the view shows with all of them applied. Both take them by
+themselves while the view hides any, those of a highlight page or a category too,
+and say how many above Run
+({ref}`which-cells-a-run-takes`). **Quick** and **Detailed**, which have no Run, draw
+the visible cells too, and have **Draw again** for the ones shown later.
 
 Every filter you set is a step of the history: **Undo** takes it back
 ({doc}`../m_state_history/01_the_history`), and a session file or a saved
@@ -165,10 +170,8 @@ These are easy-to-miss gotchas:
   “outside range” and becomes invisible whenever that filter is active.
   :::{note}
   A file written by `prepare()` or `cellucid_prepare()` stores a missing value
-  in a continuous obs column as `NaN`, so you meet this whenever a column does
-  not measure every cell. Gene expression cannot hold `NaN` in such a file —
-  both writers refuse it, counting the offending values and naming the first
-  affected cells.
+  of a continuous obs column or of a gene as `NaN`, so you meet this whenever a
+  column does not measure every cell.
   :::
 - **Categorical visibility filters**: a cell without a category (the
   missing-value code) is drawn in the neutral “None” gray and has a legend row
@@ -228,15 +231,15 @@ Practical implication:
 
 ## Deep path (power users / developers): what filtering costs
 
-Filtering recomputes visibility by scanning all cells and checking each enabled filter.
+Filtering recomputes visibility by scanning all cells.
 
 High-level performance model:
-- Visibility recomputation is roughly **O(n_cells × n_enabled_filters)**.
-- Cells that are already hidden short-circuit: the mask is tested first, and no
-  filter predicate is evaluated for a cell that is hidden anyway.
+- A change of one filter is one pass over the cells: what the other filters
+  show is kept, and only the filter that moved is judged again. The first move
+  of another filter reads every enabled filter once more.
 - Some UI interactions are intentionally optimized:
   - continuous filtering can be applied only on demand (turn off Live filtering → click Filter),
-  - outlier slider updates are throttled to at most one recomputation every 50 ms while dragging.
+  - sliders recompute at most once a frame while dragging.
 
 :::{note}
 **Filtering now makes drawing cheaper, not more expensive.** Hidden points are

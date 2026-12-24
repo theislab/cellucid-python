@@ -28,7 +28,7 @@ this state…" (``app/history/exports/anndata-copy.js``).
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,8 +37,8 @@ import pandas as pd
 from .._category_colors import default_category_color
 from .._history_rules import category_label_text
 from .._plural import plural
-from .._scanpy_colors import colors_key, text_colors
-from ._columns import _next_colors
+from .._scanpy_colors import text_colors
+from ._columns import ShownColumns, _next_colors
 from ._labels import absent_column_note
 from ._primitives import (
     _refuse,
@@ -76,10 +76,10 @@ def _focused_entries(colors: Any, views: Any) -> list[tuple[str, str, str | None
     if views is not None:
         given = _require_record(views, label="views value").get("focus")
         if isinstance(given, bool) or not isinstance(given, int) or given < 0:
-            raise _refuse("views value focus", "must be a non-negative whole number.")
+            raise _refuse("copy-views-focus", "views value focus", "must be a non-negative whole number.")
         focus = given
     if focus >= len(per_view):
-        raise _refuse("colors value", f"holds {len(per_view)} {plural(len(per_view), 'view')}, and the view in focus is view {focus}.")
+        raise _refuse("copy-colors-focus-outside", "colors value", f"holds {len(per_view)} {plural(len(per_view), 'view')}, and the view in focus is view {focus}.")
     entries = _require_list(per_view[focus], label=f"colors value views[{focus}]")
     out: list[tuple[str, str, str | None, dict[str, str]]] = []
     for position, raw in enumerate(entries):
@@ -91,20 +91,20 @@ def _focused_entries(colors: Any, views: Any) -> list[tuple[str, str, str | None
         key = field.get("key")
         if user is not None:
             if not isinstance(user, str) or not user:
-                raise _refuse(f"{label}.field.user", "must be a non-empty text.")
+                raise _refuse("copy-colors-field-unnamed", f"{label}.field.user", "must be a non-empty text.")
         elif not isinstance(key, str) or not key:
-            raise _refuse(f"{label}.field.key", "must be a non-empty text.")
+            raise _refuse("copy-colors-field-unnamed", f"{label}.field.key", "must be a non-empty text.")
         if "colors" not in entry:
             continue
         recolored: dict[str, str] = {}
         for index, item in enumerate(_require_list(entry["colors"], label=f"{label}.colors")):
             pair = _require_record(item, label=f"{label}.colors[{index}]")
             if set(pair) != {"category", "color"}:
-                raise _refuse(f"{label}.colors[{index}]", "must name category and color only.")
+                raise _refuse("apply-value-keys", f"{label}.colors[{index}]", "must name category and color only.")
             category = _require_category_primitive(pair["category"], label=f"{label}.colors[{index}].category")
             color = pair["color"]
             if not isinstance(color, str) or not _HEX_COLOR.fullmatch(color):
-                raise _refuse(f"{label}.colors[{index}].color", "must be one #rrggbb color.")
+                raise _refuse("copy-colors-value", f"{label}.colors[{index}].color", "must be one #rrggbb color.")
             recolored[category_label_text(category)] = color
         out.append((source, key if isinstance(key, str) and user is None else "", user, recolored))
     return out
@@ -175,10 +175,6 @@ def opening_palette(held: Any, count: int) -> list[str] | None:
     return [_drawn_color(color) for color in colors[:count]]
 
 
-def modality_colors_note(column: str) -> str:
-    return f'"{column}" is a column of a MuData modality; colors apply to the global obs.'
-
-
 def not_categorical_colors_note(column: str) -> str:
     return f'The obs column "{column}" is not categorical; Scanpy keeps colors for a categorical column only.'
 
@@ -201,12 +197,12 @@ class ColumnColors:
 
 def plan_column_colors(
     recolored: Mapping[str, Mapping[str, str]],
-    target: Any,
+    columns: ShownColumns,
     *,
     replaced: Sequence[_ColumnPlan],
     rename: Mapping[str, str],
-    earlier_names: Mapping[str, str],
-    modality_columns: set[str],
+    column_of: Callable[[str], str | None],
+    unread_note: Callable[[str], str | None],
 ) -> ColumnColors:
     """Each dataset column the view in focus recolored categories of
     (:func:`focused_column_recolors`, by the key the dataset names it),
@@ -219,11 +215,13 @@ def plan_column_colors(
     A row is ``write`` when those differ from the colors the column holds
     after the apply's other changes, ``unchanged`` when they are the same,
     ``not-applied`` (with the reason) for a column the object lacks, a
-    MuData modality's column, a column that is not categorical, or one with
-    none of the categories recolored."""
-    obs = target.obs
+    computed column of the session the apply does not write, a column that is
+    not categorical, or one with none of the categories recolored.
+    ``column_of``: the column the object
+    holds that the session calls so (:func:`._names.session_column_of`);
+    ``unread_note``: why it is none, where its earlier names say it."""
     replaced_by_name = {plan.name: plan for plan in replaced}
-    would_hold = _next_colors(target, [], [], list(replaced), dict(rename))
+    would_hold = _next_colors(columns, [], [], list(replaced), dict(rename))
     rows: list[dict[str, Any]] = []
     recolor: dict[str, tuple[str, ...]] = {}
 
@@ -232,13 +230,13 @@ def plan_column_colors(
                 "cells": None, "status": status, "note": note}
 
     for key, given in recolored.items():
-        before = key if key in obs.columns else earlier_names.get(key, key)
-        after = rename.get(before, before)
-        if before not in obs.columns:
-            note = modality_colors_note(key) if key in modality_columns else absent_column_note(key)
-            rows.append(row(after, "not-applied", note))
+        why = unread_note(key)
+        before = column_of(key) if why is None else None
+        if before is None:
+            rows.append(row(key, "not-applied", why or absent_column_note(key)))
             continue
-        column = obs[before]
+        after = rename.get(before, before)
+        column = columns[before]
         if not isinstance(column.dtype, pd.CategoricalDtype):
             rows.append(row(after, "not-applied", not_categorical_colors_note(after)))
             continue
@@ -246,7 +244,7 @@ def plan_column_colors(
         count = len(column.cat.categories)
         categories = list(relabeled.values.cat.categories) if relabeled is not None else list(column.cat.categories)
         sources = relabeled.sources if relabeled is not None and relabeled.sources is not None else tuple(range(count))
-        palette = opening_palette(target.uns.get(colors_key(before)), count)
+        palette = opening_palette(columns.colors(before), count)
         identities = [category_label_text(category) for category in categories]
         shown = tuple(
             given.get(identity) or (palette[source] if palette is not None else default_category_color(source))
@@ -257,8 +255,7 @@ def plan_column_colors(
         if len(missing) == len(given):
             rows.append(row(after, "not-applied", missing_categories_note(after, missing)))
             continue
-        held = colors_key(after)
-        holds = would_hold[held] if held in would_hold else target.uns.get(held)
+        holds = would_hold[after] if after in would_hold else columns.colors(after)
         if text_colors(holds) == list(shown):
             rows.append(row(after, "unchanged", missing_categories_note(after, missing) if missing else None))
             continue

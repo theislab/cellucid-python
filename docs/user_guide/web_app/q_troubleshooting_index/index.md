@@ -24,17 +24,16 @@ If you can load a demo dataset but not yours, it’s usually **data loading / da
      **Open data** heading — see {ref}`starting-up`.
 3) Reload in a clean state (private window; extensions off)  
 4) If only one dataset fails, try a known-good demo dataset  
-5) Open DevTools → Console and copy the **first** error (for bug reports)
+5) Open DevTools → Console and copy the **first** error, to {ref}`report it <report-a-problem>`
 
 ---
 
 (find-the-message)=
 ## Find the message you saw
 
-Cellucid’s failure messages are deliberately specific: several messages that
-used to say the same unhelpful thing now say different things, because they
-mean different things. Matching the wording is worth the effort — it usually
-identifies the cause on its own.
+Cellucid’s failure messages are specific: different causes say different
+things. Matching the wording is worth the effort: it usually identifies the
+cause on its own.
 
 ### The app refused to start at all
 
@@ -83,7 +82,7 @@ opened via `file://`): see {doc}`../p_developer_docs/02_local_development_setup`
 If JavaScript is disabled the card reads **Cellucid needs JavaScript**.
 
 A browser that keeps nothing for the site (site data or cookies blocked, some
-private windows) runs Cellucid all the same: it says once, after the welcome,
+private windows) runs Cellucid all the same: it says once, after the start window,
 **Nothing is kept**, and settings, histories and stored datasets last until
 the page closes.
 
@@ -99,14 +98,7 @@ distinction is the single most useful thing on this page.
 | **“was canceled”** | The request was aborted — you switched datasets, disconnected, or navigated away mid-load. **Nothing is wrong.** | Retry the load. If it cancels on its own, something else is switching the source underneath you. |
 | **“is longer than the longest text this browser can hold”** | A metadata file is bigger than any browser can parse, not a corrupt file | See {ref}`size-limits` below |
 | **“response body transfer failed”** | The connection dropped partway through | Network, VPN, proxy or a server that closed early. Retry, then check the server. |
-| **“must contain valid JSON”** | Genuinely malformed content — this now means what it says | The file is not what it claims to be. {doc}`../b_data_loading/08_troubleshooting_data_loading` |
-
-:::{note}
-Until recently the first, second and third of those all reported themselves as
-an invalid format. If you are working from older notes or an older bug report
-that says “invalid format”, re-run it: the message you get now is likely to be
-different and more specific.
-:::
+| **“must contain valid JSON”** | The content is malformed | The file is not what it claims to be. {doc}`../b_data_loading/08_troubleshooting_data_loading` |
 
 When a connection or catalog fails, the interface writes a full sentence of
 the form *“&lt;what&gt; &lt;failed how&gt;: &lt;cause&gt; &lt;what to do&gt;”*.
@@ -118,6 +110,7 @@ The cause phrase tells you which class of failure it was:
 | “`<host>` refused … (HTTP 403 …) … the link's permissions” or “the server refused access” | 401 or 403 — it exists but you cannot read it | Check that the data is shared publicly, or that you are signed in |
 | “the server rejected the request” | Some other 4xx | Check the address |
 | “`<host>` is not answering (HTTP 5xx …): a problem on `<host>`'s side” or “the host is not answering” | 5xx — not your fault | Wait and retry |
+| “… could not be laid out for the viewer …”, “… could not be read …” or “Cellucid's server in Python (or R) failed on this request …” | The Cellucid server you opened says itself what went wrong | Do what the sentence says; the terminal, notebook or R session the server runs in shows more |
 | “`<host>` is limiting requests from this network (HTTP 429)” | The host's rate limit | Wait the time it names, then retry |
 | “larger than Cellucid opens in a browser” | The browser could not allocate the memory the data needs | Serve it with `cellucid serve`, or publish a smaller file; {doc}`../b_data_loading/04_server_tutorial` |
 | “not in a format Cellucid can read” | The bytes arrived but are not in a format Cellucid reads | Check the format list, then write it again (for example with anndata or `cellucid.prepare()`); {doc}`../b_data_loading/07_file_format_expectations` |
@@ -160,7 +153,7 @@ the browser itself, and each is reported by name rather than as a crash:
 | “That panel is not colored by a field, so there is nothing to select.” | The panel you pressed has no color-by field; an annotation gesture reads the pressed panel's field, not the focused view's | {doc}`../f_highlighting_selection/02_selection_tools_document_each_tool` |
 | “That gesture ended outside the view, so nothing was selected.” | The drag was released off the panel | {doc}`../f_highlighting_selection/02_selection_tools_document_each_tool` |
 | “That gesture did not change the selection.” | The gesture worked; it just selected what was already selected | — |
-| “Color by a field first (Coloring & filtering), then Alt+click a cell.” (Selection (i)) | No panel on screen is colored by a field; choose a categorical or continuous obs field first | {doc}`../d_fields_coloring_legends/02_field_selector_ux` |
+| “Color by a field first (Coloring & filtering), then Alt+click a cell.” (Selection (i)) | No panel on screen is colored by a field; choose a categorical or numeric field first | {doc}`../d_fields_coloring_legends/02_field_selector_ux` |
 
 :::{note}
 A click hits the dot drawn under the pointer, at its drawn size, plus a few
@@ -192,19 +185,17 @@ hit; turning off level of detail makes every cell hittable.
 | “This dataset publishes no gene expression fields, so no gene panel can be built.” | There is no expression data at all here, so no marker or gene analysis is possible | {doc}`../h_analysis/08_analysis_mode_genes_panel` |
 | `<gene> is not a gene in this dataset.` (after Enter in **Gene expression**, or choosing a gene in an analysis result) | No gene of the gene list in use has that name. For an analysis result, it was computed from another gene list than the one **Session › Data mapping › Genes** shows | {doc}`../d_fields_coloring_legends/05_troubleshooting_fields_legends` |
 | `Gene names are still being read: <gene> can be chosen once they are listed.` | The dataset's gene names are read right after its first view; choose the gene again once **Gene expression** can be typed in | {doc}`../d_fields_coloring_legends/02_field_selector_ux` |
-| `<field> is not shown: a saved view is being restored.` / `… the view is being saved.` (or `the gene list changed while it was read … and no longer has it`) | A field or gene was chosen while a session or a sample's saved view was being restored or saved, or while the gene list was replaced by one without that gene. Choose it again when that has ended | {doc}`../d_fields_coloring_legends/02_field_selector_ux` |
+| `<field> is not shown: a saved view is being restored.` (or `the gene list changed while it was read … and no longer has it`) | A field or gene was chosen while a session or a sample's saved view was being restored, or while the gene list was replaced by one without that gene. Choose it again when that has ended | {doc}`../d_fields_coloring_legends/02_field_selector_ux` |
 | **“Gene cannot be shown”**, a multi-line notification naming the gene, counting its `+Infinity` / `-Infinity` / `NaN` values and listing the first affected cells | The values arrived and cannot be placed on a color scale. The active field never changed. This is a values problem, not a transport one — repair the data at the source | {doc}`../d_fields_coloring_legends/05_troubleshooting_fields_legends` |
 | `Field "X" has no value in any of N cells, so it has no color scale.` | Every value in that column is `NaN`, so there is nothing to scale — usually a column that was never computed | {doc}`../d_fields_coloring_legends/05_troubleshooting_fields_legends` |
 | “Could not load the field: …” | A field could not be loaded. Read the rest of the line: if it counts non-finite values it is the case above, otherwise the data could not be fetched | {doc}`../d_fields_coloring_legends/05_troubleshooting_fields_legends`, then {doc}`../b_data_loading/08_troubleshooting_data_loading` |
 | “Cellucid could not read gene X.” / “Cellucid could not read field X.” with **Try again** | The read never finished — a dropped connection, a stopped server, a refused payload. The `Loading …` card closes and this one takes its place; the reason is under its **Details** | {doc}`../b_data_loading/08_troubleshooting_data_loading` |
-| “This dataset has no neighbor graph, so KNN drag cannot select by neighbors; use Proximity drag or Lasso.” | kNN selection needs a neighbor graph (`obsp`), which this dataset does not hold | {doc}`../f_highlighting_selection/02_selection_tools_document_each_tool` |
+| “This dataset has no neighbor graph, so Neighbors cannot select; use Within radius or Lasso.” | kNN selection needs a neighbor graph (`obsp`), which this dataset does not hold | {doc}`../f_highlighting_selection/02_selection_tools_document_each_tool` |
 
 :::{note}
 If you ever see a message containing a literal `{symbol}`, `{name}` or similar
 in curly braces, that is a bug — please report it with
-{doc}`../n_benchmarking_performance/09_reporting_performance_bugs`. One such
-case existed and was fixed; the message that used to do it now reads *“This
-dataset publishes no gene expression fields…”*.
+{doc}`../n_benchmarking_performance/09_reporting_performance_bugs`.
 :::
 
 ---
@@ -213,11 +204,11 @@ dataset publishes no gene expression fields…”*.
 
 | The message | Meaning | Go to |
 |---|---|---|
-| “Loading failed · <file>: the file is damaged, so it was not opened; the history shown is unchanged.” (or “it does not hold together as a history”) | The session file or saved state did not validate; what is wrong is under **Details**. The useful question is whether it was saved on this dataset | {doc}`../l_sessions_sharing/10_troubleshooting_sessions` |
-| “The dataset is loaded, but its published sample view could not be applied” | The dataset opened; only its saved default view did not | {doc}`../l_sessions_sharing/07_versioning_compatibility_and_dataset_identity` |
-| “Export failed: …” | Figure export could not complete | {doc}`../k_figure_export/07_troubleshooting_figure_export` |
+| A red **Load the session file** card: “the file is damaged. It was not opened; the history shown is unchanged.” (or “it does not hold together as a history”) | The session file or saved state did not validate; what is wrong is behind the card’s **(i)**. The useful question is whether it was saved on this dataset | {doc}`../l_sessions_sharing/10_troubleshooting_sessions` |
+| “The dataset is open, but its published sample view could not be applied” | The dataset opened; only its saved default view did not | {doc}`../l_sessions_sharing/07_versioning_compatibility_and_dataset_identity` |
+| A red **Export the figure** card | Figure export could not complete; why is on its line or behind its **(i)** | {doc}`../k_figure_export/07_troubleshooting_figure_export` |
 | “Exact point export requires WebGL2…” / “…requires camera matrices…” | A capability the exact-point renderer needs is missing right now | {doc}`../k_figure_export/03_export_formats_and_renderers` |
-| A notification titled **Analysis error** (“… failed: &lt;reason&gt;”), or a failed run in the analysis window's status | An analysis could not run; the reason is the rest of the line | {doc}`../h_analysis/10_troubleshooting_analysis` |
+| A red card with an analysis's name, in its panel and as a notification, or a notification titled **Analysis error** | An analysis could not run; the reason is on its line or behind its **(i)** | {doc}`../h_analysis/10_troubleshooting_analysis` |
 | “Memory was running short, so Cellucid let go of …. They are read again when needed.” | The browser refused an allocation: Cellucid lowered what it lets itself keep, and the caches named gave memory back (cached copies, field data and layouts no view shows, decoded chunks, page values of analyses). Nothing open was stopped or closed; what went is read again when needed, and the limit comes back as memory allows | {ref}`memory-budgets` |
 
 ---
@@ -226,13 +217,15 @@ dataset publishes no gene expression fields…”*.
 
 | The message | Meaning | Go to |
 |---|---|---|
-| “Couldn’t reach the GitHub sign-in server from &lt;origin&gt;…” | Your deployment’s origin is not allowed by the authentication proxy. This one **does** name CORS | {doc}`../j_community_annotation/02_author_guide` |
+| “Cellucid could not reach the community-annotation service at …” | The service is down, your connection failed, or, for a deployment of your own, its origin is not allowed by the service (`ALLOWED_ORIGINS`). This one **does** name CORS | {doc}`../j_community_annotation/02_author_guide` |
+| “What answered at … is a web page, not the community-annotation service…” | This network asks you to sign in first, or blocks the address | {doc}`../j_community_annotation/01_annotator_guide` |
+| “The community-annotation service (…) is not answering (HTTP …)…” | The service, or GitHub behind it, is failing; it usually passes. Nothing you did is lost | {doc}`../j_community_annotation/01_annotator_guide` |
 | “Your GitHub sign-in expired or was revoked. Sign in again to Pull or Publish; your unpublished changes stay in this browser.” | GitHub refused the sign-in; it is forgotten here | {doc}`../j_community_annotation/01_annotator_guide` |
 | “Lost access to &lt;repo&gt;. GitHub returned 403” | Permissions changed on the repository | {doc}`../j_community_annotation/02_author_guide` |
 | “Annotation repo not accessible (deleted/renamed or access removed)” | The repository moved or you lost access | {doc}`../j_community_annotation/02_author_guide` |
 | “Repo &lt;repo&gt; is missing …” | The repository does not have the expected annotation layout | {doc}`../j_community_annotation/02_author_guide` |
 | “Sign in required.”, “No annotation repo connected.”, “No dataset is open.” | A precondition is not met yet | {doc}`../j_community_annotation/03_ui_reference` |
-| “Connected with a dataset mismatch…” | The repository was set up against a different dataset identity | {doc}`../b_data_loading/06_dataset_identity_why_it_matters` |
+| “… has no settings for “…” yet” | You are an author, and this dataset is not set up in the repository: add its columns, then Publish. Set up before, it had another dataset id then | {doc}`../j_community_annotation/02_author_guide`, {doc}`../b_data_loading/06_dataset_identity_why_it_matters` |
 
 ---
 
@@ -241,15 +234,16 @@ dataset publishes no gene expression fields…”*.
 These messages name what opened the viewer, as its server says
 (`/_cellucid/info`, `runtime`): “the notebook” (a Python notebook kernel),
 “the Python session” (a script or session), “the cellucid serve command”,
-“the agent app's cellucid mcp server” (`cellucid mcp --open`), “the R session”
-(`cellucid_view()`, `cellucid_serve()`) or “the agent app's cellucid_mcp()
-server” (R's `cellucid_mcp(open = …)`). Below, *the notebook* stands for
-whichever it is.
+“the AI app's Cellucid” (`cellucid mcp`), “the R session” (`cellucid_view()`,
+`cellucid_serve()`) or “the AI app's cellucid_mcp() server” (R's
+`cellucid_mcp(open = …)`). Below, *the notebook* stands for whichever it is.
 
 | The message | Meaning | Go to |
 |---|---|---|
 | **“Jupyter command failed”** (“Python command failed”, “R command failed”, …) — “The notebook's “&lt;type&gt;” command did not run: … The viewer is unchanged; correct the call in the notebook and run it again.” | A command sent from Python or R was rejected by the viewer. Nothing changed, so re-running a corrected cell is safe | {doc}`../b_data_loading/05_jupyter_tutorial` |
-| **“Viewer stopped”** — “The notebook, which opened this viewer, stopped (its server no longer answers). The last complete view stays as it is. Run the notebook cell that opened it again.” | The kernel, script, `cellucid serve`, the agent app's MCP server or the R session went away; the last sentence says how to open the viewer again. What you see is the last good state, not live | {doc}`../b_data_loading/05_jupyter_tutorial` |
+| **“Answer not sent”** — “The notebook's “&lt;type&gt;” action was done, but the notebook went away before the answer.” | The command ran, so what it changed is in the viewer and its history; the kernel stopped, or the viewer was opened in another page, before the notebook could be told. Do not run the cell again for its effect: look at the history first | {doc}`../b_data_loading/05_jupyter_tutorial` |
+| **“Answer not sent”** — “… was done, but its answer could not be sent: …” | The command ran and its result could not be put into an answer. The notebook is told the same (`viewer-answer-not-sent`). This is a fault of the viewer: please report it with the sentence | {doc}`../b_data_loading/05_jupyter_tutorial` |
+| **“Viewer stopped”** — “The notebook, which opened this viewer, stopped (its server no longer answers). The last complete view stays as it is. Run the notebook cell that opened it again.” | The kernel, script, `cellucid serve`, the AI app's MCP server or the R session went away; the last sentence says how to open the viewer again. What you see is the last good state, not live | {doc}`../b_data_loading/05_jupyter_tutorial` |
 | **“Viewer disconnected”** — “The notebook is running, but this viewer cannot open its channel (…). Something between this page and the host does not pass WebSockets…” | A browser-tab viewer's channel (one WebSocket, `/_cellucid/ws`) is blocked by a proxy (a notebook widget has no WebSocket) | {doc}`../b_data_loading/05_jupyter_tutorial` |
 | **“Viewer opened elsewhere”** | The same viewer was opened in another page; this one stops following the notebook | {doc}`../b_data_loading/05_jupyter_tutorial` |
 | “The selection is kept here, but the notebook was not told of it…” | The selection is real in the browser; Python or R was not told | {doc}`../b_data_loading/05_jupyter_tutorial` |
@@ -259,7 +253,7 @@ whichever it is.
 (starting-up)=
 ### “The buttons are grayed out” / “I clicked and nothing happened”
 
-The data-source, renderer and benchmark controls now ship **disabled** and are
+The data-source, renderer and benchmark controls start **disabled** and are
 enabled only once the code that responds to them is wired up. While the app is
 starting, a line under the **Open data** heading, above the dataset picker,
 reads:
@@ -272,13 +266,11 @@ readers announce this, and each control is described by that line.
 So:
 
 - **Grayed out for a moment on a slow start** — expected. Wait. They open as
-  soon as the interface is built, before the sample catalog has answered
-  (only a data server or a link the address names is read first); they do
-  not wait for the first dataset to load. A file, link or sample you choose
-  while the catalog answers is what opens, and anything you choose while the
-  default sample loads replaces it (see {ref}`changing-dataset-while-loading`).
-- **A click that did nothing at all** — this should no longer be reproducible.
-  If it happens, it is a bug worth reporting.
+  soon as the interface is built (only a data server or a link the address
+  names is read first); they do not wait for a dataset to load. Anything you
+  choose while your last dataset opens replaces it
+  (see {ref}`changing-dataset-while-loading`).
+- **A click that did nothing at all** — a bug worth reporting.
 - **Never becomes ready** — that is a startup failure. Look for the full-screen
   startup failure card, or check the console.
 - **The line turns red and reads “Cellucid could not load its code…”**, under a
@@ -296,7 +288,7 @@ So:
 - **A notification “Cellucid has been updated”** while you work — the page was
   opened before a new version was published, and a part it loads on demand
   (the benchmark panel, figure export, analysis plots) is not of its version.
-  Share a session file (State › Session › Share…) if you want to keep what is open,
+  Share a session file (State › Session › Save…) if you want to keep what is open,
   then choose **Reload**.
 
 ---
@@ -311,7 +303,7 @@ So:
 | Blank canvas after load / “context lost” / choppy FPS | {ref}`Rendering & GPU issues <rendering>` |
 | Selection tools feel wrong / highlights disappear / counts don’t match | {ref}`Selection & highlight issues <selection-highlighting>` |
 | Analysis is empty / DE or markers look wrong / windows don’t restore | {ref}`Analysis issues <analysis>` |
-| Export fails / downloads blocked / SVG/PNG looks wrong | {ref}`Export issues <export>` |
+| Export fails / downloads blocked / SVG/PDF/PNG looks wrong | {ref}`Export issues <export>` |
 | Community annotation Pull/Publish/consensus issues | {ref}`Community annotation issues <community-annotation>` |
 | Keyboard shortcuts do nothing | {doc}`../o_accessibility_privacy_security/01_accessibility` |
 | “Is my data being sent anywhere?” | {doc}`../o_accessibility_privacy_security/02_privacy_model` |
@@ -371,7 +363,7 @@ Use this section when Cellucid doesn’t start, your environment blocks required
 | Capability | If missing |
 |---|---|
 | JavaScript | A plain sentence replaces the app |
-| **WebGL2** | Hard stop: “WebGL2 is required but not supported in this browser.” There is no software renderer |
+| **WebGL2** | Hard stop: the card **This browser cannot run Cellucid**. There is no software renderer |
 | **Gzip decompression** (`DecompressionStream`) | Compressed payloads are refused before the request is made, with a message naming the missing support |
 | Web Workers | Required: every dataset is read in the AnnData reader worker; figure export and the spatial index also run in workers |
 | `localStorage` | Community Annotation refuses to run; preferences stop persisting |
@@ -382,8 +374,8 @@ Cellucid does **not** use the File System Access API's file pickers or
 `SharedArrayBuffer`, so a browser or policy that blocks those is not the cause
 of your problem. Where the browser offers the origin-private file system
 (OPFS), Cellucid keeps a large gene index, the converted copy of an R object
-or MatrixMarket folder (across visits, until removed under Session › Open
-data › Stored › Manage…) and a file downloaded whole there; without it they stay in memory for
+or MatrixMarket folder (across visits, until removed under Session › Stored ›
+Manage…) and a file downloaded whole there; without it they stay in memory for
 the tab. Figure export (PNG and Hybrid SVG) draws
 its points on an `OffscreenCanvas`.
 
@@ -462,8 +454,8 @@ smoke settings instead.
 - Performance symptoms (FPS, stutter, context lost): {doc}`../n_benchmarking_performance/07_troubleshooting_performance`
 - Velocity/vector overlay rendering/perf: {doc}`../i_vector_field_velocity/07_troubleshooting_velocity_overlay`
 
-If the issue reproduces on a demo dataset (or across multiple datasets), capture a bug report:
-- {doc}`../p_developer_docs/13_debugging_playbook`
+If the issue reproduces on a demo dataset (or across multiple datasets), report it ({ref}`report-a-problem`);
+what to capture is in {doc}`../p_developer_docs/13_debugging_playbook`.
 
 ---
 
@@ -517,7 +509,7 @@ Analysis issues usually come from one of four root causes:
 (export)=
 ## Export issues
 
-Use this section when exports fail, downloads are blocked, or your PNG/SVG output doesn’t match what you expected.
+Use this section when exports fail, downloads are blocked, or your PNG/SVG/PDF output doesn’t match what you expected.
 
 **Fast checks**
 

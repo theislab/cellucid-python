@@ -104,7 +104,31 @@ Hard constraints:
     not left drawing one slice per two frames. The ray-start jitter
     is a fixed blue-noise tile, so a still camera with `Animation speed` 0
     produces identical frames, and `SmokeRenderer.needsContinuousFrames()`
-    then lets the viewer stop drawing.
+    then lets the viewer stop drawing, as it does while the noise is made and
+    the points stand in for the cloud.
+  - A smoke frame is one pane over the whole canvas: its backdrop, the cloud,
+    and the centroid labels, placed as over the points (`placePaneLabels`).
+    None of the pane's other layers is drawn with the cloud.
+  - The frame on screen can be drawn again as one still, for a figure.
+    `viewer.getPresentedSmoke()` says what it is drawn from: the camera, the
+    procedural time of the last frame, whether frames are multisampled and
+    the cloud's volume, noise and settings (`SmokeRenderer.getPicture`; a
+    still asked for with a record a change has outdated is refused); null
+    while the view shows points.
+    `viewer.drawSmokeStill(...)` (`SmokeRenderer.drawStill`) draws that cloud
+    with the screen's own draw (`_drawCloud`: the same march, target size and
+    composite) into a target of any size, over a paper or over nothing, for
+    the part of the pane an NDC transform names
+    (`rasterInverseViewProjection`), and reads it back, leaving the screen's
+    time and bindings as they were. A multisampled frame is drawn again into
+    the same kind of multisampled target, so at the pane's size the still is
+    the screen's pixels, byte for byte (`renderer-smoke.spec.mjs`; a whole
+    figure in `figure-export.spec.mjs`). With antialiasing off
+    the screen draws into the canvas's own buffer, whose 8-bit rounding an
+    engine may do a code value apart from any target a page can make beside
+    it (Firefox and WebKit on Linux do, at a few pixels). Figure export draws
+    the still in place of the points ({doc}`12_figure_export_architecture`,
+    "The smoke cloud in a figure").
   - A build reads the GL error state once, after its allocations (each read
     is a synchronous round trip that waits for every queued command). A
     rebuild asked for inputs identical to the shown volume's (the same
@@ -175,7 +199,7 @@ Hard constraints:
     `ink-reduce` and `ink-resolve`; the point draw stays `points`.
   - **Determinism.** The sums are float32 in the one draw order the renderer
     and the export share, reduced in a tree fixed by the size: a frame drawn
-    twice is the same bytes, and a figure equals the pane.
+    twice is the same bytes, and a figure of a whole pane equals it.
 
 - **Connectivity edges**
   - Backend: `rendering/connectivity-edge-layer.js` (which edges a pane shows:
@@ -209,14 +233,19 @@ Hard constraints:
     edges), O(K) memory). Both give identical records; the cell walk is the one that costs time when
     a filter hides most cells ({doc}`28_decisions_rendering_layers`, "Measurements that justify it").
   - Only those K edges reach the GPU: their 12-byte records, from which a
-    transform-feedback pass writes one 28-byte instance record each (both
-    endpoints' positions, missing axes 0, and the strength) by copying bits
-    from the pane geometry's position texture (one texel a cell). The draw
+    transform-feedback pass writes 28-byte draw records (both endpoints'
+    positions, missing axes 0, and the strength) by copying bits from the
+    pane geometry's position texture (one texel a cell). A pane showing at
+    most `EDGES_AS_VERTICES` edges (about two million) holds an edge's record
+    for each of its four corners and draws indexed triangles, because a
+    renderer without a GPU runs every instance as a draw of its own; one
+    showing more holds it once and draws an instance an edge. The draw
     reads the positions as attributes and tests nothing: on Metal the same
     vertex arithmetic on texture-fetched positions rasterizes some lines
     differently, so the draw keeps attribute inputs and every frame matches
-    a CPU gather pixel for pixel. GPU memory is K × 40 bytes a pane plus one
-    position texture a geometry; the CPU never gathers positions; a camera
+    a CPU gather pixel for pixel. GPU memory is K × 124 bytes a pane while
+    edges are vertices (31 MB at the default K) and K × 40 from about eight
+    million on, plus one position texture a geometry; the CPU never gathers positions; a camera
     move uploads nothing, a filter or LOD change re-selects, uploads K records
     and gathers, and a representation switch only gathers.
   - The visible-edge count for the slider's range is exact at once when the
@@ -237,14 +266,23 @@ Hard constraints:
     before it.
 
 - **Highlight tools**
-  - Backend: `HighlightTools` (`cellucid/assets/js/rendering/highlight-renderer.js`)
+  - Backend: `HighlightTools` (`cellucid/assets/js/rendering/highlight-tools.js`)
   - Handles interactive selection and highlight overlay rendering: each
     highlighted cell a dot of `HIGHLIGHT_COLOR` inside a ring of
-    `highlightRingColorFor` it (black), the same in figure export
+    `highlightRingColorFor` it (black), where the dot is large enough for one
+    (`highlightRingOpacityAt`), the same in figure export
     ({doc}`28_decisions_rendering_layers`).
 
 - **Centroids**
-  - Small, separate centroid shader program (centroid count is typically small).
+  - Points: `createCentroidPoints` (`cellucid/assets/js/rendering/centroid-points.js`),
+    a small, separate shader program (centroid count is typically small). A
+    centroid is lit by its pane's lighting strength: flat, in an outline of the
+    figures' text ink (`centroidOutlineColorFor`), where the cells are flat.
+  - Labels: `createCentroidLabels` (`cellucid/assets/js/rendering/centroid-labels.js`),
+    page elements placed on every drawn frame.
+
+- **Grid background**
+  - `createGridPlanes` (`cellucid/assets/js/rendering/grid-planes.js`)
 
 - **Overlays**
   - Overlay framework: `OverlayManager` + overlay context
@@ -263,14 +301,14 @@ Hard constraints:
     `resolveFrame` does nothing: the frame costs nothing extra, and nothing is
     allocated until it is switched on.
   - The target is made again in the first frame at each new drawing-buffer
-    size (a window resize, a phone turned), as are the highlight pulse's
-    kept layers (`pulse-layer-cache.js`), the density ink's targets, the
+    size (a window resize, a phone turned), as are the kept base
+    layers (`base-layer-cache.js`), the density ink's targets, the
     velocity trails and the smoke's target. None asks the context anything
     synchronous then: a size past `MAX_RENDERBUFFER_SIZE` is refused from the
     limit read once, and whether memory held the target is read once the GPU
     has run the frame that made it (`deferFramebufferCheck` in `gl-errors.js`;
     the viewer tells it how, `setFrameOwner`). One refused then is let go,
-    each owner draws without it (antialiasing off, the pulse drawn directly,
+    each owner draws without it (antialiasing off, every pane drawn directly,
     the trails at the next quality, the smoke as points, the ink made once
     more after kept memory is let go), and the scene is drawn again. The
     reason is in {doc}`28_decisions_rendering_layers`.
@@ -318,15 +356,19 @@ A cell is shown or hidden by its view's transparency alone (`u_alphaTex`); a fil
 writes the transparency and never the colors. The color's alpha byte is the cell's
 layer, bottom to top (`alpha-visibility.js`): `UNREAD_ALPHA_BYTE` (253) for a cell a
 gene sample did not read, `BENEATH_ALPHA_BYTE` (254) for a field's no-value gray,
-255 for the rest; `colorLayersOf` reads a colors array once. A layered view is
+255 for the rest, and `RAISED_ALPHA_BYTE` (252) and below for the smaller groups of
+a categorical field while Small groups on top is on; `colorLayersOf` reads a colors
+array once. A layered view is
 drawn one pass a layer over the same slots and ranges (`u_drawPass` 1 then 2, the
-gray first; in 3D the gray pass yields in depth by one drawn point diameter,
+gray first; in 3D a lower layer yields in depth to those over it, `cellLayerYield`,
 `u_yieldDepth`), at every level of detail, for culled ranges and kept views, and a
-figure draws the gray cells first too (`drawnSequence`). The cells a gene sample
+figure draws them in the same order (`drawnSequence`). While groups are raised, the
+colored cells are drawn from a list of slots, group by group
+(`high-perf/grouped-cell-index.js`). The cells a gene sample
 did not read take a pass of their own first (`u_drawPass` 3,
 `rendering/read-cell-layer.js`), and the cells read are drawn larger from their own
 slot list (`high-perf/read-cell-index.js`). Picking follows the same layers
-(`getCurrentPointLayers`), and figure export draws the same three layers
+(`getCurrentPointLayers`), and figure export draws the same layers
 (`FigurePointLayers`). The look and its decisions: items 1 to 10 of "What it does
 now" in {doc}`28_decisions_rendering_layers`.
 
@@ -370,8 +412,7 @@ segment (`SegmentedVertexArray`); ranges are split at segment boundaries
 (`splitRangesBySegment`) and the point shader adds the segment's first slot
 (`u_slotBase`) to `gl_VertexID` wherever it reads a per-slot texture. The picture is
 the one-buffer picture byte for byte (`tests/browser/segmented-point-stores.spec.mjs`
-forces 4,096-point segments). Growing a store appends: full segments never move
-(`unchangedSegments`).
+forces 4,096-point segments). Growing a store appends: full segments never move.
 
 #### No CPU array is limited by one `ArrayBuffer`
 
@@ -427,14 +468,15 @@ exports draw the same cells first.
 
 Their stores are published in rank order, so a level is a prefix of the store as it
 is (`high-perf/lod-levels.js`, `RankLevels`): no tree, no permutation, no gather. A
-level is described by its count alone. Cells ranked one by one (`blocks`, a whole
-foreign file) have no such prefix: their levels arrive with the tree.
+level is described by its count alone. The store of cells ranked one by one (`blocks`, a
+whole foreign file) holds a draw order from its first frame on, whose prefixes are the
+levels, so those too are drawn at once.
 
 #### One record of a level, one validator
 
 
 Every consumer of the current level (picking, highlights, connectivity edges, the
-velocity overlay's spawn sources, the highlight count, figure export) reads
+velocity overlay's spawn sources, the highlight count) reads
 `LodMembership` (`high-perf/renderer-contracts.js`), published by
 `HighPerfRenderer#getCurrentLodMembership` and checked by the one
 `requireLodMembership`: `count`, `lodLevel`, `pointCount`, `dimensionLevel`, a
@@ -443,19 +485,42 @@ null). A cell is drawn when
 `admissionLevels === null ? cell < count : admissionLevels[cell] <= lodLevel`
 (`lodMembershipAdmits`). Consumers check the fields they read, never the set of keys.
 
-#### Draw order
+#### Draw order: which cell lies over another
 
+A map drawn without depth (1D and 2D) shows, where cells overlap, the one drawn last.
+Which one that is must be nobody's choice: not the row a cell has in its file (two samples
+joined in one file would show the second one), not how the picture came about (level of
+detail, culling, a cell looked up). So there is one rule, `high-perf/draw-order.js`: the
+cells of a geometry are grouped by **band**, then by **draw unit**, then by their
+**priority** rank, the same rank the levels are cut by. Of cells at one place every one is
+as likely on top as another, and always the same one. A band is a fixed run of ranks
+(`drawBands`): the ladder's steps, each split again at every multiple of
+`DRAW_BAND_POINTS` (2,097,152). A draw unit is a tree leaf in 3D and one of 64 areas of
+the map in 1D and 2D, its box halved six times (a quadtree at depth 3). Upper layers (a
+field's cells over those without a value, small groups on top, highlighted cells) are
+drawn over the lower ones, each in this order.
 
-A geometry's points are stored on the GPU in the draw order of the spatial tree over
-them (`SpatialIndex#drawOrder`, computed by `high-perf/draw-order.js`): grouped by
-**band**, then by draw unit (a tree leaf in 3D, one of 64 coarse nodes in 1D and
-2D), then by ascending cell index. A band is a fixed run of ranks (`drawBands`): the
-ladder's steps, each split again at every multiple of `DRAW_BAND_POINTS`
-(2,097,152). So:
+- **A flat map's order needs no tree**: it is made of the positions and the priority
+  alone (`mapDrawOrder`), so the picture is one picture with and without a tree. A map
+  is also not drawn before it has its order: whoever shows a map (an opening, a switch to
+  another map, cells added or removed in place) has it made first
+  (`viewer.prepareDrawOrder`, `high-perf/map-orders.js`), in a worker of its own, so it
+  never waits behind a tree. Its longer part, the cells' own order by priority, needs
+  only which cells are open: it starts as soon as the reader knows them, beside the reading
+  of their embedding (`onCellsOpened`, `viewer.beginDrawOrder`). A map shown
+  without that (a script's) is ordered on the page's thread in its first frame.
+- **A 3D view has two orders.** Depth decides which cell is seen there, and the order
+  between cells at one depth. The leaves come with the tree, which is built when something
+  needs it, so before it the cells are in bands and priority rank alone (`mapDrawOrder`, a
+  map of one area), or as they are open where that is by rank (`hasMapOrder`). Cells at one
+  place are in one leaf, so the same one of them is on top before the tree and after; dots
+  of different leaves may blend the other way round at their soft edges.
+
+On the GPU the points are stored in that order. So:
 
 - a reduced LOD level is one `drawArrays` **prefix** of the stored points;
 - full detail is `drawArrays` over all of them;
-- frustum culling collects the runs of consecutive tree leaves inside the frustum
+- frustum culling collects the runs of consecutive draw units inside the frustum
   and draws each run as one contiguous range per band. Where the ranges exceed the
   budget (1,024 with `WEBGL_multi_draw`, one `multiDrawArraysWEBGL` call; 256
   without it, one `drawArrays` per range) the gaps that hide the fewest points are
@@ -467,21 +532,20 @@ Positions are per geometry, so each geometry carries its order; colors are per v
 and each view's color store is gathered into the order of the geometry it shows.
 Alpha stays in source order, read through the store order's R32UI slot map
 (`u_orderedSlots`). Picking, highlights, overlays, analysis and export read
-source-order CPU arrays; nothing but the point draw reads the stored order. The 2D
-overlap order of translucent points follows the spatial tree, and is the same in the
-live view, kept views, every LOD level, culled frames and figure export (which draws
-in `getViewDrawOrder`); nothing sets a draw order on purpose, so no feature depends
-on source order.
+source-order CPU arrays. What shows cells over each other asks for the same order: the
+live view, kept views, every LOD level, culled frames, the cell under the pointer
+(`getLastDrawn`) and figure export (`getViewDrawOrder`).
 
-#### A store takes its tree's order band by band, without blocking a frame
+#### A store takes its order without blocking a frame
 
-A store in rank order takes its tree's order one band at a time while it is drawn
-(`StoreOrder`, `high-perf/store-order.js`), so every level still holds exactly its own
-cells; a frame moves at most `STORE_ORDER_POINTS_PER_FRAME` (2,097,152) points into
-order, and culling starts once every band is in order. A store of cells not in
-priority order takes its tree's order whole in one frame. A tree built under a
-priority the cells no longer have is dropped when it lands
-(`builtUnderStalePriority`).
+A store takes the order it has without a tree whole, in the frame that first draws it. A
+3D store in rank order takes its tree's order one band at a time while it is drawn (`StoreOrder`,
+`high-perf/store-order.js`), so every level still holds exactly its own cells; a frame
+moves at most `STORE_ORDER_POINTS_PER_FRAME` (2,097,152) points into order, and culling
+starts once every band is in order. A 3D store of cells not in priority order takes its
+tree's order whole in one frame. A tree built under a priority the cells no longer have is
+dropped when it lands. A store the graphics card cannot put in order goes on in the order
+it is in, and says so once, also which cell is seen then where that is another.
 
 #### Cells added or removed in place
 
@@ -489,18 +553,20 @@ An Apply of a larger or smaller share of the same method and seed
 (`app/open-cells-resize.js`) keeps the stores of the cells kept
 (`viewer.resizeLiveCells` → `HighPerfRenderer#resizeLiveCells`): added cells are
 appended in rank order, removed cells are cut from the end, and nothing else is
-uploaded or reordered. A progressive opening names the cells it grows to (`capacity`),
-so each step up to it only writes: no allocation, no GPU copy and no `gl.getError`.
+uploaded. The order of a flat map's new cells is made before they are shown
+(`viewer.prepareDrawOrder`), and its store takes it in the frame that first draws them.
+A progressive opening names the cells it grows to (`capacity`), so each step up to it
+only writes: no allocation, no GPU copy and no `gl.getError`.
 After the new tree is adopted the stores and every frame are byte-identical to a
 direct open of the same cells (`tests/browser/lod-rank-order-resize.spec.mjs`).
 
 #### Trees are built off the main thread
 
-The tree over a geometry and its draw order are built together in a worker
-(`high-perf/spatial-tree-worker.js`, `buildSpatialTreeJob`), one tree at a time. Until
-a view's tree lands, the view draws levels by rank when its cells are open in priority
-order, else full detail; when it lands, the renderer installs it and asks the viewer
-for a frame (`onAsyncTreeReady`). A click on a large pane whose tree has not landed
+The tree over a geometry, with a 3D one's draw order, is built in a worker
+(`high-perf/spatial-tree-worker.js`, `buildSpatialTreeJob`), one tree at a time, and
+once a geometry: levels of detail, culling and a cell lookup read the same one. Until a
+view's tree lands it draws its levels all the same; when it lands, the renderer installs
+it and asks the viewer for a frame (`onAsyncTreeReady`). A click on a large pane whose tree has not landed
 scans its points (the same exact pick); a hover is told the lookup is being prepared;
 projectiles collide nothing until it lands. On Chromium a build with levels is
 admitted against the tab's JavaScript heap (`jsHeapSizeLimit`).
@@ -536,29 +602,69 @@ stores to 4 bytes, and no frame drawn at rest ({doc}`40_decisions_compute/15_pre
 #### Level of detail and culling turn on when they are needed
 
 
-Both start off. Once per opening (a dataset, cells grown or cut, another
-representation) the viewer measures three frames of every cell of every presented pane
-(`rendering/full-detail-frame-cost.js`), once the publication it measures has
-committed. Each frame is two shares, each as bounds the true value lies within: the
+Both start off. Once per opening (a dataset, cells grown or cut, a
+representation of another dimension) the viewer measures frames of every cell of every presented pane
+(`rendering/full-detail-frame-cost.js`), once the publication it measures has committed: first
+those that the opening or a person draws anyway. One frame that is not too slow ends it.
+Otherwise two are enough where their difference could not turn the answer. Three, and up to six
+until two agree, are taken where it could, where they get shorter one after the other (an
+opening's first frames carry one-off work: uploads, compiles), and where frames of every cell
+take over twice the 33 ms, because a choice is then judged by half of their time. A frame that nobody else asks for is drawn once the page
+is idle, so neither the opening nor a drag right after it waits for the measurement. Each frame is two shares, each as bounds the true value lies within: the
 page's (from the clock) and the GPU's, read with the GPU timer
 (`EXT_disjoint_timer_query_webgl2`, exact) where the browser has it, else with a fence
 polled in tasks, an eighth of the frame's age apart once that is longer than a
-task. A frame lasts the longer of the two shares. When the GPU's share
-alone is proven over `INTERACTIVE_FRAME_BUDGET_MS` (33 ms: a UX target; a page slow
-on its own thread is not made faster by drawing fewer cells), the render controls turn
-both on (level of detail only where the ladder has a reduced level) and measure the
+task. A fence first looked at more than 33 ms after it was last seen unfinished
+(within 33 ms of the frame's end), and found passed then, cannot say on which side of
+the budget its frame ended: the page's thread was held meanwhile, by a renderer that
+draws while it holds it (SwiftShader) or by other work. It is no sample, and the
+frames after it, of later openings too, are each read right after their last command (`waitForFrame`):
+a one-pixel read of the drawing buffer returns once the GPU has run the frame, and a
+second read, the GPU idle, times a read itself. One of every cell within the budget ends that.
+The first frame of other cells carries their uploads and is never waited for.
+A frame lasts the longer of the two shares. When it is
+proven over `INTERACTIVE_FRAME_BUDGET_MS` (33 ms: a UX target), whichever share makes it
+so (a renderer may draw within the page's own calls: WebKit on Linux without a GPU), the
+render controls turn both on (level of detail only where the ladder has a reduced level) and measure the
 frames drawn with them, once their trees are built and adopted
-(`verifyFullDetailFrameCost`). No automatic choice may make a frame slower, and the
-verdict is what the bounds prove (`verdictOf`): `faster` (they stay and the
-Performance tip says what was measured, `onFullDetailFrameCost`, `render-controls.js`),
-`not-faster`, or `unresolved` (the bounds overlap); the last two turn them off again
-for this framing and the tip says which. The next framing is measured afresh. The rule
-does not branch on the dimension.
+(`verifyFullDetailFrameCost`). What a person sees is every cell, unless leaving some out
+makes the view move as it should, and the verdict is what the bounds prove
+(`verdictOf`): `faster` (frames within the budget, or at least twice as fast,
+`WORTHWHILE_SPEEDUP`: they stay and the Performance tip says what was measured,
+`onFullDetailFrameCost`, `render-controls.js`), `too-little` (faster by less than that),
+`not-faster`, or `unresolved` (the bounds overlap); the last three turn them off again
+for this framing and the tip says which. The rule does not branch on the dimension.
+
+The frames that try the choice are measured and not seen: the canvas's picture is kept
+before the first of them and put back after each, in the same animation frame
+(`rendering/held-picture.js`), so every cell stays on screen until the verdict, and the
+picture changes once if the choice stays and not at all if it does not. Anything else that
+changes the scene meanwhile (a camera move, a color, a resize, a layer that moves by itself)
+is shown at once, in the frames as they are drawn, for the rest of that measurement.
+
+The chosen frames also say how many cells they drew, which tells what makes frames slow:
+
+- Where even a frame of no cells would not be worth it (`fixedShareOf`: the backdrop, the
+  antialiasing and the page take the time, as on a small dataset without a GPU), the
+  answer is `hopeless` and no other framing is tried. Otherwise the next framing is
+  measured afresh. That share is kept for frames of the same make-up on the same GPU: where it
+  rules the choice out for the next dataset, it is not tried there (`kind` 'known', `tried`
+  false), and the tip says what every frame takes at least.
+- Where their time, scaled to every cell, is within the budget (`refutes`), the frames of
+  every cell were slow for another reason (a GPU still at its idle clock, or taking the
+  opening's uploads) and are measured once more, the choice off.
+
+An answer stands for frames of the same make-up (`frameCostBasis`: each pane's dimension and
+cells, the canvas, shader quality, backdrop and overlays) until the cells change. Another
+embedding of a dimension measured before is not measured again: the answer is said again
+(`kind` 'known') and applied at once. Automatic antialiasing follows the dimension after it is
+shown, so the first frame drawn is compared with what was measured, and measured where it
+differs.
 
 Only frames drawn with level of detail off are measured; an opening that starts with
 it on, or where a person, a session or a caller of the viewer turns it on, is not
 measured, and a late answer is dropped. Every measurement the viewer starts (cells
-published, grown or cut, another representation, a restored graphics context, a new
+published, grown or cut, a dimension not measured yet, a restored graphics context, a new
 framing) is said first (`onFullDetailFrameCost`, `kind` 'measuring'): the render
 controls turn their own automatic choice off, the frames of every cell are measured,
 and the choice is turned on and verified again as at the first opening. A person's own
@@ -639,7 +745,8 @@ Full reloads are the fastest way to introduce jank on large datasets.
 
 Cellucid can render:
 - one live view
-- **any number** of snapshot views. Each owns an RGBA8 color store and an R8
+- **any number** of snapshot views. Each owns an RGBA8 color store (copied on the
+  GPU from the store of the view it was kept from while that holds its colors) and an R8
   alpha texture (5 bytes a cell; positions are shared by geometry). Memory,
   not a count, limits them: when an allocation is refused, the stores of kept
   views not presented this frame are released first
@@ -671,7 +778,9 @@ The viewer:
   (`evictRetainedGeometry`), and never at the cost of a new allocation:
   nothing kept is evicted while an allocation fits, and an allocation the
   driver refuses releases everything kept and runs once more
-  (`_allocateGpu`, used by every GPU store and texture of the point renderer).
+  (`_allocateGpu`, used by every GPU store and texture of the point renderer; a store being
+  put in its draw order, or recolored in it, finds the refusal in a later frame and is
+  written again then, `_storeOrderWriteFailed`).
   A spatial tree whose build failed is built again on the next request once
   GPU memory has been released
 - links cameras by representation: with **Link cameras** on, the views that
@@ -706,6 +815,9 @@ every view is laid out relative to it by one pure function,
   projection matrix per pane, and is otherwise one frozen object.
   `viewer.getPresentedLayout()` returns it and
   `viewer.onPresentedLayoutChange(listener)` delivers each new one.
+  `viewer.getRestingLayout()` is the layout the views come to once a hidden
+  sidebar has slid away, for what outlives the slide: the columns `views.state`
+  says and a grid figure is arranged in, and the pane a camera is framed for.
 - **Field of view**: set with each presented layout from the presented area's
   aspect (`rendering/viewer/field-of-view.js`). It is 45° vertically on a
   landscape or square area; on a portrait one the vertical angle widens so
@@ -737,7 +849,10 @@ Python or R viewer, every highlight tool (lasso polygons are clipped to the pane
 presented rectangle; proximity and KNN indicators are clipped like the WebGL
 scissor), projectile aiming and the charge ring, centroid labels, view title
 chips, overlays, `getPresentedViewState()` (figure export and its preview),
-and the selection bar, which is centered in `presentedArea`.
+and the selection bar, which is centered in `presentedArea`. For a view the
+single layout does not show now, `getPresentedViewState()` resolves the pane it
+would have there, with its own camera, so its figure is the same before and after
+it is selected.
 
 ### Layout arithmetic, and why it changes the cost
 
@@ -869,9 +984,8 @@ viewer input that changes something, and any canvas resize marks the next frame 
 drawing; hovering or typing into a sidebar field draws nothing. Held navigation keys,
 inertia, smooth zoom, a grid fade, smoke while it animates, an overlay while it draws
 something that moves, visible highlights in a quality whose highlight style animates
-(only `full`), live projectiles, a camera motion still waiting for its
-`camera-settled` event and an adaptive LOD still stepping toward its level
-(`isViewLodConverging`) keep frames drawing. A frame that only an ambient animation
+(only `full`), live projectiles and a camera motion still waiting for its
+`camera-settled` event keep frames drawing. A frame that only an ambient animation
 asks for is paced by `rendering/ambient-frame-pacing.js`: it waits until the main
 thread has been free as long as the last frames held it and, once the page's frames
 run a display frame late or more while the GPU is still running the last frame, waits
@@ -882,10 +996,19 @@ GPU that has shown it cannot keep up gets as long again. The backlog allowed is 
 display intervals until the GPU has shown anything; 250 ms once it has shown it keeps
 up (a frame found finished less than four display intervals after it was drawn, or a
 backlog's frames finished several at a time); and one frame once it has shown it cannot
-(a backlog's frames finished one at a time). While the highlight pulses,
-each pane's base layer is kept in a framebuffer (`rendering/pulse-layer-cache.js`)
-and a pulse-only frame draws only the layer over it; a multisampled frame resets and
-draws again only the samples the rings cover (`rendering/pulse-sample-mask.js`).
+(a backlog's frames finished one at a time). A frame a person's gesture asks for is
+drawn at once, except right after one that held the page: where two drawn frames in a
+row held the next animation frame for more than 41 ms, that animation frame runs without
+drawing (`rendering/frame-rest.js`), so the input that waited is in the frame after it.
+While only what lies over the cells moves (the highlight pulse, a vector field's
+flow, projectiles), each pane's base layer is kept in a framebuffer
+(`rendering/base-layer-cache.js`) and a frame draws only the highlights and the
+layers over them (`rendering/pane-layers.js`), so its cost does not grow with the
+number of cells. A pane whose base changes frame after frame (the camera turns) is
+drawn directly. A multisampled frame can keep no base: under the pulse alone it
+resets and draws again only the samples the rings cover
+(`rendering/pulse-sample-mask.js`), and under a flow or a projectile it draws the
+pane whole.
 After the last cause the viewer draws two more frames (`FRAME_SETTLE_MIN_FRAMES`) and
 stops; every multi-frame convergence is a cause of its own, and there is no
 wall-clock window on top. A frame that throws marks the next frame for drawing. The
@@ -901,15 +1024,21 @@ changed, each cheap to check:
 2. **Frustum cache**: an exact element-wise comparison of the model-view-projection
    matrix, the dimension and the bounds. An idle camera re-extracts nothing.
 3. **Draw ranges**: a camera move collects the leaf runs inside the frustum (a walk
-   of the tree's nodes, not of its points) and writes at most 1,024 ranges (256
-   without `WEBGL_multi_draw`); a level change with the same runs only rewrites the
-   ranges. Nothing is uploaded: the ranges are offsets into the stored points.
+   of the tree's nodes, not of its points, that asks a node only about the planes its
+   parent crosses) and writes at most 1,024 ranges (256 without `WEBGL_multi_draw`);
+   a level change with the same runs only rewrites the ranges. Views that look at one
+   geometry from one place (a grid with linked cameras) are culled once a frame: the
+   later ones take the runs and ranges of the first (`_takeCullOfTwin`). Nothing is
+   uploaded: the ranges are offsets into the stored points.
 
 `gl.getError()` and `gl.isTexture` are synchronous round trips that wait for every
 queued command, so they run only where a failure can appear: after an allocation
 (`_allocateGpu`, which retries only `OUT_OF_MEMORY`, once, after releasing memory kept
-for speed). A target made at the drawing buffer's size (the multisample target, the
-pulse layers, the ink's, the trails', the smoke's) is checked in a later frame instead
+for speed). What a person waits on reads nothing back: the stores of another map or a kept
+view, their draw order and their colors are checked in a later frame. The stores of the next dataset are made before it is published and read once
+the GPU has made them (`whenGpuIdle`, `settlePreparedDataStores`), so the page waits for
+neither; its positions are then sent a part a task (`app/dataset/stores-ahead.js`). A target made at the drawing buffer's size (the multisample target, the
+kept base layers, the ink's, the trails', the smoke's) is checked in a later frame instead
 (`deferFramebufferCheck`), since it is made in a frame of its own at every resize;
 entering the ink still reads its allocation at once, so its refusal answers the press. Writes into storage WebGL has already accepted (alpha rows, a recolor, a
 kept view's alpha, a draw order's rows) only check `isContextLost()`
@@ -917,7 +1046,9 @@ kept view's alpha, a draw order's rows) only check `isContextLost()`
 overlay's tables are rewritten in place when the new data fits and read the error
 queue only for new storage. No owner may leave an error for the next owner to read: a
 deleted object is never bound again (`deleteProgramReleasingUse`,
-`deleteTextureTracked` and `restorableTexture` in `gl-utils.js`).
+`deleteTextureTracked` and `restorableTexture` in `gl-utils.js`), and a program is never
+deleted while the GPU still links it (`startLink`, `deleteWhenLinked`). Work that finds an
+error already there as it begins says it and goes on (`settleEarlierWebGLErrors`).
 
 A culled frame draws a subsequence of the stored points in storage order, so it
 blends translucent points exactly like an unculled frame, which
@@ -936,9 +1067,13 @@ The mechanism of each, the numbers and what was rejected are in
 
 - **Shader quality selects shading, never geometry.** Every vertex shader that sizes a
   cell's sprite calls the one GLSL function `pointSpriteSize(eyeDepth)`
-  (`POINT_SPRITE_GLSL`, `rendering/point-sprite.js`): the perspective size, clamped to
+  (`POINT_SPRITE_GLSL`, `rendering/point-sprite.js`): the point size at the canvas's
+  pixel ratio (`u_pointPixelRatio`, drawn pixels per CSS pixel, so a point size counts
+  CSS pixels) mixed with its perspective size, clamped to
   `[0.5, u_pointSizeMax]`. `u_pointSizeMax` is the viewer's cap, `POINT_SPRITE_MAX_PX`
-  (160 px), or the GPU's `ALIASED_POINT_SIZE_RANGE[1]` where smaller (`pointSpriteCap`);
+  (160 CSS pixels, at the canvas's pixel ratio), or the GPU's `ALIASED_POINT_SIZE_RANGE[1]`
+  where smaller (`pointSpriteCap`; the GPU's value is read once per context, so a frame
+  that changes size asks the GPU nothing);
   picking (`drawnPointRadiusCss`), the read-cell layer's density estimate and the
   figure export's vector circles use the JavaScript `pointSpriteSize`, which
   `tests/point-sprite-contract.test.mjs` proves equal to the GLSL.
@@ -960,9 +1095,9 @@ The mechanism of each, the numbers and what was rejected are in
   `fogOpacity(T) = T·(0.1 + 0.9·T)`, instead of mixing toward `u_fogColor`.
 - **Every vertex shader pins its inputs, one to location 0**
   (`tests/vertex-attribute-location-contract.test.mjs`).
-- **Connectivity edges are a 4-vertex triangle strip per edge**, with per-instance
+- **Connectivity edges are two triangles over four corners per edge**, read from
   attributes, so no vertex fetches a texture. Both ends offset their corners
-  along the normal of the source-to-destination segment, so the strip's two
+  along the normal of the source-to-destination segment, so the two
   triangles tile the edge's rectangle once (`connectivity-edge-gather-parity.spec.mjs`
   adds an edge's pixels up and finds each covered once).
 - **`sculpted`, the fourth quality, is opaque by design**: sphere lighting
@@ -1129,7 +1264,18 @@ set on the context itself (`applyViewerGlState`: depth test, blending and the
 background's clear color, without which a black, white or grid background
 cleared to transparent black), and the state shadow forgets what it knew and
 reads the context afresh (`primeGlState`, `gl-state-shadow.js`).
-Filters, selections, kept views and analyses never leave the page. Only if
+Filters, selections, kept views and analyses never leave the page.
+While the graphics are away the viewer refuses every call that changes the
+plot, so what changes it over several turns waits for them
+(`rendering/graphics-return.js`, `untilGraphicsBack`): an action before it
+begins, each value the history puts back, the steps of a data mapping, a
+view's new embedding, a vector field or a neighbor graph that was read, a
+dataset opened or resized. A result computed meanwhile lands a moment later;
+if the graphics are gone for good, the wait ends in `webgl-context-lost`.
+Code that reads and then changes the plot waits after its read, before it
+checks that what it read is still wanted. A figure, its preview and a picture
+of the screen wait too; an image the viewer draws for a figure is drawn again
+when the graphics went away under it (`drawnWithGraphics`). Only if
 restoring fails does the dialog offer Reload, and the captured session is
 written to disk first. `tests/browser/graphics-context-restore.spec.mjs`
 proves it on every engine, on the studio and the black background: a steady

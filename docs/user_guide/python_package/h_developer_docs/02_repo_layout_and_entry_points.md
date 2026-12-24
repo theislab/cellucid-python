@@ -34,20 +34,27 @@ cellucid-python/
   src/
     cellucid/
       __init__.py
+      __main__.py
       cli.py
       _contracts.py
+      _addresses.py
+      _refusal.py
       _console.py
       _launch_defaults.py
       _non_finite.py
+      _cell_names.py
       _plural.py
       data_mapping.py
       subsample.py
       prepare_data/
         __init__.py
         _prepare.py
+        _cell_totals.py
         _data.py
+        _estimated_counts.py
         _inputs.py
         _gene_major.py
+        _layers.py
         _mudata.py
         _outliers.py
         _priority.py
@@ -55,16 +62,23 @@ cellucid-python/
       input_formats.json
       history_model.schema.json
       _anndata_files.py
+      _uns_copies.py
       _scratch.py
+      _whole_file.py
+      _saved_file.py
       _source_arrays.py
       _served_store.py
       _served_formats.py
+      _space_ranger.py
+      _png.py
       anndata_server.py
       jupyter/
         __init__.py
         _wire.py
         _hooks.py
         _history.py
+        _notices.py
+        _printed.py
         _viewer.py
         _widget.py
         static/
@@ -72,6 +86,7 @@ cellucid-python/
           widget.css
       _server_base.py
       _viewer_channel.py
+      _protocol_error.py
       _websocket.py
       session.py
       session_codecs.py
@@ -90,7 +105,11 @@ cellucid-python/
         _mudata.py
         _apply.py
         _computed.py
+        _table_columns.py
+        _groupings.py
+        _analyses.py
         _rank_genes_groups.py
+        _enrichment.py
         _analysis_codec.py
         _colors.py
         _columns.py
@@ -119,6 +138,7 @@ The installed command `cellucid` is defined in `cellucid-python/pyproject.toml`:
 
 Implementation:
 - `cellucid-python/src/cellucid/cli.py`
+- `cellucid-python/src/cellucid/__main__.py` runs it as `python -m cellucid`
 
 Right now the CLI is intentionally minimal and centers around:
 - the `serve` subcommand (serves any file or folder Cellucid reads, by the input format registry `src/cellucid/input_formats.json`: AnnData, MuData, Loom, 10x, MatrixMarket, R objects)
@@ -173,19 +193,19 @@ See: {doc}`10_jupyter_embedding_architecture`
 | Accepted input formats (by `input_formats.json`), undecodable codecs | `src/cellucid/_anndata_files.py` | Metadata only, never an array; the browser's decodable codec sets must match the web app's HDF5/Zarr reader |
 | Priority order of a prepared file (`priority_seed`, the record, original positions, prefix counts, `restore_original_order()`, `stored_order()`) | `src/cellucid/prepare_data/_priority.py` | Rule for rule cellucid-r's `R/priority.R`; the web app's `data/anndata/priority-layout.js` verifies what it writes |
 | Which cells a subsample keeps (`subsample_cells()`) | `src/cellucid/subsample.py` | The subsampling specification; the shared conformance fixture pins it in all three repositories |
-| The store in priority order served for an object or a file not in priority order | `src/cellucid/_served_store.py` | Chunks made on request from the source (a `Range` makes only its bytes); the arrays `prepare()` writes, value for value, chunked alike but for an expression matrix's entries (2^18 values a chunk: a request on this machine, at the server and in the browser, costs more than 2^14 values move); uncompressed; expression matrices laid out gene-major by a background worker, a chunk asked for before made from the source at once (`503` + `Retry-After` only for a file's matrix not counted yet) |
+| The store in priority order served for an object or a file not in priority order | `src/cellucid/_served_store.py` | Chunks made on request from the source (a `Range` makes only its bytes); the arrays `prepare()` writes, value for value, chunked alike but for an expression matrix's entries (2^18 values a chunk: a request on this machine, at the server and in the browser, costs more than a smaller chunk moves); uncompressed; expression matrices laid out gene-major by a background worker, a chunk asked for before made from the source (`503` + `Retry-After` with how far it is while that takes long) |
 | The gene-major layout of an expression matrix (`prepare()`, the backed path, the served store) | `src/cellucid/prepare_data/_gene_major.py` | One pass for every source; values as `prepare()` stores them; bytes pinned against the earlier writer |
-| MuData, Loom and 10x files served in priority order by path | `src/cellucid/_served_formats.py` | Mirrors the web app's layout views (`views/loom.js`, `views/tenx-*.js`) |
+| MuData, Loom and 10x files served in priority order by path | `src/cellucid/_served_formats.py`, `src/cellucid/_space_ranger.py` (the slide of a Space Ranger folder), `src/cellucid/_xenium.py` (the region of a Xenium one), `src/cellucid/_png.py` (its pictures) | Mirrors the web app's layout views (`views/loom.js`, `views/tenx-*.js`, `views/space-ranger.js`, `views/xenium.js`) |
 | The notebook widget (`Widget`, `show_anndata()`) | `src/cellucid/jupyter/_widget.py`, `jupyter/static/widget.js` | The page's reads and the viewer channel over the widget's comm; `widget.js` is byte for byte cellucid-r's `inst/widget/widget.js` |
 | HTTP routes for the served data | `src/cellucid/anndata_server.py` | Exact `Range`/`206`/`HEAD`/`ETag` answers; the web app's reader depends on them |
-| The viewer channel (commands, events, session bundles) | `src/cellucid/_viewer_channel.py`, `src/cellucid/jupyter/_wire.py` | Cross-language rules in the web app's `data/viewer-protocol.js`; see {doc}`11_hooks_events_protocol_and_schema` |
+| The viewer channel (commands, events, session bundles) | `src/cellucid/_viewer_channel.py`, `src/cellucid/jupyter/_wire.py`, `src/cellucid/_protocol_error.py` | Cross-language rules in the web app's `data/viewer-protocol.js`; see {doc}`11_hooks_events_protocol_and_schema` |
 | CORS / origin rules | `src/cellucid/_server_base.py` | Security-sensitive |
-| Verified web-generation establishment | `src/cellucid/web_cache.py` | Preserve inventory, byte-verification, staging, and atomic-publication invariants |
+| The web app a server serves | `src/cellucid/web_cache.py` | A file is served only when its bytes are the ones the build's list declares; the record is written last |
 | Notebook embedding issues | `src/cellucid/jupyter/_viewer.py` | Remote notebook environments are tricky |
 | Reading session files | `src/cellucid/session.py` | Treat session files as untrusted input; mirror every check of the web app's `history-file.js` |
-| Reading a history (trackers, branches, steps, notes, turns, diffs, methods, pseudocode) | `src/cellucid/history.py` over `_history_model.py` (generated by `scripts/generate_history_model.py`) and `_history_rules.py` | Every record the history model's; the web app's words; the same reading as cellucid-r, held to the golden history |
-| Applying one step of a session to AnnData | `src/cellucid/anndata_session/_apply.py` (labels `_labels.py`, fields `_fields.py`, highlights `_highlights.py`, cells `_cells.py`, computed results `_computed.py`, Marker genes results as scanpy's `rank_genes_groups` `_rank_genes_groups.py` with the analysis result codec's decoder `_analysis_codec.py`, default category colours `_colors.py`) | Check only what the step needs, plan every row before writing, write all at once, never replace a column the person made; the same rows as cellucid-r (`history_golden.expected.json`) |
-| The live history in a notebook (turns, `load_session`, `history_changed`) | `src/cellucid/jupyter/_history.py`, `_viewer.py` | One protocol for Python and R (`viewer_protocol.json`) |
+| Reading a history (branches, steps, notes, turns, diffs, methods, pseudocode) | `src/cellucid/history.py` over `_history_model.py` (generated by `scripts/generate_history_model.py`) and `_history_rules.py` | Every record the history model's; the web app's words; the same reading as cellucid-r, held to the golden history |
+| Applying one step of a session to AnnData | `src/cellucid/anndata_session/_apply.py` (labels `_labels.py`, fields `_fields.py`, highlights `_highlights.py`, cells `_cells.py`, computed results `_computed.py`, the names of their tables' columns `_table_columns.py`, analysis results `_analyses.py`: Marker genes as scanpy's `rank_genes_groups` `_rank_genes_groups.py`, Enrichment `_enrichment.py`, with the analysis result codec's decoder `_analysis_codec.py`, default category colours `_colors.py`) | Check only what the step needs, plan every row before writing, write all at once, never replace a column the person made; the same rows as cellucid-r (`history_golden.expected.json`) |
+| The live history in a notebook (turns, `load_session` to load or replay, `history_changed`) | `src/cellucid/jupyter/_history.py`, `_viewer.py` | One protocol for Python and R (`viewer_protocol.json`) |
 | Pull, push, subset and gene sets (the round trip) | `src/cellucid/anndata_session/_results.py`, `_columns.py` (the one column writer sessions and pulls share) | Rule for rule cellucid-r's `R/round-trip.R` |
 | Vector field helpers | `src/cellucid/vector_fields.py` | Write keys by the vector-field key rule (`<field>_<basis>` for `X_<basis>`, `cellucid.data_mapping.parse_vector_field_key`) |
 

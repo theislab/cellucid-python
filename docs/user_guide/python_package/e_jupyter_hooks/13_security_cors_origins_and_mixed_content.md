@@ -93,8 +93,7 @@ Symptoms:
 ### Cellucid’s solution: serve the UI from the server origin
 
 A browser-tab viewer:
-1. establishes and serves the verified viewer generation from the same origin
-   as the dataset server, and
+1. serves the web app from the same origin as the dataset server, and
 2. uses the exact `client_server_url=` supplied by the caller, or the bound
    server URL when that argument is omitted.
 
@@ -125,12 +124,8 @@ points at a reverse proxy (a hub's proxy route).
 
 ### `web_cache_dir`
 
-Sets the directory where the verified viewer generation is published.
-
-Use cases:
-- selecting a controlled writable cache location,
-- verifying an existing generation with `force=False`,
-- clearing and re-establishing the current source generation.
+The folder the web app is kept in: name one where the default cannot be written
+to, or one that holds a copy from another computer.
 
 ## How to debug in practice (recommended checklist)
 

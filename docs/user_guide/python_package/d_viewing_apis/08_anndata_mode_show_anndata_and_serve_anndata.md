@@ -69,8 +69,12 @@ route is named by the dataset id, so the local file name is never published.
   (`Serving: a Zarr store in priority order, …`; a MuData Zarr store for a
   MuData and for a 10x matrix of several feature types), holding what the
   viewer presents from the file itself, so a subsample transfers only its
-  cells. A Loom file with no embedding, and a 10x `.h5` alone, are refused
-  saying what to do.
+  cells. A file with no embedding (a velocyto Loom file, a 10x `.h5` alone) is
+  served like any other: the viewer opens it empty and offers to compute one.
+- A SpatialData store is served as it is on disk: the viewer asks which of its
+  tables opens and puts the cells on the image of their tissue, and a subsample
+  reads the table's storage blocks
+  ({doc}`../../web_app/b_data_loading/22_open_spatialdata`).
 
 ## Quick start
 
@@ -112,13 +116,13 @@ serve_anndata(
 `uns['cellucid']['name']` and `uns['cellucid']['id']`. Data without them is
 named as the R package names it: a file by its file name, its ID the file name
 without the extension; an object as `AnnData (<n> cells)`, its ID made from
-that. The ID is printed in one line (sessions are kept under it):
+that. The ID is printed in one line (community annotations go by it):
 
 ```text
-  Dataset id: data (sessions are kept under it; name it with dataset_id=, --dataset-id on the command line, or uns['cellucid']['id'])
+  Dataset id: data (community annotations go by it; name it with dataset_id=, --dataset-id on the command line, or uns['cellucid']['id'])
 ```
 
-Sessions and community annotations are keyed by the dataset id.
+Community annotations are keyed by the dataset id; a session goes by the cells and genes.
 
 ## Minimum AnnData requirements (the “must haves”)
 
@@ -151,7 +155,7 @@ The viewer applies these rules when it opens the store, the same rules it
 applies to a file opened in the browser. If nothing in `obsm` can be plotted
 (an empty `obsm`, only tables and sparse arrays, or dense arrays none of which
 can be drawn), the viewer opens the data with nothing drawn, to an empty view
-(**No embedding yet · Compute one**, {ref}`no-cell-embedding`), and computes
+(**No map yet · Make a UMAP**, {ref}`no-cell-embedding`), and computes
 an embedding on request (`viewer.compute_umap()`). Under that line it lists
 what `obsm` holds and why each entry was not used:
 
@@ -177,10 +181,25 @@ Cellucid derives obs fields automatically:
 - numeric → continuous
 - categorical/string/bool → categorical
 
-Anything else — a `datetime64` collection date, a timedelta, a period — cannot
-be shown, and the viewer refuses it naming that column
-(`Observation field '<key>' has unsupported dtype '…'`). Either convert it
-(`adata.obs["collection_date"].astype(str)`) or name the columns you want:
+(what-an-object-shown-leaves-out)=
+Anything else in an object you hold in memory — a `datetime64` collection
+date, a timedelta, a period, text mixed with numbers — is left out, and a note
+says so in the words of {func}`~cellucid.prepare`, which leaves out the same
+columns:
+
+```text
+obs: not stored, no AnnData encoding Cellucid writes: ['collection_date'] (convert them to text or numbers to keep them).
+```
+
+Convert the column to keep it
+(`adata.obs["collection_date"].astype(str)`). The same goes for every other
+part of the object: a date in `var`, in a data frame of `obsm`, `varm` or
+`uns`, a timestamp or a set in `uns`, a layer holding an infinity is left
+out with a note, and the rest is shown. Only the matrix the viewer opens with
+must hold none. The notes are records of the logger
+`cellucid.prepare` ({ref}`prepare-notes`). Your object is never changed.
+
+To show some of the columns, name them; a note then says nothing of the others:
 
 ```python
 show_anndata(
@@ -297,7 +316,7 @@ obsm holds: X_df (table), spatial (3,696 × 2, not representable as float32 at c
 Each entry says what the array is and, for a dense array, why it was not used:
 the first non-finite cell, a row count that is not the cell count, a dtype that
 is not numeric, or its role (`a vector field`, `the latent space`). An empty
-`obsm` lists nothing. Compute an embedding (in the viewer with **Compute one**
+`obsm` lists nothing. Compute an embedding (in the viewer with **Make a UMAP**
 or `viewer.compute_umap()`, or in Python), or name one with
 `embedding_defaults`.
 
@@ -356,17 +375,20 @@ and the disk space of the arrays, never a second copy in memory; the files are
 removed when the server stops or Python exits, and by the next server when
 the kernel was killed first. The matrices are stored as `prepare()` stores
 them, by the same functions: float32 unless integer counts need float64,
-duplicate coordinates summed in stored order, stored zeros dropped; a value
-that is not finite (NaN, infinity) is refused, saying which matrix. The
+duplicate coordinates summed in stored order, stored zeros dropped, NaN kept
+as a missing value; an infinity is refused, saying which matrix. The
 measurements are in {doc}`14_performance_scaling_and_lazy_loading`.
 
 ## Gene IDs, expression source, and repeated names
 
 Cellucid needs a mapping from “what you type in the gene search box” → a column index in the matrix.
 
-By default, expression is read from `adata.X` and genes are named by
+By default, expression is read from `adata.raw.X`, its genes named by
+`raw.var.index`, when `raw` holds more genes than `X` or `X` holds scaled
+values (as Scanpy reads genes); else from `adata.X`, its genes named by
 `var.index`. An object without `X` reads `adata.raw.X`, else its only layer,
-else its best-named layer (`norm` or `log` first, `counts` and `raw_counts`
+else its best-named layer (`norm` or `log` first; `counts`, `raw_counts` and
+`raw` after any other; `unspliced`, `nascent`, `ambiguous` and `spanning`
 last), and reports that choice as guessed — the rule a file opened in the
 browser follows. `expression_source` (`--expression`) chooses the matrix
 explicitly: `"raw"` reads `adata.raw.X` and names genes from `adata.raw.var`,
@@ -390,9 +412,9 @@ viewer = show_anndata(
 ```
 
 Repeated and empty names are accepted. An empty value (`""`, `None`, or NaN)
-takes that row's index name, and a repeated name is made unique the way
-anndata's `var_names_make_unique()` does it — the second `MATR3` is shown as
-`MATR3-1`. The viewer reports what changed, for example
+takes that row's index name (of the index made unique), and a repeated name is
+made unique the way anndata's `var_names_make_unique()` does it — the second
+`MATR3` is shown as `MATR3-1`. The viewer reports what changed, for example
 `Gene names: 1 gene has no 'gene_symbols' value and uses its var index name. 1 duplicate name was made unique, e.g. 'MATR3' → 'MATR3-1'.`
 The rule is the one `prepare()` and `cellucid_prepare()` report when they
 write a file; see
@@ -562,6 +584,7 @@ $ cellucid serve /path/to/pbmc_demo.h5ad \
 [1/4] Detecting format...
       Path: /path/to/pbmc_demo.h5ad
       Format: AnnData (.h5ad)
+      Serving: a Zarr store in priority order, made as the browser reads it
       ✓ Format detected
 
 [2/4] Reading metadata...
@@ -593,7 +616,7 @@ Reading the transcript:
   you left unset is not listed, and the viewer takes it from the store's
   `uns['cellucid']['defaults']`, else its default rule. A Zarr store folder
   without consolidated metadata adds `Consolidated metadata: built in memory`.
-- Step 4 establishes the viewer's web build and binds the socket. The full
+- Step 4 fetches what is new of the web app and binds the socket. The full
   transcript is in {doc}`../../web_app/b_data_loading/04_server_tutorial`.
 
 ### The URLs in the banner
@@ -626,7 +649,7 @@ case where the tunnel has to terminate on a login node,
 - pass the old ID as `dataset_id=` (`--dataset-id`), or write one into the data
   with `cellucid.prepare()` (`uns['cellucid']['id']`)
 
-### The view says “No embedding yet”
+### The view says “No map yet”
 
 **Likely causes**
 - no embedding computed at all: an empty `obsm`, or only tables and sparse
@@ -641,7 +664,9 @@ case where the tunnel has to terminate on a login node,
   why it was not used
 
 **Fix**
-- compute an embedding in the viewer (**Compute one**, or
+- press **Show …** when the view offers it: a table of coordinates in `obsm` is
+  never turned on by itself
+- compute an embedding in the viewer (**Make a UMAP**, or
   `viewer.compute_umap()`, which computes the gene selection, PCA and
   neighbors it needs first), or in Python (`sc.tl.umap(adata)`), repair the
   named array, or name a usable one with `embedding_defaults={"2d": "<key>"}` /
@@ -684,14 +709,14 @@ case where the tunnel has to terminate on a login node,
 - pass `knn_key="<key>"` (`--knn <key>`) naming a symmetric `obsp` graph, or
   choose one under **Session › Data mapping**
 
-### “Observation field ‘…’ has unsupported dtype”
+### “obs: not stored, no AnnData encoding Cellucid writes: […]”
 
 **Likely causes**
-- `adata.obs` carries a `datetime64`, timedelta, or period column
+- `adata.obs` carries a `datetime64`, timedelta, or period column, or one that
+  mixes text and numbers: it is left out, and everything else is shown
 
 **Fix**
-- convert the column to a string, or pass `obs_keys=[...]` naming the columns
-  to show (`--obs-key` from the CLI, repeated once per column)
+- convert the column to a string to show it
 
 ### “Gene ‘X’ not found in var”
 
@@ -711,11 +736,12 @@ case where the tunnel has to terminate on a login node,
   value here”, but `+Inf` or `-Inf` has no position on a color scale, so the
   viewer refuses the gene or continuous `obs` column with a counted diagnosis
   naming the first offending cells. It is refused one column at a time, as you
-  select it.
+  select it, in a file or store shown by its path; the matrix of an object in
+  memory is checked whole as the object is shown.
 
 **Fix**
 - repair the values in the object and reload, or run `prepare()` once — it
-  scans the whole matrix and counts every non-finite value in a single failure.
+  scans the whole matrix and counts every infinity in a single failure.
 
 The repair one-liners are in {doc}`15_troubleshooting_viewing`; `prepare()`'s
 refusals are in {doc}`../c_data_preparation_api/11_troubleshooting_prepare`.

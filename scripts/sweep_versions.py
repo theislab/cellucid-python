@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Report every version declaration across all six Cellucid repositories.
+"""Report every version declaration across the Cellucid repositories.
 
 The `CELLUCID_VERSION` marker comment makes `grep -rn CELLUCID_VERSION` list the
 edit set for a bump *inside one checkout*. It cannot answer the question a
-release actually asks — do all six repositories agree? — because they are
+release actually asks — do all the repositories agree? — because they are
 separate checkouts with separate CI, so no single test suite can see them all.
 This script is that answer: run it once from a workspace that holds the
 repositories side by side and read the verdict.
@@ -33,11 +33,17 @@ working tree would pick up ignored scratch directories, so the verdict would
 depend on what happened to be lying around and a stale local build could inject
 a version into a release report.
 
+It also holds the number of the viewer protocol to its rule (the web app's
+`VIEWER_PROTOCOL_SCHEMA`): a frame the last release knows may change only with a
+new number, so the declarations of `viewer_protocol.json` are compared with the
+last release tag's.
+
 Repositories that are not checked out are reported as such rather than skipped
 silently, so a partial workspace cannot produce a falsely clean verdict.
 
 Exit status is 0 only when every repository was swept, every ``release``
-declaration agrees, and every one of them is marked. A partial workspace exits
+declaration agrees, every one of them is marked, and no frame of the viewer
+protocol changed under the last release's number. A partial workspace exits
 non-zero: an unswept repository cannot be confirmed, and a release gate that
 cannot see a repository must not look like a pass.
 """
@@ -45,11 +51,13 @@ cannot see a repository must not look like a pass.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 RELEASE = "release"
 ARTIFACT = "artifact"
@@ -70,6 +78,7 @@ REPOSITORIES = (
     "cellucid-python",
     "cellucid-r",
     "cellucid-datasets",
+    "cellucid-library",
     "cellucid-demo-custom-datasets",
     "cellucid-annotation",
 )
@@ -82,11 +91,28 @@ NO_VERSION_BY_DESIGN = {
         "contract is versioned by its schema $id suffix (`-v1`), not by a "
         "package version"
     ),
+    "cellucid-library": (
+        "reference data, not a released artifact; each entry carries the version "
+        "of its own source, and the catalog's format is versioned by its `schema`"
+    ),
 }
 
 # The release version is read from the one place that defines it.
 VERSION_SOURCE = ("cellucid-python", "pyproject.toml")
 VERSION_SOURCE_PATTERN = r'(?m)^version = "([^"]+)"\s+# CELLUCID_VERSION$'
+
+
+#: The viewer protocol's declarations, as each release of cellucid-python holds them.
+PROTOCOL = ("cellucid-python", "tests/fixtures/viewer_protocol.json")
+#: What of them is no form of a frame: the number itself, the lists a viewer
+#: reads to learn what is new, codes, examples, a bound the receiver is lenient
+#: with, and the sentences that describe a body.
+PROTOCOL_NOT_COMPARED = frozenset({
+    "schema", "protocolDocument", "refusalCodes", "examples", "commandErrorReasonLimit",
+    "body", "turn", "loadSession", "binaryFrame",
+})
+#: Where a new entry needs no new number: the lists of `GET /_cellucid/protocol` tell it.
+PROTOCOL_GROWS = frozenset({"commands", "binaryCommands", "events", "binaryEvents"})
 
 
 @dataclass(frozen=True)
@@ -189,7 +215,20 @@ DECLARATIONS: tuple[Declaration, ...] = (
     ),
     # -- cellucid-python -----------------------------------------------------
     Declaration("cellucid-python", "pyproject.toml", VERSION_SOURCE_PATTERN, RELEASE),
+    Declaration("cellucid-python", "src/cellucid/__init__.py", r'(?m)^__version__ = "([^"]+)"', RELEASE, "what the package says of itself"),
     Declaration("cellucid-python", "CITATION.cff", r"(?m)^version: (\S+)", RELEASE),
+    Declaration(
+        "cellucid-python",
+        "agent-plugin/.claude-plugin/plugin.json",
+        r'(?m)^  "version": "([^"]+)",$',
+        RELEASE,
+        "the plugin of the AI apps; an installed one updates when this moves",
+        marker_alternative=f'"cellucid-version-marker": "{MARKER}"',
+        marker_reason=(
+            "JSON has no comment syntax; the plugin manifest leaves `metadata` "
+            "to its author, so the marker is a field of it"
+        ),
+    ),
     Declaration(
         "cellucid-python",
         "CHANGELOG.md",
@@ -701,6 +740,51 @@ def release_version(workspace: Path) -> str | None:
     return match.group(1) if match else None
 
 
+def protocol_changes(last: Any, now: Any, where: str = "") -> list[str]:
+    """Every declaration of the viewer protocol that differs between a release
+    and now, but for what may change under one number."""
+    if where in {"action.unrecorded", "runtimes"}:
+        last, now = sorted(last), sorted(now)  # the words of the protocol, not the sentences said for them
+    if isinstance(last, dict) and isinstance(now, dict):
+        added = [key for key in now if key not in last and key not in PROTOCOL_NOT_COMPARED]
+        changes = [] if where in PROTOCOL_GROWS else [f"{where}.{key} is new".lstrip(".") for key in added]
+        for key, value in last.items():
+            if key in PROTOCOL_NOT_COMPARED:
+                continue
+            path = f"{where}.{key}".lstrip(".")
+            changes += protocol_changes(value, now[key], path) if key in now else [f"{path} is gone"]
+        return changes
+    if isinstance(last, list) and isinstance(now, list):
+        return [] if sorted(last) == sorted(now) else [f"{where} was {sorted(last)} and is {sorted(now)}"]
+    return [] if last == now else [f"{where} was {last!r} and is {now!r}"]
+
+
+def protocol_verdict(workspace: Path, version: str | None) -> tuple[list[str], str | None]:
+    """What to print of the viewer protocol, and why it fails (None: it does not)."""
+    repository, relative = PROTOCOL
+    root = workspace / repository
+    if relative not in (tracked_files(root) or ()):
+        return [f"  {repository}/{relative} is not tracked here: nothing to compare"], None
+
+    def git(*arguments: str) -> str | None:
+        done = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, encoding="utf-8")
+        return done.stdout if done.returncode == 0 else None
+
+    tags = [tag for tag in (git("tag", "--list", "v*", "--sort=-v:refname") or "").split() if tag != f"v{version}"]
+    if not tags:
+        return ["  no release tag in this checkout: git fetch --tags"], "the viewer protocol has no release to be compared with"
+    released = git("show", f"{tags[0]}:{relative}")
+    if released is None:
+        return [f"  {tags[0]} holds no {relative}"], "the viewer protocol has no release to be compared with"
+    last, now = json.loads(released), json.loads((root / relative).read_text(encoding="utf-8"))
+    changes = protocol_changes(last, now)
+    lines = [f"  {tags[0]}: {last['schema']}, now: {now['schema']}, frames changed since: {len(changes)}"]
+    lines += [f"    {change}" for change in changes]
+    if changes and now["schema"] <= last["schema"]:
+        return lines, f"a frame of the viewer protocol changed since {tags[0]} and its number did not (VIEWER_PROTOCOL_SCHEMA)"
+    return lines, None
+
+
 def _grouped(findings: list[Finding], kind: str) -> dict[str, list[Finding]]:
     grouped: dict[str, list[Finding]] = {}
     for finding in findings:
@@ -792,6 +876,12 @@ def report(workspace: Path) -> int:
     out.append("")
 
     failures: list[str] = []
+    protocol_lines, protocol_failure = protocol_verdict(workspace, expected)
+    out.append("VIEWER PROTOCOL — a frame the last release knows changes only with a new number")
+    out.extend(protocol_lines)
+    out.append("")
+    if protocol_failure is not None:
+        failures.append(protocol_failure)
     if sweep.unindexed_repositories:
         failures.append(
             f"{len(sweep.unindexed_repositories)} repositories have no readable "

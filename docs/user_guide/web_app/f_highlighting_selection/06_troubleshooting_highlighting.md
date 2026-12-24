@@ -8,10 +8,11 @@ Format: **Symptom → likely causes → how to confirm → fix → prevention**.
 
 These checks solve most “it’s broken” reports in under a minute:
 
-1) **Read the line under the Tool buttons.** A gesture the app
-   consumed but could not turn into a step explains itself there, in words;
-   the tool's own gesture, or what it needs first, is the first line of the
-   Selection (i). See **What the app tells you** below before assuming a tool
+1) **Read the line under the Tool buttons.** With nothing in progress it
+   says the active tool's gesture ("Alt+draw around cells · or Select mode"):
+   a plain drag turns the camera. A gesture the app consumed but could not
+   turn into a step explains itself there, in words; the tool's gesture, or
+   what it needs first, is also the first line of the Selection (i). See **What the app tells you** below before assuming a tool
    is broken.
 2) **Filters:** are you filtering out the cells you expect to see?
    - See {doc}`../e_filtering/index`
@@ -28,10 +29,10 @@ These checks solve most “it’s broken” reports in under a minute:
    - On a touch screen there is no `Alt`: is **Select mode** on (its switch, in
      the Highlighting panel or on the selection bar at the bottom of the plot)?
      See {ref}`select-mode`.
-8) **Tool mode:** are you in the tool you think you are in (Lasso vs Proximity vs KNN vs Annotation)?
-   - **Annotation** additionally needs a colored field. With none, the
+8) **Tool:** is the tool you want the one pressed (Same category, Neighbors, Within radius, Lasso or Box)?
+   - **Same category** additionally needs a colored field. With none, the
      panel replaces its `Alt+click` invitation with the sentence that asks for
-     one; the other three tools never read the active field.
+     one; the other four tools never read the active field.
 9) **Where you released:** did the mouse come up over the plot, or over the
    sidebar / a notification? A release off the plot abandons the gesture on
    purpose.
@@ -64,10 +65,12 @@ Two rules hold for every message in the table below:
 | “That click did not land on a cell, so there is nothing to select. Zoom in or raise Point size to make cells easier to hit: only the cells the viewer is currently drawing can be clicked.” | `Alt+click` hit no point. Points draw about a pixel wide when zoomed out, so this is ordinary rather than exceptional. | Zoom in or raise **Point size**, then click again. A click hits the dot drawn under the pointer, at the size it is drawn, so a bigger dot is a bigger target. |
 | “That gesture ended outside the view, so nothing was selected.” | You released the mouse somewhere other than the plot. The gesture was abandoned deliberately — see the symptom below. | Repeat the gesture and release over the plot. |
 | “That gesture was interrupted before it ended, by a second finger or by the browser, so nothing was selected.” | Select mode: a second finger landed while a one-finger selection was still being drawn (two fingers always zoom and pan), or the browser took the touch over. | Draw with one finger only, and lift it before pinching or panning. |
-| “That cell has no value on that panel's field, so there is nothing to select.” | Annotation: the clicked cell is missing a value on the field of the panel you pressed, so the rule resolves to no cells. | Click a cell that has a value, or color that panel by a field that covers it. |
-| “That panel is not colored by a field, so there is nothing to select.” | Annotation: the panel you pressed is colored by no field, whatever the focused view is colored by. The gesture is read on the panel you press. | Color that panel by a field, or select in a panel that has one. |
+| “Esc let that gesture go, so nothing was selected.” | You pressed `Esc` while drawing. | Nothing is wrong. Draw again. |
+| “The box drawn by keys was let go when the plot was clicked or left, so nothing was selected.” | You were drawing a box with the keys (`Enter`, then the arrows) and clicked the plot, or left it (`Tab`, a click elsewhere) before the second `Enter`. | Focus the plot and start the box again; press `Enter` to select before you leave it. |
+| “That cell has no value on that panel's field, so there is nothing to select.” | Same category: the clicked cell is missing a value on the field of the panel you pressed, so the rule resolves to no cells. | Click a cell that has a value, or color that panel by a field that covers it. |
+| “That panel is not colored by a field, so there is nothing to select.” | Same category: the panel you pressed is colored by no field, whatever the focused view is colored by. The gesture is read on the panel you press. | Color that panel by a field, or select in a panel that has one. |
 | “That gesture did not change the selection.” | The gesture resolved to exactly the set you already had. | Nothing is wrong. Draw elsewhere, or change the modifier key. |
-| “Color by a field first (Coloring & filtering), then Alt+click a cell.” (first line of the Selection (i)) | Annotation is selected but no panel on screen is colored by a field, so no press can select anything. | Choose a categorical or continuous field first. |
+| “Color by a field first (Coloring & filtering), then Alt+click a cell.” (first line of the Selection (i)) | Same category is chosen but no panel on screen is colored by a field, so no press can select anything. | Choose a categorical or numeric field first. |
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/read-missed-click-notice.png
 :alt: A proximity Alt+click on empty space: the pointer is pressed above the embedding where no cell is drawn, and the ringed line in the Highlighting panel, under the tool buttons, reads "That click did not land on a cell, so there is nothing to select. Zoom in or raise Point size to make cells easier to hit: only the cells the viewer is currently drawing can be clicked."
@@ -80,12 +83,12 @@ readout would otherwise be.
 
 Which tools report which:
 
-- **“did not land on a cell”** comes from **Annotation**, **KNN drag**,
-  and **Proximity drag** — the tools that need a cell under the pointer to
-  begin. Lasso does not need one, so it never reports this. Proximity reports it
-  only when it cannot place a center at all; with a candidate set already
-  standing it places one anyway (see the proximity symptom below).
-- **“ended outside the view”** comes from all four tools, Lasso included.
+- **“did not land on a cell”** comes from **Same category**, **Neighbors**,
+  and **Within radius** — the tools that need a cell under the pointer to
+  begin. Lasso and Box do not need one, so they never report this. Within radius
+  reports it only when it cannot place a center at all; with a selection already
+  standing it places one anyway (see its symptom below).
+- **“ended outside the view”** comes from every tool, Lasso and Box included.
 
 :::{note}
 These lines are not cleared. A notice stays on screen until some later gesture
@@ -132,11 +135,13 @@ Repeat the gesture you are actually debugging before you trust the line.
 A highlighted cell is a cyan dot inside a black ring, whatever the coloring: on
 a map colored by the very field the highlight was made from (say `cell_type`,
 with one of its categories highlighted), the black rings mark the cells even
-where their own color is close to the cyan.
+where their own color is close to the cyan. The ring fades as a cell gets
+smaller than 4 pixels and is gone at 2, where only the cyan has room: it reads
+against the other cells, which are tinted toward the background.
 
 ### Likely causes (ordered)
 1) Only a small fraction of points are highlighted and you are zoomed out:
-   at a point size of a pixel or two, the dot and its ring are one speck.
+   at a point size of a pixel or two, a highlighted cell is one cyan speck.
 2) The highlighted cells are mostly filtered out (so only a few are visible).
 3) The highlight page you are looking at is not the active one (only the
    active page draws).
@@ -181,7 +186,7 @@ where their own color is close to the cyan.
   1) lasso once,
   2) rotate substantially,
   3) lasso again with `Alt` to **intersect**.
-- If you need a true “local region” in 3D, try **Proximity drag** instead of lasso.
+- If you need a true “local region” in 3D, try **Within radius** instead of lasso.
 - In grid multi-view, switch to “Edit selected view” temporarily to reduce panel ambiguity.
 
 ### Prevention
@@ -259,8 +264,8 @@ covering — cells you never saw, let alone enclosed. Cellucid therefore treats
 the release as belonging to whatever you released over, abandons the gesture,
 and says so.
 
-The same rule applies to **Proximity drag**, **KNN drag**, and **Annotation
-based** selection, not only Lasso.
+The same rule applies to **Within radius**, **Neighbors**, and **Same
+category** selection, not only Lasso and Box.
 
 ### What survives
 - Your existing candidate set, exactly as it was: no step was recorded, no undo
@@ -280,7 +285,7 @@ based** selection, not only Lasso.
 
 ---
 
-## Symptom: “Proximity selection selects nothing / selects the wrong region”
+## Symptom: “Within radius selects nothing / selects the wrong region”
 
 ### Likely causes (ordered)
 1) You clicked empty space with **no** candidate set standing, so there was no
@@ -296,7 +301,7 @@ based** selection, not only Lasso.
    so a zoomed-out camera can refuse a click over a region that does have
    cells in it. Only the seed click is affected; the drag that follows still
    evaluates every unfiltered cell ({doc}`01_highlight_mental_model`).
-6) You expected screen-space selection; proximity is embedding-space distance.
+6) You expected a distance on the screen; the radius is measured in the embedding.
 
 ### How to confirm
 - Read the line under the **Tool** buttons: a refused click names
@@ -319,39 +324,31 @@ on the selection.
 ### Fix
 - Zoom in and click on a cell to set a stable center.
 - Use small drags first; increase radius gradually.
-- If you need geometric control in screen space, use lasso; if you need embedding-space locality, use proximity.
-
-### Prevention
-- Use proximity for “local blob around a seed”, not for “draw around this shape”.
-- Avoid selecting with proximity when the view is heavily filtered unless that is your intention.
+- To draw around a shape you see, use **Lasso**; for the cells near one cell, **Within radius**.
 
 ---
 
-## Symptom: “KNN drag says no neighbor graph is available (or does nothing)”
+## Symptom: “Neighbors says the dataset has no neighbor graph (or does nothing)”
 
 ### Likely causes (ordered)
 1) Your dataset holds no neighbor graph (`obsp`).
-2) Edges exist but are not loaded yet (often loaded when you enable “Show edges”).
-3) You are using a data loading mode that doesn’t provide connectivities.
+2) The graph is still being read (*Read the neighbor graph*).
 
 ### How to confirm
-- Look for an edges/graph toggle (e.g., “Show edges”) and enable it.
-- If there is an edges overlay, confirm you can see edges.
-- If you cannot enable edges, assume connectivities are missing.
+- Turn on **Show connectivity edges**: it is grayed out, saying why, when the
+  dataset has no graph.
 - If the line under the **Tool** buttons instead reads *“That click
   did not land on a cell…”*, the graph is not the problem: your `Alt+click`
   missed every point. Zoom in and seed the drag again.
 
 ### Fix
-- Write your dataset again including connectivities (`obsp['connectivities']`), if you control how it is written.
-- Use lasso/proximity/annotation-based selection if you cannot load a graph.
-
-### Prevention
-- For KNN workflows, treat “connectivities present” as a prerequisite and document it explicitly.
+- Compute a neighbor graph in **Analysis** ({doc}`../h_analysis/14_compute_methods`).
+- Or write your dataset again including connectivities (`obsp['connectivities']`), if you control how it is written.
+- Or use another tool: none of the others needs the graph.
 
 ---
 
-## Symptom: “Annotation selection selects nothing / too many / too few cells”
+## Symptom: “Same category selects nothing / too many / too few cells”
 
 ### Likely causes (ordered)
 1) **No panel on screen is colored by a field**, so the tool has nothing to
@@ -382,8 +379,8 @@ on the selection.
     value on it. Click a different cell.
 
 ### Fix
-- If the panel is asking for a field, choose a **Categorical obs** or
-  **Continuous obs** entry under **Coloring & filtering**; `Alt+click` works
+- If the panel is asking for a field, choose an entry of **Categorical fields** or
+  **Numeric fields** under **Coloring & filtering**; `Alt+click` works
   from that moment on.
 - For categorical:
   - use `Alt` to replace,
@@ -391,10 +388,7 @@ on the selection.
   - `Ctrl/Cmd+Alt` to subtract.
 - For continuous:
   - use `Alt+drag` to tune the range,
-  - intersect with lasso/proximity if you need geometry constraints.
-
-### Prevention
-- Don’t do annotation-based selection while actively changing color-by/fields; treat the active field as part of the selection “spec”.
+  - intersect with **Lasso** or **Within radius** to keep one place on the map.
 
 ---
 
@@ -436,24 +430,17 @@ on the selection.
 4) Browser/GPU constraints (integrated GPU, low memory, heavy background tabs).
 
 ### How to confirm
-- Does lag correlate with dragging (lasso/proximity/KNN preview) rather than simple clicks?
+- Is it slow while you drag, or only on clicks?
 - Does lag disappear if you disable filters and reduce to one view panel?
 - Does lag correlate with enabling/disabling groups?
 
 ### Fix (safe first)
 1) Reduce the visible set with filters (counterintuitive but effective): fewer visible cells → fewer selectable candidates.
-2) Use fewer snapshot panels (temporarily).
-3) Prefer tools that do less repeated preview scanning:
-   - use shorter gestures,
-   - confirm sooner,
-   - avoid long “slow drags”.
-4) Reload the page and restore a session if needed.
+2) Use fewer kept views (temporarily).
+3) Reload the page and press **Continue** if needed.
 
 ### Prevention
-- For very large datasets, plan for performance:
-  - avoid “live preview while dragging for 10 seconds” workflows,
-  - keep highlight groups coarse and few,
-  - save sessions at milestones.
+- On very large datasets, keep highlight groups coarse and few.
 
 ---
 
@@ -462,7 +449,7 @@ on the selection.
 ### Likely causes (ordered)
 1) You switched highlight pages (different groups).
 2) You are looking at a snapshot view with different filters (highlights exist but are not visible there).
-3) You reloaded without restoring a session (highlights are not auto-persisted in URLs).
+3) You reloaded and did not press **Continue** (this browser keeps the history, highlights included, and asks **Continue where you left off?**).
 4) You restored a session on the wrong dataset and the complete operation was rejected.
 
 ### How to confirm
@@ -473,10 +460,11 @@ on the selection.
 ### Fix
 - Switch to the intended highlight page.
 - Disable/relax filters in the view you are looking at.
-- Restore the correct session on the correct dataset.
+- After a reload, press **Continue**, or open the kept history under **State › Session › Open…**.
+- Open the session on the dataset it was saved on.
 
 ### Prevention
-- Treat highlights as part of the session artifact: save sessions intentionally.
+- Save a session file of work you want to keep for good ({ref}`which-save`).
 - Use clear page names and avoid “Page 1 / Page 2” once you have real work.
 
 ---
@@ -495,8 +483,8 @@ on the selection.
 
 ### Fix
 - Load the session on the dataset it was created from.
-- Write a fresh session file with **Share…** if exact-format validation fails.
-- To redo the work on a changed dataset, replay the old file's steps by name (**Load… › Replay a session file here…**); steps that name cells by position are flagged, not applied.
+- Write a fresh session file with **Save…** if exact-format validation fails.
+- To redo the work on a changed dataset, replay the old file's steps by name (**Open… › Replay a session file here…**); steps that name cells by position are flagged, not applied.
 - If you must change the dataset, you must recreate highlights (indices won’t match).
 
 ### Prevention

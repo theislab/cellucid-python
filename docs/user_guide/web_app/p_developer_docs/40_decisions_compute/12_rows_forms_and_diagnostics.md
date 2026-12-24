@@ -15,8 +15,8 @@
   the data rules out is disabled with its reason, never hidden (2026-11-17). A one-cell number is withheld from an
   agent by saying the text again at read time, never by storing a second label (2026-11-18). A diagnostic reads what
   it declares and nothing else (2026-11-19).
-- **Numbers now.** Eight method families have a row (`METHOD_FAMILIES`). A Prepare form's price takes about 8 ms a
-  change after the first ask; QC metrics' scatter of all 561,947 cells draws with no task over 50 ms.
+- **Numbers now.** A Prepare form's price takes about 8 ms a change after the first ask; QC metrics' scatter of all
+  561,947 cells draws with no task over 50 ms.
 - **Related.** The median target of the expression values, first recorded with the Prepare row, is on
   {doc}`15_prepare_methods`. The Trajectory row's controls and diagnostics: {doc}`17_trajectory_on_the_page`. The tool
   list as it is now: {doc}`21_pictures_and_figure_cards`.
@@ -32,39 +32,35 @@ computedTip})`, made from `ANALYSIS_MODES`): the analyses' rows, then a
 Compute section with one row a method family that has a method, then
 **Computed**. The sections are built once (`app/compute/rows.js`
 `ACCORDION_SECTIONS`) for the page and for `analysis.open`, whose
-enumeration is the rows' names (parameters version 2). A row that is not an
+enumeration is the rows' names. A row that is not an
 analysis is drawn by a renderer its owner registers with the accordion
 (`comparisonModule.registerRowRenderer(rowId, {mount, shown, unmount})`;
-`app/compute/ui/install.js`); it is the open row of the `analysis` domain
-like any other, recorded and restored with it. Eight families have a method
-(`METHOD_FAMILIES`): Prepare (QC metrics, QC flags, size factors, gene selection, PCA),
-Neighbors and embeddings (neighbors, UMAP, t-SNE, ForceAtlas2, the embedding
-density, the diffusion map, Palantir's diffusion maps), Clustering (Leiden, the
-dendrogram, label propagation, labeling agreement), Trajectory (DPT, PAGA,
-Palantir, gene trends), Scores (gene scores, the cell cycle), Quality
-(doublets, layout quality, label purity, batch mixing), Conditions (condition
-enrichment) and Reference mapping (`ingest`); `analysis.open` is at version 8,
-its enumeration following them. When this part was written four had one and
-`analysis.open` was at version 4. What the Trajectory row adds
-(a root picked or named, terminal states, a pseudotime, "Needs a root" before
+`app/compute/ui/install.js`); it is the open row of the `layout` domain
+(`layout.analysis.row`) like any other, restored with it. The families are
+`METHOD_FAMILIES` (`methods/define-method.js`), their methods `METHODS`
+(`methods/index.js`): a family's first method brings its row, its name in the
+enumeration of `analysis.open` and that action's next version. What the
+Trajectory row adds (a root picked or named, terminal states, a pseudotime, "Needs a root" before
 the price, its diagnostics, the root marked while a result's details are
 open) is {ref}`compute-record-trajectory-page`'s.
 
 - **A family row** (`ui/family-row.js`) is written once and filled from the
   registry: a Method select (hidden for a family of one), the method's
   options through `renderOptionsForm`, one status line with its (i), Run,
-  and Cancel beside Run while a run of the family is under way. The form is
+  as wide as the form, and Cancel on its right end while a run of the family is under way. The form is
   a draft; Run dispatches `compute.<id>` with every option. A method's
   further options stand open under "More options".
 - **The status line** is one line that never wraps, at any sidebar width,
   because it holds only words of a known length (`priceLine`): what is made
-  first (one step needed is named, "Needs PCA"; one made again, or two or
-  more, are counted, "Updates 1 step first", "Needs 2 steps first"; where
-  Automatic passed over a stored latent space, the choice alone, "Needs PCA or
-  a latent space"), a download only when the passes fetch over the network
-  ("Reads 1.4 GB"), or the cells, and the time in its largest unit, rounded up
-  under a minute (`price.js` `timeSaid`: "about 2 s", "about 12 min", "about
-  1.3 h", a ceiling "up to 2 s" in the same room; the exact time behind the
+  first (one step is named, "First PCA"; one made again, or two or
+  more, are counted, "Updates 1 step first", "First 2 steps"; where
+  Automatic passed over a stored latent space, the choice alone, "First PCA, or
+  a latent space"; "Needs" is kept for what a person has to choose, with Run off), how many of the genes the result rests on the data hold where
+  some are missing ("1,204/2,000 genes"; under half of a library file's, before what is computed first), a download only when the passes
+  fetch over the network ("Reads 1.4 GB"), or the cells, and the time in its
+  largest unit, rounded up under a minute (`price-said.js` `timeSaid`: "about 2 s", "about 12 min", "about
+  1.3 h", a ceiling "up to 2 s" in the same room, or "about 2 s" where most runs' time
+  is known; the exact time, and the most, behind the
   (i); a time not known yet is left off the line and said behind the (i)); "Cannot run as set" for a form Run would refuse; "May
   not fit in this browser" for a limit; "Could not price this run" for a price
   that failed without a refusal (a read that does not come back), with its
@@ -80,7 +76,7 @@ open) is {ref}`compute-record-trajectory-page`'s.
   the product rounded to 12 significant figures (`Math.floor(0.29 × 100)` is
   28). `tests/browser/compute-status-line.spec.mjs` lays out every line
   `priceLine` and `queueLine` can say, with the longest words of each branch
-  (each price an estimate and a ceiling, the time left at the widest of each
+  (each price an estimate, a ceiling and most runs' time, the time left at the widest of each
   unit), in a copy of the open row's line at 280 px; a line that is not laid
   out fails it.
 - **The line's (i)** is the tip `compute-status` of the method registry
@@ -108,14 +104,19 @@ open) is {ref}`compute-record-trajectory-page`'s.
   three buttons. A value longer than 16 characters stands on a
   line of its own under its label (`LONG_VALUE`), so a number or a name is
   never broken in the middle at the narrowest sidebar. The header counts the
-  results (`ComparisonModule.setRowCount`).
+  results (`ComparisonModule.provideRowCount`).
 - **A pushed array** (a notebook's embedding or graph) has details of its
   own: its kind, its dimensions, who pushed it (the author of the step that
   added it, as the State panel names one) and where it is written. It has no
   Run again and no scanpy line.
 - **The list and the rows follow the history** (`history.subscribe`): a
   step or a move changes what is out of date and what a run would read.
-- **The keyboard keeps its place**: when Cancel leaves it is on Run; when a
+- **A press that has nothing to compute is answered** (`ui/computed-already.js`):
+  Run or Run again on a result that is there as it would be made runs nothing
+  and records no step (`ran: false` in the outcome), so one notification says
+  *Computed already*.
+- **The keyboard keeps its place**: when Cancel leaves it is on Run; after Run
+  again it is on that button of the result in its place; when a
   result is removed it is on the result that took its place, the last one,
   or the Computed row's header.
 - **A mount answers only while it stands.** The Analysis panel takes a
@@ -158,7 +159,11 @@ open) is {ref}`compute-record-trajectory-page`'s.
   context call lists the choices is the table `DATA_CHOICES` (`arrayChoices`,
   `matrixChoices`, `labelingChoices`, `genesChoices`, `resultChoices`); a context
   without the call throws, naming it. A value the data no longer offers is listed
-  as held, "(missing)", and the select marked invalid. A choice the data rules out
+  as held, under "Missing", and the select marked invalid, with "missing" beside its label; so are the categories an
+  option names, a cluster of another run's number among them
+  (`app/analysis/options/named-groups.js`). What the person renames is the same
+  choice under its new name (`app/analysis/options/followed-names.js`). A choice
+  the data rules out
   stays visible and disabled with its reason (a select's option label, a
   segment's or chip's title), and a held one is refused by Run with
   `"<label>: <reason>"`. A select's `auto` choice says what it resolves to now
@@ -172,12 +177,15 @@ open) is {ref}`compute-record-trajectory-page`'s.
   `geneColumnCandidates`, `resultCandidates`, …), so a form
   cannot say "Automatic: X" while a run reads Y.
 - **The status line** keeps one line of words of known length: a limit first,
-  else the chain (one step named, "Needs PCA"; two or more counted, "Needs 2
-  steps first"; one made again counted, "Updates 1 step first"; where Automatic
-  passed over a stored latent space, "Needs PCA or a latent space"), a download
-  ("Reads 1.4 GB", only when the passes fetch over the network), the cells; then
-  the time in its largest unit, left off where it is not known
-  ({ref}`compute-record-rows`). Its (i) adds the rows Reads (the
+  else the chain (one step named, "First PCA"; two or more counted, "First 2
+  steps"; one made again counted, "Updates 1 step first"; where Automatic
+  passed over a stored latent space, "First PCA, or a latent space"), how many of
+  the genes the result rests on the data hold where some are missing ("1,204/2,000
+  genes": what the labels or scores rest on comes before what the run costs), a download ("Reads 1.4 GB", only when the passes fetch over the
+  network), the cells; then the time in its largest unit, left off where it is not known
+  ({ref}`compute-record-rows`). Its (i) adds the rows Genes held (of a method that
+  reads a library file; Component genes held of one with a reference, wherever the
+  plan knows them), Reads (the
   matrix, its modality, "(counts)" or "as stored (not counts)"), Values,
   Normalized to, Genes, Passes over the matrix, Held while it runs, Read from the
   file and Kept by this browser. Values says them by the recipe's `values` where it
@@ -190,6 +198,17 @@ open) is {ref}`compute-record-trajectory-page`'s.
   values. The price answers what these need (`fetchBytes`,
   `resolved`, `genes`; `compute.price` adds `passes`, `matrix_reads`,
   `kept_bytes`, `keeps_bytes`, `resident_bytes`, `reads`).
+- **The genes a result rests on** are said by one module before a run and after it
+  (`data/gene-overlap.js`): a plan's library input carries how many of the file's
+  genes the data hold (`library-inputs.js` `overlap`), counted by the matching the
+  run does, and a reference's kernel gives its own (`geneOverlap`). Of a file not
+  here yet the price knows how many genes it names and no more, and says that
+  ("Up to 6,147 genes"): downloading one to price a run nobody asked for would
+  break the rule that nothing is fetched before a method asks. Under half of a
+  file's genes held, the line warns and comes before what is computed first, since
+  a first prediction always has clusters to make first and would never say it; the
+  result's own warnings read the same share. A reference's genes are never warned
+  of ({ref}`why <compute-record-reference-mapping>`).
 - **Normalized to** is a segmented control above a method's options while its
   values normalise (the last price's recipe holds `target_sum`): the session's
   Expression values target, dispatching the same action as Data mapping's seat
@@ -211,8 +230,8 @@ median absolute deviations are selected on an analysis worker
 (`COMPUTE_ORDER_STATISTICS`, the same order statistics `numerics/order-stats.js`
 takes), and a column is handed to its histogram or scatter as it was read
 (missing cells NaN). Its CSV is the app's one CSV rule (`csv-export.js`
-`toCSVCell`: a number that is not finite is a blank cell). A scatter plot with
-the point layer hands Plotly no point: its trace holds the range of each axis
+`toCSVCell`: a missing number is a blank cell, an endless one `Inf`). A
+scatter plot with the point layer hands Plotly no point: its trace holds the range of each axis
 (two points, which Plotly's autorange takes as every point, the markers being of
 one size, found on the page's thread in one pass over the typed values,
 `scatterExtent`), the color values with their range and the names; the layer is
@@ -228,7 +247,7 @@ something (`app/analysis/ui/components/modal.js` `offerPanes`): with no option
 the Export row stands above the plot, which takes the view's width, and a footer
 with nothing to show is not shown. Generic Compute code reads a method's
 declaration, never its name: PCA's variance marks the columns every result
-computed from its components reads, and Compute one offers the first method
+computed from its components reads, and Make a UMAP offers the first method
 that writes a layout, in its family's row (`no-embedding.js` `layoutOfferOf`).
 `app/compute/diagnostics.js` `diagnosticOf(result, diagnostic, reads)` answers a
 drawing of an existing plot type (`histogram`, `scatterplot`, `barplot`, through
@@ -237,8 +256,11 @@ group) and notes, or null with nothing read when the result is not made. A
 method's diagnostic with no builder is named by the contract test. They are
 drawn by the one plot panel the analyses use (`app/analysis/ui/components/plot-panel.js`,
 {doc}`../37_decisions_analysis`): a preview in the Computed list's details, Expand
-with the numbers beside the plot and notes under it, PNG and SVG at 1200 × 800,
-CSV `<result>_<diagnostic>.csv`. The plot types gained what the diagnostics draw:
+with the numbers beside the plot and notes under it, PNG, SVG and PDF at the printed size set,
+CSV `<result>_<diagnostic>.csv`. A diagnostic declares every input it reads and nothing else reaches its
+builder: a matrix is read a gene at a time and a graph as its joined cells (`diagnostic-reads.js`), and one that
+draws its cells in the view's colors says `reads: {colors: true}`, for the details to draw it again when those
+change. A pick over genes is a list to type in (`search`), as the gene lists of the analyses are. The plot types gained what the diagnostics draw:
 reference lines on the histogram and scatter plot, the scatter's point layer
 (every point drawn as one image), point names, a continuous colour and curves,
 and the bar plot's given bars, second-axis line and markers. A result's inputs
@@ -260,7 +282,8 @@ name). A result not made says
 "Not made yet" with Make where its plot would be. A result with more than one
 show-action has one "Use ▾" menu ("Use as latent space", "Use as highly variable
 genes", …), so the line holds three buttons. Open details stay open across a
-move.
+move, and for the result that Run again puts in the place of the one opened:
+they are kept by the result's name.
 
 ##### The agents
 
@@ -293,14 +316,14 @@ move.
   read time from what the guard lets out, never stored a second way:
   `data-guard.js` `stepAsSent(definition, step)` (the outcome without what is
   withheld, the label and the sentence said again by the action's own
-  `describe` and `sentence`), and `history/describe.js` `trackerAsSent(tracker,
+  `describe` and `sentence`), and `history/describe.js` `historyAsSent(history,
   catalog)`, from which every history read for such a reader is built
   (`history.get`, `.step`, `.stale` and the stale reasons that quote a step, also
   in `compute.list` and `compute.result`, `.search`, `.methods`, the report as
   text, and the reports of the moves that replay; `history.diff` and
   `history.verify` ask each domain's owner for its lines `withheld`). The words
   that hold a median target outside a step take `withheld` too
-  (`data/expression-transform.js` `describeValues`, `transformKeyWords`,
+  (`data/expression-words.js` `describeValues`, `transformKeyWords`,
   `transformFormula`; `analysis/shared/result-provenance.js`
   `describeProvenance`, `staleReasons`). The dispatcher's meta carries
   `summariesOnly`, set only by the tool call; the actions that say words for
@@ -319,12 +342,13 @@ move.
 | 2026-11-11 | Compute is rows of the Analysis accordion: one a family, and one listing what was computed | Organised and reachable, not bloated, never blocking: compact, one short status line per control, the detail behind an (i) or a click-to-open table, nothing that wraps or truncates | A panel of its own; a dialog a method |
 | 2026-11-15 | One list of the analyses makes the accordion's rows, the UI registrations and what `analysis.open` names | Before, the rows were written in three places and a spec held a fourth; the registrations carried page counts, icons and tooltips nothing read (and the counts disagreed with each analysis's own requirements). Nothing a person sees changed: pictures before and after are byte-identical | A list of rows in `main.js` beside the action's enumeration |
 | 2026-11-15 | A row that is not an analysis is drawn by a renderer its owner registers | The accordion imports nothing of Compute; a later owner of a row needs no change to it | Compute's rows written into the analyses' module |
-| 2026-11-15 | The family rows and Computed are rows of the one accordion, one open at a time, recorded through `analysis.open` / `analysis.close` | A row that opens is a step like any other row's | A second accordion with a state of its own |
+| 2026-11-15 | The family rows and Computed are rows of the one accordion, one open at a time, recorded through `analysis.open` / `analysis.close` (page layout since 2026-12-23: {doc}`../33_decisions_actions_domains_and_history`) | A row that opens is a step like any other row's | A second accordion with a state of its own |
 | 2026-11-15 | The count in "Computed (n)" is set from outside the row's renderer | A renderer exists only once its row was opened; the header must count while it is closed | A count the row draws for itself |
 | 2026-11-15 | The further options of a method stand open under "More options" (a `flat` group) | A schema whose every further option is one group needs no second thing to open | A disclosure inside a disclosure (the first walk needed two clicks to reach "Neighbor graph") |
+| 2026-12-23 | How many cells a run takes is a line of its own above the status line, there only while cells are hidden or fewer than the open ones are taken ({ref}`which-cells-a-run-takes`) | The count belongs before a run on a part of the cells, and the status line has no room for it beside the time and what is made first. With every open cell taken and shown it would repeat the view | The count in the status line, cut in a narrow sidebar; a line that is always there |
 | 2026-11-15 | The status line holds no array key and no sentence | A key is as long as its author made it and a sentence is longer than the narrowest sidebar: either would wrap or be cut. What a run reads is in the form above the line and in the steps behind its (i) | The price's one-line words in the row (they stay the line of the notification and of an agent's estimate); a refusal that wraps |
 | 2026-11-15 | A refusal, a failure and a limit are a short line with the sentence behind the (i), on Run's title and on the line's title | One short status line per control, the detail behind an (i) | A sentence under the form |
-| 2026-11-15 | Cancel stands beside Run, not in the status row | The line, its (i) and a Cancel do not fit 280 pixels together | A line that is cut off while a run is under way |
+| 2026-11-15, 2026-12-22 | Run is as wide as the form, as an analysis's is, and Cancel is laid on its right end, not in the status row | Both kinds of form stand in one accordion; the line, its (i) and a Cancel do not fit 280 pixels together; Run keeps its width and its word its place, and no row below moves, as Cancel comes and goes | A line that is cut off while a run is under way; a Run that narrows for Cancel; a line of its own for Cancel, which moves the rows below |
 | 2026-11-15 | A run is read out at its start, its steps and each quarter of its way | A live region that changes five times a second is read out five times a second | `role="status"` on the moving percent |
 | 2026-11-15 | A result's row is its name, its method and its state; its cells are in its details | "Leiden clusters · 561,947 cells" beside "out of date" is wider than the narrowest sidebar; a method's title and a state always fit | A second line that wraps on a large dataset; a third line a result |
 | 2026-11-15 | A result's buttons are quiet buttons at the row's text size, on one line, Remove at the far end | Three pills wrapped onto a second row; quiet buttons are what a list row's actions are elsewhere (a note's Edit and Remove) | An overflow menu for three actions |
@@ -334,6 +358,8 @@ move.
 | 2026-11-15 | A pushed array's details are not its recipe's rows | A digest is not a person's detail; what it is, how large and who handed it over are. The digests are for the store and for an agent (`compute.result`) | The record's text in the sidebar |
 | 2026-11-15 | The control walk (the test that operates every control) operates a draft's control back itself, and knows a chain | A form that is a draft keeps its choice through the history's moves, so a method's Run was never reached; and "one Run computes the missing steps, each as its own history step" is two steps by design: several new steps pass when they follow one another, share one group and as many undos put every domain back | A control listed as unreached; "exactly one step a control" judged against a run that computed its neighbors first |
 | 2026-11-15 | The first-class matrix has a fixture of its own (`compute-first-class.h5ad`: the full data-mapping fixture with a stored `uns` record) | The matrix needs a stored twin of every structure, and the full fixture is read by many other tests | Changing a fixture other contracts hold bytes of |
+| 2026-12-22 | Run again stays on a result that is ready, and says *Computed already* | What the options left to Automatic read may have changed since (another graph mapped), so the press can compute something; where it cannot, it is answered | Run again only on a result out of date |
+| 2026-12-22 | The card of a run that colored the view by a column of a table names the column | Nobody chose it: the pathways' first by name looked like the run's answer | The name only in the Computed row |
 | 2026-11-17 | A result with more than one show-action has one "Use ▾" menu | A Prepare result can be a latent space, highly variable genes and colours at once; three buttons on a line is what fits the narrowest sidebar | A button a show-action |
 | 2026-11-17 | The first-class matrix's Prepare rows have a fixture of their own (`compute-counts-first-class.h5ad`, the counts fixture with scanpy's stored twin of each Prepare structure), and the spec has a test a fixture | A Compute run on it numbers its keys as on a person's file that already holds QC and PCA | Adding counts to the latent-space fixture |
 | 2026-11-17 | The control walk holds the reads a run owns (they name its `owner`), of every kind | It held a run by the reads of a latent space and a graph only, so a Prepare run (the matrix stream, gene families) ran past it; holding by read name would also hold a price's or a plot's reads | Holding by the kind of read |
@@ -344,7 +370,7 @@ move.
 | 2026-11-19 | A refusal of a run whose row is gone is said as any control's refusal (a notification) | The row that would say it is gone, and the one drawn after it did not run anything | Saying nothing |
 | 2026-11-19 | The Computed list draws a row anew only when its own facts change (`rowDrawnFrom`) | Every change of any row released every open panel and drew it again: a QC result's plot of every cell was drawn again at each landing and staling of a chain | A list drawn whole on any change |
 | 2026-11-19 | A diagnostic's draws go one at a time: a newer pick stops the read under way, closing the details the last | A superseded or closed draw went on reading whole columns (about 4.5 MB and 100 ms a column at Suo), uncounted | The draw left to finish and its result dropped |
-| 2026-12-04 | Opening a row of Compute (a family's form, the Computed list) records no input (`analysis.open` `reading`: none for a row that is not an analysis) | It computes nothing, yet its steps recorded the open cells, the mapping, the expression values, the fields, the pages and the coloring: after the embeddings walk on Pancreas both "Opened Neighbors and embeddings" steps were out of date, "Data mapping changed at step 6" and "Active field changed at step 7" | Every row of the panel taking the inputs an analysis's opening takes |
+| 2026-12-04 | Opening a row of Compute (a family's form, the Computed list) records no input (`analysis.open` `reading`: none for a row that is not an analysis; since 2026-12-23 none for any row opened in the panel) | It computes nothing, yet its steps recorded the open cells, the mapping, the expression values, the fields, the pages and the coloring: after the embeddings walk on Pancreas both "Opened Neighbors and embeddings" steps were out of date, "Data mapping changed at step 6" and "Active field changed at step 7" | Every row of the panel taking the inputs an analysis's opening takes |
 | 2026-11-17 | One control for the six data kinds, one context call a kind | The six differ only in which list they read; one shared call would draw a matrix option with graphs in it until the row learned the kind | One control a kind; one `arrayChoices` |
 | 2026-11-17 | Disabled with its reason, not hidden; a ruled-out value held is not rewritten | A flavour that vanished leaves the person wondering where it went; the state a history step or a session holds is put back as it was | Hiding choices |
 | 2026-11-17 | The lists live in `candidates.js`, which the resolver calls | The form's context is synchronous and called on every refresh, the resolver asynchronous; pure lists serve both | The form asking the resolver |
@@ -357,7 +383,7 @@ move.
 | 2026-11-17 | A count is not named like a statistic (QC flags' `no_deviation`, not `mad_zero`) | The name rule would have withheld a count as one cell's value | Exceptions to the name rule |
 | 2026-11-17 | Options whose words no call depends on carry them in the packages' help (`x-doc`), not in the tool (PCA's `n_comps`, gene selection's `flavor`) | The tools measured 18,816 characters against a projection of about 17,700; the run caps the components and the recipe records the flavour | Words a call never needs, sent every turn |
 | 2026-11-17 | The tools' ceiling is the measured 18,633 characters | Raised on purpose, by what this wave measured | A ceiling with slack |
-| 2026-11-18 | A one-cell number is withheld from every text an agent reads under the switch by saying the text again at read time from the guarded summary (`stepAsSent`, `trackerAsSent`), not by storing a second, guarded label | The methods text Python and R write is the recorded label, and the methods must say the number every value was scaled to; every read already takes a tracker, so one view covers them all and a read added later is covered by building it from the view; the guard can null whole words, never a number inside a sentence | Labels without the number; a label function threaded through every read |
+| 2026-11-18 | A one-cell number is withheld from every text an agent reads under the switch by saying the text again at read time from the guarded summary (`stepAsSent`, `historyAsSent`), not by storing a second, guarded label | The methods text Python and R write is the recorded label, and the methods must say the number every value was scaled to; every read already takes a history, so one view covers them all and a read added later is covered by building it from the view; the guard can null whole words, never a number inside a sentence | Labels without the number; a label function threaded through every read |
 | 2026-11-18 | A summary's one-cell numbers are declared (`cellValue`), and a path rule nulls the median target | The guard read the key's spelling; a median target lives at paths no key name says | Rules by key name |
 | 2026-11-19 | A diagnostic reads what it declares and nothing else; a plot of points declares its `axes` | The builders read literal roles and kept their own table of each gene plot's axes (`GENE_PLOTS`), and drifted from the declarations: seurat_v3 and Pearson residuals read `highly_variable_rank`, batched recipes `nbatches`, none declared; PCA's elbow is a summary number its declaration did not name. A declaration that falls behind its builder now fails at once, and the contract draws every diagnostic for every recipe of the grid and every flavour from reads that answer only what is declared | The roles listed again beside each builder; axes guessed from the order of `reads` |
 | 2026-11-19 | A scatter with the point layer hands Plotly no point, and the layer lays out, colors and indexes every marker on its raster worker | Drawing QC metrics' Total counts against genes at Suo's 561,947 cells held the page's thread 466 to 589 ms in one task: Plotly's calc made a record a point and colored each, and the layer took each point's pixel and a string key a point on this thread | Plotly's calc in a worker; a sample of the points; the scatter's calc patched to skip its records (more of the bundle patched, the hover still needing records) |
@@ -366,6 +392,8 @@ move.
 | 2026-11-19 | A diagnostic's CSV is the app's one CSV rule | `tableCsv` restated the quoting and wrote `NaN` and `Infinity` | Its own rule |
 | 2026-11-19 | Generic Compute code reads a method's declaration, never its name (`cellTotals`, the obsm input from a result, the first method that writes a layout) | `CELL_TOTALS = {method: 'qc-metrics'}`, `other.method === 'neighbors'` and `EMBEDDING_METHOD = 'umap'` would each leave out a second method that sums totals, reads the components or writes a layout | Names kept with a test that lists them |
 | 2026-11-19 | A diagnostic's preview is as wide as the panel at every sidebar width; the bar plot's line axis keeps its room with Plotly's `automargin`, its title and ticks in the theme's tokens | At 280 px the preview was drawn 260 px wide in about 215 px and scrolled, PCA's cumulative axis off the side | A least width kept with a scroll |
+| 2026-12-23 | What a run makes first is said "First …" ("First gene selection · about 13 s", "First 3 steps", "First PCA, or a latent space"), on the line and in the price's words; "Needs …" is only what a person has to choose | One word said both: BBKNN's "Needs a batch field" with Run off, and beside it ComBat's "Needs gene selection · about 13 s" with Run on, after which a person looked for a gene selection to make | "Makes gene selection first" (longer than the room beside a time) |
+| 2026-12-23 | A status line writes a time as the line of a run under way does ("~12 s"), and a method whose title is too wide there has a title for the line (`lineTitle`: "Neighbor change" for Neighborhood change); what is read out and the line's own title say the full one | "Needs tissue neighbors · about 1 min" (195 px) and five titles beside a share and a time (194 to 220 px) ran past the 192 px | Shorter names everywhere (a person knows these methods by them); a line that wraps or is cut |
 
 ### Measurements that justify it
 
@@ -379,7 +407,7 @@ that breaks the rule leaves its picture; a look changes no state while the
 history reads one: it starts once every change asked is recorded and waits
 again once its own are put back, and it moves the pointer off the page first).
 The family row's
-states: priced, "Needs neighbors", refused, running with percent, queued,
+states: priced, "First neighbors", refused, running with percent, queued,
 cancelled, failed; the Computed list's: empty, ready, queue, out of date,
 input changed, not made, pushed, details; a result held back by Show when
 done (its row with Show first, and the card, whose Show is pressed from the
@@ -412,6 +440,8 @@ same way for a stored twin and the computed element:
 | `var.flags` | mapped as highly variable genes, a session, a saved AnnData |
 | `obsm.latent` | mapped as the latent space; the latent outlier filter hides as many cells of each category in either space and shows them again; neighbors computed in it; its first two columns enabled from Data mapping and shown in a view, every cell placed; a session, a saved AnnData |
 | `varm.loadings` | listed by its result; a session (the reopened dataset saved again holds it as it holds the stored one); a saved AnnData |
+| `layers.corrected` | mapped as the expression matrix, a gene colored by it; listed by its result, whose menu maps it; a re-read; a session; a saved AnnData, and both packages' copies |
+| `layers.normalized` | shown as the proteins' values, a protein colored by it beside the genes and mapped; listed by its result, whose menu shows the proteins so; a re-read; a session; a saved MuData, and both packages' copies |
 | `uns.decomposition` | read as a decomposition record; the variance plot drawn from it through `diagnosticOf` (for the computed twin, the plot the Computed details draw is that plot); listed by its result; a saved AnnData |
 
 It compares answers in forms that do not depend on values (a stored
@@ -421,7 +451,7 @@ holds values against stored twins. The spec has three tests, one a fixture
 row; `compute-counts-raw.h5ad` stores the `seurat` selection of its genes in
 `raw.var['highly_variable']`, so the computed one there is
 `highly_variable_2`), and the two Prepare-style tests share one runner
-(`walkRows`). Every walk runs and must pass. There is no mark for a walk the
+(`walkOnce`). Every walk runs and must pass. There is no mark for a walk the
 app cannot do yet: a mark hid every other failure behind the one it named (the
 gene plot's walk had stopped finding its diagnostic once diagnostics declared
 the genes they rank, and the mark kept that from being seen), so a walk that
@@ -483,7 +513,7 @@ changed its label when an action answered, before the frame the action asked
 for was drawn) and the walk's own looks (a resized sidebar's last frames; a
 retrying assertion's script in the page). The spec was rewritten for each of
 the three ({ref}`compute-record-frames`,
-{doc}`../38_decisions_testing_and_hosted_runners`).
+{doc}`../38_decisions_testing_and_hosted_runners/02_waiting_and_fixed_device`).
 
 #### The Prepare row, diagnostics and the agents
 
@@ -562,10 +592,6 @@ characters on each surface.
   a software renderer) and the 561,947-cell dataset beside the checkout, so
   no hosted runner runs it; it runs at the end of a larger change with
   nothing else heavy beside it.
-- **The state "values changed"** (a result made again by other code holds
-  other values than its step recorded) is drawn by the same row as every
-  other state and is held by the domain's contract; it is not reached in a
-  browser walk.
 - **A stored column of an `.h5ad` says no category count before it is
   read**, where a computed clustering does ({ref}`compute-record-mounted`);
   the matrix compares the twins' counts once both are read.
@@ -591,7 +617,7 @@ characters on each surface.
   (another matrix, gene names, modality or log1p): what it computed from is of
   the earlier list. A run under way then goes on; its result lands, and the row
   drawn anew shows the queue's line and prices from the drafts the row kept.
-- **`analytics/tracker.js` and `analytics/schema.js` still list the
+- **`analytics/controls.js` and `analytics/schema.js` still list the
   analyses by hand**: an allowlist by design.
 
 #### The Prepare row, diagnostics and the agents
@@ -614,8 +640,8 @@ characters on each surface.
 
 | What | Code | Tests |
 | --- | --- | --- |
-| The accordion's rows, the renderer seam | `app/analysis/options/analysis-modes.js`, `analysis-rows.js`, `app/analysis/ui/analysis-types/factories.js`, `app/analysis/comparison-module.js` (`registerRowRenderer`, `setRowCount`), `app/analysis/actions.js` | `analysis-single-type-registry-contract`, `analysis-session-results-contract`, browser `analysis-accordion-rows.spec` |
-| Compute's sections and what draws them | `app/compute/rows.js`, `app/compute/ui/install.js`, `family-row.js` (`whileMounted`, `formOf`, `lineTime`), `computed-list.js` (`rowDrawnFrom`, `diagnosticDraws`), `app/compute/candidates.js`; `assets/css/components/_analysis.css` | browser `compute-rows.spec` ("Prepare's steps run one after another from its row…": each landing leaves the row open and drawn as it was, each next method priced and run with its own options; "a row drawn anew while its run is under way…"; the failed price), `compute-status-line.spec` (every line at 280 px), `ui-reachability.spec`; `first-view-gene-names-contract` (the analyses reset when the genes change, and kept when only the highly variable genes do) |
+| The accordion's rows, the renderer seam | `app/analysis/options/analysis-modes.js`, `analysis-rows.js`, `app/analysis/ui/analysis-types/factories.js`, `app/analysis/comparison-module.js` (`registerRowRenderer`, `provideRowCount`), `app/analysis/actions.js` | `analysis-single-type-registry-contract`, `analysis-session-results-contract`, browser `analysis-accordion-rows.spec` |
+| Compute's sections and what draws them | `app/compute/rows.js`, `app/compute/ui/install.js`, `family-row.js` (`whileMounted`, `formOf`, `priceLine`), `computed-list.js` (`rowDrawnFrom`, `diagnosticDraws`), `app/compute/candidates.js`; `assets/css/components/_analysis.css` | browser `compute-rows.spec` ("Prepare's steps run one after another from its row…": each landing leaves the row open and drawn as it was, each next method priced and run with its own options; "a row drawn anew while its run is under way…"; the failed price), `compute-status-line.spec` (every line at 280 px), `ui-reachability.spec`; `first-view-gene-names-contract` (the analyses reset when the genes change, and kept when only the highly variable genes do) |
 | The form's controls for `cells`, `latent`, `graph` | `app/analysis/ui/components/render-options-form.js`, `option-schema.js` | `analysis-options-schema-contract`, browser `compute-rows.spec` |
 | Tips | `app/compute/methods/index.js` (`methodTips`), `app/ui/components/info-tips.js` | `info-tips-contract`, `compute-methods-contract` |
 | First class | `tests/browser/helpers/compute-first-class.mjs` (`FIRST_CLASS_MATRIX`), `compute-first-class-walks.mjs` | browser `compute-first-class*.spec`; `compute-methods-contract` (a row for each structure) |
@@ -623,4 +649,4 @@ characters on each surface.
 | The form's controls | `app/analysis/ui/components/render-options-form.js`, `option-schema.js` | `analysis-options-schema-contract`, browser `compute-option-kinds.spec` |
 | The row, the lists, the line | `app/compute/ui/family-row.js`, `app/compute/candidates.js`, `app/compute/price.js` | `compute-run-contract`, browser `compute-rows.spec` |
 | Diagnostics | `app/compute/diagnostics.js` (`diagnosticOf`, `DIAGNOSTIC_BUILDERS`, `rankedGenes`), `app/compute/ui/computed-list.js`, `app/analysis/ui/components/plot-panel.js`, `app/analysis/ui/components/modal.js` (`offerPanes`), `app/analysis/plots/point-layer.js`, `point-layout.js` (`scatterExtent`, `plotlyScaleColor`, `hoverIndex`), `point-raster-worker.js` | `compute-diagnostics-contract` (every diagnostic of every recipe and flavour from reads that answer only what is declared), `plot-panel-contract`, `plot-types-contract` (each plot type with no drawing option against the figures `main`'s plot types drew, `tests/fixtures/plot-figures.json`), `plotly-point-layer-contract`, browser `compute-rows.spec`, `compute-never-blocking.spec` (opening, a metric and a landing beside the open details hold no task over 50 ms at Suo) |
-| The agents | `app/agent/bridge/data-guard.js` (`SINGLE_CELL_STATISTICS`, `stepAsSent`, `SAID_FOR_THE_READER`), `app/history/describe.js` (`trackerAsSent`), `app/agent/bridge/mcp-tools.js`, `app/agent/instructions.js` | `compute-tools-budget`, `agent-data-guard` (every history read, the search, the diff, the methods text, the report and a replay's report send none of the withheld numbers under the switch and hold them with it off), browser `expression-values.spec` (a median target read through the tool call), `compute-rows.spec` |
+| The agents | `app/agent/bridge/data-guard.js` (`SINGLE_CELL_STATISTICS`, `stepAsSent`, `SAID_FOR_THE_READER`), `app/history/describe.js` (`historyAsSent`), `app/agent/bridge/mcp-tools.js`, `app/agent/instructions.js` | `compute-tools-budget`, `agent-data-guard` (every history read, the search, the diff, the methods text, the report and a replay's report send none of the withheld numbers under the switch and hold them with it off), browser `expression-values.spec` (a median target read through the tool call), `compute-rows.spec` |

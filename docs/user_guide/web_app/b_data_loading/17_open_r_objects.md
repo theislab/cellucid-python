@@ -1,7 +1,7 @@
 # Open R objects and MatrixMarket folders
 
-**Audience:** anyone with a Seurat or SingleCellExperiment object saved from
-R, or a count matrix in MatrixMarket form  
+**Audience:** anyone with a Seurat or SingleCellExperiment object or a matrix
+saved from R, or a count matrix in MatrixMarket form  
 **Time:** 5 minutes  
 **What you’ll learn:** how to open an `.rds`, `.rda` or `.RData` file and a
 MatrixMarket folder directly, what Cellucid reads from each and what it
@@ -34,7 +34,8 @@ its size nothing is used by a later opening: it is read again.
 nothing is saved to your Downloads folder). A gzipped copy (`.rds.gz`,
 `.rda.gz`, `.RData.gz`, as GEO stores R objects) opens the same way: the
 file's content, not its name, says how many times it is compressed, and it
-is decompressed as it streams. A file dialog that matches only a file's last
+is decompressed as it streams. An `.Robj`, as early Seurat tutorials call the
+file `save()` writes, is an `.RData` by another name. A file dialog that matches only a file's last
 extension may gray out an `.rds.gz`; drop it on the viewer instead.
 
 ### Try it with SeuratObject's own sample
@@ -51,7 +52,7 @@ Open `pbmc_small.rds`. Expected: **80 cells**, **230 genes**, the embeddings
 `nCount_RNA`, `RNA_snn_res.0.8`, `letter.idents`, `groups`, …) plus
 `active_ident`, and the `RNA_snn` neighbor graph. The Dataset box says
 *Read whole once (it cannot be read in parts), kept in this browser's storage
-for next time · 5 parts not read*:
+for next time*, and *5 parts not read*:
 `pbmc_small` carries a `scale.data` matrix, PCA loadings and JackStraw
 results, and its `commands`, which Cellucid leaves out
 ([below](dataset-box-conversion)).
@@ -61,18 +62,19 @@ the same way.
 
 ### What is read
 
-| Seurat (SeuratObject 3.0 and later) | SingleCellExperiment (1.8 and later), SummarizedExperiment | In Cellucid |
+| Seurat (SeuratObject 3.0 and later) | SingleCellExperiment, SummarizedExperiment | In Cellucid |
 |---|---|---|
 | `Cells(obj)`, `obj[[]]` (`meta.data`) | `colnames(sce)`, `colData(sce)` | the cells and their obs fields |
 | `Idents(obj)` | | the obs field `active_ident` |
-| `Embeddings(obj, "<r>")` for every reduction | `reducedDim(sce, "<name>")` | the embedding `X_<name>` (`X_umap`; scater's `PCA`, `UMAP`, `TSNE` are `X_pca`, `X_umap`, `X_tsne`; a name already `X_<name>`, as zellkonverter writes them, is itself; any other name keeps its case; two read as one key, the first); a `LinearEmbeddingMatrix` (what anndataR makes of `X_pca` with its loadings) is read as its sample factors, and a `data.frame` of numbers (anndataR's reading of an obsm data frame) as a table of its columns |
+| `Embeddings(obj, "<r>")` for every reduction | `reducedDim(sce, "<name>")` | the embedding `X_<name>` (`X_umap`; scater's `PCA`, `UMAP`, `TSNE`, `DiffusionMap` are `X_pca`, `X_umap`, `X_tsne`, `X_diffmap`, in a Seurat object too; a name already `X_<name>`, as zellkonverter writes them, is itself; any other name keeps its case; two read as one key, the first); a `LinearEmbeddingMatrix` (what anndataR makes of `X_pca` with its loadings) is read as its sample factors, and a `data.frame` of numbers (anndataR's reading of an obsm data frame) as a table of its columns |
 | the default assay's `data` layer (else `counts`) | `logcounts` (else `counts`) | the expression matrix `X`; the other is a layer |
 | `meta.features` / the Assay5 feature table, `VariableFeatures()` | `rowData(sce)`, row names | the gene table; `highly_variable` marks the variable features |
-| other assays (`ADT`, `peaks`, `SCT`) | `altExps(sce)` | modalities ({doc}`19_multimodal_mudata`), the default assay first |
+| other assays (`ADT`, `peaks`, `SCT`) | `altExps(sce)` | modalities ({doc}`19_multimodal_mudata`), listed with the default assay first; the dataset opens on the gene-expression one (`RNA`), else on the first; one kept outside the file (BPCells, HDF5Array, `SaveSeuratRds()`) is left out and named |
 | `obj@graphs` (`RNA_snn`, `RNA_nn`) | `colPairs(sce)` (weights: the first metadata column, as `colPair(sce, asSparse = TRUE)` reads them) | neighbor graphs; the default assay's `RNA_snn` opens (its unit diagonal is no edge); the directed `RNA_nn` is listed, and refused as not symmetric if chosen |
-| Visium and FOV images | | the cells' positions as the embedding `spatial` |
-| `obj@misc$cellucid` | `metadata(sce)$cellucid` | what the dataset says about itself (`uns['cellucid']`) |
-| every other entry of `obj@misc` | every other entry of `metadata(sce)` | the `uns` entry of that name: scanpy's records (`neighbors`, `pca`, `paga`, `rank_genes_groups`), a column's colors (`<column>_colors`), what `cellucid_apply_session()` wrote there; one `uns` cannot hold (a function, a factor) is left out and named |
+| Visium and FOV images | a SpatialExperiment's `spatialCoords(spe)` | the cells' positions as the embedding `spatial` (`X_spatial` where one of several assays or experiments is named `Spatial`, as Seurat names a slide's): the image's column, then its row, in pixels of the full image, whatever order the object keeps them in ({doc}`../c_core_interactions/10_tissue_sections`) |
+| a Visium image and its `scale.factors` | `imgData(spe)`: every image held in the object (`readImgData(load = TRUE)`, `addImg(load = TRUE)`); one kept as a file or a link is not in the `.rds`, and is named | the image under the cells, `uns['spatial']` |
+| `obj@misc$cellucid` | `metadata(sce)$cellucid` | what the dataset says about itself (`uns['cellucid']`); a column it names, `leiden_ADT`, is the field `ADT:leiden` here too |
+| every other entry of `obj@misc` | every other entry of `metadata(sce)` | the `uns` entry of that name: scanpy's records (`neighbors`, `pca`, `paga`, `rank_genes_groups`), a column's colors (`<column>_colors`), a data frame, its text, numbers and factors as columns (LIANA's `liana_res`), what `cellucid_apply_session()` wrote there; one `uns` cannot hold (a function, a factor alone), or of more than 65,536 rows or values (the molecules in a CosMx object's `transcriptCoords`, a copy of a matrix), is left out and named |
 | the `feature.loadings` of a reduction an apply wrote; a gene table it wrote in `misc` | the `rotation` (or the feature loadings) of a reducedDim an apply wrote; a matrix column of `rowData` | the gene arrays of `varm` (`PCs`, `gene_trends_<lineage>`) |
 | with several assays, a column `<key>_<assay>` (but `nCount_`, `nFeature_`) | with altExps, a column `<key>_<experiment>` | that modality's own field `<key>` |
 | `obj@project.name` | | the dataset's title (unless `SeuratProject`) |
@@ -81,19 +83,43 @@ So an object a session was applied to with `cellucid_apply_session()`, saved
 with `saveRDS()` and opened here, shows every result where the session showed
 it ({doc}`../../r_package/d_viewing_loading/06_hooks_selection_and_sessions`).
 
+An object saved by an earlier Bioconductor is read as `updateObject()` reads
+it: its assays, its reduced dimensions (a slot of their own before
+SingleCellExperiment 1.8) and its size factors.
+
+A sketched object (`SketchData()`: its `sketch` assay holds a part of the
+cells and is left the default one) opens with every cell and all of its
+`meta.data`. The sketch is a modality of its own cells, listed with how many
+they are, and what was computed on it is that modality's: `umap` is the
+embedding `sketch:X_umap`, which places the sketch's cells and no other, and
+`sketch_snn` the graph `sketch:sketch_snn`. The reductions of every cell that
+`ProjectData()` adds (`full.umap`) are the dataset's own, and one of them opens
+first. Any other assay of a part of the cells is read the same way.
+
 Seurat v5 objects with split layers (`counts.1`, `data.ctrl`, made by
 `split()` or `merge()`) are joined as `JoinLayers()` would. Factors keep
 their level order and `NA` stays missing; logical and integer columns with
-`NA` stay nullable.
+`NA` stay nullable. A `Date` or `POSIXct` column is read as the text of its
+dates and times, categories in time order (`2024-01-02`,
+`2024-01-02T09:30:00Z`: a time is always in UTC). A column that holds no value
+per cell (a list, a nested data frame) is left out and named behind the
+Dataset box's *parts not read*, and the rest of the object opens.
+
+An alternative experiment is an object of its own, and may keep columns of the
+cells (`colData`), reductions and `colPairs` beside its assays, and a `cellucid`
+record. Those are not
+read, and *parts not read* names them. Keep a column where the cells' are,
+named after the experiment, and it is that modality's field:
+`sce$leiden_ADT <- altExp(sce, "ADT")$leiden`.
 
 **Left out**, and never downloaded twice: `scale.data` (dense, the variable
 genes only), `commands`, `tools`, `neighbors`, the feature loadings of a reduction no
 `cellucid_apply_session()` wrote, JackStraw results and fitted models. The file still has to be read past them once, but
 nothing of them is kept, not even a Seurat v5 `scale.data` layer, whose name
 R writes only after its values.
-Each one that holds something is listed in the Dataset box's Details under
-**Not read**, with its size in the file; the empty `scale.data`, `commands`
-and `neighbors` every Seurat object carries are not.
+Each one that holds something is counted in the Dataset box (*5 parts not
+read*) and listed behind the (i) there, with its size in the file; the empty
+`scale.data`, `commands` and `neighbors` every Seurat object carries are not.
 
 Cellucid reads R's own serialization (versions 2 and 3, gzip, bzip2, xz or
 zstd (`saveRDS(compress = "zstd")`, R 4.5 and later; decoded by zstd itself,
@@ -120,18 +146,37 @@ read once, keeping every one of them, and the opening asks which to open:
 
 An `.rda` holding two Seurat objects, opened from this computer: the file is
 read once, then the opening asks which object to open, with each one's class
-and cell count. **Cancel** keeps the dataset that was open.
+and cell count. **Cancel** (or Escape) keeps the dataset that was open.
 ```
 
 Opening the same file again and choosing the other one reads nothing
-again. Other objects in the file (data frames, vectors) are passed
-over as the file streams, nothing of them kept: a Seurat object, a
-SingleCellExperiment and a SummarizedExperiment are all S4 objects, and the
-first word of each object in the file says whether it is one. An `.rds`
-whose object is not (a data frame of counts, a matrix, a list) is refused
-from its first bytes, without downloading the rest (GEO's 604 MB
+again. A list of objects (`saveRDS(list(ctrl = seu1, stim = seu2), file)`)
+asks in the same way, by the names of the list, or `[[1]]`, `[[2]]` where it
+has none. Other values in the file (data frames, vectors) are passed over as
+the file streams, nothing of them kept: the first word of each says what it
+is. An `.rds` that holds only a data frame of counts is refused from its
+first bytes, without downloading the rest (GEO's 604 MB
 `GSE131907_Lung_Cancer_raw_UMI_matrix.rds.gz` was refused only after its
 whole download, 194 s).
+
+(a-matrix-alone)=
+### A matrix alone
+
+GEO series often hold a matrix and no object around it. A matrix saved with
+`saveRDS()` or `save()`, sparse (`dgCMatrix` and Matrix's other sparse
+classes) or dense, opens with **its rows as the genes and its columns as the
+cells**, the way Seurat and SingleCellExperiment hold one. Nothing in the file
+says which way round it is, so *Read as* in the Dataset box's **Details** says
+how it was read; if your genes and cells came out swapped, save `t(x)`.
+
+It has no embedding and no cell table: nothing is drawn until you compute an
+embedding ({doc}`../h_analysis/16_tutorial_counts_to_clusters`). Cells without
+names are numbered from 0. A matrix without row names names no genes and is refused with the line
+that gives them.
+
+Several matrices in one file, or in a list, ask which to open. Where the file
+also holds a Seurat object or a SingleCellExperiment, the object opens and the
+matrices beside it are not offered.
 
 ### How long a large object takes
 
@@ -150,10 +195,11 @@ A Seurat object stores its assays first and its reductions near the end
 (the 50,000-cell object's embedding starts after 98% of the file), so no
 view can be drawn before the whole file is read. The pass holds a bounded
 window in memory, whatever the object's size (under 700 MB in Node for
-either object). While it reads, the opening shows how much is read, how
-fast and the time left, with **Cancel**; a canceled pass leaves nothing
-behind. To share a large object with others, write it once as a
-Cellucid-ready AnnData with `cellucid::cellucid_prepare(path, data = obj)`
+either object). While it reads, the opening shows how far it is and how
+fast, then, while it lays the matrices out by gene, how far that is and the
+time left, with **Cancel**; a canceled pass leaves nothing behind. To share a large object with others, write it once as a
+Cellucid-ready AnnData with
+`cellucid::cellucid_prepare(path, data = obj, dataset_id = "my-data", dataset_name = "My data")`
 (R) or `cellucid.prepare()` (Python): that is read in place, so a viewer
 reads only what a view needs.
 
@@ -166,8 +212,9 @@ over the empty viewer names the file, the step under way (here a host that
 sends whole files only) with its size, how much has arrived, the speed and the
 time left, then, before anything else, why the file is read whole, how much is
 read, that it is kept for next time and what is read in parts instead, and
-**Cancel**. With a dataset on screen the same lines are a
-notification, and that dataset stays until the new one is ready.
+**Cancel**. With a dataset on screen the opening is a notification instead (how
+far it is, how fast and how long is left on its line, the rest behind its
+(i)), and that dataset stays until the new one is ready.
 ```
 
 ---
@@ -181,9 +228,12 @@ count matrix and the two lists that name its rows and columns:
 |---|---|---|---|
 | Cell Ranger 3 and later | `matrix.mtx.gz` | `features.tsv.gz` | `barcodes.tsv.gz` |
 | Cell Ranger 2, STARsolo | `matrix.mtx` | `genes.tsv` or `features.tsv` | `barcodes.tsv` |
-| kb-python | `cells_x_genes.mtx` | `cells_x_genes.genes.txt` | `cells_x_genes.barcodes.txt` |
+| kb-python | `cells_x_genes.mtx` | `cells_x_genes.genes.txt`, named by `cells_x_genes.genes.names.txt` | `cells_x_genes.barcodes.txt` |
 | alevin-fry | `quants_mat.mtx` | `quants_mat_cols.txt` | `quants_mat_rows.txt` |
 | a GEO upload | `GSM…_matrix.mtx.gz`, or any other last word (`GSE158055_covid19_counts.mtx.gz`, `…_count_matrix.mtx.gz`) | `GSM…_features.tsv.gz`, `_genes`, or `_gene` | `GSM…_barcodes.tsv.gz` or `_cell` |
+| the Single Cell Expression Atlas | `….aggregated_filtered_counts.mtx.gz` | `….mtx_rows.gz` | `….mtx_cols.gz` |
+| a GEO upload that ends in the sample's number | `<sample>_matrix_S4.mtx.gz` | `<sample>_features_S4.tsv.gz` | `<sample>_barcodes_S4.tsv.gz` |
+| R or Python by hand | `<sample>_counts.mtx`, or `counts_<sample>.mtx` | the same with `genes`, `features`, `gene_names` or `var_names` (`.tsv`, `.txt`, `.csv`) | the same with `barcodes`, `cells`, `cell_names` or `obs_names` |
 | sci-RNA-seq3 (GEO GSE119945, GSE186069, GSE228590) | `…_gene_count.mtx.gz` (or `_gene_count.run_13.mtx.gz`) | `…_gene_annotate.csv.gz` (`gene_id`, `gene_type`, `gene_short_name`) | `…_cell_annotate.csv.gz`, a table of the cells |
 
 A folder is a MatrixMarket folder when it holds a `.mtx` file (`.mtx.gz`,
@@ -191,12 +241,17 @@ A folder is a MatrixMarket folder when it holds a `.mtx` file (`.mtx.gz`,
 (`GSM5008737_RNA_3P-`, ending in `_`, `-` or `.`, before the matrix's last
 word) pairs each matrix with its own lists, so a folder of a GEO series' extracted
 `_RAW.tar`, every sample side by side, opens too: when it holds several
-samples Cellucid asks which one to open. Lists under a shorter shared prefix
+samples, side by side or each in its own subfolder
+(`S1/filtered_feature_bc_matrix/`, `S2/filtered_feature_bc_matrix/`), Cellucid
+asks whether all of them open as one dataset ({ref}`open-several-samples`) or one
+alone, which is called after the folder and the sample. Lists
+under a shorter shared prefix
 serve every matrix below it (one `GSE1_barcodes.tsv.gz` for
 `GSE1_RNA_matrix.mtx.gz` and `GSE1_ADT_matrix.mtx.gz`), but never a matrix
 that has lists of its own. A sample whose barcode or feature list is missing,
 or that has both a `features` and a `genes` list, is refused naming the
-files. A matrix has no embedding: one of the folder's cell tables gives it
+files; lists that are there under names of your own open once renamed to the
+ones it asks for. A matrix has no embedding: one of the folder's cell tables gives it
 one when a table names one (`UMAP_1`/`UMAP_2` columns, Cell Ranger's
 `projection.csv`); a folder without one opens to the empty view, where
 Compute makes one. A GEO sample can also be opened from its link without
@@ -206,14 +261,64 @@ A list's first line is its header when the list has one line more than the
 matrix's size line says it names, whatever the line says; when its length
 tells nothing, only when it is a column name and nothing else (`barcode`,
 `cell_id`, `gene`, `gene_id`, `feature`, `id`, Parse's `bc_wells`): a first
-cell named `cell0` or a first gene named `IDH1` is a cell or a gene. A
+cell named `cell0` or a first gene named `IDH1` is a cell or a gene. The
+quotes R writes around a name, and the row numbers `write.csv()` puts before
+it, are no part of the name. A
 feature list with a header names its columns: the gene names are read from
 `gene_short_name`, `gene_name`, `symbol` or `name`, the ids from `gene_id`
-or `id`, and the modalities only from `feature_type` (a biotype such as
-`gene_type` is a column of the genes, not a modality). A cell list that is a
+or `id`, and the modalities only from `feature_type`; any other column, such as
+a biotype (`gene_type`), is a column of the genes. Without a header the third
+column makes modalities when it holds a feature type 10x's software writes (Gene
+Expression, Antibody Capture, Peaks, …), and is otherwise a column of the genes
+too (`column_3`). A cell list that is a
 table of the cells (a sci-RNA-seq3 `cell_annotate.csv`, Parse's
 `cell_metadata.csv`) is read once, as the list and as a table: its columns
-are obs fields and its embedding columns (`tsne_1`/`tsne_2`) embeddings.
+are obs fields and its embedding columns (`tsne_1`/`tsne_2`) embeddings. A
+table beside the matrix is joined by the cells' names: one that names none of
+them is not read, and *parts not read* says so. A name that several cells have
+(the barcodes of two samples put together) takes the table's rows of that name in
+their order, when the table has as many of them and its rows are in the order of
+the matrix's cells. When it has more or fewer, or its rows are in another order (the
+samples the other way round, a table sorted by barcode), nothing says which row is
+which cell's, so those cells get no value from it, and *parts not read* says how
+many names. Two samples of the very same barcodes in the same order look alike
+either way round: give such cells names of their own (`S1_AAAC…`) in both files.
+
+(cell-tables-of-a-sample)=
+In a folder of several samples, a table goes to the sample it stands with:
+
+- the matrices in or below the deepest folder that holds the table and any
+  matrix: `S1/meta.csv` and `S1/outs/analysis/` are of the matrices below `S1/`;
+- of several there, the ones whose names begin like the table's
+  (`GSE9_stim_metadata.csv` with `GSE9_stim_matrix.mtx.gz`, `S1_metadata.csv` with
+  `S1/matrix.mtx.gz`), or end like it (`metadata_day3.csv` with `counts_day3.mtx`);
+- a table that names none of them, such as one `metadata.csv` above them all, is
+  joined with whichever sample opens, or with all of them when they open as one
+  dataset: each takes its own rows.
+
+Samples have barcodes in common (an unfiltered matrix lists nearly all there are), so
+of a table of several samples only the opened one's rows may be read. A column says
+which they are, by a value that names the sample's folder or file:
+
+- a column that is a sample by its name (`sample`, `orig.ident`, `library_id`, `donor`,
+  `batch`): `S1` in it for the folder `S1/`, whatever its other values are. This also
+  serves one sample's folder, opened alone, that holds the table of the whole study.
+  Of several such columns a sample comes before a library, a donor or a batch;
+- any other column, when its values name every sample the table is of, each by one
+  value.
+
+A value names a sample by whole words (`S1` is not `S10`; `ctrl_2` is
+`GSM2_ctrl_2_matrix.mtx.gz`). A number does only in a column that is a sample by its
+name, for a folder called by that number alone (`1/`). *Read as* in the Dataset box's
+**Details** then says which rows were read: *metadata.csv: the rows of S1 in its column
+sample*. Where no column names them, or two that do pick different rows, every row is
+matched by name and *parts not read* says that a cell may have the values of another
+sample's cell; of one folder it says so when most rows of the table are of other cells.
+To mend that, add such a column, call the folder as the column calls its sample, or put
+the sample into the cells' names in both files.
+
+A GEO link finds a sample's tables, and its rows of them, by the same rules, in the
+folder GEO keeps its matrix in.
 
 GEO GSE119945's matrix is named `…_gene_count.txt.gz`, MatrixMarket under a
 `.txt` name. A link and a folder picked from this computer tell it by the same
@@ -222,8 +327,36 @@ tables go with it. Without them it is refused, naming the missing table
 (`…_gene_annotate.csv.gz`, `…_cell_annotate.csv.gz`). Any other `.txt` file
 is not a matrix. `cellucid serve` tells such a folder by the same rule.
 
+(several-matrices-of-the-same-cells)=
+**Several matrices of the same cells and genes** open as one dataset, without a
+question: a Single Cell Portal study's `x.matrix.mtx` and `x.raw.mtx`, the
+`spliced.mtx`, `unspliced.mtx` and `ambiguous.mtx` of STARsolo, kb-python's
+`cells_x_genes.mature.mtx` and `cells_x_genes.nascent.mtx`, or the counts of
+reads that map to several genes (`UniqueAndMult-EM.mtx`) beside `matrix.mtx`.
+
+- It opens on the one whose name says it is normalized (`norm`, `log`), else on
+  any other than the counts (`counts`, `raw`), as a file without an `X` does
+  ({doc}`13_data_mapping`); of STARsolo's three, on `spliced`.
+- Every other one is a **layer**, called by what tells its file's name from the
+  others (`raw`, `unspliced`, `nascent`), and is offered under **Data mapping ›
+  Expression**. Compute's methods that need counts find `raw` by its name.
+- **Details** in the Dataset box says which file `X` and each layer are:
+  *Matrices: X is x.matrix.mtx; layers['raw'] is x.raw.mtx*.
+- A layer larger than the lists and tables is not read until you choose it, or
+  a method reads it: then once, whole, and kept in this browser like the rest.
+- A matrix that turns out to be of another size, or damaged, is left out, and
+  *parts not read* says so.
+
+Matrices of other cells (`raw_feature_bc_matrix/` beside
+`filtered_feature_bc_matrix/`) are datasets of their own. Beside the filtered
+one, the raw one is what {ref}`Ambient RNA <compute-decontx-droplets>` reads;
+opened alone, it asks which of its droplets hold a cell ({ref}`load-tenx-raw`).
+
 The matrix may be genes × cells or cells × genes; which it is is read from
-its size against the two lists. A filtered matrix is preferred over a raw
+its size against the two lists. With as many cells as genes, kb-python's file names
+and lists of barcodes still say it. Otherwise Cellucid asks which are the cells, each
+time the folder is opened, and *Read as* says the answer: open the folder again to
+give the other. A filtered matrix is preferred over a raw
 one in the same folder. The gene table has `gene_ids` and, for Cell Ranger 3
 and later, `feature_types`. Features of several types (`features.tsv`
 column 3: Gene Expression with Peaks in a Multiome sample, or with Antibody
@@ -292,15 +425,17 @@ it one:
   `analysis/clustering/*/clusters.csv` (as obs fields named after the
   clustering);
 - any `.csv` or `.tsv` table of the cells in the folder (`cell_metadata.csv`,
-  a GEO `metadata.tsv`): its cell column is matched to the barcodes, columns
-  named like `UMAP_1`/`UMAP_2` or `tSNE-1`/`tSNE-2` become embeddings and the
-  others obs fields. A column named for a clustering (`Cluster`,
+  a GEO `metadata.tsv`): its cell column (`barcode`, `cell_id`, `index`, …, else
+  the first) is matched to the barcodes; when that one names no cell of the
+  matrix, the column that does is taken (the row names `write.csv()` and pandas
+  put first, without a name). Columns named like `UMAP_1`/`UMAP_2` or
+  `tSNE-1`/`tSNE-2` become embeddings and the others obs fields. A column named for a clustering (`Cluster`,
   `seurat_clusters`, `leiden`, `louvain`, `kmeans_10`, `ClusterID`) is
   categorical even when its labels are numbers, as Cell Ranger's
   `clusters.csv` is, and as a Loom file's integer clustering is.
 
-Without either the folder opens to an empty view, **No embedding yet ·
-Compute one**, with every cell, field and gene; Compute makes an embedding in
+Without either the folder opens to an empty view, **No map yet ·
+Make a UMAP**, with every cell, field and gene; Compute makes an embedding in
 the browser ({doc}`../h_analysis/16_tutorial_counts_to_clusters`), and a
 folder Cell Ranger wrote is told about the `outs/` folder it came from. A Cell Ranger `outs/` folder that also holds
 `filtered_feature_bc_matrix.h5` opens through that file instead, read in
@@ -332,9 +467,13 @@ the file were not read:
 | Opened from this browser's storage, read whole on an earlier open | the same file opened again (a file with a version: in any tab, on any later visit; one known only by its size: in its own tab): nothing of the file is read |
 | Read whole once (it cannot be read in parts), into this browser's storage for this tab | a file known only by its size (a link whose host reports no version): used by this opening only, and read again by the next. A viewer host's file (`cellucid serve`, a notebook, `cellucid_view()`) is listed with its `ETag`, its version: kept for next time, and read again once it is rewritten |
 | Structure read once (arrays read in place), kept in this browser's storage for next time | an uncompressed R file (`saveRDS(compress = FALSE)`) |
-| Read whole once (it cannot be read in parts), into memory for this tab | the browser gives the page no storage (a Firefox or Safari private window, a page not served over HTTPS): the converted data is held in memory instead, and is read again on each opening |
+| Read whole once (it cannot be read in parts), into memory for this tab | the browser gives the page no storage (a Firefox or Safari private window, a page not served over HTTPS), or its storage gave no answer for five seconds (a slow or busy disk): the converted data is held in memory instead, and is read again on each opening |
 
-followed by *· 5 parts not read* when something was left out. The
+When something was left out, the next line says how much, *5 parts not read*,
+and its (i) names each part by its place in the R object and says why, for
+example *assays$RNA@scale.data (15 KB): Cellucid does not use it.*,
+*assays$ADT@counts is kept outside the file (MatrixDir at …) and was not
+read.*, or a cell table of a MatrixMarket folder that could not be read. The
 **Details** disclosure says the rest:
 
 - **Read**: *Whole, once, from start to end (it cannot be read in parts),
@@ -343,12 +482,7 @@ followed by *· 5 parts not read* when something was left out. The
   origin-private file system, until it is removed in **Session › Stored ›
   Manage…** or the browser needs the room; or memory, until the tab closes);
 - **Read in parts**: what is read in parts instead, a Cellucid-ready AnnData
-  written with `cellucid_prepare()` (R) or `cellucid.prepare()` (Python);
-- **Not read**: one line per part left out and why, named by its place in the
-  R object, for example
-  *assays$RNA@scale.data (15 KB): Cellucid does not use it.*,
-  *assays$ADT@counts is kept outside the file (MatrixDir at …) and was not
-  read.*, or a cell table of a MatrixMarket folder that could not be read.
+  written with `cellucid_prepare()` (R) or `cellucid.prepare()` (Python).
 
 An `.h5ad`, an AnnData Zarr store and the other formats read in place have
 none of these: nothing of them is copied.
@@ -376,7 +510,7 @@ A Seurat object saved with `saveRDS()` and opened from this computer, with
 nothing was uploaded, **Kept** that the converted data stays in this browser's
 storage until it is removed (**Session › Stored › Manage…**), and **Read in parts** what is read in parts
 instead.
-This object carries nothing Cellucid leaves out, so no *parts not read* follow.
+This object carries nothing Cellucid leaves out, so no line says *parts not read*.
 ```
 
 ---
@@ -388,12 +522,14 @@ Each refusal says what the file is and what to do; the sections of
 
 | Message says | Why | What to do |
 |---|---|---|
-| … keeps the RNA assay's counts outside the file (MatrixDir at …) | a BPCells or HDF5Array matrix: the values are not in the `.rds` | in R, `seu[["RNA"]]$counts <- as(seu[["RNA"]]$counts, "dgCMatrix")` (or `assay(sce, "counts") <- as(assay(sce, "counts"), "dgCMatrix")`), then `saveRDS()`; or `cellucid::cellucid_view(obj)` |
+| … keeps the RNA assay's counts outside the file (MatrixDir at …) | the default assay (or the main experiment) is a BPCells or HDF5Array matrix: its values are not in the `.rds` | in R, `seu[["RNA"]]$counts <- as(seu[["RNA"]]$counts, "dgCMatrix")` (or `assay(sce, "counts") <- as(assay(sce, "counts"), "dgCMatrix")`), then `saveRDS()`; or `cellucid::cellucid_view(obj)` |
 | … has no layers in the file (SaveSeuratRds() moved them …) | `SaveSeuratRds(move = TRUE)` keeps the layers beside the file | load it with `LoadSeuratRds()` and save the object with its layers as `dgCMatrix` |
+| … keeps its counts assay as a SVT_SparseMatrix, or This matrix is a …, which Cellucid does not read | a matrix class of another package | in R, `assay(sce, "counts") <- as(assay(sce, "counts"), "dgCMatrix")`, or `as(x, "dgCMatrix")` for a matrix alone, then `saveRDS()` |
+| This matrix has no row names | nothing names its genes | in R, `rownames(x) <- genes`, then `saveRDS()` |
 | This is a Seurat v2 object | Seurat 2 (2017–2018) classes | `UpdateSeuratObject()`, then `saveRDS()` |
 | This is an h5Seurat file | SeuratDisk's own format, not read | `SeuratDisk::LoadH5Seurat()`, then `saveRDS()` |
 | … saved as text / in R's native binary form | `saveRDS(ascii = TRUE)`, `xdr = FALSE` | save with the defaults |
-| … holds an R data frame (or *an R list with a class (a data frame, for one)*, *an R numeric vector or matrix*), not a Seurat object or a SingleCellExperiment | the file holds some other R value; an `.rds` whose object is not an S4 object is told so from its first bytes (*told from its first bytes, nothing more of it was read*) | save the single-cell object itself; a count matrix opens once it is part of one (`CreateSeuratObject()`) |
+| … holds an R data frame (or *an R list with a class (a data frame, for one)*, *an R character vector*), not a single-cell object or a matrix Cellucid can show | the file holds some other R value; an `.rds` of one is told so from its first bytes (*nothing more of it was read*) | save the single-cell object or the matrix itself; a data frame of counts as `saveRDS(Matrix::Matrix(as.matrix(counts), sparse = TRUE), "counts.rds")` |
 | This MatrixMarket matrix is symmetric / complex / a dense array | not a count matrix | write the counts as a coordinate matrix |
 
 `.qs` and `.qs2` files (the `qs` packages) are not R serialization: save the

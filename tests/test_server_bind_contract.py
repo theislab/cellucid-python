@@ -7,6 +7,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 from _stand_in_server import StandInServer
 from anndata import AnnData
 
@@ -85,7 +86,7 @@ def test_anndata_server_rejects_identity_before_source_classification() -> None:
             "cellucid.anndata_server.classify_anndata_path",
             side_effect=AssertionError("AnnData source was classified"),
         ) as classify,
-        pytest.raises(ValueError, match="dataset_id"),
+        refused("argument-identifier"),
     ):
         AnnDataServer(
             "must-not-be-inspected.h5ad",
@@ -127,7 +128,7 @@ def test_anndata_explicit_occupied_port_is_rejected_without_port_scanning() -> N
 def test_server_port_rejects_coercion(port: object) -> None:
     from cellucid.anndata_server import AnnDataServer
 
-    with pytest.raises((TypeError, ValueError), match="port"):
+    with refused("argument-port"):
         AnnDataServer(
             _anndata(),
             dataset_name="Bind contract",

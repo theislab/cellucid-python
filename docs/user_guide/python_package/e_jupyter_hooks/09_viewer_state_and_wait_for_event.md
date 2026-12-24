@@ -12,9 +12,9 @@ This page focuses on the second style, which is often easier for notebook workfl
 `viewer.state` is a small thread-safe container with:
 - `ready`, `selection`, `hover`, `click`, `command_error`, `data_mapping`: the
   *latest payload* for those event types (or `None`)
-- `history`: the latest `history_changed` payload (`kind`, `tracker`, `head`,
+- `history`: the latest `history_changed` payload (`kind`, `history`, `head`,
   `step`, `branch`), or `None`; `viewer.history` reads it as `last_change`,
-  `tracker`, `head` and `branch`
+  `history`, `head` and `branch`
 - `last_event_type`, `last_event`, `last_updated_at`: generic “what happened most recently”
 
 Example:

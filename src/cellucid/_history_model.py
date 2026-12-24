@@ -17,10 +17,10 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 #: The model's version (``HISTORY_MODEL_VERSION``).
-HISTORY_MODEL_VERSION: Final = 5
+HISTORY_MODEL_VERSION: Final = 7
 
 #: Id forms, as regular expressions (``HISTORY_ID_PATTERNS``).
-ID_PATTERNS: Final[_Mapping[str, str]] = {'branch': '^b(0|[1-9][0-9]*)$', 'group': '^g(0|[1-9][0-9]*)$', 'journal': '^j(0|[1-9][0-9]*)$', 'note': '^n(0|[1-9][0-9]*)$', 'step': '^s(0|[1-9][0-9]*)$', 'tracker': '^t-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
+ID_PATTERNS: Final[_Mapping[str, str]] = {'branch': '^b(0|[1-9][0-9]*)$', 'group': '^g(0|[1-9][0-9]*)$', 'history': '^t-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', 'journal': '^j(0|[1-9][0-9]*)$', 'note': '^n(0|[1-9][0-9]*)$', 'step': '^s(0|[1-9][0-9]*)$'}
 #: A value's content hash (SHA-256, lower-case hex).
 VALUE_HASH_PATTERN: Final = '^[0-9a-f]{64}$'
 ROOT_STEP_ID: Final = "s0"
@@ -35,27 +35,27 @@ ROOT_LABELS: Final[_Mapping[str, str]] = {'import': 'Loaded from a session file'
 #: White space in a name, as code points: trimmed from both ends, each inner run one space.
 NAME_WHITE_SPACE: Final = (0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x0020, 0x00a0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff)
 #: The state domains, in the order a full restore applies them.
-DOMAINS: Final = ('cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout')
+DOMAINS: Final = ('cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'figure', 'layout')
 #: The domains whose change a methods section reports: a step that changes one is listed in the methods text.
 METHOD_DOMAINS: Final = ('computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'active-field', 'filters', 'visibility', 'highlights', 'analysis')
 #: What an action may declare it reads: the domains and ``history``.
-READ_INPUTS: Final = ('cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout', 'history')
+READ_INPUTS: Final = ('cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'figure', 'layout', 'history')
 #: The structural edits the journal keeps.
-JOURNAL_OPS: Final = ('step.delete', 'branch.delete', 'branch.rename', 'branch.archive', 'branch.set-main', 'branch.lock', 'group.create', 'group.rename', 'group.extend', 'group.remove', 'squash', 'clear', 'note.add', 'note.edit', 'note.remove', 'bookmark.set', 'tracker.rename', 'tracker.remove', 'turn.undo', 'journal.undo', 'load')
-#: The tracker fields a journal entry may put back.
-TRACKER_PATCH_FIELDS: Final = ('name', 'headId', 'activeBranch', 'mainBranch', 'notes', 'removed')
+JOURNAL_OPS: Final = ('step.delete', 'branch.delete', 'branch.rename', 'branch.archive', 'branch.set-main', 'branch.lock', 'group.create', 'group.rename', 'group.extend', 'group.remove', 'squash', 'clear', 'note.add', 'note.edit', 'note.remove', 'bookmark.set', 'rename', 'remove', 'turn.undo', 'journal.undo', 'load')
+#: The history fields a journal entry may put back.
+HISTORY_PATCH_FIELDS: Final = ('name', 'headId', 'activeBranch', 'mainBranch', 'notes', 'removed')
 BY_ORIGINS: Final = ('user', 'agent', 'host', 'session', 'replay', 'startup', 'outside')
 HISTORY_HOSTS: Final = ('python', 'r')
 STEP_STATUSES: Final = ('applied', 'unapplicable')
 STEP_KINDS: Final = ('root', 'action', 'outside', 'squashed')
 SQUASH_CAUSES: Final = ('paused', 'steps', 'clear', 'share')
-TRACKER_START_KINDS: Final = ('opened', 'shown', 'replay', 'import')
+HISTORY_START_KINDS: Final = ('opened', 'shown', 'replay', 'import')
 REPLAY_OUTCOMES: Final = ('applied', 'unchanged', 'unmatched', 'skipped', 'stopped')
 SHARE_CONTENTS: Final = ('history', 'state', 'steps')
 SHARE_RESULTS: Final = ('include', 'recompute')
 SHARE_TIMES: Final = ('exact', 'dates', 'none')
 SHARE_SOURCES: Final = ('full', 'name')
-APPLY_ROW_KINDS: Final = ('computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation')
+APPLY_ROW_KINDS: Final = ('computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'categories-ordered', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation')
 APPLY_ROW_STATUSES: Final = ('write', 'replace', 'unchanged', 'remove', 'not-applied')
 APPLY_PACKAGES: Final = ('python', 'r', 'web')
 #: The records read as maps of domain ids (``{domain: value hash}``), not as dataclasses.
@@ -68,38 +68,57 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('version', 'version', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': False}, False),
         ('params', 'params', {'type': 'hash', 'nullable': True}, False),
     ),
+    'AnalysisFoldChange': (
+        ('mode', 'mode', {'type': 'enum', 'values': ['log1p', 'stored', 'log2cpm', 'difference'], 'nullable': False}, False),
+        ('base', 'base', {'type': 'number', 'minimum': 0, 'nullable': True}, False),
+        ('by', 'by', {'type': 'enum', 'values': ['run', 'chosen', 'values', 'record', 'set', 'assumed', 'negative'], 'nullable': True}, False),
+    ),
     'AnalysisProvenance': (
         ('cells', 'cells', {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': False}, False),
         ('scope', 'scope', {'type': 'text', 'nullable': True}, False),
         ('gene_sample', 'gene_sample', {'type': 'boolean', 'nullable': False}, False),
+        ('matrix', 'matrix', {'type': 'text', 'nullable': False}, False),
+        ('modality', 'modality', {'type': 'text', 'nullable': True}, False),
+        ('values', 'values', {'type': 'record', 'name': 'AnalysisValues', 'nullable': True}, False),
+        ('fold_change', 'fold_change', {'type': 'record', 'name': 'AnalysisFoldChange', 'nullable': True}, False),
+    ),
+    'AnalysisValues': (
+        ('normalize', 'normalize', {'type': 'boolean', 'nullable': False}, False),
+        ('log1p', 'log1p', {'type': 'boolean', 'nullable': False}, False),
+        ('target', 'target', {'type': 'record', 'name': 'ExpressionTarget', 'nullable': True}, False),
+        ('totals', 'totals', {'type': 'text', 'nullable': True}, False),
     ),
     'AppStamp': (
         ('version', 'version', {'type': 'text', 'nullable': False}, False),
         ('catalog', 'catalog', {'type': 'hash', 'nullable': False}, False),
     ),
     'AppliedAnalysis': (
-        ('kind', 'kind', {'type': 'enum', 'values': ['markers'], 'nullable': False}, False),
+        ('kind', 'kind', {'type': 'enum', 'values': ['markers', 'enrichment'], 'nullable': False}, False),
         ('key', 'key', {'type': 'text', 'nullable': False}, False),
+        ('code', 'code', {'type': 'string', 'pattern': '^([a-z0-9-]+:[0-9a-f]{16}( [a-z0-9-]+:[0-9a-f]{16})*)?$', 'nullable': False}, False),
         ('provenance', 'provenance', {'type': 'record', 'name': 'AnalysisProvenance', 'nullable': False}, False),
+        ('clusters', 'clusters', {'type': 'record', 'name': 'FollowedClusters', 'nullable': False}, True),
     ),
     'AppliedComputed': (
         ('id', 'id', {'type': 'hash', 'nullable': False}, False),
+        ('code', 'code', {'type': 'string', 'pattern': '^([a-z0-9-]+:[0-9a-f]{16}( [a-z0-9-]+:[0-9a-f]{16})*)?$', 'nullable': False}, False),
         ('method', 'method', {'type': 'text', 'nullable': False}, False),
         ('recipe', 'recipe', {'type': 'object', 'nullable': False}, False),
         ('keys', 'keys', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
+        ('tables', 'tables', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
         ('follows', 'follows', {'type': 'array', 'item': {'type': 'record', 'name': 'FollowedLabeling', 'nullable': False}, 'nullable': False}, False),
     ),
     'ApplyPlan': (
         ('session_sha256', 'session_sha256', {'type': 'hash', 'nullable': False}, False),
-        ('tracker', 'tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
+        ('history', 'history', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
         ('branch', 'branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, False),
         ('step', 'step', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
         ('requires', 'requires', {'type': 'record', 'name': 'Requires', 'nullable': False}, False),
         ('rows', 'rows', {'type': 'array', 'item': {'type': 'record', 'name': 'ApplyPlanRow', 'nullable': False}, 'nullable': False}, False),
     ),
     'ApplyPlanRow': (
-        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation'], 'nullable': False}, False),
-        ('domain', 'domain', {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout'], 'nullable': False}, False),
+        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'categories-ordered', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation'], 'nullable': False}, False),
+        ('domain', 'domain', {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'figure', 'layout'], 'nullable': False}, False),
         ('name', 'name', {'type': 'text', 'nullable': False}, False),
         ('column', 'column', {'type': 'text', 'nullable': True}, False),
         ('from', 'from_', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
@@ -129,7 +148,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('name', 'name', {'type': 'text', 'nullable': False}, False),
     ),
     'BranchTip': (
-        ('tracker', 'tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
+        ('history', 'history', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
         ('branch', 'branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, False),
         ('tip', 'tip', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
     ),
@@ -162,9 +181,10 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
     'ComputedCarried': (
         ('results', 'results', {'type': 'array', 'item': {'type': 'record', 'name': 'ComputedResult', 'nullable': False}, 'nullable': False}, False),
         ('scopes', 'scopes', {'type': 'object', 'nullable': False}, False),
+        ('genes', 'genes', {'type': 'object', 'nullable': False}, False),
     ),
     'ComputedElement': (
-        ('slot', 'slot', {'type': 'enum', 'values': ['obs', 'var', 'raw.var', 'obsm', 'varm', 'raw.varm', 'obsp', 'uns'], 'nullable': False}, False),
+        ('slot', 'slot', {'type': 'enum', 'values': ['obs', 'var', 'raw.var', 'obsm', 'varm', 'raw.varm', 'obsp', 'layers', 'uns'], 'nullable': False}, False),
         ('key', 'key', {'type': 'text', 'nullable': False}, False),
         ('modality', 'modality', {'type': 'text', 'nullable': True}, False),
         ('role', 'role', {'type': 'enum', 'values': ['final', 'intermediate'], 'nullable': False}, False),
@@ -173,6 +193,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
     ),
     'ComputedResult': (
         ('id', 'id', {'type': 'hash', 'nullable': False}, False),
+        ('code', 'code', {'type': 'string', 'pattern': '^([a-z0-9-]+:[0-9a-f]{16}( [a-z0-9-]+:[0-9a-f]{16})*)?$', 'nullable': False}, False),
         ('scope', 'scope', {'type': 'text', 'nullable': True}, False),
         ('elements', 'elements', {'type': 'array', 'item': {'type': 'record', 'name': 'ComputedElement', 'nullable': False}, 'nullable': False}, False),
     ),
@@ -195,6 +216,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('computed', 'computed', {'type': 'hash', 'nullable': False}, True),
         ('expression', 'expression', {'type': 'hash', 'nullable': False}, True),
         ('field-overlays', 'field-overlays', {'type': 'hash', 'nullable': False}, True),
+        ('figure', 'figure', {'type': 'hash', 'nullable': False}, True),
         ('filters', 'filters', {'type': 'hash', 'nullable': False}, True),
         ('gene-sets', 'gene-sets', {'type': 'hash', 'nullable': False}, True),
         ('highlights', 'highlights', {'type': 'hash', 'nullable': False}, True),
@@ -205,7 +227,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('visibility', 'visibility', {'type': 'hash', 'nullable': False}, True),
     ),
     'ExpressionTarget': (
-        ('rule', 'rule', {'type': 'enum', 'values': ['fixed', 'median'], 'nullable': False}, False),
+        ('rule', 'rule', {'type': 'enum', 'values': ['fixed', 'median', 'clr'], 'nullable': False}, False),
         ('sum', 'sum', {'type': 'number', 'minimum': 0, 'nullable': False}, False),
         ('cells', 'cells', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': True}, False),
     ),
@@ -213,11 +235,23 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('normalize', 'normalize', {'type': 'boolean', 'nullable': False}, False),
         ('log1p', 'log1p', {'type': 'boolean', 'nullable': False}, False),
         ('target', 'target', {'type': 'record', 'name': 'ExpressionTarget', 'nullable': False}, False),
+        ('proteins', 'proteins', {'type': 'enum', 'values': ['raw', 'clr', 'dsb'], 'nullable': False}, False),
+    ),
+    'FieldValues': (
+        ('key', 'key', {'type': 'text', 'nullable': False}, False),
+        ('kind', 'kind', {'type': 'enum', 'values': ['category', 'continuous'], 'nullable': False}, False),
+        ('digest', 'digest', {'type': 'string', 'pattern': '^[0-9a-f]{16}$', 'nullable': False}, False),
+    ),
+    'FollowedClusters': (
+        ('groups', 'groups', {'type': 'text', 'nullable': False}, False),
+        ('of', 'of', {'type': 'text', 'nullable': False}, False),
     ),
     'FollowedLabeling': (
         ('key', 'key', {'type': 'text', 'nullable': False}, False),
         ('groups', 'groups', {'type': 'text', 'nullable': False}, False),
         ('categories', 'categories', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
+        ('columns', 'columns', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, True),
+        ('of', 'of', {'type': 'text', 'nullable': False}, True),
     ),
     'Group': (
         ('id', 'id', {'type': 'id', 'kind': 'group', 'nullable': False}, False),
@@ -225,15 +259,54 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('createdAt', 'created_at', {'type': 'time', 'nullable': True}, False),
         ('by', 'by', {'type': 'record', 'name': 'By', 'nullable': False}, False),
         ('notes', 'notes', {'type': 'array', 'item': {'type': 'record', 'name': 'Note', 'nullable': False}, 'nullable': False}, False),
+        ('asOne', 'as_one', {'type': 'boolean', 'nullable': False}, True),
+    ),
+    'Histories': (
+        ('dataset', 'dataset', {'type': 'record', 'name': 'DatasetIdentity', 'nullable': False}, False),
+        ('activeHistory', 'active_history', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
+        ('histories', 'histories', {'type': 'array', 'item': {'type': 'record', 'name': 'History', 'nullable': False}, 'nullable': False}, False),
     ),
     'History': (
+        ('id', 'id', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
+        ('name', 'name', {'type': 'name', 'nullable': False}, False),
         ('dataset', 'dataset', {'type': 'record', 'name': 'DatasetIdentity', 'nullable': False}, False),
-        ('activeTracker', 'active_tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
-        ('trackers', 'trackers', {'type': 'array', 'item': {'type': 'record', 'name': 'Tracker', 'nullable': False}, 'nullable': False}, False),
+        ('createdAt', 'created_at', {'type': 'time', 'nullable': True}, False),
+        ('by', 'by', {'type': 'record', 'name': 'By', 'nullable': False}, False),
+        ('start', 'start', {'type': 'record', 'name': 'Start', 'nullable': False}, False),
+        ('removed', 'removed', {'type': 'record', 'name': 'Removal', 'nullable': True}, False),
+        ('rootId', 'root_id', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
+        ('headId', 'head_id', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
+        ('activeBranch', 'active_branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, False),
+        ('mainBranch', 'main_branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, False),
+        ('paused', 'paused', {'type': 'record', 'name': 'Pause', 'nullable': True}, False),
+        ('branches', 'branches', {'type': 'array', 'item': {'type': 'record', 'name': 'Branch', 'nullable': False}, 'nullable': False}, False),
+        ('groups', 'groups', {'type': 'array', 'item': {'type': 'record', 'name': 'Group', 'nullable': False}, 'nullable': False}, False),
+        ('steps', 'step_records', {'type': 'array', 'item': {'type': 'record', 'name': 'Step', 'nullable': False}, 'nullable': False}, False),
+        ('turns', 'turns', {'type': 'array', 'item': {'type': 'record', 'name': 'Turn', 'nullable': False}, 'nullable': False}, False),
+        ('notes', 'notes', {'type': 'array', 'item': {'type': 'record', 'name': 'Note', 'nullable': False}, 'nullable': False}, False),
+        ('journal', 'journal', {'type': 'array', 'item': {'type': 'record', 'name': 'JournalEntry', 'nullable': False}, 'nullable': False}, False),
+        ('chats', 'chats', {'type': 'array', 'item': {'type': 'pair', 'items': [{'type': 'text', 'nullable': False}, {'type': 'json', 'nullable': True}], 'nullable': False}, 'nullable': False}, False),
+        ('nextStep', 'next_step', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': False}, False),
+        ('nextBranch', 'next_branch', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': False}, False),
+        ('nextGroup', 'next_group', {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': False}, False),
+        ('nextNote', 'next_note', {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': False}, False),
+        ('nextJournal', 'next_journal', {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': False}, False),
+    ),
+    'HistoryName': (
+        ('id', 'id', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
+        ('name', 'name', {'type': 'text', 'nullable': False}, False),
+    ),
+    'HistoryPatch': (
+        ('activeBranch', 'active_branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, True),
+        ('headId', 'head_id', {'type': 'id', 'kind': 'step', 'nullable': False}, True),
+        ('mainBranch', 'main_branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, True),
+        ('name', 'name', {'type': 'name', 'nullable': False}, True),
+        ('notes', 'notes', {'type': 'array', 'item': {'type': 'record', 'name': 'Note', 'nullable': False}, 'nullable': False}, True),
+        ('removed', 'removed', {'type': 'record', 'name': 'Removal', 'nullable': True}, True),
     ),
     'JournalEntry': (
         ('id', 'id', {'type': 'id', 'kind': 'journal', 'nullable': False}, False),
-        ('op', 'op', {'type': 'enum', 'values': ['step.delete', 'branch.delete', 'branch.rename', 'branch.archive', 'branch.set-main', 'branch.lock', 'group.create', 'group.rename', 'group.extend', 'group.remove', 'squash', 'clear', 'note.add', 'note.edit', 'note.remove', 'bookmark.set', 'tracker.rename', 'tracker.remove', 'turn.undo', 'journal.undo', 'load'], 'nullable': False}, False),
+        ('op', 'op', {'type': 'enum', 'values': ['step.delete', 'branch.delete', 'branch.rename', 'branch.archive', 'branch.set-main', 'branch.lock', 'group.create', 'group.rename', 'group.extend', 'group.remove', 'squash', 'clear', 'note.add', 'note.edit', 'note.remove', 'bookmark.set', 'rename', 'remove', 'turn.undo', 'journal.undo', 'load'], 'nullable': False}, False),
         ('at', 'at', {'type': 'time', 'nullable': True}, False),
         ('by', 'by', {'type': 'record', 'name': 'By', 'nullable': False}, False),
         ('label', 'label', {'type': 'text', 'nullable': False}, False),
@@ -243,7 +316,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
     ),
     'Link': (
         ('dataset', 'dataset', {'type': 'record', 'name': 'DatasetName', 'nullable': False}, False),
-        ('tracker', 'tracker', {'type': 'record', 'name': 'TrackerName', 'nullable': False}, False),
+        ('history', 'history', {'type': 'record', 'name': 'HistoryName', 'nullable': False}, False),
         ('branch', 'branch', {'type': 'record', 'name': 'BranchName', 'nullable': True}, False),
         ('step', 'step', {'type': 'id', 'kind': 'step', 'nullable': True}, False),
         ('file', 'file', {'type': 'text', 'nullable': True}, False),
@@ -276,13 +349,19 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('label', 'label', {'type': 'text', 'nullable': False}, False),
         ('at', 'at', {'type': 'time', 'nullable': True}, False),
     ),
+    'OwnLibraryFile': (
+        ('sha256', 'sha256', {'type': 'hash', 'nullable': False}, False),
+        ('kind', 'kind', {'type': 'text', 'nullable': False}, False),
+        ('file', 'file', {'type': 'text', 'nullable': False}, False),
+        ('array', 'array', {'type': 'text', 'nullable': False}, False),
+    ),
     'Patch': (
         ('steps', 'steps', {'type': 'array', 'item': {'type': 'record', 'name': 'Step', 'nullable': False}, 'nullable': False}, False),
         ('branches', 'branches', {'type': 'array', 'item': {'type': 'record', 'name': 'Branch', 'nullable': False}, 'nullable': False}, False),
         ('groups', 'groups', {'type': 'array', 'item': {'type': 'record', 'name': 'Group', 'nullable': False}, 'nullable': False}, False),
         ('memberships', 'memberships', {'type': 'array', 'item': {'type': 'record', 'name': 'Membership', 'nullable': False}, 'nullable': False}, False),
         ('turns', 'turns', {'type': 'array', 'item': {'type': 'record', 'name': 'Turn', 'nullable': False}, 'nullable': False}, False),
-        ('tracker', 'tracker', {'type': 'record', 'name': 'TrackerPatch', 'nullable': False}, False),
+        ('history', 'history', {'type': 'record', 'name': 'HistoryPatch', 'nullable': False}, False),
     ),
     'Pause': (
         ('at', 'at', {'type': 'time', 'nullable': True}, False),
@@ -290,8 +369,8 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('draft', 'draft', {'type': 'record', 'name': 'DomainValues', 'nullable': True}, False),
     ),
     'Provenance': (
-        ('session_sha256', 'session_sha256', {'type': 'hash', 'nullable': False}, False),
-        ('tracker', 'tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
+        ('session_sha256', 'session_sha256', {'type': 'hash', 'nullable': True}, False),
+        ('history', 'history', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
         ('branch', 'branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, False),
         ('step', 'step', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
         ('applied_at', 'applied_at', {'type': 'text', 'nullable': False}, False),
@@ -313,6 +392,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('computed', 'computed', {'type': 'hash', 'nullable': False}, True),
         ('expression', 'expression', {'type': 'hash', 'nullable': False}, True),
         ('field-overlays', 'field-overlays', {'type': 'hash', 'nullable': False}, True),
+        ('figure', 'figure', {'type': 'hash', 'nullable': False}, True),
         ('filters', 'filters', {'type': 'hash', 'nullable': False}, True),
         ('gene-sets', 'gene-sets', {'type': 'hash', 'nullable': False}, True),
         ('highlights', 'highlights', {'type': 'hash', 'nullable': False}, True),
@@ -348,7 +428,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('field', 'field', {'type': 'text', 'nullable': True}, False),
     ),
     'ReplayOf': (
-        ('tracker', 'tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
+        ('history', 'history', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
         ('step', 'step', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
         ('dataset', 'dataset', {'type': 'record', 'name': 'DatasetName', 'nullable': False}, False),
     ),
@@ -357,7 +437,7 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('var', 'var', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, False),
     ),
     'Scope': (
-        ('trackers', 'trackers', {'type': 'array', 'item': {'type': 'id', 'kind': 'tracker', 'nullable': False}, 'nullable': False}, False),
+        ('histories', 'histories', {'type': 'array', 'item': {'type': 'id', 'kind': 'history', 'nullable': False}, 'nullable': False}, False),
         ('branches', 'branches', {'type': 'array', 'item': {'type': 'record', 'name': 'ScopeBranches', 'nullable': False}, 'nullable': False}, False),
         ('content', 'content', {'type': 'enum', 'values': ['history', 'state', 'steps'], 'nullable': False}, False),
         ('results', 'results', {'type': 'enum', 'values': ['include', 'recompute'], 'nullable': False}, False),
@@ -367,9 +447,10 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('times', 'times', {'type': 'enum', 'values': ['exact', 'dates', 'none'], 'nullable': False}, False),
         ('source', 'source', {'type': 'enum', 'values': ['full', 'name'], 'nullable': False}, False),
         ('intermediates', 'intermediates', {'type': 'enum', 'values': ['recompute', 'include'], 'nullable': False}, True),
+        ('library', 'library', {'type': 'enum', 'values': ['include', 'leave-out'], 'nullable': False}, True),
     ),
     'ScopeBranches': (
-        ('tracker', 'tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
+        ('history', 'history', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
         ('branches', 'branches', {'type': 'array', 'item': {'type': 'id', 'kind': 'branch', 'nullable': False}, 'nullable': False}, False),
     ),
     'Session': (
@@ -382,13 +463,16 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('requires', 'requires', {'type': 'record', 'name': 'Requires', 'nullable': False}, False),
         ('cells', 'cells', {'type': 'object', 'nullable': True}, False),
         ('genes', 'genes', {'type': 'object', 'nullable': True}, False),
+        ('fieldValues', 'field_values', {'type': 'array', 'item': {'type': 'record', 'name': 'FieldValues', 'nullable': False}, 'nullable': False}, False),
+        ('citation', 'citation', {'type': 'text', 'nullable': True}, False),
         ('computed', 'computed', {'type': 'record', 'name': 'ComputedCarried', 'nullable': False}, False),
-        ('activeTracker', 'active_tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
-        ('trackers', 'trackers', {'type': 'array', 'item': {'type': 'record', 'name': 'Tracker', 'nullable': False}, 'nullable': False}, False),
+        ('library', 'library', {'type': 'array', 'item': {'type': 'record', 'name': 'OwnLibraryFile', 'nullable': False}, 'nullable': False}, False),
+        ('activeHistory', 'active_history', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
+        ('histories', 'histories', {'type': 'array', 'item': {'type': 'record', 'name': 'History', 'nullable': False}, 'nullable': False}, False),
         ('stale', 'stale', {'type': 'array', 'item': {'type': 'record', 'name': 'StaleStep', 'nullable': False}, 'nullable': False}, False),
     ),
     'Skipped': (
-        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation'], 'nullable': False}, False),
+        ('kind', 'kind', {'type': 'enum', 'values': ['computed', 'user-field', 'highlight', 'column-renamed', 'categories-renamed', 'categories-merged', 'categories-ordered', 'field-deleted', 'gene-set', 'column-colors', 'analysis-result', 'presentation'], 'nullable': False}, False),
         ('name', 'name', {'type': 'text', 'nullable': False}, False),
         ('note', 'note', {'type': 'text', 'nullable': False}, False),
     ),
@@ -399,13 +483,13 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('carried', 'carried', {'type': 'record', 'name': 'Carried', 'nullable': False}, False),
     ),
     'StaleInput': (
-        ('input', 'input', {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout', 'history'], 'nullable': False}, False),
+        ('input', 'input', {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'figure', 'layout', 'history'], 'nullable': False}, False),
         ('cause', 'cause', {'type': 'id', 'kind': 'step', 'nullable': True}, False),
         ('during', 'during', {'type': 'boolean', 'nullable': False}, False),
         ('reason', 'reason', {'type': 'text', 'nullable': False}, False),
     ),
     'StaleStep': (
-        ('tracker', 'tracker', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
+        ('history', 'history', {'type': 'id', 'kind': 'history', 'nullable': False}, False),
         ('step', 'step', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
         ('cause', 'cause', {'type': 'id', 'kind': 'step', 'nullable': True}, False),
         ('inputs', 'inputs', {'type': 'array', 'item': {'type': 'record', 'name': 'StaleInput', 'nullable': False}, 'nullable': False}, False),
@@ -432,10 +516,11 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('until', 'until', {'type': 'time', 'nullable': True}, False),
         ('merged', 'merged', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': False}, False),
         ('ms', 'ms', {'type': 'number', 'minimum': 0, 'nullable': True}, False),
-        ('touches', 'touches', {'type': 'array', 'item': {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'layout'], 'nullable': False}, 'nullable': False}, False),
+        ('touches', 'touches', {'type': 'array', 'item': {'type': 'enum', 'values': ['cells', 'computed', 'mapping', 'expression', 'field-overlays', 'gene-sets', 'views', 'active-field', 'filters', 'colors', 'visibility', 'highlights', 'camera', 'camera-path', 'settings', 'analysis', 'figure', 'layout'], 'nullable': False}, 'nullable': False}, False),
         ('before', 'before', {'type': 'record', 'name': 'DomainValues', 'nullable': False}, False),
         ('after', 'after', {'type': 'record', 'name': 'DomainValues', 'nullable': False}, False),
         ('reads', 'reads', {'type': 'record', 'name': 'Reads', 'nullable': False}, False),
+        ('readAt', 'read_at', {'type': 'id', 'kind': 'step', 'nullable': True}, False),
         ('status', 'status', {'type': 'enum', 'values': ['applied', 'unapplicable'], 'nullable': False}, False),
         ('reason', 'reason', {'type': 'text', 'nullable': True}, False),
         ('outcome', 'outcome', {'type': 'object', 'nullable': True}, False),
@@ -447,44 +532,6 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
         ('group', 'group', {'type': 'id', 'kind': 'group', 'nullable': True}, False),
         ('sentence', 'sentence', {'type': 'text', 'nullable': False}, True),
         ('views', 'views', {'type': 'array', 'item': {'type': 'text', 'nullable': False}, 'nullable': False}, True),
-    ),
-    'Tracker': (
-        ('id', 'id', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
-        ('name', 'name', {'type': 'name', 'nullable': False}, False),
-        ('dataset', 'dataset', {'type': 'record', 'name': 'DatasetIdentity', 'nullable': False}, False),
-        ('createdAt', 'created_at', {'type': 'time', 'nullable': True}, False),
-        ('by', 'by', {'type': 'record', 'name': 'By', 'nullable': False}, False),
-        ('start', 'start', {'type': 'record', 'name': 'Start', 'nullable': False}, False),
-        ('removed', 'removed', {'type': 'record', 'name': 'Removal', 'nullable': True}, False),
-        ('rootId', 'root_id', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
-        ('headId', 'head_id', {'type': 'id', 'kind': 'step', 'nullable': False}, False),
-        ('activeBranch', 'active_branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, False),
-        ('mainBranch', 'main_branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, False),
-        ('paused', 'paused', {'type': 'record', 'name': 'Pause', 'nullable': True}, False),
-        ('branches', 'branches', {'type': 'array', 'item': {'type': 'record', 'name': 'Branch', 'nullable': False}, 'nullable': False}, False),
-        ('groups', 'groups', {'type': 'array', 'item': {'type': 'record', 'name': 'Group', 'nullable': False}, 'nullable': False}, False),
-        ('steps', 'step_records', {'type': 'array', 'item': {'type': 'record', 'name': 'Step', 'nullable': False}, 'nullable': False}, False),
-        ('turns', 'turns', {'type': 'array', 'item': {'type': 'record', 'name': 'Turn', 'nullable': False}, 'nullable': False}, False),
-        ('notes', 'notes', {'type': 'array', 'item': {'type': 'record', 'name': 'Note', 'nullable': False}, 'nullable': False}, False),
-        ('journal', 'journal', {'type': 'array', 'item': {'type': 'record', 'name': 'JournalEntry', 'nullable': False}, 'nullable': False}, False),
-        ('chats', 'chats', {'type': 'array', 'item': {'type': 'pair', 'items': [{'type': 'text', 'nullable': False}, {'type': 'json', 'nullable': True}], 'nullable': False}, 'nullable': False}, False),
-        ('nextStep', 'next_step', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': False}, False),
-        ('nextBranch', 'next_branch', {'type': 'integer', 'minimum': 1, 'maximum': None, 'nullable': False}, False),
-        ('nextGroup', 'next_group', {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': False}, False),
-        ('nextNote', 'next_note', {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': False}, False),
-        ('nextJournal', 'next_journal', {'type': 'integer', 'minimum': 0, 'maximum': None, 'nullable': False}, False),
-    ),
-    'TrackerName': (
-        ('id', 'id', {'type': 'id', 'kind': 'tracker', 'nullable': False}, False),
-        ('name', 'name', {'type': 'text', 'nullable': False}, False),
-    ),
-    'TrackerPatch': (
-        ('activeBranch', 'active_branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, True),
-        ('headId', 'head_id', {'type': 'id', 'kind': 'step', 'nullable': False}, True),
-        ('mainBranch', 'main_branch', {'type': 'id', 'kind': 'branch', 'nullable': False}, True),
-        ('name', 'name', {'type': 'name', 'nullable': False}, True),
-        ('notes', 'notes', {'type': 'array', 'item': {'type': 'record', 'name': 'Note', 'nullable': False}, 'nullable': False}, True),
-        ('removed', 'removed', {'type': 'record', 'name': 'Removal', 'nullable': True}, True),
     ),
     'Turn': (
         ('id', 'id', {'type': 'text', 'nullable': False}, False),
@@ -502,9 +549,11 @@ FIELDS: Final[_Mapping[str, tuple[tuple[str, str, _Mapping[str, Any], bool], ...
 #: What each record is, in the model's words.
 DESCRIPTIONS: Final[_Mapping[str, str]] = {
     'ActionStamp': "One version of one action a session's steps use (one stamp per type and version present).",
-    'AnalysisProvenance': 'The cells an analysis result written into an object was computed on.',
+    'AnalysisFoldChange': 'What the log2 fold changes of an analysis result are made of, and what said so.',
+    'AnalysisProvenance': "What an analysis result written into an object was computed on (an enrichment: what the result it read was): the cells, the matrix it read, and the values it made of that matrix's stored ones, so that it can be repeated.",
+    'AnalysisValues': "The values an analysis result was computed from, made of the ones its matrix stores: each cell scaled to a target total (scanpy's normalize_total), then ln(1 + x) (scanpy's log1p), one or both.",
     'AppStamp': 'What wrote a session file.',
-    'AppliedAnalysis': "One analysis result an apply or a copy wrote into an object as scanpy keeps it, recorded in uns['cellucid']['analyses'] (JSON text: a list of these; misc / metadata in R).",
+    'AppliedAnalysis': "One analysis result an apply or a copy wrote into an object, recorded in uns['cellucid']['analyses'] (JSON text: a list of these; misc / metadata in R).",
     'AppliedComputed': "One computed result an apply or a copy wrote into an object, recorded in uns['cellucid']['computed'] (JSON text: a list of these; misc / metadata in R).",
     'ApplyPlan': 'What applying a step would change, written nowhere yet (a dry run).',
     'ApplyPlanRow': 'One change an apply makes to an AnnData, a Seurat object or a SingleCellExperiment.',
@@ -519,62 +568,65 @@ DESCRIPTIONS: Final[_Mapping[str, str]] = {
     'CellOrderEmbedding': 'The stored embedding a cell-order digest is over.',
     'ComputedCarried': 'The computed results a session file names (manifest.computed), beside its history: their values travel as array chunks, never inside a state value.',
     'ComputedElement': "One element of a computed result a session file names, with its values when the file carries them: on the rows of the result's scope (the cells it was computed on, in ascending original position); an element of a gene axis on every gene of that axis.",
-    'ComputedResult': 'One computed result the values of a session file name.',
+    'ComputedResult': 'One computed result the values of a session file name, by one code behind its values.',
     'DatasetIdentity': 'The dataset a history is of.',
     'DatasetName': 'A dataset as a link names it.',
     'DomainValues': 'The value hash of each state domain a step changed (or, for the root, of every domain).',
-    'ExpressionTarget': "The total normalized values scale each cell to: fixed, 10,000; or the median of the cells' totals, a number taken when chosen and kept (a state put back onto another subsample keeps it).",
-    'ExpressionValues': "The expression values the genes were shown and analyzed in at a step (its `expression` value: the Data mapping's Expression values): the transform asked, which never changes the values an object stores.",
+    'ExpressionTarget': "The total normalized values scale each cell to: fixed, 10,000; or the median of the cells' totals, a number taken when chosen and kept (a state put back onto another subsample keeps it); or, of proteins, none (clr): each cell is divided by g, the exponential of the mean of ln(1 + x) over its proteins.",
+    'ExpressionValues': "The expression values the genes were shown in at a step (its `expression` value: the Data mapping's Expression values): the transform asked, which never changes the values an object stores.",
+    'FieldValues': 'What the cells a session was saved on carried in one obs column of the dataset that its shown state rests on.',
+    'FollowedClusters': "The numbered clusters an analysis result is by: the obs column a computation wrote, and which run's values it held.",
     'FollowedLabeling': 'The labeling an element of a computed result is by (its structure follows a labeling): the obs column and its categories, in order, as computed.',
     'Group': 'A named folder over consecutive steps of one branch (metadata only): each of its steps names it (Step.group).',
-    'History': 'Every tracker of the open dataset.',
+    'Histories': 'Every history of the open dataset.',
+    'History': 'One tree of steps on the dataset, with its branches, turns, notes and journal.',
+    'HistoryName': 'A history as a link names it.',
+    'HistoryPatch': 'History fields a journal entry replaced.',
     'JournalEntry': 'One structural edit of the history, undoable from Recently deleted or the toast.',
-    'Link': 'Where a replayed or loaded tracker comes from.',
+    'Link': 'Where a replayed or loaded history comes from.',
     'Mapping': 'The names a replay used in place of the recorded ones, applied before names resolve.',
     'Membership': 'Which steps a group held: a run of consecutive steps of one branch, from its first to its last.',
     'NameMap': 'One name used in place of another.',
-    'Note': "A note on a step, a branch, a turn or the tracker: history metadata, never part of a step's identity.",
+    'Note': "A note on a step, a branch, a turn or the history: history metadata, never part of a step's identity.",
     'OutsideAct': 'What a turn did outside the state that no undo takes back (a vote published, a file written): no step records it.',
+    'OwnLibraryFile': "One of the person's own library files (gene sets, networks, interactions, cell type models) a session's steps name, which the file carries the content of. A file of the library itself is named in the steps by its entry, version and digest, and is never carried.",
     'Patch': 'The exact records an edit replaced or removed (before) or made (after), by id: in before only, it removed them; in after only, it made them.',
-    'Pause': "A tracker's recording, paused: since when, who acted, and what differs from its head.",
-    'Provenance': "One apply, recorded in uns['cellucid']['history_applied'] (misc / metadata in R).",
+    'Pause': "A history's recording, paused: since when, who acted, and what differs from its head.",
+    'Provenance': "One apply, or one pull from a viewer that renamed something, recorded in uns['cellucid']['history_applied'] (misc / metadata in R).",
     'Reads': "What a step's result depends on, as recorded: the value hash of each state domain its action reads, and another branch's tip for a view of a branch.",
-    'Removal': 'A tracker in Recently deleted.',
-    'Renamed': 'One rename an apply made.',
+    'Removal': 'A history in Recently deleted.',
+    'Renamed': 'One rename an apply made. Those of one apply are made at once; one that makes categories one lists each of them, the one whose name they take as renamed to itself.',
     'ReplayEntry': 'What became of one step of a replay.',
     'ReplayMissing': 'A name a replayed step gave that resolves to nothing here.',
     'ReplayOf': 'The recorded step a replayed step was made from.',
     'Requires': 'The dataset fields a state uses.',
     'Scope': 'What a Share or a Save chose to include.',
-    'ScopeBranches': 'The branches of one tracker a share includes.',
-    'Session': 'A session file as read: its header and every tracker it holds.',
+    'ScopeBranches': 'The branches of one history a share includes.',
+    'Session': 'A session file as read: its header and every history it holds.',
     'Skipped': 'One change an apply did not make.',
     'Squash': 'What a squashed step stands for: why it was made and from what.',
     'StaleInput': 'One input a stale step read that changed, as the history that wrote the file told it.',
-    'StaleStep': "A step whose result no longer matches what it read, at its tracker's head in the file: what the web app's history computed when it wrote the file (each input compared by the part its domain's owner names), which a reader takes as it is.",
-    'Start': 'What a tracker started from.',
+    'StaleStep': "A step whose result no longer matches what it read, at its history's head in the file: what the web app's history computed when it wrote the file (each input compared by the part its domain's owner names), which a reader takes as it is.",
+    'Start': 'What a history started from.',
     'Step': 'One action as recorded, or the root (which records none).',
-    'Tracker': 'One tree of steps on the dataset, with its branches, turns, notes and journal.',
-    'TrackerName': 'A tracker as a link names it.',
-    'TrackerPatch': 'Tracker fields a journal entry replaced.',
     'Turn': 'One agent or notebook turn: its steps undo together; what it did outside the state stays done.',
 }
 #: The rules each record keeps beyond its fields' types.
 INVARIANTS: Final[_Mapping[str, tuple[str, ...]]] = {
     'By': ('agent is set exactly when origin is "agent"; model only for an agent.', 'host is set exactly when origin is "host".', 'turn is set only for an agent or a host.'),
     'CellOrder': ('embedding and dimension are both set (a digest over a stored embedding) or both null (over the obs names).',),
-    'History': ('Tracker ids are unique; names of trackers not removed are unique by key and none has the form of a tracker id.', 'The active tracker is one of them and is not removed.'),
-    'JournalEntry': ('before and after are set exactly until it is purged, and replace the same tracker fields.', 'A group edit (group.*) records memberships, never steps.', 'A load (a tracker loaded beside the others from a file) records no change of its own: both patches are empty; undoing it removes the tracker to Recently deleted.', "A squash makes one squashed step (cause steps) with the id of the last step it replaced (the one exception to ids never being reused), the first one's parent and the last one's children; the replaced steps are consecutive steps of one branch; its count adds up theirs (a squashed one counts its own); it carries their notes and bookmarks; it keeps a group only when every replaced step was in it."),
+    'Histories': ('History ids are unique; names of histories not removed are unique by key and none has the form of a history id.', 'The active history is one of them and is not removed.'),
+    'History': ('Steps, branches and the journal are listed in id order; every id is below its counter (nextStep, …).', "One root (s0); every step is its parent's child and every child its step's.", 'Exactly one branch has no fork step (base null); it holds the root.', 'The steps of a branch form one line, from the child of its base to its tip, with no other step.', 'A branch does not fork from its own step.', 'Branch and group names are unique by key, and none has the form of an id of its kind; bookmarks are unique by key.', 'Every group has at least one step; its steps (those naming it) are consecutive steps of one branch.', "A group never cuts a run of one turn's consecutive steps on its branch: a step and its parent on the same branch, of the same turn, are in the same group (or both in none). A turn acting again after someone else's step starts a new run.", 'A paused history names who paused it, then who acted while paused, each once.', 'Bookmarks are unique by key across steps and the bookmarks squashed steps carry; a squashed step holds the notes it carries.', "The head is on the path of the active branch's tip; an archived active branch holds the head.", 'The main branch is not archived.', 'Note ids are unique across the history (its notes, branches, groups, steps and turns).', "Every step's turn is one of its turns; the root is by whoever started the history.", 'A removed history keeps its removal (an unpurged remove entry) in its journal.'),
+    'JournalEntry': ('before and after are set exactly until it is purged, and replace the same history fields.', 'A group edit (group.*) records memberships, never steps.', 'A load (a history loaded beside the others from a file) records no change of its own: both patches are empty; undoing it removes the history to Recently deleted.', "A squash makes one squashed step (cause steps) with the id of the last step it replaced (the one exception to ids never being reused), the first one's parent and the last one's children; the replaced steps are consecutive steps of one branch; its count adds up theirs (a squashed one counts its own); it carries their notes and bookmarks; it keeps a group only when every replaced step was in it."),
     'Note': ('fromReply only for a note by an agent.',),
     'Patch': ('memberships run from an earlier step to a later one, one per group.',),
     'Pause': ('by is not empty and names each author once.',),
-    'Session': ('scope.trackers names exactly its trackers, in order; scope.branches only theirs.', 'actions stamp exactly each action type and version its steps use (journal included), sorted by type then version.', 'No tracker keeps a paused draft (a file squashes it first).', 'What scope leaves out is not held: no conversation without chats, no journal without journal, no note or bookmark without notes.', 'scope.content steps has results recompute.', 'scope.content state holds one tracker of one branch: the root and one squashed step (cause share), shown, with no turn, group, note, journal or conversation, and names nobody (every by the person or the opening).', 'stale names steps of its trackers, tracker by tracker in their order, each once, in path order.'),
+    'Session': ('scope.histories names exactly its histories, in order; scope.branches only theirs.', 'actions stamp exactly each action type and version its steps use (journal included), sorted by type then version.', 'No history keeps a paused draft (a file squashes it first).', 'What scope leaves out is not held: no conversation without chats, no journal without journal, no note or bookmark without notes.', 'scope.content steps has results recompute.', 'scope.content state holds one history of one branch: the root and one squashed step (cause share), shown, with no turn, group, note, journal or conversation, and names nobody (every by the person or the opening).', 'stale names steps of its histories, history by history in their order, each once, in path order.'),
     'Squash': ('count is set exactly for steps and clear (the steps it replaced); paused and share leave it null.', 'by names each author once, in the order they first acted; it is empty exactly for share.', 'carried is empty but for cause steps.'),
-    'StaleStep': ("step is an applied step on the path from its tracker's root to its head.", 'inputs is not empty; each is an input the step read (a key of its reads), once, in the order of x-readInputs.', "Each input's cause is null or a step on that path other than the step: before it exactly when during, else after it; history's is null and never during.", "cause is the input cause that comes first on the path, or null when every input's is."),
+    'StaleStep': ("step is an applied step on the path from its history's root to its head.", 'inputs is not empty; each is an input the step read (a key of its reads), once, in the order of x-readInputs.', "Each input's cause is null or a step on that path other than the step: before it exactly when during, else after it; history's is null and never during.", "cause is the input cause that comes first on the path, or null when every input's is."),
     'Start': ('from is set exactly for replay and import; report exactly for replay; mapping only for replay.', 'An import names its file (from.file).'),
-    'Step': ('kind is root exactly for the root, s0: no parent, no action (type, params, v, code null; touches, before, reads empty; merged 1; ms null; status applied; no group).', "Every other step's id is greater than its parent's.", 'An action names its type, its parameters and their version (v); an outside change its type (history.outside-change) and parameters; a squashed step none of them (type, params, v, code, coalesceKey, replayOf null) and says what it stands for (squashed).', 'squashed is set exactly for kind squashed; v only for kind action; sentence and views are there exactly for kind action.', 'touches are distinct, in domain order, and before and after hold exactly those domains.', 'unapplicable steps say why (reason).', 'until is not before at.', 'kind is outside exactly when type is history.outside-change, and exactly when by.origin is "outside".'),
-    'Tracker': ('Steps, branches and the journal are listed in id order; every id is below its counter (nextStep, …).', "One root (s0); every step is its parent's child and every child its step's.", 'Exactly one branch has no fork step (base null); it holds the root.', 'The steps of a branch form one line, from the child of its base to its tip, with no other step.', 'A branch does not fork from its own step.', 'Branch and group names are unique by key, and none has the form of an id of its kind; bookmarks are unique by key.', 'Every group has at least one step; its steps (those naming it) are consecutive steps of one branch.', "A group never cuts a run of one turn's consecutive steps on its branch: a step and its parent on the same branch, of the same turn, are in the same group (or both in none). A turn acting again after someone else's step starts a new run.", 'A paused tracker names who paused it, then who acted while paused, each once.', 'Bookmarks are unique by key across steps and the bookmarks squashed steps carry; a squashed step holds the notes it carries.', "The head is on the path of the active branch's tip; an archived active branch holds the head.", 'The main branch is not archived.', 'Note ids are unique across the tracker (its notes, branches, groups, steps and turns).', "Every step's turn is one of its turns; the root is by whoever started the tracker.", 'A removed tracker keeps its removal (an unpurged tracker.remove entry) in its journal.'),
-    'Turn': ("by.origin is agent or host, and by.turn is the turn's id.", 'Every turn has at least one step of its tracker.'),
+    'Step': ('kind is root exactly for the root, s0: no parent, no action (type, params, v, code null; touches, before, reads empty; readAt null; merged 1; ms null; status applied; no group).', "Every other step's id is greater than its parent's.", 'An action names its type, its parameters and their version (v); an outside change its type (history.outside-change) and parameters; a squashed step none of them (type, params, v, code, coalesceKey, replayOf null) and says what it stands for (squashed).', 'squashed is set exactly for kind squashed; v only for kind action; sentence and views are there exactly for kind action.', 'touches are distinct, in domain order, and before and after hold exactly those domains.', 'unapplicable steps say why (reason).', 'until is not before at.', 'readAt is set only for kind action, and is numbered before the step; the step it names may have been deleted or squashed since.', 'kind is outside exactly when type is history.outside-change, and exactly when by.origin is "outside".'),
+    'Turn': ("by.origin is agent or host, and by.turn is the turn's id.", 'Every turn has at least one step of its history.'),
 }
 
 
@@ -587,12 +639,24 @@ class ActionStamp:
     version: int
     """The version of its parameters the steps were recorded with (Step.v)."""
     params: str | None
-    """SHA-256 of the shape of that version's params schema (actionParamsShape, canonical JSON) when the writer's catalog is at that version; null for an earlier version, whose upgraders take it forward."""
+    """SHA-256 of the shape of that version's params schema (actionParamsShape, canonical JSON) when the writer's catalog is at that version; null for another version (a step kept from another Cellucid, shown and not applied again)."""
+
+
+@dataclass(frozen=True)
+class AnalysisFoldChange:
+    """What the log2 fold changes of an analysis result are made of, and what said so."""
+
+    mode: str
+    """log1p: the means after undoing log1p (scanpy's); stored: the means of the values as tested, no log1p undone; log2cpm: a model's coefficient of each sample's log2-CPM; difference: of means, no ratio."""
+    base: float | None
+    """The base of the log1p undone; null for e, and where none was undone."""
+    by: str | None
+    """What said whether the values are logged. run: the analysis logged them itself; chosen: the person, for this run; values: the values themselves; record: the file's uns['log1p']; set: the person, in the data mapping; assumed: nothing, and values that are not counts are taken for log1p ones, as scanpy takes them; negative: nothing, and some are below 0, which the log1p of a count never is. Null where it was not known, and for a model's coefficient or a difference."""
 
 
 @dataclass(frozen=True)
 class AnalysisProvenance:
-    """The cells an analysis result written into an object was computed on."""
+    """What an analysis result written into an object was computed on (an enrichment: what the result it read was): the cells, the matrix it read, and the values it made of that matrix's stored ones, so that it can be repeated."""
 
     cells: int
     """How many cells."""
@@ -600,6 +664,28 @@ class AnalysisProvenance:
     """The digest of the open cells it was computed among (cell-identity.js digest); null when every cell was open."""
     gene_sample: bool
     """Computed on the cells genes were read for (a cell-major file's gene sample)."""
+    matrix: str
+    """The expression matrix it read: X, raw or layer:<name>."""
+    modality: str | None
+    """The MuData modality whose matrix it read; null in an AnnData."""
+    values: AnalysisValues | None
+    """What it made of the matrix's values before it computed; null: the values as stored."""
+    fold_change: AnalysisFoldChange | None
+    """What the fold changes it holds, or that the result it read holds, are made of; null of gene programs, which have none."""
+
+
+@dataclass(frozen=True)
+class AnalysisValues:
+    """The values an analysis result was computed from, made of the ones its matrix stores: each cell scaled to a target total (scanpy's normalize_total), then ln(1 + x) (scanpy's log1p), one or both."""
+
+    normalize: bool
+    """Each cell scaled to the target total."""
+    log1p: bool
+    """Then ln(1 + x)."""
+    target: ExpressionTarget | None
+    """The total each cell was scaled to (its sum is scanpy's target_sum); null when normalize is false."""
+    totals: str | None
+    """The obs column each cell's own total was read from; null when it was the sum of the cell's values in the matrix, as scanpy takes it, and when normalize is false."""
 
 
 @dataclass(frozen=True)
@@ -614,14 +700,18 @@ class AppStamp:
 
 @dataclass(frozen=True)
 class AppliedAnalysis:
-    """One analysis result an apply or a copy wrote into an object as scanpy keeps it, recorded in uns['cellucid']['analyses'] (JSON text: a list of these; misc / metadata in R)."""
+    """One analysis result an apply or a copy wrote into an object, recorded in uns['cellucid']['analyses'] (JSON text: a list of these; misc / metadata in R)."""
 
     kind: str
-    """markers: a Marker genes result, written as scanpy's rank_genes_groups."""
+    """markers: a Marker genes result, written as scanpy's rank_genes_groups; enrichment: an Enrichment result, written as its settings, its gene sets or network and a table of a row a group and set."""
     key: str
-    """Its key in uns (rank_genes_groups, rank_genes_groups_2, ...)."""
+    """Its key in uns (rank_genes_groups, enrichment; the next of a kind numbered: rank_genes_groups_2)."""
+    code: str
+    """The code behind it, as ComputedResult's names it: the analysis's own and that of each computed result it read."""
     provenance: AnalysisProvenance
-    """The cells it was computed on."""
+    """What it was computed on."""
+    clusters: FollowedClusters | None
+    """The numbered clusters its groups are, when they are: every later apply takes the result off the object once it writes others over them."""
 
 
 @dataclass(frozen=True)
@@ -630,12 +720,16 @@ class AppliedComputed:
 
     id: str
     """The SHA-256 of its recipe."""
+    code: str
+    """The code behind the values written, as ComputedResult's names it: values by another code are other values, though the id is the same."""
     method: str
     """The method that made it."""
     recipe: dict[str, Any]
     """Everything its values depend on: the method, its parameters, its inputs, the cells, the seed and the keys."""
     keys: tuple[str, ...]
     """The elements of it the object holds, each as slot/key (obs/leiden, obsm/X_umap, raw.var/highly_variable), <modality>:slot/key for a modality's (rna:obsm/X_pca)."""
+    tables: tuple[str, ...]
+    """Of those, the tables: data frames whose columns have names of their own, kept as they are whatever they say (1 and 2 are two clusters, never the places of two columns)."""
     follows: tuple[FollowedLabeling, ...]
     """Of those, each element by the categories of the labeling its result read (a graph of groups, each group's size), with that labeling: what every later apply holds it to, whether or not its step mounts the result."""
 
@@ -646,8 +740,8 @@ class ApplyPlan:
 
     session_sha256: str
     """The session file's SHA-256."""
-    tracker: str
-    """The tracker."""
+    history: str
+    """The history."""
     branch: str
     """The branch."""
     step: str
@@ -677,7 +771,7 @@ class ApplyPlanRow:
     status: str
     """write, replace (an earlier apply's column, with overwrite; in a save into a Zarr folder, an element an earlier save into it wrote), unchanged (already applied), remove (a computed element the object holds that no longer follows the categories of the labeling it was computed by, which the apply changed; in a save into a Zarr folder also an element an earlier save into it wrote, which the state no longer holds) or not-applied."""
     note: str | None
-    """Why, when not applied or replaced; for a computed element or an analysis result written, the cells it was computed on when they are not every cell."""
+    """Why, when not applied or replaced; for a computed element or an analysis result written, the cells it was computed on when they are not every cell; for an analysis result also the values it was tested on when they are not those stored."""
 
 
 @dataclass(frozen=True)
@@ -697,9 +791,9 @@ class Branch:
     """A line of steps with a unique name, from its fork step to its tip."""
 
     id: str
-    """b<n>, never reused in its tracker."""
+    """b<n>, never reused in its history."""
     name: str
-    """Unique in its tracker (by its key)."""
+    """Unique in its history (by its key)."""
     base: str | None
     """The step it forks from; null for the branch that holds the root."""
     tip: str
@@ -732,8 +826,8 @@ class BranchName:
 class BranchTip:
     """Another branch's last step, an input a kept view of a branch reads."""
 
-    tracker: str
-    """The tracker of the branch."""
+    history: str
+    """The history of the branch."""
     branch: str
     """The branch."""
     tip: str
@@ -749,7 +843,7 @@ class By:
     agent: str | None
     """The agent (Claude, ChatGPT, …) when the origin is agent."""
     model: str | None
-    """The agent's model when known (claude-sonnet-4-6, …)."""
+    """The agent's model when known, by its provider's id."""
     host: str | None
     """The notebook language when the origin is host."""
     person: str | None
@@ -807,9 +901,11 @@ class ComputedCarried:
     """The computed results a session file names (manifest.computed), beside its history: their values travel as array chunks, never inside a state value."""
 
     results: tuple[ComputedResult, ...]
-    """Every result a state value of the file mounts, by id."""
+    """Every result a state value of the file mounts, sorted by id, then by code; each pair once."""
     scopes: dict[str, Any]
     """The cells of every scope a recipe of the file names: the scope's digest to the digest of an array chunk (a Uint32Array of ascending original positions)."""
+    genes: dict[str, Any]
+    """Which genes the rows of its elements on a gene axis are: each axis such an element carries values on (X, raw, mod/<modality> or mod/<modality>/raw) to the digest of its gene names in their order. Where a dataset answers another digest, those values are other genes'."""
 
 
 @dataclass(frozen=True)
@@ -825,17 +921,19 @@ class ComputedElement:
     role: str
     """final: a person asked for it; intermediate: computed on the way."""
     literals: dict[str, Any] | None
-    """What it is beside its arrays: its form (column, array, frame, sparse, value, cell or cells) and what that form names (a column's kind, categories and order; an array's shape; a frame's shape and its column names; a sparse matrix's format and shape; an uns record's JSON, an array inside it named {$part, shape} and a sparse matrix {$sparse, format, shape}, and the labeling its entries are by ({key, categories}) when they are by the categories of one; a cell's original position; cells' original positions are its array). Null when the file does not carry its values."""
+    """What it is beside its arrays: its form (column, array, frame, sparse, value, table, cell, cells or matrix) and what that form names (a column's kind, categories and order; an array's shape; a frame's shape and its column names; a table's columns, each its name, its kind and the texts its codes name; a sparse matrix's format and shape; an uns record's JSON, an array inside it named {$part, shape} and a sparse matrix {$sparse, format, shape}, and the labeling its entries are by ({key, categories}) when they are by the categories of one; a cell's original position; cells' original positions are its array; a matrix's counts, by slot and key, and the elements of its result they are corrected by). Null when the file does not carry its values."""
     arrays: dict[str, Any] | None
     """Its arrays by part (codes, values, mask, indptr, indices, data, or the path of one inside an uns record), each the digest of an array chunk of the file. Null when the file does not carry its values."""
 
 
 @dataclass(frozen=True)
 class ComputedResult:
-    """One computed result the values of a session file name."""
+    """One computed result the values of a session file name, by one code behind its values."""
 
     id: str
     """The SHA-256 of its recipe."""
+    code: str
+    """The code behind its values: every method behind them, its own and that of each computed result it read, with the fingerprint of the code that computed it, as method:fingerprint, sorted, a space between; empty for an array a notebook pushed. The values of one result by another code are another entry."""
     scope: str | None
     """The digest of the cells it was computed on (a key of the file's scopes); null: every cell of the dataset."""
     elements: tuple[ComputedElement, ...]
@@ -866,19 +964,19 @@ class DatasetName:
 
 @dataclass(frozen=True)
 class ExpressionTarget:
-    """The total normalized values scale each cell to: fixed, 10,000; or the median of the cells' totals, a number taken when chosen and kept (a state put back onto another subsample keeps it)."""
+    """The total normalized values scale each cell to: fixed, 10,000; or the median of the cells' totals, a number taken when chosen and kept (a state put back onto another subsample keeps it); or, of proteins, none (clr): each cell is divided by g, the exponential of the mean of ln(1 + x) over its proteins."""
 
     rule: str
-    """fixed (10,000) or median."""
+    """fixed (10,000), median or clr (an analysis of proteins)."""
     sum: float
-    """The total: exactly 10,000 for fixed; for median the median of the cells' totals above 0, above 0."""
+    """The total: exactly 10,000 for fixed; for median the median of the cells' totals above 0, above 0; 1 for clr."""
     cells: int | None
-    """The cells a median was taken over (their totals above 0); null for fixed."""
+    """The cells a median was taken over (their totals above 0); null for fixed and clr."""
 
 
 @dataclass(frozen=True)
 class ExpressionValues:
-    """The expression values the genes were shown and analyzed in at a step (its `expression` value: the Data mapping's Expression values): the transform asked, which never changes the values an object stores."""
+    """The expression values the genes were shown in at a step (its `expression` value: the Data mapping's Expression values): the transform asked, which never changes the values an object stores."""
 
     normalize: bool
     """Each cell scaled to the target total (scanpy's normalize_total(target_sum=<target>))."""
@@ -886,6 +984,30 @@ class ExpressionValues:
     """Then ln(1 + x) (scanpy's log1p); both false: the values as stored."""
     target: ExpressionTarget
     """The total each cell is scaled to, held while normalize is off."""
+    proteins: str
+    """The values of the proteins and hashtags of a CITE-seq dataset, which these switches never scale: raw, their counts as stored; clr, their centered log ratio within each cell; dsb, their values normalized by dsb, a layer of theirs."""
+
+
+@dataclass(frozen=True)
+class FieldValues:
+    """What the cells a session was saved on carried in one obs column of the dataset that its shown state rests on."""
+
+    key: str
+    """The column, by its key in the dataset."""
+    kind: str
+    """How it was read: labels, or numbers."""
+    digest: str
+    """The digest of each cell's label or number (data/field-digest.js)."""
+
+
+@dataclass(frozen=True)
+class FollowedClusters:
+    """The numbered clusters an analysis result is by: the obs column a computation wrote, and which run's values it held."""
+
+    groups: str
+    """The obs column (a modality's as <modality>:<key>)."""
+    of: str
+    """The digest of its values as the result read them."""
 
 
 @dataclass(frozen=True)
@@ -898,6 +1020,10 @@ class FollowedLabeling:
     """The obs column it was computed by (of the element's modality for a modality's)."""
     categories: tuple[str, ...]
     """That column's categories, in order, as computed."""
+    columns: tuple[str, ...] | None
+    """Of a table: its columns that name those categories, each by the name the obs column has for it."""
+    of: str | None
+    """Of numbered clusters a computation wrote: the digest of the values it was computed by. Another run gives its clusters the same numbers, so the values say which they are."""
 
 
 @dataclass(frozen=True)
@@ -905,27 +1031,111 @@ class Group:
     """A named folder over consecutive steps of one branch (metadata only): each of its steps names it (Step.group)."""
 
     id: str
-    """g<n>, never reused in its tracker."""
+    """g<n>, never reused in its history."""
     name: str
-    """Unique in its tracker (by its key)."""
+    """Unique in its history (by its key)."""
     created_at: float | None
     """When it was made."""
     by: By
     """Who made it."""
     notes: tuple[Note, ...]
     """Its notes, oldest first."""
+    as_one: bool | None
+    """True when one press did its steps: Undo and Redo take them together. Left out of any other group, whose steps go one by one."""
+
+
+@dataclass(frozen=True)
+class Histories:
+    """Every history of the open dataset."""
+
+    dataset: DatasetIdentity
+    """The dataset."""
+    active_history: str
+    """The history in use."""
+    histories: tuple[History, ...]
+    """Its histories, in the order they started."""
 
 
 @dataclass(frozen=True)
 class History:
-    """Every tracker of the open dataset."""
+    """One tree of steps on the dataset, with its branches, turns, notes and journal."""
 
+    id: str
+    """t-<uuid>, unique among the dataset's histories."""
+    name: str
+    """Unique among the dataset's histories that are not removed."""
     dataset: DatasetIdentity
     """The dataset."""
-    active_tracker: str
-    """The tracker in use."""
-    trackers: tuple[Tracker, ...]
-    """Its trackers, in the order they started."""
+    created_at: float | None
+    """When it started."""
+    by: By
+    """Who started it (the root step's by)."""
+    start: Start
+    """What it started from."""
+    removed: Removal | None
+    """Set while it is in Recently deleted."""
+    root_id: str
+    """Its root, s0."""
+    head_id: str
+    """The step shown, on the active branch's path."""
+    active_branch: str
+    """The branch redo follows and the panel shows."""
+    main_branch: str
+    """What sharing, replay and load default to."""
+    paused: Pause | None
+    """Null while it records; while paused, changes apply without a step, and resuming adds one squashed step for what differs."""
+    branches: tuple[Branch, ...]
+    """Its branches in id order."""
+    groups: tuple[Group, ...]
+    """Its groups in id order."""
+    step_records: tuple[Step, ...]
+    """Its steps in id order (parents before children)."""
+    turns: tuple[Turn, ...]
+    """Its turns, in the order they started."""
+    notes: tuple[Note, ...]
+    """Notes on the history (the first is its abstract)."""
+    journal: tuple[JournalEntry, ...]
+    """Its structural edits in id order."""
+    chats: tuple[tuple[str, Any], ...]
+    """Conversations kept with it: [conversation id, transcript]."""
+    next_step: int
+    """The number of its next step."""
+    next_branch: int
+    """The number of its next branch."""
+    next_group: int
+    """The number of its next group."""
+    next_note: int
+    """The number of its next note."""
+    next_journal: int
+    """The number of its next journal entry."""
+
+
+@dataclass(frozen=True)
+class HistoryName:
+    """A history as a link names it."""
+
+    id: str
+    """Its id."""
+    name: str
+    """Its name then."""
+
+
+@dataclass(frozen=True)
+class HistoryPatch:
+    """History fields a journal entry replaced."""
+
+    active_branch: str | None
+    """The active branch."""
+    head_id: str | None
+    """The step shown."""
+    main_branch: str | None
+    """The main branch."""
+    name: str | None
+    """The history's name."""
+    notes: tuple[Note, ...] | None
+    """The history's notes."""
+    removed: Removal | None
+    """Whether it was removed."""
 
 
 @dataclass(frozen=True)
@@ -933,7 +1143,7 @@ class JournalEntry:
     """One structural edit of the history, undoable from Recently deleted or the toast."""
 
     id: str
-    """j<n>, never reused in its tracker."""
+    """j<n>, never reused in its history."""
     op: str
     """The edit."""
     at: float | None
@@ -952,16 +1162,16 @@ class JournalEntry:
 
 @dataclass(frozen=True)
 class Link:
-    """Where a replayed or loaded tracker comes from."""
+    """Where a replayed or loaded history comes from."""
 
     dataset: DatasetName
     """The dataset its steps were recorded on."""
-    tracker: TrackerName
-    """The tracker they come from."""
+    history: HistoryName
+    """The history they come from."""
     branch: BranchName | None
-    """The branch replayed; null for a loaded tracker."""
+    """The branch replayed; null for a loaded history."""
     step: str | None
-    """The last step replayed; null for a loaded tracker."""
+    """The last step replayed; null for a loaded history."""
     file: str | None
     """The session file's name, when it came from one."""
     saved: str | None
@@ -1004,10 +1214,10 @@ class NameMap:
 
 @dataclass(frozen=True)
 class Note:
-    """A note on a step, a branch, a turn or the tracker: history metadata, never part of a step's identity."""
+    """A note on a step, a branch, a turn or the history: history metadata, never part of a step's identity."""
 
     id: str
-    """n<n>, unique in its tracker."""
+    """n<n>, unique in its history."""
     text: str
     """Markdown subset: emphasis, inline code, http(s) links; rendered without HTML."""
     by: By
@@ -1033,6 +1243,20 @@ class OutsideAct:
 
 
 @dataclass(frozen=True)
+class OwnLibraryFile:
+    """One of the person's own library files (gene sets, networks, interactions, cell type models) a session's steps name, which the file carries the content of. A file of the library itself is named in the steps by its entry, version and digest, and is never carried."""
+
+    sha256: str
+    """The SHA-256 of its content, by which every option, recipe and result names it."""
+    kind: str
+    """What it is: gene-sets, network, or another kind of the library."""
+    file: str
+    """Its name, as it was opened."""
+    array: str
+    """The digest of the array chunk that holds its content (a Uint8Array: text in the library's own form of its kind)."""
+
+
+@dataclass(frozen=True)
 class Patch:
     """The exact records an edit replaced or removed (before) or made (after), by id: in before only, it removed them; in after only, it made them."""
 
@@ -1046,13 +1270,13 @@ class Patch:
     """Which steps each group held (a group edit records these, never the member steps)."""
     turns: tuple[Turn, ...]
     """Turns."""
-    tracker: TrackerPatch
-    """Tracker fields."""
+    history: HistoryPatch
+    """History fields."""
 
 
 @dataclass(frozen=True)
 class Pause:
-    """A tracker's recording, paused: since when, who acted, and what differs from its head."""
+    """A history's recording, paused: since when, who acted, and what differs from its head."""
 
     at: float | None
     """When recording was paused."""
@@ -1064,16 +1288,16 @@ class Pause:
 
 @dataclass(frozen=True)
 class Provenance:
-    """One apply, recorded in uns['cellucid']['history_applied'] (misc / metadata in R)."""
+    """One apply, or one pull from a viewer that renamed something, recorded in uns['cellucid']['history_applied'] (misc / metadata in R)."""
 
-    session_sha256: str
-    """The session file's SHA-256."""
-    tracker: str
-    """The tracker."""
+    session_sha256: str | None
+    """The session file's SHA-256. Null for a pull: it reads no file."""
+    history: str
+    """The history."""
     branch: str
     """The branch."""
     step: str
-    """The step applied."""
+    """The step applied; for a pull, one whose names it wrote."""
     applied_at: str
     """Canonical ISO time (UTC)."""
     cellucid_version: str
@@ -1094,7 +1318,7 @@ class Provenance:
 
 @dataclass(frozen=True)
 class Removal:
-    """A tracker in Recently deleted."""
+    """A history in Recently deleted."""
 
     at: float | None
     """When it was removed."""
@@ -1104,7 +1328,7 @@ class Removal:
 
 @dataclass(frozen=True)
 class Renamed:
-    """One rename an apply made."""
+    """One rename an apply made. Those of one apply are made at once; one that makes categories one lists each of them, the one whose name they take as renamed to itself."""
 
     kind: str
     """A column or a category."""
@@ -1133,7 +1357,7 @@ class ReplayEntry:
     missing: ReplayMissing | None
     """The name it gave that resolves to nothing here (a field, a category or a gene), so another can be used instead; null otherwise."""
     note: str | None
-    """What it was applied with here that it was not recorded with: a cell of the recorded dataset named by its position, left out on another dataset; null otherwise."""
+    """What to check of a step applied on another dataset: a cell it named, left out; a category it names by a number alone, as clusters are, which are numbered anew there; null otherwise."""
 
 
 @dataclass(frozen=True)
@@ -1152,8 +1376,8 @@ class ReplayMissing:
 class ReplayOf:
     """The recorded step a replayed step was made from."""
 
-    tracker: str
-    """Its tracker."""
+    history: str
+    """Its history."""
     step: str
     """Its step."""
     dataset: DatasetName
@@ -1174,12 +1398,12 @@ class Requires:
 class Scope:
     """What a Share or a Save chose to include."""
 
-    trackers: tuple[str, ...]
-    """The trackers included."""
+    histories: tuple[str, ...]
+    """The histories included."""
     branches: tuple[ScopeBranches, ...]
-    """The branches included, per tracker."""
+    """The branches included, per history."""
     content: str
-    """history: the trackers and branches with their values; state: the current state only (one tracker: the root and one squashed step); steps: steps only, no values (a replay plan)."""
+    """history: the histories and branches with their values; state: the current state only (one history: the root and one squashed step); steps: steps only, no values (a replay plan)."""
     results: str
     """include: analysis results kept, and the values of the computed results a person asked for (a clustering, an embedding); recompute: left out, computed again on open from their recorded inputs (always so for steps)."""
     notes: bool
@@ -1191,24 +1415,26 @@ class Scope:
     times: str
     """exact; dates (each time rounded down to its UTC day); none (every time null)."""
     source: str
-    """full: where the dataset opens from; name: its name only (source null)."""
+    """full: where the dataset opens from, and its citation; name: its name only (source and citation null)."""
     intermediates: str | None
     """recompute: the values of what was computed on the way to a result (a neighbor graph) are left out and computed again when first needed (always so for steps); include: kept. A file leaves it out for recompute, as every file written before it existed does."""
+    library: str | None
+    """include: the content of the person's own library files its steps name goes with the file; leave-out: their names alone, in the steps, so what they made is shown and is made again only where the same files are opened. A file leaves it out for include."""
 
 
 @dataclass(frozen=True)
 class ScopeBranches:
-    """The branches of one tracker a share includes."""
+    """The branches of one history a share includes."""
 
-    tracker: str
-    """The tracker."""
+    history: str
+    """The history."""
     branches: tuple[str, ...]
     """Its branches included."""
 
 
 @dataclass(frozen=True)
 class Session:
-    """A session file as read: its header and every tracker it holds."""
+    """A session file as read: its header and every history it holds."""
 
     created_at: str
     """Canonical ISO time of the save."""
@@ -1228,14 +1454,20 @@ class Session:
     """The subsample it was saved on (cell-subset-record.js)."""
     genes: dict[str, Any] | None
     """The cells genes were read for."""
+    field_values: tuple[FieldValues, ...]
+    """The obs columns its shown state rests on, as its cells carried them, sorted by key: what a load or an apply compares with the cells there."""
+    citation: str | None
+    """How the dataset is to be cited, one line (its text, then its address), or null where it names none or was shared by its name only."""
     computed: ComputedCarried
     """The computed results its values name, with the values it carries of them."""
-    active_tracker: str
-    """The tracker shown."""
-    trackers: tuple[Tracker, ...]
-    """Its trackers."""
+    library: tuple[OwnLibraryFile, ...]
+    """The person's own library files its steps name, sorted by digest; one that was not in the browser that wrote the file is not here."""
+    active_history: str
+    """The history shown."""
+    histories: tuple[History, ...]
+    """Its histories."""
     stale: tuple[StaleStep, ...]
-    """Every step stale at its tracker's head, tracker by tracker in the order of trackers, then in path order: the web app's reading, written with the file (a reader that cannot compare values by part takes it as it is)."""
+    """Every step stale at its history's head, history by history in the order of histories, then in path order: the web app's reading, written with the file (a reader that cannot compare values by part takes it as it is)."""
 
 
 @dataclass(frozen=True)
@@ -1280,12 +1512,12 @@ class StaleInput:
 
 @dataclass(frozen=True)
 class StaleStep:
-    """A step whose result no longer matches what it read, at its tracker's head in the file: what the web app's history computed when it wrote the file (each input compared by the part its domain's owner names), which a reader takes as it is."""
+    """A step whose result no longer matches what it read, at its history's head in the file: what the web app's history computed when it wrote the file (each input compared by the part its domain's owner names), which a reader takes as it is."""
 
-    tracker: str
-    """Its tracker."""
+    history: str
+    """Its history."""
     step: str
-    """The step, on the path from the root to the tracker's head."""
+    """The step, on the path from the root to the history's head."""
     cause: str | None
     """The step it is stale from: the earliest of its inputs' causes; null when none of them is in the history."""
     inputs: tuple[StaleInput, ...]
@@ -1294,7 +1526,7 @@ class StaleStep:
 
 @dataclass(frozen=True)
 class Start:
-    """What a tracker started from."""
+    """What a history started from."""
 
     kind: str
     """opened, shown, replay or import."""
@@ -1348,6 +1580,8 @@ class Step:
     """Each touched domain's value hash after it (the root: every domain)."""
     reads: dict[str, Any]
     """Each input its action declares (reads), as it was when it was recorded."""
+    read_at: str | None
+    """A step whose result was prepared before it landed (a computation, an analysis): the last step on its path whose state held everything it read. Null for every other step, and when no state of its path held it. What describes the work or does it again takes the step there (x-stepOrder)."""
     status: str
     """Whether it still applies."""
     reason: str | None
@@ -1363,95 +1597,13 @@ class Step:
     notes: tuple[Note, ...]
     """Its notes, oldest first."""
     bookmark: str | None
-    """Its bookmark, unique in its tracker."""
+    """Its bookmark, unique in its history."""
     group: str | None
     """The group it is in, or null."""
     sentence: str | None
     """An action's: what it did, as the methods text says it: what was done, on which cells and fields, with which inputs and results (the catalog's sentence), then the views it changed ("in View 2") and the action that required it (", for Compute Leiden"). Left out of the root, an outside change and a squashed step."""
     views: tuple[str, ...] | None
     """An action's: the views it changed, as the Compare views list numbered them then ("View 2"), when several were open and it changed some of them, not all, and its label names none; empty otherwise. Its row shows them beside its label; its sentence names them with their labels. Left out of the root, an outside change and a squashed step."""
-
-
-@dataclass(frozen=True)
-class Tracker:
-    """One tree of steps on the dataset, with its branches, turns, notes and journal."""
-
-    id: str
-    """t-<uuid>, unique in its history."""
-    name: str
-    """Unique among the history's trackers that are not removed."""
-    dataset: DatasetIdentity
-    """The dataset."""
-    created_at: float | None
-    """When it started."""
-    by: By
-    """Who started it (the root step's by)."""
-    start: Start
-    """What it started from."""
-    removed: Removal | None
-    """Set while it is in Recently deleted."""
-    root_id: str
-    """Its root, s0."""
-    head_id: str
-    """The step shown, on the active branch's path."""
-    active_branch: str
-    """The branch redo follows and the panel shows."""
-    main_branch: str
-    """What sharing, replay and load default to."""
-    paused: Pause | None
-    """Null while it records; while paused, changes apply without a step, and resuming adds one squashed step for what differs."""
-    branches: tuple[Branch, ...]
-    """Its branches in id order."""
-    groups: tuple[Group, ...]
-    """Its groups in id order."""
-    step_records: tuple[Step, ...]
-    """Its steps in id order (parents before children)."""
-    turns: tuple[Turn, ...]
-    """Its turns, in the order they started."""
-    notes: tuple[Note, ...]
-    """Notes on the tracker (the first is its abstract)."""
-    journal: tuple[JournalEntry, ...]
-    """Its structural edits in id order."""
-    chats: tuple[tuple[str, Any], ...]
-    """Conversations kept with it: [conversation id, transcript]."""
-    next_step: int
-    """The number of its next step."""
-    next_branch: int
-    """The number of its next branch."""
-    next_group: int
-    """The number of its next group."""
-    next_note: int
-    """The number of its next note."""
-    next_journal: int
-    """The number of its next journal entry."""
-
-
-@dataclass(frozen=True)
-class TrackerName:
-    """A tracker as a link names it."""
-
-    id: str
-    """Its id."""
-    name: str
-    """Its name then."""
-
-
-@dataclass(frozen=True)
-class TrackerPatch:
-    """Tracker fields a journal entry replaced."""
-
-    active_branch: str | None
-    """The active branch."""
-    head_id: str | None
-    """The step shown."""
-    main_branch: str | None
-    """The main branch."""
-    name: str | None
-    """The tracker's name."""
-    notes: tuple[Note, ...] | None
-    """The tracker's notes."""
-    removed: Removal | None
-    """Whether it was removed."""
 
 
 @dataclass(frozen=True)

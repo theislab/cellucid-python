@@ -13,8 +13,13 @@ the same order. Every column is stored, with the encodings of
 
 - `var.index` names the genes. Usually these are stable ids (Ensembl) or
   symbols; repeated names are made unique (`MATR3`, `MATR3-1`) and reported.
-- With pandas' default `0 … n-1` index, `var_gene_id_column` names the genes;
-  with neither, the call is refused:
+  What each gene was called is kept in `var['cellucid_original_name']`, so that the
+  viewer still knows a name of two genes from a gene's own
+  ({ref}`gene-names-shared`). Give `prepare()` the names as they came, before
+  `adata.var_names_make_unique()`, which keeps no such record.
+- With pandas' default `0 … n-1` index, the genes take the names `data` or a
+  `gene_expression` data frame has for them, else those in
+  `var_gene_id_column`; with none, the call is refused:
 
   ```text
   The genes have no names: give var an index of gene identifiers, or pass var_gene_id_column naming the var column that holds them.
@@ -39,8 +44,8 @@ cellucid.prepare(
 
 The column is stored as it is and named in
 `uns['cellucid']['defaults']['geneIdColumn']`. The viewer reads it, fills an
-empty value with the row's index name, and makes repeated names unique; what
-that changes is printed when the file is written:
+empty value with the row's index name (after the index was made unique), and
+makes repeated names unique; what that changes is printed when the file is written:
 
 ```text
 Gene names from var column 'gene_symbols': 3 duplicate names were made unique, e.g. 'MATR3' → 'MATR3-1'.

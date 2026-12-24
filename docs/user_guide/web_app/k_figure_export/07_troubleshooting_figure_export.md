@@ -18,7 +18,7 @@ This checklist resolves a large fraction of figure export reports:
 
 1) **Confirm the active view**
    - In multiview grid compare, click inside the panel you intend to export.
-   - If you meant to export all panels, ensure you are in **grid compare** and have **Export all views (split-view)** enabled.
+   - If you meant to export all panels, ensure you are in **Grid compare** and have **Export all views (split-view)** enabled.
 
 2) **Confirm visibility**
    - Check filters/visibility: exporting “0 visible points” produces an empty plot (see {doc}`06_edge_cases`).
@@ -55,26 +55,17 @@ Common blockers and what they mean:
   WebGL2 or the required camera matrices are unavailable. Restore that capability
   before exporting.
 
-- **“Connectivity overlay not exported”**  
-  Connectivity edges are visible, but figure export covers the point layer only.
-  Press **Turn off edges and export** in the dialog, or turn the edges off
-  yourself and export again. The velocity overlay does not block: the figure
-  draws its field as arrows on a grid ({doc}`06_edge_cases`).
-
-- **“Volumetric smoke cloud render mode not exported”**  
-  The viewer is drawing a volumetric density field, but figure export renders
-  the point layer only, so the file would show different data from the active
-  view. Switch the render mode to **Points** before exporting.
+- **“The smoke cloud cannot be drawn as vector circles”**  
+  The view is drawn as a volumetric smoke cloud, and the strategy (**Full
+  vector** or **Optimized vector**) writes each cell as a circle. Choose
+  **Hybrid** or **PNG**, which draw the cloud as the screen does, or set
+  `Render mode` to **Points**.
 
 - **“Density ink cannot be drawn as vector circles”**  
   The view is drawn in the `Density ink` shader quality, a density summed over
-  the cells, and the SVG strategy (**Full vector** or **Optimized vector**)
+  the cells, and the strategy (**Full vector** or **Optimized vector**)
   writes each cell as a circle. Choose **Hybrid** or **PNG**, which draw the
   ink as the screen does, or another shader quality.
-
-- **“Active render mode unavailable”**  
-  The render-mode control could not be read, so the mode the viewer is drawing
-  with cannot be confirmed. Restore the rendering controls before exporting.
 
 There is no “export anyway” action: resolve every listed blocker first.
 
@@ -91,7 +82,7 @@ There is no “export anyway” action: resolve every listed blocker first.
 
 ### How to confirm
 
-- Try exporting a tiny PNG (e.g., 600×450 at 150 DPI).
+- Try exporting a tiny PNG (e.g., 90 mm wide at 150 DPI).
 - Check your browser downloads UI (downloads tray/arrow).
 - Open the developer console and look for `[FigureExport]` errors.
 - Try an incognito/private window (extensions disabled).
@@ -110,7 +101,7 @@ There is no “export anyway” action: resolve every listed blocker first.
 
 ---
 
-## Symptom: “Export failed” (error toast/notification)
+## Symptom: the export's card ends red (or a notification reads “Export failed”)
 
 ### Likely causes (ordered)
 
@@ -122,19 +113,20 @@ There is no “export anyway” action: resolve every listed blocker first.
 
 - Try a smaller export (a narrower width; 150 DPI).
 - Try exporting **SVG** (Hybrid) instead of a huge PNG, or vice versa.
-- Check the browser console for the exact error message.
+- Read the card's (i): it gives the reason, and the exact error under it (also in
+  the browser console).
 
 ### Fix
 
 1) Reduce the width and/or DPI.
 2) Switch strategy:
-   - Large dataset → Hybrid SVG or PNG.
+   - Large dataset → Hybrid (SVG or PDF) or PNG.
    - Medium dataset → Optimized vector.
 3) If the error message mentions a missing viewer method (for example, `getViewPositions`), file a bug with the exact error text and the steps that produced it.
 
 ---
 
-## Symptom: “SVG is enormous / crashes Illustrator”
+## Symptom: “The SVG or the PDF is enormous / crashes Illustrator”
 
 ### Likely causes (ordered)
 
@@ -145,13 +137,13 @@ There is no “export anyway” action: resolve every listed blocker first.
 
 ### How to confirm
 
-- Check the SVG file size (hundreds of MB is a red flag).
-- Open the SVG in a web browser first (fast validity check).
+- Check the file's size (hundreds of MB is a red flag).
+- Open it in a web browser first (fast validity check).
 - Export again using **Hybrid** or **Optimized vector** and compare file sizes.
 
 ### Fix
 
-1) Export **Hybrid SVG** (recommended for large datasets and most 3D exports).
+1) Export it as **Hybrid** (recommended for large datasets and most 3D exports).
 2) If you need fully vector points, use **Optimized vector** and tune the “Keep” point count.
 3) Reduce legend complexity:
    - move legend to bottom,
@@ -161,7 +153,7 @@ There is no “export anyway” action: resolve every listed blocker first.
 
 ### Prevention
 
-- An SVG is Full vector until you choose another strategy, and Full vector has no automatic size guard: for a large dataset choose Hybrid or Optimized vector.
+- An SVG or a PDF is Full vector until you choose another strategy, and Full vector refuses no size: the **Download** group says how large it will be at most before you press Export. For a large dataset choose Hybrid or Optimized vector.
 - Use {doc}`04_quality_knobs_and_best_practices` as your sizing/strategy playbook.
 
 ---
@@ -170,14 +162,14 @@ There is no “export anyway” action: resolve every listed blocker first.
 
 ### Likely causes (ordered)
 
-- Export background differs (e.g., White vs Match viewer).
+- The figure is on white paper, the viewer on its own background.
 - You changed the active view/field/filters right before export and are looking at a different state than you think.
 - A narrow figure scaled up later looks blurry (and its text no longer the size it was set in); export at the width it is printed.
 
 ### How to confirm
 
 - Export a small PNG first (to verify state capture works).
-- Export again with **Match viewer** background and compare.
+- Export again with **Background: Match viewer** and compare.
 - Confirm that no **Export blocked** dialog remains unresolved.
 
 ### Fix
@@ -271,7 +263,7 @@ field individually. See {doc}`05_metadata_and_provenance`.
 
 ### Likely causes (ordered)
 
-- You are not in **grid compare** mode (multi-panel export is tied to grid layout mode).
+- You are not in **Grid compare** (multi-panel export is tied to grid layout mode).
 - You have no snapshot views (only the live view exists).
 - The “Export all views (split-view)” option was not enabled at export time.
 
@@ -310,15 +302,19 @@ field individually. See {doc}`05_metadata_and_provenance`.
 
 ---
 
-## Symptom: “Connectivity/edges are missing in the export”
+## Symptom: “The export has fewer connectivity edges than the graph”
 
-This is expected in the current export implementation:
-- exports include the point layer (and point-based overlays),
-- connectivity lines/edges are not exported.
+A figure draws the edges the view shows, and the view shows the visible edges
+up to **Max edges** (the same ones every time), as the screen does. The
+metadata says how many (`Connectivity edges: 250,000 of 1,204,113 visible
+edges`).
 
-Workarounds:
-- Export a point-only figure and add edges via a separate plotting workflow (and document it).
-- If edges are critical, file a feature request with a concrete example and target use case.
+Fix:
+- Raise **Max edges** in the connectivity controls before exporting; the
+  figure follows it.
+- In a Full vector or Optimized vector SVG every edge is an element: hundreds of
+  thousands of edges make a file of tens of megabytes. **Hybrid** or PNG keep
+  them in the raster.
 
 ---
 
@@ -340,7 +336,7 @@ is and is not written is {ref}`figure-export-source-file-privacy`.
 
 See {doc}`05_metadata_and_provenance` for:
 - how to inspect metadata,
-- how to strip metadata from PNG/SVG if needed,
+- how to strip metadata from PNG/SVG/PDF if needed,
 - and how to share “data + session + figures” without leaking a private URL or a
   folder name you did not mean to publish.
 ---

@@ -69,8 +69,8 @@ Below the list:
 | Setting | What it does | Starts at |
 |---|---|---|
 | **Default speed** | How fast the camera travels on a transition left to auto. Keyframes with a set time keep it. | Slow |
-| **Position interpolation** | The camera's route: **Catmull-Rom spline** (a smooth curve through every keyframe), **Linear** (straight segments) or **Bezier** | Catmull-Rom spline |
-| **Rotation interpolation** | How the camera turns: **SLERP (smooth)** or **Linear (Euler)** | SLERP (smooth) |
+| **Path shape** | The camera's route: **Smooth curve** (through every keyframe, a Catmull-Rom spline), **Straight** (straight segments) or **Bezier** (a cubic Bézier curve between keyframes) | Smooth curve |
+| **Turning** | How the camera turns: **Smooth** (at an even rate along the shortest arc, SLERP) or **Direct** (each angle on its own, Euler angles) | Smooth |
 | **Easing** | How the whole path starts and ends: **Linear**, **Ease in-out**, **Ease in**, **Ease out** | Linear |
 | **Loop playback** | Play the path again from the start when it ends | Off |
 | **Autoplay** | Start a ready path at once, and start it when a session saved with Autoplay on is loaded | Off |
@@ -104,10 +104,8 @@ was up.
 - **Easing is how the path starts and ends**: **Ease in-out** starts from
   rest and comes to rest at the last keyframe, **Ease in** and **Ease out**
   one of the two, **Linear** moves at once and stops at once. It never
-  stretches one transition at another's expense. (Before 0.9.8 easing
-  warped the whole timeline: in an eased path the middle transitions played
-  at about half their time and the first and last at about twice.)
-- **Catmull-Rom** (the default) is the smooth one: the camera's speed does
+  stretches one transition at another's expense.
+- **Smooth curve** (the default) is the smooth one: the camera's speed does
   not jolt at a keyframe, even when the transitions on either side have
   different times, and no coordinate overshoots the keyframes on either
   side. The camera never comes closer to the cells than the keyframes it

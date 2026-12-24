@@ -17,9 +17,12 @@ reader of the app.
 | --- | --- |
 | ``capture.mjs`` | The engine and the command line. |
 | ``scenarios.mjs`` | The registry of named, reproducible scenarios. |
+| ``pages.mjs`` | Which page shows which picture, and the lines of a page a published picture rewrites. |
 | ``overlay.mjs`` | The pointer and annotation layer, injected into the page. |
 | ``serve-catalog.mjs`` | A loopback host for the AnnData sample catalog (``datasets.json`` and the stores it lists), with range requests. |
-| ``captures.json`` | Generated provenance: one record per captured image. |
+| ``community-annotation-mock.mjs`` | The stand-in for GitHub and its sign-in service the annotation scenarios read. |
+| ``fixtures/`` | The recipes of the files the "open a format" and refusal scenarios open. |
+| ``captures.json`` | Generated provenance: one record per published image. |
 
 It lives in the **Python repository** rather than the web repository for three
 reasons. The artifact it produces — ``docs/_static/screenshots/**`` — lives
@@ -38,36 +41,51 @@ browsers and the Playwright build are already provisioned.
 ```sh
 cd cellucid-python/docs/_tooling/screenshots
 
-node capture.mjs list                                   # the registry
-node capture.mjs shoot <id> [<id> ...] --out /some/dir  # write PNGs to a scratch dir
-node capture.mjs shoot --all --out /some/dir
-node capture.mjs shoot <id> --emit                      # write into _static/screenshots/
+node capture.mjs shoot --all --emit                     # recapture every picture of the documentation
+node capture.mjs shoot <id> [<id> ...] --emit           # the ones named
+
+node capture.mjs list                                   # the registry, and the pages that show each picture
+node capture.mjs shoot <id> [<id> ...] --out /some/dir  # write the images to a scratch folder
 node capture.mjs check <id> [<id> ...]                  # recapture and diff against captures.json
 ```
 
-``shoot`` prints, for every image, the exact ``{figure}`` block to paste,
-already carrying the correct ``:width:``.
+In the maintainers' workspace, Node and the browsers are those of its image:
+run each command through the image's runner, ``cx``, inside a Slurm job.
+``cx`` also has the ``python3``, ``Rscript`` and ``cellucid`` some scenarios
+run (section 3, ``requires``).
+
+**A recapture is the first command and nothing else.** For each picture
+``--emit`` writes the image, its record in ``captures.json``, and, in every
+page that shows it, its width and its description (the scenario's
+``describes``, as ``:alt:``). A figure that still names a placeholder (section 6)
+is pointed at the image and the placeholder is deleted. The captions are the
+pages' own and are not touched. Each picture is published whole before the next
+starts, so a run that is stopped, or in which a scenario fails, leaves nothing
+half done; the last line of a run with failures is the list of ids to run
+again.
+
+Then **open every image whose bytes changed** beside its caption and its
+``describes``: the tool proves that the steps ran, never that the picture still
+shows what the sentence says. Section 8 has the checks to run last.
 
 ### Ports
 
 The tool starts the web repository's own browser-test server and reads the same
-two variables that server does, plus one of its own:
+two variables that server does, plus one of its own. ``cx`` hands every run a
+free pair of the first two:
 
 | Variable | Default | Serves |
 | --- | --- | --- |
 | ``CELLUCID_BROWSER_TEST_PORT`` | 4173 | the application |
 | ``CELLUCID_BROWSER_TEST_SAMPLE_PORT`` | main + 1 | the permissive-CORS mirror |
-| ``CELLUCID_DOCS_CATALOG_PORT`` | main + 2 | ``cellucid-datasets/anndata/`` (``?sampleCatalog=``) |
+| ``CELLUCID_DOCS_CATALOG_PORT`` | a free one | ``cellucid-datasets/anndata/`` (``?sampleCatalog=``) |
 
-**Check the defaults are free before you run.** A browser-test run or another
-capture run may already hold them, and the server refuses to bind rather than
-adopting someone else's. Move all three together:
+Without ``cx``, **check that the defaults are free before you run.** A
+browser-test run or another capture run may already hold them, and the server
+refuses to bind rather than adopting someone else's:
 
 ```sh
-CELLUCID_BROWSER_TEST_PORT=4213 \
-CELLUCID_BROWSER_TEST_SAMPLE_PORT=4214 \
-CELLUCID_DOCS_CATALOG_PORT=4215 \
-node capture.mjs shoot --all --out /tmp/shots
+CELLUCID_BROWSER_TEST_PORT=4213 node capture.mjs shoot --all --out /tmp/shots
 ```
 
 ### Data
@@ -82,14 +100,14 @@ names the path it looked for. A reader has to recognize the picture as the app
 they are using, and a 120-cell synthetic fixture does not look like single-cell
 data.
 
-Available ids: ``suo``, ``garcia``, ``he``, ``kanemaru``, ``pancreas``,
-``pbmc10k``.
+Available ids: ``kang``, ``suo``, ``pancreas``, ``maynard``, ``papalexi``, ``wu``,
+``pbmc10k``, ``pbmc10k-umap``, ``pbmc5k-protein``, ``garcia``, ``he``, ``kanemaru``.
 
 **Prefer ``pancreas`` unless the page is about scale.** 3,696 cells, 3,753
 genes, 1D/2D/3D embeddings, connectivity, vector fields, two genuinely
 continuous observation fields, and eight named cell types. It loads in seconds
-and every analysis mode completes on it. ``suo`` is 562k cells and will make
-every capture slow for no editorial gain.
+and every analysis mode completes on it. ``suo`` is over half a million cells and
+will make every capture slow for no editorial gain.
 
 ``pbmc10k`` (11,769 cells, a raw 10x Cell Ranger ``.h5`` with no analysis in it)
 is the dataset of the Compute tutorial: the pages that show an analysis being run
@@ -131,7 +149,7 @@ and the same object is what regenerates the image a year later.
 | ``{ fill: sel, value }`` | type into a field |
 | ``{ openSection: sel }`` / ``{ closeSection: sel }`` | set a sidebar accordion, idempotently |
 | ``{ scrollIntoView: sel }`` | scroll the containing scroller |
-| ``{ reload: true }`` | open the same page again in this browser, through startup as the first opening went: the welcome overlay is waited for and closed again, and what waits for it ("Continue where you left off?") follows |
+| ``{ reload: true }`` | open the same page again in this browser, through startup as the first opening went |
 | ``{ act: type, params }`` | one dispatch through the page's action layer (``window._cellucidActions``), then wait until the actions, the compute queue and the history are idle; a refusal fails the capture with its code. The way to reach a state the picture does not show being done |
 | ``{ computed: method }`` | wait until the Compute list holds a ready result of ``method`` (a run started by a pointer step) |
 | ``{ wait: ms }`` | last resort; recorded in ``captures.json`` as a determinism weakness |
@@ -145,7 +163,7 @@ and the same object is what regenerates the image a year later.
 | ``setup: ({ context, page, urls }) => {}`` | routes and init scripts installed before navigation (the annotation mock, provider stubs) |
 | ``servedAs: 'http://127.0.0.1:8765'`` | show the app under that origin, answered by this run's server through a route; Google and Microsoft sign-in exist only on the origins they registered |
 | ``entry: async urls => address`` | open an address a product printed (the Viewer URL of ``cellucid serve``, of a Python ``AnnDataViewer``, of ``cellucid_view()``) instead of the app with its sample catalog |
-| ``awaitStartup: false`` | do not wait for startup or the welcome overlay: the subject is a startup still under way (the opening panel) |
+| ``awaitStartup: false`` | do not wait for startup: the subject is a startup still under way (the opening panel) |
 | ``requires: ['format-fixtures', …]`` | what the scenario runs besides the browser: ``format-fixtures`` (``CELLUCID_DOCS_PYTHON`` with anndata, h5py, numpy, pandas and scipy; ``CELLUCID_DOCS_RSCRIPT`` with Matrix and SeuratObject), ``cellucid-serve`` (``CELLUCID_CLI``), ``python-viewer`` (``CELLUCID_DOCS_PYTHON`` with this tree's ``cellucid``), ``r-viewer`` (``CELLUCID_DOCS_RSCRIPT`` with SeuratObject, httpuv and this tree's ``cellucid``). Before the first capture the tool finds each program the selected scenarios declare (the variable, else ``python3``, ``Rscript``, ``cellucid`` on the ``PATH``), loads what it needs, compares its ``cellucid`` version with this tree's, and stops naming whatever is missing; a helper run by a scenario that did not declare it is refused |
 | ``fixedTime: '2026-11-10T12:00:00Z'`` | the time the page's ``Date`` reads throughout (timers keep real time), for an image that prints the time of day: a history step's details, the "Continue where you left off?" offer |
 | ``viewport: { width, height, touch }`` | another screen than the 1440×1000 window: the phone layout is ``{ width: 390, height: 844, touch: true }``, and a subject taller than 1000 px (the seven-group Keyboard shortcuts panel) takes a taller desktop window, ``{ width: 1440, height: 1300 }``; ``touch`` makes the context a touch device (``isMobile``, ``hasTouch``), so the app sees a phone's coarse pointer rather than a narrow desktop window |
@@ -164,7 +182,7 @@ and the same object is what regenerates the image a year later.
   that uses one declares ``requires: ['format-fixtures']``, so both are
   checked before the first capture. Nothing is committed but the recipe.
 - Every server a scenario starts listens on a port derived from what it
-  serves (``freePort(key)``: ``20000``–``39999``, the next one only when that
+  serves (``freePort(key)``: ``5000``–``9999``, the next one only when that
   one is busy), never on one the system hands out, so a port printed in an
   image is the same on every run and ``check`` can compare the bytes.
 - ``serveFolder()`` is a loopback host with CORS, HEAD and single ranges; it
@@ -255,6 +273,13 @@ the web app's Accessibility page (``user_guide/web_app/o_accessibility_privacy_s
 the velocity overlay is a still picture of the flow, traced once from fixed
 seeds; the highlight pulse and the smoke hold. A scene with any of them
 therefore settles like any other.
+
+**Every cell is drawn.** On a machine without a GPU the app turns level of
+detail and frustum culling on by itself, and a plot then shows fewer, larger
+points than a reader sees. The tool makes that choice first, at every opening of
+a dataset, as a notebook that sets the viewer does: the History gains no step.
+Before a picture is kept it is checked that both are off; a scenario whose
+subject is those two settings says ``drawsFewerCells: true``.
 
 Two things do the real work:
 
@@ -353,21 +378,20 @@ would render it 1:1, soft and too small to read.
 3. Exactly one ``:alt:`` (non-empty) and exactly one ``:width:``.
 4. **``:width:`` must equal the PNG's intrinsic pixel width**, written as
    ``<N>px``. There is no freedom here — the emitted width *is* the declared
-   width. ``shoot`` prints the correct block; paste it.
+   width. ``--emit`` writes it.
 5. **``referenced == screenshots``.** Every PNG under
    ``_static/screenshots/`` must be referenced by at least one figure, and every
    figure must reference an existing PNG. This is an **equality**, so:
 
-> **An orphan PNG fails ``python -m pytest``.** You cannot land an image in one
-> change and its ``{figure}`` block in the next. They go together, always.
+> **An orphan PNG fails ``python -m pytest``.** An image and the ``{figure}``
+> block that shows it go together, always.
 
-That is why ``shoot`` requires ``--out DIR`` unless you pass ``--emit``. Iterate
-into a scratch directory; ``--emit`` only when the prose is ready. ``--emit``
-prints a reminder to that effect for every file it writes.
-
-The scenarios with topic ``_proof`` exist only to demonstrate that the tool
-works. **Never ``--emit`` them** — they would land as orphan PNGs in a directory
-no page references.
+That is why ``--emit`` captures only what a page shows: a scenario no page
+shows is named in the output and skipped. Iterate with ``--out DIR`` into a
+scratch folder, write the figure block (section 6), then ``--emit``.
+``test_the_capture_tool_knows_every_picture_and_places_what_it_publishes``
+holds the other direction: every picture a page shows, a placeholder too, has a
+scenario, and every scenario a page.
 
 ``captures.json`` and ``scenarios.mjs`` are **shared state**. More than one unit
 edits them at once. Append your scenarios; do not rewrite either file wholesale,
@@ -383,14 +407,21 @@ never supposed to have.
 
 ## 6. Adding a figure to a page
 
-Paste the printed block and replace the caption line:
+Write the scenario, then the block on the page. Until the picture is captured
+the block names a **placeholder**: an SVG of the picture's own name where the
+PNG will be (copy one of those there, and change its words), 480 px wide.
 
-    ```{figure} ../../../_static/screenshots/<topic>/<name>.png
-    :alt: <one sentence describing what is visible>
-    :width: <N>px
+    ```{figure} ../../../_static/screenshots/<topic>/<name>.svg
+    :alt: Placeholder for a screenshot of <what will be visible>.
+    :width: 480px
 
     One sentence saying what the reader should take from the image.
     ```
+
+``node capture.mjs shoot <id> --emit`` then puts the PNG, its width and its
+description in place and deletes the placeholder. A picture that may be captured
+at once needs no placeholder: ``--out`` prints the block of a picture no page
+shows yet, with its width; put it on the page before ``--emit``.
 
 (The block above is indented by four spaces so that the docs contract test does
 not parse this page's example as a real figure. **Remove the indentation when
@@ -399,8 +430,10 @@ you paste it.**)
 - ``../../../`` is correct from a page at
   ``docs/user_guide/web_app/<section>/<page>.md``. Count the levels if you are
   somewhere else.
-- ``:alt:`` describes what is **visible**. ``:width:`` comes from the tool.
+- ``:alt:`` describes what is **visible**: it is the scenario's ``describes``,
+  written there by ``--emit``. Correct it in the scenario, not on the page.
 - The caption says what to conclude. Do not repeat the alt text.
+- One block shows one picture, and several pages may show the same one.
 
 Then run both checks (see section 8). A figure edit can break the Python suite
 and a docs edit can break the build.
@@ -446,11 +479,6 @@ The tool asserts the selection stuck and fails loudly if it did not.
 It scrolls the sidebar's own scroller, so the panel you wanted at the top is
 gone and the reader sees the app mid-scroll. For a window shot, use ``closeSection`` to collapse what you do
 not need rather than scrolling to what you do.
-
-**The welcome overlay must be waited for before Escape is sent.** It paints
-before its key handler is wired, and an early Escape is swallowed, leaving the
-overlay covering every later capture. The tool does this for you; a raw
-Playwright script must too.
 
 **The ✕ floating over the top-left of the canvas is real UI**, not an artifact.
 It is ``#sidebar-toggle`` (``title="Toggle sidebar"``), which renders as ✕ while
@@ -511,12 +539,13 @@ JupyterLab, the app itself — where layout and color carry the meaning.
 
 ## 8. Validation
 
-From ``cellucid-python`` with ``source ../.environments/python/venv/bin/activate``.
-**Never install anything.**
+From ``cellucid-python``, with the workspace's shared interpreter
+``../.environments/python/venv/bin/python`` (it runs in the workspace's image,
+inside a Slurm job). **Never install anything.**
 
 ```sh
-sphinx-build -W --keep-going -b html docs docs/_build/html
-python -m pytest
+../.environments/python/venv/bin/python -m sphinx -W --keep-going -b html docs docs/_build/html
+../.environments/python/venv/bin/python -m pytest
 ```
 
 ``-W`` means a broken image reference fails the build. ``pytest`` enforces the

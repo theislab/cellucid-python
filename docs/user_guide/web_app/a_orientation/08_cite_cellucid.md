@@ -16,14 +16,12 @@ to look it up.
 
 ## What it gives you
 
-- **The reference**, formatted for a reference list, read from the
-  `CITATION.cff` the site is published with: the dialog is never out of date
-  with the citation the project asks for.
+- **The reference**, formatted for a reference list, with the version you are
+  using. It is read from the `CITATION.cff` the site is published with, so it is
+  never out of date with the citation the project asks for.
 - **BibTeX** for the same reference, below it.
 - **Copy reference** and **Copy BibTeX** copy either one to the clipboard (the
   button reads **Copied** for a moment).
-- While the preprint has no DOI, a line above the reference says it is a
-  **Placeholder**; the reference changes when the preprint is published.
 - The dialog's **i** says when to cite it (the web app, the Python package or
   the R package) and links to how to cite a built-in sample's own study.
 
@@ -37,9 +35,11 @@ reference on this site.
 
 - **A built-in sample dataset**: the study it came from
   ({doc}`../b_data_loading/12_sample_dataset_provenance`).
+- **A gene set or network of the library**: the paper the result names
+  ({doc}`../h_analysis/20_gene_set_library`).
 - **Your own dataset's source**: the citation shown in the **Dataset** box,
   when the file names one.
-- **The version**: the footer's last line, **Version** and **Build**. The
-  history's methods paragraph (**State › History** menu, see
-  {doc}`../m_state_history/04_tour_methods_and_report`) writes the version and
-  a `[citation]` place for this reference into a ready-made methods text.
+
+The history's methods paragraph (**State › History** menu, see
+{doc}`../m_state_history/04_tour_methods_and_report`) writes the version and
+this reference into a ready-made methods text.

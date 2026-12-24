@@ -1,12 +1,4725 @@
 # Changelog
 
-All notable changes to Cellucid will be documented here.
+All notable changes to the web app and the Python package are documented here.
+The R package has its own notes: cellucid-r's
+[NEWS](https://github.com/theislab/cellucid-r/blob/main/NEWS.md).
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.9.8]
+## [0.9.9]
 <!-- CELLUCID_VERSION -->
+
+Version 0.9.9 is a patch release on 0.9.8. Files prepared and dataset catalogs
+written with 0.9.8 are read as before; sessions and saved states of 0.9.8 are
+not, and a Python or R package of 0.9.8 has to be updated to open a viewer
+(below).
+
+### Highlights
+
+- **New in the web app:** Enrichment of your marker genes in published gene
+  sets, the activity of pathways and transcription factors in each cell, cell
+  type prediction by CellTypist's models, correction for batches (Harmony,
+  BBKNN, ComBat), the ligands and receptors that cell types express
+  together, the copy number of a tumor's cells inferred from their
+  expression, and RNA velocity from spliced and unspliced counts, with the
+  fates it leads to.
+- **Surface proteins of CITE-seq join in:** the gene search finds them beside
+  the genes, and they are normalized by CLR or DSB, gated two at a time, and
+  clustered together with the RNA; hashtags tell pooled samples apart. A tutorial walks a public file through it
+  ([Surface proteins](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/27_tutorial_surface_proteins.html)).
+- **A study opens at once:** a folder with a matrix for each sample opens as one
+  dataset, with the sample of each cell.
+- **Compute these again:** condition enrichment run without samples,
+  reference mapping by the reference's means where its counts are in `raw`, and
+  differential expression with **Replicates** of a file whose `X` holds log values
+  and whose counts are elsewhere, as in most CELLxGENE files.
+  All three were wrong in 0.9.8. So was all that normalizes the counts of a CRISPR
+  screen from scPerturb, whose `UMI count` is not the cell's total. Also the fold
+  changes of a file whose Values under Data mapping said *As stored* while it holds
+  normalized, logged values: files `prepare()` wrote, Seurat objects, many deposits.
+  They were smaller than scanpy's; the ranks and p-values were right. And Marker genes against a chosen
+  group, if you used its "% ref": 0.9.5 to 0.9.8 gave 0 to the groups listed
+  before the chosen one.
+- **Export these again:** an `.h5ad` of highlighted cells made while an embedding
+  was drawn from an array of more columns than it shows, such as the first two
+  principal components. The file held those two alone as `X_pca`, and Scanpy's
+  neighbors and clusters of it were of two components.
+- **Save these again:** an AnnData saved with a state, or an object a session
+  was applied to, after you computed clusters a second time under the same name.
+  It could hold the marker genes, the PAGA graph, its sizes, the dendrogram or
+  the embedding density of the first clusters beside the second: marker genes
+  always, the others where there were as many clusters. Compute them again on the
+  clusters as they are, then save.
+- **With more than 16.7 million cells, select and highlight again what you chose
+  on the plot.** Since 0.9.7 the cells past that number could be drawn at the
+  center, and others in the wrong place.
+- **Some numbers differ from 0.9.8's:** marker genes are tested as scanpy does
+  by default, on normalized log1p values where the matrix holds counts, gene
+  and cell cycle scores take the same values, and reference mapping centres
+  your cells by the reference's means.
+- **Draw these figures again:** every dot plot made with 0.9.5 to 0.9.8, and
+  Compute's scatter of total counts against genes, made with 0.9.8. Their dots
+  were paler than the color bar beside them: in Reds, a dot at half the scale
+  looked like a third of it. The size key was right in saved files, and too
+  small beside the panel's plot of few groups, where a fraction looked larger
+  than it was. The numbers in hovers and CSV files were right.
+- **Your work is easier to keep:** Save… and Open… in one place, a save that
+  waits for what is loading, and an app that opens without a connection.
+- **A link opens your session with the data:** `?session=` and the address of a
+  session file. Share… makes the link, the badge and the embed.
+- **Every refusal of the Python and R packages has a class and a `code`,** so a
+  script can tell one from another. In Python a file that is not there and an
+  output that is there already stay `FileNotFoundError` and `FileExistsError`,
+  without a `code`.
+
+### Breaking changes
+
+- **Session files are format 5, and earlier ones are not read.** A session
+  file, a `.cellucid-library` file or a catalog's starting view saved with
+  0.9.8 or earlier is refused, naming its version, by the web app, the Python
+  package and the R package. Open it in the version that saved it, or make it
+  again in this one; until then a catalog's dataset opens on its default view
+  ([Versions and
+  sessions](https://docs.cellucid.com/en/latest/user_guide/web_app/l_sessions_sharing/07_versioning_compatibility_and_dataset_identity.html)).
+- **Saved states that 0.9.8 or earlier kept in a browser can no longer be
+  opened,** by this version or, once this one has run there, by an earlier one.
+  They stay listed under **Open…**, marked *kept by another version*, and can
+  be deleted there.
+- **Update the Python or R package: the web app of this release opens no viewer
+  of an earlier one.** Every installed package loads its viewer from
+  www.cellucid.com, which says that the package is older and how to update it.
+  From now on a page and a package that do not fit each other say so as the
+  viewer opens, and which of them to update, and a call that waits for the
+  viewer ends with the same words (`ViewerError`, in R `cellucid_viewer_error`,
+  code `host-other-release`).
+- **What the app called a tracker is a history.** A dataset's first one is
+  "History 1", and **Start another history…** begins the next. There are no
+  aliases: a script or an agent that says `tracker` must say `history`, in the
+  names below, in arguments and in what comes back. In the agents' tools,
+  `history_tracker_start`, `_use`, `_rename` and `_remove` are `history_start`,
+  `history_use`, `history_rename` and `history_remove`.
+- **Python, renamed:** `session.trackers` (→ `histories`), `session.tracker()`
+  (→ `history()`) and `session.active_tracker` (→ `active_history`);
+  `viewer.history_tracker_start()`, `_use()`, `_rename()` and `_remove()` (→
+  `viewer.history_start()`, `history_use()`, `history_rename()`,
+  `history_remove()`); `viewer.history.tracker` (→ `viewer.history.id`); and in
+  `cellucid.history`, `Tracker`, `TrackerName`, `TrackerPatch` and
+  `build_tracker` (→ `History`, `HistoryName`, `HistoryPatch`,
+  `build_history`).
+- **`field_summary` takes a list of fields.** `viewer.field_summary(fields=[…],
+  by=…)`, R's `cellucid_field_summary(viewer, fields, by)` and the agents' tool
+  answer `summaries`, one per field (`field`, `groups`), and the genes' values in
+  `gene_values`, where `field` gave one field's `groups` and `values`.
+- **`field_summary` and `vector_field_summary` are of the cells the view shows,** as
+  the analyses are, and say how many it hides (`hidden`). They were of every open cell:
+  after a filter, a summary could name another group as the highest than the plot and
+  the marker genes did. `visible_only=False` gives every open cell.
+- **Condition enrichment names its two conditions:** `condition={"field": "organ",
+  "reference": "Bone_marrow", "test": "Liver"}` in `viewer.compute_condition_enrichment()`
+  and the agents' tool, where it took `categories` with the reference first.
+- **Python, the argument `tracker` is `history`** in
+  `apply_cellucid_session_to_anndata()`, `session.apply()`,
+  `session.conversations()`, `viewer.apply_session_to_anndata()` and every
+  `viewer.history_…()` method that takes one, and inside
+  `history_diff(a=, b=)`, `history_note_add(target=)` and
+  `history_share(include=)`. What these methods and `load_session().result()`
+  return, the `history_changed` and `session_loaded` events and the records of
+  `history_applied()` hold `history` or `histories` where they held `tracker`
+  or `trackers`, and a `history_changed` of kind `"tracker"` is of kind
+  `"history"`.
+- **Python, the argument `dataset_id` of an apply and of a pull is gone.**
+  `apply_cellucid_session_to_anndata()`, `session.apply()` and `pull()` check
+  the cells and genes, whatever id the data were shown under: leave it out.
+- **Python, changed exception classes.** An argument of the wrong type raised
+  `TypeError`; a vector field already there, or a column or embedding
+  `subsample_cells()` does not find, `KeyError`; a web app that cannot be
+  reached, or `viewer.subset()` with nothing selected, `RuntimeError`. Each is
+  now a `ValueError` of a class of the package: catch `cellucid.ArgumentError`,
+  `SubsampleError`, `WebCacheError` or `RoundTripError`, or `ValueError` for
+  all of them. Errors of a stopped or refusing viewer are still
+  `RuntimeError`s, a file that cannot be written is still an `OSError` (now
+  `WriteError`), and other file errors and `TimeoutError` are unchanged. A
+  `var_gene_id_column` that cannot name genes (decimals, true and false) is an
+  `ArgumentError` too, where it was a `DataMappingError`, whose own codes are
+  now written as the others are: `mapping-column-count`, where it was
+  `column_count`.
+- **The marker heatmap's clustering keys are named by what they cluster:**
+  `clusterGenes` and `clusterGroups` replace `clusterRows` and `clusterCols` in
+  `viewer.analysis_view_set()`, `cellucid_analysis_view_set()` and the agents'
+  `analysis_view_set`.
+- **While the view hides cells, analyses and Compute start on the cells shown,**
+  and a line above Run says how many: *10,084 of 11,769 cells*. They started on
+  every open cell and said nothing, so cells hidden because they had failed
+  quality control were in every step after it. **Cells** (**Within** in
+  Differential expression) is on **Automatic**: the visible cells while the view
+  in focus hides any, else every open cell. A result, its step, the notebook code
+  and the report name the cells it took. A call that names no cells follows the
+  same rule: give `cells="all"` to compute on every cell whatever is hidden
+  ([Which cells a run
+  takes](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/01_analysis_mental_model.html#which-cells-a-run-takes)).
+- **A highlight page, or some categories, are the cells of them the view
+  shows,** as **Cells** or **Within** and as the pages an analysis compares, while
+  the view hides any; they were every one, hidden or not. The line above Run says
+  how many of how many (*1,204 of 1,530 shown in Monocytes*), and the result and
+  its step say which were taken. **Correlation** and **Gene signature** by pages
+  have **Cells** for it too, and *All open cells* there is every cell of the pages. In
+  a call, `cells="all:page:Monocytes"`, or `"among": "all"` beside `field` and
+  `categories`, takes every one whatever is hidden ([A page or a category while
+  cells are
+  hidden](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/01_analysis_mental_model.html#a-page-while-cells-are-hidden)).
+- **Hiding cells no longer puts a result out of date.** A computation or an
+  analysis on the visible cells keeps the cells it ran on, so a cluster can be
+  hidden to look at the rest without every step being made again. Its line says
+  *of other cells than are shown* while the view shows others, with how many each
+  is, and **Run again** takes the ones shown; an agent and a notebook read it as
+  `other_cells` ([A result keeps the cells it ran
+  on](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/01_analysis_mental_model.html#a-result-keeps-its-cells)).
+- **Quick and Detailed draw the visible cells of a page, and say when the view
+  shows others.** They drew every cell of the pages, hidden or not. They stay as
+  drawn when a filter changes: their line then says *of other cells*, and **Draw
+  again** at its end takes the ones shown. With a field in
+  **Group by**, Detailed's **Cells** is on **Automatic** and has *Visible cells*;
+  *All open cells* takes the hidden ones too. The heading of the expanded view,
+  the name of a figure's file and the step in the history say which cells were
+  drawn.
+  `viewer.analysis_redraw(analysis="detailed")` draws again from a notebook, and an agent
+  has the same ([A result keeps the cells it ran
+  on](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/01_analysis_mental_model.html#a-result-keeps-its-cells)).
+- **On part of the cells, a computation makes its graph and its genes of those
+  cells.** A neighbor graph or a gene selection computed on other cells than a run
+  takes is computed again first, with the same options, beside the one that is
+  there; it was read as it was, a graph cut to the cells shown. One chosen by hand
+  is read as chosen, and the line before the run and the result after it say how
+  many cells it was made on. So for what your file stores: on a part of its cells,
+  clusters came from its graph cut to them and fell into hundreds of pieces; now
+  neighbors of those cells are made first, as the graph's record says it was made,
+  and a graph with no such record is read and said to be of other cells ([What a
+  run reads that was made on other
+  cells](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-reads-of-other-cells)).
+- **PCA, the dendrogram and gene trends no longer take `show`,** in Python, in R
+  and in the agents' tools: they have nothing a view shows, and it changed
+  nothing. The first is read by what is computed next, the others by the
+  analyses and plots that draw them.
+- **An AnnData that 0.9.8 applied a session to takes no further one as it is.**
+  `apply_cellucid_session_to_anndata()`, `history_applied()` and the web app's
+  Save AnnData refuse the record 0.9.8 left in it and say how to delete it:
+  `del adata.uns["cellucid"]["history_applied"]`, and
+  `del adata.uns["cellucid"]["analyses"]` where it also wrote a Marker genes
+  result. The columns and results it wrote stay. The dataset still opens, and
+  `prepare()` still takes it.
+- **R:** the renamed functions and arguments are in cellucid-r's
+  [NEWS](https://github.com/theislab/cellucid-r/blob/main/NEWS.md).
+
+### Web app
+
+- **Cellucid is cited by the version you used**: "Inecik, K. Cellucid, version
+  x.y.z. https://www.cellucid.com", in place of the reference to a preprint
+  that is not out yet. **Cite** and the methods paragraph fill in the version of
+  the page, `citation("cellucid")` in R that of the package; the READMEs and
+  [Citing Cellucid](https://docs.cellucid.com/en/latest/citing.html) say where to
+  read it.
+#### Analyses
+
+- **Another expression matrix leaves the analyses set up.** Changing it, the gene
+  names or the expression values emptied every form and closed the analysis
+  windows: the genes typed into a dot plot were gone. Only the results go now.
+- **New: Enrichment.** It tests a Marker genes or Differential expression result
+  for gene sets (preranked GSEA as fgsea, over-representation) and for the
+  activity of pathways and transcription factors (as decoupler's `ulm`), with
+  the reference library's sets or your own file. Press a set to see the genes
+  behind it, color by one, or score every cell by them.
+- **A result says when the groups it was made of are others now.** Two groups of
+  a field of your own merged, its cells sent again from a notebook, or the field
+  deleted: Marker genes, Differential expression, Composition and every other
+  result by it stayed as if up to date, an Enrichment of it and a figure too. If
+  you changed such a field after a run, run the analysis again. Now each says it,
+  in its panel, its window, its expanded view and on the figure page, with what
+  changed, and Undo makes it up to date again. The same groups in another order
+  put nothing out of date, nor does a merge of two other groups a comparison did
+  not read ([What puts a result out of
+  date](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/01_analysis_mental_model.html#what-puts-a-result-out-of-date)).
+- **A new order or color of a group reaches every result at once,** in its plot, its
+  table and its files, as a new name does. Some kept the colors of their run, so
+  one cell type had two colors in two plots.
+- **A run is of what there was when you pressed Run.** Groups merged while Marker
+  genes read the matrix were tested as merged, and the result said it was of the
+  ones before. Now the result is of the groups at the press and says that they
+  changed since; the methods text, the script, a replay and Verify do it before
+  the merge ([A change made while it
+  runs](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/01_analysis_mental_model.html#a-change-while-it-runs)).
+- **What a result advises is run as you would.** **Pair samples**, **Use donor** and the
+  other buttons behind a result's (i) left no step in the history: the methods
+  text named the test that was not used, and a replay ended out of date. Each is
+  now a step that sets the option and one that runs it.
+- **Another matrix, other gene names or another modality say what they close:**
+  "3 analysis results closed; Undo brings them back." (`closed_results` for an
+  agent and a notebook). They closed without a word.
+- **Marker genes and differential expression test as scanpy does by default:**
+  Wilcoxon's normal approximation, so scores, p-values and ranking are
+  scanpy's. The tie correction and an exact p-value are options, and
+  `rank_genes_groups` says which it used (`tie_correct`, `cellucid_pvals`).
+- **Fold changes of files that were logged without scanpy are fold changes.** A
+  file that does not record its log1p (a Seurat object, many deposits, every file
+  `prepare()` writes) had the log2 ratio of the means of its logged values shown
+  as log2 fold change, which is smaller: 0.47 for scanpy's 1.18 on a Visium
+  section. Now the values themselves say whether they are log1p, and in
+  which base: Data mapping reads them so ("Guessed: log1p (from the values)."), and Marker genes, Differential expression and what follows them
+  agree with scanpy. Logged values that were never counts (TPM) are read so too,
+  the same whether you pick the file, serve it, download a copy or `prepare()` it:
+  what is written or served now says what the matrix's first cells add up to
+  (`cellucid_cell_totals`). A file prepared before does not: `prepare()` it again.
+- **Where neither the values nor the file say it, values that are not counts are
+  taken for log1p ones, as scanpy takes them,** and the change undoes a log1p in
+  base e. The form ("Values: log1p (assumed)"), the result, the step's methods
+  text, an agent's answer and the AnnData a result is saved into say that it was
+  assumed. If you know which it is, say so under Data mapping › Values: **log1p** if
+  they are logged, **As stored** if they are not (normalized counts, TPM, imputed
+  values). What you say stays through a session and other open cells, and what is
+  computed after it says that it was set there, not assumed. Values below 0, which the log1p of a count never
+  is, are not taken so, and neither are values that show they are not logged:
+  their change is called a **log2 ratio of the means**, not a fold change, on the
+  plot, in the tables and in the CSV files (`log2_ratio_of_means`).
+- **A saved Marker genes or Enrichment result records what its fold changes are
+  made of:** `analyses_applied(adata)` gives `fold_change` (`mode`, `base`, and
+  `by`, why), since scanpy's `params` cannot say it.
+- **Setting Values in Data mapping keeps your analyses open.** It closed them,
+  and their results were gone. Now a Marker genes or Differential expression
+  result of that matrix is marked out of date, the others are left alone, and the
+  History says how the values are read ("X as stored", "log1p of X (base 2)").
+- **The Values menu of Data mapping starts on Automatic,** named by what the file
+  says of the matrix ("Automatic: log1p (base e)"). Anything else you choose is
+  your word on that matrix alone; Automatic takes it back. `mapping_set(log1p=…)`
+  names the matrices it speaks of the same way: `{"matrix": "X", "values":
+  "log1p"}`, `"stored"` or `"automatic"`.
+- **`prepare(total_counts=)` takes estimated counts (RSEM, Salmon, alevin):** it
+  refused any matrix with fractions, so their cells' totals over all genes could
+  not be named. The totals may hold fractions as the counts do. cellucid-r's
+  `cellucid_prepare(total_counts = )` takes them too.
+- **A `counts` layer kept as floats is read as counts beside a logged `X`:** it
+  was taken for log1p values, as scVelo's normalized `spliced` was.
+- **Values under Data mapping means one thing everywhere:** counts marked as
+  log1p there were tested as stored, while Compute went on to normalize and log
+  them. A matrix that is known to hold counts now offers **As stored** alone.
+  One that only looks like counts, as its first values are nearly all zeros and
+  ones, keeps every choice and says so, and what you choose holds for the
+  analyses and Compute alike.
+- **Counts with missing values are never normalized by part of a cell.** Where
+  cells have no value (`NaN`) for some genes, as an outer join of two datasets
+  leaves them, 0.9.8 divided by the sum of the other genes and so gave those
+  cells values that were too high. The Expression values, the analyses and the
+  Compute methods that normalize now refuse such counts and say what to do: give
+  the file a column of each cell's own total (`total_counts`). Pseudobulk leaves a
+  sample out of a gene that only some of its cells were measured for. `NaN` no
+  longer hides that a matrix holds counts.
+- **A stored total with a gap is no total anywhere.** Where a column such as
+  `total_counts` has no value for a cell, Compute divided by the gap and left
+  that cell out of PCA and gene selection, while the analyses summed the matrix.
+  Coloring, the analyses and Compute now keep one rule: a column serves where each
+  cell has its total, else the counts are summed.
+- **Each modality is normalized by its own totals.** In a dataset of several
+  modalities 0.9.8 took the first column named like a total for all of them, so
+  the antibody counts (ADT) of a Seurat object were divided by the cells' RNA
+  total (`nCount_RNA`). Now a column counts only for the modality it names
+  (`nCount_ADT`, `rna:total_counts`); without one the modality's own genes are
+  summed.
+- **A column is each cell's total only where the counts agree.** A column named
+  like one was taken by its name. A CRISPR screen from scPerturb keeps the guide
+  barcode's count as `UMI count`, 45 in a cell of 9,969: PCA, perturbed cells,
+  marker genes and the colors of genes divided by it without a word. Now every
+  cell must have a value there, and none of the cells looked at may hold more
+  counts than it says. The next such column is asked, `ncounts` among them, else
+  the genes are summed. The (i) of a result and **Data mapping** say which, and
+  what was passed over: *obs['UMI count'] holds no total for 10 cells*. A column
+  the file itself names as its totals is still taken at its word. Where a column
+  was read, the methods text names it.
+- **A reference's own totals are used when cells are mapped onto it.** Its counts
+  were summed again, in one more reading of the matrix, though `prepare()` had
+  written them. The numbers are the same where the totals are those sums.
+- **Marker genes says which cells the rest of a group holds:** those of the other
+  groups. A cell without a category is in no group and not in the rest, where
+  scanpy's rest has it; the guide said "every other cell".
+- **The gene names you choose name the genes of `raw` too,** in Compute as in the
+  analyses. A CELLxGENE file is named by Ensembl ids and keeps its counts in
+  `raw`: with **Gene names** set to `feature_name`, QC metrics still found no
+  mitochondrial gene and Gene score none of the genes asked for.
+- **A comparison that could have been paired says so.** Patients with cells in
+  both conditions, chosen as the replicates without **Pair samples**, were tested
+  as different people without a word. Differential expression, in each cell type
+  too, and Composition now say **Pairs not used**, with **Pair them** beside it,
+  and tell an agent.
+- **A long step of an agent says how far it is.** The agent's app is told what Cellucid is
+  doing while a call runs (reading genes, 34 %, two minutes left; that a host limits its
+  readers), as Cellucid's own cards say it, and an app that shows the progress of a tool
+  shows it. A call could be silent for minutes.
+- **An agent is told which matrices a file has,** its layers by name and which hold
+  counts, so it finds spliced and unspliced counts without being told.
+- **An agent is told what the genes are named by,** and which columns hold other
+  names, so it no longer takes a symbol for a gene that is missing from a file
+  named by Ensembl ids. The genes of a principal component come with their loadings, and
+  a picture of an analysis says which category or gene set it draws.
+- **New: the Cellucid library,** the published gene sets, networks,
+  ligand-receptor pairs, cell type models and gene positions these analyses
+  read, each with its license and paper.
+  **Choose…** downloads one the first time it is used, or opens a file of your
+  own; `viewer.library_list()` lists them. A result made again reads the versions
+  it was made with, also of the table that finds a file's genes in your data
+  ([The
+  library](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/20_gene_set_library.html)).
+- **Dot plot takes a second field: Split by.** Each cell type is drawn once for
+  each condition, its rows together under a bracket with the cell type's name,
+  as a dot plot, a matrix plot or stacked violins, with the numbers of scanpy's
+  `groupby=['cell_type', 'condition']`. The CSV names each row's category in the
+  column `split`, and an agent sets it by `splitBy`. The names, brackets, color
+  bar and size key of a dot plot now have room of their own at every size, on
+  the page and in a file.
+- **Dot plot draws numeric fields too,** beside the genes or alone: QC metrics,
+  scores, activities, your own numbers, by group, as a dot plot, a matrix plot or
+  a stacked violin. **Color › Automatic** scales each row to 0–1 once what is
+  drawn has more than one unit. A dot plot of a dataset whose genes are read for
+  a sample of its cells now says so.
+- **The exact Wilcoxon p-value is exact with ties,** for a gene that fewer than
+  99 of the compared cells express, and close to it for the others; genes are
+  ranked by it. It counts how many of a group's cells express the gene. "Exact or
+  continuity-corrected (R)", the default of 0.9.8, fell back to a normal
+  approximation for nearly every gene, since zeros are ties, and gave genes that
+  one or two cells express p-values like 1e-56: a gene seen in 1 of a cluster's
+  40 cells and in none of 9,972 others now has p 0.008. Choose it for small
+  groups and rare genes ([which to
+  choose](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/06_analysis_mode_differential_expression_de.html)).
+  The Detailed analysis's Mann-Whitney test and Composition's rank test are exact
+  with ties too where both groups hold under 50 values, as in R 4.6.
+- **Tests of a matrix of counts read normalized, log1p values** (Marker genes,
+  differential expression of cells, the dot plot), whatever the view shows.
+  Pseudobulk and UCell still read the counts.
+- **Gene and cell cycle scores of a matrix of counts are of normalized, log1p
+  values,** whatever the view shows, unless you choose others under **Values**.
+  They were of the values shown, so of raw counts unless you had turned
+  **Normalize** and **log1p** on, and of raw counts a phase is mostly that of a
+  cell's few highest genes: scores and phases of 0.9.8 made on counts change.
+  They no longer go out of date when only the values shown change, and the
+  history says which values a score, an activity and the ligand-receptor pairs
+  were computed from.
+- **Cell cycle says how sure each cell's phase is.** The control genes a seed
+  draws decide the phase of a cell near a border, and in a sample with few
+  dividing cells that can double the count of G2M. It now draws them ten times
+  in the one run: `phase_agreement` is the share of the draws that give a cell
+  its phase, and the result has the range of cells in S and in G2M. Scores and
+  phases are the seed's, as before.
+- **Comparisons of samples read the file's counts, wherever they are.** With
+  **Replicates**, Differential expression read the matrix shown. Where that holds log
+  values, as `X` of a CELLxGENE file does, each donor was the mean of its cells' log
+  values: in the monocytes of a COVID-19 study `S100A8` rose 1.8-fold, and by the
+  counts 4.6-fold, and about half of the genes called were others. **Expression
+  matrix** is now Automatic there and in Samples: the counts (a layer named so, else
+  `raw`, else `X`), or the matrix shown where the file has none. The form, the
+  result and its methods text name the matrix read. The numbers are again those of
+  limma and edgeR on the file's counts.
+- **The methods text says when a gene counts as changed:** the adjusted p and the
+  fold change (and the share of cells, where one is asked) the comparison was read by.
+- **The methods text cites the tests across samples:** limma or edgeR, the
+  expression filter, TMM and what else the run did, and propeller and
+  limma for Composition's linear model. They stood in it by name alone.
+- **A run pressed right after a file opens waits until it is known which of its
+  matrices hold counts,** which decides the values a test reads.
+- **A Marker genes result saved into an AnnData says the values it was tested
+  on:** the matrix it read, the total each cell was scaled to and whether log1p
+  was taken, so scanpy can repeat any test but an exact Wilcoxon one, which it
+  does not have. `cellucid.analyses_applied(adata)` reads it (in R
+  `cellucid_analyses_applied()`).
+- **A comparison between samples reads every open cell, once.** Pseudobulk
+  differential expression could first show an answer on a sample of the cells,
+  which leaves donors out, and read every gene twice for it.
+- **Pseudobulk differential expression first leaves out genes with too few
+  counts,** as edgeR's `filterByExpr` does, and says how many it kept. Untick
+  **Filter by expression** to test every gene with a count. **Fold change
+  from,** which changes nothing for samples compared on counts, is no longer
+  offered there, and the values line says "averaged by sample" where the matrix is
+  not counts.
+- **New: Differential expression answers the questions of a study with
+  samples.** With **Replicates**, **Compare** also takes **Several groups** (stages,
+  treatments, infections) and **A
+  number** (which genes rise or fall with age, dose or days). Of several groups,
+  **Reference** takes one, such as healthy, and every other is compared with it in
+  one run: how many genes rise and fall in each, its volcano, its genes, a table of
+  them all, and an Enrichment with a column a comparison. One test beside them says
+  whether any group differs. The adjusted p-values are corrected within each
+  comparison, as limma, edgeR and DESeq2 give them. **Adjust for**
+  takes sex, batch, age or other fields of the samples out of the comparison.
+  **Within → Each category of a field** makes the same comparison in every cell
+  type in one run, with one table of them all and an Enrichment with a column a
+  cell type. **Smallest change tested** asks for more than a tiny change
+  (limma's `treat`). **Test** fits the samples' counts by limma-trend, in
+  seconds, or by edgeR's quasi-likelihood, which holds when the samples of the
+  groups are of very different depth. **Keep unpaired samples** tests paired
+  donors together with those in one group only (limma's `duplicateCorrelation`),
+  which finds more where pairs are few. The numbers are those of limma 3.68.5 and
+  edgeR 4.10.7. A
+  field that cannot be told from the groups, such as a batch that holds every
+  patient, is refused by its name. **Replicates** now stands with the groups, no
+  longer under More options.
+- **New: test whether a gene responds differently in two cell types.** In Differential
+  expression, **Within → One category against another** compares what the condition
+  changes in one cell type with what it changes in another, or how genes follow a number
+  such as age in each, and lists the genes whose changes differ, with both beside them.
+  Two lists cannot say it: a gene in one alone may only have been missed in the other.
+  Each donor is compared with itself where it gave all four samples. It needs
+  **Replicates** and raw counts, says before it runs how long it takes and, with few
+  donors, how many of the genes it finds may be wrong. The test is edgeR's
+  quasi-likelihood alone: limma-trend would call genes different that are only low in one
+  of the cell types.
+- **New: put two results side by side.** In the Analysis panel, **Compare results** draws
+  the changes of one comparison against those of another, a point a gene: the response
+  of two cell types, two doses, two tests, or two groups of Marker genes, and gene sets
+  of Enrichment as well. It reads results the history already holds, also those run over
+  or undone, matches genes by identifier, and says how alike the changes are over every
+  gene tested in both, what else the two differ in, and whether they share cells. The
+  CSV has every gene in every comparison, or why it was not tested. **Compare with
+  another** in a result’s (i) opens it; **Test the difference** goes on to the test two
+  lists cannot stand in for. In Python `viewer.analysis_compare_set()`.
+- **New: many comparisons in one heatmap.** **Compare results** › **Plot: Heatmap of all**
+  has a column a comparison and a row a gene, the strongest of each or those you list,
+  ordered by how many share them or by a tree. Stars are each comparison’s own adjusted
+  p, and only where the samples were what was tested: thousands of cells would give
+  every gene three. A gene that was not tested is gray, and says why.
+- **New: Samples shows what sets your donors apart, before you compare them.**
+  In the Analysis panel, under **Cells**: each sample is a dot, near those it is
+  like, by the expression of every cell type (one run for all of them) and by its
+  shares of the types; a table says how much of it each field explains
+  (condition, sex, site, kit, and how many molecules and cells a sample has), and
+  the expanded view which fields go together, so that no model can tell them
+  apart. A field that explains the samples and is not what you compare is one
+  press from being taken out: **Adjust for** opens Differential expression with
+  it. A sample far from the rest is named, never left out. The numbers are those
+  of R's `prcomp` on edgeR's log-CPM and of `lm`. In Python
+  `viewer.analysis_samples_set()`.
+- **Differential expression says whether more donors would find more:** "With 6 vs
+  4 samples, about 5% of genes that change 2-fold are found (p < 0.001); with 10 a
+  group, about 14%", behind the (i) of a comparison across samples. **More options →
+  Enough donors?** draws it from 3 samples a group to four times yours. It speaks
+  of your next study.
+- **A differential expression table says which cells it is of:** of a run within some
+  cells, its last column, `within`, names the field and every category kept.
+- **Composition adjusts for other fields of the samples, and finds more with few
+  of them.** **Adjust for** takes sex, site, batch or age out of the comparison of
+  the proportions. The default test is now propeller's as its authors run it: how
+  much samples differ is judged for each cell type with what the others say of it,
+  so its p-values are other than before. The numbers are those of speckle 1.10.0
+  where the samples have one size. Where they have not, a rare cell type is no
+  longer called different only because one condition's samples hold fewer cells.
+  Of more than two conditions, one with a single sample is left out of the test
+  and named, by the ranks too. A type with the same share in every sample of a
+  condition reads `No variation` and changes nothing for the others. In Python
+  `adjustFor` of `viewer.analysis_composition_set()`.
+- **Composition compares each condition with a reference.** Of healthy, mild and
+  severe, **Reference** takes healthy: every other one then has its own change and
+  p-value for each cell type in the table, and its own marks in the **Per sample**
+  plot. Before, a test of three conditions said only whether any of them differed.
+  **Pair samples** takes more than two conditions too, such as three visits of the
+  same patients. From 4 comparisons on, here and in Differential expression, the
+  form and the result say how often one shows a change that is only chance.
+- **Composition follows a number.** Does a cell type's share rise with age, dose or
+  days? **Condition** takes a number of the samples (or days kept as text, with
+  **Compare as › A number**): the table gives each type's change for one more of it,
+  and the panel draws one point a sample over it, with the test's line. Where the days
+  were measured in each donor again and again, **Pair samples** follows them within
+  each; without it the result says so and offers it. Before, a number had to be cut
+  into groups first.
+- **Differential expression follows a number within each donor.** With days measured
+  several times in the same donors, **Pair samples** takes each donor's cells at each day as
+  one sample and fits `~ donor + day`, by limma-trend or edgeR's quasi-likelihood. Before, such
+  a run was refused. The result, here and in Composition, says what the model takes for
+  granted: that the change is alike in every donor.
+- **Samples says why a field of many categories cannot be chosen:** two fields
+  combined (`f · lung`) stand in **Fields** with "8 categories for 12 samples". Before,
+  such a field was missing without a word.
+- **A published gene set can be scored and drawn.** **From the library…**, beside
+  **Import** in Gene signature, Dot plot, Compute's **Gene score** and the gene
+  lists of Marker genes and Differential expression, finds one by its words
+  (Hallmark's interferon gamma response) and takes the genes its source gives it;
+  the run cites it. An agent, Python and R name it: `gene_list={"name": "Interferon
+  gamma response", "library": "hallmark-human"}`. Before, an agent typed such a set
+  from memory.
+- **Marker genes and Differential expression wait for a gene list.** With **Test
+  only › A gene list** and no list yet, Run is off and says **Choose the gene
+  list**. Before, they ran on every gene.
+- **Enrichment's color bar no longer covers the groups' names** in the narrow
+  panel, where a few gene sets stand under many long names.
+- **The percent of cells expressing a gene is of the samples tested.** Across
+  samples, `% A` and `% B` were of every cell of the groups, those of a donor
+  left out of the pairs too, and **Min %**, the CSV and Enrichment's **Min cells
+  expressing** went by them.
+- **Differential expression says the samples it compared:** "5 vs 6 samples" or
+  "6 pairs" on its line, and the cells it was kept to (Within) in its title, its table and
+  what an agent reads.
+- **A result says which donors and groups it is without.** A large file stored cell
+  by cell reads its genes for some of the open cells first, and in a file stored
+  one donor after another, whole donors are not among them. Differential
+  expression with **Replicates** then said "2 vs 10 samples" and "samples left out: 0"
+  of a study of 4 and 14, and two visits could compare other donors and find other
+  genes. It now says "2 of 4 vs 10 of 14 samples" before Run, in amber, and
+  beside the result, and names those that are not read; so do Samples, Marker genes
+  and Dot plot ("10 of 47 groups"), the CSV, the steps, and what agents, Python and
+  R read. Read genes for every cell before you report such a comparison.
+- **A run within some cells says of how many it is,** also where genes are read
+  for some: Differential expression's **Within** by a page or the visible cells
+  counted the cells read only, as if they were every one. Marker genes and Dot plot
+  of another matrix than the mapped one take the cells that matrix is read for.
+- **A test across samples says when they are not independent donors.** Where
+  another column shows that several of the samples compared came from one donor
+  or patient, Differential expression with Replicates and Composition say so on
+  the result's line and offer the donors in their place, one press from a new
+  run; condition enrichment says it before it runs and among its notes. limma-trend also warns when the samples of one group hold 5 times fewer
+  molecules than the other's, or less still, since many of its genes may then be
+  false, and offers edgeR's quasi-likelihood in its place. Agents read both in the result's `about.cautions`.
+- **A test of single cells says how many donors the cells are of.** Where a
+  column names the donors, Differential expression without Replicates offers them
+  in the cells' place, and its line is amber when no donor is in both groups:
+  each group's own donors are then part of the difference. Detailed and Gene
+  signature say the same above their tests, Marker genes on its line where the
+  groups share no donor, and agents read it in `about.cautions`.
+- **Composition's line gives the answer and who was tested:** "2 of 46 types
+  differ · 6 vs 4 samples", or the pairs. A paired result also says how many
+  samples with one condition only are drawn and left out of the test.
+- **Composition's Samples no longer opens on a column of what a donor has:** a
+  `donor_sex` or `subject_type` that stood before `donor_id` in the file was
+  taken as the samples.
+- **An (i) opened right after an expanded view closes stays open.** The view
+  took the keyboard focus back a moment later, which closed the (i).
+- **Differential expression opens on a form that can run.** With fewer than two
+  pages holding cells it opens on Categories, and Group B may be **The rest**:
+  one group against every other cell.
+- **An analysis keeps the pages you chose in it, and only those.** Until you
+  choose, it compares every page with cells, also those made later. A history
+  with a "Rest of" page chosen, or an undo and a redo in it, could be reported
+  as not reproduced though every result was the same.
+- **A page has one color.** The color square of a page in an analysis recolors
+  the page itself, where each analysis had colors of its own that no step of the
+  History held; "Rest of" follows the page's color.
+- **Verify reproduces a history with a Camera Path,** which it called not
+  reproduced as soon as one position was saved.
+- **Differential expression's groups follow what you highlight** until you
+  choose them or run: with two groups highlighted, both stayed "Rest of Page 1".
+  A page you delete leaves its group to be chosen, where another page took its
+  place without a word. A comparison with the one other category of a field names it: "disease
+  vs control", not "disease vs rest".
+- **The marker heatmap draws high z-scores red, low ones blue and 0 white,** as
+  scanpy's `bwr` does, with both ends on its color bar, and 0 where there is
+  room for it. Every analysis heatmap and dot plot now runs the same way:
+  Viridis is brightest high, and a correlation of +1 is red.
+- **Marker genes against a chosen group give every group the right "% ref",** the
+  share of the chosen group's cells expressing the gene. In 0.9.5 to 0.9.8 it
+  was 0 for each group listed before the chosen one: in the table, in the CSV
+  (`pct_nz_reference`), in the filter **Max % in reference** and in the ranking by
+  % in − % ref. Run it again if you used one of these. Scores, p-values, fold
+  changes and "% in" were right, as was every number against the rest, and a
+  `rank_genes_groups` in a file never held this share of a chosen group.
+- **A gene measured in no cell of a group has no "% in" there,** as it has no
+  mean: an empty cell in the CSV, where it was 0.
+- **Colors chosen for a marker heatmap while the panel shows the list are
+  kept.** They changed in the expanded view, and then "Plot option update failed"
+  was said and the next heatmap was drawn in the old ones.
+- **A square of the marker heatmap says its numbers when you point at it:** the
+  fold change, the p-values and the share of cells expressing the gene, in the
+  group and in the others. Until now it said only the gene, the group and the
+  value drawn. A square with no value says "none".
+- **The lines of a plot's label stand under each other,** in every plot. They
+  were centered or set to the right where the label stood beside or left of the
+  pointer.
+- **A plot's label is whole near the edge of a plot that scrolls,** as a dot plot
+  of many genes does in the expanded view. It was cut off there.
+- **A marker heatmap clustered by genes only, or by groups only, draws,** with
+  that one tree; it failed before.
+- **A histogram counts the cells at the largest value.** They were left out of
+  the last bar without a word: for a capped or saturated field, every cell at
+  the cap.
+- **A violin ends at its lowest and highest value,** as scanpy's does
+  (`cut=0`): a score that is never negative has no violin below zero.
+- **The violins and boxes of Gene signature grouped by a field show their
+  median.** With one gene set they were filled solid in the category's color, so
+  the median, the mean and a violin's inner box could not be seen, in the
+  browser and in the file. The values, the table and the tests were right.
+- **Analysis plots draw categories in the legend's colors:** a correlation
+  colored by a field and a detailed analysis's pie use the colors, names and
+  order the legend has, with cells of no category in gray.
+- **The pies of several pages compare slice by slice:** the same categories in
+  the same order in each, one "Other", one legend for all, and each page's name
+  over its pie. Each pie chose and sorted its own, and the legend named the
+  first one's only.
+- **A pie has the room its legend took.** The legend stands above the pies, as
+  other plots' do, and is left out of the sidebar's preview when it has more
+  names than fit: 11 categories left a pie 50 px wide over a list cut at the end
+  of the box. The expanded view and every saved file name them all. A pie's title
+  no longer touches the pie.
+- **Every name in a plot's legend can be pressed.** The plot's toolbar, which
+  shows under the pointer, lay over the last name of a wide legend: that series
+  could not be switched off with the mouse. The legend now begins under it.
+- **Composition's bars per sample stand under their conditions, in the
+  condition's order,** not in the order of their first sample. **Largest change
+  first** is offered only with Samples and a Condition; without them it kept
+  the field's order and did not say so. Each condition is named once, under its
+  own bars: the names of conditions of a few samples lay on one another, and
+  the same samples in two conditions were hard to tell apart.
+- **Every comparison of two goes one way: above 0 is more in the group named
+  first, and the one after "over" or "against" is the reference.** Where you have
+  chosen no reference, it is the group whose name says it is the control, the
+  untreated, the healthy or the time before (`Automatic: before`), and where no
+  name says so the one listed first; an order you made by hand in the field's
+  legend goes before any name. The same list of names finds a screen's control,
+  the Reference of a condition in Compute and the page Differential expression
+  compares with. A run applied again takes the reference it took. Composition
+  compared in the order of the file and said the two the other way round, Detailed
+  and Gene signature took the first over the second, and Differential expression
+  opened on the first page against the second. The table, the axis, the CSV, the
+  methods text and an agent's answer say the direction from one rule.
+- **Composition says when one cell type only moved the others.** A sample's shares sum
+  to 100%: when NK cells expand, every other share falls though no cell left. The
+  result names the types for which nothing is found among the other cells and offers **Test
+  without NK**, which compares the others by themselves. The guide recommended
+  **Centered log-ratios** for this, which do not help with few types: they spread a
+  strong change over all the others.
+- **Adjust for offers fields of the samples only.** The axes of an embedding, what
+  Compute wrote for each cell, and a field already read that differs within a sample
+  are no longer in its list, nor in that of Samples and condition enrichment.
+- **A form counts the cells it will test.** The numbers beside the groups are of the
+  cells of **Cells** or **Within**, and where the rest of a group is one category, it is
+  called by its name.
+- **Enrichment opens on the result that ran last,** and a Differential expression
+  result leads to its pathways: **Pathways in Enrichment**, behind its **(i)**.
+- **Composition's statistic and log₂ ratio have the same sign.** The ratio was
+  of the second condition over the first and the t of the first against the
+  second, so every changed type stood with a ratio one way and a statistic the
+  other. Both are of the second against the first now, and an agent is told so.
+- **Composition's paired test of ranks is exact with ties,** as R 4.6's
+  `wilcox.test`: with any tie it took the normal approximation, which gave
+  five pairs a p-value (0.053) no test of five pairs can give (0.0625 is the
+  least).
+- **A cell type with no cells in one condition has a log₂ ratio of ∞** in
+  Composition's table, and `Inf` in its CSV, which R and pandas read back as the
+  number. Both were blank, as if the type had not been compared. An endless score
+  of a gene, a t or an F, is written the same way in the tables of Marker genes and
+  Differential expression; the volcano's CSV wrote `+Infinity` for a p-value of
+  0, and readr took the whole column for text.
+- **A gene that does not vary within either group comes first in a t-test,**
+  where its mean differs: its t is endless. Marker genes ranked it last, an agent
+  was not told of it in a Differential expression, and Enrichment's gene lists
+  left it out.
+- **A closed More options says that options in it are changed** (`4 changed`) in
+  the sidebar too, where the count was hidden: a run kept to one cell type
+  looked like a run of every cell.
+- **After Undo takes a field away, no analysis form offers it any more;** the dot
+  plot's still did.
+- **Opening an analysis below an open one keeps it in view.** The long form above
+  closed, and the one you had clicked was gone from the window.
+- **Quick says "Highlight cells first" when nothing is highlighted,** where it
+  showed "Page 1: 0 cells" over empty sections.
+- **A paired t-test of differences that are all the same gives no result,** where
+  the rounding of their mean could read as a spread and the p-value as 0.
+- **An analysis plot is saved as a figure's panel.** Beside **PNG** and **SVG**
+  you set its printed width and height in millimetres and its resolution (183 ×
+  122 mm at 300 dpi to begin with). The plot is laid out at that size, its text
+  5 to 7 pt whatever the size, as journals ask, on white in black Arial in the
+  dark theme too, and an axis with no room for all its names says how many it
+  has; a
+  PNG says its resolution and an SVG its millimetres, so both are placed at
+  their size. It was the window's plot stretched to 1200 × 800 pixels. What you
+  zoomed or scrolled to and the groups you switched off in the legend are kept,
+  points are drawn at the file's resolution (they were at 192 dpi in every file),
+  and a dot plot or enrichment plot too small for its names is saved as large as
+  they need, saying so.
+  An agent's `analysis_export` writes the same file and takes `width`, `height`
+  and `dpi`. The camera in a plot's own tool bar, a second way with another
+  size, is gone.
+- **You can write on a plot yourself.** **Title and axes**, at the foot of the
+  plot options in the expanded view, takes a title, the name of each axis, and
+  where an axis of numbers begins and ends. They are on the plot in the panel, in
+  its files and on a figure page, and stay through another run and a saved
+  session until the plot shows something else.
+- **A plot's options are in a saved session, and Undo and Redo bring them back,**
+  for every analysis. The size of a volcano plot's points or a marker heatmap's
+  written values were back at their defaults; so were those an agent or a
+  notebook set right after a run whose panel was closed.
+- **A heatmap names every group and keeps its color bar clear of the names,** in
+  the panel, the expanded view and a saved figure: the marker heatmap, Detailed's
+  heatmap of categories, and Compute's (PAGA's connectivities, the dendrogram, the
+  fates by group). A low figure wrote three of eight cell types and its color
+  bar's title over a gene's name; it is now as high as its groups need. A long
+  name in a file, a dot plot's too, is whole as long as each row and column keeps
+  a line, and the file says how many it had to cut. In a narrow panel the color
+  bar stands under the plot, and the cells have the width.
+  The enriched sets and the interactions are laid out the same way: their groups
+  are named under the plot, and a set's long name stands over its marks, clear
+  of the grid lines, where the panel is narrow. Short names (`F`, `M`, a cluster's number) stay upright
+  as long as their columns are wider than they are.
+  **Show values where they fit** writes them only where each fits in its cell: 46 cell types
+  in ten samples were a gray blur of numbers over the colors.
+- **In the dark theme a heatmap is dark where there is nothing.** Its colors begin at
+  the plot's background and get brighter with the value; they began near white, so
+  the empty cells of a heatmap, a dot plot or the tables under Samples were the
+  brightest thing on the page. The light theme and every saved file are as before.
+- **A plot saved from the dark theme has the colors it has from the light one.** A
+  pie's title and the line fitted through a diagnostic's points were near white on
+  the white page, and a density plot's mean lines were gray in every file, not in
+  their groups' colors. The two files are now the same, byte for byte, and so is
+  a plot saved twice.
+- **A plot keeps its look when you change the theme, and in its files.** Axis and
+  grid lines that the plot does not have appeared after the change, and in files
+  saved from the dark theme. Each plot in sight is now drawn again in the new
+  theme, at your zoom, and shown once it is whole.
+- **A plot keeps your zoom when its size changes.** Folding the sidebar, making a
+  window larger or the page narrower put every plot back to its whole range and
+  switched the groups you had left out in its legend on again.
+- **A run says itself on one line, and nothing moves.** The line at Run says what
+  is being done, how far it is and the time left, in every analysis as in
+  Compute, and Cancel lies on Run's end while it goes. A box with a bar pushed the
+  result down and went again. A result's line now begins with what was found:
+  "8 significant genes · 13,909 vs 12,227 cells". What cannot run as it is set is
+  amber in every form, and what is still to be chosen gray.
+- **A button of the full view answers where it is pressed.** "PNG saved", "Now
+  panel b · Open" or why a file was not saved stands on one line beside it. The
+  answer was a card, for which a small window had no room. A gene pressed in a
+  table there colors the cells the view hides, and the line says so: "Map colored
+  by CD3E".
+- **Samples of many fields in a small picture:** the tables show the fields that
+  tell most, `13 of 49`, where they were drawn over each other and over the key.
+- **A plot opened in full has the whole window.** The view was at most 860 px
+  wide, under a quarter of a large screen, and the interactions of Communication
+  opened on their names alone, with every dot below the fold. Now the plot takes
+  the window, and on a wide screen its tables stand beside it, from top to
+  bottom. A size you give the view, or one of its parts, stays yours; the rest
+  follows the window. Long names of groups in Communication and in Enrichment
+  stand on two lines or more where there is room, on the page and in the file, so
+  the dots have the height. An enrichment plot of one group is saved as tall as
+  its sets need, like one of several.
+- **Detailed compares the groups of a field, not only highlight pages.** Choose
+  a gene or a number and **Group by** a field, such as `cell_type`: a violin or
+  box each category, in the field's order and colors, with no page to make
+  first. **Split by** a second field, such as disease against control, draws
+  each group once for each of its categories: two as the halves of one violin.
+  The statistics then compare inside each group, one row a group, with p-values
+  adjusted over the groups. **Groups to show** leaves groups out, **Cells** keeps
+  one page's. The CSV's first column is `group`, and `split` beside it. The
+  summary table has a row a page or group, where it had a column. An agent's
+  `analysis.detailed.set` takes the same under `options`.
+- **A gene or a score by donor, with a point for each.** **Samples** in Detailed
+  and in Gene signature takes a field that names the donors: each value is then the
+  mean of one donor's cells. A box or a violin shows every donor as a point, which says its
+  name, its mean and its cells; the tests count donors, not cells, and compare
+  each with itself where it is in several groups (paired t-test and Wilcoxon
+  signed-rank for two, Friedman's test for more); the CSV has a row a donor with its cells.
+  The line that warns of cells counted as donors has a button that sets it.
+- **Brackets with stars or p-values over the boxes.** Where a box or violin plot is of
+  one value a donor, **Plot options → Brackets** draws the pairs of groups that differ,
+  or the pairs you choose, by ranks or by a t-test, corrected for the number of pairs.
+  A line over the plot and in its files names the test, the correction and what one value is.
+- **Categories are listed in the order you give them.** The legend's **Order**
+  menu lists a field's categories by name, by their cells, or by hand: drag them,
+  move them with the arrow keys, or paste the order as text. The legend, the
+  figure's legend, every plot, table and CSV of Analysis, the groups to choose
+  from and **Split by** follow it, and nothing is computed again. An order could only be
+  changed in the file. Until you give one, all of them list the categories as the
+  file has them. Marker genes listed its groups by their size, so a dot plot of
+  **From markers** did not have its diagonal. The highlighted cells' `.h5ad` and a field's CSV are
+  written in it; a column the file marks as ordered keeps its own order in them.
+  An agent does it with `category_order`.
+- **The legend's categories come first.** **Show all** and **Hide all** stand
+  beside the **Legend** heading, in reach however far a long legend is scrolled,
+  **Palette** and **Order** on one line above the categories, the outlier filter
+  below them, and **Show cell info** between **Legend** and **Filters**. Ten
+  controls stood between the heading and the first category.
+- **Composition's CSV says of what over what its log2 ratio is**
+  (`log2_ratio_M_over_F`, which was `log2_ratio`), as what an agent reads does.
+- **Names on a plot's axis are drawn, not left out.** Names of categories that do
+  not fit side by side are turned, and one longer than its share of the plot is
+  cut with "…" where it is like the others and read in full by pointing at its mark. In the sidebar a bar
+  plot of eight cell types named two of them. A box or violin plot no longer
+  repeats its axis in a legend, whose rows took up to half of its height.
+- **An axis title is never cut off by the plot's edge:** one too long for the
+  sidebar, such as a field's own name, stands on two lines there and on one in
+  the expanded view.
+- **A volcano plot is the figure a paper prints.** Names stand beside their
+  genes and off the others' points, a line leading to one that had to stand off,
+  where they were stacked over the plot and took most of its height. **Always name** names your own genes
+  whatever their p. The x axis ends past the genes that pass the filters, or
+  where you say (**Fold change axis to ±**); a gene hardly detected in one group,
+  whose fold change of 2^20 drew the axis to ±28, stands at its end. The axis says
+  what is compared. The legend is no longer drawn as switched off, a press on it
+  no longer draws a gene at 0, and it leaves genes that were not tested out of
+  "Not significant". Higher in A is red and lower blue, the two colors of every
+  other plot of two sides.
+- **Composition of many cell types draws sooner.** At one panel width in ten
+  its bars, or the figure their margins are measured on, were drawn over and
+  over between two margins before they stood still.
+- **A legend of several rows no longer lies over its plot.** Composition's bars
+  could end pale under it, on the page and in a file. Its entries stand in
+  columns, and a file is saved as high as its legend needs, where a small one
+  had left it out.
+- **A plot's file is named by what it shows** (`Differential expression,
+  Endothelial vs Fibroblasts.png`), where every comparison was
+  `de-analysis_analysis.png`, and by its cells when they are not every one
+  (`Marker genes, cell_type in Lasso`). Its table has the same name (`Marker
+  genes, cell_type in Lasso.csv`), where every one was `marker_genes.csv`: two
+  results saved one after the other are told apart ([what a file is
+  called](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/09_exporting_analysis_results.html#analysis-file-names)).
+- **Split by** in **Compare views** keeps one view for each condition, sex or
+  donor in one press, named by it and showing its cells alone: a UMAP split by
+  condition, which took four presses a category. An agent does it with
+  `view_split`. The panels of such a figure share one legend, where each drew its
+  own because their numbers of cells differ. A filter that shows as many
+  categories as it hides says what it shows ("sex: showing only F").
+- **The color bar beside a dot plot follows a change of theme:** its title and
+  ticks kept the color of the theme before, dark on dark.
+- Fixed: Group A, Group B and every other field that opens a list of groups to
+  check looked like a text field; it has the arrow of the selects beside it.
+- Fixed: controls that touched: the two fields of a Correlation axis, the API
+  key and Forget under it.
+- Fixed: the title of a group under More options moved up when it opened, off
+  the line of its (i).
+- Fixed: the (i) of a setting was named without its capitals ("About min
+  |log2fc|", "About qc metrics").
+- **Run is as wide as its form in every row of Compute,** as in every analysis;
+  while a run goes, Cancel is on its right end and nothing moves.
+- **A group's color is the legend's square wherever its name is listed:** the
+  lists of groups, Marker genes, Group categories, the preview of a new category
+  and the card of a cell drew dots and squares of four sizes. The pills of genes
+  and of gene families are as high as a button.
+- **Quick's fields are chosen as groups are in every form:** the same list with
+  its search, All, None and Invert; what is checked when it closes is shown,
+  and on a phone it opens from the bottom.
+- **Every table of results is one table:** Marker genes, Differential
+  expression, Enrichment, Composition, Correlation, Quick, Detailed and Compute's
+  numbers sort by the heading you press, keep what has no value last, and make
+  only the rows you scroll to, so a table of every gene opens at once. Sorting a
+  marker table of over 500 genes added the sorted rows below the first ones, and
+  Composition's and Differential expression's could not be sorted. Detailed lists
+  every category, where it stopped at ten. Genes higher in a group are red and
+  lower ones blue, as in the volcano, where they were green and red.
+  The effect and its adjusted p stand first, and a heading with a long name of
+  your data takes lines: "Mean Stimulated with interferon-β (6 h)" pushed both out
+  of sight. What Composition's ratios are over stands once, over the table.
+- **Score as signature keeps the groups.** The genes of Marker genes and of a
+  dot plot are scored by the field they are of, where Gene signature opened on
+  highlight pages, of which there may be none.
+- **A name that a file gives to two genes is never matched silently** (10x
+  symbols: `MATR3`, `TBCE`, `IGF2`). A gene set, network, interaction list or
+  cell type model, and the genes of a reference, took the first of the two, which
+  may hold 7 counts where the other holds 1,216. They now find neither, unless
+  your Ensembl ids say which one it is, and the result says how many genes were
+  left out. In the app such a name is the first gene, and the gene box, gene lists
+  and results say so ([A name that two genes
+  have](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/13_data_mapping.html#gene-names-shared)).
+  `prepare()` keeps the names as you gave them (`var["cellucid_original_name"]`):
+  prepare a file again whose names repeat.
+- **Leaving out hemoglobin, ribosomal or mitochondrial genes leaves out all of
+  them,** also the second of two genes of one name (`HBA1-1`).
+- **A gene the var names hold twice** (10x symbols) goes by its var index name
+  in CSV and GMT exports and in what Python and R read, and Save AnnData writes
+  a Marker genes record of it as scanpy does.
+- **Marker genes says how many genes its correction is over:** those with a
+  p-value. Where a modality measured no cell of a gene, "Genes tested" counted
+  that gene too.
+- **A gene you delete is still tested:** deleting takes it from your lists, not
+  from the matrix.
+- **Marker genes answer a run identical to one in memory at once,** without
+  reading every gene again (5 to 14 s to under 0.5 s at 561,947 cells).
+- **A gene signature no longer holds the page as it ends,** which at millions of
+  cells answered nothing for a second or two while every score was sorted again.
+- **A violin of many cells no longer fails on a computer with many
+  processors.** Its curve was cut into one part a worker, and the more workers,
+  the likelier the last part began past the curve's end: a gene signature's run
+  then stopped with "Violin density slice bounds must be ordered".
+- **With an analysis result shown, every later step is faster:** a result shown
+  unchanged is no longer encoded, compared or written out again at each step
+  (0.3 to 0.8 s a step at 561,947 cells). After a differential expression that
+  leaves some genes untested, as Pseudobulk does, each step held the page for a
+  third to half a second more; it no longer does.
+- **A plot scrolled, zoomed or resized while it is still being drawn ends up as
+  you left it, in every browser.** Every change of a plot waits for the draw
+  before it; in Firefox and Safari's engine a draw could fail and the next key
+  move from the first rows.
+- **A t-test or ANOVA no longer ends a run with "Maximum call stack size
+  exceeded",** which one value of t in each number of degrees of freedom did.
+- **Drawing or updating a large plot holds the page for less time at once,**
+  above all one with many axis labels.
+- **A correlation's plot draws every cell, and says how many were tested.** Past
+  1,000 cells it drew density contours over 500 dots with **Show density
+  contours** off, past 50,000 it left cells out, and its box gave the points
+  drawn as `n`. The coefficient is
+  named Pearson or Spearman, and one page colored by a category lists its
+  categories beside the plot, where it had no legend.
+- **The history says what an analysis ran on and by what.** The methods
+  paragraph, the tour, the report and an agent's answer name the groups with
+  their cells or samples, the test, the correction and over how many genes,
+  and the values read, where they said "ran Marker genes".
+- **A gene's plot in Detailed follows the values shown.** It kept the picture of
+  the raw counts after **Normalize** or **log1p** was turned on or off, while the
+  legend beside it changed, until another gene was chosen.
+- **Detailed, Correlation and a figure's legend say when a gene's values are raw
+  counts.** The form has the line `Values: raw counts`, with where to normalize
+  them behind its (i), and the axis, the heading, the CSV's column and the
+  figure's legend read `INSL3 · raw counts`. They named the gene alone, though a
+  count also follows how deeply a cell was sequenced. Values as stored that are
+  no counts read `Values: as stored`, not "Raw values".
+- **A correlation refused for a small page names the page and its cells.**
+- **An expanded analysis's Copy genes, All genes CSV and GMT buttons are the
+  size of its text** and stand on one row.
+- **Gene signature reads a set scored in Compute.** Where Compute had scored the
+  set with the same score but Automatic values, Run failed with "Not scored
+  yet", and running it again did the same.
+- **A result says which of the open cells it is of.** The (i) of a run on the
+  visible cells or on one page said "Computed on every open cell"; it says "Computed
+  on the cells the view showed, 10,084 of 11,769 cells". Its title, the name of
+  its picture and what an agent reads of it name them too: an agent that had
+  tested several cell types one after the other could not tell their tables apart
+  and ran some again. Editing the page a result was kept to marks it out of date,
+  which it did not.
+- **A run is of the cells there were as you pressed Run.** Cells hidden, shown or
+  highlighted while it read changed what it computed and not what it said, or
+  the reverse: a result said "300 of 400 cells" and was of 225. It holds for
+  every analysis, for its first pass and for the pages it compares. A result also
+  records only the pages it is of, so highlighting no longer puts one of a field's
+  categories out of date, and the cells of **Rest of** a page are counted (they were
+  said to be 0).
+- **Going on from a result keeps its cells.** **Score as signature** and **Dot
+  plot** opened with **Cells** on Automatic, whichever cells the marker genes,
+  the dot plot or the enrichment were of. If that was a highlight page deleted
+  since, a message says so and nothing opens.
+- **Samples' Adjust for leaves the rest of Differential expression as you set
+  it.** It set every option again, and so took clusters computed since for the
+  ones you had chosen. Marker genes' **Relax filters** changes the filters alone
+  too: it failed where the result's field was no longer there.
+- **A page you delete is not replaced by Automatic** where **Cells** or **Within**
+  names it: the line above Run says so, Run waits, and undo brings it back.
+- **All genes CSV lists the groups as the legend does,** as the other files do.
+- **A category without a name is called (empty)** in Marker genes, Differential
+  expression, Gene signature and Enrichment. A comparison with it read `"" against
+  "x"`, and the heatmap of marker genes ended in an error.
+- **A comparison within every category says so,** not "Chosen categories", and
+  names those you chose.
+- **A group picker near the window's edge opens where there is room,** over
+  its button if need be, with **Done** always in view.
+- **Marker genes, Differential expression, Gene signature and Dot plot say it
+  when they first sum the cells' totals,** as a step of the run with its
+  progress; on a large dataset the first run seemed to stand still.
+- **An analysis that these data can give no result says why, in plain words,
+  and which option to change.** On a matrix of zeros or of one value, with one
+  group or one sample left, or with every gene filtered out, a run could end
+  in the words of the plot library or of the code, or in "0 significant genes"
+  where no gene had been tested.
+- **Pseudobulk of samples that are alike in every gene is refused.** It tested
+  the rounding of the means, and called genes of one value everywhere
+  significant (p = 0).
+- **Quick skips infinite values,** as the other analyses do: one in one field
+  (the log10 of a 0) left the whole panel with an error.
+- **Composition counts the cell types it could test.** "0 of 3 cell types
+  differ" was also said where none could be. Its **(i)** says why a type has no
+  p-value, and a run without samples no longer speaks of samples.
+- **The line above Run and a failed run's card say the reason in a few words**
+  at any width of the sidebar, the rest behind their **(i)**. A long reason
+  took three lines above Run, and the card said "Failed after 17 ms".
+- **A field of one category chosen in Marker genes or Differential expression
+  is no longer called missing;** the line above Run says it has too few groups.
+- **A volcano where no gene changes has a readable axis,** in place of one of
+  the rounding (ticks of 10⁻¹⁶).
+- **An option that another one brings shows at once in Detailed's expanded
+  view:** a box plot's **Jitter** and **Point size** with **Points** set to
+  **All**. They came only when the view was opened again.
+- **A gene list that holds no gene says *None chosen yet*,** and the box for
+  its name is labeled **Name**; the name box was taken for the genes'.
+- **An analysis opened again compares the pages you chose in it.** It took
+  those of the analysis shown before it.
+- **The history names an analysis as its row does:** *Opened Marker genes*,
+  *Ran Gene signature*, *Opened Cell types*.
+- **An analysis whose row you close while it runs is done when it is done.** Its
+  card stayed at "Drawing the result" until the row was opened again; until then
+  the result was in no session and no step of the history. Its plot is
+  drawn when you open the row, or unfold the window. Gene signature and
+  Enrichment, which run other steps first, no longer bring you back to their
+  row when those end. An agent's run, and the results that a shared session
+  computes again when it opens, no longer need the row or window to be open.
+- **Quick insights and Correlation read large whole numbers as they are.** Of a
+  column of whole numbers past 16,777,216 (total counts, a time in seconds),
+  the median, the quartiles and both correlations were of numbers rounded to
+  the nearest 2, 4 or more, and Spearman took neighbors for ties.
+- **The plot of an analysis stands still while the next one is drawn.** For that
+  moment *Cancel* made the line over it higher: in the panel the plot moved down
+  and back, and in the expanded view it was drawn again smaller and then, over
+  the new plot, once more at its size.
+- **Detailed and Quick insights say it when what you see is a first pass.** While
+  every cell was read, and after *Cancel*, the line over the plot said the step
+  of the run, or *Canceled*, and only its (i) that the plot and its p-values were
+  of some of the cells. It now says `First pass: 45% · refining…`, or `stopped`,
+  from the moment the first pass is drawn; the step is behind the (i).
+
+#### Compute
+
+- **Reference mapping's *Where the cells land* is the right way up.** The density
+  was drawn with the lowest place at the top, so it was the embedding upside
+  down. Its table was right.
+- **Reference mapping centres your cells by the reference's means by default.**
+  In 0.9.8 the default was the cells' own means, as scanpy's ingest does, so the
+  same mapping can now give other labels. **Centered by** › *The cells' own means*
+  (`center="query"`) gives scanpy's result. Why: when your cells hold only some
+  of the reference's cell types, or hold them in other proportions, their own
+  means move them to where other types lie. A fetal thymus mapped onto a fetal
+  liver had 27% of its labels right, now 81%. Over 63 mappings of one dataset onto
+  another, more labels are right in 39, fewer in 11, and 13 are alike. Their own
+  means remain the better choice when both datasets hold the same cell types in
+  about the same proportions but were processed differently ([when to choose
+  which](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-ingest-centring)).
+  The mean confidence now says something of a mapping, and the result says when
+  it is under 0.8 (below).
+- **PCA no longer suggests its elbow as the number of components.** Its result said
+  "The variance flattens after component 6"; it now says that the elbow is not
+  how many to use, since smaller cell types often need the later components.
+  Where 97 cell lines were mixed, neighbors on the elbow's components left 10
+  lines with clusters of their own, on all 50 components 75. If you set **Columns
+  used** to the elbow, compute the neighbors again on all components.
+- **Gene selection says where another choice does better.** Pearson residuals with
+  2,000 genes, then **Scale each gene** in PCA, separated cell types a little better
+  than the defaults on blood, marrow, heart, pancreas and fetal organs, and worse
+  on the brain. The defaults stay; [what was measured](https://docs.cellucid.com/en/latest/user_guide/web_app/p_developer_docs/40_decisions_compute/34_first_analysis_defaults.html).
+- **Each method says what it does and when to take it.** The (i) beside **Method**
+  opens the text of the method chosen and follows the choice; until now it
+  repeated the row's own.
+- **Condition enrichment asks for a Reference and a Test,** and the legend says which
+  side is which ("more control … more stimulated"). It took two ticked conditions, "the
+  first is the reference", and read them in the order of the field: ticked the other
+  way round, every sign was the opposite of what was asked. Compute it again if you
+  ticked a later condition first.
+- **Condition enrichment's change is colored with 0 in the middle,** fewer blue
+  and more red, where both were shades of Viridis.
+- **Condition enrichment answers by your conditions' names.** The notice of a
+  finished run says how many neighborhoods are significant and in which
+  direction ("Significant neighborhoods: 0 more treated, 6 fewer"), and the axis of its
+  histogram reads "log₂ fold change of M over F".
+- **New: pathway and transcription-factor activity.** Compute › Scores scores
+  every cell for the pathways of PROGENy, the factors of CollecTRI or a network
+  of your own, by decoupler's univariate linear model, and colors the cells by
+  any of them.
+- **Raw droplets open on those that hold a cell.** Cell Ranger's
+  `raw_feature_bc_matrix` has a row for each of up to 6.8 million barcodes and
+  opened as that many cells. It asks now how many molecules a droplet has at
+  least, with how many droplets that opens: as its one `.h5` file, as its folder
+  of three (a GEO sample's too), or in an `.h5ad` or `.loom` that holds every
+  droplet
+  ([Every droplet](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/18_open_loom_and_10x.html#load-tenx-raw)).
+- **New: ambient RNA** (`viewer.compute_decontx()`). Compute › Quality says how
+  much of each cell is RNA from the soup around it, sample by sample, and which
+  genes that soup is made of, as the R package decontX does. Color by it to see
+  which cells are mostly soup, and look at its genes before you trust a marker
+  that shows in every cell type. Open a folder that holds the raw matrix beside
+  the filtered one, as Cell Ranger's `outs/` does (`.h5` or `.mtx`), or choose
+  each sample's raw matrix, and the soup is read from the droplets with
+  no cell in them. The counts without the soup are a layer to choose like any
+  other matrix, for the whole view or one analysis, so a marker can be looked at
+  before and after; a saved copy and `apply_session_to_anndata` write it as
+  `layers['decontXcounts']` ([Ambient
+  RNA](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-decontx)).
+- **New: copy number from expression.** Compute › Scores › Copy number finds the
+  cells that carry gains and losses of chromosome arms, a tumor's among normal
+  ones, as infercnvpy's `tl.infercnv` (inferCNV's approach). Name the types that
+  are surely normal; each cell gets a score, its mean on every chromosome arm to
+  color by, and a latent space to find a tumor's clones in. The numbers are
+  infercnvpy's, but for a window here and there on the edge of the quiet band. From
+  Python,
+  `viewer.compute_copy_number(reference={"field": "cell_type", "categories":
+  ["T cell", "Macrophage"]})`. It is an inference, not a measurement of DNA nor a
+  diagnosis.
+- **A new analysis, Genome heatmap, draws what Copy number found:** each group of
+  cells a row along the genome, red where its genes are expressed more than in the
+  normal cells, blue where less, with the normal cells below. Press a square to
+  color the cells by their mean on its chromosome arm; the table lists every arm
+  of every group, and the CSV every window. **Cluster by copy number** finds the
+  tumor's clones in one press, neighbors, clusters and a layout of their own, and
+  the rows can be any field's groups, those clusters among them
+  ([Genome heatmap](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/24_analysis_mode_genome_heatmap.html)).
+- **New in the library: gene positions,** where each human (GRCh38) and mouse
+  (GRCm39) gene lies, with its chromosome arm, from Ensembl. For another
+  organism open a table of your own, or inferCNV's gene order file.
+- **New: cell type prediction.** Compute › Cell types names the cell
+  types by one of CellTypist's published models, or a `.pkl` of your own, which
+  is read and never run: each cell's type with its confidence and the next
+  likely one, one label for each cluster by the vote of its cells, and the genes
+  behind it, those the cluster has little of named apart. The labels are CellTypist's own. They say *Predicted* and the
+  model's name until you rename them, and the cells least sure of theirs open as
+  a highlight page. Where the data holds under half of the model's genes, the
+  legend says so ([Cell type
+  prediction](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-celltypist)).
+- **Reference mapping's row is now Cell types,** with the prediction by a model
+  first and Reference mapping second. In code the row is `cell-types`
+  (`viewer.analysis_open(analysis="cell-types")`, where it was `reference`).
+- **A model is found by typing.** The list of 70 models has a field above it that
+  finds them by name or tissue. Every list of the library names the organism
+  once, above its entries; an entry's license and size stand under the control
+  once it is chosen.
+- **An empty plot says "No map yet · Make a UMAP",** where it said "No embedding
+  yet · Compute one".
+- **Community annotation takes a prediction as suggestions.** In the voting
+  modal, **From** and the model's name lists, for each category of the field
+  being annotated, the type most of its cells were predicted to be; pressing
+  **Suggest … labels** suggests them with the model, its cells and their median
+  confidence as evidence, and votes for none. A label nobody upvoted is never the
+  consensus ([Suggest what a model
+  predicted](https://docs.cellucid.com/en/latest/user_guide/web_app/j_community_annotation/01_annotator_guide.html#annotation-from-a-prediction)).
+  Clusters you computed can be voted on too: a colleague who has not got them is
+  told to open your session file first. A tutorial goes the whole way, [from a file
+  without labels to labels a colleague votes
+- **A run that reads something out of date says so.** After a new PCA, a UMAP or
+  ForceAtlas2 layout started from a PAGA made its graph again and read the old PAGA
+  without a word; so did a run that read an old result you had chosen by name. The
+  line before the run names it now, and so does the notification when it ends.
+  on](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/23_tutorial_labels_and_votes.html).
+- **Compute corrects for batches: Harmony, BBKNN and ComBat, in a new row,
+  Integration.**
+  Choose the field of the donors, the samples or the runs, and the next
+  neighbors, UMAP and clusters read the corrected data with nothing else to
+  choose; Undo brings back what was read before. **Harmony**
+  (`viewer.compute_harmony()`) moves cells of the same kind from different
+  batches onto each other in the space of the components, for one batch field or
+  several, as the package harmonypy does. **BBKNN**
+  (`viewer.compute_bbknn()`) joins the batches in one neighbor graph, each cell
+  with its nearest cells in every batch, as the package bbknn does with its
+  exact search. **ComBat** (`viewer.compute_combat()`) computes principal
+  components of the selected genes with each gene's mean and spread evened out
+  between batches, as scanpy's `pp.combat` then `pp.pca`, keeping the
+  differences of the fields named. The corrected matrix is not stored;
+  `varm['combat_scale']` and `varm['combat_shift']` rebuild it. Where another
+  field splits the cells exactly as the batches do, the form and the result say
+  that its differences go with the batches' ([Correcting for
+  batches](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-integration)).
+- **After a correction for batches, Carry over computes the neighbors, UMAP and
+  clusters from before it again on the corrected cells,** beside the old ones,
+  with the options they had. The correction's notification offers it, and so
+  does a line above the Computed list (*3 from before ComBat*).
+- **Of two corrections, only the one the next steps read says so.** After BBKNN
+  and then ComBat both notifications stood side by side, *Next steps read
+  bbknn_connectivities* and *Next steps read X_pca_combat*; the first is taken
+  back now, also by Undo or another choice in Data mapping.
+- **A neighbor graph or latent space computed beside the one mapped says that the
+  next steps do not read it.** In a file that stores a graph, neighbors computed
+  from a script and then a UMAP gave the UMAP of the file's graph, and only the
+  UMAP's `reads` showed it. The neighbors' result now names the graph the next
+  UMAP and clusters read, and how to have them read the new one: by its name,
+  **Use as graph**, or `show=True`. Computed on part of the cells, it says which
+  graph they read on those cells and which on the others, and does not send you
+  to map a graph of a part for every cell.
+- **Compute finds the ligands and receptors that cell types express together,
+  in a new row, Ligand-receptor** (`viewer.compute_liana()`). It ranks every
+  sender, receiver and pair as LIANA's `mt.rank_aggregate` does, by how strong
+  it is and by how particular to the two types. The pairs are LIANA's
+  consensus list, CellPhoneDB's or a table of your own, and a list of human
+  genes runs on mouse data, or the reverse, by one-to-one orthologs. The result
+  is LIANA's own table, `uns['liana_res']`, which `li.pl.dotplot` draws from a
+  saved copy
+  ([Ligand-receptor](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-liana)).
+- **Compute reads perturbation screens, in a new row, Perturbation.**
+  *Perturbation strength* (`viewer.compute_edistance()`) says which knockouts,
+  guides or drugs changed the cells and how much: the energy distance between
+  the cells of each and the control's, with a permutation test, as pertpy's
+  `DistanceTest`. The control is found by its name (`NT`, `non-targeting`,
+  `DMSO`, …) or chosen, several categories as one if you like. The result is a
+  table, `uns['edistance']`, and a bar for each perturbation
+  ([Perturbation](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-perturbation)).
+  *Perturbed cells* (`viewer.compute_mixscape()`) then says in which cells it
+  worked, as pertpy's `Mixscape`: a cell that carries a guide but escaped it is
+  told from the perturbed ones by the genes the perturbation changes. The
+  classes are fields to color, filter and compare by (`STAT1 KO`, `STAT1 NP`,
+  `NT`), and `uns['mixscape']` holds each perturbation's share
+  ([Perturbed cells](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-mixscape)).
+- **Compute finds RNA velocity: which way each cell is heading**
+  (`viewer.compute_velocity()`), from the spliced and unspliced counts that
+  velocyto, STARsolo or alevin-fry leave in the file's layers. It fits scVelo's
+  stochastic or steady-state model, gene by gene, and draws an arrow for every
+  cell on the layout you are looking at, over the colors that are there. Any
+  gene's phase portrait, its unspliced counts against its spliced ones in the
+  view's colors with its fitted line, is drawn in the result's details. Each
+  cell gets a confidence, how far its neighbors point the same way, and a
+  length. Everything keeps scVelo's names (`obsm['velocity_umap']`,
+  `obs['velocity_confidence']`, `var['velocity_genes']`), and
+  `scv.pl.velocity_embedding_stream(adata, basis="umap",
+  V=adata.obsm["velocity_umap"])` draws a saved copy ([RNA
+  velocity](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-velocity)).
+- **Compute says where the velocities lead: velocity fates**
+  (`viewer.compute_velocity_fates(terminal_states={"field": "clusters",
+  "categories": ["Alpha", "Beta"]})`). Name the finished types of a process, and
+  every cell gets the chance that a walk along its RNA velocity ends in each: a
+  field from 0 to 1 a type, `obsm['velocity_fate_probabilities']`, to color and
+  filter by, summed up by cell type in the result's details. The numbers are
+  CellRank's, from its velocity and connectivity kernels ([Velocity
+  fates](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-velocity-fates)).
+- **New: gene programs.** Compute › Scores › **Gene programs**
+  (`viewer.compute_gene_programs()`) finds which genes move together and in which
+  cells, with no gene list: the programs that tell the cell types apart, and those
+  that run through several of them, such as the cell cycle. It is consensus
+  non-negative matrix factorization, as the package cNMF does it. Every cell gets
+  its share of each program, to color and filter by, and every gene a score in
+  each. **Programs by group** shows where each is strongest and its best genes.
+  Ask for several numbers in one run and **Stability by number** says where the
+  answer gets less firm. The programs can be found in a sample of the cells, and
+  the line before Run prices either. **Enrichment** says what a program is: it
+  reads gene programs as it reads marker genes, each program a column
+  ([Gene programs](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-gene-programs)).
+- **The line before Run says what most runs take,** where a run can take far
+  longer: gene programs, and mapping onto a reference. Its (i) says the most it
+  can take and why that shows only as it runs, and `viewer.compute_price()`
+  answers both (`ms`, `most_ms`, `most_why`).
+- **The time left of a run follows how fast it goes:** UMAP, ForceAtlas2, gene
+  programs and Ligand-receptor work it out from the rounds done.
+- **A first price is nearer its run** where the run selects its genes first (PCA,
+  gene programs), and after a run that read the expression matrix: how fast a
+  computer reads a matrix no longer changes what other work is said to take.
+- **A run on a matrix stored by cells is planned at less memory** once a gene
+  selection or QC metrics has read it (gene programs, PCA): by what the chosen
+  genes hold, not by the most they could.
+- **A new analysis, Communication, draws what Ligand-receptor found:** how many
+  interactions pass between every two cell types, and the strongest ones as
+  LIANA's `li.pl.dotplot` draws them. Press a square for its two types, a dot
+  for its genes, a gene to color the cells by it. A second result stands beside
+  the first, said to be two rankings and not a test. The figure and the table
+  name the list, its license and what to cite, and
+  `viewer.compute_interactions()` reads the same rows
+  ([Communication](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/22_analysis_mode_communication.html)).
+- **The buttons over a plot no longer cover its marks:** a dot of the first row
+  under them could not be pressed. A dot plot's long gene set names end inside
+  the plot, whole in their tooltip.
+- **Batch mixing measures a second latent space beside the first**
+  (`compare_to`): how well batches mix and cell types stay apart before and
+  after an integration, in one run, with a plot of both by cell type. Left to
+  Automatic it is the space the measured one was corrected from. A graph
+  corrected for batches is refused, which mixes them by construction. What a
+  run answers says of how many batches: *Batches 1.00 → 1.61 of 4*.
+- **Compute takes your own fields wherever it takes a column of the cells:**
+  fields made from highlight pages, merged, duplicated, or pushed from a
+  notebook, as groups, batches, cell types, a root or a pseudotime. Draw a
+  group, name it, and run PAGA, trajectories or batch mixing by it; before, such
+  a field was refused. The lists show them under **Your fields**, **Cut** works on
+  them, and the PAGA graph is drawn by them. Results stay when a field or a
+  category is renamed, and are out of date when its cells change; a saved
+  AnnData, and an object you apply the session to in Python or R, hold a PAGA
+  or a dendrogram by such a field under the name it has now. In Python and
+  R such a field is named like any other: `viewer.push(labels, key="mine")`,
+  then `viewer.compute_paga(groups="mine")`.
+- **A Compute row's line says "First" for what Run computes first**
+  (`First gene selection · ~13 s`, `First 3 steps · ~40 s`,
+  `First PCA, or a latent space`), and "Needs" only for what you have to choose,
+  with Run off until you have (`Needs a batch field`). Both were "Needs", so a
+  row that was ready to run looked as if something was missing. What
+  `compute.price` answers an agent, in Python and in R says it the same way.
+- **Run again finds a category renamed since,** in a column of the dataset or in
+  a field of your own, as the run's root, a terminal state, its restriction or
+  the cells it was computed on. It was refused by the old name.
+- **A computed result says which version of its method made it.** Where a method
+  is another version now, a result from a session, an AnnData or an earlier
+  visit is shown with the values it was saved with, the Computed list says it is
+  out of date and names the method, and Run again computes it with this version.
+  It is never answered by the earlier values.
+- **A saved analysis says which version of its method made it too**: Marker
+  genes, Differential expression, Enrichment, Dot plot, Gene signature,
+  Composition and Correlation, with the version of each computed result it read.
+  Opened where one of them is another version now, it is shown as it was saved
+  and marked **Out of date**, with the method's name, until you press **Run**. Its
+  exports are written and say so. An analysis of clusters also goes out of date
+  when other clusters are computed under the same name.
+- **A session whose computed result comes out different when it is made again
+  opens, with the new values, and says so.** What was colored by that result was
+  left as it was, in some cases without a word.
+- **Reference mapping by the reference's means was wrong for a reference with
+  its counts in `raw`,** and is right now: each gene was centred by another
+  gene's mean when the components were stored on fewer genes than the matrix, as
+  scanpy stores them. Map again if you chose *The reference's means* on such a
+  reference. Mappings by the cells' own means were right.
+- **Reference mapping no longer gives wrong labels, sure of themselves, to cells
+  that lack some of the reference's genes.** A gene of the components that your
+  file does not hold was left out of your cells' side and not of the
+  reference's, which pulled all of them to the same few reference cells: files
+  cut to their own 2,000 selected genes could have nearly every label wrong at a
+  mean confidence of 0.95 and more. It is left out of both sides now, as scanpy
+  users do. Map again if a result's notes count genes that are not in both. The
+  form says how many are held before the run (`1,204/2,000 genes`), or the
+  result after it where the run computes the components first. With few of them
+  held, labels are still unreliable ([the
+  genes](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-ingest-genes)).
+- **Reference mapping places your cells on the reference's UMAP when Placed on
+  is Automatic,** as its (i) says. It took the reference's first embedding by
+  name, so onto a dataset that also stores a PCA or a t-SNE of two columns, as
+  four of the six sample datasets do, the cells were placed on that.
+- **Reference mapping runs on a dataset that has no embedding,** such as a 10x
+  count matrix. The form asked for one, though the cells are placed on the
+  reference's.
+- **Reference mapping says when its labels are to be checked,** in one line for
+  two signs: the mean confidence is under 0.8, or most of your cells lie outside
+  the reference, farther from it than its own cells lie from each other, as cells
+  of another protocol can (`share_outside` among the result's numbers). Of 39
+  mappings between studies of the pancreas, 14 had at most half of their labels
+  right, and one of the two signs spoke on each. A reference with many close
+  subtypes has the line too: there the cell types can be right and only the
+  subtypes unsure. It is a reason to look, not a verdict ([reading a
+  mapping](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-ingest)).
+- **Reference mapping finds each cell's true nearest reference cells,** by the
+  search BBKNN uses. Cells far from their reference, of another donor or
+  protocol, could miss most or all of them: on two halves of the Heart atlas 12%
+  of the cells got another label than their nearest cells give, now 0.9%.
+- **Reading a whole matrix leaves the page free to work with, and is faster:**
+  marker genes over the 37,000 files of a 560,000-cell store kept the page's own
+  thread busy for 9 s of 25 from `cellucid serve`; now for 3.5 of 22.
+- **Condition enrichment without samples was wrong on many datasets, and is
+  right now.** With **No samples** on all cells of a dataset stored in priority
+  order (every sample of the site, and what `prepare()` writes), or of a file
+  opened with a sample of its cells for the genes, each cell was given the
+  condition of another cell, so the changes shown had nothing to do with the
+  data. Compute it again: results this browser kept are not used, and a figure
+  made from one should not be. Runs with samples were right. It also runs on a
+  part of the cells now, where it stopped with an error.
+- **Condition enrichment compares conditions that share donors.** A sample with
+  cells of both conditions, such as a donor who gave two organs, was refused. It
+  now counts as two samples, and the result says how many do. **Pair samples**
+  (`paired=True` in Python, `paired = TRUE` in R) compares the two conditions
+  within each such sample and leaves the others out, as miloR does with `~ donor
+  + condition`. Differential expression and Composition call their switch **Pair
+  samples** too. A donor or a covariate's value with no cell in any neighborhood
+  no longer stops the run, and the time stated counts the donors and the
+  covariate.
+- **Condition enrichment adjusts for several fields, numbers among them,** by the
+  rule of Differential expression. Its **Covariate** is **Adjust
+  for** (`covariates=["batch", "age"]` in Python, `covariates = c("batch", "age")`
+  in R; `covariate` is gone). A sample with no value of a field is left out, and so
+  is a field that says nothing more, such as the donors' sex when they are paired;
+  the result says which. Both stopped the run before. A field that cannot be told
+  from the condition is refused, and named.
+- **Condition enrichment with a covariate gives edgeR's numbers on small counts
+  too.** Where a sample has no cell in many neighborhoods, the dispersion was
+  estimated with samples edgeR leaves out: p could be off by up to 0.3, and
+  change with the names of the samples. Compute such a result again. A run
+  without a covariate was right.
+- **Least cells of a gene leaves genes out before the selection, in every
+  flavor,** as scanpy's `filter_genes` does before its call. It only kept them
+  from being selected before, so a selection can differ from 0.9.8's; a gene
+  left out now has no statistics, and the step's lines run the same selection
+  in scanpy.
+- **The ribosomal share counts every gene that starts with RPS or RPL,** RPSA
+  and RPLP0 included, as scanpy's tutorial and Seurat's `^RP[SL]` do; it needed
+  a digit after the prefix.
+- **Continue brings back an analysis of some cells also from a host that says
+  neither a date nor a strong `ETag` for its file.** It said *Session restored
+  but for 4 parts* and left out every result, filter and coloring as soon as
+  one step had run on **Visible cells**, a page or categories. The steps come
+  back now, and their results are computed again as something reads them.
+- **A kept view shows the centroids and names of the view it was made from.** It
+  started without them, so a figure of every view had names in one panel only.
+- **The agent reads the genes that tell a cell type from the one next to it** before it
+  names a cluster: MAIT cells had been named NK cells.
+- **A filter's answer says how many cells it hid** (`hid`), beside how many are left:
+  an agent asked to leave a donor out gave a wrong number of cells for it.
+- **An agent is told every caution the page shows** on a result, in the same words.
+  Some it was not told: that a composition compared without samples counts its cells
+  as replicates, that groups had too few cells to be tested, or that a dot plot had
+  not found some of its genes.
+- **An analysis answers an agent with the top of its result** and with how many rows
+  there are, so it need not ask a second time.
+- **The fold change stands beside its log2** in what an agent reads of a comparison
+  and of marker genes; a difference of values is called one there: a gene
+  at log2 fold change 8, 240 times higher, had been called 8-fold.
+- **A view that is not selected can be kept:** `view_keep` and `keep_view()` take
+  the view by its number. An agent that colored View 1 by a gene, a kept view
+  being selected, kept that one again and had to color every panel twice.
+- **A result that takes the place of one computed on other cells says so.** Leiden of
+  the T cells alone, at several resolutions, replaced the `leiden` of every cell,
+  and its answer did not name it.
+- **Clearing a highlight works while an analysis uses its page.** With the page the
+  Detailed analysis had taken by itself, Clear emptied it, then said the page *has
+  zero cells and cannot be selected*: no step was kept, so Undo did not bring the
+  cells back. The analysis lets the emptied page go.
+- **A field you made shows its names and centroids on a map computed after it.** Colored
+  by it for the first time on such a map, a view and its figure had none.
+- **A category whose cells are all hidden keeps no name on the map.** The name came
+  back, over empty space, when another category was renamed or a view changed its map.
+- **A pseudotime follows the data as they are now.** After a new PCA, graph or gene
+  selection, DPT makes its diffusion map again first, as it makes its graph: it read the
+  old one without a word, as Palantir did its diffusion maps and QC flags their QC
+  metrics. One you name is still read as it is. And DPT of some cells no longer stops
+  with an internal message when the graph is out of date.
+- **Highlighted cells a map does not place are not counted as drawn.** With a map of
+  some of the cells, the count over the group list, a figure's badge and legend entry and
+  what an agent is told of a picture took the others for cells in it.
+- **Show labels and Show centroids say which view they were set in**, in the history and
+  to an agent, when several views are open.
+- **Cells the agent highlighted are its own after a reload too:** the first message
+  after the page was opened again carried them as a selection you had attached.
+- **A view can be pictured while another is shown alone.** With the views one at a
+  time, an agent's picture of any but the selected one stopped with an internal name
+  (`snap_1`); it is now the picture the view has once it is selected.
+- **The link of a Cellucid page is answered with the address it opens.** Pasted into
+  **Link or server**, or given to an agent, it was called a dataset folder with a query.
+- **An analysis opened in a window by an agent, or from Python or R, is as wide as its
+  form in the sidebar.** It took all the width the page had, over the plot and the chat.
+- **An agent knows how your views stand:** side by side, or one above the other on a
+  narrow screen (`views_state` says the columns), and a figure of several views says that it
+  follows the screen and where to choose another order.
+- **"Clean this up" is quality control for an agent,** also when the cells come with
+  cell types: it flags the cells of low quality and the doublets, looks at which types they
+  are, hides them and says how many went for which reason. It could tidy the labels instead.
+- **Asked to rename a category, an agent renames it** in its own column. It could make a
+  second column with the new name.
+- **An agent is told how many cells each new category holds** when it groups, merges or
+  deletes categories, combines columns, or makes a column from a table or from highlight
+  pages. It could add the clusters up itself, and get it wrong. `viewer.field_group()` and
+  the others answer it too (`cells`).
+- **A cluster that is a cell type in the state of one condition** (monocytes full of
+  interferon genes) **gets the type's name from an agent.** Named as a type of its own, a
+  comparison of the conditions within the type left out the cells that changed.
+- **A figure you ask the chat for ends as a file:** "make Figure 1" laid the panels out on
+  the figure page and stopped there; now the file is saved too, asked for by your permissions
+  as every file is.
+- **An agent says that something cannot be done only after it has looked twice,** and says
+  what it looked for. Asked to close a view, it could answer that Cellucid has no tool for
+  it: the tool says "remove". A search now names the tools below its best five too, in the
+  chat bar and in `cellucid mcp`.
+- **An agent can tell you what was deleted.** Ask for "the column I threw away" or "the branch
+  I deleted yesterday": `fields_list` names the deleted fields and when each went, and
+  `history_summary` the newest edits in Recently deleted (`recently_deleted` is now their
+  number and a list; `deleted=` asks for more of them).
+- **An agent that cleans a dataset knows how to spare a cell type** whose cells hold few
+  genes, such as platelets, and no longer offers to change how many views stand side by
+  side: the window's width decides that.
+- **A cell type has one color in maps side by side.** Categories you grouped, merged or deleted in
+  one view had other colors in a view that had not shown the field before: in two maps split by
+  condition, and in the figure made of them, monocytes could be teal in one and green in the other.
+- **A page opened again with View 1 closed draws at once.** While the kept view's filters and colors
+  came back the plot stood still for a second, with an error for each frame.
+- **A bar says its count in full:** with **Value labels** on, 3,048 cells read `3K`, in a saved
+  figure too.
+- **An agent makes the plot it is asked for in fewer steps:** an option of Detailed's plot it words
+  wrongly is refused with the choices there are (it was told "changed", and the plot drew something
+  else), and it reads where a slider at *Automatic* stands. `field_categories` says what percent of
+  each category the view hides, so that what a cleaning took from each sample is read and not guessed.
+- **How many cells each cell type has, as bars:** a field that is plotted and grouped by itself in
+  Detailed has one full bar for each category. They were slivers with empty places beside them.
+  With **Value labels** on, the number over the longest bar is no longer cut off.
+- **A comparison with too few cells names the group that is short,** and how many cells it has. An
+  agent asked for numbers on Composition's bars is told that Detailed's bars have them; it said that
+  it cannot be done.
+- **How the views stand is right at once after the sidebar was hidden.** An agent that hid it to
+  set two maps side by side read the arrangement from before and said that they were still
+  stacked; a figure of the grid exported at that moment had the old columns, too.
+- **An agent finds a plot by its name:** asked for a box plot with a dot for each donor, a
+  violin plot, a histogram or a scatter plot, it knows which analysis draws it. It could say
+  that Cellucid has no such plot, while Composition had it.
+- **An agent asked for two maps side by side finds the way at once:** the read of the views
+  names the tools that add one, and `view_keep` is found by those words.
+- **An agent that guesses a tool's name is told the nearest ones,** in the chat bar and
+  through the packages' servers, in place of a refusal.
+- **Samples takes the sample before the donor** where the data names both, and names
+  a sample that lies far from the rest on another map than the one shown. With a
+  control and a stimulated sample of each donor it drew one dot for the two, so
+  neither the condition nor a stray sample could show.
+- **A change of a share says how many times it is,** beside its log2: Composition's
+  result and its CSV have `ratio_<second>_over_<first>`, and the neighborhoods of
+  Condition enrichment `fold_change`. An agent could take the one for the other, and say
+  "a quarter less" of a share that more than halved.
+- **A library file named for a method that reads another kind** is said to be of another
+  kind ("The library has "hallmark-human" as gene sets, not as network"), with those that
+  fit. It was said not to be there.
+- **A new chat starts with the newest Claude Opus your key lists** (with an OpenAI
+  key, the newest GPT Sol) until you pick a model. A version was written in the
+  app before, and once a key no longer listed it a chat started with the newest
+  model of any kind.
+- **A chat whose list of models did not come waits and asks again,** and Stop ends
+  that wait at once: it went on with a model the key might not have.
+- **An answer the provider's safety check stops says so, and the chat goes on.** Now
+  and then the check stops a harmless question ("is my treatment safe for
+  patients?"). The chat showed the provider's sentence for whoever wrote the
+  app; now it says what happened and offers **Try again**. The declined message is left out of
+  what is sent next, as a chat that keeps it is mostly declined again, and no
+  action of a stopped answer is run.
+- **A chat costs less.** The chat bar sends its model the 49 tools of everyday
+  work and finds every other by what it does, in place of all 255 with every
+  message: about 43,000 tokens before your first word, which were 129,000. The
+  agent can do all it could, and is asked for by your permissions as before.
+  Claude Haiku costs a fifth for each token it reads below 100,000 of them.
+- **A tool called by name with its arguments in the wrong place is refused**
+  (`cellucid_call` of `cellucid mcp`, for an app that is given the short list): it
+  ran with the tool's defaults, and nothing said so.
+- **Summarizing a long chat costs a fifth less** with Claude: that prompt is sent once,
+  and was written to the prompt cache, which costs a quarter more.
+- **An agent asked to delete cells knows what can be done:** the open file never
+  changes, and the cells to keep can be written as an `.h5ad` of their own.
+- **Each panel of a figure of every view shows its own groups' names and
+  centroids.** The first view's panel took those of the view in focus: no name when
+  that view showed a gene, the other view's names when it showed other groups. With
+  names just switched on in a kept view, the export was refused.
+- **A summary of some cells counts the cells the view shows** when it is asked for
+  those alone: the count said beside its groups took hidden cells with it.
+- **An agent asked while a saved history is still opening** is told that the page is
+  computing its results again, and no longer takes the unfinished view for what is
+  shown.
+- **QC flags answer how many cells each metric flagged under a name that says so**
+  (`flagged_by_total_counts`, `flagged_by_genes`, `flagged_by_top_20`): `flagged_total`
+  read as the cells flagged in all.
+- **Setting the figure export says which settings changed**, by name; it gave their
+  number.
+- **A ligand-receptor table costs an agent a quarter less**: its ranks and shares come
+  in six significant digits, as every other table of a result does.
+- **An agent can read how a result's plot can be drawn**: the read of an
+  analysis's options lists its plot's options with their choices. Asked for the
+  shares per sample, it said that Composition cannot draw them.
+- **The in-app agent can tell how long ago a step was**: the history it reads now
+  says the time it is beside the time of each step. Asked what it did an hour
+  ago, it had no clock.
+- **Every work a library file asks you to cite comes with its own address** in a
+  methods text, a result's record and an export: the first work's address stood
+  after the last one, so a methods section gave Hallmark's DOI to the GSEA
+  paper.
+- **A plot keeps the look you gave it when you run its analysis again** or
+  change a cutoff: the volcano's colors and point size, Composition shown per
+  sample, a scatter plot's log axes, the marker heatmap's color range. Each run
+  drew the plot as it first was.
+- **An embedding, a graph or a latent space computed after an analysis no longer
+  puts its result out of date.** The panel compared the whole data mapping, so a
+  UMAP made after a differential expression dimmed it and refused its file until
+  it was run again to the same numbers. The history already held it current.
+- **QC flags takes the sample before the donor** where the data names both and
+  Samples is left to Automatic. With a control and a stimulated sample of each
+  donor it took its medians over the two together.
+- **Showing other expression values no longer marks an analysis stale that does
+  not read them.** Turning Normalize or Log transform on or off marked Marker
+  genes, Differential expression, Dot plot, Gene signature and Composition as
+  stale in the history, and Run again gave the same numbers. The first four read
+  counts normalized and log1p whatever is shown, so only another target makes
+  them stale; Composition reads no gene.
+- **Gene selection with seurat reads a matrix that is not counts as log1p
+  values, whether or not the file says so,** as scanpy does. On a
+  log-normalized matrix with no record of its log1p it selected other genes
+  than the scanpy lines shown beside it. A matrix with values too large to be
+  log1p is refused, with what to choose instead. Values that show they are
+  normalized and not logged, or that you set to As stored in Data mapping, are
+  read as they are, and give the genes of the same values logged.
+- **A run computes the categories its form shows.** With **Categories of…**
+  standing at a field and none of its categories checked, Run stayed on and
+  computed every cell, or the categories of the field chosen before. The line
+  now says `Needs a category` and Run is off until one is checked (Leiden's
+  Restrict to, Cells, and every other option of this kind).
+- **Clusters by resolution marks its own bar.** The dashed line *this one* stood
+  at another resolution's bar (for resolution 1 of a ladder, at 0.2).
+- **A deleted field is never an input of a computation.** Compute and the
+  analyses no longer offer one, and a step that names one is refused until it
+  is restored from Deleted fields; so is a result computed again from one, or
+  from an earlier result that lacks it, such as the QC metrics behind QC flags.
+  Each cell's total still comes from the column it came from, deleted or not,
+  so no gene's values change.
+- **A UMAP computed on some of the cells says why the others have no
+  position:** they were "not among the cells it was computed on", where it said
+  "NaN or infinite in the file".
+- **QC flags shows Per sample off, with "no sample field",** where none is
+  found and every cell is taken together.
+- **The time shown before a computation follows the machine.** The price counts
+  what the methods already run took on this computer, how a large gang of
+  workers slows itself, and the reading of whole genes apart from the computing
+  on them; on a slower server a first estimate was 2 to 4 times too short. The
+  pace is kept in the browser for the next visit, and timings kept by 0.9.8
+  start over.
+- **The very first time shown follows the machine too.** In a browser that has
+  computed nothing yet, Cellucid measures this computer for about half a second
+  once the first form has said its time, and the time changes in place. The
+  reading of the matrix is priced at the same pace, and from a server on this
+  machine at how soon it answers now, not while the file opened. On an older
+  server a first estimate was up to 4 times too short until one method had run.
+- **The time shown for a file opened by a link follows the link.** Small answers
+  that had waited for a busy computer were taken for a slow connection, so a
+  computation of five minutes could be announced as one of hours. And the size of
+  a download from a Zarr folder on a web host is said from what the folder
+  stores, where it was said six to seven times too large before a first read.
+- **Detailed keeps comparing after you clear the highlights.** Once all cells of
+  its pages were cleared, it could compare nothing: new highlights left the plot
+  empty until a page was selected by hand. A selected **Rest of** page also stays
+  selected while you highlight. And opening the row of **Detailed**,
+  **Correlation** or **Gene signature** makes no step in the history.
+- **UMAP says how large its Minimum distance can be:** at most 1.8 times the
+  spread. A larger one was taken by the form, and the run ended with "the curve's
+  a is …", which says nothing of the option.
+- **The first time shown for neighbors, a UMAP and a Leiden clustering is as
+  good on a large dataset as on a small one.** It counts the distances the
+  search measures, the links the graph comes to hold, and that a graph larger
+  than the processor's cache takes longer to walk. It was up to half of what
+  the run took. A force layout's and a label propagation's follow them, where
+  the page shares no memory with its workers above all.
+- **The first time shown for a mapping onto a large reference is nearer its
+  run**: the most the search can compare and a slow computer were both allowed
+  for at once, and one reading of the reference was priced several times too
+  long, by how a file's smallest pieces decode.
+- **Reference components of Reference mapping names what the run projects on.**
+  It said Automatic: scvi for an atlas that stores a scVI latent space, while the
+  run computed the atlas's principal components first; it now says so, and lists
+  only the latent spaces that hold loadings.
+- **The time left of a Reference mapping counts down while the reference's
+  components are computed.** The line stood at 0% until they were done.
+- **Reference cells of Reference mapping says that labels of low confidence can
+  change with the cells chosen.**
+- **The memory shown before a computation is never less than it takes.** It
+  follows what each gene or cell of the matrix holds, where it took the values
+  to be spread evenly and said up to a quarter too little for PCA and gene
+  selection. Before a file's cells have been counted it says *up to*.
+- **Palantir, gene trends, the embedding density, ForceAtlas2, doublets, PCA
+  and gene scores on a large dataset are faster where the page shares no memory
+  with its workers** (a notebook frame, a host without cross-origin isolation),
+  and hold less memory. At 561,947 cells in Chromium, on two servers: Palantir
+  takes 54 s instead of 92 and 87 s instead of 344, ForceAtlas2 72 s instead of
+  120 and 108 s instead of 170; in Firefox and Safari doublets take about a
+  third less time. No result changes.
+- **The plot no longer stops as a method starts on a million cells** where the
+  page shares no memory with its workers. Working out how to run PCA, gene
+  selection or any other method that reads the matrix held the page for 0.8 s
+  several times over; now no pause is longer than a few frames.
+- **Neighbors and ForceAtlas2 hold less memory where the page shares none with
+  its workers**: at 1.1 million cells on 14 workers the neighbors need 9.4 GB
+  instead of 15.8, and 20 steps of ForceAtlas2 4.9 GB instead of 6.1. So the
+  page can give a large dataset more workers. Results stay the same, but for
+  ForceAtlas2 where very many cells are piled up on a few points: it then
+  compares more of them one by one, which is nearer the exact forces.
+- **Doublets on a large dataset read its matrix once where the page shares no
+  memory with its workers**, as on www.cellucid.com and in a notebook, where
+  they read it up to 27 times. A run holds what it reads more than once,
+  packed in a third of the space, and gives it back when it ends; the price
+  says how much. At 560,646 cells in Chromium, on one server and a page that
+  sees 8 GB of memory, they take 280 s instead of 778 from a host nearby,
+  which is asked for 37,000 pieces of the file instead of a million, and 305 s
+  instead of 556 from one far away. No result changes.
+- **"Up to", said of a computation's time, holds on a slower computer and
+  host**: until a run here has measured them it allows for slow ones.
+- **PCA is two to four times faster,** with the same numbers. On one server,
+  in Chromium, on a page that shares no memory with its workers, 560,646 cells
+  take 42 s instead of 161, 219,731 cells 5.8 instead of 16, and 11,769 cells
+  4.7 instead of 9.7. It keeps the matrix in half the space or less, so a
+  large one is read once where it was read again on every pass. A file stored
+  by cells gains less: 219,731 cells and 4,000 genes take 12 s instead of 27,
+  2,000 genes 6 instead of 9.
+- **The time said for a PCA of Pearson residuals is near what it takes.** It was
+  up to ten times too long. That of a gene selection by them was up to twenty
+  times too long, and is nearer.
+- **A computation that has no room to hold its matrix runs on fewer workers
+  where that is over sooner**, on a page that shares no memory with them: each
+  worker takes room of its own. PCA of a million cells and 2,000 genes, on a
+  page that sees 8 GB of memory, takes 5 minutes instead of 21.
+- **Neighbors no longer stops on a computer of more than 125 processors** in
+  Chromium, on a page that shares no memory with its workers ("This computation
+  needs … of memory in one piece, and the browser granted none that large").
+- **Gene selection by deviance, the default on counts, is up to a quarter
+  faster,** with the same numbers.
+- **The dendrogram is scanpy's on x86-64, and faster.** Its correlations are 15
+  to 31 times faster and its linkage 1.6 to 6 times. A merge height or the leaf
+  order of a near-tie can differ from 0.9.8 in its last bit, and every "bit for
+  bit" in the Compute pages means scanpy's results on x86-64 ([Compute
+  methods](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html)).
+- **Results with NaN are byte-identical in Chromium, Firefox and Safari:**
+  every NaN a computation writes, those of QC metrics included, is the same
+  one, where its sign followed the browser and the processor. The values are
+  unchanged, and R's `NA` comes back to R as `NaN`, which `is.na()` finds.
+- **A second UMAP in Safari's engine no longer takes up to ten times as long as
+  the first.** One late frame cut the number of workers for good; a run is now
+  judged by its typical second, and every visit starts with all of them.
+- **The first computation of a page starts sooner,** and its first neighbor
+  search or shortest paths on many workers takes about a third of the time
+  (200,000 cells on 34 workers in Chromium: 1.2 s instead of 3.3).
+- **Run and Run again say *Computed already*** where the result is there as it
+  would be made. After Run again the result's details stay open.
+- **Computed counts the results of the dataset shown.** After another dataset
+  was opened, its header kept the last one's number.
+- **QC flags says how many cells have either flag,** and that `outlier` alone
+  does not hold the cells flagged by their mitochondrial share.
+- **A computation these data can give no result ends saying why and what to
+  choose,** in every method: no cell with a neighbor, every cell at one place,
+  one value or no count throughout, one group left, no gene selected. Some
+  ended in an internal message (t-SNE of cells without neighbors), and others
+  added a result of missing values or a layout of one point.
+- **Highly variable genes and doublets on a matrix that holds no counts say
+  so,** where they blamed the genes or the cells.
+- **A neighbor search short of what it aims for says which aim it missed,** the
+  average or the hardest hundredth of the cells, not both.
+- **The lines under "In scanpy" name every option you changed,** also one the
+  package does not have: the vote and the epochs of a reference mapping, and the
+  modality and the share of the cells read of the reference; the bins and the
+  smoothing of gene trends, the boundary of a label purity, the significance of
+  a condition enrichment, the columns batch mixing reads. The lines gave the
+  package's own result and did not say it is another.
+- **Run works while a large dataset still opens.** A method that makes what it
+  needs first (PCA its genes) could end with "it is not there", because more cells
+  had opened in between. The run now waits for the step under way and is of the
+  cells open at that moment.
+- **The lines under "In scanpy" choose the cells you chose in a column of numbers
+  or of yes and no.** They named every group by its text, so on a file with
+  `batch` 1, 2, 10 `adata.obs["batch"].isin(["1","10"])` was true of no cell, and
+  Palantir stopped with an error. The run itself was right. Each group is now
+  written as the file holds it (`isin([1,10])`, `isin([True])`), in the lines in R
+  too. **Run again** works for a result of such a column: it was refused ("must be
+  string, not 1"). Label propagation no longer lists the group read as no label
+  among its labels, with no cell in it, and Palantir no longer says of such fates
+  that they are named otherwise than their categories.
+- **The lines under "In scanpy" run on a MuData.** A modality's column was named
+  as it is shown (`adata.obs["rna:n_counts"]`), which the modality does not
+  hold, and a column of the whole object (`sample`) was looked for in the
+  modality: groups, batches, samples, the cells chosen and the totals all ended
+  in a `KeyError`. So did an array or a graph of a modality, such as
+  `rna:X_pca`. The lines now start with the object they run on, with each of
+  these under the name you see, and run both one after another on the file you
+  opened and each alone on a copy saved with its results.
+- **Compute's words are in US spelling,** as the rest of the interface
+  ("Centered by", "Cells labeled").
+- **A computation under way says how far it is in its own terms**, behind the
+  status line's (i): `iteration 4 of up to 10` for Harmony, `epoch 120 of 500`
+  for UMAP, and so for t-SNE, ForceAtlas2, Leiden, label propagation,
+  Palantir, the neighbor search, the eigenvectors, PCA and the shuffles of
+  Communication.
+- **A latent space or a layout computed here is one under any name.** A PCA kept as
+  `own_pca` was taken for a vector field drawn on `X_pca`, so Data mapping did not
+  list it.
+- **Flagged cells are hidden in one step.** Doublets stands in **Prepare**, beside
+  QC flags, and the **Use** menu of either's result has **Hide the flagged
+  cells**. Before, each flag was a field to color by and a category to hide:
+  six steps for the three. One **Undo** brings them all back, as it takes back
+  whatever one press did.
+- **A clustering that was computed before says how many clusters it made** where
+  its price stood, and a form that needs a category chosen says so.
+
+#### Opening and reading data
+
+- **Four new samples, one for a question each:** blood with and without interferon
+  (Kang, eight patients in both conditions), a section of human prefrontal cortex
+  with its picture (Maynard), a CRISPR screen with surface proteins (Papalexi), and
+  kidney cancer T cells with their clones (Wu). The picker says beside each sample
+  whether it has a map in 2D or in 2D and 3D, and every one with a map opens on a
+  flat one; it was the 3D one. Suo, Pancreas and Garcia keep both; He, Kanemaru
+  and the clustered PBMCs hold a 2D map only now.
+- **A folder of several samples opens as one dataset,** or as the one you choose.
+  Of Cell Ranger runs (`S1/outs/`, `per_sample_outs/`) or MatrixMarket matrices
+  side by side, one opened without a word; a folder of 10x `.h5` files, as GEO gives
+  them, of `.h5ad` or of `.loom` files did not open. *All 8 as one dataset* is now
+  the first answer: the cells and genes that `anndata.concat(samples,
+  label="sample", index_unique="_")` gives, with the field `sample`. The
+  genes the samples do not share are counted and named in the Dataset box; each
+  sample's own embeddings and clusters are left out, to be computed on all the cells
+  ([several samples as one dataset](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/18_open_loom_and_10x.html#open-several-samples)).
+  `cellucid serve` refuses a folder of several Cell Ranger runs, naming each one's.
+- **What differs between samples is said before you choose:** the genes they share,
+  a `raw` or a field only some have, and values that are not of one kind. Counts are
+  joined with counts, from `X`, a layer or `raw` of each file. Where one has none,
+  all of them as one dataset is no longer the first answer, and every analysis of
+  its genes, and each result, says that the values are not of one kind
+  ([what differs between the samples](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/18_open_loom_and_10x.html#what-differs-between-the-samples)).
+- **Samples dropped together open together,** as from the folder they would lie in:
+  two `.h5ad` files, the folders of two runs, or a matrix with its two lists. They
+  were refused with the advice to make a folder of them.
+- **A file beside a matrix is named.** Of a folder with a 10x matrix and an `.h5ad`
+  the matrix opened, without a word of the other; now the opening asks which.
+  A folder that holds `.zarr` stores says which there are to choose from; it blamed
+  hidden files that the browser had left out.
+- **The table of a study's samples is read with them.** A `.csv`, `.tsv` or `.txt`
+  beside the samples with a row for each (its condition, donor, age, batch) gives
+  every cell those fields, whatever the table and its columns are called;
+  the sheet of `cellranger aggr` is one. The matrix `cellranger aggr` makes
+  now opens with the field `sample`, and its `outs/` folder with the groups of
+  `aggregation.csv`: neither said whose a cell was
+  ([the table of the samples](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/18_open_loom_and_10x.html#the-table-of-the-samples)).
+- **The time left on a card holds.** Reading a large MatrixMarket folder or an R
+  object said "89% · ~2 s left" when most of the work, sorting its values and laying
+  them out by gene, was still to come (50 samples of 10,000 cells: a minute and a
+  quarter more). The share is now of all the work, and a time is said once the pace
+  is steady; until then the card says the share alone. The matrix read after a
+  folder's map has one card, not two.
+- **Data that does not open says why on its card, in a few words:** *Failed: No
+  cell list beside the matrix*, *Failed: The host blocks websites*. Most cards
+  read *Failed after 5 ms*. The whole reason and what to do next are behind the
+  (i), and every refusal names a next step: a folder or an archive of tables
+  gives the Python line that makes a file of them, as a single table did.
+- **A first visit over a slow link shows the page two seconds sooner,** and a
+  sample's cells up to 0.7 s sooner (10 Mbit/s): what is seen first is asked for
+  first.
+- **A `.zarr.zip` that anndata wrote opens.** An archive made by
+  `adata.write_zarr(zarr.storage.ZipStore(path, mode="w"))` was refused as
+  incomplete or damaged: zarr-python writes a node's metadata into it once for
+  each attribute. The last one is read, as Python reads it.
+- **A Seurat object's reduction `UMAP`, `PCA` or `TSNE` is `X_umap`, `X_pca` or
+  `X_tsne`,** as a SingleCellExperiment's is. `as.Seurat()` keeps the capitals,
+  and the object opened with `X_UMAP`: a session of the one form of the object
+  did not find its embedding in the other.
+- **A viewer whose notebook stopped it before its page was up says so,** and how
+  to open it again. It said that the data could not be opened.
+- **A CITE-seq or Multiome 10x `.h5` or `outs/` folder, and a Xenium folder,
+  opened in part show their genes.** With only some of the cells open, every gene
+  was refused ("Sparse matrix column index is outside its shape"). Proteins,
+  peaks and control probes too.
+- **A sample of a folder of several opens with its own cell table.** Each sample
+  got the tables of all of them, the first one's first: cells whose barcodes two
+  samples share took the other's cell type and coordinates, and the rest had none.
+  A GEO link gave `GSE…_stim_` the tables of `GSE…_ctrl_` the same way. A table
+  now goes to the matrix it stands with, by its folder and then by its name, and
+  one `metadata.csv` above several samples to whichever opens
+  ([which table is whose](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/17_open_r_objects.html#cell-tables-of-a-sample)).
+- **A cell table is matched by the column that holds the barcodes.** A table with
+  the barcodes in its first column and another one called `index` or `Cell` was
+  left out ("none of its rows names a cell of the matrix").
+- **A sample takes its own rows of a table that several samples share.** Of one
+  `metadata.csv` above a folder of samples, or beside them on GEO, every row whose
+  barcode the opened sample lists was read, whichever sample it was of: in an
+  unfiltered matrix of one of four samples, three labels of four were the others'.
+  A column that names the samples now says which rows are read, also for one
+  sample's folder that holds the table of the whole study, and **Read as** in the
+  Dataset box says so; where there is none, *parts not read* does
+  ([which rows are whose](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/17_open_r_objects.html#cell-tables-of-a-sample)).
+- **A latent space named when a dataset is served is not drawn as its embedding.**
+  `cellucid serve --latent-key X_scVI_2d` opened on that array where it was the best
+  named one of its width, though the packages leave it out.
+- **kb-python's genes have their names.** A `kb count` folder opened with Ensembl
+  ids for genes, though the names are in it (`cells_x_genes.genes.names.txt`).
+- **A matrix with as many cells as genes can be turned round.** Where its files do
+  not say which are the cells, Cellucid asks, and a wrong answer stayed with the
+  folder at every later opening. It now asks each time the folder is opened, and
+  **Read as** in the Dataset box says how it was read.
+- **Cells that share a barcode keep their own rows of a cell table.** Where two
+  samples were put together under the same barcodes, the last cell of a name got
+  the last row and the others nothing. The rows of a name are now taken in order;
+  where the table has more or fewer of them than the matrix, or its rows are in
+  another order than the matrix's cells, those cells get no value and the Dataset
+  box says so.
+- **A missing integer of an R matrix is missing.** An `NA` of an integer matrix
+  (`saveRDS()` of the matrix, or an assay or reduction of a
+  SingleCellExperiment) was the value -2,147,483,648 of its cell, and set the
+  gene's colors, mean and tests.
+- **A `features.tsv` with a biotype in its third column keeps every gene in one
+  list.** Each biotype was a modality of its own, so only the genes of the first
+  were found. Only the feature types 10x's software writes make modalities; the
+  column is kept with the genes.
+- **With more than 16.7 million cells, every cell is drawn in its own place.**
+  The cells past that number could be drawn at the center of the plot, and
+  others in the places of those, with no message. Labels, figures,
+  velocity and what was selected or highlighted on the plot were wrong with
+  them. The file, its embeddings in a downloaded copy, and computations that
+  read them from the file were right.
+- **Surface proteins kept in `obsm` are a modality.** An `.h5ad` whose antibodies
+  are in `obsm['protein_expression']`, `obsm['ADT']` or a table of a like name
+  opens as `rna` and `prot` (hashtags as `hto`), as a MuData does: map the
+  proteins to run any analysis on them. Until now they were columns of `obsm`
+  in the Continuous obs menu
+  ([Multimodal data](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/19_multimodal_mudata.html)).
+- **One gene search finds the genes and the proteins,** with the modality beside
+  each result, so one view can show `CD3E` and the next `CD3`. A protein is
+  colored, filtered and highlighted by while the RNA stays mapped, in its own
+  modality's values. **Detailed** compares it over your clusters and
+  **Correlation** draws it against its gene. Marker genes, scores and the other
+  analyses over a list of genes read one modality, and say of a protein
+  named there which one to map
+  ([Which analyses take a protein](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/19_multimodal_mudata.html#which-analyses-take-a-protein-beside-the-genes)).
+- **Surface proteins have values of their own: raw counts or CLR,** the centered
+  log ratio within each cell (Seurat's `margin = 2`), one click in a protein's
+  legend. Marker genes, Dot plot, PCA and every other computation that
+  normalizes read the proteins' counts so. Until now they were scaled to 10,000
+  proteins a cell, as if a panel somebody chose were a library: compute what you
+  made of proteins again. PCA of proteins leaves the isotype controls and the hashtags out
+  ([Values of proteins](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/13_data_mapping.html#values-of-proteins)).
+- **New: DSB** (`viewer.compute_dsb()`). Compute › Prepare normalizes surface
+  proteins by the run's empty droplets, as the R package dsb does: a protein's value is how
+  many standard deviations it lies above its background, so 0 is background for
+  every protein, and each cell's own noise is taken off by the isotype controls.
+  Open Cell Ranger's `outs/` folder and it reads the raw file by itself. **DSB** then stands
+  beside CLR in a protein's legend ([DSB](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#dsb)).
+- **New: Hashtag samples** (`viewer.compute_hashtags()`). Where samples were
+  stained with a hashtag each and run together, Compute › Quality says which
+  sample each cell is of and which cells are doublets of two, as Seurat's
+  `HTODemux` does ([Hashtag samples](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#hashtag-samples)).
+- **A computation on the proteins of a 10x file says how long it takes.** From
+  the second on it was priced as if it read every gene (PCA "about 27 s" for one
+  of two seconds), and an agent asked before it.
+- **Dot plot draws genes and proteins together,** as CITE-seq papers do: each in
+  a block under its modality's name, with a color bar in its own unit and a color
+  map of its own. A protein's dot is the share of cells above their own mean
+  protein (**Protein above**, for CLR; 3.5 for dsb), for above 0 nearly every cell
+  counts. Type `PDL1` and it is the protein where no gene has the name. The size
+  legend, the CSV and the methods text say the values and the cutoff of each
+  ([Proteins beside genes](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/13_analysis_mode_dot_plot.html#proteins-beside-genes)).
+- **Gate cells on two proteins:** Compute's **Two values as axes** makes a map of
+  any two genes, proteins or numeric fields (CD4 against CD8a). A lasso on it is
+  a gate, seen at once on the UMAP beside it
+  ([Two values as axes](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#two-values-as-axes)).
+- **Cluster and draw cells by RNA and proteins together:** Compute's **Weighted
+  neighbors** (`viewer.compute_weighted_neighbors()`) joins the two in one
+  neighbor graph, as Seurat's `FindMultiModalNeighbors` does, and the next UMAP
+  and clusters read it. `RNA.weight` says how much each cell leans on its RNA
+  ([Weighted neighbors](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#weighted-neighbors)).
+- **A dataset closed soon after it was opened keeps its gene index.** Closed
+  while this browser checked the index it kept of a file stored cell by cell,
+  the index was removed as damaged, and the next opening built it again. One
+  closed while its index was still being kept left a part of it in this
+  browser's storage until a later cleanup.
+- **Coloring & filtering stands right under Session, and a first visit opens
+  the sidebar at it,** so the legend of the dataset is in view at once.
+- **A dataset opens at smaller points:** together its cells cover the
+  embedding's area once (a UMAP of 7,405 cells opens at 2.6 instead of 5.6, an
+  atlas of 400,000 at 0.36 instead of 0.75). A size you chose stays in a saved
+  session.
+- **The dataset you chose last is the one that opens,** whatever was still
+  opening: a link typed meanwhile replaces it, and a file or sample chosen
+  while an address is being checked is no longer replaced by that address.
+  **Try again** on a link that failed opens it also while another link's
+  dataset is shown.
+- **A folder link answered by a sign-in page says so.** Where a network or a site
+  answers with a web page in place of `datasets.json`, the link was said to hold
+  no catalog. The message now names the host, says that a web page answered, and
+  that opening the address in a new tab shows which. A linked file whose name
+  holds a percent sign (`top 10%.h5ad`) is called by that name.
+- **In Firefox, a file you pick is read while the page draws.** Each read of it
+  waited for the page to finish its frame. A first gene of 220,000 cells comes
+  in half to two thirds of the time while the plot is moving; with the page
+  idle it can take up to a fifth longer.
+- **A GitHub repository link with no dataset at its top names the folders below
+  it that open.**
+- **A GEO accession typed on its own offers links that open.** `GSE131907` was
+  answered with links such as `geo:geo:GSE131907/…`, which were refused when
+  pasted.
+- **A column whose name cannot be a field's is left out,** a name with a tab or
+  an invisible character. One such column of `obs` kept the whole dataset from
+  opening.
+- **A column or gene whose name has a space at an end opens under that name,**
+  as a table typed in a spreadsheet has `"Cell type "`. It is colored by,
+  highlighted, renamed and saved as any other, and
+  `apply_cellucid_session_to_anndata()` finds it in the object. `prepare()` still
+  refuses such a name.
+- **What a dataset leaves out is said in the Dataset box:** *3 columns not
+  read*, or *5 parts not read* of an R object, with each one and why behind the
+  (i). It was a line in Details, and for an `.h5ad` nothing pointed there. An
+  agent, `viewer.dataset_summary()` in Python and `cellucid_dataset_summary()`
+  in R read the same list (`not_read`).
+- **A folder that is no dataset says what it holds:** files Cellucid opens one
+  by one are named in the order of their names, whatever order the disk lists them in,
+  with **Open… › File…** to open them, and hidden files are mentioned only for a
+  Zarr store that lacks them.
+- **A Space Ranger `outs/` folder opens as the slide it is:** its spots at
+  their true size on the picture of the tissue, with a scale bar, in the browser
+  and with `cellucid serve`, as `scanpy.read_visium` reads the folder. The
+  spots' places on the slide's grid (`array_row`, `array_col`) and whether
+  tissue covers them (`in_tissue`) are fields
+  ([Space Ranger](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/18_open_loom_and_10x.html#space-ranger-the-spots-on-the-tissue)).
+- **A Visium HD folder opens at the resolution you choose:** its bins of 8, 16
+  or 2 µm, or the cells Space Ranger 4 segmented, each at the middle of its
+  outline, on the picture of the slide and with a scale bar. `cellucid serve`
+  takes the folder of one resolution
+  ([Visium HD](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/18_open_loom_and_10x.html#open-a-visium-hd-folder)).
+- **A Xenium output folder opens as the tissue it is:** its cells where they
+  are, in micrometers, with a scale bar, in the browser and with `cellucid
+  serve`. The genes come apart from the control probes and codewords, and the
+  instrument's table of the cells gives the fields, read from its text or its
+  Parquet file (`pip install "cellucid[parquet]"` for `cellucid serve`). Its
+  photograph is a JPEG 2000 image, which is not shown; the Dataset box says so
+  ([Xenium](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/18_open_loom_and_10x.html#open-a-xenium-folder)).
+- **A folder of tens of thousands of files opens without a pause at the end of
+  its listing.**
+- **A SpatialData store opens, one of its tables at a time:** each cell where
+  its shape is, on the finest image of its tissue, with nothing converted. It
+  opens as a folder, zipped, from a link, or with `cellucid serve` and
+  `show_anndata()`. An image that is turned against its cells is not drawn,
+  and the Dataset box names it
+  ([SpatialData](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/22_open_spatialdata.html)).
+- **A dataset chosen among several stays open to you when you come back to
+  it.** Going back to one sample of a folder, one resolution of a slide or one
+  table of a store, after another dataset was shown, failed with "Opening … was
+  canceled": what you chose is remembered with the dataset.
+- **A tissue image of more values than a byte's is no longer all white:** a
+  microscope's whole numbers are drawn from black to white over their own
+  range, two of every thousand cut at each end so that one hot pixel does not
+  darken the tissue, and `prepare()` writes them so. An image can also begin elsewhere than the
+  coordinates, or have pixels that are not square: four numbers in
+  `uns['spatial'][<section>]['scalefactors']['tissue_<image>_placement']` say
+  where it lies.
+- **A web page answered in place of a store or a file is named as one,** with
+  who answered and what to check. A file read whole names both causes it can
+  have: its host compresses it, or sends all of it when a part is asked for.
+- **A Zarr folder whose host stops serving it no longer reads as empty.** When
+  a sign-in at the host ran out, or the folder was moved while it was open, a
+  gene or field read then came out empty in most cells with no error, also at
+  the next visit. The read now fails and says what the host answered, and what
+  this browser keeps of the store stays.
+- **A file read whole that a package serves** (an `.rds`, for example) says so
+  the first time it opens, and is converted once in a private window too.
+- **Opening again, or growing, a dataset on a web host asks for less.** What
+  the page already holds is not fetched again while it draws, and a progressive
+  opening reads the store's own record once (Suo: 41 requests after the first
+  view instead of 188).
+- **The "Opened …" card names the dataset and the cells it opens,** not
+  "Opening a dataset" or the first view's cells, and comes as soon as the
+  dataset is shown. It waited for the dataset list, so a slow host of the
+  samples held it over a drawn view, and a list that failed called an open
+  dataset failed.
+- **Cellucid begins with your data, not with a sample.** A first visit opens a
+  window with **Open a file…**, **Open a folder…** and the samples, each with its
+  maps and cells, one click each; nothing is downloaded before you choose.
+  Closed, the same list stands in the free part of the empty plot, at any size
+  of the window. It opened Suo's 560,646 cells behind a welcome ([What a visit begins
+  with](https://docs.cellucid.com/en/latest/user_guide/web_app/a_orientation/03_quick_tour_60_seconds.html#what-a-visit-begins-with)).
+- **What you choose is what you get, also while something else is still
+  opening.** A sample or a file chosen while a link's or a server's host had
+  not answered opened, but the older opening stayed over it until that host
+  answered or gave up; it now ends with the choice. A field or a gene chosen
+  just after the cells appeared could be replaced by the coloring the dataset
+  opens with; it now stays.
+- **When you come back, your last dataset opens with your work on it,** without
+  a question. The window's filled button says how far it is, and your other
+  datasets stand below, under **My datasets**. A file your browser may not read
+  again by itself is one click away in the same list, and so is a sample.
+- **New: Start over** closes the dataset, or stops the one that is opening, and
+  keeps your work on it. A click on the logo shows the window at any time.
+- **The names of several views go with their dataset.** They stayed at the top
+  of the empty plot when it was closed.
+- **New: one field finds everything.** Under the logo, and always at the panel's
+  top: type a gene, a field, an analysis, a method, a setting or a dataset, and
+  Enter colors by it, opens it or takes you to it. `Ctrl+K`
+  (`⌘K` on a Mac) calls it from anywhere. It knows what people call
+  things too: "volcano" finds Differential expression, "batch correction"
+  Harmony, "CD20" the gene MS4A1, "dark mode" the theme.
+- **The Sample dataset picker reads "Choose a sample…"** while the dataset open
+  is not one of its choices.
+- **A phone turned on its side and back shows the plot again** when its panel
+  was closed; the panel came back over the whole screen.
+- **The panel stays where you scrolled it while a dataset opens**, also with the
+  gap between two sections at its top; the sections below went 200 px down.
+- **The sample list says how many cells and which dimensions each sample has**
+  ("Lung atlas (84.4K cells · 2D + 3D)") as soon as it opens, and so does the
+  Dataset box of every dataset. The list comes from the catalog alone: the page
+  no longer reads the head of every sample's file to write it.
+- **A dataset catalog's entry may carry `cells` and `dimensions`**, what the
+  list says of the dataset, and its `default` is optional: a catalog of several
+  datasets that names none waits for a choice.
+- **One dataset of a catalog whose file cannot be read no longer empties the
+  list.** The others are listed and open; the notice names the unreadable one
+  with its reason, and **Try again** reads only that one. A catalog whose own
+  first dataset is the unreadable one says so and opens no other by itself.
+- **A page reloaded while the gene names are still being read no longer says
+  they could not be read.**
+- **Data damaged on its way is read again.** A piece of a file that a bad
+  connection changed was kept as it came, so **Try again** failed until the
+  page was reloaded, and could fail on the next visit too. It is now read once
+  more from its host at once, in place of the damaged copy. A file that is
+  damaged at its host still says so. One failed request while an `.h5ad` was
+  read no longer keeps the same genes or columns from loading afterwards.
+- **Opening another dataset on a slow disk no longer stops at a false alarm.**
+  On a first visit it could ask *Your work is not kept*, "the last write to this
+  browser's storage failed", when the storage only had not answered yet. The
+  dataset now opens, and the steps of the one you left are kept once the storage
+  answers. The question goes away by itself when the work is kept after all,
+  names only the steps made since the last save, and no longer comes when
+  Autosave had kept everything before you switched it off. A first visit also
+  makes two databases in this browser instead of five, so it can keep your work
+  sooner.
+- **A result that arrives while the browser resets the graphics is shown once
+  they are back.** It was refused with "Connectivity dataset cleanup failed."
+  and a chain of computations ended there. A dataset, an embedding, a neighbor
+  graph, vectors and an undo wait for the graphics too.
+- **A Zarr folder or ZIP that lacks a piece of itself says so.** Where an upload
+  was cut short, or a file was over the host's size limit, the genes of the
+  missing piece read as zeros, in colors, marker genes and every analysis, with
+  nothing said. The read now fails naming the file that is not there; once it is
+  uploaded, Try again reads it. That holds for every piece of a store this
+  version writes: each of its arrays says that all its chunks are stored
+  (`cellucid-every-chunk-stored`), so a missing one is never taken for zeros or
+  for the first category. The Python server refuses such a store too
+  (`file-store-incomplete`) where it lays the cells out anew. In a store another
+  program wrote, and in one prepared with 0.9.8, a missing piece of a column of
+  the cells (`codes`, a number) still reads as its fill value, as the format
+  says; prepare the data again to have the check.
+- **A sparse matrix that lacks some of its values is said to.** In a Zarr folder
+  or ZIP that another program wrote, or that 0.9.8 prepared, a missing piece of a
+  sparse matrix's values was read as zeros and nothing said so: with a tenth of its
+  pieces missing, 15,682 genes of one sample passed the filter of Highly variable
+  genes, where 15,930 do. The zeros stayed once the file was whole, for as long as
+  the page was open, and in a gene index or a result kept in the browser. Those
+  values are still taken as zero, for a writer may leave them out. The page now says
+  so, the Dataset box counts the missing parts, and a result made of them says it in
+  its (i). Cellucid asks for them again when it next reads the matrix: once they are
+  there, the genes are read again, a category cut from one and a highlight of its
+  range take the cells their values now say, and what was computed without them is out
+  of date and never used again. What 0.9.8 kept that way is made anew.
+- **A read no longer waits forever on Cellucid's own decoders or workers.** A
+  request for one that the server accepts and never answers is made again, then
+  fails naming the file. An answer the browser has no memory to carry fails the
+  read, analysis, computation or figure it was for, and one that ends with its
+  worker takes its card with it.
+- **An agent that opens a dataset is told why it did not open.** A failure shown
+  on the dataset's own card was answered as "another dataset or session was
+  chosen meanwhile".
+- **A computation whose result the browser cannot read back no longer stays at
+  100%** with every later one waiting behind it: the result is made again within
+  it.
+- **Cellucid says that a browser can remove what it keeps.** Safari does once it has
+  been used on seven days without a click in Cellucid, Firefox in strict mode can
+  after 45. Saved states and My datasets are nowhere else, and *Where it's kept*
+  named only the ways a person removes them. It and the tips say so now, and in
+  **Open…** a saved state that no file holds is marked **Only in this browser**,
+  with **Save to a file** beside it, which downloads it without opening it.
+- **A file that is read whole no longer stops part way.** In Chromium on a busy
+  computer, 2 to 3 openings in 100 of an R file (`.rds`) stood at *Stalled* until
+  they were canceled, because the browser's storage never answered when Cellucid
+  opened a file in it. Cellucid now asks in a way that was answered every time. Should
+  the storage fall silent all the same while an R file, a MatrixMarket folder or a 10x
+  `.h5` written by R is read, the file is read again after five seconds at most, into
+  memory for this tab.
+- **An `.rds` or `.rda` opens with fewer requests.** Its first bytes were asked
+  for three times, one after the other, before the file was read; they are now
+  asked for once, and the read of a compressed file goes on from there.
+- **A browser storage that gives no answer no longer holds up a dataset.** After
+  five seconds at most, whichever part of it is silent, Cellucid opens the
+  dataset from its source, and uses the storage again once it answers: your
+  last datasets and the offer to continue a saved state come then, and the
+  history is kept without another change. Open…, Stored and My datasets say
+  meanwhile that the storage gives no answer, not that nothing is kept, and an
+  agent that asks for your datasets is told the same. In Stored › Manage… **Remove
+  all** waits for the whole list, so no saved state goes that it did not ask about.
+- **Save… shows Your files also when the browser's storage answers late.** The
+  line stayed hidden until the dialog was opened again, so gene sets or a network
+  of your own went with the session file unmentioned and could not be left out.
+- **Forget with "its saved states" no longer leaves them behind without a
+  word.** While the browser's storage gave no answer, or refused, the dataset
+  left My datasets and its saved states stayed, unmentioned. Now nothing is
+  forgotten, and the dialog says why.
+- **What you remove from this browser stays removed, also when a tab still uses
+  it.** After **Remove all**, the next step in an open tab kept its whole history
+  again, removed steps included. Now what a tab uses goes once that tab closes, or
+  at the next start of Cellucid if the browser was closed or crashed, and the
+  dialogs say how many items wait for it (`held` in the results of
+  `stored_remove` and `my_datasets_forget`). What you do in that tab afterwards
+  is kept as a new history
+  ([Saved states](https://docs.cellucid.com/en/latest/user_guide/web_app/m_state_history/03_saved_states_and_autosave.html#removed-while-open)).
+- **A browser storage that fails no longer disconnects an annotation
+  repository.** The Pull says why it ended, and the next one tries again; kept
+  files that are damaged are read from GitHub again in the same Pull.
+- **A page open for a long time no longer holds more and more connections to the
+  browser's storage.** Each look at what is stored left one open.
+- **Cells without a position in the embedding a dataset opens on are counted in
+  a notice,** as they were for an embedding chosen later.
+- **In Safari, a busy page no longer makes a file's host be asked twice.** A
+  page that drew for over a second held its reader's requests, and the reader
+  took the host for silent and asked again.
+- **Compressed data is no longer called corrupted when it is the browser that
+  cannot decode it.** With WebAssembly turned off (Lockdown Mode, a policy), an
+  `.h5ad` compressed with Blosc, Zstandard or LZ4 (hdf5plugin) says what to
+  allow, and a chunk that does not fit in memory says that it needs more
+  memory.
+- **Choosing other cells no longer fails while a dataset that was put aside is
+  opening again.**
+- **A matrix saved alone in an R file opens,** sparse or dense, as GEO series
+  often hold their counts: its rows are the genes, its columns the cells, and
+  Details says so. It has no embedding until you compute one. A list of Seurat
+  objects or of matrices asks which to open, as an `.rda` of several objects
+  does. These were refused, with advice that did not fit a list.
+- **A SingleCellExperiment's *parts not read* name what an alternative experiment
+  keeps of the cells itself,** its `colData`, `reducedDims` and `colPairs`. They
+  were passed over without a word.
+- **A SingleCellExperiment whose assay is a class Cellucid does not read**
+  (`SVT_SparseMatrix`) says the R line that converts it. Cells or genes without
+  names are numbered from 0, as cellucid-r and AnnData number them.
+- **Seurat objects saved by R 3.6 to 4.1 (2019 to 2021) open with their UMAP,
+  PCA and clusters.** Those versions of R save a table or a factor that was
+  changed once in a form Cellucid did not read: the object opened without its
+  embeddings, which Details called missing from the file, and without the
+  `seurat_clusters` or cell type column. Open such a file again.
+- **Seurat objects exported from CosMx (AtoMx) open.** The table of molecules
+  they keep in `misc`, or any other table there of more than 65,536 rows,
+  stopped the whole object with only *Could not open*. It is passed over and
+  named under Details. A gene table that `cellucid_apply_session()` wrote there
+  is read again, whatever its size.
+- **A file whose UMAP is a data frame opens on it.** An `X_umap` with the
+  columns `umap_1` and `umap_2`, as R writes one, stopped the file with only
+  *Could not open*; a `UMAP_LSI` or an `X_pca` stored so was passed over and
+  another array shown. A table of other names (fates, scores, proteins) is
+  drawn when it is chosen, as before. An `X_umap` that cannot be drawn says
+  why, and what to do.
+- **A MatrixMarket folder opens whatever its lists are called.** The Single
+  Cell Expression Atlas's downloads (`….mtx_rows.gz`, `….mtx_cols.gz`), and
+  lists R and Python users write by hand (`x_genes.csv`, `x.var_names.txt`,
+  `counts_day3.mtx` with `genes_day3.tsv` and `cells_day3.tsv`), and names that
+  end in a sample's number (`GSM1_matrix_S4.mtx.gz` with
+  `GSM1_features_S4.tsv.gz`, as a GEO link too), were said to be missing, with
+  the advice to download them. The quotes and row numbers R writes are no part
+  of a name. A table that names none of the cells is listed under *parts not
+  read* instead of passed over.
+- **Two matrices of the same cells and genes open together:** normalized values
+  beside their counts (`x.matrix.mtx`, `x.raw.mtx`), spliced beside unspliced.
+  The folder, or the GEO sample, opens on one of them and has the others as
+  layers, called by their files' names, so Data mapping offers them and the
+  methods that need counts find them. A large one is read when it is first asked
+  for. 0.9.8 refused such a folder: "two matrices of one sample".
+- **Markers of a MatrixMarket folder are of normalized values on its first visit
+  too:** while the matrix was still to be read, the page asked whether it holds
+  counts, was told "not known yet", and kept that answer. Marker genes and
+  differential expression then tested the raw counts as stored, and **Expression
+  values** stayed off, until the folder was opened again. A form opened in that
+  moment said "Too few groups to compare" and kept its Run off after the genes
+  had arrived; now it counts the open cells, and an analysis run before the
+  matrix is read waits for it ("Reading the matrix").
+- **A question about a file goes when it is answered.** Which object of an
+  `.rda`, which sample of a folder or which droplets to open stayed on the
+  screen, its buttons gone, until the dataset stood.
+- **A gene shown normalized always comes:** when more cells were read while
+  **Expression values** was being switched to normalized, every gene chosen
+  after it stayed at *Working…* without end, and what else the page read in the
+  background waited with it: the gene asked for the cells' total counts inside
+  its own read, and waited for itself. Switched while a folder's matrix is
+  still being read, the matrix is read once for them, not twice.
+- **More cells open while a gene is shown normalized:** asking for more cells
+  under **Subsampling** said that the file "could not be read again with these
+  cells … check the address and your connection", and a dataset still adding its
+  cells stopped at the ones it had. The cells added now come with their total counts. **Normalize
+  + log**, or a switch of **Expression values**, pressed while cells are added is
+  no longer lost: it takes effect once those cells are in, and says until then
+  that it is at work.
+- **A gene can be shown again after the open cells changed:** a gene chosen,
+  left for another one and chosen again once more or fewer cells were open was
+  refused with "Continuous field statistics do not match its values." each time.
+  Its color range is kept, as it is for the gene on screen.
+- **A gene has a value for every cell its legend names:** over a slow link genes
+  are read for a part of the open cells first, and for more while you look. A gene
+  left meanwhile and chosen again came back with the cells it had, the others
+  drawn as not read, under a legend that named them all; its filter hid those
+  cells, and an analysis took them for cells without a value. So did a gene shown
+  only in a kept view, a copy of a gene, and one still being read. They are read
+  for the same cells now, and the legend says how many cells the gene on screen has.
+- **A gene cut into categories, and a highlight of a gene's range, follow the cells
+  read later:** made while genes were read for a part of the open cells, they kept
+  those cells once the rest were read. The legend called the others Missing, and the
+  highlight had fewer cells than its range, without a word. They take the cells read
+  since, as they take cells opened later, and so does a field combined of such a
+  cut; a session saved with fewer is followed too when it is opened. After an Undo,
+  a Redo or a jump in the history they hold the cells read since as well, and a cut
+  whose categories you merged, deleted, grouped or copied goes on following its
+  gene. A cell you took out of the highlight stays out.
+- **Undo after genes were read for more cells undoes what you did.** The cells a cut
+  or a highlight had taken in by itself became a step of their own ("Changed outside
+  the history") at your next action, so the first press of Undo changed nothing you
+  had made.
+- **A session with a highlight of a column you made applies in Python and R.** A
+  category of a merged, cut or grouped column highlighted, and the highlight or any
+  later step was refused by `apply()` and `cellucid_apply_session()`: it "uses the obs
+  column", which your object lacks because the same step makes it.
+- **A highlight of a merged category holds all of its cells.** Two categories of a
+  column you made merged, one of them highlighted: the highlight took the merged
+  category's name and kept only the cells of the one, so a comparison of that page was
+  of a part of what it said.
+- **Estimated counts are read as counts:** what RSEM, kallisto, Salmon, alevin
+  and STARsolo's EM write holds fractions, and was taken for values that are not
+  counts. Marker genes and differential expression tested them as stored,
+  **Expression values** could not be switched on, and doublets, Pearson
+  residuals and three ways of choosing genes were refused. They are known by
+  their values now, from Python too, or by the name of their layer; a model of
+  whole numbers takes their fractions as its reference does, and says so.
+- **A dataset of a few genes is read the same from an `.h5ad` and a Zarr store.**
+  Estimated counts of a small panel were taken for log1p values from an `.h5ad`,
+  as too few of them were looked at.
+- **What you compute on a MatrixMarket folder stays when its genes arrive:** a
+  clustering or an embedding computed before the matrix was read, or before
+  **Genes read for** was raised, was gone afterwards ("Obs field 'leiden' not
+  found"), though it was still listed.
+- **An `.Robj` file opens,** in the page and from Python and R: what
+  `save()` writes, under the ending early Seurat tutorials gave it. It was "not
+  a file Cellucid can open". One that holds an object of Seurat 2 (Tabula Muris)
+  is refused with the line that updates it, as an `.rds` of Seurat 2 is.
+- **Open… › File… shows session files and library files in Chrome and Edge too:**
+  the browser's dialog hid them until it was switched to *All files*.
+- **A 10x `.h5` written by R opens at any size:** DropletUtils stores all its
+  values in one compressed chunk of up to 4 GB, which had to be unpacked for
+  every read, and from about 300 million values every gene and every analysis
+  ended with "Failed to execute 'postMessage'" or "Array buffer allocation
+  failed", or a gene stayed at *Working…* without end. Such a matrix is now read
+  once, as an R object is, and kept in this browser; the opening says how much
+  is read and kept. The same holds for any HDF5 file.
+- **`prepare()` and `cellucid_prepare()` leave out an embedding that has no cell
+  with a value in every column,** and say so; one such array (the pseudotimes of
+  many subsamples) stopped the whole file.
+- **A Seurat object whose active assay is a sketch opens with every cell:** it
+  opened with the sketch's cells only, and without a field of its cell table.
+  One whose cell table has other row names than the cells opens too, under the
+  assay's names.
+- **The tissue of a Seurat slide beside another assay is `X_spatial`:** Seurat
+  names the slide's assay `Spatial`, and `cellucid_prepare()` refused the object
+  (SCTransform's usual result) because the positions took the same name.
+- **The lines Cellucid tells you to run, run:** `prepare()` and
+  `cellucid_prepare()` were shown without the `dataset_id` and `dataset_name`
+  they need.
+- **SingleCellExperiment and SummarizedExperiment objects saved by an earlier
+  Bioconductor (to about 2020) open,** as `updateObject()` reads them, with
+  their assays, reduced dimensions and size factors. They were refused as
+  having no assay.
+- **An R object with a list column in its cell table opens,** without that
+  column, which Details names; the whole object was refused. Dates and times
+  of an R object are shown as dates and times, in order, not as numbers of days
+  or seconds.
+- **An R object opens where only another assay is outside its file:** an antibody
+  assay kept by BPCells, or moved out by `SaveSeuratRds()`, is left out and
+  Details names it, as is an alternative experiment kept by HDF5Array; the whole
+  object was refused.
+- **A sketched Seurat object opens with all of its cells.** `SketchData()` leaves
+  a default assay of a part of the cells: only those opened, without any of their
+  `meta.data`. The sketch is now a modality of its own cells, with its embeddings
+  and its graphs, and every cell and field of the object is there; so is an
+  object whose full matrix BPCells keeps outside the file. The same holds for any
+  assay of a part of the cells.
+- **A modality of a part of the cells says so.** The Dataset box's Details name
+  every modality, with its cells where it does not hold all; and the notice of
+  cells its embedding does not place says they are not among its cells, where it
+  said the file held NaN or infinite values.
+- **A data frame stored on its own in an R object opens as a data frame,** its
+  text and factors kept: in a Seurat object's `misc` or a SingleCellExperiment's
+  `metadata`.
+- **A file refused for what it holds says why on its card:** a column name that
+  ends in a space, or an embedding with every cell at one point, was "Could not
+  open the dataset", beside a card that said it had opened.
+- **A cell column with no value at all can be chosen,** also when it lists no
+  category: every cell is drawn as missing, where it "could not be read".
+- **A file that opens after one step says the step:** a ZIP archive of an
+  `.h5ad` or a matrix folder is no longer "a damaged store", a download that
+  stopped early asks for another download rather than to be saved again, and a
+  `.tar`, a lone `.mtx`, a table of counts and a Git LFS pointer say what to do.
+- **A Cell Ranger folder opens colored by its graph-based clusters,** as Loupe
+  shows it, instead of by k-means with ten clusters.
+- **Two files of one Zenodo or Figshare record can be told apart:** when the
+  record holds several datasets, each carries its file's name instead of the
+  record's title.
+- **The question which object or sample to open** closes on Escape, counts no
+  seconds, and the time taken to answer it is not in "Opened in …".
+- **The files of one matrix dropped together** are told how they open: in one
+  folder.
+- **Choosing another dataset while one opens no longer ends in an error.** A
+  sample, or a dataset of a linked catalog, chosen while another of the same
+  list was still being given up or drawn could fail with *The dataset was
+  released while opening*: ending the older one closed the newer one's file.
+  Only what is neither shown nor being opened is closed now. **Disconnect** and
+  **Forget** stop an opening from that source without an error, and a card
+  about a dataset that did not open leaves when the next one begins to open.
+- **A link to an h5Seurat file says at once that it is not read**, with the line
+  that converts it, before anything of the file is downloaded.
+- **A field of finite numbers past ±3.4e38 is no longer only called infinite**:
+  the message says that such a number counts as an infinity, as values are drawn
+  as 32-bit floats.
+- **The marker genes of a category with no name, or with a space at an end, reach
+  a notebook,** as a gene set under the name the legend shows. None of the
+  result's gene sets did.
+- **One gene without a name no longer hides every other.** A gene whose name in
+  the var index is empty is named by its position, in the viewer and where a
+  session is applied, and the others keep their names; none could be searched.
+- **A gene with no name takes its index name made unique,** in the viewer of a
+  raw file and in `apply_cellucid_session_to_anndata()` as in a prepared file,
+  where it could take the name of another gene.
+- **Cellucid opens without a connection once this browser has kept its files,**
+  which it does by itself during a visit. Files on this computer open with
+  their saved states, and analyses draw their charts from the first visit on.
+  **Stored ›
+  Manage…** says whether it *Opens offline* and the room Cellucid's own files
+  take, the first to go when room is short. A tab that is only ever reloaded
+  no longer keeps the files of every update.
+- **A dataset you opened from a link, or a sample, opens again with no
+  network,** or when its host does not answer, from what this browser keeps of
+  it. The Dataset box says *Not checked against zenodo.org* until the host was
+  asked, which happens by itself once the network is back, and at once with
+  **Check**. If the file changed
+  meanwhile it says so and offers **Open new version**; what is open stays. A
+  gene never read before says that this browser holds only part of the dataset
+  ([With no network](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/14_open_from_link.html#open-link-with-no-network)).
+- **Without a network, an opening, a gene or an analysis that waits says so:**
+  *Waiting: offline*. An opening said that it waited for the host and a card only
+  *Waiting*, with the reason in smaller words or behind the (i). It goes on by
+  itself once the network is back, as before.
+- **Signing out of Google or Microsoft asks whether to remove what this browser
+  keeps of your files:** how much, and of how many files. **Remove** takes all
+  of it with their entries in My datasets; **Keep** leaves it. Work that is not
+  saved is named first, and saved states go only if you say so
+  ([What this browser keeps of your files](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/16_private_drive_onedrive.html#sign-out-kept-files)).
+- **Stored removes what a dataset kept once it is closed**, a link's once you
+  press **Forget**. Its rows were *in use by this tab* until the tab closed.
+- **The human atlas samples hold more of the genes people look for.** Garcia, He
+  and Kanemaru publish all 8,192 genes of their sources, where a gene with no
+  symbol was left out. Genes are named by HGNC's approved symbols (2025-12-02),
+  then by Ensembl release 109; a gene neither names keeps its Ensembl accession.
+- **The Suo sample is rebuilt from its study's CELLxGENE release:** its 1,800 most
+  variable genes (analytic Pearson residuals, per donor), CD3E, CD14, LYZ,
+  PTPRC, MS4A1 and NKG7 among them, and each cell's total counts over all 31,867
+  genes. It holds 560,646 cells: the release leaves out 1,301 of the cells it
+  held, all of them macrophages phagocytosing pericytes.
+- **The 10k PBMC sample has a second entry, "10k PBMCs with a UMAP and Leiden
+  clusters",** beside the raw file: the same cells and counts, with an embedding
+  to look at from the start.
+- **The sample stores are built on one Linux host.** Their neighbor
+  graphs, UMAPs and Pancreas's velocity have new values, because these follow
+  the processor; the latent spaces and the source embeddings hold the same
+  values. Every catalog `version` and
+  starting view is new ([Sample dataset
+  provenance](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/12_sample_dataset_provenance.html)).
+- **Compute runs on a modality of a MuData opened in part.** With only some of
+  the cells open, a run on a modality's own matrix ended with "This MuData file
+  breaks the AnnData format", though nothing was wrong with the file.
+
+- **The spots of a Visium image in a Seurat object are in place whichever
+  version of Seurat read the image.** Seurat 5.0 to 5.3 keep the row before the
+  column, and the section was shown on its side, mirrored.
+- **A prepared file opens after a column of it was renamed or removed.** What
+  the file says it opens with (`prepare(obs_keys=, embedding_defaults=,
+  latent_key=, …)`) could name something Scanpy had since renamed, and then the
+  file did not open: "Cellucid could not read the data". Now the automatic
+  choice stands in, every column is listed, and the Dataset box says which
+  default was not used. A choice you name when you launch is still held to the
+  file.
+- **An array in `obsm` whose columns the file names in `uns` shows them by
+  name**: totalVI's proteins are `protein_expression[CD3]`, not
+  `protein_expression[0]`. The names are read from `uns['<key>_columns']`
+  (Palantir's) and from totalVI's `protein_names`, `totalVI_proteins` and
+  `totalVI_genes`; `prepare()` writes them with the array, and
+  `apply_session()` finds a field by them. A file never opens on such an array
+  as a layout.
+- **A bad connection no longer removes what this browser keeps of a linked
+  file.** Reading a public Google Drive or a OneDrive file, leaving the tab
+  while the connection was down removed everything kept of it; so did coming
+  back to a file its host serves only whole while the host refused or failed,
+  and opening a link whose host answered with a web page in the file's place.
+  Now only an answer of the file itself that names another version does.
+- **A reader of a Google Drive or OneDrive file ends when the dataset is closed
+  at once.** It could wait forever, with its memory, for an answer about what it
+  had read last.
+- **A web page in place of a piece of a Zarr folder fails the read,** which says so
+  and works when tried again, where the host answers a path it has nothing at with
+  "not found": the page is a proxy's or a portal's. It was read as zeros.
+- **A Loom file made by SCENIC or SCope names its embeddings,** as SCope does
+  ("Scanpy UMAP" in place of "embedding"), lists the first of them once, and
+  offers the activity of each regulon as a field to color by. They were not
+  listed at all.
+- **Coordinates and values stored as column vectors are read as what they are.**
+  A Loom file with `tSNE_X` and `tSNE_Y` of n × 1 opened as a line and now opens
+  as its t-SNE, and an `.h5ad` with an embedding of n × 2 × 1 shows it.
+- **A file dropped on the start window closes it.** What the opening asked,
+  as which of several Cell Ranger runs to open, waited behind the window.
+- **A file chosen right after another is answered for itself.** Where the first was
+  on screen but its opening had not quite ended, a second file that could not be
+  opened was refused without a word: the page said only that the first had opened.
+
+#### Sessions, saved states and storage
+
+- **A link can open a session.** `https://www.cellucid.com/?session=` and the
+  address of a session file (on GitHub, Zenodo, Hugging Face or a web space)
+  open the dataset with the colors, filters, highlights, results and steps saved
+  in the file. **Share…** has a field for that address, **With a session**, and
+  then writes the link, the badge and the embed with it; the **Link or server** bar
+  and an agent (`session_open`) open such an address too. The page says where the
+  session and its data come from before it reads them. Your own work on the same
+  dataset stays kept, one press away, and the session is kept only once you add to
+  it. One saved on a file of somebody's computer waits for your own copy. See
+  [A link that opens a session](https://docs.cellucid.com/en/latest/user_guide/web_app/l_sessions_sharing/13_share_links_badges_and_embeds.html#a-link-that-opens-a-session).
+- **A replayed step asks before it reads an address you have not seen.** Steps of
+  somebody else's session that map onto a reference by its link read it at once
+  when they were replayed; opening the session asked.
+- **A CSV runs nothing in a spreadsheet.** A category or a highlight named
+  `=HYPERLINK(…)`, in a session somebody sent you or in the data, was run as a
+  formula when you opened the saved CSV. It has an apostrophe before it now, which
+  `cellucid.pull()` and `cellucid_pull()` take off again.
+- **Save… and Open… replace Share… and Load… in State › Session.** Save… writes
+  a file, or keeps the state in this browser under a name; Open… lists what
+  this browser keeps and opens session files. In Save…, going back from **Steps
+  only** to **History** keeps the results in the file, where they stayed left
+  out.
+- **Save… counts the analysis results the file will carry.** It counted the runs,
+  so a history in which one analysis ran three times with the same outcome, or
+  had its result cleared since, said another number than the file held. The
+  question **Delete branch** asks counts the results made on that branch alone,
+  no longer every changed setting.
+- **Save… makes the starting view of your own catalog.** With **Keep** on
+  **Starting view**, what is shown becomes what the dataset opens on for whoever
+  opens it from your `datasets.json`: a small file, and the entry to paste. It
+  needed two repositories checked out and a script. From Python, R and agents:
+  `history_share(content="starting-view")` ([Starting
+  views](https://docs.cellucid.com/en/latest/user_guide/web_app/l_sessions_sharing/04_official_sample_states.html#for-your-own-catalog)).
+- **A session file says how its dataset is to be cited,** where the dataset
+  names a citation, so the methods text Python and R write from the file quotes
+  it as the web app's does. **Dataset: Its name only** leaves it out.
+- **A save holds what you chose last.** Save, Save AnnData and Keep view, asked
+  for while a field or gene is still loading, wait for it, and a card says what
+  for and can cancel it. Pressing Save again starts no second one, and closing
+  the dialog stops it.
+- **A session opens on its dataset however you open that dataset.** Saved on a
+  file from your computer, it was refused as "of other data" on the same file
+  opened by a link, from a server, in a notebook or under another name, and the
+  other way round. A dataset is now known by the cells and genes it holds, not
+  by its id. **Continue where you left off?**, **Open…** and **My datasets** find
+  the saved states of the same data the same way, and **My datasets** lists it
+  once, with every place it opens from.
+- **Work kept on a file that changed is named.** Open a dataset again after its
+  file grew or was written anew, and the page says what differs from the cells
+  your kept work was on, and offers to replay its steps. The refusal of a
+  session saved on other cells says how to do the same.
+- **A result for each gene stays with its genes.** A session opened on a file
+  that lists as many genes, but others or in another order, put saved highly
+  variable genes, loadings and trends on the wrong ones without a word. They are
+  now computed again there when you use them, and the page says so; applying the
+  session in Python or R leaves them out and says why.
+- **What you do right after Keep view applies to the kept view.** With many cells
+  the kept view takes a moment to be made, and an embedding, filter, camera move
+  or figure chosen in that moment changed the view before it. They now apply to
+  the kept view, in the order you made them, and **Undo** takes them back one by
+  one.
+- **Opening a session on changed labels says so.** When the file's cells carry
+  other labels or numbers than when the session was saved, in a field its state
+  uses, the notice names the field in place of "Session fully restored":
+  highlights and your own fields made from it are as they were saved. Applying
+  such a session in Python or R warns, and `session.field_values` holds what is
+  compared.
+- **A save holds the work as it was when it began.** A step made while the file
+  is written, or in a branch it leaves out, no longer counts as saved, and
+  deleting the step shown meanwhile no longer makes the save fail.
+- **The history is kept again once there is room.** After one write refused for
+  room, only removing a saved state had it kept again; now the next change
+  tries. The status line shows **⚠ Not kept** until it is.
+- **A field with a renamed category colors every view.** With two views, after
+  **Continue** or opening a session, the second one asked for such a field
+  refused ("reference an unknown category identity"), and an Undo that brought a
+  removed clustering back stopped halfway.
+- **Removing saved states asks first.** In Session › Stored › Manage…, **Remove
+  all** and the group's **Remove** deleted every saved state at one click, the
+  named ones too; the question names each save that would go. It is asked for My
+  datasets as well.
+- **A result on highlight pages is stale only when one of its own pages
+  changes.** Making or editing any other page marked every one of them stale.
+- **Saved states carried to another browser keep their computed results.** One
+  score or clustering on part of the cells, and opening an imported saved state
+  lost every computed result; so did **Continue** after the site's data was
+  cleared. A saved state now holds the cells each result ran on.
+- **Save AnnData writes an Enrichment result too,** as `uns['enrichment']`: its
+  settings, the library file with its version and license, and a table with a
+  row a group and set.
+- **scanpy's records in a saved AnnData follow a category you renamed:** the
+  groups of marker genes and the group they were compared with, a dendrogram's
+  leaves and the samples of doublet scores, the file's own and the ones you
+  computed, as an enrichment's groups do. They
+  kept the old name, so on a saved file whose category you had renamed
+  `sc.pl.dotplot(..., dendrogram=True)` and
+  `sc.pl.scrublet_score_distribution` failed, and
+  `sc.pl.rank_genes_groups_violin` drew the group without its cells.
+  cellucid-python and cellucid-r apply a session the same way, and
+  applying it twice after a renamed grouping changes nothing the second time:
+  the groups' sizes and the dendrogram were written again.
+- **A later step finds what an earlier one renamed.** Applied to an object, or
+  saved over a copy, that already holds the names of an earlier step, a category
+  renamed again gets its new name (it was left out: "no category"), a rename you
+  took back is taken back, and names that changed places are told apart, in the
+  web app, cellucid-python and cellucid-r alike. A replay on such a copy finds
+  them too. A name that could be two columns or two categories is left out, and
+  its row says which two and what to do
+  ([Applying again after a later rename](https://docs.cellucid.com/en/latest/user_guide/python_package/e_jupyter_hooks/11_session_bundles_apply_session_to_anndata.html)).
+- **Marker genes of a group named `NK/T` are written to a file,** without the
+  shares of cells (`pts`), which a file keeps in a column no file can name so;
+  the whole result was left out. Doublet scores of such a sample say under which
+  name it is (`NK_T`) and follow it when you rename it.
+- **When a write of the history to this browser fails, Cellucid says so,**
+  whatever the reason, and asks before the dataset is replaced or the page is
+  left; it did only for want of room. The question names the branches and
+  histories your last save left out.
+- **What Cellucid chose by itself is saved as automatic:** the point size,
+  level of detail, frustum culling and the background. A session, a saved state
+  or a published view has them chosen again where it is opened; it carried one
+  computer's choice to every other.
+- **A session shared with its results computed on open shows its histories,
+  conversations and pictures at once,** where they stayed empty until every
+  result had been made again: more than a minute on a slower processor. The
+  same holds for a saved state and for **Continue where you left off**
+  ([Sessions
+  reference](https://docs.cellucid.com/en/latest/user_guide/web_app/l_sessions_sharing/12_reference.html)).
+- **A filter, colors or names given to clusters are left out where the clusters
+  came out different,** and one line says so. A session that has its clusters
+  computed on open put them on cluster 3 of the new ones, other cells than you
+  chose. A highlight keeps its cells and its label, and cell types with names
+  keep everything, by name ([What gets
+  saved](https://docs.cellucid.com/en/latest/user_guide/web_app/l_sessions_sharing/02_what_gets_saved_and_restored.html)).
+- **Groups of an analysis replay as the groups they were.** A step such as "groups to
+  test: T cells" did not keep the field they were chosen of. Replayed on another
+  dataset, or applied again after a delete, it took the T cells of whichever field the
+  analysis showed there. The field now goes with the groups, and where it or a group has
+  another name, the report offers *Use instead* ([Replay a history on another
+  dataset](https://docs.cellucid.com/en/latest/user_guide/web_app/m_state_history/06_sharing_and_replay.html)).
+- **Detailed keeps the groups you show under their new names,** and says when one is
+  gone. A renamed one fell out of *Groups to show*, and clusters computed again were
+  drawn as if they were the ones you chose.
+- **An analysis set to a category or a cluster that is not there says so, and
+  does not run.** A comparison of cluster 3 ran on whichever cluster had that
+  number after the next clustering. It now says *Group A: new clusters* and waits
+  for you to choose again; so do Within, a reference group, the groups to test,
+  and a root or clusters to split in Compute. An action that names a category
+  its field does not have is refused with the ones it has: a misspelled one was
+  taken, and Run then said that the groups had too few cells ([Analysis UI
+  overview](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/02_analysis_ui_overview.html)).
+- **Clusters refined twice are there when you open the page again.** Refining `leiden_R`
+  a second time replaces the first refinement under the same name. Where the browser
+  did not keep the values (a web address that gives no version of its file, no room, a
+  session shared with **Compute on open**), the second could not be computed again and
+  its coloring was gone. Now the first is computed again before it, and the names you
+  gave stay. So it is with everything computed from a result that another run
+  replaced: label purity, a density, a UMAP started from PAGA, gene trends along a
+  pseudotime ([Where results are
+  kept](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html#compute-kept)).
+- **A result of clusters is never read as other clusters.** Computed again under the
+  same name, cluster 3 is another set of cells. Yet ligand-receptor results called
+  their cluster 3 by the name you gave the new one, the PAGA graph was drawn on the
+  new clusters where there were as many, a dot plot took the dendrogram of the old ones,
+  and *Run again* of a pseudotime started from the new cluster 3. Now a result keeps the
+  names its clusters had last and says that they were replaced, the graph and the
+  dendrogram are left out with the reason, and *Run again* is off until you choose a
+  root among the clusters there are ([Compute
+  methods](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/14_compute_methods.html)).
+- **A saved AnnData holds no result of clusters that were replaced.** *Save AnnData with
+  this state…*, `apply_cellucid_session_to_anndata()` and R's
+  `cellucid_apply_session()` write marker genes, an enrichment, PAGA, sizes, a
+  dendrogram and an embedding density only beside the clusters they were computed by,
+  told by their cells and not by their numbers, and say why one is left out. One an
+  earlier apply wrote goes with the clusters it was by (`remove`).
+  `computed_applied()` and `analyses_applied()` say which clusters each was of
+  (`of`) ([what follows a
+  grouping](https://docs.cellucid.com/en/latest/user_guide/python_package/b_concepts_mental_models/05_sessions_to_anndata_design.html)).
+- **Rename a field, a category or a gene, and what was set to it stays set to
+  it.** The options of every analysis and of Compute take the new name, and the
+  results by it stay up to date. A comparison of "B cells" asked you to choose
+  again once you had called them "Naive B", and its result was out of date
+  ([Analysis UI
+  overview](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/02_analysis_ui_overview.html)).
+- **Compute lists a field you renamed under its new name.** Its lists (groups,
+  root, restriction, pseudotime, what to adjust for), what the row says before a
+  run and what it refuses named the column as the file does, while every other list
+  of the panel had your name for it. An agent that asks for a result's table by a
+  field names it either way.
+- **Name your clusters after you have found their markers, and the results say
+  the new names.** The tables, plots and CSV files of every analysis, and an
+  enrichment run from them, take a new name of a group, a field or a highlight
+  page in the same step, with every number as it was. So does the analysis you go
+  on to from one of them. Until now they kept the
+  names of the run: a dot plot had "CD14 monocytes" in the legend and "1" at its
+  rows, and a marker table said "1" until it was run again. The result line's
+  **(i)** lists what was renamed since the run, with the names it had, and so does
+  `viewer.analysis_result()` (`about["renamed_since"]`); an action finds a group
+  by either name ([Analysis UI
+  overview](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/02_analysis_ui_overview.html)).
+- **Renaming a highlight page leaves the results of it up to date.** They were
+  marked out of date, and could not be exported until they were run again.
+- **A long group name is read whole in the list of Marker genes.** It goes on in
+  a second line; it was cut off at the column's edge without a sign.
+- **A gene you renamed is found by its other names too.** A gene list or a gene set
+  that says CD3E still finds the gene you called "T marker", and so do the gene box,
+  **Only highly variable genes**, Enrichment, Compute's scores, an agent and a
+  notebook. It was left out, at most as "1 not found". Tables, GMT files and saved
+  AnnData name it by its identifier, and so do the marker genes and enrichments that
+  `apply_cellucid_session_to_anndata()` writes; they gave your name for it, which the
+  file does not have.
+- **Marker genes run again after a rename shows the new names.** Where the run was
+  kept, it gave back the genes, groups and colors as they were called before.
+- **A computation takes a renamed column by the name the page shows.** An action
+  that named one so was refused: "There is no obs field".
+- **A result says so when a clustering you renamed is computed again** and comes
+  out different. It stayed as if up to date.
+- **Open more cells of an atlas, and the names you gave stay.** With other cells
+  opened under **Session › Subsampling**, the names of fields and categories went
+  back to the file's, the order of the categories too, a deleted field came
+  back, and a copy of a number was gone. The names and colors of computed clusters
+  were left out as if the clusters had come out different, also when a saved state
+  or a session opened on other cells. A highlight, a label you set by hand and a
+  pushed column kept only the cells of the smallest share opened since. Every field is
+  now as you left it, and all of them have their cells again as those open ([Subsampled
+  loading](https://docs.cellucid.com/en/latest/user_guide/web_app/b_data_loading/21_subsampled_loading.html)).
+- **Opening fewer cells loses none of a highlight's.** Lowering the share cut the
+  closed cells out of your highlights, out of the labels you had set by hand and
+  out of a column pushed from a notebook, and a highlight with no cell open was
+  removed. All keep their cells now and have them again once they are open; until
+  then only the open ones are shown, counted and analyzed (*0 of 60 open*).
+- **Your highlight pages stay the same pages when other cells are opened.** They
+  came back with other colors, and an analysis of two pages compared another
+  page or was dropped with its result. After a deleted column's name was given to
+  a label of your own, no page came back at all.
+- **Apply another share while the first is still coming back, and nothing is
+  lost.** The coloring, the analyses and their windows not back yet were gone.
+- **A session file of Steps only colors the view by what its steps chose.** Each
+  *Color* step was undone as the file finished opening, and the view stayed
+  colored by the first field. While results a file left out were computed again,
+  a coloring you chose was undone too.
+- **Stratified by and Details name a column as you do.** After a rename Apply was
+  refused, or drew the cells by another column that has that name in the file.
+  Columns you deleted are no longer offered. **Composition** of a renamed column
+  that the subsample was balanced by gave p-values of the subsample's design; it
+  is refused, as under the column's own name.
+- **A category without a name can be chosen as a group** in the analyses. Checking
+  it was refused.
+- **"Continue where you left off?" says when the history was kept on other data
+  under this dataset's ID:** which field has other categories, or which field
+  or gene is missing.
+- **A saved state an open tab keeps writing cannot be deleted from under it.**
+  Stored › Manage… and Open… say *in use by this tab* or *in use by another
+  tab*, and **Remove all** leaves it.
+- **A save that finishes an interrupted save into a folder needs no reopen:**
+  the dataset shows the folder as it is now, and you are asked to save again.
+  Where it cannot follow the folder, it says to open it again.
+- **Loading a session beside a long history no longer rewrites the whole
+  history** into the browser's storage (at 10,000 steps, 2.5 ms instead of
+  260).
+- **The Session panel's Stored line is always there:** "Nothing stored yet"
+  until something is kept, and "No results stored" while that is only My
+  datasets, files to reopen or decoder choices, whose list **Manage…** now
+  opens too. Datasets a catalog only listed are counted as "only listed". A
+  link to one file is let go with **Forget**, and what was kept of an older
+  version of a Zarr folder on Hugging Face goes once a newer one is opened.
+- **A Zarr format 3 copy's gzip chunks have the same header from every Cellucid
+  writer.**
+- **Signing in to GitHub no longer sends the page's address.** The address,
+  which holds a link's access key, went to Cellucid's sign-in service, which
+  kept it in its cookie for up to ten minutes. The service is now told only the
+  site and path. The rest stays in the tab, and the page is back at its full
+  address after the sign-in, whether GitHub signed you in, refused or you
+  cancelled. Community Annotation's **Copy share link** also carried the access
+  key, and the window that signs in to Google could read the address; both are
+  now without it
+  ([Privacy model](https://docs.cellucid.com/en/latest/user_guide/web_app/o_accessibility_privacy_security/02_privacy_model.html)).
+- **An embedded viewer sends no usage statistics.** The Share dialog's embed in
+  a lab's page counted that page's visitors for Cellucid, with Google
+  Analytics' cookies. Analytics now runs only on www.cellucid.com and
+  docs.cellucid.com, each in a tab of its own. A copy of the documentation no
+  longer counts its readers, and the words searched for in it are left out
+  ([Privacy
+  model](https://docs.cellucid.com/en/latest/user_guide/web_app/o_accessibility_privacy_security/02_privacy_model.html)).
+- **The privacy page says more of what Cellucid keeps in the browser.** New on
+  it: the results computed on a dataset, the temporary file of an export or a
+  computation, the start page kept to open with no network, how long work took
+  on this device, which annotation repository each dataset uses, the tab's own
+  notes, the mark that tells a first visit from a later one (it says nothing
+  else and never leaves the browser), and the ten-minute cookies of the GitHub
+  sign-in and of the relay. The documentation's privacy model lists each by its
+  name in the browser.
+
+- **What you call a modality's own column is saved.** In a dataset of several
+  modalities, renaming `rna:leiden`, one of its categories or its colors was
+  left out of **Save AnnData with this state…** and of
+  `apply_cellucid_session_to_anndata()`, with a note that it is a column of a
+  modality. It is now written where the column lies, in `mod['rna'].obs` and
+  `mod['rna'].uns`, with scanpy's records of it, and an apply made twice changes
+  nothing the second time. A new name stays the modality's: "Cell type" is
+  `mod['rna'].obs['Cell type']`, shown as `rna:Cell type`. An `.rds` file opens
+  such a column in its own colors (`misc$leiden_RNA_colors`).
+- **A session opened on other data says on its card that it is of other data,**
+  and behind the (i) which dataset to open: the one it was saved on and the one
+  open now, each by its name and size. The card said only "Failed after 67 ms",
+  and the reason named no dataset. The other refusals of a session begin with
+  words its card has room for too ("This session does not fit this dataset",
+  "the file is damaged").
+- **Your history is kept when this browser is full of gene indexes.** An atlas's
+  gene index can take gigabytes and is only there to be quicker next time. When a
+  step did not fit beside it, only Cellucid's own files made room, and in
+  Firefox and Safari not even those: the page said "The history is not kept in this
+  browser for now: error (no message given)", and no later step was kept either.
+  Now all that Cellucid can work out again makes room, one thing after another: gene
+  indexes and downloaded parts, those of the dataset you have open too (its genes are
+  then read from memory, or from the file again), then converted files no tab uses. So do My datasets and
+  your own library files. A browser so full that it opened none of
+  its databases showed no saved states and an empty My datasets on the next visit: that
+  makes room too. And the room of Cellucid's own files came free too late for the step
+  that needed it; now it does at once. If all of it is not enough, the page says what takes the
+  most room and how large it is ([When the browser runs out of
+  room](https://docs.cellucid.com/en/latest/user_guide/web_app/m_state_history/03_saved_states_and_autosave.html#when-the-browser-runs-out-of-room)).
+- **A result is shown even when this browser has no room to keep it.** With the
+  browser's storage full, a run of **Compute** failed and its result was lost (in
+  Chrome with "QuotaExceededError (no message given)"). Now what no tab uses
+  makes room first; if that is not enough, the result is shown all the same and
+  its card says **Held for this visit only**, with what to free.
+- **A setting changed in one tab holds in the others at once.** An agent working
+  in another tab kept the permissions you had just withdrawn, and that tab's next
+  change of a permission wrote the old ones back. **Autosave in this browser**
+  switched off in one tab stopped the others too, while their switch still stood
+  on.
+- **A session file cut short is refused before anything changes.** A download
+  that stopped, or a file with bytes after its end, first opened the session's
+  dataset in place of yours, and only then said that the file is damaged.
+- **A run that fails says so once.** Enrichment and Gene signature told a failure
+  on the run's card and on a second one ("Enrichment could not run: …"); so did
+  a computation, and a save of a copy, that had its card on the page.
+- **A library file is downloaded once a visit where the browser stores nothing.**
+  In a private window, or with a full or slow disk, each run downloaded its gene
+  sets, network or model again, and the line beside **Run** went on saying what
+  it says before a download. The file now stays for as long as the tab is open,
+  and the option says **downloaded** in place of **stored**.
+- **A session of another dataset no longer says that yours has "0 genes".** The
+  genes were counted on the session's matrix (`raw.X`, a modality), which the
+  open dataset does not have; now only the cells are compared then.
+
+#### Cells, legend and view
+
+- **A file with a 2D and a 3D map opens on the 2D one,** where the names of the two
+  rank the same (`X_umap_2d` and `X_umap_3d`). It opened on the 3D one. A 3D UMAP
+  still comes before 2D tissue coordinates, a file whose only map is in 3D opens on
+  it, and a session or a mapping you changed decides as before.
+- **Of two cells at one place, the same one is seen on every map.** After a change of
+  map, a file whose cells stand in priority order was drawn in another order.
+- **Map**, at the top of **Coloring & filtering**, is the one place for the map of
+  the selected view: **2D** and **3D** while it has both, as keys 2 and 3, a menu
+  while there are several maps, and **Make a UMAP** while there is none. The picker
+  *View N shows* of **Compare views** moved there.
+- **Long names are told apart where they have no room.** A name is cut where it
+  is like the others of its list, and keeps what differs: *Haemato… CD4 T…* and
+  *Haemato… CD8 T…*, where a legend of annotated cell types, Cell Ontology names
+  or samples read *Haematopoietic lineage, C…* on every row. In the legend, the
+  groups to choose from, the windows that group, order and combine categories,
+  highlight pages and groups, your datasets, on every plot's axes, and over the
+  cells on the plot and in a figure. The whole name is still found by a search of
+  the page, and copied.
+- **A name longer than its place can be read everywhere:** point at it, tap it or
+  go to it with the keyboard, and it shows whole beside its select, search box,
+  button or row. Color by and the selects of the analyses and Compute showed no
+  more than its beginning. An open list has every name whole; the gene list cut
+  the end off.
+- **"voting", "renamed" and "missing" stand beside a select, not in its text,**
+  where they were the part cut off. The open list has the fields open to voting
+  first, under a heading. "renamed" was a `*` after the name.
+- **The count and buttons of a legend row no longer cover the end of its name.**
+- **A cell with a little of a gene is easier to see than a cell with none,** on a
+  dark background and a light one. With **Gray for zero** on, the gray is
+  fainter than it was, and the color scale starts at its first color that
+  stands out more than it: on a dark background Viridis and Magma start a
+  little above their darkest, on a light one Reds and Blues past their
+  palest. The values, the ticks and the range are the same; the legend and a
+  saved figure show the scale as drawn, a figure for its own paper. With Gray
+  for zero off, for a score or a signed number, and in dot plots and heatmaps,
+  the scale is whole as before. Over the image of a tissue section the
+  gray is made from the image's own color.
+- The preview of a figure draws a gene's zeros in the gray the saved file has.
+- **The line over a view's picture follows its name.** After a rename in
+  **Compare views** it said the name before.
+- **An `.h5ad` of highlighted cells holds each `obsm` element whole,** once and in
+  `obsm` (**Highlighting › .h5ad**): every principal component where the plot
+  shows two, so `sc.pp.neighbors()` finds the neighbors the dataset gives. No
+  column of one stands in `obs`, where `X_pca[0]` to `X_pca[49]` were fifty.
+- **New field from this one**, a button in each row of Color by, is a menu of the
+  fields to make from the one shown, each with what it makes: duplicate it, group
+  its categories, combine it with another, add facts from a table, or cut a number
+  or a gene into categories. It takes the place of an icon for each, so the name of
+  the field has room.
+- **New: Add facts from a table.** What you know of each donor and the file does
+  not (age, sex, outcome) becomes fields of the cells: choose a CSV, drop it on the
+  page, or paste the rows from Excel. It says which column names the donors, who is
+  missing, and which rows it cannot use, before anything is added, and asks where a
+  number could be read two ways (`1,234`). An age written
+  in labels (*82-year-old stage*) is read as a number. It opens from **Samples**,
+  from **Compare › A number** and from **New field from this one**, and is the action
+  `field.from-table`.
+- **New: T and B cell receptors.** Drop Cell Ranger's `filtered_contig_annotations.csv`
+  (or an AIRR table) on the open dataset, the files of all samples at once: each finds its
+  sample by its barcodes, and every cell gets its clone, the clone's size in its sample, its
+  chains, their CDR3 and V genes. Clones are joined between the samples of a donor and never
+  between donors; cells with the receptors of two cells, or with an alpha chain alone, get
+  none, and the legend of `clone` keeps saying how many.
+- **New analysis: Clones.** Which cell types are expanded, whether that differs between
+  conditions, and which cell types or tissues share clones. Its numbers do not move with how many cells
+  were read, as the plain share of expanded cells does: the chance that two cells are of
+  one clone, the share expanded at one number of cells for every sample, and Morisita's index for sharing. Conditions
+  are compared over the samples or donors. Composition run on clone sizes now says that samples read to
+  different depths differ by that alone.
+- **New: a table with a row for each cell** goes in by the same window: doublet scores,
+  clusters you made elsewhere. It is matched by
+  barcode, lists its columns with what they hold, and adds those you tick. Rows of
+  several samples with the same barcodes are told apart by the column that names the
+  sample, and where nothing says whose they are it asks. The action is `field.push`
+  (version 3: `from` names the table, `note` says what must be known to read the column).
+- **New: Combine** makes one categorical field of two (*CD14+ Monocytes ·
+  stimulated*), for marker genes, heatmaps and whatever else takes a single field.
+  It lists the combinations cells have, with their number, before you make it, and
+  works with fields of your own. It is in **New field from this one**; the
+  action is `field.combine`.
+- **New: Cut into ranges** makes a categorical field from a number or a gene, from
+  **New field from this one**. Cut at the
+  values you type (0 parts the cells that express a gene from those that do
+  not), or into quantiles, parts of as many cells (quartiles). It says how many cells each
+  range holds before you make it. It is the action `field.cut`.
+- **A section of tissue stands the way up of its image, with a scale bar.** An
+  embedding of where the cells lie (`obsm['spatial']` and its like) was drawn
+  as a map, y upwards, so it was the mirror image of its own picture. It is
+  now shown with y downwards, as scanpy and squidpy show it. **Compare views ›
+  Tissue** turns it the other way, says how many micrometers one unit is (read
+  from the file for Visium) and shows or hides the scale bar, which figures
+  carry too; an array under another name is marked in Data mapping. Every
+  number of the file stays as it is (`viewer.view_tissue_set()`; [Tissue
+  sections](https://docs.cellucid.com/en/latest/user_guide/web_app/c_core_interactions/10_tissue_sections.html)).
+- **The image of a section lies under its cells.** The photographs a Visium
+  file keeps in `uns['spatial']` are drawn in their place, on the screen and in
+  PNG and SVG figures, as strong as **Compare views › Tissue › Image** says
+  (`viewer.view_tissue_set(image_strength=0.5)`). Of a full-resolution image
+  only the part on the screen is read, at the detail the zoom shows; the images
+  of several sections lie under them once they are side by side. An `.rds` file
+  brings its images too: a Seurat object's Visium slides, a SpatialExperiment's
+  `imgData`, with its positions, which were not read.
+- **The spots of a Visium section open at their true size**, so the tissue shows
+  between them, and a notification offers to hide the ones outside the tissue
+  (`in_tissue`). A file that opens on its UMAP offers **Show tissue**.
+- **Tissue neighbors** (`compute.tissue-neighbors`, Compute › Tissue): which
+  cells lie beside which in a tissue, each in its own section: the nearest cells,
+  every cell within a distance (in micrometers where the scale is known) or the
+  rings of a Visium grid. The section field is found by its name and said on the
+  form. It writes squidpy's `obsp['spatial_connectivities']`,
+  `obsp['spatial_distances']` and `uns['spatial_neighbors']`
+  (`viewer.compute_tissue_neighbors()`).
+- **Neighborhood enrichment** (`compute.neighborhood-enrichment`, Compute ›
+  Tissue): which cell types lie beside which in a tissue more, or less, than
+  chance, the types dealt out within each section. Its details draw the types by
+  the types of their neighbors, and say the strongest and the least pair and in how
+  many of the sections each holds. It
+  writes squidpy's `uns['<cell types>_nhood_enrichment']`, whose z it computes
+  from a formula where squidpy shuffles (`viewer.compute_neighborhood_enrichment()`).
+- **Co-occurrence** (`compute.co-occurrence`, Compute › Tissue): how near
+  each other cells of every two types lie, more or less than chance, at growing
+  distances, counted within each section. Its details draw a curve a type, in the
+  color its cells have in the view. It writes squidpy's
+  `uns['<cell types>_co_occurrence']` (`viewer.compute_co_occurrence()`).
+- **Neighborhood change** (`compute.neighborhood-change`, Compute › Tissue): which
+  cell types lie side by side more in one condition than in another, tested across
+  donors or samples, or within each that gave both, by limma's moderated t, so that
+  three donors a side can show a large change. Its details draw the change of
+  every two types, or of one type a box a condition with each sample a point. It
+  writes `uns['<cell types>_nhood_change']` (`viewer.compute_neighborhood_change()`).
+- **Spatially variable genes** (`compute.spatial-genes`, Compute › Tissue): which
+  genes follow the tissue, by Moran's I of every gene, each section compared with
+  its own mean. The view is colored by the first; its details list every gene in
+  order. It writes `var['moranI']` and its two p-values, the numbers of squidpy's
+  `gr.spatial_autocorr` (`viewer.compute_spatial_genes()`).
+- **Niches** (`compute.niches`, Compute › Tissue): the parts of a tissue with one
+  mixture of cell types. The cells are grouped by the types among the 30 nearest
+  of each in its own section, by k-means, the best of ten starts. The view is
+  colored by the niches; their details draw what each is made of, and follow the
+  names they are given. It writes `obs['niche']`, `obsm['X_niche_shares']` and
+  `uns['niche']` (`viewer.compute_niches()`).
+- **Sections in a grid** (`compute.arrange-sections`, Compute › Tissue, or
+  **Compare views › Tissue**): the sections of a file, which
+  often lie on top of each other because each has its own origin, moved as a
+  whole into a grid on one scale, in the order the field's legend lists them.
+  The step keeps that order, so a session, a repeat and its lines give the same
+  grid. It writes `obsm['spatial_sections']`, a
+  tissue like the one it is of, and each section's shift in `uns`
+  (`viewer.compute_arrange_sections()`).
+- **Box, a fifth selection tool.** Drag from corner to corner, or draw the box
+  with the keys: Enter starts it, the arrow keys size it, Enter selects and Esc
+  lets it go. The other tools are named by what they select: **Same category**,
+  **Neighbors**, **Within radius** and **Lasso**, and the selected one's
+  gesture is written under them.
+- **New: Small groups on top,** a switch in the legend of a categorical field.
+  On, the groups are drawn from the largest to the smallest, so a rare cell
+  type no longer lies hidden under a common one, on screen and in figures. It is
+  off until you turn it on.
+- **New: Label size,** beside **Show labels**: 8 to 40 px for the names on the
+  plot, in every view, for a projector or a dense map. Figures follow it. A
+  figure of a kept view whose labels were turned on there also has them now;
+  exporting it failed.
+- **A 3D view opens with every open cell in the picture,** and **Reset camera**
+  gives that back. It stood at one distance for every dataset, which cut cells off
+  at the top and bottom of a window wider than high.
+- **A marker heatmap of two groups shows the means.** Two z-scores are always 1
+  and −1, so every gene was solid red against solid blue, however little it
+  differed. **Transform** and **Colors** are now **Automatic**: means for one or two
+  groups, z-scores from three on.
+- **Scores whose sign says something open in blue and red with 0 in the middle:**
+  activities, module scores, mean z-scores and the cell cycle's two scores, as a
+  condition's log fold change does. They opened in Viridis, where nothing showed
+  which cells are above 0.
+- **A value below a million is written out:** a color bar of total counts ends at
+  79,500, not at 7.95e4. So are axis ticks, filters, the cell card and summaries,
+  in the app and in figures.
+- **While a page highlights cells, the view's other cells are tinted toward the
+  background,** in figures too. Untick **Tint the other cells** in the
+  Highlighting panel to draw them as before.
+- **A highlight on a large dataset is cyan.** Around cells a pixel or two wide
+  the black rings covered it, on screen and in figures; so small a cell has no
+  ring now.
+- **A cell's row in the file no longer decides whether it is seen.**
+  Where dots overlap in 2D and 1D, and in 3D at one depth, each is as likely to
+  lie on top as another, so of two samples joined in one file the second no
+  longer covers the first. The order is
+  the same at every opening, with **Level of detail** on or off, under the pointer
+  and in figures ([Which cell lies on
+  top](https://docs.cellucid.com/en/latest/user_guide/web_app/c_core_interactions/03_render_modes_points_vs_volumetric_smoke.html#which-cell-lies-on-top)).
+- **In 2D and 1D the cell named under the pointer is the dot you see.** Where
+  dots overlap, the cell card and an `Alt+click` took the cell whose center
+  was nearest, often one covered by the dot on top; they take the dot on top
+  now, a highlighted one first.
+- **Cells of a 2D or 1D view have exactly their legend's colors.** Atmospheric
+  fog thinned every one of them, so that overlapping dots mixed into colors no
+  legend row has. Until you set it, the fog follows the view's dimension as the
+  3D lighting does: off in 1D and 2D, 50 in 3D.
+- **Centroid markers in 2D show their category's color,** flat in a thin outline
+  as the cells are flat, where each was a ball half in shadow; an SVG and a PNG
+  draw the same marker, and the labels have the halo of a figure's labels.
+- **No label on the plot lies on another.** With 68 cell types a third of them
+  could not be read. A label that would moves aside with a thin line to its cells,
+  the category with more cells first, and one with no room waits until you zoom
+  in ([Legend](https://docs.cellucid.com/en/latest/user_guide/web_app/d_fields_coloring_legends/04_legend_behavior.html)).
+  A figure does the same in PNG, SVG and PDF, keeps its labels out from under the
+  orientation badge, and its preview says how many it has no room for.
+- **Choose a category palette in the legend:** Cellucid's, Okabe–Ito, Paul
+  Tol's bright or muted, Tableau 10, or the colors the field opens with. Fields
+  made from it keep the palette.
+- **A gene opens with its zeros in gray, and one shown as raw counts on a log
+  color scale,** so the cells that express it are seen and told apart at once.
+  Each is one click off in the legend, and what you set stays with the gene. The
+  legend says `Values: raw counts`; where the file holds each cell's total,
+  **Normalize + log** beside it shows the genes normalized and log1p; raw
+  counts stay the default.
+- **Reset camera, and the R key, reset the camera only,** to the camera the
+  dataset opened with. The look you chose stays. An agent's or a package's
+  `display_reset`, which resets the look too, returns to the one the dataset
+  opened with, also after another share of its cells was applied.
+- **A 1D or 2D view shows flat dots and a 3D view lit ones** until you move
+  **3D lighting** yourself, each view side by side with its own.
+- **Points, velocity particles and connectivity edges are as wide on a
+  high-density screen as on any other,** the largest ones included, and so are
+  the vector field's glow, the drifting motes of the Abyss background, the
+  density ink and the compass's crosshair.
+- **A drag pans the cells with the pointer** in every pane, at any window size;
+  it moved them up to twice as far.
+- **Volumetric smoke says how far it is prepared** ("Preparing the smoke…
+  40%"), and the points stay until it is drawn. Centroid labels are drawn over
+  it, and leaving it and choosing it again at once no longer stops it.
+- **The PAGA graph and the vector field are drawn over the neighbor-graph
+  edges,** on screen as in every figure; on screen the edges covered them. The
+  centroids lie over both, also in a PNG and a Hybrid SVG, which drew the graph
+  and the arrows over the centroids' points.
+- **A click in the legend is not held behind a gene being read:** filters and
+  category edits apply at once, and a newer coloring replaces one still
+  loading. A gene you are typing stays as typed.
+- **A gene or field colors the view you chose it in,** also when you select
+  another view while it is read, which ended the choice. A gene you stop while
+  it is drawn in parts gives the view its colors back.
+- **The legend's filter bounds no longer jump back** while one is typed or
+  dragged, and Reset is no longer undone by a drag still being applied.
+- **A filter bound typed as *20,000* is twenty thousand** in a field that
+  reaches 1,000 (total counts). It was read as 20, a decimal comma, and hid
+  almost every cell.
+- **Copy methods and Copy pseudocode say what is shown.** With another branch
+  than the main one shown they copied the main branch's steps, and steps that
+  were undone were copied as applied; both now follow the branch shown up to
+  the step shown, as the printed report does. The report's methods text names
+  how Cellucid is cited, as the copied one does.
+- **A note in the history stays when its edit is canceled,** and while a note
+  is written the steps below move down. The note was gone from the step's
+  details until they were opened again, and the next steps were drawn over the
+  note's Save and Cancel.
+- **A number corrected in an analysis's or a Compute method's options is no
+  longer marked as wrong.** Typing back the number that was there, after one
+  that was refused, left the box red with the old reason.
+- **Nothing runs with another number than the one in its box.** A box in red kept
+  its number out of the options, and Run started with the one before and did
+  not say so. Run, in every analysis and Compute method, now says which box it
+  is and why, and takes you there; so do Subsampling's Apply, which took *120*
+  or a seed of -5 for the nearest it could open, and the benchmark's Load.
+- **A number typed with a thousands separator is never taken for another.** In
+  Firefox *2,000* in a whole-number option (the highly variable genes to keep)
+  counted as an empty box, so the option was left to Automatic; in the chat's
+  spending limit it meant no limit. In a decimal option that can reach 1,000,
+  *1,250* was read as 1.25; now it is 1250, and the box shows the number taken.
+- **A number box never puts its old number back without a word.** A bound in the
+  legend, the share under **Genes read for**, the micrometers of a tissue's unit,
+  the size of a plot's files and **Min annotators** dropped what they could not
+  read; the values to cut a field at were only not taken. What you typed now
+  stays, framed in red, with the reason on it, until you type again, and a
+  button that would have used it takes you there.
+- **A gene's filter is kept when the expression matrix or the gene names
+  change,** where the new values are in the same units; in other units, as
+  after a change of the Expression values, it is removed and one line says so.
+  A filter on a gene the view was not colored by was lost, which could leave
+  its cells hidden with no filter listed, and a matrix with larger values hid
+  the cells above the old maximum of the gene shown.
+- **The color map chosen for a gene stays with it** through all three changes.
+- **Deleting or restoring a field or gene reaches every view at once.** A kept
+  view stayed colored by a deleted field, and drew cells its filter hid, until
+  you selected it; cells a deleted gene's filter hid stayed hidden with no
+  filter listed, and once it was restored every later filter was refused.
+- **Merging or deleting categories of a dataset's column changes every view that
+  shows it,** each keeping its own colors and hidden categories. Only the
+  selected view changed, and an undo past the merge could be refused.
+- **A copy of a gene keeps its coloring and filter when Expression values or the
+  gene list changes,** as the gene itself does, and is named in its gene's units.
+  They were removed, and in a view not in focus Undo did not bring them back.
+- **An outlier filter hides its cells whatever the view is colored by** once its
+  distances are read, and again after its field is restored. Choosing another
+  coloring or view meanwhile, or opening other cells, left it without effect.
+- **A field you make opens in each view as a new field does.** Chosen in a
+  second view, it took the first view's filter and colors there, hiding cells
+  nobody had hidden.
+- **A color map is the one matplotlib has under its name.** Viridis stopped a
+  tenth short of its yellow, and Cividis, Turbo, Twilight, Plasma, Coolwarm,
+  Jet, Rainbow, Ocean, Terrain and Pink were other colors than scanpy draws.
+- **A long category name has its legend row's whole width;** the count, rename
+  and delete show over its end when you point at the row. Columns whose name
+  starts with `_` come last in **Color by**.
+- **A view comes to rest after Subsampling's Apply, and when level of detail is
+  turned off part way on more than 2,097,152 cells;** it drew correctly but
+  kept drawing every frame.
+- **Level of detail and frustum culling also turn on by themselves on a
+  computer that draws without a GPU.** The volumetric smoke's own frames no
+  longer turn them on.
+- **On a computer that draws without a GPU the view follows the hand.**
+  Zooming into 11,769 cells on a high-density screen fell a second behind the
+  wheel and went on for 20 seconds; the picture is now 0.4 s behind and stops
+  9 seconds after the first turn.
+  The studio backdrop takes half the time there.
+- **They stay on only where they are worth the cells they leave out:** frames
+  within 33 ms, or at least twice as fast. On a computer without a GPU, 11,769
+  cells opened as 1,952 of them for a tenth of a frame's time. Each dimension
+  is measured once: switching between embeddings, or letting go of the view, no
+  longer flashes all cells, a part of them and all cells again.
+- **The density ink gives way when the GPU has no memory for it,** at a new
+  size or when the browser gives the graphics back: the view goes back to the
+  look before it and says so, where every frame failed or the view was gone
+  until a reload.
+- **A background the GPU cannot draw says so,** with the reason, where the plot
+  kept its plain color in silence.
+- **When the browser resets the graphics, Reload is offered from the start,**
+  beside Save session, and the message says whether the history is kept.
+- **Switching datasets with Data mapping open no longer shows the last
+  dataset's choices over the next one's.**
+- **A color or a view chosen while another map loads no longer loses the map.**
+  The view stayed on the map it had and nothing said so; the same happened to a
+  map chosen right after opening, as the dataset's first color came in.
+- **A click in the legend is drawn sooner,** in a third to two thirds of the
+  time with a large dataset: it no longer sends every cell's color to the GPU
+  again.
+- **With a large dataset, a new color, a filter and a kept view arrive sooner.**
+  With 10 million cells and four views a new color holds the page for 30 ms
+  instead of 50. A view you keep takes its colors from the graphics card, which
+  has them: keeping three holds the page for at most 55 ms at a time, where it
+  was 82 to 103.
+- **Views side by side turn faster with a large dataset.** With 10 million cells,
+  four views with linked cameras inside the cloud, and frustum culling on, the
+  page works 1.3 ms a frame instead of 4.3.
+- **A vector field over a large dataset costs the graphics card less.** While the
+  camera stands still the cells are drawn once and only the flow is drawn over
+  them, where antialiasing is off (as it is by itself for large datasets). With 10
+  million cells and four views a frame of the flow takes 0.7 ms instead of 7.
+- **Clicking another view answers at once with many cells.** Making a view active, and
+  every change that goes through all views, sent the view's colors and its filter to the
+  graphics card again though nothing had changed. With four views of 10 million cells the
+  first click after keeping them held the page for up to 0.2 s, with 30 million for 0.5 s.
+- **Cells no longer vanish for a moment where the graphics are slow.** On a computer that
+  needs more than 33 ms for a frame, the page tries whether drawing fewer cells is worth it.
+  The try was visible, and where it was not worth it the cells were gone for a few frames
+  and came back, at each new view. It is measured unseen now.
+- **Without a graphics card a dataset is at rest sooner after it opens.** To see whether
+  drawing fewer cells is worth it, the page drew several frames right away that nobody asked
+  for. It looks at the frames it draws anyway, stops as soon as the answer is clear, draws
+  one more only while the page is idle, and remembers what every frame costs on this
+  computer, so the next dataset is not tried in vain.
+- **A camera reset shows its level of detail at once**, not through every level between
+  over several frames. The same goes for a session or a view that opens elsewhere.
+- **Level of detail turns on at once in a large dataset** whose cells are in
+  the file's order: after half a second at 10 million cells and under two at
+  30 million, not 4 and 16 seconds (on an NVIDIA V100). The page made a second
+  tree of the cells for it; now it sorts the one it has.
+- **A new color holds the page a quarter less with tens of millions of cells** and level of
+  detail or culling on: 0.15 s at 30 million, not 0.19 (on an NVIDIA V100).
+- **A gene's counts on a log scale are colored in about a third of the time:** a
+  million cells in 11 to 16 ms, not 33 to 66 (one thread of a server's
+  processor, in Chromium, Firefox and WebKit). The page works out the color of a count
+  once, not for each cell that has it.
+- **Opening a large dataset holds the page less.** The page no longer waits for
+  the graphics card to make room for the cells, sends them a little at a time,
+  and leaves the check of their stored order to the reader. With a file of 10
+  million cells the first picture takes the page 49 ms, not 83; the benchmark's
+  cells, which now open as a file's do, hold it for 90 ms at most, not 464 (on an
+  NVIDIA V100).
+- **With several views, a color, a filter and a kept view no longer wait for the
+  gene list.** Each step looked at every gene of every view. With a million cells
+  and 35,000 genes in four views the page works 37 ms for a move of a filter's
+  slider instead of 92, and 73 ms to color by a gene instead of 156; keeping
+  three views takes it 0.10 s instead of 0.25 (on an NVIDIA V100).
+- **A lasso follows the hand with a large dataset.** With a million cells the page
+  works 10 ms for a move instead of 16, and 14 instead of 29 in four views; with
+  3 million cells 20 instead of 36, and 32 instead of 70 (on an NVIDIA V100).
+- **A filter's slider follows the hand with a large dataset.** Only the filter
+  that moves is worked out again, so a move costs the same with one filter on as
+  with three. With three on and a million cells the page works 58 ms for a move
+  instead of 132, and with 3 million 75 instead of 260 (on an NVIDIA V100). Of
+  how many cells a filter keeps its own is counted once the filters rest.
+- **More than 178 million cells in three dimensions open in Chrome.** Chrome hands no
+  array over 2 GB from one thread to another, and the opening ended with "The
+  ArrayBuffer/ArrayBufferView size exceeds the supported range". Such an array now
+  crosses in pieces.
+- **Pointing at the plot no longer holds the page with a large dataset.** Each
+  look for the cell under the pointer took 0.1 to 0.2 s with 4 million cells
+  and up to 1.7 s with 20 million; it takes a few milliseconds. A press right
+  after a change of embedding takes half a second with 20 million cells
+  instead of 1.3 to 2.3 s.
+- **Neighbor edges are drawn in a tenth of the time on a computer without a
+  graphics card,** 0.4 s a frame instead of 3.7 with 250,000 edges. They take
+  31 MB of graphics memory a view instead of 10.
+- **Light and dark change at once.** A fade of every element held the page for
+  half a second, and for over a second with a large dataset open.
+- **After Ctrl/⌘+A the plot still turns.** With the page's text selected, a drag
+  of the plot carried the text away instead of turning the view, in every
+  browser and until something else was clicked. So did the edges, splitters and
+  title of an analysis window, and in some browsers the edges of the sidebar,
+  the chat and the panels and the sliders.
+- **With no cell selected any more, the next gesture starts the selection.**
+  After an Intersect that left no cell, every further one changed nothing.
+- **Without a mouse, the Highlighting panel tells the gestures of Select mode,**
+  not of the Alt key a touch screen lacks.
+- **How many cells of a category to keep can be typed without a mouse.** In
+  Chromium the legend's box opened unseen for the keyboard and for a finger.
+  A category's name is seen to its end while it is typed: the row's count and
+  buttons lay over it.
+- **A phone turned on its side and back keeps the chat's button off the Select
+  mode switch,** which it lay on. Messages leave room for both.
+- **The history names a step by its words.** The branch picker, the pause bar,
+  the comparison and the memory table said "step 12"; they say its label.
+  Undoing a restore is called that, in **Recently deleted** too.
+- **The keyboard stays where it was when a list is drawn again:** on the step
+  shown, on the entry restored, on the name typed. A gene cleared no longer opens
+  the list of every gene.
+- **In Recently deleted and in the branch map, a press made while another change
+  there is still being done acts.** The end of that change drew the rows again
+  under the press, which was lost; Recently deleted was then drawn a second time
+  with nothing new, and Enter on one of its buttons could do nothing.
+- **The offer to continue goes with the saved state it offers.**
+- **On a phone, one finger scrolls past an analysis's plot,** which held the page.
+  The enlarged plot still takes it.
+- **A phone turned on its side and back keeps its panel closed,** where it came
+  back open over the plot. A list opened from the panel closes with it.
+- **The sidebar is 280 px wide in a small window too;** at 260 px some rows were
+  cut.
+- **Flying through the cells no longer opens the card of a cell** the pointer is
+  not on.
+- **A figure of a 1-D view has one axis.** Its vertical one had numbers, and the
+  cells have no second coordinate.
+- **Benchmark no longer counts more points visible than there are.** Points is the
+  dataset's count, **Points drawn** what the renderer draws.
+- **The numbers of the open Benchmark section are written five times a second,**
+  not in every frame, which took time from the frames it measures, and the lines
+  below **Frame time** no longer jump.
+- **No category is given a gray that stands for no value.** Beyond 66 categories
+  the colors are computed, in the app, Python and R alike.
+- **Cells to open** marks a share or a seed it cannot take where it stands.
+- **Reading other cells is said on one card,** from the file to the cells shown.
+- **A named view's row and title have the room for its name:** what it shows
+  follows only where the views differ in it, as in a figure.
+- **A gene set file that names no gene says so.**
+- **With several views, a new theme or background reaches the edge around the
+  sidebar** and a grid's empty places, which kept the old color.
+- **Genes are found by the names people use:** `PD-1` finds PDCD1, `CD20` MS4A1,
+  `HER2` ERBB2, `p53` TP53, in the gene search, an analysis's gene menu and gene
+  lists, and for an agent, Python and R. The name typed is said beside the gene;
+  a name of several genes (`CD25`) lists them and waits for you to choose. Before,
+  `PD-1` found nothing and `CD20` listed CD207 first. The names are HGNC's and
+  MGI's, read from Cellucid's library (about half a megabyte) the first time a name
+  is typed that your data do not have.
+- **The gene search lists the shorter name first:** `CD4` before `CD40LG`, `CD8A`
+  before `CD8A-AS1`.
+- **A gene search that finds nothing says which column of `var` holds the name,**
+  and one press names the genes by it: typing `CD3D` in a file named by Ensembl
+  ids says "Found in feature_name" and offers **Name genes by it**. The
+  gene lists of the analyses say it too, and so does `genes.search` to an agent
+  (`named_in`).
+- **The chat says about what it cost.** Beside the tokens of a turn and of the
+  whole chat stands an estimate in dollars, at the list prices of Anthropic and
+  OpenAI; the day of the prices is behind the (i). A model whose price Cellucid
+  does not know shows none. What OpenAI's models write to their cache is now
+  counted.
+- **Enter adds a suggestion in the voting window,** as **Add** does, and saves an
+  edited one. The Enter that takes a character from an input method (Chinese,
+  Japanese, Korean) no longer sends a half-typed comment.
+- **An empty view offers the coordinates the file stores.** A file whose layout is
+  a table of x and y (`obsm['coords']`, as mudata writes one) opened to "No
+  embedding yet"; the line now reads "No embedding on · Show coords · Compute
+  one", and one press draws them, as turning them on in Data mapping does. A
+  table is still never drawn unasked.
+- **A list with nothing to choose says *None to choose*;** the sentence it held
+  was cut off.
+- **In Compare views each view's name stands over its field,** and **Keep view**
+  and **Link cameras** keep one line in a narrow sidebar.
+- **The two ends of the color scale in the cell info card stand apart.** Long
+  ones ran together: 7.48e-7 and 2.07e6 read as one number.
+- **A name that is refused no longer holds you.** After a keyframe, a view, a
+  category or a field was given a name in use, a click into another box went
+  back to the name, and what you typed next was added to it: *12* seconds made
+  *KF 112*. The name keeps its red frame and its reason, and you go on. A
+  highlight page you name and leave for another box no longer takes the keyboard
+  back either.
+- **Your name in the History's settings is kept.** In Chrome and Safari it was
+  erased as you left its box, so the steps stayed without a name.
+- **A camera path's times can be typed one after the other with Tab.** After each
+  time the list was drawn anew: Firefox added what you typed next to the time
+  already there (*4* over *3* gave *43*), and Chrome sent the keyboard to the top
+  of the page. The same after a gene set was renamed, and a gene set's name that
+  another set has is said on its box instead of being put back without a word.
+- **On a touch screen every row is a finger high.** The rows of a menu, a gene
+  list, a legend, the analyses and the kept views stood 18 to 36 pixels high
+  against one another, so a press could take the row beside it; they are 40 now.
+- **A message leaves by itself again after a dialog closes under the pointer.**
+  In Safari, and at times in Firefox, one read beside a dialog stayed until its
+  × was pressed, over what stood there: the figure page's **SVG**, for example.
+- **The History's menu is whole on a touch screen.** On a tablet held across,
+  the button that opens it (Copy methods, Print report, Branch map) was cut to a
+  sliver at the sidebar's edge.
+- **A renamed column and a field of its former name each show their own
+  numbers.** If you renamed a column of your file, or a gene, before looking at it,
+  and then pushed, made or duplicated a field under the name it had, both showed
+  whichever of the two was read first, and so did analyses, in 0.9.8 too, with no
+  word of it.
+- **A duplicate keeps its numbers.** Opened again from a session, or after a reload,
+  a copy of a field you had pushed or computed showed what had its name by then: the
+  numbers you pushed later, or the result you made again, in 0.9.8 too. Now such a
+  copy holds its own numbers, in the page, in a session, and in what Python and R
+  write from it.
+- **A copy of a renamed column stays a copy of that column.** With a field pushed
+  under the column's former name, the copy showed the pushed numbers after a reload,
+  in 0.9.8 too; and the copy of a copy could not be shown any more once the first was
+  renamed or deleted.
+- **Undo of a rename or a deletion reaches every kept view,** also while a field of
+  your own has the column's former name: such a view went on showing the name undone.
+- **A numbered cluster chosen in Communication is asked for again once its clusters
+  are made anew,** also when you have renamed their field. It then took the new
+  cluster of that number, with no word of it.
+- **Cells to open lists only what your file can be sampled by.** **Stratified** had
+  clusters computed here and columns of tables, and **Spatial** a UMAP computed here,
+  and Apply then failed; a column you had renamed failed too. Now the menus have the
+  file's own columns, by the names you gave them, a column of true and false among
+  them, and the file's own embeddings.
+- **A renamed field's legend works at once.** After a field was renamed, a
+  duplicated one for example, its legend refused every change (a category
+  renamed, merged, hidden or colored, the palette, a color range) with "There
+  is no field …" and its former name, until the field was chosen again.
+- **A coloring by something the dataset does not have no longer stops the one
+  before it.** With a gene still being read, a misspelled field left neither
+  shown; now it is refused and the gene appears. The same holds for an embedding
+  a view cannot show and for cells the dataset cannot be opened with.
+- **A field a computation has yet to make is refused with that said.** In a
+  notebook, `compute_leiden()` and `color_by` of its clusters in one cell said
+  only that there is no such field; now the refusal names the computation still
+  under way.
+- **A flow no longer vanishes at a coarse level of detail:** with **Sync with
+  LOD** it thins to a quarter of its particles at most. It went off without a
+  word, which on a computer without a GPU could be from the start.
+- **A view split off for a category is named by it once:** `Kidney · cell_type`,
+  not `Kidney · cell_type • organ: showing only Kidney`.
+- **Merged categories are named by what they are of,** `T + NK`, without the word
+  "merged".
+- **Delete stands apart from Clear** in the rows of **Color by**: Clear is the
+  first button and Delete the last. They stood beside each other, 16 px wide.
+
+#### The history
+
+- **Copy script and Save script (.py).** A branch's steps as a Python script
+  that repeats them on your file with scanpy: the cells hidden are conditions on
+  `obs`, one object is kept from step to step, each computation has the call of
+  its package with the options its run used, and Marker genes, a comparison
+  across samples, Enrichment (of gene programs too) and Composition the package
+  that does each. Your own gene sets, networks, ligand-receptor pairs and gene
+  positions are read from the session file, which carries them. It opens with
+  what to install and with what it does not do, by step, and says which methods
+  give other numbers by their nature. In the **⋯** menu of **History** and in a
+  branch's own menu; agents read it with `history.script` ([Copy
+  script](https://docs.cellucid.com/en/latest/user_guide/web_app/m_state_history/04_tour_methods_and_report.html#copy-script)).
+- **The scanpy lines of a result say the total its values were normalized by.**
+  In a file that holds some of its genes, such as the highly variable ones,
+  Cellucid divides each cell by the total over all genes, which the file records;
+  the lines called `sc.pp.normalize_total`, which sums the genes left. They now
+  divide by that column. The lines of batch mixing on a graph you chose name the
+  latent space of that graph's neighbors.
+- **A history with a box, a lasso or any other selection of cells replays.**
+  **Replay here** and **Replay a session file here…** broke off at its first
+  selection ("The history has no array Uint32Array…") and left out every step
+  after it. On another dataset the selection is kept and flagged and the steps
+  after it are applied; on the dataset it was made on it is applied.
+- **A replay on a subset of a file no longer highlights other cells.** A subset
+  keeps the file's dataset id, as the file with its cells in another order does,
+  and a replay took it for the same dataset: a lasso, a pushed column or a root
+  went to whichever cells stood at the recorded positions, and the report said
+  "applied". Whether the cells are the same is now told by the cells: their
+  number, and where they lie on the map the history was saved with. Where that
+  cannot be confirmed, such a step is kept and flagged with what differs, and
+  the same cells under another id take it. If you replayed a history on a subset
+  or a sorted copy with an earlier version, check its selections. "Continue where
+  you left off?" is no longer offered on other cells, and `this_dataset` of
+  `history_saved_list` says the same.
+- **A replay runs an analysis on the settings it was recorded with, or not at
+  all.** Where a step that set them did not match (Group A is a category that is
+  not in the new sample), the run compared whatever the form held and was
+  reported as applied. It is now kept, flagged with the step that did not match,
+  and a figure panel of its result is not added. If you replayed a history with
+  an analysis on another dataset, check what its result says it compared. The
+  runs below a step you delete follow the same rule.
+- **Use instead reaches the groups of an analysis.** The report offered no other
+  name for them, and a name you gave for a category changed its color and its
+  filter but not Group A, the groups tested or the types counted. It names
+  highlight pages by their names, not by an internal id.
+- **The line above a replayed history no longer says "every step matched" of a
+  replay that stopped or is still running.** It says how many steps were applied.
+- **An early step is reached in one click with level of detail or frustum culling
+  on and a view kept.** The jump back past both was refused ("Dimension state is
+  not published for view") and the page stayed where it was.
+- **Undo between a 2D and a 3D embedding brings back the camera of the step.**
+  After a visit to an early step, undoing the change of embedding could leave
+  the view panning where it had orbited, and add a step nobody made.
+- **What was done while a long run went stands after it where the work is told or
+  done again.** The run is the step at which its result came, and the methods
+  text, the script, the report, a replay, Verify and a branch without a step take it
+  where it read its inputs, in Python and R too. A clustering run while its field
+  was recut was described, and replayed, as made of the new one.
+- **The step that copied an analysis window is no longer out of date** when the
+  cells, the highlights or the data mapping change: the copy opens with the
+  settings and no result. Copies of Quick and Detailed do compute one.
+- **Deleting a step leaves the results below it up to date.** A result on a field
+  or a highlight page that the delete made again (a merge after a deleted
+  coloring) was marked stale, and Verify called it changed.
+- **Verify reproduces an analysis of highlight pages.** A replay makes the pages
+  again under new ids, and Correlation notes how long each page took: either was
+  read as a changed result, so Verify, and `history_verify()` in Python and R,
+  said "not reproduced" of every history with Correlation, Differential
+  expression between pages or a gene signature. Run it again on a history you
+  took for not reproducible. What it then calls changed is what changed: another
+  analysis of the panel that gave the same is no longer named with it. The color
+  or the order of a group, changed while a Composition or a Correlation ran, is no
+  change of its result.
+- **Opening, closing and moving panels, opening a row of Analysis or its More
+  options and moving windows are no longer steps by default** (History settings
+  › **Panels and theme**), so Ctrl/⌘+Z goes straight to the last change of the
+  analysis. What you choose and run in a row is a step, and the first one names
+  what the row had opened with (the field the cells were colored by), so a
+  replay runs on the same. One Undo leaves the form as it was when you pressed
+  Run. A theme change makes no step either.
+- **Ctrl/⌘+Z after typing in a field undoes the last change, not the typing,**
+  once you press on a panel, a window, the sidebar's edge or the plot.
+- **A row says more in one line:** folded steps are counted by what they are
+  ("3 display steps") with the place of the step shown ("at 3 of 3"), and a
+  label has the row's whole width. A filter's row names its field
+  ("pct_counts_mt: 0.138–5", "leiden: hid 3"), where it read "Range: 0.138–5"
+  and "Hid 3".
+- **Copy methods, Copy pseudocode and what an agent writes for your methods tell
+  the branch shown, up to the step shown.** After an undo they said that the
+  steps undone were applied, and after a new step they told **Main**, the branch
+  you had left. Read again any methods text you copied after an undo.
+- **The methods text states the settings of a computation, defaults too:** the
+  resolution of Leiden, UMAP's minimum distance, the neighbors' components, the
+  deviations and the share of the QC flags, the expected doublet rate, Harmony's
+  theta, the shuffles of the ligand-receptor ranking. They were said only where
+  you had changed them, or not at all, and an agent that wrote your methods
+  filled them in from memory.
+- **The methods text and the pseudocode name what each computation read,** also
+  where you left it to Automatic: "computed neighbors of X_pca_harmony",
+  "Leiden clusters at resolution 1 from the neighbors of X_pca_harmony",
+  "selected 4,000 genes by binomial deviance, by sample". With a corrected and an
+  uncorrected graph in one study, the text did not say which the clusters rest on.
+- **Every option you changed is in the methods text.** It named the first five of an
+  analysis and ended "and 3 more options", which could hide the only cells compared,
+  counted the fields, categories and gene sets past three, and left out options of
+  some computations. Read again a methods text you copied for a paper.
+- **The methods text lists the steps that made the result.** Coloring the cells and
+  opening an analysis are counted with the camera and not listed. A category hidden and
+  shown again with nothing computed in between is left out, and of a filter moved
+  several times the last is told; the text says how many such steps there were.
+- **The methods text names the seeds** of the steps that drew random numbers (a
+  PCA, a clustering, a sample of cells), which it left to the session file.
+- **Print report lists its steps one under the other.** In a long history the
+  rows of the list lay over each other, their words unreadable.
+- **A replay stopped with Cancel says so on its card,** and how many of its
+  steps were applied.
+- **An agent's turn stays in one group** when a step between two of its parts
+  is deleted, and a merge after Clear no longer names a turn that is gone.
+- **A step names a panel as its heading does** ("Camera path panel closed"), and
+  one window is "1 analysis window placed".
+
+#### Figure export
+
+- **A figure of a view is on white from the start.** It took the viewer's
+  background, a gray studio with a floor. **Background: Match viewer**, in the
+  **Style** group, takes what is behind the cells on screen, and checks **Reference grid** with
+  it; on another background the grid or floor is drawn only when you check it. A
+  session keeps the background it was saved with. An agent's `figure_export_set`
+  and `viewer.figure_export_set(background="viewer")` do the same.
+- **An agent saves the figure in the format you name**: `figure_export` takes
+  `format` ("svg", "pdf", "png"), and your panel's Download stays as it is. Before, it
+  had to change your panel for it.
+- **The orientation badge of a 3D figure can be read:** its text has the size of
+  the figure's, where a plot taken from a wide window wrote it in 3 pt.
+- **Each panel's axes are titled by its components** (UMAP 1, PC 3) until you
+  type a title, and ticked in the coordinates the file holds. A 3D figure names
+  its embedding above the camera's angles, and a grid of different embeddings
+  names each in its panel's title.
+- **A figure draws the connectivity edges and the volumetric smoke as on
+  screen.** Smoke needs PNG or Hybrid SVG; Full and Optimized vector SVG, which
+  write circles, say so.
+- **A figure with Emphasize selection has a legend of what it draws:** "Other
+  cells" in gray and the highlighted cells; a color bar or categories only
+  where their colors are still seen.
+- **Cluster centroids are drawn on top of the cells in a PNG figure,** as on
+  screen, and a label at the edge of the plot is cut there, as in the SVG.
+- **A figure of one view shows the part beside the sidebar,** its cells centered
+  as on screen. It held the strip under the sidebar too, empty or with cells
+  you had not seen.
+- **A vector figure of a 3D view has its near cells over its far ones,** as on
+  screen: Full Vector drew them nearly in file order and a gene's cells over
+  every gray one, and Optimized Vector did not sort them.
+- **A vector figure and the export's preview have on top what is on top on the
+  screen.** Highlighted cells lay under every cell written after them, so most of
+  a highlight could be missing; Optimized Vector laid overlapping cells in an order
+  of its own, and could show a common cell type where the screen shows a rare one;
+  and in 3D the centroids lay over cells in front of them.
+- **While a gene is read for a sample of the cells, a highlight is as large as its
+  cell.** On the screen, in a PNG and in a Hybrid SVG it was as small as the
+  faded cells, a little disc on the larger dot of a cell that was read.
+- **The export's preview shows the faded cells, and a gene's gray zeros, as the
+  file does.** On a dark background they were its brightest dots, and the cells
+  that were read were smaller than in the file.
+- **A PNG or Hybrid SVG of a 3D view has a gene's gray zeros in front of what they
+  are in front of on the screen,** and so the cells of the larger groups with
+  **Small groups on top**. At more pixels than the screen's, a cell well in front
+  could be drawn behind.
+- **Category labels and a tissue's scale bar can be read on every background.**
+  With a dark background in the light theme, or a light one in the dark theme,
+  they were written in the theme's color, dark on dark.
+- **A figure can be given a height as well as a width,** for a row of panels of
+  one height: **H** beside **W** under **Figure size**, in millimetres, empty for
+  the height its plots make. The plot keeps its shape and is as large as fits.
+  An agent's
+  `figure_export_set` takes `height`.
+- **Several plots make one figure: the figure page.** Views, the plots of
+  Analysis, Compute's diagnostics and lines of text stand in rows at their
+  printed size, lettered a, b, c, and are written as one SVG or PNG. A panel
+  keeps the picture it was drawn as, whatever the view shows after; at another
+  size it is drawn again of the same data, and it says when the data under it
+  is another now, the cells it draws highlighted among them. A view with a long
+  legend is laid out for its map: the legend goes under it, and the row grows,
+  before the map gets small. A view stands in a
+  frame around its own cells where **Fit the cells** made the frame, whichever
+  view it was pressed for, and a panel says how many cells a frame drawn by hand
+  leaves out. Every change is a step to undo, and a session holds the page
+  with its pictures. Press **Add to figure** in **Figure export**, or in a
+  plot's expanded view: the **Figure page** window opens, where panels are
+  dragged beside, above and below each other, borders and heights set, texts
+  written, and everything out of date drawn again by one **Update**; its line
+  says in which panels there was no room for every name. Or ask the
+  agent for it, or call `viewer.figure_panel_add()`, `figure_page_set()` and
+  `figure_page_export()`; `view_picture` with `source="page"` shows it.
+- **A figure says what its gray cells are.** Cells without a value are drawn gray,
+  and nothing in the figure named them: its legend now has the entry **Missing**
+  while it draws one, under the categories or the color bar. On a log color scale
+  the values of any column that have no logarithm are named too (`Gray: 0`, or
+  `Gray: 0 and below`), as a gene's zeros were.
+- **Text is as large as you ask.** Axis titles, tick labels and category labels
+  were rounded to a whole figure pixel, so 7 pt was 6.75 pt, as was 6.5.
+- **A category you unticked is not called hidden once its filter is off.** Its
+  cells are drawn then, in gray, and a figure's title and legend said "hiding b"
+  and "b (hidden)" over them. The legend lists it by its name with that gray, and
+  `field_categories` answers that it is shown.
+- **The export says when its frame cuts cells off:** after **Fit the cells**, with
+  another view in focus or another filter, `Cells cut off:` stands under the
+  preview with the button that fits them again.
+- **Every figure saves as a PDF too:** a view, a plot of Analysis, a diagnostic
+  of Compute and the figure page. Its page is the figure's size to the point,
+  its text stays text to select, search and edit, in fonts the file holds, and
+  it is the same in every browser. Choose **PDF** beside SVG and PNG, or ask for
+  it: `figure_export_set(download="pdf")` for a view, `format="pdf"` in
+  `analysis_export()` and `figure_page_export()` (an agent too). Greek, accents
+  and `CD8⁺` are letters of its fonts; a name in another script is drawn as the
+  browser draws it, and found by search. **Export** can be canceled while it is
+  written.
+- **A large SVG or PDF says its size before you export it,** in a line under
+  **Download** from 5 MB on.
+- **Fit the cells no longer holds the page.** With ten million cells everything
+  stood still for a second after the press; now the button says `Fitting…`
+  until the frame is there.
+- **A figure keeps the view's proportions at any size.** In one smaller than
+  the view the nearest cells are no longer as large as on screen, and in one
+  larger the Abyss background's motes and the density ink keep their size and
+  strength.
+- **A figure whose background cannot be drawn says so:** the preview in a line
+  under it, and the export is refused with the reason, where it was saved with
+  a blank background or never finished. An export no longer takes the
+  background of a preview drawn at the same time.
+- **A figure draws every cell the view shows, whatever Level of detail is.** With
+  it on, which it turns itself on for a large dataset, a figure held only the
+  cells the screen drew, which could be a seventh of them, each larger. Draw
+  figures of a large dataset again that were exported with it on.
+- **A figure asked while the plot is changing waits for the change,** and is of
+  the plot after it. Asked while an embedding was read again, a data mapping
+  applied, a state put back or the browser's graphics reset, it could fail, or
+  draw the cells of one state with the axes or the arrows of another; one of
+  the smoke cloud failed when a filter changed before it was drawn. **Cancel
+  export** ends the wait.
+- **The preview no longer stays at "Preview unavailable"** when a setting
+  changes while it is first drawn.
+- **The preview is drawn while the mouse is held still on the plot.** What
+  changed in that moment (a vector field or a graph that arrived) was missing
+  from it until the next change.
+- **A PNG export frees its memory once written:** 150 to 170 MB less is held
+  after one at 600 dpi.
+
+#### Agents
+
+- **Agents wait for a large dataset to be open.** It is on screen with a first part of
+  its cells while the rest are read. An agent that computed, analyzed or saved in that
+  time did so on that part, and could say that only a part was open. What it makes now
+  begins once every cell you asked for is there, and a read before says how many are
+  still to come.
+- **The picture card of Claude and ChatGPT is found by an app that reads MCP's
+  protocol of 2026-07-28 strictly.** The connector's list of cards, and the card
+  itself, left out how long they may be kept, which that protocol requires.
+- **The picture card of Claude and ChatGPT is as tall as what it shows.** It left empty space under
+  the picture where the app had given it a taller frame, and its right edge was cut.
+- **An agent app on your computer (`cellucid mcp`) is told what it can take in:**
+  instructions of one page with the guide behind them (`cellucid_guide`), and, where
+  the app cannot search its tools, a short list with a tool that finds the rest
+  (`--tools all` or `--tools short` decides it). Claude Code read only the first
+  fifth of the instructions before.
+- **The methods text can be written as a file:** `history_report` with `as`
+  `methods` writes what `history_methods` answers as a `.txt` file.
+- **An agent asked about genes by name reads them in every cell type at once,**
+  with why one was not tested where it was not. It read the top genes of one
+  cell type after another, up to 49 calls for a table of 20 genes in 7 cell
+  types, and could take a gene absent from a list for one that changes less.
+  `viewer.analysis_result(analysis="differential", genes=[...])` gives the same
+  rows, of Marker genes too, and `sets=[...]` those of Enrichment.
+- **Change your mind while the chat's agent works:** type it and press `Enter`.
+  The agent reads it as soon as the step it is on ends, before anything else;
+  **Stop** has it read at once, and × takes it back. `Enter` did nothing there.
+- **"Agents see names and summaries only" holds for what a change answers.** An
+  agent that set a color range or a filter past a gene's values was told their
+  lowest and highest, and a refused range or cut said where the values lie: each is one
+  cell's own value. It is told that the range stopped at the field's end. Cutting a
+  field into parts of as many cells needs names for the parts, since a part's own name
+  says its edges.
+- **A filter open to one side says so:** Active filters and a view's title read
+  "CD3E: from 1" where a bound is the gene's own highest or lowest, in place of
+  "CD3E: 1 – 4.61508".
+- **An agent is told when another tab answers it.** With two datasets open in two tabs, the
+  calls of Claude or ChatGPT go to the tab you used last, and nothing said that a count
+  was now of the other dataset. The first answer from another tab names its dataset and
+  says that it is another; an agent's first answer names the dataset too.
+- **An agent is told that a file is not for it.** With "Agents see names and summaries
+  only" on, the answer that names a file written for you says that the file holds every
+  value and is not to be opened.
+- **Turn "Agents see names and summaries only" on or off in the middle of a
+  chat.** With Claude's models of today every later message of that chat was
+  refused ("Invalid signature in thinking block"), and a chat summarized for its
+  length had sent the summarizer earlier results whole.
+- **Claude Opus 5.6 and Sonnet 5.6 show what they are doing between their calls,**
+  as earlier models did, and Opus 5.6 is the model a new chat starts with.
+- **An agent is told when the plot is empty.** After it colored or filtered the
+  cells of a dataset with no embedding yet, it said what the plot shows.
+- **A paired comparison refused for too few pairs says which field pairs:** the
+  donors who gave both, chosen as Samples or Replicates.
+- **A message sent while Continue is opening your last history is no longer
+  lost.** It waits, and goes to the chat that comes with the history. What you
+  said before you pressed Continue is under **Earlier chats**.
+- **An agent told that an analysis has no such cell type is told which there
+  are,** and it names all clusters in one step where a small model took one step
+  a cluster. It no longer asks you in the chat about what Cellucid asks itself.
+- **An agent knows which options of an analysis a run does not read.** With
+  donors as replicates the form hides **Test**, and the agent, which was still
+  told "ttest" beside a result of limma, wrote a warning into the methods.
+- **"Make a picture of it" is about your last question, however long the
+  conversation.** When a long one is summarized for the model, the last question
+  and its answer now go with the summary word for word.
+- **An agent can leave the title of a figure out:** `title` takes `null` for
+  none, and a title given alone, in Python and R too, no longer follows the
+  dataset (it was refused). A small model exported "Figure 2" with two quote
+  marks as its title.
+- **An agent answers in the language of your last message.**
+- **An agent asked for the methods of another dataset is told to open it**
+  first, where it was only told that there is no such history.
+- **An agent that looks at the screen sees the names drawn on the plot.** It
+  turned **Show labels** on, looked, and told you that the screen shows no names.
+- **Reference mapping onto a reference without an embedding** says that it is
+  the reference that has none, and that **None** for **Placed on** carries the
+  labels alone.
+- **Earlier chats,** in the chat's header, lists the other chats of the history,
+  to read and go on with. After **New chat** they could not be opened again. A
+  turn in the history opens the chat that holds it.
+- **Chat settings keep their height under a long chat,** where they shrank to one
+  row.
+- **On a phone, what agents send can be read before you press Got it.** The notice
+  began above the screen, and with the chat's settings open the message field was
+  cut off. Both share the screen now, and each scrolls.
+- **The chat stays over the plot's foot where the sidebar leaves too little room
+  beside it.** Closing the sidebar and opening it again left it a side panel, and
+  a plot 310 px wide in a window of 1,000.
+- **Try again** leaves what you are typing in the field.
+- **An agent can highlight the cells inside a box it draws on a picture of a
+  view** (`highlight_box`), recorded as a Box selection. Every picture of one
+  view carries a number, and a picture in a reply is drawn again when the theme
+  changes.
+- **An agent's call is read however its model wrote it down:** options sent as a
+  JSON text and `null` for a parameter not given are taken, where each cost a
+  second try. A value that fits none of a parameter's forms is refused by what is
+  wrong with it, not by "matches none of its 5 forms".
+- **An agent asks for less, and in fewer calls.** `field_summary` summarizes
+  several fields and genes at once (`fields`, answered as `summaries`), where a
+  table of 26 activities by cell type took 26 calls; it says in which group a
+  mean is highest, and `statistics: ["mean"]` leaves the rest out. `library_list` answers what
+  one chooses an entry by, narrowed by `organism` too, and an entry's license,
+  citation and versions when it is named in `ids`: 82,000 characters before.
+- **Gene trends says that it follows any numeric field,** a depth in a tissue, a
+  dose or an age as much as a pseudotime: an agent asked which genes change with
+  depth cut the depth into bands and compared two of them.
+- **An agent reads results without digits that say nothing:** means, p-values and
+  the cells of a result's table come with six significant digits, a third less
+  text; least and largest values and medians stay exact, so that a filter given
+  one keeps the cells at it. A tested composition lists the conditions' means,
+  says how many cell types differ and where every sample's proportions are.
+- **An agent reads lists as tables:** a list of fields, groups, steps or results names
+  its columns once, not beside every value, in the chat and over every connection. A summary by group and a
+  field list are a third shorter, a history a quarter, with nothing left out, so a
+  chat costs less and holds more.
+- **An agent whose call fails or is stopped half-way is told what stays:** the
+  steps the call needed first, such as the clusters made for a cell type
+  prediction whose model could not be downloaded. It said that nothing had
+  changed.
+- **Copy no longer lies on the words of an answer** in the chat: it stands on the
+  chat's own ground.
+- **Hiding categories says how many of the cells still shown have none**
+  (`shown_without_category`), such as the cells a clustering left out: an agent
+  counted them among the clusters shown.
+- **A range that holds none of a field's values is refused,** saying where the
+  values run, and a range past one end is shown and recorded as it stops there.
+  A range filter takes any continuous field or gene, colored or not.
+- **`color_continuous_range()` draws the range it is given,** also with **Rescale to
+  range** off, where it answered as done and changed nothing; it turns that
+  on.
+- **Results say more:** every filter action says how many cells the view shows
+  (`shown`), `views_state` says it for each view (`cells_shown` of
+  `cells_open`), and a computation names what each input read (`reads`).
+- **Every refusal has a `code` naming the rule it breaks, the same wherever
+  that rule is checked, and its category in `kind`.** A program should tell
+  refusals apart by `code`, never by the message.
+- **`compute_price` prices diffusion pseudotime and Palantir with a root
+  category,** which failed with "Count must be a finite number".
+- **The price of reading a matrix held in memory by Python or R counts its
+  requests as they are made,** one for each run of values. It counted one for
+  every stored value: highly variable genes of PBMC 3k were priced at two hours
+  and asked for permission.
+- **Making a share link no longer asks for permission,** and
+  `dataset_summary`'s `source` names what serves a package's viewer
+  (`cellucid-serve`, `python`, `r`, `jupyter`, …). A misspelled setting is
+  answered with the nearest name first. A link already opened in this tab is
+  not asked about again after another dataset took its place.
+- **A group an analysis is given has to exist.** From an agent, Python or R, a
+  category its field has not (`categoriesA: ["CD4 T"]` where it is "CD4+ T") was
+  taken, and the run then said "Too few cells", or left it out and said nothing.
+  It is refused with the categories the field has, as Compute refuses it.
+- **An agent's question names only what it asks for,** not every setting left
+  at its default ("no learning rate, no graph, …").
+- **`stored_remove` takes a dataset's title or its file's name,** and `host`
+  where several of that name are kept; it removed the first and said nothing of
+  the others. The question it asks names everything that would go.
+- **Publishing an assistant's votes no longer takes back a vote you cast
+  yourself** while its question was open.
+- **A refused value says the form it takes.** A gene named where a field of
+  `obs` is meant is answered with how to name it
+  (`{"source": "var", "key": "CD3D"}`), and an object or a list with its
+  parts, for an agent, Python and R alike.
+- **DPT and Palantir start at a cell named by its obs name**
+  (`root={"field": …, "category": …, "cell": "AGCTTGAAGGTGATAT"}`), as their
+  documentation says. A name was refused with "Count must be a finite number".
+- **`graph_push` takes a sparse matrix's `indptr`, `indices` and `data` as they
+  are.** It refused every graph in which two cells share a neighbor ("names a
+  cell more than once").
+- **A file saved by code has the ending of its kind:** `history_share(file="mine")`
+  saves `mine.cellucid-session`, a report `mine.html`. The answer names the file
+  as it was saved, with the characters no file name can hold replaced.
+- **A saved state asked for by its name is answered with its id,** where the
+  refusal listed ids alone, or said that the saved state "is no longer kept".
+- **A replay's `mapping` may give `fields` alone,** or categories or genes alone;
+  all three lists were required.
+- **A correlation's variable says which kinds it takes** and how each is written,
+  in the description and when one is refused.
+- Fixed: what an agent, a script or a notebook asks while the browser resets the
+  graphics is refused with what is going on and when to ask again. It said "Viewer
+  method "setCentroidLabels" is unavailable after WebGL context loss; reload
+  Cellucid to create a new renderer", though the graphics were back in a second.
+
+#### Keyboard, screen readers and touch
+
+- **A held Enter or Space presses once.** Held on **Delete**, it no longer
+  answers the question it opens: a question that takes something away opens on
+  **Cancel**.
+- **The keyboard keeps its place.** **Undo**, **Run** and other buttons that
+  turn themselves off while they work have the focus again when they come on; a
+  rename ended with Enter or Escape, and a legend drawn again, give it back. A
+  button that goes with its press (**Publish**, **Pull latest**, a card's
+  **Show** or its ×) hands it to what is beside it, not to the top of the page.
+  One that stays off or closes with its form (the last **Redo**, **Clear** views,
+  **Create** of Create categorical) does the same, and a tour ended gives it back
+  to the button that started it.
+  In Safari on macOS a button, checkbox or slider pressed with the pointer has
+  it too, as in the other browsers. A slider or a box of the expanded view's
+  plot options keeps it from one arrow key to the next; it was lost after the
+  first. A window that floats over the plot, closed by the keyboard, gives it
+  back to what you opened it with (**Copy** in an analysis's header), and after
+  **Cut into ranges** it is on the field made. The last notification card
+  dismissed gives it back to what had it before; it could go to whichever card
+  came next.
+- **The arrows go from panel to panel.** On the heading of a sidebar panel, ↑ and
+  ↓ go to the heading above or below, Home and End to the first and the last.
+  With Tab alone a panel near the foot was some 80 presses away.
+- **The legend, an analysis's list of groups, a list of marker genes and the
+  genes of a set are one Tab stop each.** The arrows go from row to row, Home and
+  End to the ends, and **F2** renames a category. The markers of 23 clusters took
+  230 presses of Tab to pass. In a menu, a letter goes to the item that begins with it.
+- **On a phone turned on its side the chat ends below the button that closes the
+  panel,** which lay on its title.
+- **Tab leaves a gene search and closes its list,** in Coloring & filtering and
+  in the analyses.
+- **Screen readers hear what a slider's row shows,** `1.4 px` and not the
+  position of its thumb, which keyframe a button of the **Camera path** list acts
+  on, what the box takes in which a field or a category is renamed, and find the
+  plot, the sidebar and each of its sections as landmarks and headings.
+- **Contrast themes keep the colors that are data,** the legend's swatches and
+  the color scales, show which tool, switch or page is chosen, and draw every
+  icon in the theme's text color: a dark theme had them dark gray on black.
+- **Small buttons are easier to hit with a mouse:** each takes a press within
+  24 px, though it is drawn smaller, and no two meet.
+- **A dialog starts at what it is for,** its first field or button, not at the
+  (i) beside its title.
+
+#### Notifications, dialogs and reliability
+
+- **No file is lost when many are saved at once.** Chrome and Edge silently
+  drop every download of a page after the tenth within a second; the rest now
+  follow at the pace they take.
+- **Every dialog has the same head and foot:** its title, its **(i)** and a ×,
+  and its actions at the end, the one that commits last. Confirmations and
+  **Save AnnData with this state** had no ×, the GitHub dialogs a **Close**
+  button in its place, and the button that commits stood left in some and right
+  in others.
+- **An error stays until you close it.** Some, most of them in Community
+  annotation, left by themselves after 2 to 10 seconds: a GitHub sign-in that did
+  not finish was said while the page was still opening, and could be gone before
+  anyone looked. One that comes again in the same words keeps its one card, and
+  that GitHub could not be reached goes once a Pull or a Publish works. The
+  notice of a session whose filter, colors or names were left out, because its
+  clusters came out different here, stays too, with its **Undo**; it left after
+  5 seconds.
+- **A notification that comes up under the pointer no longer spoils a selection.**
+  A lasso or box let go where a card had just come up selected nothing ("That
+  gesture ended outside the view"), and a click there was lost.
+- **Every job shows how far it is the same way.** The card of a save, an
+  export, a read, a computation, a session load or an analysis is its title, a
+  bar and one short line (`53% · 12 MB/s · ~13 s left`), with everything else
+  behind the (i). A finished job says what came of it on that line:
+  `Saved in 45 s · 9.8 GB`, `412 significant genes`, `Canceled after 12 s`, or
+  `Failed:` and why ([Job
+  cards](https://docs.cellucid.com/en/latest/user_guide/web_app/a_orientation/04_ui_glossary_terminology.html#job-cards)).
+- **A dialog about a dataset closes when another one is shown.** **Group** left
+  open while a slow opening ended, or while an agent opened a dataset, kept the
+  categories of the dataset before and looked for them in the new one. It
+  closes now, as if canceled, and so do **Save…**, **Share…** and the questions
+  about a step of the history or a computed result.
+- **A double click opens a dialog as one click does.** The second click fell
+  beside the dialog the first had opened and closed it again, so **Save…**,
+  **Share…** and others seemed to do nothing. A double click on a dialog's ×
+  no longer presses what stood behind it either.
+- **Without a network, the sample list says so once.** Each sample said that this
+  computer is offline in a paragraph of its own over the sidebar. A host that
+  fails or refuses every dataset of a list is told once too.
+- **Benchmark says which point counts it takes** in plain words, writes the count
+  it uses into a field left empty, and offers the situation report again once an
+  analysis under way has ended.
+- **A finished job no longer says it is under way.** Its card is named by the
+  job from start to end: `Export the figure`, not `Exporting the figure`;
+  `UMAP`, not `Computing UMAP`. A screen reader hears the name once.
+- **A failure's notice goes when you run the same thing again.** "Dot plot ·
+  Failed" stayed beside the results of every later run until you closed it.
+- **A notification does not leave while you read it:** while the pointer or the
+  focus is on the cards, or its Details are open. An earlier message keeps its
+  Details.
+- **A notification leaves again once the mouse is off it,** also after a press
+  that took away what was under the mouse, such as **Clear** beside the earlier
+  messages. It could stay for good then, over the plot and its buttons.
+- **Notifications and an agent's question stand beside an open dialog, not over
+  it.** Where they do not all fit, failures and choices come first and one line
+  holds the rest: press it to see them all.
+- **The first visit after an update opens its dataset.** In Chromium the new
+  version could take over a page as it opened, and the dataset did not open.
+- **A part of Cellucid that does not load says why:** this browser is offline,
+  or Cellucid has been updated and the page should be reloaded.
+- **A worker the browser ends without a word is noticed,** as browsers do when
+  memory runs out: what waited on it fails saying so, and the next use starts a
+  new one.
+- **A table a session wrote keeps the names of its columns when they are
+  numbers.** Palantir's fates of the clusters `1` and `2` came back from a
+  SingleCellExperiment `.rds` as an array counted from 0, where
+  `palantir_fate_probabilities[1]` was the fate of cluster 2; the scales and
+  shifts of ComBat for batches named so lost their names the same way.
+- **A viewer's tab opened again after its session stopped says so,** and how to
+  open it again, not "Something went wrong". An action whose notebook went away
+  before the answer is said to be done, not that it "did not run".
+- **A key pressed right after the welcome closes works in every browser,** and
+  the sidebar keeps its place while a dialog covers it.
+- **On a phone, the first tap on the bar at the foot opens the panel:** a tap
+  while Cellucid was still starting was lost. Turned sideways with the panel
+  closed, the views take the whole width at once.
+- **One name for one thing.** Color by and every analysis say **Categorical
+  fields** and **Numeric fields** (they were "Categorical obs", "Continuous obs"
+  and "Numeric fields"), **Pages** for the pages compared, and **All open cells**
+  for every cell that is open; "3D" is written one way.
+- **What is read is counted once.** A read that went on counting after its end was
+  added again each time, so an opening's message and the line of a running
+  computation could say several times what was read.
+- **The labels on the plot, the scale bar and a view's title lie under the panels
+  over it.** They were drawn across the assistant's bar and floating windows.
+- **Ligand-receptor and the other computations that read the library can be run
+  again once the connection is back,** as Enrichment can. **Run** stayed off until
+  an option was changed.
+- **In a narrow sidebar the options of an analysis are read whole:** **Multiple
+  testing** offers **BH** and **Bonferroni**, **Wilcoxon p-values** starts with
+  **Normal (scanpy)**. The results name the methods in full.
+- **Cut into ranges asks what `0,75` means,** one value or two, where it took it
+  for 0 and 75. Its label boxes stand in one column.
+- **Plainer words and small fixes:** Camera path's **Path shape** and
+  **Turning**, the chat's **Spending limit per chat** and **Keep the chat cached
+  for** (it changes the cost, not what the chat remembers), "genes read for 12%" in the Subsampling header, a planar Keyboard
+  speed on Orbit's scale, one line for Data mapping's embeddings, a chat button
+  that no longer moves as it appears, the menu's paper under the phone's bar,
+  and a Benchmark dataset that replaces the open one and gives its figures its
+  name.
+- **Text and controls have the room they need:** no drop-down cuts the feet of g,
+  p and y, no scroll bar lies over numbers, the list of genes is as wide as the
+  panel, words on shaded rows meet the contrast of the rest, and things that
+  stand beside each other alike stand equally far apart.
+- **On a phone, a message no longer covers the panel or the chat:** it is one line
+  at the edge until you open it.
+- **The chat opens beside a window over the plot,** which moves out of its way, and
+  no longer under it.
+- **The wheel over the History goes on with the panel** at the end of its list.
+- **A failed session's message goes when another is opened.** "This session is of
+  other data" stayed above the one that opened well.
+
+- **Community annotation: your first Publish from GitHub sync… goes through.**
+  Pressed there by someone with an empty profile, it asked for the profile and
+  was canceled whatever was answered ("signal is aborted without reason"), every
+  time. The profile now opens over that dialog, once, with **Save and publish**;
+  closing it publishes nothing.
+- **Community annotation: a half-written suggestion or comment is kept** when
+  the voting dialog is closed and opened again, and so is an edit of one that is
+  already there. Escape, or a press beside the dialog, dropped it.
+- **Community annotation: Min annotators is applied by one press of Apply,**
+  straight from the field. The first press only left the field, and a Publish
+  then wrote the old count. An author's first connection of a dataset says what
+  to do next, no longer "Dataset mismatch".
+- **Community annotation: a repository connected in the wizard is there to vote
+  on at once.** While the cells were colored by a category, the first Pull after
+  **Connect** said "Pulled latest annotations" and showed no column to vote on
+  until a second **Pull latest**; an author's first **Publish** then stopped half
+  way, and the Pull it asked for dropped the column just added.
+- **Community annotation: everybody's votes are there when the page opens
+  again,** as your last Pull read them. Until the next Pull they read as
+  "0 voters" and "No suggestions yet", and a consensus column built then was
+  "Pending" everywhere. The same held after another dataset had been shown.
+
+- **Community annotation, small things.** Text typed with a space at its end (a
+  label, an ontology id, evidence, a note, your name or ORCID) is taken without it
+  instead of being refused; your own suggestion and comment name you by your
+  GitHub login before your first Publish, not "@unknown" and "@ghid_…"; a
+  repository that could not be connected says why in the panel, under
+  **Details**; and one connected by a link says "Votes not pulled yet", with
+  **Pull latest**.
+- **An embedded viewer leaves the keyboard to the page around it.** The welcome
+  dialog of a built-in sample took it as the frame loaded, in the middle of a
+  word typed there; a framed viewer shows no welcome dialog.
+- **Copy works in an embedded viewer and on an `http://` address.** Every Copy
+  button there said "Copy failed", in Chrome for a frame and everywhere for a
+  server on the network.
+- **Back from signing in at GitHub, the GitHub sync dialog is open again,** at
+  the next step. The page came back on the welcome dialog, with nothing of
+  Community annotation to be seen.
+- **A link to a GitHub repository that moved, was deleted or went private says
+  so,** where it told its reader that the folder "holds no datasets.json" and how
+  to write a link.
+- **A file is no longer said to be changed, moved or deleted when Chromium had
+  no memory left to read it.** The message says the memory that was needed, or
+  the file is read in smaller pieces when there is room for it.
+- **A session saved while its camera path plays** keeps its steps as they were;
+  it ended with "Changed outside the history", for the camera where the film had
+  it.
+- **A session whose sample, catalog or server no longer has its dataset says
+  so,** and calls the dataset by its name: "Could not open the dataset." was all
+  it said.
+- **The script that publishes the samples' starting views takes any catalog:**
+  `publish_session_preset.mjs --catalog <folder>`. The documentation said so
+  before, and the script knew the samples alone. It also refuses a view that
+  holds highlights or other work made before its history was started.
+- **Community annotation: a merge that was undone is undone for everybody,** and
+  two authors' merges both stay. A browser that held any merge never took
+  another from the repository: after an author detached one and published it,
+  everyone else kept the merged label, its consensus and its consensus column;
+  and an author's Publish removed the merges another had published since. A Pull
+  now brings what other authors merged, undid or set, and an author keeps the
+  merges and column settings not published yet, also after the page is opened
+  again. The panel says they are not published until GitHub has them; it stopped
+  saying so once the author's own votes were written.
+- **The guided tour of a history waits for its notes to be read,** shows their
+  emphasis, code and links as the State panel does, and steps with the arrow keys
+  or a presenter's clicker. Every step was held for 2.6 seconds, however long its
+  note, and the note's Markdown stood there as typed.
+- **Community annotation: a class can publish at the same moment.** When
+  somebody else's file reached the branch first, GitHub refused the write and
+  Publish failed with its words ("is at 4b3f… but expected 1a2b…"), although no
+  two people write the same file. Publish now asks again until yours is written.
+- **Community annotation: a Publish no longer fails when GitHub takes more than a
+  second to write.** It said "The connection dropped while GitHub was writing" of
+  a write GitHub was still making; it now waits, says for how long, and can be
+  canceled.
+- **Community annotation: a Publish that waits says so, and can be canceled.**
+  With GitHub's hourly limit of requests reached it said "Working…" for up to an
+  hour, with no way to stop it, and the wizard "Loading repositories…"; both now
+  say what they wait for and for how long, as a Pull does.
+- **Community annotation: a failing service, and a network that answers in its
+  place, are said as what they are.** A web page with a 403 (a proxy's) ended the
+  connection to the repository as "Lost access"; the wizard told a reader to
+  deploy a server, that JSON was invalid or that there were no repositories.
+- **A dataset opens on clusters that name its cells:** a field that leaves most
+  cells without a group (a sub-clustering such as `louvain_Alpha`) is no longer
+  the one the first view, a dot plot or an analysis chooses by itself when a
+  fuller one is there.
+- **"Obs fields" in the Dataset box counts your fields alone,** not the column
+  that keeps the cells' original order in a Cellucid-ready file.
+- **A server or catalog that is connected and has nothing to open yet says that
+  its datasets are listed,** where to choose one, and not that one was opened.
+- **An agent or a script that names a view that is not open is told the open
+  ones:** `"live" names no view; 2 views are open (View 1 and View 2).`
+
+### Python
+
+- **A gene can be named as people name it:** `viewer.color_by(field={"source": "var", "key": "PD-1"})`
+  colors by PDCD1 and says so (`request.said`, and `ActionNamesWarning` when the
+  outcome is collected). A name of several genes is refused with the genes it may be
+  (code `ambiguous-gene`), and stays as it is in a list. `viewer.genes_search()`
+  says which genes a name is of (`called`).
+- **`CellucidSession.script(data, branch=...)`** gives the steps of a session's
+  branch as a Python script for scanpy, as the web app writes it. It opens the
+  session on `data` in a browser window that is not shown, and needs Chrome, Edge
+  or Chromium. `viewer.history_script()` asks an open viewer.
+- **The first viewer on a computer opens after a download of 7 MB, not 73.** A start
+  downloads what the web app needs with no network, compressed, and leaves the rest
+  (source maps, the app's sources) until a page asks for it: 1.7 seconds in place of
+  40 on a line of 50 Mbit/s. A later start asks one question, and an open page is
+  served to its end, also after `clear_web_cache()` or a newer viewer. The folder
+  can be shared with the R package's (`web_cache_dir=`). It has a new layout:
+  `cellucid.clear_web_cache()`, once, removes the 73 MB that 0.9.8 left in it.
+  A package installed in the minutes before its web app is live says so, and to try
+  again (`web-app-not-published`). A folder that cannot be written to stops no viewer: each then downloads the app
+  again, and says so. A line that stands still is waited for, one message says so,
+  and what it did not bring is asked for again; one that stays silent ends the start
+  within half a minute, and the next start goes on from what is here.
+  `ensure_web_ui_cached()` returns the web app it found
+  (`build_id`, `cache_dir`, `unreachable`, `unkept`, `downloaded_files`,
+  `downloaded_bytes`).
+- **The web app is sent to the browser compressed,** and not at all when the page is
+  loaded again: a third of the bytes through an SSH tunnel.
+- **`viewer.load_session()` and `viewer.replay_session()` take a web address:**
+  `viewer.load_session("https://example.org/figure2.cellucid-session")`. Python
+  downloads the file, so a host that lets no web page read it serves it too.
+- **A computation that needs an option names its parameter.**
+  `viewer.compute_scrublet()` said that a sample field was needed, by the form's
+  words; it now says `batch_key`, and `False` for one sample.
+- **A MatrixMarket folder with a file linked from elsewhere is refused with
+  what to do.** `cellucid serve` and `show_anndata()` listed the linked file to
+  the page, which then said it was not found.
+- **A copy of a pushed or a computed field is written with the numbers it had when you
+  made it,** by `cellucid.pull()`, `session.apply()` and the web app's Save AnnData.
+  They looked for a field of the name it was copied from, and wrote the numbers that
+  one had last, or those of a column of your object of that name, in 0.9.8 too; and
+  one copy of a PCA component stopped a whole session that was saved the usual way
+  ("copies the obs column 'X_pca[0]', which must exist exactly once"). A copy of a
+  column of your data, or of a gene, is read from that column of the object, never
+  from a field you pushed under the same name. If you have a column that 0.9.8 wrote
+  of such a copy, make the copy again and apply a session saved with this version.
+- **`history.methods()` of a session file cites the dataset,** in the web app's
+  words. The citation was missing, and nothing said so. `session.citation` holds
+  it; a file saved with an earlier version has none, so save it again.
+- **Python no longer ends with numpy 2.0 to 2.2.4** (a kernel that dies, a
+  segmentation fault) when `viewer.subset()`, `restore_original_order()`,
+  applying a session, `viewer.pull()` or `add_transition_drift_to_obsm()`
+  copies an AnnData or MuData read from a Zarr store. Those numpys cannot
+  deep-copy strings read from Zarr, which `uns` holds as soon as it has a
+  column's colors. anndata's own `adata.copy()` still ends Python there: use
+  numpy 2.2.5 or later.
+- **`viewer.color_by("leiden")` works.** The parameter an action is about may be
+  given by position in every method of the viewer:
+  `viewer.highlight_cells(cells, label="Beta")`, `viewer.analysis_run("markers")`.
+  The others keep their names, and so does a flag
+  (`viewer.layout_sidebar_show(shown=False)`). It was a bare `TypeError`.
+- **`pull()` names a neighbor graph or a PCA you computed as one it does not
+  write,** with how to write it, as it does a UMAP. One that another step only
+  needed first is not named.
+- **`history.methods()` names what each computation read and lists the steps that made
+  the result,** as the web app's **Copy methods** does (above).
+- **`history.methods()` and `history.pseudocode()` give a long run where it read
+  its inputs,** before what was changed while it went. A step says where that is
+  as `read_at` (None for any other step).
+- **`history.methods()` and `history.pseudocode()` with no branch named give
+  what the history shows,** the branch shown up to the step shown, as the web
+  app's own copies and report do. They gave the main branch to its last step,
+  steps undone since included. So do `viewer.history_methods()` and
+  `viewer.history_pseudocode()`, and an agent's calls of the same names. A
+  branch named is given to its last step, as before.
+- **`viewer.field_from_table(field=..., columns=[...], rows=[...])`** adds what is
+  known of each category of a field (the age of each donor) as fields of the
+  cells, or reads the number in its labels.
+- **`viewer.field_combine(fields=[...])`** makes one categorical field of what
+  cells have in two others or more, and answers with how many cells each category
+  holds and how many have none.
+- **`viewer.field_cut(field=..., edges=[...])`** makes a new categorical field of
+  ranges of a numeric column or a gene, or with `parts=4` of quartiles
+  (`labels`, `name`). It answers with the edges and the cells in each range.
+- **Applying a session to an object without the map that tells its cells is
+  refused** (`apply-cell-order-missing`). A session whose map the object does not
+  hold went on without comparing the cells.
+- `result()` of a `viewer.push()`, `push_embedding()` or `push_graph()` says how
+  the values were matched to the cells, `"matched": "name"` or `"position"`.
+- **`cellucid mcp` lists its tools in Claude Code again.** An app that speaks
+  MCP's protocol of 2026-07-28, as Claude Code does now, connected and was told
+  that the tools could not be listed. Earlier protocols are answered as before,
+  and `cellucid_mcp()` in R was not affected.
+- **A script's computations are of every cell you asked for.** A large dataset is on
+  screen while the rest of its cells are still read, and `viewer.compute_…()`,
+  `viewer.analysis_run()` or an export right after opening took the cells open so far.
+  They begin once all are open now. `viewer.dataset_summary()` says how many are to come
+  (`cells["opening"]`), and with `when_open=True` it answers when they are there.
+- **New: `cellucid mcp --headless`.** Your agent app works on a file with no
+  window: the server holds the viewer in a
+  Chrome, Edge or Chromium of your computer that nobody sees. It needs no screen
+  and no graphics card, uses the CPUs and memory it may use, and ends with the
+  server. While you ask nothing for 15 minutes the browser closes and gives its memory
+  back; what you ask next finds everything as it was.
+- **What you compute on a file that `cellucid serve` or a notebook shows is there after a
+  reload.** Clusters and embeddings of a file that is not in priority order, as most
+  are, were computed again each time the page was loaded or the server started. They
+  are now found again, as those of a file opened at www.cellucid.com are, until the
+  file changes.
+- **New: Cellucid for Claude Desktop, installed by opening one file.** Download
+  [cellucid.mcpb](https://www.cellucid.com/cellucid.mcpb), open it, choose the folders
+  with your data and press **Install**; then ask "Using Cellucid, analyze pbmc.h5ad."
+  No terminal, no Python of yours and no API key. Every start takes the newest release it can reach.
+- **New: name a file, and the agent opens it and writes the results into a folder.**
+  "Using Cellucid, cluster `pbmc.h5ad`…": the agent opens the file by its name,
+  however deep it lies in the folders you allow (`--folder A B`, else the one your app
+  works in), or by its path. With no folder set up it looks in your downloads,
+  documents and desktop, and your app asks you once before the file is opened. Of
+  several of that name it asks you which. It puts
+  figures, tables, the session and the methods text into `cellucid-results` or a
+  folder you name. No file is ever written over. When you want to look, it goes
+  on in a window, with everything done so far. Close that window when you like: it
+  comes back with the work when you ask for more.
+  A path names a dataset wherever the agent names one: "map my cells onto
+  `atlases/lung.h5ad`" reads that reference from your disk, and what the history
+  keeps of it is its place in your folder.
+- **`cellucid mcp --headless` works with any browser on a computer with a screen.**
+  Without Chrome, Edge or Chromium the viewer opens in your own browser. So it does where
+  your institution's policy keeps the browser from working unseen.
+- **An agent of `cellucid mcp` or of a notebook knows the samples.** `datasets_list`
+  listed none there. Their list is read from the internet once it is asked for.
+  "Open the pancreas sample" works with nothing open before, and so does a link.
+- **New: `cellucid mcp --summaries-only`** (`cellucid_mcp(summaries_only = TRUE)` in
+  R) turns "Agents see names and summaries only" on for every dataset the agent works
+  on, with a window or without, before its first call is answered.
+- **An HDF5 file that keeps data in another file is not opened.** An `.h5ad`, `.h5mu`,
+  Loom or 10x file can name other files as the place of its data (an external link,
+  external storage, a virtual dataset), and a downloaded one could show any file of your
+  computer in the viewer. `cellucid serve` and the viewers say which element it is, as
+  the web app does; write the file again with its data inside it.
+- **New: `cellucid replay`, and `cellucid.replay()`.** Your analysis runs again
+  on the next sample from a command line or a script, with no window: each step of a
+  `.cellucid-session` file is applied by name on another file, and the new
+  session, its methods text, the tables and plots of its analyses, the figure and a
+  report of every step land in a folder. A step that does not match is reported,
+  and the command's exit status says so. A reference a step names by its path is looked
+  for in the new file's folder and in those you name (`--folder`). In a viewer you have open,
+  `viewer.replay_session()` does the same as **Replay a session file here…**
+  ([Replaying](https://docs.cellucid.com/en/latest/user_guide/web_app/m_state_history/06_sharing_and_replay.html#history-replay-code)).
+- **A replay says when it names a cluster by its number.** Clusters are numbered
+  anew in every dataset, so "0 is CD14+ monocytes" replayed on another sample
+  named whichever cells are its cluster 0, and said nothing. Such a step is now
+  marked to check in the replay report, which opens by itself.
+- **New: your AI app sets Cellucid up itself.** Send ChatGPT on the computer, Codex,
+  Claude Code, Grok Build or VS Code one sentence: it asks before each installation and
+  leaves a plugin with the server, started without a window, and a skill that says how a
+  sound analysis goes, from counts to figures and a methods text.
+- **New: Agents › Your AI app, one button for each app.** Choose the app you have
+  (Claude or ChatGPT, on the web, a phone or your computer, Claude Code, Codex, VS Code,
+  Grok Build or another), press its button once, and copy what to ask it. Claude's form
+  for a connector opens filled in, and ChatGPT, Claude Code and Grok Build open with the
+  request written. The guide has [one page for all of
+  them](https://docs.cellucid.com/en/latest/user_guide/web_app/g_agents/02_use_cellucid_in_your_ai_app.html).
+- **The privacy policy and the terms of use say who publishes Cellucid:** Helmholtz
+  Munich, with its address. The plugin and the Claude Desktop extension name it too.
+  Both also say not to let an AI app work on data that name a patient.
+- **`cellucid mcp` comes with `pip install cellucid`.** The `mcp` extra is gone, and
+  with it the MCP library it brought: the package speaks every version of the
+  protocol itself, from 2024-11-05 to 2026-07-28.
+- **`cellucid mcp` starts in a fifth of a second,** where it took nearly two. An app
+  waits for the list of tools before your first message is answered; Codex waits one
+  second, and its first message then knew nothing of Cellucid.
+- **What an agent sends together begins in that order** in `cellucid mcp`: an analysis's
+  options, its run and its result need three calls, not three rounds of the model.
+- **An agent's call is answered whatever the data are called.** A name with half a
+  character in it (a broken emoji in an old file) left the call waiting for ever.
+- **An agent's first call waits for the dataset.** `cellucid mcp --open` answered
+  calls made meanwhile that the viewer was still opening, or that no dataset was
+  open; they wait now, and the app is told what for.
+- **Claude Code asks you in the app again.** With MCP's protocol of 2026-07-28,
+  which it speaks now, a question stood in the viewer's card only.
+- **Applying a session says the order a field's categories are listed in,** in a
+  row of the plan (`categories-ordered`, the categories in `from`). The column is
+  left as it is, because its colors and records are read by its own order.
+- **A command sent before the viewer is open is carried out once it is.** In
+  0.9.8 `viewer = cellucid.show_anndata(adata)` followed by
+  `viewer.color_by(...)`, `viewer.highlight_cells(...)` or
+  `viewer.load_session(...)` in the same cell, or in a script, was refused:
+  "The viewer shows a dataset the notebook did not open".
+- **`prepare()` refuses inputs whose rows are in another order.** An `obs=`,
+  `var=`, embedding or `gene_expression=` data frame sorted or shuffled on its
+  way (`obs=adata.obs.sort_values("age")`) was written against the matrix row
+  by row, so each cell got another cell's metadata, and nothing said so. Files
+  prepared that way are to be prepared again. Where `obs` or `var` has no names
+  of its own, the names the data has are kept.
+- **An AnnData with its proteins in `obsm` keeps what was computed on them.**
+  `apply_session()` writes a result of the proteins or of the RNA under its
+  modality's name (`adata.obsm['X_pca_prot']`, `adata.obs['total_counts_rna']`),
+  what has one value a protein into `adata.uns['prot_var']` and
+  `adata.uns['prot_varm']`, their values by DSB into `adata.uns['prot_layers']`, and a copy of a protein from the proteins' counts.
+- **A MuData of mudata 0.3.8 or an earlier 0.3 opens.** Those releases hold and
+  write where a modality's cells are (`obsmap`) as a column, and
+  `cellucid serve`, `show_anndata()` and `AnnDataViewer` stopped on every such
+  `.h5mu` file or MuData Zarr store with `IndexError: too many indices for
+  array`; `prepare()` refused the object, and a session could not be applied to
+  it. The web app reads these files as before.
+- **`prepare()` says that the disk is full, whatever it was writing.** An
+  `.h5ad` or `.h5mu` of a larger dataset could end with HDF5's own words
+  ("address of object past end of allocation") in place of the refusal that
+  names the file and says to free some space (`write-cut`). A Zarr folder that
+  could not be written now always takes its unfinished copy with it: a file
+  still being written when another was refused could leave a hidden `.partial`
+  folder beside the target until the next write.
+- **`restore_original_order()` keeps every category.** A category no cell holds
+  (`middle` of early < middle < late), and its color, were gone from the object
+  it returned.
+- **`restore_original_order()` says what to do when mudata has moved the
+  cells.** mudata 0.3 (what pip installs on Python 3.11) reads a MuData whose
+  modalities do not all hold the same cells in an order of its own;
+  the warning now names the setting that keeps the file's,
+  `mudata.set_options(pull_on_update=False)` (mudata 0.3.8 or later: with it,
+  0.3.4 to 0.3.7 cannot read a MuData whose modalities share gene names).
+- With zarr 3.1.4, the oldest supported, a Zarr v3 store that `prepare()` writes
+  again from the same data is the same bytes.
+- **`viewer.highlight_cells(cells=viewer.selection)` highlights what is selected,**
+  and so does every method that takes `cells=`. With nothing selected it says that
+  the list of cells is empty; it said that `cells` "must be array, not null".
+- **Values that name their cells are read by the names, in any order.** A mask of
+  pandas' nullable kind (`adata.obs["score"] > 5` of a `Float64` column,
+  `predicted_doublet`) named other cells where its rows stood in another order than
+  the viewer's; a mask with a missing value is refused as such.
+  `viewer.push_graph()` takes a `DataFrame` whose rows and columns are obs names,
+  and `subsample_cells(adata, groupby=, basis=)` a Series or a DataFrame, each cell
+  by its name. Where the names cannot be used the call is refused:
+  `viewer.field_push(values=)` given a Series of named cells (`viewer.push()` takes
+  it), a push by name to a viewer of a file whose cell names Python does not read
+  (`.loom`, 10x, `.rds`), and `prepare()`, `compute_transition_drift()` and
+  `add_transition_drift_to_obsm()` given a graph, a vector field, a matrix or an
+  embedding that names its cells otherwise than the rest.
+- `viewer.push_graph()` says that the memory does not suffice for a dense graph
+  where it said that the graph is no square array.
+- **`viewer.subset(adata)` refuses an object with fewer or more cells than the
+  viewer's, whatever it is asked for.** After a filter of the object, the subset of
+  the selection held other cells than the selected ones, without a word.
+- **A notebook viewer whose kernel does not answer says what that may mean**
+  after 15 seconds: a cell is still running, or the page is one exported from the
+  notebook, which has no kernel. It waited without a word.
+- **A viewer that cannot open leaves the keyboard with the notebook.** Its
+  message took the focus from the cell a person was typing in, so the next keys,
+  Ctrl+S among them, went to the viewer: after a **Run All** that ends in
+  `viewer.stop()`, for one.
+- **`viewer.embedding_push()` and `viewer.graph_push()` given an array or a
+  sparse matrix name the method that takes it,** `push_embedding()` and
+  `push_graph()`; what they take themselves is a flat list, row by row.
+- **`help(viewer.analysis_markers_set)` says what each option means** and which
+  values it takes, for this and every other method that takes a dictionary. It
+  listed the names alone.
+- **A list of genes is enough where a method takes a gene set:**
+  `viewer.compute_score_genes(gene_list=["CD3D", "CD3E"])`, as in scanpy. The
+  score is named by `key_added`, else `score`.
+- **Stopping an apply or a pull leaves the object as it was.** Ctrl-C (or a
+  kernel interrupt), or a memory error, while
+  `apply_cellucid_session_to_anndata()` or `viewer.pull()` wrote could leave
+  some of the columns without the record of them, and the next apply then took
+  them for your own.
+- **`viewer.load_session()` keeps its place among your commands.** A coloring
+  sent just before it was given up, and an action sent just after it could land
+  in the history shown before. A file that is damaged is said to be, in Python
+  and R as on the page, and once on the page.
+- **A session saved with a share of the cells open is loaded on those cells** by
+  `viewer.load_session()` and by an agent's `cellucid_open` too, as **Open…** does.
+  They opened it on whichever cells were shown.
+- **Every refusal of the package has a class and a `code`,** but for Python's own
+  `FileNotFoundError` (a file that is not there) and `FileExistsError` (an output
+  that is). The classes are
+  `ArgumentError`, `ViewerError`, `WebCacheError`, `WriteError`,
+  `RoundTripError`, `SessionFileError` and `SubsampleError`, and in `cellucid.jupyter`
+  `ProtocolError`, `ActionError` and `ActionArgumentError`. The codes are the
+  web app's where it checks the same rule, and cellucid-r's where only the
+  packages do ([Error messages and
+  exceptions](https://docs.cellucid.com/en/latest/user_guide/python_package/g_api_reference_coverage/02_error_messages_and_exceptions_document_patterns.html)).
+  A refused session request or load holds the viewer's `code` and `kind`. An
+  error can be pickled and copied, and `cellucid.DataMappingError` and
+  `cellucid.ServerBindError` are exported.
+- **`prepare()` and `show_anndata()` take `NaN` in the expression matrix as a
+  missing value,** as the web app always drew it, and refused it before: an outer
+  join of two datasets (`ad.concat(join="outer", fill_value=np.nan)`) can be
+  written and shown as it is. An infinity is still refused. Each cell's total is
+  not computed for such counts; name your own column (`total_counts=`).
+- **Applying a session writes its Enrichment results** as
+  `adata.uns["enrichment"]`: `params`, the library file's record, and `table`, a
+  data frame with a row a group and set and the genes behind it.
+  `cellucid.analyses_applied(adata)` lists them.
+- **New: `viewer.compute_ulm()` and `viewer.analysis_enrichment_set()`,** the
+  activity of pathways and factors, and Enrichment's options. In an AnnData
+  `obsm["<network>_ulm"]` is a data frame, as `decoupler.mt.ulm` writes it.
+- **New: `viewer.compute_gene_programs()`,** consensus non-negative matrix
+  factorization. In an AnnData `obsm["X_cnmf"]` is a data frame with each cell's
+  share of each program, `varm["cnmf_scores"]` each gene's score in each, and
+  `uns["cnmf"]` the record. A program you named in the viewer is named so in both
+  tables when the session is applied.
+- **`viewer.compute_result(by=…)` answers a table of the cells too:** the mean of
+  each of its columns (a program, a pathway) in each category of the field.
+- **New: `viewer.compute_celltypist()`,** cell type prediction. An applied
+  session writes CellTypist's own column names. *Your files* of a session
+  include a model of cell types.
+- **New: `prepare(layers=["spliced", "unspliced"])`** stores layers of your
+  AnnData beside `X`, so that a prepared file has what RNA velocity is computed
+  from. Name them, give a matrix a name, or name them by modality for a MuData;
+  without it `prepare()` still writes one matrix, and says which it left out.
+- **New: `viewer.compute_velocity()`,** RNA velocity from two layers of counts.
+  An applied session writes scVelo's own keys, with the arrows as a field of
+  the layout they were drawn on.
+- **New: `viewer.compute_velocity_fates()`,** the fates of that velocity for the
+  terminal states you name. An applied session writes a data frame,
+  `obsm["velocity_fate_probabilities"]`, a column a terminal state.
+- **A session says which version of each method made a computed result**
+  (`code`). `session.computed` is keyed by `(id, code)`,
+  `computed_applied(adata)` lists the code, and applying a session replaces a
+  result that another version of a method made with `overwrite=True`, where it
+  was reported as unchanged. `analyses_applied(adata)` lists the code of each
+  analysis result.
+- **A computed result can be a table of its own rows in `uns`,** such as the
+  interactions between cell types. Applying a session writes it as a data
+  frame, and names its cell types as their column does, also after they are
+  renamed.
+- **`prepare(data=)` keeps the column names of a table a session wrote, `1` and
+  `2` too:** it wrote such a table as an array, whose columns count from 0. The
+  record on the object says which elements are tables (`tables` in
+  `computed_applied(adata)`).
+- **`prepare(data=mdata, modalities=["rna"])` keeps the modality's own `obs`
+  columns.** Its clusters, QC and scores were left out of the file and nothing
+  said so, with their colors. Each now has its own name; one that the MuData's
+  `obs` has too is written as `rna_leiden`, and a note says so. A modality with
+  no Scanpy graph now brings its Seurat one (`<assay>_snn`), as it does in a
+  MuData. Write such files again.
+- **One modality of a MuData is written with the MuData's launch defaults.** A
+  default that named the modality (`modality="rna"`) or a part of it
+  (`latent_key="rna:X_pca"`) stopped `prepare(data=mdata, modalities=["rna"])`
+  as an argument you never gave. It now takes the name it has in the file
+  (`X_pca`), and the totals recorded for `rna` are the file's. What a record
+  names and the file does not hold is left out, of an AnnData too, and a note
+  says so (`not-in-the-file`); a name you pass is refused as before. The web
+  app reads the record of an `.rds` or `.rda` object the same way: a column
+  `leiden_ADT` it opens on is shown, as `ADT:leiden`.
+- **A prepared file you normalized since can be prepared again.** Its record
+  names the cells' totals of counts, `X` holds none any more, and
+  `prepare(data=adata)` stopped at a `total_counts` you never gave. The totals
+  are now left out, and a note says how to write the counts with them
+  (`totals-of-other-values`). So are totals that no longer fit the counts, after
+  cells without one were joined, say. A `total_counts=` you pass is refused as
+  before.
+- **A MuData built of prepared files keeps what they say of themselves.** The
+  `uns['cellucid']` of each modality was dropped without a word. The column of a
+  modality's totals over all genes is now recorded in the file, one modality
+  written alone takes its whole record, and a note gives the launch defaults of
+  the others as arguments (`of-a-modality`).
+- **A modality's `X_umap` no longer stops `modalities=["rna"]`** where the MuData
+  has an `X_umap` too: it is written beside it as `X_rna_umap`.
+- **`prepare()` keeps the images of tissue sections.** They were left out, so a
+  prepared Visium file opened without its tissue. `uns['spatial']` of the object
+  (or `spatial=`) is written as bytes in chunks the viewer reads a part of. A
+  full-resolution image is written only with `fullres_images=True`, with halved
+  copies of itself, and a note says when one is left out.
+- **New: `viewer.color_category_small_on_top()`** draws the groups of a
+  categorical field from the largest to the smallest.
+- **New: `viewer.color_category_palette()` and `viewer.highlight_box()`.**
+  Sessions and the viewer's events carry Box selections (group type and tool
+  `box`).
+- **A `ready` hook registered once the viewer is ready runs at once,** in the
+  cell that registers it (`viewer.on_ready()`, `register_hook("ready", …)`); it
+  never ran.
+- **In a notebook, a command the viewer refuses that no hook handles is said
+  once:** by `request.result()`, else by the next cell you run, as it ends. It
+  was printed between cells, where no cell showed it.
+- **The commands of one cell act in the order you wrote them.** A `color_by()`,
+  a `view_keep()` and a second `color_by()` are all applied,
+  `color_continuous_range()` finds the gene colored just before it, and
+  `view_embedding_set()` for two views changes both, where a later command
+  overtook or replaced one still loading. `color_by()` and `field_duplicate()`
+  take `view=`, the view they are for.
+- **`viewer.pull(adata)` right after a computation's or an edit's `result()`
+  brings what it made.** The viewer answers a command once its results are
+  sent; a computed grouping that nothing had shown yet, and so never came, is
+  sent too.
+- **`viewer.pull(adata)` writes the names you gave your clusters.** A category
+  renamed in the viewer, or a column, is renamed in the object in place, with its
+  colors and the records of scanpy's that name it; `summary.renamed_columns` and
+  `summary.renamed_categories` say each, a name taken back in the viewer is taken
+  back by the next pull, and `renames=False` leaves every name. They needed a
+  session applied.
+- **`viewer.pull(adata)` says what it did not write.** `summary.skipped` names a
+  computed embedding, graph or gene statistic, a column whose values are not in
+  the browser, and a new name another column has, each with why, and a warning
+  says it when nobody looks at the summary, for a session file's pull too. It was silent, and removed a column
+  pulled earlier when the viewer, opened again, did not hold its values. The
+  summary and the report of an applied session print as a few lines.
+- **A printed apply plan lists its changes** by what happens to them, each with
+  its whole note, in the width of the screen. It printed only how many there were.
+- **`prepare(format="zarr.zip")` is much faster on a network filesystem,**
+  about the time of an `.h5ad`: it writes two files beside the target, never a
+  folder of chunk files (0.5 s instead of 6.6 s for 7,405 cells × 8,192 genes
+  on Lustre). The archive is the same bytes.
+- **`prepare()` refusing a path that exists says what `force=True` would do to
+  it:** replace it with the Cellucid-ready copy, which leaves out `raw`, most
+  graphs and the layers you do not name. Write elsewhere when that path is the
+  file your data came from.
+- **`prepare(force=True)` never replaces the file your data is still read
+  from** (`read_h5ad(path, backed="r")`): it did, and the layers, `raw` and
+  `uns` the copy leaves out were lost.
+- **`prepare()` into a folder you may not write in names the folder,** before
+  anything is read, not a temporary file of its own.
+- **`prepare()` names every column of `obs` or `var` the store cannot hold at
+  once** (`Unnamed: 0`, `T/NK`, `Cluster` beside `cluster`), with the line that
+  renames them in the object or the frame you gave. It named one a run.
+- **`prepare()` refuses an embedding with the name of a modality,** where it
+  stopped inside zarr or h5py.
+- **New: `cellucid.viewers()` lists the running viewers and
+  `cellucid.stop_all()` stops them all,** where there was
+  `cellucid.jupyter.cleanup_all()`. A browser-tab viewer whose variable was
+  gone kept its server and its port, and nothing could stop it but the kernel's
+  end.
+- **A file that cannot be opened says why:** an empty or truncated `.h5ad`
+  gives its size and the size it should have, one that another program holds
+  open for writing is said to be locked, and a store that lacks an element is
+  named with it.
+- **A served `.zarr` folder never shows a chunk it could not read as empty.** A
+  chunk the system does not open (no permission, a network drive's fault) is
+  said as a failure, and a folder moved or removed while it is served as gone,
+  where both read as empty values.
+- **An address given where a file is opened is said to be one**
+  (`cellucid serve https://…/atlas.h5ad`), with the link that opens it in the web
+  app. It was "Nothing exists at", with the address read as a folder.
+- **`cellucid serve` names the flag you typed in every refusal** (`--port`,
+  `--dataset-id`, `--embedding-2d`), not the Python argument.
+- **An object with a date column, text mixed with numbers, or a timestamp or
+  set in `uns` is shown without them,** each named in a note in the words of
+  `prepare()`, where `show_anndata()` and serving failed with anndata's own
+  error. `obs_keys` notes only the columns it names.
+- **The first gene of a large file comes in seconds, not minutes.** With
+  `cellucid serve` or `serve_anndata()` of a file whose matrix is stored by
+  cell, the browser sent the request for a gene again while the server was
+  still making it, and each began the same pass over the matrix: the first
+  gene of a 45 GB file came after seven minutes, under "Retrying a read: a
+  request did not complete". Each pass now runs once, the file is read from its
+  first chunk to its last instead of here and there, and the gene's
+  notification says how far it is.
+- **Viewing a large file takes the temporary folder's space for what you look
+  at, once.** Opening a 45 GB file stored by cell with `cellucid serve` and
+  coloring by one gene wrote 80 GB there: every layer was laid out by gene
+  because the viewer asks whether it holds counts, and each matrix's decoded
+  copy stayed beside its layout. The server now says it without laying a layer
+  out, and removes the copy when the layout is done. The notification of a gene
+  chosen meanwhile says what it waits for, where it said "Working…".
+- **The viewer opens 1.5 to 2.5 times faster in a browser tab.** A small
+  dataset opened with `cellucid serve`, `serve_anndata()` or
+  `cellucid mcp --open` is shown in 1.0 to 2.2 s instead of 2.6 to 3.9 s
+  (Chromium, Firefox and WebKit, on one Linux server).
+- **An SSH tunnel may use another port on your computer.** With 8765 taken
+  there, `ssh -L 9000:127.0.0.1:8765 …` and `http://127.0.0.1:9000/…` answered
+  "Host header does not name this server". A server now answers to `localhost`
+  and the loopback addresses on any port. Every other name is refused as before,
+  which is what keeps other web pages from your data, and the refusal says how to
+  declare a proxy's name (`allowed_hosts`, `--allowed-host`).
+- **`prepare()` and the servers use the CPUs and the memory they may use, not
+  the whole machine's.** In a Slurm job, a container or under `taskset` they
+  started a thread for each core of the host and sized their work from its
+  physical memory, past which the kernel kills a job. The CPUs are now those
+  the process may run on, at most a cgroup CPU quota (a container's `--cpus`),
+  and the memory the machine's or the smallest cgroup limit on the process (a
+  job's `--mem`, a container's `--memory`), whichever is less. A laptop sees no
+  change.
+- **A viewer published to local agents names its owner as the computer, its
+  process namespace and the process** (record schema 3), so `cellucid mcp`
+  neither drives nor removes the record of a viewer in another container of the
+  same computer. A record written by an earlier version is not read: open that
+  viewer again.
+- **A killed `prepare()` or viewer leaves no files behind, and never removes
+  the files of one running on another computer** that shares the folder (a
+  cluster's shared disk), or in another container of the same computer.
+- **Showing an object with a temporary folder too full for its scratch files no
+  longer kills the kernel** ("Bus error"): it is refused with the space needed
+  and the folder, before anything is laid out.
+- **A write that stops halfway leaves what was there.** A `prepare(force=True)`
+  killed in the moment it replaced the old store could leave neither at the
+  path; the next `prepare()` there puts the old one back. A disk that fills is
+  told as that, not as "Directory not empty", and a store that was written is
+  no longer reported as a failure because an old copy could not be removed. A
+  session file and a GMT file are replaced whole too: a symbolic link to one
+  stays, and leads to the new file.
+- **A GMT file written on Windows has the line ends of any other,** so tools on
+  Linux read no stray character after the last gene of a set.
+- **A full disk no longer ends Python while `prepare(format="h5ad")` writes.**
+  HDF5 failed with "Slist already enabled?", and the notebook's kernel died a
+  little later with all it held. It is a `cellucid.WriteError` that names the
+  file, as in every format, and what was there before stays.
+- **A small `.h5ad` that `prepare()` writes is smaller:** 34 KB instead of
+  283 KB for 300 cells, and about 230 KB less for a large one.
+- **A file written again keeps who may read it:** a session, a GMT file and
+  what `prepare(force=True)` replaces with one file (`.h5ad`, `.h5mu`,
+  `.zarr.zip`) have the permissions and the group of the file that was there. A
+  prepared `.zarr` folder has your umask's, as before.
+- **On Windows, a viewer closed while its matrix was being laid out removes its
+  scratch folder at once;** it stayed on disk until a later Cellucid process
+  removed it.
+- **A server that is dropped without being stopped while its matrix is laid out
+  no longer hangs Python.** If it served a Zarr file and Python freed it in
+  Zarr's own thread, every later read of a Zarr file waited for ever. On
+  Windows, one freed by the layout's thread, or a viewer closed just as it had
+  answered a request, could leave its scratch folder on the disk.
+- **`prepare()` cuts the expression matrix into chunks of 65,536 values, four
+  times as many as before.** A `.zarr` folder of a large dataset has about a
+  quarter of the files (Suo's 560,646 cells: 10,300 where it had 38,400), copies
+  and uploads faster, and marker genes, gene selection and every other pass over
+  the matrix wait for a quarter of the requests: the first marker test of two
+  cell types took 16 s instead of 30. A large `.zarr.zip` or `.h5ad` on a web
+  host opens in two thirds of the time or less. Coloring by a gene takes about
+  as long as before; a hundred genes at once in a small or subsampled dataset on
+  a slow host take longer. Prepare a store again to have it; one prepared before
+  reads as it did. cellucid-r and the web app's copies cut the same chunks.
+- **A Zarr format 3 store's gzip chunks are the same bytes on every platform.**
+  The header of each named the operating system that wrote it, so the same
+  `prepare()` wrote different bytes on Linux and macOS. What a reader reads is
+  unchanged.
+- **An address of the web app may end with a slash:** `web_source_url` and
+  `client_server_url` take `https://viewer.example.org/`. A refusal of
+  `web_source_url` or `web_cache_dir` names the argument as it is written, and
+  `cellucid serve` its flag, also when the web app cannot be downloaded.
+- **A column whose name holds a character nobody sees is refused by
+  `prepare()`,** a space at its end or a zero-width character, with the line that
+  renames every such column. Such a name was written as it was.
+- **A figure or a table to a path, from Python and R.**
+  `viewer.figure_export(save_to="figures/umap.svg")` writes the file where your
+  script runs; the browser downloads nothing. So do `analysis_export()`,
+  `figure_page_export()`, `cells_export()`, `field_export()`, `history_report()`,
+  `history_share()` and `history_anndata_save()`, and `view_picture()` and
+  `analysis_picture()`, whose PNG had to be decoded by hand. `save_to` is a file's
+  path, whose ending chooses the format, or a folder; the answer's `saved` is the
+  file's path. In R: `cellucid_figure_export(viewer, save_to = "figures/umap.svg")`.
+
+- **A file of your own from Python and R.** `cellucid.library_file("my_model.pkl")`
+  (`cellucid_library_file()` in R) hands a CellTypist model, gene sets, a network
+  or ligand-receptor pairs to the method that reads one, as the page's own file
+  box does: a model is read for its numbers and names, and nothing in it is run.
+  What was left out of the file is said in the result's `notes`
+  ([Reference library](https://docs.cellucid.com/en/latest/user_guide/web_app/h_analysis/20_gene_set_library.html)).
+- **A field given by its name alone is the column of `obs`:**
+  `viewer.color_by(field="leiden")`, `viewer.category_rename(field="leiden", …)`.
+- **Showing a dataset again in a browser tab stops the viewer that showed it
+  before,** as in a notebook's output: `AnnDataViewer` in a cell run again, or of
+  the same `dataset_id` where no cell is known, which a line says. The earlier
+  tab went on showing the old data. Give two datasets you compare a `dataset_id`
+  each.
+- **`python -m cellucid` is the command `cellucid`,** for an environment whose
+  commands are not on the path.
+- **`prepare(data=)` keeps an embedding stored as n × 2 × 1,** as the two columns
+  it is. It was left out with a note.
+- **An `.h5ad` file that is a web page or anything else says "it is not an HDF5
+  file",** in place of the library's words.
+- **Interrupting a cell while it sends a large selection or session no longer
+  silences the viewer.** Part of the command stayed on the connection, and the
+  page took the next commands for the rest of it. The page now connects again,
+  and the next command arrives.
+- **What a hook prints appears under the viewer,** and so does the traceback of a
+  hook that failed. A hook runs between cells, where JupyterLab put its lines in
+  the log console and other notebooks nowhere; a failure waited for the next
+  cell. It is so in every notebook that shows the viewer, in R as well
+  ([Where a hook's output appears](https://docs.cellucid.com/en/latest/user_guide/python_package/e_jupyter_hooks/07_frontend_to_python_events.html)).
+- **A gene set you scored in the viewer comes back with a pull:**
+  `viewer.pull(adata)` writes the sets of a Gene signature or of Compute's
+  scores to `adata.uns['cellucid']['gene_sets']`, and `viewer.gene_sets()` lists
+  them. Only sets sent from the notebook and a marker genes result's did.
+- **`cellucid serve` counts your obs fields alone** in what it prints of a
+  Cellucid-ready file.
+- **When Cellucid's own server cannot give something, the page says why.** With no room
+  left in the temporary folder, the server knew it and what to do (free some space, or
+  set `TMPDIR`), and the page, a notebook and an agent read "is not answering (HTTP 500)
+  … It usually passes; try again later". The page now says the server's own sentence,
+  whatever was read; a host that is not Cellucid's is named as before.
+
+### Development
+
+- **Cellucid says what one can do with it:** "Explore and analyze single-cell data
+  in your browser" is the one line of the web app's title and description, the
+  READMEs, the documentation's first page, the packages' metadata and the citation
+  files. They led with 2D and 3D and with the graphics card, which are now among
+  the features.
+- The test suite's workers get their share of the CPUs from the process that
+  starts them, before any library in them starts its threads: set inside a
+  worker, it came after a plugin had started numba's, and numba refused it.
+- The test suite draws with matplotlib's Agg backend everywhere: on Windows a
+  test that plotted opened Tk, whose start failed on CI's runners.
+- **A test holds the maps and the developer pages to the code**, in the whole
+  workspace or a checkout of some of it: a file, module or function they name
+  that moves or goes fails until the page says where it went.
+- **The web app's tests try what must hold whatever the data**: every Compute
+  method with its cells, genes and categories in another order, and every test
+  of the analyses with its groups swapped, on awkward drawn data. A failing case
+  is made smaller and said with its seed
+  (`tests/compute-properties.test.mjs`, `tests/analysis-properties.test.mjs`).
+- **Tests tell one refusal from another by its `code`, never by its words**, in
+  the web app, its browser tests and both packages, and a check without
+  exceptions keeps new ones so.
+- **The type check reads the repository's own declaration files**, the format
+  corpora are made from nothing byte for byte, and a generator or build script
+  refuses an option it does not know instead of writing over a tracked file.
+  The regeneration also rebuilds the web tests' fixtures made with
+  cellucid-python's writers.
+- **The tests refuse a computation whose workers would ask for cells or genes
+  they were not given.** Without shared memory each worker is given its share of
+  a block of the file before the computation says which part of the block is
+  next, so what it reads has to follow from the block alone.
+- **A design token that no stylesheet, module or page reads fails the tests.**
+  39 such tokens are gone, five breakpoints among them.
+- **Browser tests** read an error a page writes to the console by its name,
+  message, frames and cause in every engine. A touch page in Chromium keeps its
+  touch screen for the whole test, where a system notification on macOS could
+  turn it into a mouse page.
+- **CI:** every job of the R and annotation workflows has a time limit, every
+  browser step stops before its limit and names a test that hangs, and the CRAN
+  release attaches its tarball with an action that runs on Node 24.
+- **www.cellucid.com goes live after its tests, not with a push:** a commit of
+  the web app's `main` is served once GitHub's tests of it pass and, when it
+  raised the number of the viewer protocol, once PyPI has the package that
+  speaks it. The site says which commit it serves
+  (`https://www.cellucid.com/deployed.json`).
+- **The documentation was checked against the sources** throughout: the WebGL2
+  message, the parts a session keeps, the size of the viewer's download, the R
+  package's dependencies and help pages, and moved or removed messages are
+  corrected. The push examples use keys the viewer does not hold, so they run
+  as written.
+- **An analysis action or a Compute plan that meets a defect of the code fails
+  as one,** and is reported: only an error that names its rule by a code is a
+  refusal. An agent read the raw message as a value it had given wrongly.
+- **`scripts/sweep_versions.py` holds the viewer protocol to its number:** it
+  fails when a message the viewer and the packages exchange has changed since
+  the last release and the number has not.
+
+## [0.9.8] - 2026-12-17
 
 Version 0.9.8 is a patch release on 0.9.7. Files prepared, sessions saved
 (format 4) and dataset catalogs written by 0.9.7 are read as before. The
@@ -796,7 +5509,7 @@ release with the web app of this release. The main changes are:
   always handed to a computation through the one check of a graph.
 - **The workers of a computation are started one a frame**, when the page
   first runs one and when a computation's workers are started again after it
-  ends, so their starts never fill the frames a result is being shown in.
+  ends, so their starts are spread over the frames a result is being shown in.
 - **Known.** In Safari's engine, on a page that does not share memory with its
   workers, a large computation leaves the page's memory at its high-water mark
   until a later computation reuses it, and a page past the content process's
@@ -1429,6 +6142,10 @@ release with the web app of this release. The main changes are:
   a file's writable stream, so a download kept from a page could hold more
   bytes than the file has. Every writable stream is now opened in one place
   (`utils/file-writable.js`), which hands such a view over as its own bytes.
+- **A host that was silent and is back is asked again soon.** Each stall of a
+  request doubled the wait after a connection that ended twice over, so after 21 s
+  of silence the next request went out only 3 to 5 minutes later; it now goes out
+  within 36 s.
 - **Every request to a data host goes through the one transport; a network
   failure is one only when no answer came.** A person's "Try again" of a
   dataset catalog, the requests to a Cellucid server (health, info,
@@ -2511,8 +7228,6 @@ release with the web app of this release. The main changes are:
   view sized on a large window is cut to a smaller one and moved inside it
   (it ran past the edges, its close button out of reach); widening gives the
   size back.
-- A category name cut short in its legend row shows whole on a click or a tap
-  (and leads its hover text).
 - The **Filters** list names the smaller side of a legend ("cell_type:
   showing only CD4 T, CD8 T" after **Hide all** and two ticked, not the 67
   hidden), says "hiding every category" when none is shown, and counts
@@ -3273,6 +7988,9 @@ release with the web app of this release. The main changes are:
   for a density or a histogram is computed in slices before the draw (above
   1,000,000 kernel terms, or 200,000 values, the analysis workers take it);
   the curves and bars are unchanged to the bit.
+- Fixed: sorting a page's values for a box plot, a violin plot, Quick
+  insights or a gene signature's statistics no longer holds the page in one
+  piece; every number is the same.
 - Fixed: a plot whose panel changes width while it draws is laid out at the
   panel's width; a plot replaced and dropped at the same moment is no longer
   taken for the one shown (its next resize or export failed).
@@ -5119,6 +9837,11 @@ release with the web app of this release. The main changes are:
   one arena, at its peak, before it starts), and the browser's own
   measurement of the page is not taken while shared memory lives: it counted
   a shared buffer once in every thread.
+- **Analyze performance names a cause only where it measured one.** Smooth frames
+  could be told to "Optimize CPU-side processing"; without a GPU timer, slow ones
+  were put down to "Unknown", steady slow ones to stuttering, and frames of a
+  second ended the analysis, as did a small dataset. **What to do** now names
+  controls that are there and off, one action each.
 - **Analyze performance finishes again.** It stayed on "Measuring
   performance…" for good, the button disabled and the viewer paused, after
   the renderer began to require the sprite cap the analysis did not pass; a frame that fails now ends the analysis with a notice saying why
@@ -5131,6 +9854,9 @@ release with the web app of this release. The main changes are:
   gives frame-time advice only below 55 frames a second.
 - Analyze performance reports "Main Thread Blocked" and gradual slowing
   (thermal throttling) again: both read the measurement of the run.
+- **Analyze performance is short on a slow computer too.** It drew a fixed 390
+  frames, over a minute at six frames a second; it now ends in about 20 seconds
+  there, with fewer frames.
 
 #### Development
 
@@ -5496,7 +10222,7 @@ release with the web app of this release. The main changes are:
 - Every Compute method's kernel gives examples of whole runs
   (`kernel.examples`), run in Node on the page's engine path on two and three
   workers, on both transports, with each step's units reversed and the matrix
-  in other blocks and by genes (`tests/compute-kernel-examples.test.mjs`), and
+  in other blocks and by genes (`tests/compute-kernel-examples.mjs`), and
   in each browser engine in `tests/browser/compute-determinism-*.spec.mjs` (a
   test a program or a method's kernel in each configuration, a file a section
   and configuration, and one for the analyses' statistics), which
@@ -9291,6 +14017,7 @@ declared `0.0.9`. Release 0.9.1 restores one exact version across both systems.
   - Jupyter integration (`show()`, `show_anndata()`)
 - Export functionality for web deployment
 
+[0.9.9]: https://github.com/theislab/cellucid-python/releases/tag/v0.9.9
 [0.9.8]: https://github.com/theislab/cellucid-python/releases/tag/v0.9.8
 [0.9.7]: https://github.com/theislab/cellucid-python/releases/tag/v0.9.7
 [0.9.6]: https://github.com/theislab/cellucid-python/releases/tag/v0.9.6

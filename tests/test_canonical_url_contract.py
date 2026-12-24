@@ -18,6 +18,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from _web_root import sibling_file
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DOCS_ROOT = REPOSITORY_ROOT / "docs"
 
@@ -235,11 +237,11 @@ def test_docs_publish_llms_txt_with_the_summary_the_web_app_uses() -> None:
     summary = re.search(r"llms_txt_summary = \(\n((?:    \".*\"\n)+)\)", conf)
     assert summary is not None
     text = "".join(re.findall(r'"(.*)"', summary.group(1)))
-    # The first two sentences are the web app's llms.txt and JSON-LD wording.
-    assert text.startswith(
-        "Cellucid is a free, open-source web app for interactive single-cell data "
-        "visualization. It renders millions of cells on the GPU in the browser"
-    )
+    # Up to the packages it is the summary of the web app's own llms.txt.
+    app = sibling_file("cellucid", "llms.txt").read_text(encoding="utf-8")
+    app_summary = re.search(r"^> (.+)$", app, re.MULTILINE)
+    assert app_summary is not None
+    assert text.split(" The cellucid Python package", 1)[0] == app_summary.group(1).split(" The `cellucid` Python package", 1)[0]
     assert f"{CANONICAL_APP_ORIGIN}/" in text
 
 

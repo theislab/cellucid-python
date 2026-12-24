@@ -158,8 +158,8 @@ notebook widget:
   `wait_for_event()`, an action's or a session request's `result()`) cannot
   be answered inside the cell that waits, so it raises at once and says what
   to do instead;
-- actions (`highlight_cells`, `color_by`, …) are sent at once, or delivered
-  in order as soon as the viewer connects.
+- actions (`highlight_cells`, `color_by`, …) are sent at once, or wait and are
+  carried out, in order, once the viewer shows the dataset.
 
 ### A browser tab instead
 
@@ -225,16 +225,19 @@ followed by these exact keyword-only parameters:
   as `"connectivities"` (default: `None`: `obsp['connectivities']` when
   present). The graph is read only when a view draws it
 - `expression_source`: where expression is read: `"X"`, `"raw"`, or
-  `"layer:<name>"` (default `None`: `X`, or without `X` `raw`, then a layer,
-  reported as guessed)
+  `"layer:<name>"` (default `None`: `raw` when it holds more genes than `X` or
+  `X` holds scaled values, as Scanpy reads genes, else `X`; with no `X`, `raw`
+  or a layer, reported as guessed)
 - `dataset_name`: non-empty, unpadded label without control characters;
   human-readable Unicode is preserved. Defaults to the store's
-  `uns['cellucid']['name']`; required when it has none
+  `uns['cellucid']['name']`, else the file's name (`AnnData (2,638 cells)` for
+  an object)
 - `dataset_id`: portable 1–180 character ASCII identity (letter or digit
   first; then letters, digits, `.`, `_`, or `-`; no trailing `.` or reserved
   Windows device name), important for sessions; see
   {doc}`06_dataset_identity_why_it_matters`. Defaults to the store's
-  `uns['cellucid']['id']`; required when it has none
+  `uns['cellucid']['id']`, else it is made from the file's name, or from the
+  object's cell count: give one to an object, so that its sessions stay its own
 - `vector_field_default`: the vector field the overlay opens on: the
   `<field>` of an `obsm['<field>_<basis>']` array drawn over `obsm['X_<basis>']`
   (`"velocity"` for `velocity_umap`)
@@ -276,7 +279,7 @@ what an unreadable width reports:
 ### The neighbor graph is read when it is drawn
 
 The viewer shows `obsp['connectivities']` as the neighbor graph when the store
-has one, and reads it only when a view draws connectivity edges or the KNN drag
+has one, and reads it only when a view draws connectivity edges or the Neighbors
 tool is used. To open on another graph, name it:
 
 ```python
@@ -417,7 +420,7 @@ viewer.color_by(field={"source": "obs", "key": "cell_type"})
 viewer.cells_visibility_set(cells=[0, 10, 42], visible=False)
 
 # Reset the camera of the live view
-viewer.camera_reset(view="live")
+viewer.camera_reset(view="View 1")
 
 # Show a column you computed as a field, and a gene set
 viewer.push(adata.obs["leiden"], key="leiden_notebook")
@@ -476,7 +479,8 @@ viewer.mapping_set(
 )
 ```
 
-A group this action does not have raises `TypeError`; the applied mapping is
+A group this action does not have raises
+{class}`~cellucid.jupyter.ActionArgumentError`; the applied mapping is
 `viewer.data_mapping` in a later cell, and a mapping the viewer refuses — an
 array that fails its load-time check, for example — fails the request with
 the viewer's reason.
@@ -494,10 +498,11 @@ Supported hooks:
   viewer)
 - `@viewer.on_data_mapping` (the viewer resolved or changed which arrays it plots)
 - `@viewer.on_history_change` (the viewer's history changed: a step, undo or a
-  jump, a note, a tracker, a loaded session)
+  jump, a note, a history, a loaded session)
 - `@viewer.on_message` (raw debugging)
 
-Hooks run when the kernel is idle (between cells).
+Hooks run when the kernel is idle (between cells). What they print appears under
+the viewer.
 
 ### Minimal: print selections
 
@@ -515,7 +520,7 @@ def analyze(event):
     cells = event["cells"]
     subset = adata[cells].copy()
     print(subset)
-    # e.g. run Scanpy plots or downstream analysis on `subset`
+    # e.g. run downstream analysis on `subset`
 ```
 
 ### Debug: print all messages
@@ -579,7 +584,7 @@ and collect it as a Python object in the next:
 ```python
 session = request.result()
 session.save("my-study.cellucid-session")
-session.tracker().steps[["id", "label", "origin"]]   # every step, by whom
+session.history().steps[["id", "label", "origin"]]   # every step, by whom
 
 # Apply the state the viewer shows to adata: a plan first, then the change
 plan = session.apply(adata)          # dry run: what would change, one row each
@@ -594,7 +599,7 @@ never replaced. Filters, colors, views and the camera are reported, not
 applied. Each apply that writes is recorded in
 `adata.uns["cellucid"]["history_applied"]` (`cellucid.history_applied(adata)`
 reads it). `viewer.load_session("my-study.cellucid-session")` pushes a saved
-file back into the viewer, its trackers beside yours.
+file back into the viewer, its histories beside yours.
 
 ```{important}
 Session application names cells by **original position** (each cell's row in
@@ -639,9 +644,9 @@ frame remains visible but is non-interactive.
 ### Stop everything created in this kernel
 
 ```python
-from cellucid.jupyter import cleanup_all
+import cellucid
 
-cleanup_all()
+cellucid.stop_all()
 ```
 
 (remote-hpc)=
@@ -755,7 +760,7 @@ wait for the viewer's answer, which cannot arrive while the cell runs. Read
 session collect `request.result()` (or
 `viewer.apply_session_to_anndata(adata, request)`, the plan) in the next cell.
 
-### Symptom: “The viewer says No embedding yet”
+### Symptom: “The viewer says No map yet”
 
 **Likely causes**
 - No `obsm` array can be plotted: `obsm` is empty or holds only tables and
@@ -770,7 +775,7 @@ session collect `request.result()` (or
   not used.
 
 **Fix**
-- Press **Compute one** in the viewer, or call
+- Press **Make a UMAP** in the viewer, or call
   `viewer.compute_umap()` (it computes the gene selection, PCA and neighbors it
   needs first; {doc}`../h_analysis/14_compute_methods`), or
 - compute UMAP in Python (`sc.tl.umap(adata)` writes a two-column `X_umap`,
@@ -801,16 +806,14 @@ print(viewer.data_mapping["knn"])
 
 ### Symptom: “The cell runs for a long time before the viewer appears”
 
-**Likely causes**
-- You passed an in-memory `MuData`, and it is being written to a temporary
-  `.h5mu`.
-- You passed an in-memory `AnnData` with a large cell-major `X`, and the first
-  gene waits for its gene-major layout (made in the background from the
-  start).
+**Likely cause**
+- You passed a large in-memory `AnnData` or `MuData`: its small arrays are
+  copied, and every value of its expression matrices is checked, before the
+  viewer appears.
 
 **Fix**
-- Pass the path of a saved `.h5ad` or Zarr store, which is read in place.
-- Save the store without the undecodable codec (gzip, or no compression).
+- Pass the path of a saved `.h5ad`, `.h5mu` or Zarr store, which is read in
+  place.
 
 ### Symptom: “Vector field overlay is missing (no toggle / no fields)”
 
@@ -836,6 +839,7 @@ print(viewer.data_mapping["vectorFields"])
 - The names you want are in a different `var` column.
 
 **Fix**
+- In the viewer, press **Name genes by it**, which a search for such a name offers.
 - Pass `var_gene_id_column="..."` to `show_anndata()`.
 - Or write the file with `prepare(var_gene_id_column="...")`, which records it.
 

@@ -5,7 +5,7 @@
 ```
 
 This page documents the notebook-facing APIs:
-- **Notebook view:** {func}`~cellucid.show_anndata` (an AnnData or MuData object, or any file or folder Cellucid reads: `.h5ad`, a Zarr store, `.h5mu`, `.loom`, a 10x `.h5` or `outs/` folder, a MatrixMarket folder, an `.rds`/`.rda`, or a file written by {func}`~cellucid.prepare`)
+- **Notebook view:** {func}`~cellucid.show_anndata` (an AnnData or MuData object, or any file or folder Cellucid reads: `.h5ad`, a Zarr store, `.h5mu`, `.loom`, a 10x `.h5` or `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder, an `.rds`/`.rda`, or a file written by {func}`~cellucid.prepare`)
 - **Interactive control:** the widget it returns ({class}`~cellucid.jupyter.Widget`) supports hooks + Python→frontend commands
 
 ---
@@ -88,7 +88,7 @@ viewer = show_anndata(
 @viewer.on_selection
 def on_selection(event):
     # event["cells"] is a list[int] of selected indices (row indices into adata)
-    print("Selected", len(event.get("cells", [])), "cells")
+    print("Selected", len(event.get("cells", [])), "cells")   # shown under the viewer
 ```
 
 ### 4) A minimal “control” example (Python → viewer)
@@ -98,7 +98,7 @@ whose `result()` (in a later cell) is the viewer's answer:
 
 ```python
 # Highlight a few cells (rows of obs, a boolean mask, or obs names)
-viewer.highlight_cells(cells=[0, 10, 20], color="#ff0000")
+viewer.highlight_cells(cells=[0, 10, 20], label="Three cells")
 
 # Color points by an obs field (must exist in the dataset/AnnData)
 viewer.color_by(field={"source": "obs", "key": "cell_type"})
@@ -107,7 +107,7 @@ viewer.color_by(field={"source": "obs", "key": "cell_type"})
 viewer.cells_visibility_set(cells=[1, 2, 3], visible=False)
 
 # Reset the camera of the live view
-viewer.camera_reset(view="live")
+viewer.camera_reset(view="View 1")
 
 # Read: the fields the viewer has (request.result() in a later cell)
 request = viewer.fields_list()
@@ -137,13 +137,13 @@ request = viewer.request_session()
 
 ```python
 session = request.result()
-print(session.tracker().steps[["id", "label", "origin"]])
+print(session.history().steps[["id", "label", "origin"]])
 plan = session.apply(adata)       # what applying the step shown would change
 ```
 
 See {doc}`sessions` for what a session contains and how to apply it back
 onto an AnnData. `viewer.load_session(path)` goes the other way: it adds a
-saved session's trackers to the viewer's history.
+saved session's histories to the viewer's history.
 
 ---
 
@@ -193,12 +193,11 @@ Architecture: {doc}`../../e_jupyter_hooks/05_architecture_viewer_channel`.
   `.h5ad`, a Zarr store, an `.h5mu`, a `.loom` or a 10x file in place with HTTP
   range requests (only what a view needs), and an R object or a MatrixMarket
   folder once from the start.
-- An in-memory AnnData is served as a Zarr store with its cells in priority
-  order, each chunk made from the object when the viewer asks for it, so a
-  subsample transfers only its cells; a cell-major sparse `X` is laid out
+- An in-memory AnnData or MuData is served as a Zarr store with its cells in
+  priority order, each chunk made from the object when the viewer asks for it,
+  so a subsample transfers only its cells; a cell-major sparse `X` is laid out
   gene-major once, in the background, into memory-mapped files removed when
-  the viewer stops or Python exits. A MuData is written to a temporary
-  Cellucid-ready `.h5mu` when the viewer starts.
+  the viewer stops or Python exits.
 
 ### “My embedding is not 2D/3D”
 - Cellucid supports 1D/2D/3D embeddings; if the embedding is missing or has an unexpected shape, you’ll see missing plot / errors.
@@ -329,12 +328,13 @@ Fix:
 
 ---
 
-### Symptom: “My hook callback crashes silently”
+### Symptom: “My hook callback failed, and my cell shows no error”
 
 What’s happening:
-- Hooks run on the viewer channel's thread, not in your cell. An exception a
-  hook raises is logged with its traceback (logger `cellucid.viewer_channel`,
-  "A viewer event hook failed"), never raised in the notebook. The event is
+- Hooks run on the viewer channel's thread, not in your cell. The traceback of a
+  hook that raises is shown under the viewer and logged (logger
+  `cellucid.viewer_channel`, "A viewer event hook failed"), never raised in a
+  cell. The event is
   still recorded in `viewer.state` and handed to `wait_for_event` (it is
   recorded before any hook runs), and the other hooks still run for it. The
   channel stays open.

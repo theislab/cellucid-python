@@ -2,7 +2,7 @@
 
 This page is a symptom-driven guide for problems with:
 - field lists (obs/gene expression),
-- coloring (categorical/continuous),
+- coloring (categorical/numeric),
 - legends (checkboxes/sliders),
 - and “why did points disappear?” filter interactions.
 
@@ -18,7 +18,7 @@ If you’re new to the concepts, read these first:
 Before deep debugging, check these three things:
 
 1) **Active field**: In **Coloring & filtering**, is the correct selector active?
-   - Categorical obs vs Continuous obs vs Gene expression
+   - Categorical fields, Numeric fields or Gene expression
 2) **Legend toggles**:
    - Is **Log color scale** on (and your data has zeros/negatives)?
    - Is **Rescale to range** on (changing contrast)?
@@ -40,8 +40,8 @@ Most “bugs” are one of these.
 ### How to confirm
 
 - In **Coloring & filtering**, check:
-  - Categorical obs dropdown value
-  - Continuous obs dropdown value
+  - Categorical fields dropdown value
+  - Numeric fields dropdown value
   - Gene expression input (is a gene selected?)
 - If you are in multiview:
   - click a view panel, then re-check the sidebar (legend follows active view)
@@ -56,7 +56,7 @@ Most “bugs” are one of these.
 
 ### Fix
 
-1) Select a field (categorical/continuous) or a gene.
+1) Select a field (categorical/numeric) or a gene.
 2) If the notification names non-finite values, this is not a transport problem:
    see {ref}`undrawable-continuous-payload` below.
 3) If selection fails with nothing else to go on, reload the dataset and try again.
@@ -74,10 +74,10 @@ Most “bugs” are one of these.
 ### Likely causes (ordered)
 
 1) No active field selected (Cellucid renders the “no-field” state as neutral gray).
-2) **Log color scale** enabled on a sparse field, where most cells are zero and
-   therefore drop to the “None” gray.
-3) **Gray for zero** is on for a sparse gene: its zeros (most cells) are drawn
-   gray, on purpose ({ref}`gray-for-zero`).
+2) **Gray for zero** is on, as it is by default for a gene: the gene's zeros
+   (often most cells) are drawn gray, on purpose ({ref}`gray-for-zero`).
+3) **Log color scale** is on, as it is by default for a gene shown as raw
+   counts: a 0 has no logarithm and is gray too, whatever Gray for zero says.
 4) The gene or column you picked **cannot be drawn** — it contains an infinity,
    or it has no value at all — so it was refused and the active field never
    changed. What you are looking at is still the previous (or no-field) gray.
@@ -86,8 +86,8 @@ Most “bugs” are one of these.
 ### How to confirm
 
 - If all selectors show **None** → it’s (1).
-- If **Log color scale** is on and you’re coloring by a sparse gene → it’s often (2).
-- If **Gray for zero** is on in the gene's legend → it’s (3).
+- If **Gray for zero** is on in the gene's legend → it’s (2).
+- If **Log color scale** is on there → it’s (3).
 - If a notification titled `Gene cannot be shown` (or one beginning
   `Could not load the field:`) counts `+Infinity` / `-Infinity` / `NaN` values and
   lists the first affected cells → it’s (4). Note that the selector snaps back:
@@ -96,10 +96,10 @@ Most “bugs” are one of these.
 
 ### Fix
 
-- For (1): pick a categorical/continuous field or gene.
-- For (2): turn off **Log color scale**, or choose a gene/field with positive values.
-- For (3): turn **Gray for zero** off: the zeros take the color scale's
-  lowest color again (the default).
+- For (1): pick a categorical/numeric field or gene.
+- For (2) and (3): nothing is wrong: the gray cells have none of the gene. To
+  draw them in the color scale's lowest color instead, turn **Log color scale**
+  off where it is on, then **Gray for zero**.
 - For (4): repair the values at the source — reloading cannot change the
   outcome. See {ref}`undrawable-continuous-payload`.
 - For (5): reload the dataset; if it persists, check the column in the AnnData file itself.
@@ -139,7 +139,7 @@ picture this way.
 Read the notification. It answers each question in turn:
 
 - **A gene** raises a multi-line notification titled `Gene cannot be shown`.
-- **A continuous obs field** raises the same body after the prefix
+- **A numeric field** raises the same body after the prefix
   `Could not load the field:`.
 
 For an infinity the body reads like:
@@ -147,7 +147,7 @@ For an infinity the body reads like:
 > Gene "GATA3" contains 3 infinite values, so it has no color scale.  
 > Of 18,142,044 cells: 3 +Infinity, 12 NaN.  
 > First affected cells: 4,118,237, 9,002,551, 17,441,908.  
-> NaN is drawn as missing; an infinity is not a value on any scale.  
+> NaN is drawn as missing; an infinity is not a value on any scale, and a number past ±3.4e38 counts as one (values are drawn as 32-bit floats).  
 > Repair the expression matrix before serving or exporting it — …
 
 For a payload with nothing in it:
@@ -166,24 +166,23 @@ cache cannot change the outcome — nothing in the viewer can place an infinity 
 a color scale.
 
 1) For an expression matrix:
-   - sparse: `adata.X.data[~np.isfinite(adata.X.data)] = 0`
-   - dense: `np.nan_to_num(adata.X, copy=False)`
+   - sparse: `adata.X.data[np.isinf(adata.X.data)] = np.nan`
+   - dense: `adata.X[np.isinf(adata.X)] = np.nan`
 2) For a continuous obs column:
    - `adata.obs["<key>"] = adata.obs["<key>"].replace([np.inf, -np.inf], np.nan)`
 3) Then re-run `prepare()` (or save the file again and restart
    `cellucid serve` / `serve_anndata` / `show_anndata`) and reload the dataset.
 
-If you meant the infinities as “missing”, replace them with `NaN` rather than
-with `0`: Cellucid draws `NaN` as the neutral gray meaning “not measured here”,
-whereas `0` is a real measurement and will be colored as one.
+Replace an infinity with `NaN` rather than with `0`: Cellucid draws `NaN` as
+the neutral gray meaning “not measured here”, whereas `0` is a real
+measurement and will be colored as one.
 
 ### Prevention
 
-- Check a column before you publish it: `np.isfinite(values).all()`.
+- Check a column before you publish it: `not np.isinf(values).any()`.
 - A file written by `prepare()` or `cellucid_prepare()` cannot carry this
-  problem — both writers refuse an infinity in a continuous obs field, and any
-  non-finite value in gene expression, with the same counts and the same
-  first-affected indices. If you hit this at all, the file was written another
+  problem — both writers refuse an infinity in a numeric field or in
+  gene expression, with the same counts and the same first-affected indices. If you hit this at all, the file was written another
   way.
 
 ---
@@ -200,8 +199,7 @@ whereas `0` is a real measurement and will be colored as one.
 
 ### How to confirm
 
-- Check whether the dropdown shows:
-  - `(no categorical obs fields)` or `(no continuous obs fields)`
+- Check whether the dropdown shows **None to choose**.
 - Scroll to the bottom of **Coloring & filtering** and look for **Deleted fields**.
 - If you recently edited/merged categories:
   - the original field may have been moved to Deleted fields and replaced by a derived field (e.g., `clusters (merged)`).
@@ -239,7 +237,7 @@ whereas `0` is a real measurement and will be colored as one.
 
 ### Fix
 
-- Use obs fields instead (categorical/continuous).
+- Use obs fields instead (categorical/numeric).
 - If you expected genes, write the file with its expression matrix
   (`prepare(gene_expression=...)`, or keep `X` when saving the AnnData).
 
@@ -255,14 +253,14 @@ whereas `0` is a real measurement and will be colored as one.
 
 1) The gene is published under a different name than the one you typed. When
    the genes are named by database identifiers (an Ensembl var index such as
-   `ENSG00000168484`), a symbol finds nothing: choose the var column that
-   holds the symbols (CELLxGENE's `feature_name`) under **Session › Data
-   mapping › Gene names** and Apply.
+   `ENSG00000168484`), a symbol names none of them. The search then says which
+   var column holds it (**Found in feature_name**, in a CELLxGENE file): press
+   **Name genes by it**.
 2) The gene is not in this dataset at all — the file holds only some of the
    source’s genes.
 3) The search matches anywhere in a name; a short query matches many genes.
    The list puts the gene whose name is exactly what you typed first, then
-   names that start with it, then the rest, and Enter takes the top one unless
+   names that start with it, then the rest, the shorter first in each, and Enter takes the top one unless
    you first move the highlight with the arrow keys.
 4) The gene list is present but very large; your query is too broad.
 5) The gene was chosen but is not shown yet, or not at all. A gene chosen while
@@ -282,19 +280,19 @@ whereas `0` is a real measurement and will be colored as one.
   other alias.
 - Compare the count in the empty-state message (“Searched the *N* genes of
   this dataset, named by …”) against the gene count you expect from the
-  source. A large gap means preparation published a subset. When it names the
-  var index and your file keeps symbols in another column (a CELLxGENE file's
-  `feature_name`), **Choose gene names…** opens **Session › Data mapping ›
-  Gene names**, where that column names the genes.
+  source. A large gap means preparation published a subset. It also means that no
+  text column of `var` holds the name you typed: the search looked there too.
+  **Choose gene names…** opens **Session › Data mapping › Gene names**, where
+  any column can name the genes.
 
 ### If you are using a built-in sample
 
-The four human samples — Suo, Garcia, He, and Kanemaru — publish only the genes
-whose Ensembl accession resolved to a symbol, which is between 45.1% and 70.2%
-of the gene axis of the file each was built from. A gene that is genuinely in
-the study can therefore be absent, under any spelling. The rule, the per-sample
-counts, and what to do instead are in
-{doc}`07_genes_in_the_built_in_samples`.
+The human atlases — Suo, Garcia, He, and Kanemaru — hold fewer genes than their
+studies measured (Suo 1,800 of 31,867), and so does Papalexi (4,017 of 18,649),
+so a gene that is genuinely in the
+study can be absent, under any spelling. A gene with no approved symbol is
+listed under its Ensembl accession. Which genes each sample holds, how they are
+named, and what to do instead are in {doc}`07_genes_in_the_built_in_samples`.
 
 ### Fix
 
@@ -333,7 +331,7 @@ counts, and what to do instead are in
   - if it lists anything other than “No filters active”, filters are applied.
 - For categorical fields:
   - look for unchecked categories.
-- For continuous fields:
+- For numeric fields:
   - look at Min/Max sliders and the numeric readouts.
 - For outliers:
   - check the **Outlier filter** percent in the Legend box (categorical fields only).
@@ -417,17 +415,21 @@ counts, and what to do instead are in
 
 ### How to confirm
 
-- Turn log scale off: if colors return, log incompatibility is the cause.
+- Turn log scale off, and for a gene **Gray for zero** too: if colors return,
+  the values were 0 or negative.
 
 ### Fix
 
-- Turn **Log color scale** on only for fields with meaningful positive values.
-- For sparse genes:
-  - log scale can be useful to highlight the non-zero tail, but expect many zeros to remain gray.
+- For a gene shown as raw counts nothing is wrong: it opens on a log scale, which
+  tells the cells that express it apart, and its zeros are gray.
+- For any other field, turn **Log color scale** on only where most values are
+  positive.
 
 ### Prevention
 
-- If you want log-like visualization, export log1p values (common in scRNA workflows) and keep log scale off in the viewer.
+- Values stored as log1p are spread already: their genes open on a linear scale.
+  Where the file holds raw counts and each cell's total, the legend's
+  **Normalize + log** makes them.
 
 ---
 
@@ -440,7 +442,7 @@ counts, and what to do instead are in
 
 ### How to confirm
 
-- If you see “(voting)” after a field name in the categorical dropdown, voting mode is enabled.
+- If you see **voting** beside the label **Categorical fields**, voting mode is enabled for the field chosen.
 - If you just clicked a gene and the app is loading, controls may be disabled briefly.
 
 ### Fix
@@ -551,8 +553,8 @@ refused.
 - DevTools → Performance/Memory: memory grows as you load many genes.
 
 :::{note}
-A gene that is *refused* is not a performance problem: a column that is not
-entirely finite is refused with a notification naming the gene and counting the
+A gene that is *refused* is not a performance problem: a column holding an
+infinity is refused with a notification naming the gene and counting the
 offending values. See {ref}`undrawable-continuous-payload`. Slowness is the
 separate problem this section is about.
 :::
@@ -586,7 +588,7 @@ separate problem this section is about.
 
 ### Prevention
 
-- Check the label of the embedding picker (`View 2 shows`): it names the view the sidebar is editing.
+- Check the label of the line **Map** (`View 2 map`): it names the view the sidebar is editing.
 
 ---
 

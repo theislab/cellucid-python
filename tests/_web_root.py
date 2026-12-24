@@ -12,7 +12,9 @@ installed package, a variable naming a folder that does not exist) the test is
 skipped, saying where it looked, unless ``CELLUCID_REQUIRE_SIBLINGS`` is
 ``1``: this repository's CI checks out both siblings at ``main`` and sets it,
 so there a missing checkout fails the test instead of turning the comparison
-into a skip.
+into a skip. CI fetches only a part of the web app: a test that reads a path
+outside that part fails beside a whole checkout too, naming the workflow to
+add it to.
 
 A shared file is held to its other copy byte for byte by
 :func:`assert_shared_file`. The web repository is the home of every file the
@@ -28,10 +30,11 @@ from __future__ import annotations
 
 import os
 from functools import cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
+import yaml
 from _repository_source import CHILD_PROCESS_FENCE
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -73,6 +76,32 @@ def sibling_root(repository: str) -> Path | None:
     return None
 
 
+@cache
+def _sparse_checkouts(repository: str) -> dict[str, list[str]]:
+    """The patterns of ``repository`` each workflow here fetches, by the
+    workflow's file name: only those that fetch a part of it."""
+    fetched: dict[str, list[str]] = {}
+    for workflow in sorted((REPOSITORY / ".github" / "workflows").glob("*.yml")):
+        for job in yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"].values():
+            for step in job.get("steps", ()):
+                given = step.get("with") or {}
+                if given.get("repository") == f"theislab/{repository}" and "sparse-checkout" in given:
+                    fetched[workflow.name] = given["sparse-checkout"].split()
+    return fetched
+
+
+def _require_fetched_by_the_workflows(repository: str, relative: str) -> None:
+    """Fail the test that reads a path of a sibling the workflows do not
+    fetch: beside a whole checkout it would pass, and fail only on CI."""
+    for workflow, patterns in _sparse_checkouts(repository).items():
+        whole = [f"/{pattern.removeprefix('/')}" for pattern in patterns]
+        if not any(
+            f"/{relative}".startswith(pattern) if pattern.endswith("/") else PurePosixPath(f"/{relative}").match(pattern)
+            for pattern in whole
+        ):
+            pytest.fail(f"{workflow} does not fetch {repository}'s {relative}: add it to the sparse-checkout there.")
+
+
 def sibling_file(repository: str, relative: str) -> Path:
     """A file of a sibling repository's checkout: skipped without that
     checkout (unless one is required), failed when the checkout lacks it."""
@@ -82,6 +111,7 @@ def sibling_file(repository: str, relative: str) -> Path:
     path = root / relative
     if not path.is_file():
         pytest.fail(f"The {repository} checkout ({root}) has no {relative}.")
+    _require_fetched_by_the_workflows(repository, relative)
     return path
 
 
@@ -93,6 +123,7 @@ def sibling_dir(repository: str, relative: str) -> Path:
     path = root / relative
     if not path.is_dir():
         pytest.fail(f"The {repository} checkout ({root}) has no {relative}/.")
+    _require_fetched_by_the_workflows(repository, f"{relative}/")
     return path
 
 

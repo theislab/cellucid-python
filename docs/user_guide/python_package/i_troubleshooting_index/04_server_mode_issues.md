@@ -51,8 +51,9 @@ what to do:
   names, or a Zarr store key the store does not hold (a Zarr reader takes that
   404 as "absent", so an unwritten chunk is not an error). Verify that you
   supplied a file or folder Cellucid reads (an `.h5ad`, an AnnData or MuData
-  Zarr store, `.h5mu`, `.loom`, a 10x `.h5` or `outs/` folder, a MatrixMarket
-  folder, an `.rds`/`.rda`), then test the same URL from the browser host.
+  Zarr store, `.h5mu`, `.loom`, a 10x `.h5` or `outs/` folder, a Xenium output folder, a
+  SpatialData store, a MatrixMarket folder, an `.rds`/`.rda`), then test the same URL from the
+  browser host.
 - **416** — a `Range` request the file cannot satisfy, or more than one range
   in one request. The viewer's reader sends exactly one satisfiable range; a
   416 in the browser points at a proxy that rewrote the request.
@@ -128,6 +129,6 @@ Cellucid on a Python inside that range; see {doc}`01_installation_and_dependency
 
 ## Dataset-shape symptoms
 
-A missing edge overlay, an embedding Cellucid will not read, and an `X_umap` that
-used to be refused are covered in
+A missing edge overlay, an embedding Cellucid will not read, and an `X_umap` of
+an unexpected shape are covered in
 {doc}`../d_viewing_apis/15_troubleshooting_viewing`.

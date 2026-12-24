@@ -5,8 +5,7 @@
 **Goal:** understand the protocol and guardrails behind `viewer.request_session()` and `apply_cellucid_session_to_anndata(...)`.
 
 ```{note}
-This page is a “deep path” companion to {doc}`05_sessions_to_anndata_bridge`.
-Most users should start there.
+Most users should start with {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back`.
 ```
 
 ---
@@ -19,7 +18,7 @@ In a notebook, Python can request the viewer's session (its whole history) from 
 
 High-level flow:
 1) Python sends `{"type": "requestSessionBundle", "requestId": ...}` to the viewer on its channel (the notebook widget's comm, or `/_cellucid/ws` for a browser tab).
-2) The web app writes the dataset's history as raw `.cellucid-session` bytes (session format 4).
+2) The web app writes the dataset's history as raw `.cellucid-session` bytes (session format 5).
 3) The web app sends those bytes back on the same channel as one binary frame
    (header `{"type": "session_bundle", "requestId": ...}`, then the bundle).
 4) Python streams the frame to a temp file (bounded memory) and validates it.
@@ -35,53 +34,25 @@ Why this matters:
 `cellucid.read_session(path)` reads the file chunk by chunk, in order, and
 checks all of it before it returns: every chunk inflated to exactly its
 declared size, every array against its digest, every value against its hash,
-every record against the history model, every tracker's tree whole. A damaged
+every record against the history model, every history's tree whole. A damaged
 file is refused whole, never read in part; a file written by a newer
 Cellucid than this package is refused as newer, never as damaged. It then
 answers from memory through the reading model ({mod}`cellucid.history`):
-`session.tracker(name_or_id)` is a `Tracker` (its steps as a table, its
-branches, turns, notes and journal), `tracker.step(id).state()` the state
+`session.history(name_or_id)` is a `History` (its steps as a table, its
+branches, turns, notes and journal), `history.step(id).state()` the state
 after a step, `step.diff(other)` what differs between two steps, and
-`session.conversations(tracker)` the conversations kept with a tracker.
+`session.conversations(history)` the conversations kept with a history.
 cellucid-r reads the same records function for function
-(`cellucid_read_session()`, `cellucid_tracker()`, `cellucid_steps()`, ...).
+(`cellucid_read_session()`, `cellucid_history()`, `cellucid_steps()`, ...).
 
 ### 3) AnnData mutation (safe, minimal, DRY)
 
 `apply_cellucid_session_to_anndata(...)` plans the state at one step
-(default: the active tracker's head) as rows, and writes them only when asked
+(default: the active history's head) as rows, and writes them only when asked
 (`dry_run=True` is the default; `plan.apply()` or `dry_run=False` writes):
-- **Computed results** → the elements Compute made (QC columns, a gene
-  selection, PCA, neighbors, a UMAP, clusters, a diffusion map, a pseudotime,
-  PAGA, fate probabilities, gene trends), by structure, under scanpy's and
-  Palantir's keys: each written by the form and axis of its slot (a column,
-  an array or a data frame of the cells or of the genes, a sparse matrix of
-  the cells, a value, a cell, cells), a modality's into
-  `mdata.mod[<modality>]` on its own rows, raw's genes into `adata.raw`; an
-  element written only with another (PCA's loadings with `X_pca`, a diffusion
-  map's eigenvalues with its eigenvectors) is left out when that one is, and a
-  key the object holds in another letter case is never written over
-  ({ref}`apply-trajectory-results`)
-- **Marker genes results** → `adata.uns["rank_genes_groups"]` (the next
-  `rank_genes_groups_2`, …) as scanpy keeps them, one `analysis-result` row
-  each, recorded in `adata.uns["cellucid"]["analyses"]`
-- **Labels** → renamed `.obs` columns and categories
-- **Highlights** → one boolean `.obs` column per highlight group
-- **User-defined categorical and continuous fields** → cell-aligned `.obs` columns
-- **Colors** → each written, renamed or relabeled column's
-  `uns["<column>_colors"]`, as Scanpy keeps them: a categorical field the
-  colors it is shown in (in the view in focus, a category's color the person
-  or an agent chose, else its `palette`, else Cellucid's own category
-  colors), any other written column none; a dataset column recolored in the
-  view in focus, the colors it is shown in ({ref}`apply-column-colors`)
-- **Gene sets** → `adata.uns["cellucid"]["gene_sets"]`, and one boolean
-  column each, `cellucid_gene_set__<name>`, on the gene axis the step's data
-  mapping reads (`var`, or `raw.var` for the raw matrix)
-- **Presentation** (filters, colors, views, the camera, analyses, the
-  expression values) → one row per domain the step changed, reported and
-  never applied; the expression values (normalized, log1p, and the target
-  total) are recorded in the apply's provenance (`expression`), and `X` keeps
-  its values
+{doc}`../e_jupyter_hooks/11_session_bundles_apply_session_to_anndata` lists the
+rows and what each writes. A result of Compute is written by the structure of
+its elements, never by its method, so a new method needs no code here.
 
 (apply-trajectory-results)=
 #### Trajectory results in an AnnData
@@ -89,8 +60,9 @@ cellucid-r reads the same records function for function
 | Result | Where | As |
 |---|---|---|
 | Diffusion map `X_diffmap`, Palantir's `DM_EigenVectors`, `DM_EigenVectors_multiscaled` | `obsm` | arrays, NaN rows for cells outside the run |
-| Fate probabilities `palantir_fate_probabilities` | `obsm` | a data frame indexed by `obs_names`, one float32 column a terminal state |
+| Fate probabilities `palantir_fate_probabilities`, `velocity_fate_probabilities` | `obsm` | a data frame indexed by `obs_names`, one float32 column a terminal state |
 | Gene trends `gene_trends_<lineage>` | `varm` (`raw.varm` for the raw matrix's genes) | a data frame indexed by `var_names`, one column a bin, named by its centre on the pseudotime as Python prints the number |
+| RNA velocity's arrows `velocity_<basis>` | `obsm` | an array of the layout's 2 or 3 columns, NaN rows for cells outside the run |
 | Eigenvalues `diffmap_evals`, `DM_EigenValues` | `uns` | arrays, written only with their eigenvectors |
 | Root `iroot` | `uns` | the root's row among the cells, counted from 0 (scanpy's value) |
 | Waypoints `palantir_waypoints` | `uns` | the cells' `obs_names` |
@@ -107,10 +79,21 @@ the same rule: the apply that replaces or relabels its column takes it off the
 object (`remove`, with the same why). A dendrogram follows its grouping the
 same way.
 
+(numbered-clusters-in-an-object)=
+**Numbered clusters are told apart by their cells.** Two runs of a clustering
+both have a cluster `3`, of other cells, so the numbers alone never say whose a
+result is. What was computed by one run's clusters (PAGA, the sizes, a
+dendrogram, an embedding density, a Marker genes or Enrichment result) is
+written only beside the clusters of that run. Beside another run's it is
+`not-applied`, or, where an earlier apply wrote it, taken off the object by the
+apply that writes the new clusters (`remove`): compute it again on the clusters
+as they are. The object's records keep which clusters each was by (`of`).
+
 Each column of an `obsm` element is a field of the cells, named as the viewer
 names it: `X_pca[3]` is column 3 counted from 0 (scanpy's PC4),
-`palantir_fate_probabilities[Beta]` a data frame's column by its name. A
-session that colors or filters by one applies to an object that has that
+`palantir_fate_probabilities[Beta]` a data frame's column by its name, and
+`denoised_proteins[CD3]` the column of an array that `uns` names
+({ref}`obsm-columns-as-fields`). A session that colors or filters by one applies to an object that has that
 column; one of an element the session computed is its own. A copy of such a
 field (Duplicate) is written as an `obs` column under its own name; no `obs`
 column is ever written for the `obsm` column itself.
@@ -119,10 +102,12 @@ column is ever written for the `obsm` column itself.
 a table's (`Alpha`, `Beta`; not `PC1`, `UMAP_1`, `DC0`, which name places)
 given as an embedding, or held in `adata.obsm` with `data=`, is written as an
 `obsm` data frame, so the viewer shows `palantir_fate_probabilities[Beta]` by
-name. It is never the layout a file opens on nor its latent space.
+name. One an apply wrote is a table whatever its columns are named (clusters
+`1`, `2`): the record of computed results says so (`tables`). It is never the layout a file opens on nor its latent space.
+The list in `uns` that names the columns of an array it writes is written with the array.
 
 Each row's status is `write`, `unchanged`, `replace` (with `overwrite=True`,
-only a column or gene set an earlier apply wrote), `remove` (an element by a
+only a column or gene set an earlier apply wrote), `remove` (a result by a
 grouping whose column the apply changed) or `not-applied` (with the reason). Every apply that writes appends one provenance record to
 `adata.uns["cellucid"]["history_applied"]` (JSON text holding a list).
 
@@ -142,11 +127,11 @@ files each package's suite compares its copies with, byte for byte.
 ### “Session file first”: one artifact everywhere
 
 Everything is built around the `.cellucid-session` file:
-- the web app's **Share…** and **Load…** buttons (**State › Session**)
+- the web app's **Save…** and **Open…** buttons (**State › Session**)
 - Jupyter no-download capture
 - Python and R application to an object
 - pushing a saved history into a viewer (`viewer.load_session(path)`; its
-  trackers are added beside the person's own)
+  histories are added beside the person's own)
 
 Benefits:
 - reproducibility: the session is a sharable file artifact, and its history
@@ -162,7 +147,7 @@ Even if the session “came from your own browser”, treat it as external input
 - bound every decompression by the size its chunk declares (no gzip “zip
   bomb” can inflate past it),
 - check every array against its digest and every value against its hash,
-- check every record against the history model and every tracker's tree whole,
+- check every record against the history model and every history's tree whole,
 - bounds-check cells and codes when a state is applied.
 
 This is critical for:
@@ -200,9 +185,9 @@ An `action` command names the notebook turn it belongs to: `turn` (its id,
 `with viewer.turn("..."):` and both null outside one. The viewer groups a
 turn's steps and undoes them together. Every change of the viewer's history
 reaches Python as a `history_changed` event (`kind`: `step`, `moved`,
-`edited`, `tracker` or `loaded`), and `viewer.load_session(path)` sends a
+`edited`, `history` or `loaded`), and `viewer.load_session(path)` sends a
 session file as one binary `load_session` command, answered by
-`session_loaded` (the tracker shown and its head) or `command_error`.
+`session_loaded` (the history shown and its head) or `command_error`.
 
 ### Session bundle frames
 
@@ -220,7 +205,7 @@ Guardrails:
 
 A `.cellucid-session` file is:
 
-1) the signature `CELLUCID_SESSION/4\n` (session format 4; a session of another format is refused naming it, any other signature as not a session)  
+1) the signature `CELLUCID_SESSION/5\n` (session format 5; a session of another format is refused naming it, any other signature as not a session)  
 2) `manifestByteLength` (u32 LE)  
 3) `manifest` JSON bytes (UTF‑8)  
 4) repeated chunks:
@@ -234,13 +219,17 @@ The manifest contains:
 - dataset fingerprint (id, display name, counts, cell order, data mapping)
 - the dataset source (sample, link, server, or local file name)
 - `requires`: the obs columns and genes the shown state uses
-- the trackers (each the history model's `Tracker`: its branches, turns,
+- `fieldValues`: a digest of what the cells carried in each obs column the
+  shown state rests on (`session.field_values`)
+- `citation`: how the dataset is to be cited, one line, when it names one
+  (`session.citation`), which `history.methods()` quotes
+- the histories (each the history model's `History`: its branches, turns,
   notes and head; its steps, journal and conversations as chunk ids) and the
   active one
-- the chunks: each tracker's steps, the parts (sub-values several values
+- the chunks: each history's steps, the parts (sub-values several values
   share, stored once), every array once by its digest, the values (by
   content hash; the ones the active head shows first; none in a share of the
-  steps only), each tracker's journal, and the conversations when they were
+  steps only), each history's journal, and the conversations when they were
   included; long steps, parts and values are cut into several chunks
 
 In Python, you can inspect:
@@ -251,10 +240,10 @@ import cellucid
 session = cellucid.read_session("my.cellucid-session")
 session.dataset_fingerprint
 session.requires
-session.trackers
-tracker = session.tracker()
-tracker.steps.head()
-tracker.step(tracker.head_id).state()["field-overlays"]
+session.histories
+history = session.history()
+history.steps.head()
+history.step(history.head_id).state()["field-overlays"]
 ```
 
 The full format is on {doc}`../g_api_reference_coverage/api/sessions`.
@@ -281,7 +270,8 @@ subsample's cells, for a session saved on one), requires every key the
 `dataMapping` names to exist on it, compares `varCount` with the gene count
 of the axis that mapping reads, takes the `cellOrder` digest when the object
 has that embedding, and requires every obs column and gene the chosen step's
-state uses. Any mismatch raises `ValueError` before anything is written.
+state uses. Any mismatch raises {class}`~cellucid.RoundTripError` before anything is
+written.
 
 This prevents the worst failure mode:
 > applying “correct-looking” highlights to the wrong biological cells.
@@ -314,11 +304,10 @@ The two readers check them as follows:
 | `cellOrder` and `dataMapping` present | required | required |
 | record shapes | validated | validated |
 | `dataMapping` keys exist on the dataset | checked | checked against the `AnnData` |
-| `cellOrder` digest value | compared against the stored embedding of the cells it opens, or their obs names (names basis) | compared against the `AnnData`'s stored embedding over the session's cells, when it has that embedding; over the names basis, against `adata.obs_names`, always |
+| `cellOrder` digest value | compared against the stored embedding of the cells it opens, or their obs names (names basis) | compared against the `AnnData`'s stored embedding over the session's cells (one without it is refused); over the names basis, against `adata.obs_names` |
 
 A digest is a sum over the cells: a mismatch says the cells differ (other
-cells, or another order), not which. An `AnnData` without the session's
-embedding is not checked for cell order.
+cells, or another order), not which.
 
 ## Troubleshooting (protocol-level)
 
@@ -331,13 +320,13 @@ Meaning:
 Fix:
 - request a new bundle again from the *current* viewer instance.
 
-### Symptom: “This file is not a Cellucid session file of format 4 …”
+### Symptom: “This file is not a Cellucid session file of format 5 …”
 
 Meaning:
 - the bytes the viewer sent on its channel for a `requestSessionBundle` are
   not a `.cellucid-session` file of the current format (or a file passed to
   `cellucid.read_session(...)` is not one). On the channel, the frame is
-  dropped and `request.result()` raises `RuntimeError` ("The viewer
+  dropped and `request.result()` raises {class}`~cellucid.ViewerError` ("The viewer
   did not capture the session bundle: The viewer sent an invalid session
   bundle: …") instead of waiting for its timeout.
 
@@ -350,5 +339,5 @@ Fix:
 
 ## Related docs
 
-- User-facing workflow: {doc}`05_sessions_to_anndata_bridge`
+- User-facing workflow: {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back`
 - Web app session model: {doc}`../../web_app/l_sessions_sharing/01_session_mental_model`

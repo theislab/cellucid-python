@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _refusals import refused
 
 from cellucid._viewer_channel import (
     register_event_callback,
@@ -25,6 +26,8 @@ RETIRED_PATH_LANGUAGE = re.compile(
     r"\bshim\b",
     re.IGNORECASE,
 )
+# What others call a thing: their word, not ours (an argument of limma's `eBayes`, the address of a page).
+NAMES_OF_OTHERS = re.compile(r"\blegacy = TRUE\b|https?://[^\s)>\"']+")
 CURRENT_TEXT_SUFFIXES = {
     ".json",
     ".md",
@@ -65,7 +68,7 @@ def test_shipped_python_repository_surfaces_contain_only_current_contract_langua
             path.read_text(encoding="utf-8").splitlines(),
             start=1,
         ):
-            if RETIRED_PATH_LANGUAGE.search(line):
+            if RETIRED_PATH_LANGUAGE.search(NAMES_OF_OTHERS.sub("", line)):
                 violations.append(
                     f"{path.relative_to(REPOSITORY_ROOT)}:{line_number}: {line.strip()}"
                 )
@@ -147,6 +150,7 @@ def _web_paths_the_tests_name() -> list[tuple[str, bool]]:
 def _sparse_pattern_holds(pattern: str, path: str, *, whole: bool) -> bool:
     """Whether the no-cone sparse-checkout ``pattern`` (``*`` within one name) holds ``path``,
     or, where only the start of the path is known, could hold a file under it."""
+    pattern = pattern.removeprefix("/")
     if pattern.endswith("/"):
         return path.startswith(pattern) or (not whole and pattern.startswith(path))
     expression = "[^/]*".join(re.escape(part) for part in pattern.split("*"))
@@ -176,9 +180,14 @@ def test_ci_checks_out_every_sibling_the_tests_compare_with() -> None:
         assert job["env"][variable] == f"${{{{ github.workspace }}}}/{checkout['path']}", variable
     assert any(str(step.get("uses", "")).startswith("actions/setup-node@") for step in steps)
 
-    # The web app's sparse checkout holds every path the tests name of it.
-    sparse = checkouts["theislab/cellucid"]["sparse-checkout"].split()
-    assert checkouts["theislab/cellucid"]["sparse-checkout-cone-mode"] is False
+
+
+@pytest.mark.parametrize("name", ["test.yml", "pypi-publish.yml"])
+def test_each_workflow_that_runs_the_tests_checks_out_what_they_read_of_the_web_app(name: str) -> None:
+    _, steps = _workflow_steps(name)
+    (checkout,) = [step["with"] for step in steps if step.get("with", {}).get("repository") == "theislab/cellucid"]
+    assert checkout["sparse-checkout-cone-mode"] is False
+    sparse = checkout["sparse-checkout"].split()
     named = _web_paths_the_tests_name()
     assert len(named) > 10, "the tests name paths of the web app"
     left_out = [
@@ -202,7 +211,8 @@ def test_ci_asks_r_in_one_cell_and_requires_it_there() -> None:
     setup, dependencies = steps[at["r-lib/actions/setup-r"]], steps[at["r-lib/actions/setup-r-dependencies"]]
     assert setup["if"] == dependencies["if"] == "matrix.r"
     checkout = next(index for index, step in enumerate(steps) if step.get("with", {}).get("repository") == "theislab/cellucid-r")
-    assert checkout < at["r-lib/actions/setup-r"] < at["r-lib/actions/setup-r-dependencies"] < at["python -m pytest"]
+    suite = next(index for index, step in enumerate(steps) if str(step.get("run", "")).startswith("python -m pytest"))
+    assert checkout < at["r-lib/actions/setup-r"] < at["r-lib/actions/setup-r-dependencies"] < suite
     assert dependencies["with"]["working-directory"] == steps[checkout]["with"]["path"]
     assert dependencies["with"]["dependencies"] == '"hard"'
     assert "any::pkgload" in dependencies["with"]["extra-packages"].split()
@@ -280,13 +290,16 @@ def test_event_callback_failure_propagates_to_the_http_boundary() -> None:
     viewer_id = "exact-callback"
     viewer_token = "exact-callback-token"
 
+    failure = RuntimeError("callback failed")
+
     def fail(_event: dict[str, object]) -> None:
-        raise RuntimeError("callback failed")
+        raise failure
 
     register_event_callback(viewer_id, viewer_token, fail)
     try:
-        with pytest.raises(RuntimeError, match="callback failed"):
+        with pytest.raises(RuntimeError) as raised:
             route_event(viewer_id, viewer_token, {"type": "selection"})
+        assert raised.value is failure
     finally:
         unregister_event_callback(viewer_id, viewer_token)
 
@@ -298,22 +311,45 @@ def test_hook_registry_delivers_each_event_once_and_propagates_failure() -> None
     hooks.trigger("message", {"value": 7})
     assert deliveries == [{"event": "message", "value": 7}]
 
+    failure = RuntimeError("hook failed")
+
     def fail(_event: dict[str, object]) -> None:
-        raise RuntimeError("hook failed")
+        raise failure
 
     hooks.register("selection", fail)
-    with pytest.raises(RuntimeError, match="hook failed"):
+    with pytest.raises(RuntimeError) as raised:
         hooks.trigger("selection", {"cells": [1]})
+    assert raised.value is failure
+
+    # ``ready`` comes once per page load, usually before a notebook's later
+    # cell registers for it: a ready callback registered after it is called
+    # at once with it (and its failure reaches the registering call); no other
+    # event, and no ``message`` callback, is replayed.
+    hooks.trigger("ready", {"n_cells": 3, "n_obs": 3, "dimensions": 2})
+    readies: list[dict[str, object]] = []
+    hooks.register("ready", readies.append)
+    assert readies == [{"n_cells": 3, "n_obs": 3, "dimensions": 2}]
+    late: list[dict[str, object]] = []
+    hooks.register("selection", late.append)
+    hooks.register("message", late.append)
+    assert late == []
+    with pytest.raises(RuntimeError) as raised:
+        hooks.register("ready", fail)
+    assert raised.value is failure
+    assert hooks.unregister("ready", fail)
+    hooks.trigger("ready", {"n_cells": 3, "n_obs": 3, "dimensions": 3})
+    assert [event["dimensions"] for event in readies] == [2, 3]
 
 
 def test_hook_events_are_the_protocol_events_and_a_misspelt_one_is_refused() -> None:
     # Every event the viewer sends a notebook takes a hook, except an agent
-    # app's own (delivered to its port), plus the catch-all ``message``:
+    # app's own (delivered to its port) and an action's file (written where its
+    # save_to says), plus the catch-all ``message``:
     # cellucid-r's cellucid_on() pins the same names to the same fixture
     # (test-viewer-protocol.R). A misspelt event, if taken, would never fire.
     protocol = json.loads((Path(__file__).parent / "fixtures" / "viewer_protocol.json").read_text(encoding="utf-8"))
     events = {*protocol["events"], *protocol["binaryEvents"]}
-    assert set(HOOK_EVENTS) == {event for event in events if not event.startswith("agent_")} | {"message"}
+    assert set(HOOK_EVENTS) == {event for event in events if not event.startswith("agent_") and event != "action_file"} | {"message"}
 
     hooks = HookRegistry()
     for call in (
@@ -323,11 +359,11 @@ def test_hook_events_are_the_protocol_events_and_a_misspelt_one_is_refused() -> 
         lambda: hooks.clear("selections"),
         lambda: hooks.register("agent_result", print),
     ):
-        with pytest.raises(ValueError, match="^event must be one of 'action_result', .*; got '(selections|agent_result)'.$"):
+        with refused("argument-event"):
             call()
     viewer = object.__new__(AnnDataViewer)
     for event in ("selections", "message"):
-        with pytest.raises(ValueError, match=f"^event must be one of 'action_result', .*; got '{event}'.$"):
+        with refused("argument-event"):
             viewer.wait_for_event(event, timeout=0)
 
 
@@ -336,25 +372,26 @@ def test_send_message_after_stop_is_an_explicit_error() -> None:
     # stopped there is nothing left to wait for.
     viewer = object.__new__(AnnDataViewer)
     viewer._message_routing_registered = False
-    with pytest.raises(RuntimeError, match="stopped"):
+    with refused("viewer-stopped"):
         viewer.send_message({"type": "ping", "requestId": "request-1"})
 
 
 def test_starting_a_running_server_is_an_explicit_error() -> None:
     server = object.__new__(AnnDataServer)
     server._running = True
-    with pytest.raises(RuntimeError, match="already running"):
+    with refused("viewer-running"):
         server.start()
 
 
 @pytest.mark.parametrize(
-    "path_kind",
-    ["wrong-file-extension", "incomplete-zarr-directory"],
+    ("path_kind", "code"),
+    [("wrong-file-extension", "argument-file-format"), ("incomplete-zarr-directory", "argument-folder-format")],
 )
 def test_anndata_file_loader_rejects_undeclared_formats_before_reader_dispatch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     path_kind: str,
+    code: str,
 ) -> None:
     import anndata
 
@@ -379,7 +416,7 @@ def test_anndata_file_loader_rejects_undeclared_formats_before_reader_dispatch(
         path.mkdir()
         (path / ".zattrs").write_text("{}", encoding="utf-8")
 
-    with pytest.raises(ValueError, match=r"\.h5ad|is not a Zarr store"):
+    with refused(code):
         AnnDataServer(
             path,
             quiet=True,

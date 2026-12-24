@@ -22,26 +22,64 @@ def _undisplayed_viewer() -> jupyter.AnnDataViewer:
     return viewer
 
 
+_ACTION = {"type": "action", "requestId": "r1", "action": "color.by", "params": {"field": "leiden"}, "turn": None, "turnLabel": None}
+_SESSION = {"type": "load_session", "requestId": "r2", "name": "shared.cellucid-session", "replay": None, "file": b"CELLUCID"}
+
+
 @pytest.mark.parametrize(
-    "message",
+    ("message", "code"),
     [
-        None,
-        [],
-        {},
-        {"type": ""},
-        {"type": "bad type"},
-        {"type": "ping", "viewerId": "forged"},
-        {"type": "ping", "viewerToken": "forged"},
-        {"type": "custom", "value": float("nan")},
-        {"type": "custom", "value": 7},
+        ({**_ACTION, "requestId": ""}, "protocol-action-request-id"),
+        *[({**_ACTION, "action": action}, "protocol-action-type") for action in ("Color By", "color", "Color.by", "color.by.", "")],
+        ({**_ACTION, "params": [1]}, "protocol-action-params"),
+        ({**_ACTION, "turn": "t1"}, "protocol-action-turn-pair"),
+        ({**_ACTION, "turn": "t 1", "turnLabel": "Turn"}, "protocol-action-turn"),
+        ({**_ACTION, "turn": "t1", "turnLabel": ""}, "protocol-action-turn-label"),
+        ({**_ACTION, "params": {"cells": [np.arange(2, dtype=np.uint32)]}}, "protocol-action-typed-array"),
+        ({**_ACTION, "params": {"cells": np.zeros((2, 2), np.uint32)}}, "protocol-binary-array-type"),
+        ({**_ACTION, "params": {"cells": np.zeros(2, np.float16)}}, "protocol-binary-array-type"),
+        ({**_ACTION, "params": {"value": float("nan")}}, "protocol-json-number"),
+        ({**_ACTION, "params": {"value": {1, 2}}}, "protocol-json"),
+        ({**_ACTION, "params": {1: "x"}}, "protocol-json"),
+        ({**_SESSION, "requestId": " r2"}, "protocol-session-request-id"),
+        ({**_SESSION, "name": "folder/shared.cellucid-session"}, "protocol-session-name"),
+        ({**_SESSION, "file": b""}, "protocol-session-body"),
+        *[
+            ({**_SESSION, "replay": replay}, "protocol-session-replay")
+            for replay in ({}, {"history": None, "branch": None}, {"history": "", "branch": None, "mapping": None}, {"history": None, "branch": None, "mapping": []})
+        ],
+    ],
+)
+def test_a_command_that_breaks_a_rule_the_viewer_holds_is_refused_by_its_code(message: dict[str, Any], code: str) -> None:
+    # The code is the one the viewer's own check gives the same rule; the
+    # refusal is the public ProtocolError, a ValueError.
+    with pytest.raises(jupyter.ProtocolError) as refusal:
+        _undisplayed_viewer().send_message(message)
+    assert refusal.value.code == code
+    assert isinstance(refusal.value, ValueError)
+
+
+@pytest.mark.parametrize(
+    ("message", "code"),
+    [
+        (None, "record-type"),
+        ([], "record-type"),
+        ({}, "host-text"),
+        ({"type": ""}, "host-text"),
+        ({"type": "bad type"}, "host-text"),
+        ({"type": "ping", "viewerId": "forged"}, "protocol-command-credentials"),
+        ({"type": "ping", "viewerToken": "forged"}, "protocol-command-credentials"),
+        ({"type": "custom", "value": float("nan")}, "host-command-unknown"),
+        ({"type": "custom", "value": 7}, "host-command-unknown"),
     ],
 )
 def test_send_message_rejects_noncanonical_commands_before_display(
-    message: object,
+    message: object, code: str
 ) -> None:
     viewer = _undisplayed_viewer()
-    with pytest.raises((TypeError, ValueError), match="message|type|routing|JSON"):
+    with pytest.raises(jupyter.ProtocolError) as refusal:
         viewer.send_message(message)  # type: ignore[arg-type]
+    assert refusal.value.code == code
 
 
 def test_actions_reject_coercion_before_publication(
@@ -51,28 +89,24 @@ def test_actions_reject_coercion_before_publication(
     published: list[dict[str, Any]] = []
     monkeypatch.setattr(viewer, "send_message", published.append)
 
-    with pytest.raises(TypeError, match="not a mix"):
-        viewer.highlight_cells(cells=[0, True])
-    with pytest.raises(ValueError, match="at least 1 cell"):
-        viewer.highlight_cells(cells=[])
-    with pytest.raises(ValueError, match="more than once"):
-        viewer.highlight_cells(cells=[0, 0])
-    with pytest.raises(TypeError, match="not a mix"):
-        viewer.cells_visibility_set(cells=[0, 1.5], visible=True)  # type: ignore[list-item]
-    with pytest.raises(TypeError, match="one string"):
-        viewer.cells_visibility_set(cells="0", visible=True)  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="rows, a boolean mask or obs names"):
-        viewer.highlight_cells(cells=np.array([0.0, 1.0]))
-    with pytest.raises(ValueError, match="non-negative"):
-        viewer.highlight_cells(cells=np.array([3, -1]))
-    with pytest.raises(ValueError, match="beyond 2\\*\\*32"):
-        viewer.highlight_cells(cells=np.array([2**32]))
-    with pytest.raises(TypeError, match="has no parameter 'colour'"):
-        viewer.act("highlight.cells", cells=[0], colour="#00ff00")
-    with pytest.raises(TypeError, match="needs 'field'"):
-        viewer.act("color.by")
-    with pytest.raises(ValueError, match="did you mean 'color.by'"):
-        viewer.act("colour.by", field=None)
+    for code, action, params in [
+        ("action-cells-type", "highlight.cells", {"cells": [0, True]}),
+        ("action-items-few", "highlight.cells", {"cells": []}),
+        ("action-cells-twice", "highlight.cells", {"cells": [0, 0]}),
+        ("action-cells-type", "cells.visibility.set", {"cells": [0, 1.5], "visible": True}),
+        ("action-cells-type", "cells.visibility.set", {"cells": "0", "visible": True}),
+        ("action-cells-type", "highlight.cells", {"cells": np.array([0.0, 1.0])}),
+        ("action-cells-type", "highlight.cells", {"cells": np.zeros((2, 1), int)}),
+        ("cells-not-in-dataset", "highlight.cells", {"cells": np.array([3, -1])}),
+        ("cells-not-in-dataset", "highlight.cells", {"cells": np.array([2**32])}),
+        ("action-parameter-unknown", "highlight.cells", {"cells": [0], "colour": "#00ff00"}),
+        ("action-parameter-missing", "color.by", {}),
+        ("action-unknown", "colour.by", {"field": None}),
+        ("protocol-action-type", 7, {}),
+    ]:
+        with pytest.raises(jupyter.ActionArgumentError) as refusal:
+            viewer.act(action, **params)  # type: ignore[arg-type]
+        assert refusal.value.code == code
     # Nothing was sent, and nothing waits for an answer.
     assert published == []
     assert viewer._action_waiters == {}
@@ -82,7 +116,7 @@ def test_actions_reject_coercion_before_publication(
     viewer.color_by(field={"source": "obs", "key": "cell_type"})
     viewer.cells_visibility_set(cells=None, visible=False)
     viewer.cells_visibility_set(cells=np.array([4, 1]), visible=True)
-    viewer.camera_reset(view="live")
+    viewer.camera_reset(view="View 1")
     # Cells go as uint32 original positions, in the order given; the rest as JSON.
     params = [entry["params"] for entry in published]
     cells = [entry.pop("cells") for entry in params if isinstance(entry.get("cells"), np.ndarray)]
@@ -105,7 +139,7 @@ def test_actions_reject_coercion_before_publication(
         {"field": {"source": "obs", "key": "cell_type"}},
         {"cells": None, "visible": False},
         {"visible": True},
-        {"view": "live"},
+        {"view": "View 1"},
     ]
     assert len({entry["requestId"] for entry in published}) == 6
     assert len(viewer._action_waiters) == 6
@@ -138,7 +172,7 @@ def test_the_viewer_page_address_uses_the_shared_protocols_keys() -> None:
     query = parse_qsl(urlsplit(viewer.viewer_url).query)
     assert [key for key, _ in query] == protocol["page"]["parameters"]
     assert query[0] == (protocol["page"]["mode"], "true")
-    assert set(protocol["runtimes"]) == {"jupyter", "python", "cellucid-serve", "cellucid-mcp", "r", "r-mcp"}
+    assert set(protocol["runtimes"]) == {"jupyter", "python", "cellucid-serve", "cellucid-replay", "cellucid-mcp", "r", "r-mcp"}
 
 
 def test_valid_message_serialization_is_strict_json() -> None:
@@ -204,6 +238,8 @@ def test_debug_connection_reports_the_commands_the_viewer_rejected(
                 "command": "action",
                 "requestId": f"request-{index}",
                 "reason": f"failure {index}",
+                "code": None,
+                "kind": None,
             }
         )
     viewer._handle_frontend_message(
@@ -220,6 +256,6 @@ def test_debug_connection_reports_the_commands_the_viewer_rejected(
     assert recent["by_type"] == {"command_error": limit + 2, "ready": 1}
     # The most recent failures, oldest first, bounded so one key stays readable.
     assert recent["command_errors"] == [
-        {"command": "action", "requestId": f"request-{index}", "reason": f"failure {index}"}
+        {"command": "action", "requestId": f"request-{index}", "reason": f"failure {index}", "code": None, "kind": None}
         for index in range(2, limit + 2)
     ]

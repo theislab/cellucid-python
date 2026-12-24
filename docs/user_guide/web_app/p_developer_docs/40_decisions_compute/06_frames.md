@@ -3,7 +3,7 @@
 ## At a glance
 
 - **What it is.** What keeps the page's frames while a computation runs. The bar is no frame longer than 50 ms
-  during any run, in every engine, on both transports. The page computes nothing and holds no array. The pool is
+  during any run, in every engine, on both transports, judged where the page draws on a GPU. The page computes nothing and holds no array. The pool is
   two workers short of the cores. A gang's worker count follows the page's own frames (the frame rule). Every
   custom property a script sets is registered as one that does not inherit. The viewer draws no frame it does not
   need.
@@ -15,7 +15,7 @@
   with at most 8 MB in flight.
 - **Numbers now.** The latest series (2026-11-16, deployed page): Chromium and Firefox hold 17 to 34 ms on both
   transports. WebKit's long frames are listed and traced under Measurements. Earlier series are in {doc}`ledger`.
-- **Related.** The budgets the bar belongs to: {doc}`02_budgets_and_acceptance`. The gang:
+- **Related.** How the scale spec holds each step: {doc}`02_budgets_and_acceptance`. The gang:
   {doc}`05_engine_and_worker_gang`.
 
 (compute-record-frames)=
@@ -24,7 +24,10 @@
 ### What it does now
 
 The bar is no frame of the page longer than 50 ms during any run, in every
-engine and on both transports ({ref}`compute-record-budgets`). What keeps
+engine and on both transports ({ref}`compute-record-budgets`). It is judged
+where the page draws on a GPU; on a software renderer the frames are
+recorded, not judged, since the renderer holds the page's thread for its own
+drawing. What keeps
 the page its frames:
 
 - **The page computes nothing and holds no array.** The kernels run in the
@@ -34,9 +37,9 @@ the page its frames:
 - **The pool is two workers short of the cores**, and the worker count of a
   gang follows the page's own frames (`app/worker-pool/frame-watch.js`): a
   chain during which the page waited over the budget for a frame, with its
-  thread free, lowers the count for the next.
-- **Only what the gang did counts.** The watch takes the page's own part off
-  each frame before anything is concluded:
+  thread free, in most seconds of its runs halves the count for the next.
+- **Only what the page waited for counts.** The watch takes the page's own
+  part off each frame before anything is concluded:
   - *What held the page's thread.* A heartbeat runs beside the frame clock
     (a timer every 8 ms). Where two answers of the thread (a beat or a
     frame) are 25 ms apart or more (half the frame budget: a hold that long,
@@ -54,23 +57,34 @@ the page its frames:
     or while the last is still on the GPU, and the frame after it, are not
     judged at all.
 
-  The rule's arithmetic is as it was, on that measure
-  ({ref}`compute-record-engine`).
+- **A run is judged by its typical second.** A gang takes its cores for as
+  long as it runs, so the frames it keeps from the page are late all the
+  while; a late frame now and then is something else, and a longer run meets
+  more of them. The watch takes the longest wait of each second of the runs,
+  and the one half the time is at or over is the run's (`waitMs`). A chain
+  under three seconds has no typical one and judges nothing.
+- **Every change of the count is a trial** (`learnFromFrames`). Late, the next
+  chain takes half the workers. Kept from its frames by the gang, the page
+  then waits about half as long; a wait nearer to what it was has another
+  cause (another program on the machine, a page composited on the CPU), and
+  the workers are given back. Two chains in a row in time double a lowered
+  count, and a raise whose chain is late is taken back. A trial that failed
+  makes the next of its kind wait twice as many chains. So one run's frames
+  cost the next at most about twice its time, and the count always finds its
+  way back. It is this page's alone, never kept for the next visit.
 - **A custom property a script sets does not inherit.** Every custom
   property the page's scripts set while it is used is registered as one that
   does not inherit (`@property … { inherits: false }`, beside the rule that
   reads it) and set on the element whose rule reads it, with twelve listed
   exceptions that elements inside one part of the page read by inheritance.
-  The notification stack publishes how far up it reaches
-  (`--notification-stack-block-size`) on its one reader, the phone menu's
-  scroll box. The three lengths other parts keep clear of
+  The three lengths other parts keep clear of
   (`--agent-panel-inline-size` and `--agent-dock-block-size` from
   `app/agent/dock.js`, `--select-bar-block-size` from
-  `app/ui/modules/select-bar-placement.js`) have seven readers in different
+  `app/ui/modules/select-bar-placement.js`) have eight readers in different
   places; `app/ui/core/published-lengths.js` sets each on every one of them
   (`publishLength`) and gives what is published to a reader added to
-  `<body>` later (the history tour's bar, the camera path's transport and
-  caption, the notification cards).
+  `<body>` later (the opening's panel, the history tour's bar, the camera
+  path's transport and caption, the notification cards).
 - **A graph released or replaced with no edges shown draws no frame.**
   `setShowConnectivity`, `clearEdgesV2` and `clearKnnEdges` invalidate the
   frame themselves, only when edges were drawn or a k-NN gesture was on
@@ -116,7 +130,7 @@ the page its frames:
   the bound runs alone.
 - **A worker is one file on a deployed page.** A page served under any name
   but this machine's runs its bundle and starts each worker from one bundle
-  file ({doc}`../38_decisions_testing_and_hosted_runners`). The pool's workers
+  file ({doc}`../38_decisions_testing_and_hosted_runners/04_build_code_cache_and_tools`). The pool's workers
   start inside a first run; the gang's workers are ended at each chain's close
   on both transports, which is the one sure release of each worker's arena (the
   memory the model stops counting), and their replacements are started right
@@ -133,7 +147,13 @@ the page its frames:
   each worker. Starts a macrotask apart could all land in one frame, since the
   browser draws when it chooses and several ready macrotasks in a row run before
   the next frame; a gang's close puts its eight starts in the frames the run that
-  closed it is landing in, the busiest of a run. The one loop of these starts
+  closed it is landing in, the busiest of a run. The frame keeps apart what each
+  start does as it is made, not what it brings later: a worker's script reaches the
+  page 2 to 5 ms after its start (WebKit takes it on the page's thread), and a frame
+  due already, after a rest or a long task, is drawn within a millisecond in every
+  engine, so a second worker can be made before the first one's script has come, and
+  the two scripts are then one hold. What bounds that hold is the script's size
+  ({ref}`testing-decisions-build`). The one loop of these starts
   (`_startOneAFrame`) waits before each start until the page is not being left
   (`utils/page-leave.js` `untilPageStays`), as does a worker replaced after a
   cancelled task (`_replaceWorker`): they are the pool's own schedule, not
@@ -166,9 +186,10 @@ the page its frames:
   decorative; its element says its meaning in words. Characters inside words
   (→ ≤ ≥ ∞ χ η ε θ α ₀₁₂ ← ⇧ ⌘ ★ č ž) are held by a second face of Inter,
   `assets/fonts/inter-symbols.woff2`, declared with its `unicode-range`,
-  preloaded and loaded as the app starts (`ui/core/interface-fonts.js`: a face
-  with a range loads only once text needs it, and the text laid out meanwhile
-  would take the next family, the search again). The interface decision is
+  preloaded and taken up by the page itself once its styles are in
+  (`index.html`, `CELLUCID_STYLE_GATE`: a face with a range loads only once
+  text needs it, and the text laid out meanwhile would take the next family,
+  the search again). The interface decision is
   {doc}`../35_decisions_interface`'s.
 - **The history list's rows are measured to the fraction of a pixel**
   (`ui/modules/state/graph.js` `draw`, `getBoundingClientRect().height`), and
@@ -214,7 +235,7 @@ its footprint each second. What it found:
   Playwright attaches WebKit's inspector to every page with its network agent
   on; each time the document drops a cached resource it scans every request the
   page made (`NetworkResourcesData::removeCachedResource`), on the main thread,
-  and a worker's reads wait for it ({doc}`../38_decisions_testing_and_hosted_runners`).
+  and a worker's reads wait for it ({doc}`../38_decisions_testing_and_hosted_runners/measurements`).
   Bare, WebKit's shared Prepare has every frame at most 29 ms (PCA 29 ms against
   61 to 132 through Playwright), its neighbors' frames 18 to 55 ms (49 to 147),
   and a handed Leiden 22 and 19 ms (134 and 92).
@@ -308,15 +329,18 @@ WebGL call, and listing what ran inside each long frame.
 | The frame rule judges only a wait the page had with its thread free and nothing of its own being drawn | The rule was built on the longest interval between two frames. That interval is long for two reasons that call for opposite answers: the page was ready and the frame did not come (the gang, or the machine, kept it from the page), or the page made the frame late itself. A person who colors the view by a field, takes a step back or opens a row while a layout runs owes the page a frame of every cell or a layout of the panel; counted, each such action lowered every later computation of the page. Before the change, on the 561,947-cell dataset with a UMAP on 8 workers: in the suite's Chromium two color-by actions gave frames of 10.4 and 11.9 s and the rule answered 1 worker; in Firefox one color-by gave a frame of 82 ms, all of it the viewer's own upload and draw on the page's thread, and the rule answered 5 | Counting a frame only when no action of the page ran in it (the page has no list of its own work: a landing, a restore, a panel's layout); the Long Tasks and long-animation-frame entries (Chromium only); taking the viewer's last frame cost off the next frame (a GPU's pipeline hides the first frames of a burst; the fence says when the GPU has finished); leaving the frames of the page's own drawing in the count with their held time off (where a GPU draws the frame the thread is free and the frame is as late) |
 | The thread counts as held from a gap of 25 ms between two of its answers, half the budget | A lower threshold reads a free thread that a busy machine wakes late as held; a higher one lets a hold of the page's own slip through (both measured, "Tried and reverted") | 16 ms (two heartbeats); 34 ms (the budget less a display frame) |
 | A frame is as long as the shorter of its two clocks says | Under a mesh of ports Firefox's frame timestamps jump further than its callbacks are apart; the other way round, a callback that a task of under 25 ms puts off reads longer than its timestamp | The callbacks alone (counted 48 ms in Firefox where no frame was over 50 ms by its timestamp); the timestamps alone |
-| How the count recovers is unchanged: two chains in a row without a long wait raise it by one, and a raise the next chain takes back doubles the chains the next raise waits for | What lowers the count now is a wait the page had with its thread free, which the gang causes, or something else on the machine; the page cannot tell the two apart, so the count must be able to come back. A raise is a probe that costs at most one chain with a late frame. A chain on fewer workers than the count (one Leiden resolution runs on one) counts as a chain without a wait: it shows nothing of the count, but leaving it out would only slow the way back, and a raise it brings is tested by the next gang | A count that only falls; a raise at every chain |
+| (2026-12-20) A run is judged by the longest wait of its typical second, not by its worst frame | One late frame decided every later run of the page. Traced on the 561,947-cell dataset in WebKit on 46 cores, four chains in a row taught 44, 17, 2 and 1 worker, and none of their late frames was the gang's: 5 of 1,457 in a UMAP, the page's thread never waiting for a core; one of 459 ms in a Leiden with about 29 cores idle; and, on two workers, the frame behind each pass of WebKit's memory handler, which runs every 30 s once the page's process is large. The same UMAP then took 34 to 538 s. Over every run recorded, the seconds with a late frame were at most 39% in a run over two seconds, and nearly all of them where the page really was overloaded, so the half needs no tuning | The share of time inside late frames (a single 459 ms frame is 3% of an 18 s run, and an overloaded page's 14 to 29%: no constant fits short and long runs); a high percentile of the frames (hundreds of good frames hide one late frame in every second); a larger budget (the same rule with rarer accidents) |
+| (2026-12-20) Every change of the count is a trial by halves: a lowering that does not shorten the wait is undone, two chains in time double a lowered count, and a trial that failed makes the next of its kind wait twice as many chains | The page cannot tell the gang from another program or a software compositor by one run's frames, but it can by two: the gang's wait falls with its workers. The guard the rule had for this, the frames before a chain's first run, never judged one: a chain runs as soon as it opens, and the window held no frame in any chain traced. A lowering scaled by the wait went from 17 workers to 2 in one step, and a raise of one worker a time would need over a hundred chains to bring back 44. A halving costs a run at most about twice its time, and is a large enough step for the next run's frames to show whether it helped | The budget over the wait, as before; one worker at a time; judging against the frames of the page at rest (the watch would have to run while nothing does) |
+| (2026-12-20) The count is the page's alone, not kept across visits | On 4 and 8 cores with nothing else running, no engine was late in its typical second at any count (Measurements), so what lowers the count is what else the machine ran at the time, which says nothing of the next visit. Kept, one busy hour slowed the runs of every later day | The browser's storage under the browser and its cores, as before |
 | A kept copy's blobs are read with at most 8 MB in flight | WebKit serves a worker's `Blob` read through the page's own thread, and the answers of reads that end together are handled there back to back: sixteen 4 MB chunks read at once held the page's thread for the whole read (42 to 48 ms for 256 MB on a bare page; pieces of 51 to 217 ms in the product). The cost is taken in every engine for one implementation: a kept copy is read at 2.7 instead of 4 GB/s in Chromium and 1.7 instead of 2 GB/s in Firefox; in WebKit it costs nothing (83 ms against 80 to 87 ms for 256 MB) | A bound of 4 MB, one chunk at a time (the same frames as 8 MB); a synchronous access handle for the reads (26 to 52 ms for 256 MB where there is a file system, and no Blob at all, but it is exclusive in two of the three engines, and a kept result is read by every tab that shows it); a path for WebKit alone |
-| `compute-never-blocking.spec` launches Chromium on the machine's GPU and refuses a software renderer; it holds each action during a run to a longest frame of 100 ms and the frame rule to its count | The spec holds what a person feels of the page while a computation runs, and a person's browser draws on the GPU. The suite's headless Chromium draws WebGL on the CPU, where a frame of every cell takes hundreds of milliseconds at rest and seconds under a gang ({doc}`../38_decisions_testing_and_hosted_runners` has the row). 100 ms is what answers a person at once; the frames of the run with nothing done stay the scale spec's (50 ms) | A frame time of a page under computation taken on a software rasterizer; the suite's launch changed for every spec |
-| The scale and never-blocking specs open the app as a deployed site (`DEPLOYED_APP_ORIGIN`) in every engine, and the scale spec in a window with a file system | From this machine's own name every worker starts from its sources, tens of module files each, and in WebKit each of those loads crosses the page's thread: a gap of 62 ms on the 95 requests for the pool worker's modules in a first run, 85 and 104 ms on a decode worker's. A person's browser gets the bundle, where a worker is one file. A window that keeps nothing has no file system in WebKit, so a kept result would be a Blob in memory there, as in a private window, not the file an ordinary window keeps ({doc}`../38_decisions_testing_and_hosted_runners` has the rows) | Frames of a page served from its sources taken as a person's |
+| `compute-never-blocking.spec` launches Chromium on the machine's GPU and refuses a software renderer; it holds each action during a run to a longest frame of 100 ms and the frame rule to its count | The spec holds what a person feels of the page while a computation runs, and a person's browser draws on the GPU. The suite's headless Chromium draws WebGL on the CPU, where a frame of every cell takes hundreds of milliseconds at rest and seconds under a gang ({doc}`../38_decisions_testing_and_hosted_runners/03_hosted_runners_and_engines` has the row). 100 ms is what answers a person at once; the frames of the run with nothing done stay the scale spec's (50 ms) | A frame time of a page under computation taken on a software rasterizer; the suite's launch changed for every spec |
+| The scale and never-blocking specs open the app as a deployed site (`DEPLOYED_APP_ORIGIN`) in every engine, and the scale spec in a window with a file system | From this machine's own name every worker starts from its sources, tens of module files each, and in WebKit each of those loads crosses the page's thread: a gap of 62 ms on the 95 requests for the pool worker's modules in a first run, 85 and 104 ms on a decode worker's. A person's browser gets the bundle, where a worker is one file. A window that keeps nothing has no file system in WebKit, so a kept result would be a Blob in memory there, as in a private window, not the file an ordinary window keeps ({doc}`../38_decisions_testing_and_hosted_runners/03_hosted_runners_and_engines` has the rows) | Frames of a page served from its sources taken as a person's |
 | The handed gang's workers are ended at each chain's close and started again right after it; no worker is started before the first run | On the deployed page the eight starts inside a first run and the eight restarts at each chain's close cost no frame over 50 ms in WebKit (worst gap of the thread 14 ms; Measurements): the frames that fell on worker starts were the sources' module loads. Ending a worker is the one sure release of its arena | Keeping the handed gang's workers across chains; starting workers before the first run |
-| (2026-11-22) A page being left starts none of the pool's workers (`untilPageStays` before each start of the pool's own schedule: its start, a gang's restart, a replacement); a worker started on demand (a plot's point worker, the reader) is not held, as it is asked by something running now | Since the starts are one a frame, a gang closed by a run's end still starts workers for about eight frames after the run answers. The determinism spec then changed the host's isolation headers and navigated: the page's `beforeunload` came 1 ms after the navigation began, and the starts after it were answered without the headers, which an isolated page cannot take a worker without. WebKit reports each refusal as an error of the page itself, before the worker's `error` event, whether that event is cancelled or not ({doc}`../38_decisions_testing_and_hosted_runners`), so the only cause the app owns is starting a load for a page that is going | Marking the worker's error handled in the pool's `onerror` (WebKit's page error comes anyway); a start waiting for the page in the worker script (a start on demand must not wait for a key press) |
+| (2026-11-22) A page being left starts none of the pool's workers (`untilPageStays` before each start of the pool's own schedule: its start, a gang's restart, a replacement); a worker started on demand (a plot's point worker, the reader) is not held, as it is asked by something running now | Since the starts are one a frame, a gang closed by a run's end still starts workers for about eight frames after the run answers. The determinism spec then changed the host's isolation headers and navigated: the page's `beforeunload` came 1 ms after the navigation began, and the starts after it were answered without the headers, which an isolated page cannot take a worker without. WebKit reports each refusal as an error of the page itself, before the worker's `error` event, whether that event is cancelled or not ({doc}`../38_decisions_testing_and_hosted_runners/04_build_code_cache_and_tools`), so the only cause the app owns is starting a load for a page that is going | Marking the worker's error handled in the pool's `onerror` (WebKit's page error comes anyway); a start waiting for the page in the worker script (a start on demand must not wait for a key press) |
 | (2026-11-22) The pool's start takes each worker's answer as it comes and throws the first failure once every start has been made | The start pushed each worker's acknowledgement and went on waiting for the next frame; a worker that failed to load rejected those already started while nothing listened yet (`Promise.all` came after the last start), so a run that said rightly why it stopped also left two unhandled rejections | Awaiting each start before the next (a start would wait for the worker to load, not for a frame) |
 | (2026-11-22) The waits for rest of a measured run are one `page.waitForFunction` that the page answers on its own 100 ms timer | The wait polled through the driver (`expect.poll` around `page.evaluate`, and a locator first): Firefox's driver evaluates each question through its debugger on the page's thread, parsing it again, 6 to 9 ms of a frame, and the scale spec waits for rest inside the frames it times | A poll at a longer interval (fewer, not none, of the measurement's own costs in its frames) |
 | (2026-11-22) The pool starts its workers one a frame, at its start and when a gang is started again after its close; a close still ends the gang's workers at once | A frame is not a task: starts spaced a macrotask apart could all land in one frame, and a gang's restart lands in the frames a result is being shown in. Under Playwright's Firefox driver each start and each end also runs the driver's hook on the content process's main thread (`FrameTree._onWorkerCreated` → `nsIWorkerDebugger.initialize`, inside the `Worker` constructor). Ending the workers at once keeps the run's end (`close` answers once they are ended) and the memory model's count where they are | Starting the closed gang's workers only when the next task or gang needs them (every next run would wait for eight starts, and the price's start term and the pool's one lifecycle would change, for a share of a frame the pacing bounds); ending the workers one a frame too (their memory counted eight frames longer, the run's end waiting for them) |
+| (2026-12-20) The pool's next start waits for a frame alone, not for the script of the worker before it, though two scripts can then meet in one hold | Traced in the three engines: a frame asked for after a rest or a long task came 0 to 1 ms later, before the script. A wait for the script too, given up once two frames begun since the start had passed, kept the scripts apart, but with the server 50 ms away and the script not yet held by the browser, eight workers were ready in 360 ms against 330 in Chromium and 349 against 336 in Firefox (medians of 10, an AMD EPYC 9745), which hold nothing there; without the bound, up to 300 ms later where each start asks the server again. The bundles' smaller script shortens the hold at no cost | Waiting for each worker's script before the next start, bounded by frames or not |
 | A kept result is read as a `Blob`, 8 MB in flight; no reader through a synchronous access handle is built | Measured on a bare page: a synchronous access handle reads 256 MB in 18 to 19 ms in WebKit against 90 to 169 ms as `Blob` reads, faster in Chromium and Firefox too (52 and 26 ms against 58 to 133 ms), and never touches the page's thread. But the WebKit hold it was meant to cure falls between the reads, with a file as with a Blob in memory (Measurements). A handle is exclusive per file in Firefox and WebKit while the reader holds a kept result's path shared across tabs, so its reads would open, read and close under an exclusive Web Lock by path, or read the `Blob` while another tab holds the file, and a window without a file system keeps the `Blob` reader anyway: two readers, for a read rate alone (a decision left open) | Two readers of a kept result built for a frame they do not cure |
 | (2026-11-20) Firefox's and WebKit's Prepare budgets are set from Playwright runs alone, with the driver's share said beside the handed PCA and chain rows | Through Playwright a request costs more the more the page made (Juggler's `ResponseStorage` in Firefox, the inspector's request records in WebKit), and handed PCA re-reads the matrix 23 times there: the same QC pass seven times took 4.2 → 6.4 s through Playwright and 3.1 to 3.3 s flat with no driver | Timing Firefox and WebKit outside Playwright for the budgets (a second measuring path, planning otherwise than the spec's fixed device); larger reads to need fewer requests (the app changed to hide a test's driver) |
 | (2026-11-21) Prepare's budgets of all three engines are reset by the one rule on the wave's final code, from runs at the machine's load of the day (5.8 to 8.0) | The machine's idle load is now 6 to 13 from another project, so runs at a load under 4 cannot be had; a rule applied to some rows and not to others is two rules | Keeping the rows measured at a load under 4 where only the machine moved |
@@ -402,7 +426,7 @@ at rest):
 | --- | --- | --- |
 | Each of the four lengths on the root, as it was (`--agent-panel-inline-size` 104 to 145, `--select-bar-block-size` 80 to 91, `--agent-dock-block-size` 88 to 104, `--agent-panel-width` 97 to 103) | 55 | one frame of 80 to 145 ms |
 | An unregistered probe on the root; on `<body>` | 55 | 33 to 85 ms; 28 to 59 ms |
-| The registered `--notification-stack-block-size` on its reader | 55 | 18 to 19 ms, the idle frame |
+| A registered length on its one reader (the card stack's height, then read by the phone menu) | 55 | 18 to 19 ms, the idle frame |
 | A registered property, in a run in which an unregistered probe cost 65 to 104 ms on the root and 28 to 42 ms on `<body>` | 22 to 32 | 18 ms |
 | As built: each of the three lengths published through the module | 20 | 17 to 18 ms (23 ms once, the canvas made 260 px narrower by it); the cards, the canvas and the dock follow it and go back |
 
@@ -479,6 +503,51 @@ actions.
 - *More workers than cores.* 24 workers that exchange nothing on this
   10-core machine made no frame over 50 ms in any engine (50 ms at most in
   Firefox, 17 in Chromium, 20 in WebKit).
+
+**Late frames by the workers on small machines** (2026-12-20; a UMAP of 20
+epochs on the 561,947-cell dataset, the count held, Xeon 6248R, WebGL and
+WebKit's compositor on the CPU; the wait of the typical second in ms, and the
+share of the seconds with a late frame, over both transports where both ran):
+
+| Machine | Workers | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- |
+| 8 cores | 6 | 17, 0 % | 17, 0 % | 20 to 34, 22 to 33 % |
+| | 3 | 17, 0 % | 17, 0 % | 24 to 25, 16 to 22 % |
+| 4 cores | 2 | 17, 0 % | 17, 0 to 2 % | 23 to 26, 16 to 22 % |
+| | 1 | 17, 0 % | 17, 0 % | 22, 11 % |
+| 8 cores reported, 4 to be had | 6, the search and the layout | 17, 0 % | 18, 2 to 4 % | 22 to 23, 24 % |
+| | 6, the layout alone | 17, 0 % | 18, 0 to 4 % | **64 to 67, 51 to 82 %** |
+| | 3 | 17, 0 % | 18, 0 % | 38 to 44, 20 to 21 % |
+| | 1 | 17, 0 % | 17, 0 to 2 % | 31 to 34, 4 to 7 % |
+
+The typical second passes the budget in one place, where six workers and a
+compositor on the CPU share four cores, and there it falls with the workers.
+The worst frame passes it in every row of WebKit's (82 to 1,971 ms), one
+worker's included.
+
+**The rule before and after** (2026-12-20; old and new in turn in one job a
+node, twice each; WebKit on shared memory, Xeon 6248R; UMAPs of the
+561,947-cell dataset with the count left to the rule; the first run opens
+the page, and these are the runs after it):
+
+| Machine | Old rule: workers, seconds | New rule: workers, seconds | Late frames a run, old / new | In 10 s, old / new | Longest, ms, old / new |
+| --- | --- | --- | --- | --- | --- |
+| 46 cores, 40 epochs | 44 → 8 → 2 → 2 and 44 → 22 → 22 → 10: 6.9 to 53.7 | 44: 6.8 to 7.4 | 0 to 4 / 0 to 8 | 0 to 5.8 / 0 to 11.4 | 63 to 390 / 69 to 116 |
+| 8 cores, 20 epochs | 6 → 1, and 6 → 2 → 1: 29.6 to 64.0 | 6: 12.6 to 13.6 | 6 to 10 / 5 to 11 | 1.0 to 3.4 / 3.7 to 8.5 | 155 to 437 / 84 to 223 |
+| 4 cores, 20 epochs | 2 → 1: 68.0 to 69.8 | 2: 37.1 to 38.9 | 11 to 14 / 9 to 10 | 1.6 to 2.0 / 2.4 to 2.6 | 270 to 300 / 388 to 417 |
+| 8 cores reported, 4 to be had, 20 epochs | 6 → 1: 48.7 to 59.2 | 6 → 6 → 3 → 3 → 6, a raise taken back: 16.7 to 22.6 | 8 to 13 / 11 to 14 on 3, 34 to 55 on 6 | 1.5 to 2.5 / 5.4 to 6.2 on 3, 20 to 30 on 6 | 250 to 299 / 189 to 571 on 3, 230 to 814 on 6 |
+
+Every result was the same at every count. A whole second UMAP after a
+Leiden on 46 cores took 23.8 s on 44 workers, where the trace above saw
+451.5 s on 2. The price of the new rule is in the late frames of a second:
+on 4 and 8 free cores the page has as many late frames a run as before, in
+a run two to four times shorter; on four cores of eight it has two to three
+times as many over four runs (107 and 135 against 38 and 43), most of them
+in the runs on six workers that ask whether the page still needs fewer. A
+stricter line would not remove them: on 3 workers there the page is late in
+a fifth of its seconds, as WebKit composited on the CPU is on 4 and 8 free
+cores at every count, so a line that lowered it would lower those as well,
+to the old rule's times.
 
 **A person's own actions while a layout runs** (`compute-never-blocking.spec`
 on the code as it is: Chromium on the machine's GPU, renderer `ANGLE (Apple,
@@ -885,7 +954,7 @@ points) before; after, none outside the two faces, 21 characters in the symbols 
   its shared Prepare and its handed Leiden, and its handed PCA's budget of 283 s
   and chain's of 314 s, are the Web Inspector's that Playwright attaches
   (`NetworkResourcesData::removeCachedResource` linear in every request the page
-  made, {doc}`../38_decisions_testing_and_hosted_runners`). A person's Firefox and
+  made, {doc}`../38_decisions_testing_and_hosted_runners/measurements`). A person's Firefox and
   Safari have no driver attached.
 - **A frame bar in Firefox holds only while the machine's other load stays
   down**: its frame pipeline (vsync to the content process, the headless
@@ -955,7 +1024,8 @@ points) before; after, none outside the two faces, 21 characters in the symbols 
   pressing anything, waits for that press.
 - **The suite's headless Chromium draws WebGL on the CPU**, so a frame time
   of a page that redraws every cell is the software renderer's in every
-  other spec; only `compute-never-blocking.spec` asks for the GPU. On a
+  other spec; `compute-never-blocking.spec` asks for the GPU, and
+  `compute-scale.spec` judges frames only when it draws on one (`JUDGES_FRAMES`). On a
   machine without a GPU the page's own compositor can be starved by a gang
   (the 2.3 s frame above), and the rule answers with 1 worker.
 - **When edges are shown, replacing the graph changes the picture** and
@@ -980,15 +1050,14 @@ points) before; after, none outside the two faces, 21 characters in the symbols 
 
 | What | Code | Tests |
 | --- | --- | --- |
-| The frame rule and what it counts | `app/worker-pool/frame-watch.js`; `rendering/viewer.js` (`getDrawnFrameWork`); `app/main.js` (`setPageDrawingProbe`) | `kernel-run-contract` (a frame the page waited for, whole and in part; one its own work held; a thread that answers late all the while; the two clocks parting both ways; one behind its own drawing; a viewer that is gone) |
-| Every character the interface writes in its font; a mark a shape; the history list's rows and hint | `assets/css/components/_shapes.css`, `assets/img/shapes/`, `app/ui/components/shape.js`, `assets/css/base/_fonts.css`, `assets/fonts/inter-symbols.woff2` (`scripts/build-font-symbols.mjs`), `app/ui/core/interface-fonts.js`; `app/ui/modules/state/shared.js` (`ROW_MARKS`), `model.js` (`rowMark`), `graph.js` (`draw`, `pointerAt`) | `interface-font-coverage-contract`, browser `history-graph.spec` |
-| The notification stack's property | `app/notification-center.js` (`STACK_SIZE_READER`), `assets/css/layouts/_responsive.css` | browser `mobile-layout.spec` |
+| The frame rule and what it counts | `app/worker-pool/frame-watch.js`; `rendering/viewer.js` (`getDrawnFrameWork`); `app/main.js` (`setPageDrawingProbe`) | `kernel-run-contract` (a frame the page waited for, whole and in part; one its own work held; a thread that answers late all the while; the two clocks parting both ways; one behind its own drawing; a viewer that is gone; late frames now and then and in most seconds; a lowering that helps and one that does not; a raise taken back) |
+| Every character the interface writes in its font; a mark a shape; the history list's rows and hint | `assets/css/components/_shapes.css`, `assets/img/shapes/`, `app/ui/components/shape.js`, `assets/css/base/_fonts.css`, `assets/fonts/inter-symbols.woff2` (`scripts/build-font-symbols.mjs`), `index.html` (`CELLUCID_STYLE_GATE`); `app/ui/modules/state/shared.js` (`ROW_MARKS`), `model.js` (`rowMark`), `graph.js` (`draw`, `pointerAt`) | `interface-font-coverage-contract`, browser `history-graph.spec` |
 | A script-set custom property does not inherit; the published lengths | `app/ui/core/published-lengths.js`, `app/agent/dock.js`, `app/ui/modules/select-bar-placement.js`, `assets/css/base/_global.css` | `runtime-custom-properties-contract` (the names scripts set against the names registered; the listed exceptions; the module's readers against the rules that read a published length; a property nothing reads) |
-| The viewer's own invalidation | `rendering/viewer.js` (`SELF_INVALIDATING_VIEWER_METHODS`, `setViewLayout`), `rendering/highlight-renderer.js` (`clearKnnEdges`), `app/ui/modules/connectivity-controls.js` | browser `idle-frame-scheduling.spec` (viewer calls that change nothing drawn, counted with `WEBGL_multi_draw`'s calls) |
+| The viewer's own invalidation | `rendering/viewer.js` (`SELF_INVALIDATING_VIEWER_METHODS`, `setViewLayout`), `rendering/highlight-tools.js` (`clearKnnEdges`), `app/ui/modules/connectivity-controls.js` | browser `idle-frame-scheduling.spec` (viewer calls that change nothing drawn, counted with `WEBGL_multi_draw`'s calls) |
 | A run measured from rest to rest | `tests/browser/helpers/compute-run-measure.mjs` (`measureRun`, `runMeasured`), `tests/browser/helpers/dataset-ready.mjs` (`waitForPageAtRest`) | `compute-run-measure-contract`, browser `compute-scale.spec` |
 | The handed-over transport through the page | `numerics/engine/gang.js`, `member.js`, `app/worker-pool/task-types.js` (`KERNEL_PASS`) | `numerics-engine-contract`, `kernel-run-contract` |
 | Workers started one a frame, and none while the page is being left | `app/worker-pool/worker-pool.js` (`_startOneAFrame`, `_initializeWorkers`, `_restartGang`, `_replaceWorker`), `utils/next-frame.js` (`yieldToFrame`), `utils/page-leave.js` (`untilPageStays`) | `kernel-run-contract` (a pool starts its workers one a frame; a pool worker that cannot load fails the pool's start, saying why, with nothing left unhandled), `page-leave-contract`, `one-implementation-contract` (a yield to the next frame waits until the page has drawn it), browser `code-load-failure.spec` (the pool of a page asked to leave starts none of its workers again until the page shows it stays; it says why its worker could not load, leaves nothing unhandled, and the next run starts again) |
 | A kept copy's reads | `formats/zarr/stores/mapped.js` (`BYTES_IN_FLIGHT`), `formats/zarr/stores/common.js` (`createLimiter`) | `zarr-folder-reads` |
-| A person's actions during a run | | browser `compute-never-blocking.spec` (the hardware path: `scripts/lib/browser-launch.mjs` `browserLaunchOptions`, `requireHardwareRenderer`; the deployed page: `tests/browser/helpers/origins.mjs` `DEPLOYED_APP_ORIGIN`, driven through `window._cellucidActions`) |
-| Frames against the bar, at scale | | browser `compute-scale.spec` (the deployed page, a window with a file system: `persistentStorage` in `tests/browser/helpers/test.mjs`; the memory model's report through `window._cellucidMemory()`) |
+| A person's actions during a run | | browser `compute-never-blocking.spec` (the hardware path: `scripts/lib/browser-launch.mjs` `browserLaunchOptions`, `requireHardwareRenderer`; the deployed page: `tests/browser/helpers/origins.mjs` `DEPLOYED_APP_ORIGIN`, driven through `window._cellucidActions`, which `app/main.js` sets) |
+| Frames against the bar, at scale | | browser `compute-scale.spec` (the deployed page, a window with a file system: `persistentStorage` in `tests/browser/helpers/test.mjs`; the memory model's report through `window._cellucidMemory()`, which `app/main.js` sets) |
 | A worker started from one file on a deployed page; the handed gang ended at each chain's close | `workers/worker-script.js`; `app/worker-pool/worker-pool.js` (a gang's workers ended and started again at its release) | browser `compute-scale.spec` |

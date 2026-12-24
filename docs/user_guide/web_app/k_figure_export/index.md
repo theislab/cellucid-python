@@ -1,4 +1,4 @@
-# Figure Export (Publication-Grade SVG/PNG)
+# Figure Export (Publication-Grade SVG/PDF/PNG)
 
 Cellucid’s Figure Export tools help you turn an interactive view into a **shareable, publication-grade artifact**:
 vector (`.svg`) and raster (`.png`) outputs that preserve key state (camera, visibility, color-by, legends) and can be used outside the web app.
@@ -19,7 +19,8 @@ If you just need a good-looking figure quickly, start with {doc}`02_export_ui_wa
 | You want to… | Start with | Why | Then read |
 |---|---|---|---|
 | Export something for slides fast | {doc}`02_export_ui_walkthrough` | Minimal decisions, good defaults | {doc}`04_quality_knobs_and_best_practices` |
-| Choose the right SVG/PNG mode | {doc}`03_export_formats_and_renderers` | Understand tradeoffs | {doc}`04_quality_knobs_and_best_practices` |
+| Choose the right format and mode | {doc}`03_export_formats_and_renderers` | Understand tradeoffs | {doc}`04_quality_knobs_and_best_practices` |
+| Put several plots into one figure | {doc}`10_figure_page` | Panels at their printed size, lettered, one file | {doc}`../h_analysis/09_exporting_analysis_results` |
 | Make a figure you can reproduce later | {doc}`01_figure_export_goals_wysiwyg_and_reproducibility` | Know what’s guaranteed | {doc}`05_metadata_and_provenance` |
 | Debug “export looks wrong / too big / fails” | {doc}`07_troubleshooting_figure_export` | Symptom → diagnosis → fix | {doc}`06_edge_cases` |
 
@@ -50,7 +51,7 @@ In typical usage, exports include:
   its own legend, so no colored panel is ever exported unexplained.
 - **Point appearance** based on the current viewer render state:
   - PNG exports use shader-accurate rendering (so 3D “spheres” match what you see).
-  - Hybrid SVG exports rasterize points but keep annotations vector.
+  - Hybrid SVG and PDF exports rasterize points but keep annotations vector.
 - **Annotations you choose**: title, axes, legend, 3D orientation indicator.
 - **Overlays tied to the view buffers** such as highlights (a cyan dot inside a black ring) and centroid overlays (if enabled in the viewer).
 
@@ -64,8 +65,6 @@ Figure export settings are **saved in session bundles** with the views they expo
 
 Some things are intentionally not exported:
 
-- **Connectivity/edges overlay** (if enabled in the viewer, export currently includes points only).
-- **Render modes other than Points** (a volumetric smoke view blocks export instead of exporting a different image).
 - **Transient UI**: tooltips, hover labels, toasts, selection lasso UI, etc.
 - **Byte-for-byte identical files** across exports: exports include timestamps and embedded metadata, and SVG rendering can vary by font availability.
 
@@ -75,13 +74,13 @@ Some things are intentionally not exported:
 
 A figure is sized as it is printed: you set its **width** (a journal column —
 single 89 mm, 1.5 column 120 mm, double 183 mm — or millimetres of your own),
-and the figure fills it exactly, at the height its plots make it, with its
-legend, axes and title inside the width. Text is set in **points** and keeps
+and the figure fills it exactly, at the height its plots make it or the one you
+give, with its legend, axes and title inside. Text is set in **points** and keeps
 its printed size at any width and DPI.
 
 - For PNG, **DPI sets the pixels**: `PNG width (px) = width (mm) / 25.4 × DPI`.
   A double column at 300 DPI is 2163 px wide.
-- An SVG is the same size, in millimetres.
+- An SVG is the same size, in millimetres, and a PDF's page is that size to the point.
 
 Example: a double-column figure of a 4:3 view with axes, a title and a short
 legend is about 183 × 130 mm: 2163 × 1541 px at 300 DPI.
@@ -90,9 +89,9 @@ legend is about 183 × 130 mm: 2163 × 1541 px at 300 DPI.
 
 ## Downloads, filenames, and privacy
 
-- A single SVG or PNG export downloads in its native format.
+- A single SVG, PDF or PNG export downloads in its native format.
 - Every multi-file choice downloads one ZIP archive containing all requested
-  SVG/PNG files byte-for-byte. This is the same contract in Chromium, Firefox,
+  SVG, PDF and PNG files byte-for-byte. This is the same contract in Chromium, Firefox,
   and Safari/WebKit and does not require permission for multiple automatic
   downloads.
 - Filenames are conservative and include dataset/field/view info, e.g.:
@@ -135,6 +134,7 @@ The Figure Export panel groups framing, labels, style, and download settings bef
 7) {doc}`07_troubleshooting_figure_export`
 8) {doc}`08_screenshots` (verified interface captures)
 9) {doc}`09_reference_implementation_notes`
+10) {doc}`10_figure_page` (several panels as one figure)
 
 ```{toctree}
 :maxdepth: 1

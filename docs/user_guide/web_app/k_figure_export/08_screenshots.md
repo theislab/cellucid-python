@@ -28,9 +28,9 @@ Preview exposes the current framing and visual state before any file is written.
 :alt: The Framing group open: Figure width on its default, Double column · 183 mm, with its W box at 183 mm and the printed size under it (183 mm wide · height from its plot), and Preview with its Show preview checkbox, above the Export button.
 :width: 532px
 
-**Framing.** The width and height boxes are the **plot content** size, not the
-size of the file — see {doc}`04_quality_knobs_and_best_practices` for the
-arithmetic that turns one into the other. **Frame export**, the drag-to-crop
+**Framing.** The boxes are the figure's printed size in millimetres, its axes,
+title and legend included; see {doc}`04_quality_knobs_and_best_practices` for a
+PNG's pixels. **Frame export**, the drag-to-crop
 frame, appears only once `Show preview` is on (see the window capture above).
 ```
 
@@ -53,27 +53,26 @@ Style controls expose background, typography, and text sizing.
 ```
 
 ```{figure} ../../../_static/screenshots/figure_export/download.png
-:alt: The Download group open with the format set to SVG: the SVG point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
+:alt: The Download group open with the format set to SVG: the vector point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
 :width: 532px
 
-**Download.** Output format, then the SVG point strategy for SVG (Full vector
-until another is chosen; or
-the DPI for PNG), and
-whether all views are exported. A single output downloads in its native format;
+**Download.** Output format, then the vector point strategy for SVG and PDF (Full
+vector until another is chosen; or the DPI for PNG), and whether all views are
+exported. A single output downloads in its native format;
 a multi-file request downloads once as a ZIP containing the native files.
 ```
 
 ## When the app refuses
 
 ```{figure} ../../../_static/screenshots/figure_export/read-export-blocked-dialog.png
-:alt: The Export blocked dialog over the app: "Cellucid will not create an export that differs from the active view", Connectivity overlay not exported with its reason, and the buttons Back and Turn off edges and export.
+:alt: The Export blocked dialog over the app in Volumetric smoke cloud mode: "Cellucid will not create an export that differs from the active view", The smoke cloud cannot be drawn as vector circles with its reason, and the Back button.
 :width: 1440px
 
-Pressing **Export** with the connectivity edges shown raises this. It is a
-modal, not a toast, and there is no “export anyway”. Besides **Back**, a view
-blocked only by the edges offers **Turn off edges and export**, which turns
-them off and exports the points as shown. (The vector field does not block: a
-figure draws it as arrows on a grid, {doc}`06_edge_cases`.) The rule behind it is that a figure must match the view it claims to
+Pressing **Export** in the Volumetric smoke cloud mode with an SVG of circles
+raises this. It is a modal, not a toast, and there is no “export anyway”, only **Back**. (The data
+overlays do not block: a figure draws the connectivity edges and the PAGA
+graph as on screen and the vector field as arrows on a grid,
+{doc}`06_edge_cases`.) The rule behind it is that a figure must match the view it claims to
 be, so anything the exporter cannot reproduce blocks the export rather than
 being silently dropped. See {doc}`06_edge_cases`.
 ```

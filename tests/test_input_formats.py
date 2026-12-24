@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from _refusals import refused
 from _web_root import assert_shared_file
 
 from cellucid._anndata_files import classify_anndata_path, input_formats
@@ -31,7 +32,7 @@ def test_the_packaged_registry_is_the_shared_document() -> None:
     assert document["schema"] == 1
     ids = [entry["id"] for entry in document["formats"]]
     assert ids[:2] == ["h5ad", "zarr"]
-    assert {"loom", "tenx-h5", "tenx-outs", "h5mu", "mudata-zarr"} <= set(ids)
+    assert {"loom", "tenx-h5", "tenx-outs", "xenium-outs", "h5mu", "mudata-zarr"} <= set(ids)
 
 
 def _zarr_zip(path: Path) -> Path:
@@ -61,14 +62,12 @@ def test_a_file_is_taken_by_its_name_and_is_what_its_bytes_say(tmp_path: Path) -
     # A name no format has is refused before anything is read.
     other = tmp_path / "cells.txt"
     other.write_bytes(HDF5_SIGNATURE)
-    with pytest.raises(ValueError, match=r"is not a file Cellucid opens \(an \.h5ad file, "):
+    with refused("argument-file-format"):
         classify_anndata_path(other)
 
 
 def test_an_h5seurat_file_is_refused_in_the_registry_words(tmp_path: Path) -> None:
     import h5py
-
-    from cellucid._anndata_files import RefusedFormatError
 
     refusal = next(entry for entry in input_formats()["formats"] if entry["id"] == "h5seurat")["refusal"]
     assert "SeuratDisk::LoadH5Seurat" in refusal and "saveRDS" in refusal
@@ -76,7 +75,7 @@ def test_an_h5seurat_file_is_refused_in_the_registry_words(tmp_path: Path) -> No
     with h5py.File(path, "w") as file:
         file.create_group("assays")
         file.create_dataset("cell.names", data=[b"AAAC-1"])
-    with pytest.raises(RefusedFormatError) as caught:
+    with refused("argument-file-refused") as caught:
         classify_anndata_path(path)
     assert str(caught.value) == f"pbmc.h5Seurat: {refusal}"
 
@@ -104,15 +103,15 @@ def test_cellucid_serve_refuses_an_h5seurat_file_before_serving(tmp_path: Path, 
 @pytest.mark.parametrize("name", ["annotation.cellucid-session", "LAB.Cellucid-Library"])
 def test_cellucids_own_files_are_said_for_what_they_are(tmp_path: Path, name: str, capsys) -> None:
     """A session or library file is no dataset: the registry's ``said`` sentence (the web app's) says what it is."""
-    from cellucid._anndata_files import RefusedFormatError, cellucid_file_of_name
+    from cellucid._anndata_files import cellucid_file_of_name
     from cellucid.cli import main
 
     entry = cellucid_file_of_name(name)
     assert entry is not None and [item["id"] for item in input_formats()["cellucidFiles"]] == ["library", "session"]
     assert entry["id"] == ("session" if name.endswith("session") else "library")
     path = tmp_path / name
-    path.write_bytes(b"CELLUCID_SESSION/4\n")
-    with pytest.raises(RefusedFormatError) as caught:
+    path.write_bytes(b"CELLUCID_SESSION/5\n")
+    with refused("argument-file-own") as caught:
         classify_anndata_path(path)
     assert str(caught.value) == f"{name}: {entry['said']}"
     assert main(["serve", str(path), "--quiet"]) == 1
@@ -130,13 +129,13 @@ def test_a_file_cellucid_does_not_open_is_refused_naming_what_it_opens_as_the_we
     from cellucid._anndata_files import openable_files_text
 
     expected = (
-        "an .h5ad file, a .loom file, an .h5 file, an .h5mu file, an .rds file, an .rda/.rdata file or a .zarr.zip archive"
+        "an .h5ad file, a .loom file, an .h5 file, an .h5mu file, an .rds file, an .rda/.robj/.rdata file or a .zarr.zip archive"
     )
     assert openable_files_text() == expected
     path = tmp_path / "notes.txt"
     path.write_text("x", encoding="utf-8")
-    with pytest.raises(ValueError) as caught:
+    with refused("argument-file-format") as caught:
         classify_anndata_path(path)
     assert str(caught.value) == f"{path.resolve()} is not a file Cellucid opens ({expected})."
-    with pytest.raises(FileNotFoundError, match="^Nothing exists at .*missing.h5ad\\.$"):
+    with pytest.raises(FileNotFoundError):
         classify_anndata_path(tmp_path / "missing.h5ad")

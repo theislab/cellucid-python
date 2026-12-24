@@ -62,6 +62,9 @@ def on_ready(event):
     print("Viewer ready:", event)
 ```
 
+What a hook prints appears under a notebook's viewer
+({ref}`where-a-hook-prints`).
+
 ### 2) Drive the UI from Python (Python → viewer)
 
 Every action of the viewer -- everything a person can do, and everything an
@@ -70,8 +73,8 @@ agent reads -- is a method, generated from the action catalog
 
 ```python
 viewer.color_by(field={"source": "obs", "key": "cell_type"})
-viewer.highlight_cells(cells=[0, 1, 2], color="#00ff00")
-viewer.camera_reset(view="live")
+viewer.highlight_cells(cells=[0, 1, 2], label="Three cells")
+viewer.camera_reset(view="View 1")
 fields = viewer.fields_list()            # a read
 ```
 
@@ -81,8 +84,11 @@ viewer's answer -- a read's result, or a change's outcome -- and raises
 {class}`~cellucid.jupyter.ActionError` with the viewer's reason when it did
 not apply the action. A change that made no history step (it was so already,
 recording is paused, ...) is answered with why: `request.unrecorded`, and
-`result()` warns {class}`~cellucid.jupyter.ActionNotRecordedWarning`. A
-refusal nobody collects is printed to `sys.stderr` unless you take it over:
+`result()` warns {class}`~cellucid.jupyter.ActionNotRecordedWarning`. A gene
+named otherwise than the data do (`PD-1`) is read as the gene it is a name of,
+and `request.said` and {class}`~cellucid.jupyter.ActionNamesWarning` say so. A
+refusal nobody collects is printed to `sys.stderr` (in a notebook, at the end of
+the next cell you run) unless you take it over:
 
 ```python
 @viewer.on_command_error
@@ -90,9 +96,17 @@ def on_command_error(event):
     print("Refused:", event["requestId"], event["reason"])
 ```
 
-`viewer.act(type, **params)` sends any action named in data
+`viewer.act(type, save_to=None, **params)` sends any action named in data
 (`viewer.act("color.by", field=...)`); {func}`cellucid.jupyter.action_catalog`
 lists them all ({doc}`../../e_jupyter_hooks/06_python_to_frontend_commands`).
+An action the catalog lacks, a parameter it does not take or lacks, or cells
+the dataset does not hold raise {class}`~cellucid.jupyter.ActionArgumentError`
+at once, before anything is sent; its `code` names the rule.
+A command that breaks a rule of the viewer protocol (`viewer.send_message()`
+with a field it does not carry, an action type that is not dotted) is refused
+before it is sent, with {class}`~cellucid.jupyter.ProtocolError` (a
+`ValueError`) whose `code` names the rule, as the viewer names it
+(`"protocol-action-type"`).
 
 ### 3) Robust scripts: wait for readiness
 
@@ -132,16 +146,19 @@ def on_history_change(event):
 viewer.history.last_change                       # the latest change, or None
 viewer.history_undo()                            # the history's actions are methods too
 loading = viewer.load_session("analysis.cellucid-session")
+replaying = viewer.replay_session("other_donor.cellucid-session")   # its steps again, by name, on this dataset
 ```
 
 A turn's actions carry its id (`python-` and 12 hexadecimal digits) and
 label; turns do not nest. `viewer.history` is a
 {class}`~cellucid.jupyter.LiveHistory`: the latest `history_changed` event
 and a hook on each; the history is changed through the generated `history_*`
-methods. `viewer.load_session(...)` adds a session file's trackers beside the
+methods. `viewer.load_session(...)` adds a session file's histories beside the
 person's own and returns a {class}`~cellucid.jupyter.LoadSessionRequest`
 (`loading.result()` in a later cell:
-`{"tracker": {"id", "name"}, "head"}`).
+`{"history": {"id", "name"}, "head"}`). `viewer.replay_session(...)` applies the
+steps of a session of any dataset again in a new history; its result has the
+`report` of every step too ({ref}`history-replay-code`).
 
 ### 6) Read and change the data mapping
 
@@ -169,13 +186,15 @@ print(viewer.data_mapping["embeddings"])   # a later cell
 
 ## Lifecycle and cleanup (important)
 
-Under the hood, a viewer starts a local server on a background thread of the
-kernel: on port 8765, or the next free port when 8765 is taken (a printed note
-says so).
+A viewer runs until it is stopped, and holds what it serves until then. An
+`AnnDataViewer` also holds a server on a background thread, on port 8765 or the
+next free port when 8765 is taken (a printed note says so); a `Widget` opens
+no port.
 
-Best practices:
-- If you create many viewers in a long-running notebook, call `viewer.stop()` when done.
-- If you repeatedly re-run a cell, you may end up with multiple servers unless the old viewer is stopped.
+- `viewer.stop()` stops one. A `Widget` is stopped by itself when the cell
+  that showed it runs again.
+- `cellucid.viewers()` lists the running ones, so a viewer whose variable is
+  gone can still be used or stopped, and `cellucid.stop_all()` stops them all.
 
 ---
 
@@ -199,6 +218,20 @@ server and web build (`viewer_url`, `server_url`, `clear_web_cache`,
    :members:
 ```
 
+### `viewers` and `stop_all`
+
+```{eval-rst}
+.. autofunction:: viewers
+
+.. autofunction:: stop_all
+```
+
+### `library_file`
+
+```{eval-rst}
+.. autofunction:: library_file
+```
+
 (generated-action-methods)=
 ### Action methods (generated)
 
@@ -211,7 +244,7 @@ never written by hand), so this list is exactly the viewer's actions.
    :members:
 ```
 
-### `ActionRequest`, `ActionError`, `ActionNotRecordedWarning` and `OMIT`
+### `ActionRequest`, `ActionError`, `ActionArgumentError`, `ActionNotRecordedWarning`, `ActionNamesWarning`, `ProtocolError` and `OMIT`
 
 ```{eval-rst}
 .. autoclass:: cellucid.jupyter.ActionRequest
@@ -219,7 +252,13 @@ never written by hand), so this list is exactly the viewer's actions.
 
 .. autoexception:: cellucid.jupyter.ActionError
 
+.. autoexception:: cellucid.jupyter.ActionArgumentError
+
 .. autoexception:: cellucid.jupyter.ActionNotRecordedWarning
+
+.. autoexception:: cellucid.jupyter.ActionNamesWarning
+
+.. autoexception:: cellucid.jupyter.ProtocolError
 
 .. autodata:: cellucid.jupyter.OMIT
    :annotation:

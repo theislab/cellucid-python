@@ -27,7 +27,7 @@
 Wave 3's first lane: Leiden's sub-clustering (scanpy's `restrict_to`, written as `leiden_R`) and its ladder of
 resolutions (one step, one result a resolution), the search the plot's Cut and Separate ask for the lowest resolution
 that splits two sides cleanly, the armed stroke and the drawing mode's four tools, gene scores (scanpy's module score
-and the Gene signature analysis's flavours) and the cell cycle on one program, the Gene signature analysis moved onto
+and the Gene signature analysis's flavours) and the cell cycle on one program, the activity of a network's pathways and factors, the Gene signature analysis moved onto
 that method, computed columns on the viewer channel, the dendrogram over one hierarchy module, the dot plot and the Marker genes
 heatmap ordered by a field's dendrogram, the agents' side, the first-class rows that hold every one of them, and the
 walk of all of it on Suo at full size. It stands on {ref}`compute-record-methods` (a method declared once),
@@ -78,7 +78,14 @@ from another carries its palette (`overlay-internals.js` `carriedPalette`). The 
 (`computed-data.js` `land`, for each obs column the result replaces) because the field read may be the very
 column replaced (`leiden_R` refined again), and given after it (`landing.js` `lands`), in the `colors` domain
 the computation's step touches: Undo, a session, a copy and a replay hold them as any category color
-(`app/compute/carried-colors.js`). The new categories are given in one batch (`distinct-colors.js`
+(`app/compute/carried-colors.js`). An output of numbers may declare `signed`: their sign says something and 0 is none of it (condition enrichment's
+log fold change, a chromosome arm's change from the normal cells, an activity, the cell cycle's scores, a module score or mean z-score, not a mean, a median or
+UCell's rank). Every column of such an output is drawn in the diverging map `coolwarm` with 0 in its middle until a
+person chooses another; on Viridis more and fewer were two shades of one scale and nothing said where 0 was. It is
+the column's default, read where it is drawn (`DataState.colormapOf`, told by `computed-data.js` `signedColumnsOf`
+which columns they are, and of a column that compares two groups what is above 0 and below it, an output's `ends`,
+which the legend says under the two ends of the scale and a figure in its note), and is written nowhere: a map given at the landing reached only a column no view had drawn,
+and none of a table's columns, and had to be undone and saved with the field. The new categories are given in one batch (`distinct-colors.js`
 `fillDistinctColors`): every color is converted to OKLab once, and each candidate keeps its distance to the
 nearest color in use with how many it has been compared with, so a later category compares it only with the colors
 given since. Converting both colors at each comparison, a cut of one of Suo's 69 types held the page's thread
@@ -105,7 +112,7 @@ share of what that chain made (`sweepSplit`). Leiden is the only method with one
 
 The plot's Cut and Separate (the gestures, below) first ask a **search**: the lowest resolution at which Leiden splits two
 sides of what it clusters apart cleanly. The search is a computation on the queue (`app/compute/search.js`): its
-turn, its progress and Cancel, a run of kind `search` titled "Finding the resolution"; it records no step, keeps and
+turn, its progress and Cancel, a run of kind `search` titled "Resolution search"; it records no step, keeps and
 lands nothing. The gesture then dispatches `compute.leiden` at the resolution found, which computes the clusters
 again from its recipe (the step recomputes); replaying that step never searches.
 
@@ -181,7 +188,8 @@ declares all four). Pressed, the plot is armed with strokes (`viewer.armStrokes`
 one status line and, for the Scrub, a slider. Each tool only fills in the options of an ordinary step and dispatches
 it as Run does; the step replays with no gesture, Undo takes it back, an agent uses the actions instead (its instructions say so), and the form does the same by hand.
 
-- **Cut.** A line across a cluster of the labeling its pane is colored by. The band (24 CSS px each side,
+- **Cut.** A line across a cluster of the labeling its pane is colored by, a field of the person's own too (a column
+  of an obsm table is `not-refinable`: no run groups the cells by it). The band (24 CSS px each side,
   `CUT_BAND_PX`) holds the pane's drawn cells beside the line, each on its side; the cluster is the category most of
   them hold (ties to the smaller code; a cell of no category counts for none); the sides are its band cells on each
   side. A search (the cut's search, above) clusters that category alone at `CUT_LADDER` = 0.1, 0.2, 0.3, 0.5, 0.75,
@@ -238,8 +246,7 @@ it as Run does; the step replays with no gesture, Undo takes it back, an agent u
 **Gene scores have one implementation, in `numerics/scores/`.**
 
 The arithmetic of a gene score lives in the numeric library, once (`numerics/scores/`), and Compute's program
-`gene-score` computes with it; the Gene signature analysis scores through that program (below). Moved there from the
-analyses (`operations/gene-statistics.js`, `stats/module-score.js`, `operations/ucell.js`), with the same arithmetic:
+`gene-score` computes with it; the Gene signature analysis scores through that program (below). Its modules:
 
 - `column-moments.js`: a gene column's moments as the analyses take them: the Neumaier step `neumaierStep`, the one
   compensated sum of the analyses (`math-utils.js` `compensatedMean` and the markers' per-group sums call it),
@@ -275,9 +282,30 @@ the Gene signature analysis's other flavours (mean, median, mean z-score, UCell)
 record: `params` (flavour, values, target, control size, bins, seed, rank cutoff as the recipe has them), `gene_set`,
 `genes` (scored), `control_genes`, `missing_genes`, `constant_genes`, each by name. **Cell-cycle scores**
 (`score-genes-cell-cycle`, scanpy's `tl.score_genes_cell_cycle`) write `obs['S_score']`, `obs['G2M_score']`,
-`obs['phase']` (categories `G1`, `G2M`, `S`) and `uns['cell_cycle']` (the parameters and, of each list, the same
+`obs['phase']` (categories `G1`, `G2M`, `S`), `obs['phase_agreement']` (the share of the control draws that give the
+cell its phase; scanpy has no such column) and `uns['cell_cycle']` (the parameters and, of each list, the same
 record); one set of keys, a suffix moving all. Both run one program, `gene-score` (above), the cell cycle twice then
 `cell-phase` (new).
+
+#### The activity of pathways and factors
+
+**Activity** (`ulm`, decoupler's `mt.ulm`) scores each cell for every source of a network of genes: the
+t statistic of the slope of a line fitted over every gene held, the gene's value in the cell against its weight for the
+source (0 where it is no target). The network is a file of the library (PROGENy, CollecTRI), a person's own file, or
+edges a call hands over; the input kind `library` names it, and the recipe holds the file's digest. It writes
+`obsm['<network>_ulm']` (a data frame of the cells, float32, a column a source), on request
+`obsm['<network>_ulm_padj']` (Benjamini-Hochberg over the sources of the cell), and `uns['<network>_ulm']` (parameters,
+the file with its version and terms, the genes missing, the targets of each source).
+
+The program (`numerics/programs/ulm.js`) needs three sums a cell and, per source, the sum of weight times value over its
+targets. Only stored entries add to them, so its work is the entries that meet an edge, plus the cells times the
+sources. Read by cells, a row is scored as it passes, after a traversal that finds the genes held. Read by genes, the
+sums of the cells are held, **a part of the cells at a time**: as few parts as fit half of the memory left once the
+tables are counted (`takesRoom`), a traversal a part. The table is written in place, permuted from the traversal's
+order to the scope's within its own memory (`placeRows`).
+
+A table of hundreds of columns is kept in blocks of 4,096 rows, column after column (`computed-format.js`
+`FrameBlocks`): one column of a block is one page of the checksums, so coloring by one source reads that source alone.
 
 #### UCell in parts of the cells, and the module score's time
 
@@ -308,6 +336,8 @@ its options under the method's names (`ctrl_size`, `n_bins`, `random_state` for 
 UCell), `cells: 'all'`, `key_added: null` (the set's name, made portable), `if_exists: 'replace'`, `show: false`. Each
 is a step of its own, grouped with the run's step under "Run an analysis"; a step whose recipe is mounted finds its
 result as it is and computes nothing; one of another recipe replaces the field (Undo brings the earlier back). The
+result it reads is the one that answers the step, not the one asked in the step's words (`scoreResultOf`): a set scored
+in Compute with Automatic values, or with an option of another flavour changed, is the same score. The
 analysis then reads each score field at its pages' or groups' cells (`MultiVariableAnalysis.signatureOfScores`: the
 scores there, and the statistics `_computeBasicStats` made before) and draws them as before. A person's Run, an agent's
 `analysis.run`, a session's "computed again on open" and a replay take that one path.
@@ -319,18 +349,6 @@ another result's scores since makes the shown result stale (a reason of its own 
 restored one held, unshown, with the reason on its line, until it is run again: drawn from the field now it would show
 other scores than its statistics. A result whose scores are not made in this browser (a session opened elsewhere) is
 held the same way: a restore computes nothing, and reading the field would; Run computes it.
-
-Removed with it: `MultiVariableAnalysis.computeSignatureScore`, `_ensureGeneMoments`, `_ucellScores` and
-UCell's worker lease; `stats/signature-score.js` (`SignaturePageScorer`); the worker tasks only the signature used
-(`UCELL_SET_CONTEXT`, `UCELL_ADD_GENES`, `UCELL_FINISH`, `UCELL_CLEAR`, `COMPUTE_GENE_MOMENTS` and its handler
-`geneMomentsOf`); the gene stream's split delivery (each worker its range of cells, UCell's only) with
-`splitColumnsByCellRanges`, `lowerBoundOf`, `sparseEntriesOf`, `GeneRoute.generations`, `requireColumnDelivery`;
-`visitGeneColumnsHere`; `fillUnread`; `comparison-module.js` `computeSignatureScore`; the signature's derived results
-(`_publishDerivedResults`) and with them the `signature` owner of `registries/derived-results.js` and the registry's
-scores (no owner writes one: `getScores`, `keepCellsBelow`, `moveCells`, `clearScores` and their calls in
-`open-cells.js` and `view-context-viewer-sync.js`); the viewer protocol's `analysis` origin, in the three
-repositories, with Python's and R's `scores` option of a pull (the signature's scores are computed columns, pulled
-with `fields` under their keys).
 
 #### Computed columns on the viewer channel
 
@@ -417,9 +435,8 @@ Why by falling mean, not by median as the by-group diagnostic draws: under "name
 the quartiles are withheld (they are one cell's own value), and an order by them would still say their ranks; the mean
 is sent. The rows an agent reads first under `top` are where a score is highest.
 
-Refused, in a sentence naming them: a `by` that is no categorical field of the dataset or its computed results (the
-fields there are listed; a person's own annotation is not one a computation reads: `field.summary` summarizes it), and
-a result that wrote no column of the cells (the dendrogram, a PCA, a graph: their own tables answer).
+Refused, in a sentence naming them: a `by` that is no categorical field of the cells, the dataset's, a computed one or
+the person's own (those there are listed), and a result that wrote no column of the cells (the dendrogram, a PCA, a graph: their own tables answer).
 
 The data guard: `compute.result` was already classified (its tables' columns by name, `SINGLE_CELL_COLUMN`), so the
 `by` tables' `median`, `q25` and `q75` are left out under the switch and the means kept; a `by` field whose groups an
@@ -541,11 +558,11 @@ the names it gives, never its words. It times nothing: the scale spec times Suo.
 
 What it found on Suo:
 
-- On the 2-D UMAP the four cell types that cover most of the plot (Mid erythroid, Iron recycling macrophage,
-  Monocytes, LYVE1+ macrophage) give no clean split for a line across their long axis; the fifth, Primitive
-  erythrocyte, splits at resolution 0.1. A person tries the next type, as the spec does (up to ten); each miss records
-  nothing. The clean-split rule (each side's majority label at least 60% of its cells) decides it, and it depends on
-  where the line falls in the view: the default 3-D view split Monocytes in the gestures' own run.
+- Whether a line splits a cell type depends on where it falls in the view: the clean-split rule (each side's majority
+  label at least 60% of its cells) decides it. On the 2-D UMAP from the sample's published view, a line across the long
+  axis of each of the four types that cover most of the plot (Mid erythroid, Iron recycling macrophage, Monocytes,
+  LYVE1+ macrophage) gives no clean split, and from the default camera the first of them splits. The walk cuts along a
+  line computed to split ("Drawing on the plot" below).
 - The refinement keeps the type's name on the cells with no edge to another cell of the type (147 of Primitive
   erythrocyte's cells; its two largest parts hold 13,742 and 6,045), as the module says; every other part is
   `<type>,<k>`, and every other cell keeps its type.
@@ -716,14 +733,33 @@ What it found on Suo:
   why a dendrogram orders no group (`reason`) are keys beside the words, so a test, and any caller, tells one outcome
   from another by the key, never by the sentence: before, a cut whose band held no cluster and one whose cluster lay
   on one side were both "Draw across the cluster", which no test could tell apart, and the walks' helper
-  (`cutSomeCluster`) decided between a split and a miss by matching the line's words. The words a person sees are
-  unchanged; no key revealed a wrong one.
+  decided between a split and a miss by matching the line's words. The words a person sees are unchanged; no key
+  revealed a wrong one.
 - **A Scrub move shows its rung in the frame it runs in (2026-12-12)**, its rung prepared when the slider turns on;
   the view's refresh is drawn after that frame. One rung's recolor ran as the microtasks after the viewer's frame
   callback: the rung's preparation (totals, centroids: 8–10 ms on a rung's first visit at Suo), the colour write, the
   view refresh (1.4–4.9 ms, every move) in one burst of 21–36 ms of script, the colours drawn a frame later. Chromium
   at Suo, shared: frames of 50–55 ms in about 1 run of 10. Not chosen: accepting the frame as measured (a frame of the
   page's own about 5 ms over the bar, 1 run in 10).
+- **The walks start a join's line and draw a region where the gesture reads the category, found from the cells
+  (2026-12-20).** A join's end and a region read every drawn cell near the point, in front and behind (`nearCells`,
+  `LassoHitTest`); the pick shows only the front one. The specs' helper (`drawing-gestures.mjs` `heartOf`) places
+  the drawn cells by the pane's own projection (`getViewRenderState` at the pane's size, its principal point at
+  `projectionCenterNdcX`) and takes the place where the category is most of the cells within the gesture's reach
+  (`JOIN_END_PX`, `REGION_HALF`), among those the pick shows it at: where a person sees the category and the gesture
+  reads it. The middle of the category's picked places held only while a layout put no other cluster behind it: on
+  Pancreas rebuilt on the server, its starting view in 3-D, the line from Pre-endocrine's middle read Ductal.
+- **The walks cut along a line computed between two parts of a cluster (2026-12-22).** A line across a cluster's middle
+  splits it only where the view puts a boundary between two of Leiden's parts under it. The walks drew that line on the
+  largest clusters in turn, as a person tries the next, and so held by the camera: with Pancreas on the default view
+  every one of the four ran inside one part (Pre-endocrine's two sides 100% and 98% the same one), where "no clean
+  split" is the right answer; on its published view three of the four did. The specs' helper (`drawing-gestures.mjs`
+  `cutCluster`) dispatches the cut's own step at a resolution of the cut's ladder and undoes it, places the drawn cells
+  as `heartOf` does, and draws the line whose two sides two of those parts hold with the most cells to spare, a cell
+  the pointer's rounding could move counted against its side. The cut's search tests that resolution, so it must
+  answer it or a lower one, which the walk holds too. Where no line would split any cluster, the walk fails with each
+  cluster's cells and parts and its best line's two sides. Not chosen: more clusters tried (each miss is a search of
+  ten clusterings and proves nothing), or a camera set by the spec, which would hold only until the data changes.
 
 #### Gene scores in the numeric library, and the program `gene-score`
 
@@ -756,7 +792,7 @@ What it found on Suo:
 
 - **The gene list is an input kind of its own (`geneList`)**, named by a `gene-sets` option of one set (`single`). Its
   genes are matched to the gene names of the axis of the matrix read (`adapter.geneNamesOf`: the data mapping's gene
-  names column where it maps that axis, else the index; unique, as the app lists them) by the one name rule of the
+  names column where the axis has it, else the index; unique, as the app lists them) by the one name rule of the
   analyses (`resolveGenes`: exact, by case when exactly one name folds to it, an Ensembl accession of another version),
   so a score and a Gene signature of one list read the same genes. A gene asked twice is scored once (the analysis's rule; the design
   said "refused", the code never refused it). The plan places the list (`shape.geneLists[role]`: found genes in the
@@ -776,15 +812,24 @@ What it found on Suo:
 - **scanpy's control rule for the cell cycle** (scanpy's own rule): two module scores, each its own draw from every gene with the
   same seed, `ctrl_size = min(len(s_genes), len(g2m_genes))` of the lists **as given** (found and missing). Its lines
   hand scanpy the lists as given (found names, then the missing), so scanpy's control size is the same.
+- **A phase says how sure it is.** The draw of the controls moves every cell's score together, and decides the phase of
+  a cell near a border. The cell cycle draws its controls `PHASE_DRAWS` times, by the seed and those after it, in the one
+  read of the matrix (`gene-score` `draws`: the scores of each draw are, bit for bit, those of a run of that seed).
+  Scores and phase stay the seed's, so they are what one draw gives; averaging the draws would be another method than
+  scanpy's. `phase_agreement` is the share of the draws that agree with the phase, and the summary has the fewest and the
+  most cells of S and of G2M over them.
 - **A cell-cycle run where either list has no gene in the matrix is refused**, the refusal naming the genes
   found of each; scanpy fails on an empty list. On Suo: "of the 43 S phase genes it holds none, of the 54 G2/M phase genes 2 (PIMREG,
   GAS2L3)", PIMREG found through the rename.
 - **A module score with no control** keeps the list's mean, with a note.
-- **The values** are an option: Automatic, those Data mapping › Expression values shows (on a matrix of counts; else
-  as stored), or named (stored, normalized, log1p, normalized · log1p; normalizing needs counts and is refused on a
-  matrix of none). A result of Automatic reads the `expression` domain (out of date when the setting changes): the
-  choice says so itself (`reads: 'expression'` on the choice, read by `resolve.js` for any method). UCell reads the
-  values as stored (a rank is moved by neither transform).
+- **The values** are an option of every method that scores (`SCORE_VALUES_OPTION`, `kernels/scores.js` `scoreValues`):
+  Automatic, or named (stored, normalized, log1p, normalized · log1p; normalizing needs counts and is refused on a
+  matrix of none). **Automatic is counts log-normalized whatever is shown** (the owner's rule for every computation on
+  counts), and any other matrix as stored: of raw counts a mean follows the cell's depth and the list's few
+  highest genes, and a cell's phase the noise of a few counts. The analyses that show
+  a gene's values (coloring, filters, Detailed, Correlation) follow Expression values; nothing that computes a result
+  from many genes does. A result is out of date when the target it was normalized to changes, not when the display
+  does. UCell reads the values as stored (a rank is moved by neither transform).
 - **The matrix** left to Automatic is the mapped one (`MAPPED_MATRIX_OPTION`, `automatic: 'mapped'`), not the counts
   first as `MATRIX_OPTION`: a score is of the matrix a person looks at. `candidates.js` `matrixRead`, the form and the
   plan read the option's `automatic`.
@@ -797,12 +842,35 @@ What it found on Suo:
   the cell cycle's summary.
 - **Phase of a cell with no score**: none (scanpy calls it S). Phases compare float32 scores (scanpy float64).
 
+#### The activity of pathways and factors
+
+- **Automatic values are the scores'** (above): a line's t statistic of raw counts follows the depth of the cell.
+- **A gene counts when a scoped cell has a value of it.** decoupler counts a gene with any stored entry, a stored zero
+  too; a matrix with none stored gives the same numbers in both.
+- **The adjusted p-values are off by default** (the owner's word): they double the table, and activities are compared
+  between cells by their scores.
+- **The first `top` genes a pathway are offered for the networks listed in the order of their evidence**, PROGENy alone
+  today (`kernels/ulm.js` `RANKED`): those whose file gives each pair's adjusted p-value, to which `library-contract`
+  holds the list, since the form offers the option before the file is read.
+- **Two genes of a network that are one gene of the data count once, with the weight of the one named as the data names
+  it**, else of the first listed: one function for this method and Enrichment (`data/library/network-genes.js`), by one rule
+  with a cell type model's genes (`same-gene.js`).
+  decoupler matches exact names, so a network of an earlier name before the one in use gives that weight there too (1.44
+  for both networks in decoupler 2.3.1), and it refuses a pair listed twice; fgsea counts a gene once a set. In PROGENy
+  and CollecTRI at most five pairs meet so in human or mouse, none with two weights. *Weighed against:* the first listed
+  whatever its name (another weight than decoupler's); the mean of the two (a weight no file holds).
+- **The whole table is held in memory** and the price says so before the run, in place of spilling parts to disk:
+  its rows are put in the scope's order in place, which needs all of them.
+- **On handed-over buffers each worker holds the table**, so a large one runs on fewer workers there.
+- **A table colors the view by its first source** when it is shown; one looked at stays through a run again. All of
+  its sources are in one searchable list in the result's row, one list a table.
+
 #### UCell in parts of the cells, and the module score's time
 
 - **Parts, not a smaller context alone.** The context of a cell is K floats sorted, K slots and 2 (K + 1) counters;
-  narrowing its types would save at most a quarter, and on handed-over buffers every member's arena holds the whole
-  arena (known regressions, "on handed-over buffers every worker holds the whole arena"), so the count grows with the
-  members: 6.40 GiB at Suo on 7 workers. Taking the cells in parts bounds it on both transports.
+  narrowing its types would save at most a quarter, and on handed-over buffers every member's arena then held the whole
+  arena, its context included (known regressions, "on handed-over buffers every worker holds the whole arena"), so the
+  count grew with the members: 6.40 GiB at Suo on 7 workers. Taking the cells in parts bounds it on both transports.
 - **The part's rule follows the stream, not the room.** The planner (`kernel-run.js` `planFor`) chooses workers by
   the room and does not know a program's parts, and a program's shape does not know its transport or members. A rule
   of the program's own shape keeps the share rule (`whole`): for a share of the cells the cells and the entries scale
@@ -848,7 +916,7 @@ table of full traversals).
 - **`analysis.run` reads `computed`** where the mode computes (`reading`), so a step of it is stale when a score it
   read changes; its declared `reads` gained `computed`.
 - **The person's Run is a dispatch** (`ComparisonModule.requestRun`, set by `analysis/actions.js`), so its compute
-  steps are recorded and grouped as an agent's are; the Run button says "Running…" from the click, through the scores.
+  steps are recorded and grouped as an agent's are; the line at Run says the run from the click, through the scores.
 - **A restore never computes.** The analyses' rule (a result is never a reason to read a column whose values are not
   here) holds: a result whose scores are not made here is held, said, and given back as it was.
 - **The viewer channel's `analysis` origin removed**: its one user was the signature, whose scores reach a
@@ -881,42 +949,42 @@ table of full traversals).
 #### The dendrogram and the one hierarchy module
 
 - **Bit for bit with scanpy, not to float rounding.** Every number of the record equals scanpy 1.11.5's (pandas
-  2.3.3, scipy 1.16.3) on Pancreas' `clusters` (every column and the first 10 of `X_pca`) and Suo's 69 cell types on
-  `scanvi`, for each of the three correlations and three linkages: 27 configurations. That needed four things the
-  plan did not know:
+  2.3.3, scipy 1.16.3) on the references' platform (Linux on x86-64, the server's image on an AMD EPYC 9745 node,
+  `amd_epyc_9745`: {ref}`compute-record-prepare`) on Pancreas' `clusters` (every column and the first 10 of
+  `X_pca`) and Suo's 69 cell types on `scanvi`, for each of the three correlations and three linkages: 27
+  configurations. That needed three things the plan did not know:
   - **The means are float32 Kahan sums.** pandas' `group_mean` of a float32 frame sums in float32 with Kahan's
     compensation, cell after cell, and divides in float32 (`_libs/groupby.pyx`). A float64 sum rounded once (the
     first reading) differs in 111 of Pancreas' 400 means. The program sums each column of each group in
     float32 (`Math.fround` on every operation), cells in order, one unit a block of columns, so the sums do not
     depend on the workers; a group's count is cast to float32 as pandas casts it.
-  - **pandas' Pearson is fused on arm64.** `nancorr`'s Welford loop is compiled with each update contracted into a
-    fused multiply-add in the arm64 wheels (this machine): the loop rounded twice differs from pandas in 28 of 64
-    Pancreas entries, fused in 0. JavaScript has none, so `numerics/fused-multiply-add.js` computes IEEE's
-    `fusedMultiplyAdd` exactly from `+ − ×` and the bits of a double (Dekker's product, Boldo and Melquiond's
-    correctly rounded sum of three with rounding to odd; BigInt beyond the safe range). An item's running mean,
-    deviations and sum of squares are its own, so a pair costs one fused dot product. The x86-64 wheels round twice:
-    there scanpy's correlations can differ from Cellucid's in the last bit (said in the method's differences).
+  - **Each update is rounded as the references' platform rounds it: twice (2026-12-20).** pandas' Pearson
+    (`nancorr`'s Welford loop: `meanx += 1. / nobs * dx`, `covxy += (vx - meanx) * dy`) and scipy's average update
+    (`(n_x d_xi + n_y d_yi) / (n_x + n_y)`) are compiled loops. Their x86-64 wheels round each update after the
+    product and again after the sum, which is what JavaScript's `a * b + c` does. Their arm64 wheels (an Apple
+    silicon Mac) contract each update into a fused multiply-add, which rounds once, so scanpy there can differ in the
+    last bit: on the Mac the loop rounded twice differed from pandas in 28 of 64 Pancreas entries, and only
+    `fma(n_x, d_xi, n_y·d_yi)` matched all 144 of scipy's linkage cases. The references are made on x86-64 because
+    that is where the project runs now: the server's image, one CPU type, the platform every reference of a
+    third-party package is written and checked on (the Mac that made the first ones is gone). So the dendrogram
+    rounds twice, like the plots, in plain arithmetic, and the exact fused multiply-add that emulated arm64
+    (`numerics/fused-multiply-add.js`) went with it. An item's running mean, deviations and sum of squares are its
+    own, so a pair costs one dot product.
   - **Ties are scipy's.** Spearman's and Kendall's correlations of 24 columns tie often (Suo: 1,352 and 2,201 equal
     distances), and the old agglomeration (the global minimum, ties to the smallest numbers) then made other merges
     than scipy. Pancreas and Suo hold such ties, so scipy's algorithms are ported statement for statement: `nn_chain` for
     complete and average, `mst_single_linkage` for single, then its stable sort by height and its `label`. They are
     the module's one linkage, for the plots too.
-  - **scipy's average update is fused too.** `(n_x d_xi + n_y d_yi) / (n_x + n_y)` is compiled as
-    `fma(n_x, d_xi, n_y·d_yi) / (n_x + n_y)` in scipy's arm64 build: only that form matches all 144 reference cases
-    (the plain form and the other fusion each miss 7).
-- **Spearman and Kendall are exact without fusion.** Spearman's ranks are half-integers centred on `(N + 1) / 2`,
+- **Spearman and Kendall are exact on any platform.** Spearman's ranks are half-integers centred on `(N + 1) / 2`,
   whose products and sums are exact; Kendall is scipy's tau-b (pandas calls `kendalltau`), counted in integers and
   divided by two square roots in scipy's order (the pair's smaller item first).
 - **Leaf order is scipy's everywhere.** A node's smaller child is drawn first, so the dot plot's dendrogram
   order and the heatmap's leaves are scipy's. Pancreas' Pearson/complete order moves from Ductal, Ngn3 low EP,
   Ngn3 high EP, Pre-endocrine, Epsilon, Beta, Alpha, Delta to Ductal, Ngn3 low EP, Ngn3 high EP, Delta, Beta,
   Alpha, Pre-endocrine, Epsilon (scanpy's). No existing test or spec pinned an order that moves.
-- **The one Pearson, two roundings.** The plots' correlation distance is one minus the same pandas
-  Pearson, by the same functions, and their average linkage is scipy's update; but the plots round each update twice
-  (pandas' and scipy's x86-64 arithmetic) where the dendrogram fuses it. Fused, the dot plot's order (computed on the
-  page's thread) took 218 ms at 300 groups × 300 genes, over the 50 ms frame bar, and the Genes panel's correlation
-  about sixteen times its CPU; the plots hold to no reference that fuses. The rounding is the functions' `fused`
-  argument, so the choice is two call sites.
+- **One Pearson, one rounding.** The plots' correlation distance is one minus the same pandas Pearson, by the same
+  functions, and their average linkage is scipy's update, each update rounded twice as the dendrogram's: two items'
+  correlation is the same double in a plot and in the dendrogram.
 - **The cells' order.** The reader hands a computation the cells in their original order
   (`cellucid_original_position`), the order of the dataset a Cellucid-ready file was prepared from; the reference
   is computed in that order. scanpy reading a priority-ordered file sums its means in the stored order, which differs
@@ -1034,12 +1102,28 @@ the ladder of 8 takes 15.19 s (the cut's search, below).
 **Leiden's rate on a ladder.** A ladder's resolutions run at once, one a worker, each walking its graph through memory
 the others walk too. In one page at Suo (Chromium, the sources, load 17 to 22), one resolution alone took 345 ns a count
 of `iterate` (shared) and 349 (handed); the ladder of 8, 579 and 600 ns a rung: each rung 1.68 to 1.72 times slower.
-`iterate` is stated so (`numerics/program.js` `StatedRate`): 210 ns alone, and 21 more for each other worker beside it
-(210 × 1.70 = 357 on 8). The ladder's first price went from 7.1 s (0.48 to 0.50 of its time) to 10.8 s: 0.72 of
+`iterate` is stated so (`numerics/program.js` `StatedRate`): a rate alone, and a part more for each other worker beside
+it. With 210 ns and 21 the ladder's first price went from 7.1 s (0.48 to 0.50 of its time) to 10.8 s: 0.72 of
 15.07 s shared and of 14.93 s handed, alone at loads 7 to 11; the cut's search from 0.69 to 0.74 (shared) and 0.59 to
 0.61 (handed) to 0.92 and 0.78; one resolution alone is priced as before (7.1 s for 10.5 to 10.6 s in that page).
 Once a ladder has run, a single resolution is priced from it at the pace alone (`kernel-run.js` `acrossWorkers`), no
 longer at the ladder's pace divided among eight.
+
+**An entry takes longer once the graph is past the processor's cache** (2026-12-22, one thread in Node). An iteration
+visits the vertices in a random order and their neighbors lie anywhere. The graph of 10,000 cells of Suo copied side by side,
+so that a cell's work is the same at every size, took of one count of `iterate`:
+
+| Cells | 10,000 | 70,000 | 280,000 | 560,000 |
+| --- | --- | --- | --- | --- |
+| EPYC 9745 (32 MB of cache for its cores), ns | 103 | 112 | 147 | 166 |
+| Xeon Gold 6248R (35.75 MB), ns | 144 | 156 | 221 | 242 |
+
+Both follow the share of the walk that is past the cache: an entry is counted as `1 + 0.8 · max(0, 1 − 32 MiB / bytes)`,
+the bytes being 8 an entry and 134 a vertex (`leiden.js` `walkedEntries`; 84 MB at the 280,000 cells, 169 at the
+560,000). What is left of parts of Suo from 70,000 cells to all of them is flat, 150 to 167 ns. The rate stated for an
+entry in the cache is 205 ns alone and 26 more for each other worker beside it. The neighbor search's rounds and UMAP's
+epochs do not follow the cache so ({ref}`compute-record-neighbors`, {doc}`03_numeric_library`), so the rule is
+Leiden's own.
 
 #### The cut's search
 
@@ -1150,6 +1234,17 @@ times for 111 moves (coalesced), outside the frame. The clustering row alone, 10
   module exact 2.7e-7 (bar 9.5e-7); at control size 50, 0.0735 from scanpy's mean (its spread up to 0.0853); phases
   86.37% agreement with scanpy's seeds (its least self-agreement 85.19%); all 97 Tirosh genes found; 15.0 s for the
   three runs in one Node thread (load 16–18).
+- **What the values change** (15,528 islet cells of four donors, a matrix of counts, scanpy 1.11.5, three seeds): cells
+  in G2M on raw counts 215, 336 and 515, on log-normalized values 441, 487 and 516. A phase called on raw counts is
+  that called on log-normalized values in 87% of the cells; two seeds on the same values agree in 89%.
+- **What the seed changes** (PBMC 10k, log-normalized values; the page over 13 seeds, scanpy 1.11.5 over 20): G2M in 469
+  to 1,330 cells of 11,769 here, 472 to 1,204 in scanpy. The controls' mean moves all cells' scores together: G2M_score's
+  mean over the cells goes from -0.063 to -0.036 with the seed and gives the count of G2M (correlation 0.99), and one
+  seed's scores moved by that difference alone give 469 to 1,506. S_score's moves by 0.002. Two seeds agree in 86% of
+  the cells; those within 0.01, 0.01 to 0.02 and 0.02 to 0.05 of a border change phase in some seed in 99, 68 and 9%.
+- **What ten draws cost** (Chromium, eight CPUs, one draw against ten in turns): PBMC 10k 3.4 s against 3.9 s; Suo's 560,646
+  cells, two lists of its own genes, 70 s against 88 s, near the most it can be, as most of its 1,800 genes are then controls.
+  `phase_agreement` is below 1 in 4,329 of the 11,769 cells of PBMC 10k.
 - **The page, Suo** (Chromium, a list of 100 of its 5,103 genes, every flavour, both transports; the machine shared, load 7 to 9,
   eight workers): a module score 2.79 s (priced 1.90 s) shared, 2.89 s (2.14 s) handed; mean 0.25 s, median 0.20 s,
   mean z-score 0.18 s; UCell 3.02 s (2.69 s) shared, 6.09 s handed; a module score of another seed 2.61 s. Longest
@@ -1159,6 +1254,31 @@ times for 111 moves (coalesced), outside the frame. The clustering row alone, 10
   ucellSort 3.4 / 3.6, ucellCount 11.5 / 16, cells 1.4 / 1.9, place 3.8 / 4.3. `sums` and `rows` (a matrix read by
   cells; Suo is stored by genes) and `setup` and `zscores` (too few counts to say more than a call's cost) stay as
   stated in Node.
+
+#### The activity of pathways and factors
+
+- **Validation**, cells of the 10k PBMCs and of Pancreas with PROGENy and CollecTRI against decoupler 2.3.1. The
+  arithmetic (`numerics-activity`): a score within 1e-9 of its size (of 0.01 where it is nearer 0), its p-value within
+  1e-10 of SciPy's. As written, by genes, by cells and in parts (`compute-validation-ulm`): scores and adjusted
+  p-values within 1e-6; decoupler rounds both to float32, so nothing finer can be said of the adjusted ones.
+- **The page** (Suo's immune cells, raw counts of 31,867 genes; Chromium, 6 workers of an AMD EPYC 9745 with 8 CPUs,
+  48 GB, and 64 GB for a million cells; a matrix kept by genes; the memory is the run's own count):
+
+  | Cells | Network (sources scored) | Shared | Handed over | Memory, shared |
+  | --- | --- | --- | --- | --- |
+  | 10,000 | PROGENy (14) | 3.2 s | 3.7 s | 257 MB |
+  | 10,000 | CollecTRI (761) | 3.8 s | 3.9 s | 348 MB |
+  | 100,000 | PROGENy (14), values as stored | 23 s | 24 s | 277 MB |
+  | 100,000 | CollecTRI (835) | 27 s | 36 s | 1.3 GB |
+  | 1,000,000 | PROGENy (14) | 283 s | 310 s | 518 MB |
+  | 1,000,000 | CollecTRI (770) | 923 s, in 3 parts | 925 s, on 1 worker | 5.5 GB |
+
+  Counts are log-normalized but where the row says otherwise. Of the 923 s, 171 s are the program's phases; the rest
+  is reading the matrix three times. On a node whose every thread is busy, reading takes about twice as long: 100,000
+  cells with CollecTRI took 43 to 54 s shared and 49 to 63 s handed over there. Of a matrix kept by cells, 10,000 cells take 1.0 to 1.2 s shared and 1.3 to 1.5 s
+  handed over.
+- **Coloring by one of 761 sources** takes 25 to 65 ms at 10,000 cells, 95 to 140 ms at a million.
+- **Rates**: the medians of those runs' phases, ns per count per worker (`numerics/programs/ulm.js` `rates`).
 
 #### UCell in parts of the cells, and the module score's time
 
@@ -1215,8 +1335,15 @@ per computed column), and a background read is the page's own field read.
   whole program inline 80–100 ms for each of the nine configurations, bit for bit with scanpy's record
   These are its stated rates. The prototype's float64 means took 16.5 ms; the float32 Kahan
   sums cost about four times that, in workers.
-- The fused multiply-add: about 15 ns an update against 1 ns for `a * b + c` (load 20–35). Fused in the plots it
-  cost the Genes panel's correlation distances 17 → 275 ms at 690
+- **Rounding twice in place of the fused multiply-add** (2026-12-20; AMD EPYC 9745, Node 26.13.1, one thread; the
+  module before and after in one process, interleaved, median of 31 runs, on two nodes; the new bits equal the old
+  module's twice-rounded path): pandas' Pearson 15 to 31 times faster (69 groups × 24 columns 1.0–1.2 → 0.07–0.08 ms,
+  1,000 × 50 433–528 → 22–26 ms, 100 × 2,000 274–327 → 8.8–10.5 ms), average linkage 1.6 to 6 times (69 items
+  0.48–0.75 → 0.12–0.15 ms, 3,000 items 181–251 → 96–155 ms), and the link unit at Suo's shape 1.09–1.34 → 0.087–0.103
+  ms (9.5–11.7 → 0.8–0.9 ns a pair-column). The program's stated link rate is the measured one above scaled by that
+  change: 17 → 1.3 ns, so its four rates stay of one machine.
+- The fused multiply-add, while the dendrogram used it: about 15 ns an update against 1 ns for `a * b + c` (load
+  20–35). Fused in the plots it cost the Genes panel's correlation distances 17 → 275 ms at 690
   genes × 69 groups and 306 → 5,023 ms at 3,000 × 69, and the dot plot's order 8.6 → 218 ms at 300 × 300; rounded
   twice, with the terms laid out contiguously (four pairs a read, as before) and the chain's index arithmetic
   hoisted, the plots now take 15 ms and 8 ms (690 × 69 distances, linkage; before 17 and 6), 270 ms and 78 ms
@@ -1265,6 +1392,9 @@ The agents' tools are held within the Compute tools' ceiling (`compute-tools-bud
 - The tip's numbers (24 px, 60%, the ladders) written in the tip's words: the constants live in the gesture modules
   (the interface layer), which the tip registry (the model layer) cannot import; the tip says what each does and the
   docs and this record give the numbers.
+- The walks' join and regions placed where the pick shows the category most purely within the gesture's reach: on
+  the 3-D Pancreas view the front cells there were Pre-endocrine and the cells behind them Ductal, so the join still
+  read Ductal, in Chromium and WebKit; replaced by the place found from the projected cells.
 
 #### Gene scores in the numeric library, and the program `gene-score`
 
@@ -1306,6 +1436,11 @@ Show when done would not reach a notebook's pull until the person coloured by it
   about 20% faster under the load measured; not worth a second formulation.
 - Every update fused in the plots too (one arithmetic for the dendrogram and the plots): the dot plot's order over the frame bar at
   300 × 300 and the Genes panel's correlation about sixteen times its CPU (above); the plots round twice.
+- The dendrogram fused, as pandas' and scipy's arm64 wheels compute it, with an exact fused multiply-add of its own
+  (`numerics/fused-multiply-add.js`): scanpy's bits on the Mac that made the first references, at about fifteen times
+  the cost of an update rounded twice. The references made again on x86-64 (2026-12-20) round twice, and against
+  them it missed in the last bit (`compute-validation-dendrogram` on Pancreas and Suo, `numerics-hierarchy`'s average
+  linkage); it went, with the module.
 
 #### The dot plot and the heatmap ordered by the dendrogram
 
@@ -1375,10 +1510,20 @@ Show when done would not reach a notebook's pull until the person coloured by it
 - Gene suggestions in the editor are the mapped matrix's names; a list for another matrix is matched to that matrix's
   names when the run is planned.
 
+#### The activity of pathways and factors
+
+- A large network over a million cells of a matrix kept by genes reads it once a part of the cells: a Zarr store kept
+  by cells is scored as it is read.
+- The first price in a browser is low by up to a factor of two at 10,000 cells, until a run has measured the reading.
+- Before a network is downloaded a run is priced at the sources the library's list counts, of which fewer have enough
+  targets in the data (1,185 of CollecTRI against 770 scored): what it holds and how often it reads the matrix are said
+  as "up to", and a million cells were priced at 24 minutes for the 15 they took.
+
 #### UCell in parts of the cells, and the module score's time
 
-- On handed-over buffers each member's arena still holds every member's part of the context (known regressions'
-  entry on the whole arena); the parts bound it, the fix there would let a part be larger.
+- On handed-over buffers each member holds only its own units' part of the context, which is owned state
+  ({doc}`05_engine_and_worker_gang`, 2026-12-20): a gang holds it about once. The parts still bound it, by the stream's
+  rule above, where a part could now be larger.
 - Where the stream is not resident (a room that does not hold it), each part reads the matrix twice.
 - The module score's time at Suo is the read's; it moves with the reader and the host, not with the program.
 
@@ -1396,9 +1541,9 @@ object); the host replaces it with the same content.
 
 #### The dendrogram and the one hierarchy module
 
-- Bit-equality holds with scanpy's arm64 builds; on x86-64 its correlations (and average linkage's updates) can
-  differ in the last bit. The plots round twice, so their correlation of two items can differ in the last bit from
-  the dendrogram's of the same two.
+- Bit-equality holds with scanpy on the references' platform (x86-64). scanpy on arm64 (an Apple silicon Mac) fuses
+  pandas' Pearson updates and scipy's average update, so its correlations and average linkages can differ there in
+  the last bit (said in the method's differences).
 - A latent stored in float64 is read as float32 (the reader's latent), so its means are a float32 latent's.
 
 #### The dot plot and the heatmap ordered by the dendrogram
@@ -1426,9 +1571,10 @@ object); the host replaces it with the same content.
 | Drawing on the plot | `app/compute/ui/gestures/` (`draw-mode.js`, `cut.js`, `join.js`, `separate.js`, `scrub.js`, `words.js`), `define-method.js` (`gestures`, `GESTURE_NEEDS`) | `compute-gestures-contract`, `sidebar-control-kit-contract` (the slider field's `flush`); browser `compute-gestures.spec`, `compute-clustering-suo.spec` (Suo) |
 | Gene scores in numerics | `numerics/scores/`, `numerics/programs/gene-score.js` | `numerics-gene-score`, `analysis-score-genes-parity` |
 | The score methods | `app/compute/methods/score-genes.js`, `score-genes-cell-cycle.js`, `kernels/scores.js`, `numerics/programs/cell-phase.js`, `data/gene-sets/cell-cycle.js`, `resolve.js` (`placedGeneList`) | `compute-validation-score-genes`, `compute-validation-score-genes-cell-cycle`; browser `compute-clustering-suo.spec` (a set scored and colored by at Suo; the cell cycle refused at Suo naming the genes found; on Pancreas scored, `phase_2` colored) |
+| The activity of pathways and factors | `app/compute/methods/ulm.js`, `kernels/ulm.js`, `app/compute/library-inputs.js`, `data/library/network-genes.js`, `numerics/programs/ulm.js`, `numerics/enrichment/ulm.js`, `data/kept/computed-format.js` (`FrameBlocks`), `landing.js` (`elementsToShow`), `ui/computed-list.js` (`colorPart`) | `compute-validation-ulm`, `compute-library-inputs-contract`, `library-contract`, `numerics-activity`, `computed-store-contract`; browser `compute-activity.spec`, `compute-first-class-clustering.spec` |
 | Gene signature on the method | `app/analysis/options/signature-options.js` (`signatureComputes`), `shared/signature-scores.js`, `stats/multi-variable-analysis.js` (`signatureOfScores`) | `analysis-signature-score`; browser `analysis-signature-run.spec` |
 | Computed columns on the channel | `app/viewer-host/results.js`, `data/viewer-protocol.js` (`VIEWER_RESULT_ORIGINS`) | `viewer-protocol-contract`, the packages' protocol tests |
-| The dendrogram | `numerics/hierarchy.js`, `numerics/fused-multiply-add.js`, `numerics/programs/group-means.js`, `app/compute/methods/dendrogram.js`, `kernels/dendrogram.js` | `numerics-hierarchy`, `compute-validation-dendrogram`; browser `compute-clustering-suo.spec` (the dot plot of Suo's 69 cell types ordered by it) |
+| The dendrogram | `numerics/hierarchy.js`, `numerics/programs/group-means.js`, `app/compute/methods/dendrogram.js`, `kernels/dendrogram.js` | `numerics-hierarchy`, `compute-validation-dendrogram`; browser `compute-clustering-suo.spec` (the dot plot of Suo's 69 cell types ordered by it) |
 | The plots ordered by a dendrogram | `app/analysis/shared/dendrogram-order.js`, `data/anndata/dendrogram-record.js`, `analysis/ui/analysis-types/dotplot-ui.js`, `analysis/genes-panel/genes-panel-controller.js`, `analysis/comparison-module.js` (`readUns`) | `dendrogram-order-contract`; browser `analysis-dotplot.spec`, `compute-first-class-clustering.spec` (`dotplot`) |
 | The agents' side | `app/compute/diagnostics.js` (`tableBy`), `app/agent/bridge/data-guard.js`, `app/agent/instructions.js`, the dispatcher's required estimates | `compute-result-by-contract`, `agent-data-guard`, `agent-providers` |
 | First class | `scripts/generate-history-golden.mjs`, `scripts/generate-clustering-fixtures.py`, `scripts/check-scanpy-reads-copy.py`, `tests/browser/helpers/compute-first-class.mjs` | the golden's tests in three repositories; browser `compute-first-class-clustering.spec` |

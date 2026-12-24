@@ -4,7 +4,7 @@
 **Time:** 20–40 minutes  
 **What you'll learn:**
 - The exact "saved vs not saved" list for `.cellucid-session` files
-- The sixteen parts of the state each step records
+- The eighteen parts of the state each step records
 - Which parts depend on the dataset and why an identity mismatch refuses everything
 - How to check a load quickly
 
@@ -16,22 +16,21 @@
 
 ## Quick summary (read this if you only have 60 seconds)
 
-A session file holds the **history** of the dataset shown, as far as **Share…**
+A session file holds the **history** of the dataset shown, as far as **Save…**
 includes it ({doc}`../m_state_history/06_sharing_and_replay`):
-- the trackers and branches ticked (by default every tracker with its main
+- the histories and branches ticked (by default every history with its main
   branch and the branch it shows), with all of their steps, including steps
   you undid, and their groups;
-- the step each tracker shows, and which tracker is in use;
+- the step each history shows, and which history is in use;
 - for each step: what was done (the action and its settings, by name), who did
   it (you, an agent by its name and model, or a notebook), when (exact, dates
   only or no times, as chosen), and the value of every part it changed, before
   and after;
 - notes and bookmarks (unless left out), conversations with agents and
   Recently deleted (only when ticked), analysis results (or only their
-  settings, to compute on open: once the file opens, each analysis shown at
-  its step is run again as a step by *Session*, and you are told why when its
-  inputs differ from the shared result's; one not shown is left with its
-  settings and tried again at the next opening);
+  settings, to compute on open: once the file opens, each analysis at
+  its step is run again as a step by *Session*, its row open or not, and you
+  are told why when its inputs differ from the shared result's);
 - what Compute made ({doc}`../h_analysis/14_compute_methods`): each result
   by its recipe (the method, its parameters, what it read, the cells it ran
   on), and its values (the column, the embedding, the graph) when the file
@@ -39,31 +38,50 @@ includes it ({doc}`../m_state_history/06_sharing_and_replay`):
   **Intermediates** the neighbor graphs, PCAs and other arrays computed on the
   way (**What's inside** names them by their methods).
   A result that travels as its recipe is listed as before and computed again
-  the first time its values are needed.
+  the first time its values are needed, and its clusters may come out different
+  ({ref}`below <session-clusters-came-out-different>`). So is one with a value for each gene
+  (highly variable genes, loadings, trends) on a dataset that lists other genes, or
+  the same ones in another order: the page says so. One whose values travel says which
+  version of each method made them: opened in a Cellucid where a method is
+  another version, it shows what was saved, marked **Out of date**, and nothing
+  is computed until you run it again;
+- the gene sets or the network you opened from a file of your own
+  ({doc}`../h_analysis/20_gene_set_library`), when a step used it: **Your files**
+  includes them (as chosen at first) or leaves them out, and then the file names
+  them only. An entry of Cellucid's library is named with its version, never
+  carried: it can be downloaded again.
 
 **Current state** writes one step holding what is shown, with no notes,
 conversations, agents or times; **Steps only** writes the steps without cells
-or values, a plan to replay on any dataset.
+or values, a plan to replay on any dataset; **Starting view** writes what your
+own catalog opens the dataset on ({ref}`own-catalog-starting-view`).
 
-At every step, these sixteen parts are kept:
+At every step, these eighteen parts are kept:
 - **cells to open**: every cell or a subsample, and how many cells genes are
   read for ({doc}`../b_data_loading/21_subsampled_loading`);
+- **computed data**: the results of **Compute** the dataset is shown with, each
+  by its recipe, with its values as **Results** chooses (above;
+  {doc}`../h_analysis/14_compute_methods`);
 - **data mapping**: which stored embeddings and arrays are plotted and read
   ({doc}`../b_data_loading/13_data_mapping`);
 - **expression values**: whether the genes are shown and analyzed normalized
   (to 10,000 counts per cell, or to the median of the cells' totals, kept as
   the number it was taken as) and/or `log1p` (Data mapping › Expression
   values);
-- **fields and labels**: renamed fields and categories, deleted fields, and
-  fields you made or a notebook pushed, with their values;
+- **fields and labels**: renamed fields and categories, the order you gave to
+  categories, deleted fields, and fields you made or a notebook pushed, with
+  their values;
 - **gene sets**: made in the app or pushed by a notebook;
 - **views**: the kept views, their layout, the focused view, linked cameras,
-  the embedding each view shows, centroid points and labels;
+  the embedding each view shows, centroid points and labels, and how tissues
+  are shown: which way up, the length of a unit, the scale bar, how strong
+  the image is
+  ({doc}`../c_core_interactions/10_tissue_sections`);
 - **active field**: what each view is colored by, a field or a gene;
 - **filters**, per view: hidden categories, continuous ranges, outlier and
   missing-value filters, and **filter by cell count**;
-- **colors**, per view: category colors, color maps, color ranges, log
-  scale, Gray for zero;
+- **colors**, per view: category colors, Small groups on top, color maps, color
+  ranges, log scale, Gray for zero;
 - **hidden cells**, per view: cells hidden one by one;
 - **highlights**: highlight pages and their groups of cells;
 - **cameras**, per view, with the navigation mode;
@@ -72,8 +90,11 @@ At every step, these sixteen parts are kept:
   settings, overlays, render mode, …) and every Figure Export setting;
 - **analysis**: the analysis panel and floating analysis windows, with their
   settings and results;
+- **figure page**: its size, letters and rows, and every panel with the picture
+  it was drawn as ({doc}`../k_figure_export/10_figure_page`);
 - **layout**: docked and floating panels and where they float, open sidebar
-  sections, the sidebar, and the theme.
+  sections, the open row of Analysis and what of its options is open, the
+  sidebar, and the theme.
 
 Also in the file: where the dataset opens from (unless you chose **Name
 only**), the cells it was saved on, the dataset fingerprint, every observation
@@ -179,17 +200,31 @@ coloring field and filters as the live view's.
   categorical field and its threshold, missing values hidden, a field's filter
   switched off, and **filter by cell count** (a category keeping only some of
   its cells shown);
-- colors: category colors, color maps, color ranges, log scale, Gray for
-  zero;
+- colors: category colors, Small groups on top, color maps, color ranges, log
+  scale, Gray for zero;
 - cells hidden one by one.
 
 Only what differs from how the field opened is recorded, so a session stays
 small however many fields you looked at. A color range is measured against
 the data, not against the filter.
 
+(session-clusters-came-out-different)=
+**When clusters come out different.** Clusters that are computed again on
+opening can come out different, for example in another version of Cellucid. The
+view then shows the new ones, and cluster 3 is not the cluster 3 you saved. So a
+filter, colors, names or order you gave to clusters are left out, and one line says so:
+*The filter on "leiden" is left out: its clusters came out different here.* A
+highlight made from a cluster keeps its cells and its label. An analysis set to
+compare such a cluster asks you to choose again
+({ref}`how <analysis-category-gone>`). Labels with names,
+such as cell types from reference mapping or CellTypist, keep their filters,
+colors and names, applied by name. To have clusters open exactly as you saved
+them, save the file with **Results** at **Include**.
+
 ### Fields and labels
 
 - renamed fields and renamed categories;
+- the order you gave to a field's categories;
 - deleted fields;
 - fields you made (or a notebook pushed): their definition, and their values
   per cell by original position.
@@ -220,17 +255,28 @@ and overlays. A restore applies each exactly as a choice made by hand.
   for (250,000 until you move it), not the count it shows: its range is the
   graph's visible edges, read only once edges are shown, so a restore keeps
   your number and the slider shows as much of it as the graph allows.
-- Every **Figure Export** setting is saved: plot size and preset, the frame,
+- **Point size**, **Level of detail (LOD)** and **Frustum culling** record what
+  you chose, or, until you choose, that they are automatic: opened elsewhere,
+  the point size follows the cells that are open there, and the other two are
+  turned on only if that device needs them.
+- **Background**, **3D lighting** and **Atmospheric fog** record what you chose,
+  or, until you choose, that they follow: the background the theme, the
+  lighting and the fog each view's dimension (none in 1D and 2D). So neither changing the theme nor
+  switching a view's dimension is a change of a setting.
+- Every **Figure export** setting is saved: plot size and preset, the frame,
   background, font and text sizes, title and axis labels, axes, legend and its
   position, orientation, depth sorting, reference grid, selection emphasis,
-  colorblind preview, download format, DPI, SVG strategy, and **Export all
+  colorblind preview, download format, DPI, vector point strategy, and **Export all
   views**.
 - Saved settings are read one at a time. A value this version of Cellucid
   cannot use — a control removed since the file was saved, a choice the
   control no longer offers, a Figure Export value no version has — keeps
   the setting as it is shown, and one notice says which (`2 saved settings
   could not be used and stay as shown`, each with its reason under
-  **Details**); every other setting is restored. A dataset's starting view is
+  **Details**, until you dismiss it); every other setting is restored. A
+  session file's load says it in its one outcome notice (`Session restored
+  but for 1 part. 2 saved settings could not be used and stay as shown.`),
+  never beside `Session fully restored`. A dataset's starting view is
   read the same way. A setting added since the file was saved keeps its
   value. The Figure Export settings are one record
   with a version: a record of any version but today's is refused whole (one
@@ -289,8 +335,12 @@ Four sidebar controls set to non-default values before the session was shared.
 :width: 496px
 
 The same four after the session was loaded into a freshly started app that began at the
-defaults. Walked through step by step in {doc}`03_save_restore_ux`.
+defaults.
 ```
+
+A control counts as restored only when what it drives has followed it. If the
+panel shows `Light` while the viewer still draws at `Full`, that is a defect:
+report it.
 
 ### Analysis
 
@@ -300,14 +350,15 @@ defaults. Walked through step by step in {doc}`03_save_restore_ux`.
   result, and its place and size.
 
 Results that are expensive to compute (differential expression, marker genes,
-gene signatures, correlation, dot plot, composition) are stored with the
+gene signatures, correlation, dot plot, samples, composition) are stored with the
 session, genes and categories by name, so they come back without being run
-again. A result is saved with what it was computed on, so it comes back
-current, or marked **Out of date** when that has changed on the page it is
-loaded into. A result comes back with the groups it was computed on, whatever
-its field holds now; it is refused only when it names a gene the open dataset
-lacks. A result's plot is drawn when its panel is shown;
-the load never waits for that.
+again. A result is saved with what it was computed on and which version of its
+method made it. Loaded where either is another now, it shows its saved numbers
+and is marked **Out of date** ({ref}`what that says <analysis-other-version>`).
+A result comes back with the groups it was computed on, under the names they had
+when it was saved, whatever its field holds now; it is refused only when it names a gene the open dataset lacks. A result's
+plot is drawn when its panel is shown; the load never waits for
+that.
 
 The per-cell gene values analyses read are not stored: they are read again
 from the dataset when needed.
@@ -336,7 +387,7 @@ This is the "don't expect it to come back" list.
 
 - **Antialiasing**: a property of the device (see the note above)
 - **Benchmarking** state
-- **Community Annotation** state
+- **Community annotation** state
   - votes, comments, moderation, drafts
   - GitHub sync and sign-in
 
@@ -394,11 +445,11 @@ After you load a session, check in this order:
    - A progress card still running is not success.
 3) **Is the history there?**
    - **State › History** lists the steps, with the step shown marked;
-     **Tracker** lists every tracker the file holds.
+     **History** lists every history the file holds.
 4) **Does the state look right?**
    - camera and framing
    - active field
-   - filters (the legend and Active filters)
+   - filters (the legend and **Filters**)
    - kept views and their layout
 5) **Spot-check exact replacement**
    - an empty saved camera path is empty after the load
@@ -413,6 +464,6 @@ If any part is wrong, jump to {doc}`10_troubleshooting_sessions`.
 
 ## Next steps
 
-- {doc}`03_save_restore_ux` (how to use **Share…** / **Load…** safely)
+- {doc}`03_save_restore_ux` (saving and opening, step by step)
 - {doc}`12_reference` (the file format)
 - {doc}`../m_state_history/01_the_history` (steps, undo and redo)

@@ -35,7 +35,7 @@ as `CELLUCID_CLIENT_SERVER_URL` are ignored.
 
 ## Defaults
 
-Defined in `cellucid-python/src/cellucid/_server_base.py`:
+Defined in `cellucid-python/src/cellucid/_addresses.py`:
 
 - `DEFAULT_HOST = "127.0.0.1"` (local only by default)
 - `DEFAULT_PORT = 8765`
@@ -55,16 +55,14 @@ explicitly is used or refused, never replaced. `serve_anndata`,
 
 ### `web_cache_dir`
 
-Selects the directory where one verified viewer generation is published.
-Configure it explicitly:
+The folder the web app is kept in ({ref}`server-web-app`):
 
 ```bash
 cellucid serve /path/to/data --web-cache-dir /path/to/cache
 ```
 
-Python APIs accept `web_cache_dir=...`. Use `cellucid.get_web_cache_dir()` to
-inspect the default temporary location and `cellucid.clear_web_cache()` to
-remove its current generation.
+Python APIs accept `web_cache_dir=...`. `cellucid.get_web_cache_dir()` is the
+default, `cellucid.clear_web_cache()` removes the folder.
 
 ### `client_server_url`
 
@@ -110,7 +108,7 @@ The package logs under these logger names:
 | `cellucid.anndata_server` | per-request lines (at `DEBUG`), request failures, background-server failures |
 | `cellucid.viewer_channel` | refused or closed viewer channels and failing notebook hooks |
 | `cellucid.jupyter` | notebook viewer start, stop and channel registration |
-| `cellucid.prepare` | each note `prepare()` says of `data` (a part not read or written as it holds it, names made unique, no embedding), at `WARNING`, with its fields `component`, `reason`, `elements` and `text` (see the `prepare` reference, "Reading the notes"); shown on standard error with no logging set up |
+| `cellucid.prepare` | each note `prepare()` says of `data` (a part not read or written as it holds it, names made unique, no embedding), and each part of an object shown from memory that is left out, at `WARNING`, with its fields `component`, `reason`, `elements` and `text` (see the `prepare` reference, "Reading the notes"); shown on standard error with no logging set up |
 
 Example:
 
@@ -155,14 +153,12 @@ Fix options (ordered):
 
 See: {doc}`10_jupyter_embedding_architecture`
 
-### Symptom: viewer startup cannot establish the UI generation
+### Symptom: a start says that the web app could not be downloaded
 
 Cause:
-- the source inventory or a declared object could not be fetched or verified,
-- or the selected generation directory cannot be written.
+- the source could not be reached, or what it sent is not the app, and no
+  whole copy is kept.
 
 Fix:
 - confirm the configured `web_source_url` is reachable,
-- pass a writable `web_cache_dir`, and
-- use `cellucid.clear_web_cache()` only when you intentionally want to remove
-  the selected generation before establishing it again.
+- or pass a `web_cache_dir` that holds a whole copy.

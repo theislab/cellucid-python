@@ -43,8 +43,10 @@ and `run.js`, and the engine's in the stream protocol
   matrix (no scope, what a price asks) is every cell it measured.
 - A **grain** is 64 pass rows (`grain.js` `CELL_GRAIN`); a **gene group** 256
   selected genes (`GENE_GROUP`); a **row unit** is
-  `clamp(2^⌊log₂(2^18 / density)⌋, 64, 4096)` pass rows, computed by
-  doubling, never with `Math.log2` (Suo: 2,048). A by-cells call that owns
+  `clamp(2^⌊log₂(2^18 / density)⌋, 64, 4096)` pass rows, and no more than
+  leaves 64 row units where the rows make them (so that every worker stays
+  busy to a call's end), computed by doubling, never with `Math.log2` (Suo:
+  2,048). A by-cells call that owns
   runs of genes cuts them with `geneRunsOf` (`geneRunFirst` / `geneRunEnd` a
   run): as many runs as the genes need (at most 64), none empty.
 - **The block form.** A block covers majors `[head[0], head[1])` (pass rows
@@ -89,7 +91,8 @@ row (`moments.js` `addMoment`); over cells, a sum a grain folded in grain order;
 over genes, a sum a gene group merged in group order. None depends on a cut, a
 row unit, a worker or the orientation, so a matrix stored by cells and the same
 matrix stored by genes give the same bits. A value that is not finite adds
-nothing to a sum and is counted as missing. The moments are plain sums (`Σx`,
+nothing to a sum and is counted as missing; a cell's sum taken as its library
+size refuses one (`matrix-totals`). The moments are plain sums (`Σx`,
 `Σx²`, the non-zero entries, the missing ones) and scanpy's variance
 `(Σx² − n·mean²)/(n − 1)`, clamped at 0. The Expression values' summed totals
 are made by the same per-cell sum (`data/library-sizes.js`), so a computed
@@ -111,9 +114,9 @@ numbers. A change to the block form is one edit in
 `stream.js`; `numerics-programs` holds that every pass program declares the one
 block form and the pass's shape under every cut, and fails by the program's
 name where one keeps its own copy. Each cell's factor is one function
-(`cellFactor`), and a total a model reads (PCA's Pearson total, gene
-selection's model total) is known by one rule (`pass/sums.js` `knownTotal`:
-`total ≥ 0` and finite, else none); `expression-transform`'s test runs each
+(`cellFactor`), and a total given to a model (PCA's Pearson total) is known by
+one rule (`pass/sums.js` `knownTotal`: `total ≥ 0` and finite, else none; gene
+selection's models sum theirs over the genes they keep); `expression-transform`'s test runs each
 program that normalises and holds what it reads to `cellFactor` (at awkward
 totals: 0, NaN, negative, near the target, 2^24 − 1; PCA of log1p made from
 counts against PCA of the same values given as stored, byte for byte).
@@ -121,15 +124,17 @@ counts against PCA of the same values given as stored, byte for byte).
 `numerics/programs/matrix-totals.js`, the smallest pass program, reads the
 matrix once as a stream and gives each cell's total and its genes with a value
 (at scope rows) and the totals of the genes asked for, with the kinds of entries
-in its summary. By cells a unit is a grain of the block; by genes a unit is a
-row unit owning its cells' totals (owned state, gathered before `place`). It is
+in its summary; an entry that is not finite refuses the run
+(`matrix-not-finite`). By cells a unit is a grain of the block, and the totals are plain
+state; by genes a unit is a row unit owning its cells' totals (owned state, of
+which a handed-over worker holds its own rows, gathered before `place`). It is
 the totals step of every chain whose values normalise from counts with no
 stored total, and it states its rates, so the first price of a method with a
 totals step has a time.
 
 #### The reader's pass
 
-Five calls, each a line of the reader worker's table, the client and the
+Six calls, each a line of the reader worker's table, the client and the
 adapter (`reader/matrix-pass.js`):
 
 | Call | Answers |
@@ -137,7 +142,8 @@ adapter (`reader/matrix-pass.js`):
 | `matrixPassFacts(element, {scope, genes})` | What a run is planned and priced by, from metadata and what the reader holds: orientation, pass rows, the gene axis and the selection, stored and read entries (exact where the pointers are held), the largest major, `permuted`, `prefix`, whether it holds counts (the data-mapping catalog's own answer, `reader/mapping-probe.js` `matrixValueFacts`, from the first stored values; a read of them that fails fails the facts, saying so), one traversal's cost and the cost at 10, 25, 50 and 100 % of the scope, a MatrixMarket folder's held rows |
 | `matrixPassMajors(element, {scope, genes})` | The entries of each major the run's cut is made from (by cells one a grain, by genes one a selected gene) |
 | `fillPassOrder(element, {scope, target})` | The scope row of each pass row |
-| `streamMatrix(element, {scope, genes, plan, traversals, storeKey, target})` | The blocks, traversal after traversal, two read at once (`READ_AHEAD`), posted as partial answers the page passes to the gang's first member, which copies them into the slots (on handed-over buffers, each member its share) |
+| `streamMatrix(element, {scope, genes, plan, traversals, storeKey, hold, target})` | The blocks, traversal after traversal, two read at once (`READ_AHEAD`), posted as partial answers the page passes to the gang's first member, which copies them into the slots (on handed-over buffers, each member its share); those `hold` holds are handed over again, not read (below) |
+| `heldPassWithin(name, bytes)` | Nothing: a pass held for the run is held in no more than `bytes` from now on, or let go (0) |
 | `streamFree(id, upTo)` | The gang's release of the slots it read |
 
 - **By layout.** A CSR or dense matrix (and a 10x feature type, a column window
@@ -162,6 +168,11 @@ adapter (`reader/matrix-pass.js`):
   the stream's `ensure` when it holds fewer, then a second root). The page's
   reader is never swapped and its gene sample never grows. A share a pass holds
   is let go only once its last hold is released.
+- **A layer read when it is first asked for** (the folder's other matrices,
+  `transcode/later-matrix.js`). Until it is read the facts are the map's (its
+  file's entries and size), so a price reads nothing and says what reading it
+  first reads (`held.ensureBytes`); the hold is the reading itself, and the
+  pass then reads the dataset's own store, as every pass after it.
 - **What a pass holds**: its working-set part `compute read matrix <n>`,
   counted by the fill rule ({ref}`compute-record-mounted`) through one function,
   `fill-held.js` `passHeldBytes`, which the price calls too:
@@ -186,8 +197,9 @@ adapter (`reader/matrix-pass.js`):
     than the matrix stores, times the blocks read at once;
   - the blocks posted to the gang that have not landed. The writer
     (`numerics/engine/handoff.js` `openStreamWriter`) posts a block whole once
-    its slot is free, so these are at most the stream's slots (the engine's
-    `streamBytes` of the step); a block the gang freed has landed in every
+    its slot is free and fewer than `STREAM_WINDOW` (2) are under way, so these
+    are two blocks at most, of a pass held resident too (the engine's
+    `postedBytes` of the step); a block the gang freed has landed in every
     member, so the writer stops counting it on the release as well as on its
     landing, whichever word comes first.
 
@@ -233,7 +245,11 @@ adapter (`reader/matrix-pass.js`):
   answers it (`ms`); the pool notes that (`noteDecoded`). In this thread a chunk
   is timed from the start of its decode here. The rate never counts the wait
   behind the worker's other task, a new worker's start or the messages either
-  way; `decodingRate` (one decoder's rate times the chunks decoded at once) is
+  way. It is the bytes over the time of the chunks decoded last, each byte
+  weighing the same: a chunk of a few bytes (a path, a shape, an array's
+  strings) takes a decoder half a millisecond, as one of 65,536 does, and an
+  average of the chunks' own rates would be theirs.
+  `decodingRate` (one decoder's rate times the chunks decoded at once) is
   what every reader of it takes, a local file's link rate among them
   (`linkMeasurementOf`).
 - **Requests under way.** A pass keeps as many requests under way as the link
@@ -274,7 +290,7 @@ adapter (`reader/matrix-pass.js`):
   | Open rows in store order (a subsample's CSR or dense matrix) | `reader/gene-segments.js` `_storeOrderMatrix` (`_storeOrdered`) | until the segment takes it |
   | Whether a 64-bit integer obs column holds identifiers past 2^53 | `reader/fields.js` `_holdsIdentifiers` (`_identifierColumns`) | the opening |
   | A subsample's kept rows' pointers (every kept row's, and first rows by count) | `views/cell-subset.js` `readRowPointers` (`ctx.pointerReads`, `ctx.prefixReads`) | the view |
-  | The prefix counts of the level an opening opens | `prefix-reads.js` `startPrefixReads` (`_prefixReads`) | the opening |
+  | The prefix counts of the level an opening opens | `prefix-reads.js` `startPrefixReads` (the reader's `_prefixReads`, `data/anndata/reader.js`) | the opening |
 
   What an opening reads ahead of need is the store's: a CSC matrix's column
   pointers (`_pointerReads`) and the title are read while the dataset opens, on
@@ -290,8 +306,8 @@ adapter (`reader/matrix-pass.js`):
   `signal`).
 - **Whether a matrix holds counts has one home**, `reader/mapping-probe.js`
   `matrixValueFacts`: the data-mapping catalog (what the form says) and the
-  pass (`matrixPassFacts`' `holdsCounts`, what a run is planned and priced by)
-  ask it of the matrix as stored, once a matrix and an `uns['log1p']` base. A
+  pass (`matrixPassFacts`' `holdsCounts`, and `estimated` of counts that hold
+  fractions, what a run is planned and priced by) ask it of the matrix as stored, once a matrix and an `uns['log1p']` base. A
   read of the first values that fails is kept by no one: the facts fail with
   "The first values of X could not be read (…), so whether it holds counts is
   not known.", the price reports it, a run ends with it, and the next ask reads
@@ -317,15 +333,79 @@ UMAP still share one chain. A later step of the same method reads the matrix as
 later traversals (PCA's totals step, then its Krylov steps), so only the first
 traversal pays the transfer where the source keeps what it fetched.
 
+(compute-record-held-pass)=
+#### A pass held between its readings
+
+A run may read one pass many times: doublets on Suo read it 3 times for the totals and the gene selection and 24
+times for the samples' components, PCA 13 or 23 times. The reader holds such a pass as its first reading made it and
+hands it over again (`reader/held-passes.js`): nothing is asked of the file, decoded or cut a second time. The gang is
+posted the same blocks in the same order, so no kernel knows of it and no byte of a result changes.
+
+- **What is held** is each block packed (`numerics/pass/packed.js`): an entry's minor in 16 bits, with where each
+  major's entries pass each multiple of 65,536, and its value as a whole number of 8 or 16 bits, with the entries whose
+  value is not one listed apart by its bits (a larger count, a fraction, −0, NaN). Where that is no fewer bytes a
+  block's minors or values are held as they are. Suo's 306 million entries of 8 bytes take 0.93 GB, 3 bytes each;
+  a matrix of fractions takes 6.
+- **Which passes** is known from the run's plan before anything is read: every pass more than one reading is made of,
+  by one step or by several, in one chain or in the two of a method in two parts. A run that reads a pass once holds
+  nothing and packs nothing.
+- **One place decides** (`kernel-run.js` `planFor`, {ref}`compute-record-engine`), for the price and for the run: how
+  many bytes a pass may hold, by the room the workers and the output streams leave. Where the room holds a part, the
+  first blocks are held and the rest read on every traversal. A pass whose later readings would download again is
+  always held; any other only where they take the reader longer than packing it once and handing it over again: a file
+  of this machine read twice is not.
+- **Before the first reading** what a pass will hold is known as a bound (`packedMostBytes`: 6 bytes an entry and its
+  pointers, 8 at most), so the price says "holding up to"; once a run has held it whole, the reader's facts carry the
+  size it had (`facts.packed`) and later prices are exact.
+- **Let go** after the last step that reads it, and however the run ends: done, stopped, failed, or its dataset closed
+  or replaced. Nothing is held from one run to the next. It is a part of the working set while it is held (`compute
+  held matrix <n>`), counted block by block.
+
 #### The price of a pass
 
-A price is made of the same plan as the run, cut from the reader's facts
-instead of the majors (the entries spread evenly over the majors, the first at
-least the largest the facts name, so a slot is never priced smaller than the
-run's). A step that reads a stream takes, traversal by traversal, the longer of
+A price is made of the same plan as the run, cut by the same rule from the same
+counts (`passSizeOf` answers both; `numerics/pass/majors.js` `passCutOf`):
+
+- by genes, each selected gene's stored entries, at most one a pass row;
+- by cells, the stored entries of each grain of rows, from the row pointers the
+  reader holds. A price reads them itself where the file is on this machine; over
+  a link the first pass reads them, and the reader keeps what they say of the grains
+  (`grainEntries`), 125 kB for a million cells, where it lets go of the pointers: a run that
+  needs the memory has it do so (`trimResident`), as gene selection does in a page that
+  hands its buffers over;
+- where they are not known yet, the most any cut of the same entries can be
+  (`cuts.js` `passPlanAtMost`): blocks that each hold more than a slot less the
+  longest major, and two in a row more than a slot; a slot of a whole block or of
+  the longest major. Such a price says "up to" of its memory, not of its time;
+- for genes the run chooses first (PCA of a dataset with no selection yet), the
+  fullest genes, as many as it may choose (`majorsOfMost`); the entries it is expected to
+  read are said in {doc}`11_run_queue_and_price`;
+- by cells, the most the selected genes hold bounds what the rows hold of them
+  (`geneMost`, `cuts.js` `selectedMost`): a row pointer says how many entries a row
+  holds, not of which genes. Each gene's entries are counted by any traversal of every
+  gene (a gene selection's, QC metrics') or read from the matrix's gene index, and the reader
+  keeps the last counts of every row and of the last scope (`matrix-pass.js` `geneEntries`).
+  A traversal over a scope bounds that scope alone. What a pass holds packed of the
+  selected genes, and what a program lays out of them, is planned within it; before any
+  such traversal it is the rows' entries, or every selected gene in every cell;
+- for a share of the cells the price has not told the reader of, the reader counts
+  those cells for the price (`given`); for a share nobody has named, each gene's
+  mean and four deviations of it (`majorsAt`).
+
+So a price's memory is never under what the run counts. Spreading the entries
+evenly instead said 3 to 23 % too little wherever the genes or cells differ
+({ref}`compute-record-pass`, the price's memory, measured). The reads under way
+at once are of one size for both as well: the reader keeps the size it chose
+while that size still fills the link and is not twice what would
+(`reader.js` `_inFlightEntries`), so a link measured again between a price and its
+run changes neither. A step that reads a stream takes, traversal by traversal, the longer of
 its share of the phases that read the stream and the reader's time for that
 traversal, plus the phases that read none. A traversal after the first of a
-stream held resident has no read term.
+stream held resident has no read term; one the reader holds takes what handing its
+entries over again takes (`heldPassNs`, stated until a pass measured it). Of one
+the reader holds in part, the blocks held are the first: the kernels take those
+with nothing read beside them, and only then are the rest read, so each of the two
+takes the longer of its own (`kernel-run.js` `passReads`).
 
 The reader's time is the read plan's one cost model (`subsample-plan.js`
 `passReadMs`). A traversal like one the reader made already is priced as that
@@ -337,7 +417,11 @@ traversal is kept as one that fetched only where the host sent most of its bytes
 one the page's memory or this browser's kept parts answered for the larger part
 took neither's time (at Suo the small scores after a module score read their genes
 partly from memory, 17 to 26 ns an entry against 50 to 53 fetched, and so priced
-UCell's pass at 0.87 to 1.13 s for about 2.2). What a read was answered from on this
+UCell's pass at 0.87 to 1.13 s for about 2.2). The price asks the same of the
+traversal it is of: one that will fetch a last few bytes of what is mostly held here
+is priced by its own reads, not at the fetching pace (at Suo a score with all but 14
+of its 1,896 chunks in the page's memory was said to take 1.6 s and took 0.6).
+What a read was answered from on this
 machine is counted where it is answered (`formats/io/activity.js`, `held`). Whether later
 traversals read here or fetch again is the rule by which the parts are kept
 (`kept-parts.js` `keepsFile`), asked by both: a server on this machine keeps nothing,
@@ -346,16 +430,21 @@ first traversal is the longest of the transfer over the link the facts carry
 (`matrix-pass.js` `passLinkOf`: a host on this machine at its round trip at rest,
 as every other read of it, `data/host-link-memory.js` `thisMachinePricing`; a remote
 host at the round trip under load the reader measured; either at no less a
-request than the host's pace, below; at the link's background concurrency, which
+request than the host's pace, below, or before a pass has measured one than what a
+browser takes itself, `STATED_REQUEST_MS` at this machine's pace; at the link's background concurrency, which
 a pass's requests run at, and `passLinkOf` carries no other: six requests at once
 is what reads are shaped for, five what a pass keeps under way on an HTTP/1.1
-host), the decoding (the decoders' measured rate, `cost.decodeBytesPerMs`, times
+host), what it reads of what this browser holds already (the kept parts or the page's
+memory, each read `STATED_KEPT_READ_MS`; a later traversal of a source that keeps
+what it fetched reads all of it there), the decoding (the decoders' measured rate, `cost.decodeBytesPerMs`, times
 their number) and the reader thread's own work: on the entries (`passEntryNs`,
 stated at 14 ns an entry by cells and 0.5 by genes until a pass is measured,
 `STATED_PASS_ENTRY_NS`: the filter, the canonical form, the copy into a block)
 and on the decoded bytes it takes in, as this page measured it on its last
 passes (`passIntakeNs`, `kernel-run.js`, an average with half the weight on the
-newest) or, before any, as stated (`STATED_PASS_INTAKE_NS`, 0.7 ns a byte). Each
+newest) or, before any, as stated (`STATED_PASS_INTAKE_NS`, 0.7 ns a byte). What is
+stated of a request, an entry and a byte is work of the browser's own threads, so it is
+taken at this machine's pace once that is known (`price.js` `atPace`, {doc}`11_run_queue_and_price`). Each
 place that thread spends its own time on a read's bytes counts it to the read's
 activity (`ReadActivity.spent`): the decode pool sending a chunk or a run of genes
 to a worker and taking its answer (a message of several reads' tasks shared by
@@ -389,6 +478,20 @@ pace is the host's, not a moment of the machine (`thisMachinePricing` still
 prices such a host's round trip at rest and takes no live time a request under
 load). Requests a page's view waits for are not counted (Tried and reverted).
 
+**The round trip of a host on this machine, asked for at rest.** Until a pass has
+measured such a host, a first pass is priced at the shortest round trip known,
+and an opening's requests all go out while the page and its workers start: on a
+machine at work with other programs even the shortest of them is several round
+trips, and a pass of a thousand small requests carries all of it. So where the
+page measures this machine's pace ({doc}`11_run_queue_and_price`, "A short
+measure before any run"), once it is idle, it asks the host first, three times
+one after another, for one byte (`formats/io/link.js` `measureAtRest`, asked by
+`matrix-pass.js` `measureLinkAtRest`), and a form prices again where the round
+trip got shorter. Nothing is asked of a web host, of a file, of a host a pass has
+measured, or while anything is under way. The round trip cannot be bounded by a
+stated value: a tunnel to a far server is a host of this machine too, and its
+round trip is real.
+
 **Kept across visits.** What a pass's requests took the host is kept per host in
 this browser with its other link measures (`data/host-link-memory.js`; the reader
 worker reports it in its link measurement, `linkMeasurementOf`, and the page
@@ -400,7 +503,8 @@ load are: it is a floor of a request's price that binds only where the host's
 own pace is slower than its round trips over the requests under way (a server
 answering one request at a time), and that pace does not follow the path; where
 the round trips bind, they price the pass. A host never visited has none: its
-first pass is priced at its round trips, and the price says it is estimated
+first pass is priced at its round trips, or at the 0.35 ms a browser takes for
+each request however near the host is, and the price says it is estimated
 (`price.js` `unknownPassPace`: a pass whose first traversal fetches requests, is
 not priced from what an earlier traversal took an entry, over a link that knows
 no pace or is not measured; `passLinkOf` hands the pace, null where none is
@@ -413,6 +517,21 @@ trip and the rate are measured by every visit and rest on its delivered bytes
 measured by some visits only, and each rests on the bytes of the visits that
 measured it (`loadedEvidenceBytes`, `passEvidenceBytes`). A visit that measured
 none of one leaves it and its weight as they are.
+
+**What the page's memory holds.** The page keeps the last bytes its readers
+fetched (`data/byte-range-cache.js`, the `fetchedRanges` share of
+`memory-budget.js`), the least recently read let go of first. A traversal that
+fetches no more than that share finds all of it again: a price counts what is
+there now as read, not fetched, and every later traversal as a local one. The
+reader says both costs, with what is there and without (`subsample-plan.js`
+`matrixPassCost`, `inMemory`). The share is of what the working set leaves, so it
+shrinks as a run takes its arena: the price takes the first where the traversal fits
+the share beside what the run it prices holds (`app/compute/price.js` `costOf`,
+`staysInMemory`; half the room for a run not planned yet). A larger one finds
+nothing of the last when it comes to it, whatever is there now, and is priced as
+fetched. The cache tells each reader what it lets go of
+(`formats/io/range-cache.js`), so a price asks nothing and a traversal of a matrix
+larger than the share does not ask for each chunk it no longer has.
 
 **Work over the genes that hold an entry.** A phase that works only on the genes
 holding an entry states its work over them: gene selection's loess fit
@@ -437,7 +556,7 @@ before one, a MatrixMarket folder's matrix), the facts say null, the cut takes
 every selected gene, and the price is said to be estimated wherever that count
 changes it (`price.js` `priceOfPlans` prices the run once more with none: a
 method whose work does not follow the count, QC metrics, is not). The kept
-runs of a phase (`cellucid:kernel-runs:v1`, {ref}`compute-record-engine`) are
+runs of a phase (`cellucid:kernel-runs:v2`, {ref}`compute-record-engine`) are
 each the calls and the count its work states with the time it took, so a run
 kept for one count is placed by its stated time, never read as a rate of
 another. A later traversal fetches again
@@ -458,6 +577,18 @@ every other method, what the run took.
 
 | Date | Decision | Why | Rules out |
 | --- | --- | --- | --- |
+| 2026-12-22 | A price is cut by the run's rule from the run's counts (`passSizeOf`, `passCutOf`), and by the most any cut can be where a count is not known | An even spread is no bound: where genes or cells differ, a block that ends early and a slot of the largest block hold more, so PCA, gene selection and ComBat were priced 3 to 23 % under what they counted | A margin on the even spread: no margin bounds an uneven matrix, and it overstates an even one |
+| 2026-12-22 | The reader holds a pass a run reads more than once, packed, and hands it over again; the run's one plan says how many bytes of it, for the price too | A page that does not share memory with its workers, or whose room does not hold a resident stream, read Suo 27 times for doublets, each time tens of thousands of requests. Packed it is a third of a resident stream's bytes and in one place, so a room that holds the run nearly always holds it | A resident stream alone: handed over, its shares are held on every worker at about twice the block. A copy kept for the next run: nothing says there is one, and the room is the page's |
+| 2026-12-22 | A stream stays held resident where the room holds that as well as the pass packed | It is for small data, which fits: there the packing, the posting and the unpacking of a block weigh as much as the kernels that read it. On 10,000 cells PCA took 4.4 to 4.6 s with it and 5.8 to 6.3 without, Seurat v3's gene selection 0.8 s and 1.6 to 1.8. On Suo, with shared memory, it saves doublets 4 to 6 % for 2.6 GB more | The packed pass alone, one choice fewer for the plan |
+| 2026-12-22 | A pass is held where a later reading would fetch again, or where the later readings take longer than packing and handing over again | A file of this machine read twice is read in less time than it takes to hold (a gene-major matrix: about 5 ns an entry against 13) | Holding every pass read twice |
+| 2026-12-22 | A read of what this browser holds already is priced at 0.3 ms (`STATED_KEPT_READ_MS`) until a traversal measures it | A matrix of many small chunks is as many small reads of the kept parts, or of the page's memory: a traversal of Suo waits 9 to 12 s for them, and was priced at the entries alone, under 2 s | Counting kept bytes as free |
+| 2026-12-23 | The page's memory is counted where the traversal fits its share beside the run being priced, by the bytes that run holds | A run was taken to hold half the room, whatever it held: at Suo on a page of 16 GiB each step of Prepare after the first was priced as downloading 1.4 GB again, 25 to 30 s for runs of 5 to 13 that asked for nothing (Measurements) | Half the room for every run |
+| 2026-12-22 | The page's memory is counted only where the traversal fits its share beside a run that holds half the room (what the run holds since 2026-12-23) | The share is of what the working set leaves: Suo's bytes fitted it at rest and not beside gene selection's arena, so a run priced at 6 s fetched everything again in 26 s | The share as it is before the run |
+| 2026-12-22 | A time said as a ceiling takes a request at 0.6 ms where none is measured (`STATED_REQUEST_MOST_MS`); an expected time keeps 0.35 | "Up to" is a promise, and 0.35 is the middle of what machines take | One stated rate for both |
+| 2026-12-23 | A host on this machine is asked three small requests while the page rests, where the first pass over it is to be priced (`measureLinkAtRest`) | The opening's own requests measure the machine's load with the host: with other programs at work while Kanemaru opened, PCA's first price was up to 1.5 times its time, and up to four times on a busy node; asked at rest it is the same whatever ran during the opening (Measurements) | A stated ceiling on a loopback round trip (a tunnel's is real); dropping the opening's round trip (then nothing is known until a pass ran) |
+| 2026-12-22 | A pass's requests before one is measured are priced at 0.35 ms each at least (`STATED_REQUEST_MS`) | A host on this machine was priced at its round trip at rest, about 0.28 ms a request, and a browser takes 0.29 to 0.36 ms of its own, so the price could name a pace no browser reaches. Under Playwright's driver a request takes more still: the scale spec measures that and adds it to the first price it judges | The round trip at rest alone |
+| 2026-12-23 | A traversal of a pass held in part is priced as two stretches, the blocks held and those read, each the longer of its own kernels and its own reading (`kernel-run.js` `passReads`) | The blocks held are the traversal's first, and nothing is read beside the kernels that take them. PCA of 100,000 cells × 4,000 genes, 69 % of its pass held, took 194.6 s where the longer of all its kernels and all its reading said 139.7: the reading was said at 127.1 s and took 136.5, and for 49.7 s the reader waited for the workers | The longer of the two over the whole traversal; the blocks held spread over the pass, so that reading overlaps them (the reader and a step that keeps blocks would have to choose the same ones: not built) |
+| 2026-12-22 | What the page's memory holds of a matrix is priced as read there, for a traversal it can hold whole | Module scores and UCell after another score, and every later traversal of a matrix under the share, made no request and took a third of their price | Counting what is there now of any matrix: the least recently read goes first, so a traversal of a larger one finds none of it |
 | 2026-11-16 | The pass lives in the reader's compute reads, in scope space (original positions, the run's scope, no gene sample), and reuses the row and gene reads of `matrix-access.js` | One read path for every format; the open cells' gene stream works in another space (the open cells, a gene sample) | A page-side pass driver; the analyses' gene stream |
 | 2026-11-16 | Per-gene sums in ascending pass row, which is the stored row order; per-cell sums in gene order; one sequential float64 sum a gene | One result per recipe whatever the cut, the workers, the orientation or the engine. A compensated sum would change no result that matters and cost a pass | A tree that depends on the cut; Welford with runs of zeros |
 | 2026-11-16 | The grain is 64 rows | Small enough that a block of a few thousand rows splits over every worker; large enough that folding the grains costs nothing | 4,096 rows |
@@ -486,6 +617,8 @@ every other method, what the run took.
 | 2026-11-19 | The reader's request scheduling is not changed; the sixth HTTP/1.1 connection stays free during a pass | Nothing in the reader holds the requests under way below the link's concurrency (Measurements), and the price follows the depth already (0.54 to 1.01 of the run's time at every answer time measured). A browser serves what it queues beyond its connections first come, first served: a pass holding all six would make a read a view waits for wait behind up to two blocks' requests. The cost is at most a sixth of a request-bound pass over HTTP/1.1, and nothing over HTTP/2 | Reading more chunks at once (a block already asks for every chunk it touches; the link decides how many run) |
 | 2026-11-19 | A Zarr chunk read for a pass is a `background` task, as an HDF5 chunk already was | `decodeChunk` sent every Zarr chunk as a foreground task whatever its read: a pass over a Zarr store (Suo) went ahead of the page's own reads, against the decode pool's priority rule | Foreground by format |
 | 2026-11-20 | The reader's work nobody waits for (a gene index built ahead of need, one being kept) waits while a computation's requests run and while its result is written, and takes the reader thread in parts of about 2 ms; a read that waits for the index makes it work someone waits for | Opening the PBMC (CSR) lists its genes right after the first view, which starts the by-gene index about 0.4 s before QC metrics is asked; its keeping followed, ten pieces of 16 MiB each a CRC-32 and a synchronous write of 40 to 55 ms on the reader thread, yielding only to a graph's extraction. QC's first three `computedPut`s took 116 to 136 ms each (1 to 10 ms without) and its `mount` 356 ms (6 ms). Gating on a computation's requests alone left each request behind at most one piece; smaller pieces alone left the index taking turns between a run's requests (the landing's 20 sequential requests). Holding the reader for the run's whole write removes those turns | A grace after each computation's request (a fitted timeout); pausing the index during every page read (a field's or a gene's colours is one short read; the index's 2 ms parts already keep it near its idle time) |
+| 2026-12-23 | How fast chunks decode is taken from chunks a running decoder decoded on a worker; a worker's first of its decoders and a chunk decoded in the reader's thread say it only until there is one (`decode-pool.js` `noteDecoded`, the worker's `ready`). A chunk decoded between two ticks of the clock counts, with no time | Opening a PBMC file in Firefox decodes 34 chunks, 28 of them small ones in the reader's thread: one of 114 bytes took 118 ms, its decoder's loading and the thread's other work in it, and a worker's first of 413 KB took 51. All together said 4 MB/s a decoder, the chunks after them 37, and QC metrics was first said to take 15 to 20 s and took 4 | Counting every chunk; leaving out what the clock says took no time; no rate until a decoder runs, which prices a pass without its decoding |
+| 2026-12-22 | How fast chunks decode is the bytes of the last ones over their time, forgotten by the bytes decoded since (`decode-pool.js`, `RATE_RESTS_ON_BYTES`) | The average gave each chunk's own rate one vote in eight. Opening a mapping's reference decodes some twenty chunks of 8 to 328 bytes around one of 262,144: the decoders then stood at 36 to 40 MB/s, two chunks later at 196 to 295, and one pass over one matrix was priced at 30 s in one step of the mapping and 7 in another. By bytes they are 300 and 370 | A part a chunk and a part a byte, fitted: closer for tiny chunks, which cost a pass nothing; the average over chunks |
 | 2026-11-20 | A decoded chunk is timed on its decode worker, from the start of its decode | The rate is one decoder's, and the price multiplies it by the decoders a pass keeps busy (`decodingRate`). Timed from the hand-off, a chunk sent while its worker decoded another (two a worker), or to a worker still starting, counted the wait as decoding; beside the index's decodes the PBMC's first QC price was 0.84 to 1.16 s instead of 0.71 s | Timing from the hand-off |
 | 2026-11-20 | A pass's reader is priced a time a decoded byte it takes in, beside its time an entry | The reader thread's time on a traversal was 700 to 766 ms on the PBMC (by cells) where its loop over the entries took 397 to 420; the rest, 255 to 370 ms for 287 to 291 MB decoded, was the chunks handed to the decoders and taken back, placed in their ranges, the indices widened from 64 bits, the blocks posted. By genes on Suo the same work took 350 to 410 ms for 350 MB beside a loop of 27 to 35 ms. The price had counted the loop alone, so QC metrics' first traversal of the PBMC was priced 445 ms for about 800 | A larger stated time an entry (the work follows the decoded bytes, 12 a stored entry on the PBMC's int64 indices, 8 on Suo's); the residual of a traversal less its other terms as the reader's time (it takes in whatever the link term misses) |
 | 2026-11-20 | The reader's intake a decoded byte is measured on each pass, counted where the thread spends it, and the stated value is the same quantity | A first statement of 1.1 ns a byte came from a sampler of the thread's whole busy time, which held yields and waits that are no work of the pass. Counted where it is spent: 0.56 to 0.77 by cells on the PBMC, 0.60 to 0.86 by genes on Suo shared, 0.78 to 0.86 handed (25 passes, median 0.71): stated as 0.7 | Keeping the sampler's 1.1 as the stated value beside a measured value of another quantity: the first price and every later one would disagree by the difference |
@@ -523,8 +656,8 @@ an entry with no kernel was 20–45 ns from a picked file in Chromium and WebKit
 (256 MiB in Chromium, 128 MiB in WebKit) is smaller than a traversal's decoded
 bytes (Suo: 333 MiB), and least-recently-used over a cyclic scan keeps nothing:
 traversal 2's hit share equals traversal 1's (1.5 % with every gene, 55 % with
-4,000 genes). This is why a pass read more than once is held resident where
-the room holds it ({ref}`compute-record-engine`).
+4,000 genes). This is why a pass read more than once is held for the run
+where the room holds it ({ref}`compute-record-held-pass`).
 
 **The share of a block a bound leaves empty**: CSR with 4,000 of Suo's 5,103
 genes 21 %; CSR with 4,000 scattered genes of the PBMC's 33,538 89 %; the PBMC
@@ -757,6 +890,76 @@ The revisit's price rests on no rate this machine has not measured (it is not
 said estimated): its kernels' rates were measured by the first visit's run, and
 the host's pace by its pass.
 
+**A price's memory against the count** (2026-12-22, Chromium, 16 CPUs of an EPYC
+9745 node alone, the datasets host on the same machine; what the price says over
+what the memory model counted, by the steps QC metrics, gene selection in both
+flavors, PCA on a selection made first, PCA on one that is there, and gene
+selection and PCA of half the cells):
+
+| | entries spread evenly | cut by the counts |
+| --- | --- | --- |
+| PBMC (by cells), shared memory | −8.2 to +4.3 % | +2.7 to +6.4 % |
+| PBMC, handed over | −20.6 to +1.7 % | +3.0 to +8.3 % |
+| Lung (He), 71,650 cells, shared memory | −9.9 to +8.0 % | +1.5 to +8.0 % |
+| Lung (He), handed over | −13.2 to +8.3 % | +3.0 to +8.3 % |
+| mouse pancreas, 3,696 cells, shared memory | −20.9 to +12.0 % | +8.1 to +13.1 % |
+| mouse pancreas, handed over | −23.4 to +19.6 % | +4.7 to +19.6 % |
+
+The PBMC's rows are of a file whose row pointers a pass has read. Before that its
+price says 33 to 51 % more than the count, as "up to". Its file names no groups, so
+it has no half, and its first column leaves out PCA on a selection that is there.
+
+**A request of a browser's own** (2026-12-22, the same node; a worker fetching
+80,000 objects of 11 KB, five at once, from a host on the same machine): 2,800 to
+3,400 a second in a Chromium nobody inspects, 2,500 to 2,600 with the Network domain
+of its DevTools on, as Playwright has it; about 1,780 a second for the reader worker
+of a page under Playwright, reading a matrix in chunks of that size. Inspected, the
+page's process also keeps about 5 KB for each request
+(1.1 to 1.4 GB after 77,000, against 0.8 GB throughout when it is not): a long run's
+time and memory in a test are not a person's.
+
+**A host on this machine asked while the page rests** (2026-12-23, Chromium;
+Kanemaru by its genes, a fresh profile each run, the price of PCA's first run
+as its form opens against the run; six runs of each, turn about):
+
+| Node, and what ran beside the opening | By the opening's own requests | Asked at rest |
+| --- | --- | --- |
+| EPYC 9745, 16 CPUs: nothing | 7.1 to 7.5 s | 6.8 to 7.3 s |
+| the same: 32 programs | 7.9 to 11.3 s | 7.3 to 8.3 s |
+| the same: 64 programs | 8.7 to 12.3 s | 6.9 to 7.4 s |
+| EPYC 9745, 8 CPUs: nothing | 13.2 to 15.2 s | 13.3 to 15.2 s |
+| Xeon Gold 6142, 8 CPUs: nothing | 22.2 to 23.8 s | 22.7 to 24.9 s |
+
+The runs took 7.8 to 8.8 s on 16 CPUs of the EPYC, 11.5 to 13.1 s on 8 and 22.4
+to 23.5 s on the Xeon, whatever ran beside the opening. On a busier node an
+opening's requests gave 10.5 to 22.9 s for runs of 5.4 to 6.9 s. The three
+requests go with the page's first measure of its pace, which took 0.41 to 0.5 s
+on the EPYC and 0.7 s on the Xeon with or without them.
+
+**A pass held packed, measured** (2026-12-22, Chromium started as a person's is,
+with no inspector on its network; Suo, 560,646 cells and 1,800 genes, 306 million
+entries, a request a chunk; 14 workers of an EPYC 9745; QC metrics, gene selection,
+then doublets of 25 samples in one page, a new one for each row; both columns of a
+row ran one after the other in one job, and no two rows compare unless they name one
+node). A far host answers after 15 ms at 400 Mbit/s and names each file's version, so
+the browser keeps what it reads.
+
+| Node | Room of the page | Page and host | Doublets reading again (requests) | Holding the pass (requests) |
+| --- | --- | --- | --- | --- |
+| A | 8.7 GB | handed over, this machine | 778 s (999,884) | 280 s (37,052) |
+| A | 8.7 GB | shared memory, this machine | 280 s (148,148) | 232 s (37,052) |
+| A | 8.7 GB | handed over, far | 556 s (10) | 305 s (10) |
+| B | 17.1 GB | handed over, this machine | 225 s (80,228) | 190 s (6,164) |
+| B | 17.1 GB | shared memory, this machine | 186 s (10) | 179 s (10) |
+| C | 17.1 GB | handed over, far | 203 s (10) | 190 s (10) |
+
+A second visit to the far host, its parts kept in the browser, computed QC metrics in
+15.6 s where the first took 139, and doublets in 310. QC metrics and gene selection,
+which read a pass once or hold it resident, took the same with and without. On small
+data from a host on this machine doublets took 5.3 s for 7.5 (PBMC, 10,000 cells, shared
+memory; 6.8 for 9.0 handed over) and the same to 4% on two others, where 48 gene
+selections and 16 PCAs each, with shared memory, took the same to 1%.
+
 ### Tried and reverted
 
 | What | Why it went |
@@ -826,10 +1029,11 @@ the host's pace by its pass.
   knows the ties; the stated count is the bound over the genes that hold an
   entry, and a rate measured on one dataset carries its ties to the next. Within
   the factor on both datasets.
-- **Stated work over a bound elsewhere.** The Pearson residuals' shares and PCA's
-  residual basis count a batch's distinct totals at most its cells
-  (`DISTINCT_PRICED`, `n`), Leiden and UMAP a graph's entries at their bound
-  (`entriesMost`): over by their bound's ratio, within the factor on both
+- **Stated work over a guess or a bound elsewhere.** Gene selection's and PCA's sums
+  of the Pearson residuals of no count go by the cells' distinct totals, taken for
+  4,096 of them, at most one a cell, until the run counts them (`DISTINCT_PRICED`,
+  {ref}`compute-record-run`); Leiden and UMAP count a graph's entries at
+  their bound (`entriesMost`): over by its ratio, within the factor on both
   datasets (Leiden 1.25 to 1.33 on the PBMC).
 - **A computation that reads a gene through the gene index** (no Compute method
   does) waits for the index as a person's read does: the index then goes on for
@@ -882,6 +1086,7 @@ the host's pace by its pass.
 | The pass's parts | `numerics/pass/` (`blocks.js`, `cuts.js`, `entries.js`, `grain.js`, `kinds.js`, `moments.js`, `sums.js`, `pearson.js`; `pass/README.md`) | `numerics-pass` |
 | The reference program | `numerics/programs/matrix-totals.js` | `numerics-programs`, `numerics-pass` |
 | The reader's pass | `data/anndata/reader/matrix-pass.js`, `data/anndata/reader/fill-held.js` (`passHeldBytes`, `BlockRead`), `numerics/engine/handoff.js` (`openStreamWriter`), `data/anndata/matrix-access.js` (`rows.passBlock`, `passGenes`, `retainPassRows`), `data/anndata/subset-entries.js` (`rankLookupOf`), `data/anndata/reader/mapping-probe.js` (`matrixValueFacts`), `data/anndata/transcode/matrix-market.js` (`hold`), `formats/zarr/chunks.js` (`decodeChunk`) | `compute-reads-contract` (a pass's rows looked up in every form; the working set read with one and two decode workers; a pass keeps every request the link runs at once under way: a stand-in link of 4, 16 or unlimited connections answering 10 ms late on a virtual clock; every decode task under way during a pass of a Zarr store, a Cell Ranger file and a CSC Zarr store is background work) |
+| A pass held between its readings | `data/anndata/reader/held-passes.js`, `numerics/pass/packed.js`, `app/worker-pool/kernel-run.js` (`passesHeld`), `app/compute/chain.js` (`Pass.held`), `app/compute/run.js` (`computeSteps`) | `numerics-pass` (a block unpacked is the block, over random blocks), `compute-reads-contract`, `compute-run-contract`, `mounted-elements-contract` |
 | Shared work, reads ahead | `utils/abort.js` (`SharedWork`, `SharedWorks`, `sharedOnce`), `data/anndata/reader.js` (`readAhead`), `prefix-reads.js` (`startPrefixReads`), `data/base-anndata-adapter.js` (`completeMappingCandidates`) | `gene-reads-fetch-once`, `open-cells-resize-orchestration`, `data-mapping-log1p-hvg-contract`, `formats-io-contract` |
 | The link's protocol, depth and a pass's pace | `formats/io/link.js` (`watchProtocol`, `backgroundConcurrency`, `passRequestMs`), `data/host-link-memory.js` (`thisMachinePricing`, `rememberHostLink`, `rememberedPassPace`, `blendedMeasure`), `data/anndata/reader/matrix-pass.js` (`passLinkOf`), `app/compute/price.js` (`unknownPassPace`) | `formats-io-contract`, `subsample-share-cost-contract`, `host-link-memory-contract`, `compute-reads-contract`, `compute-run-contract` |
 | The reader's intake and its genes with entries | `formats/io/activity.js` (`spent`), `formats/io/decode-pool.js`, `data/anndata/values.js`, `data/sparse-column-index.js` (`entryCount`), `numerics/pass/cuts.js` (`genesWithEntries`), `app/worker-pool/kernel-run.js` (`passIntakeNs`) | `compute-reads-contract`, `compute-run-contract`, `numerics-pass` |

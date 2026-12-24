@@ -58,7 +58,7 @@ path = prepare(
   one file, wherever an `.h5ad` goes ({ref}`which-format`). The path ends in
   the matching `.h5ad`, `.zarr` or `.zarr.zip`.
   Writing to an existing path needs `force=True`.
-- **`dataset_id`.** The stable key sessions and community annotations use:
+- **`dataset_id`.** The stable key community annotations and catalogs use:
   1–180 ASCII letters, digits, `.`, `_` or `-`. Version it
   (`pbmc-10k-v2`) whenever the cells change
   ({doc}`../b_concepts_mental_models/04_dataset_identity_and_reproducibility`).
@@ -164,7 +164,7 @@ mismatch is named with both counts. Take every array from one AnnData.
 ### Duplicate names
 
 Repeated cell or gene names are made unique (`MATR3`, `MATR3-1`) and the change
-is printed.
+is printed. The gene names as given are kept in `var['cellucid_original_name']`.
 
 ### Very large counts
 

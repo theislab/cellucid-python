@@ -18,6 +18,22 @@ The widget frames the Cellucid app, which the **browser** loads from
 blocked address), allow it, or host a copy of the app and pass its address as
 `web_source_url=`. The kernel needs no network access and no port.
 
+## "The viewer did not open: its page is newer than the cellucid package"
+
+The page comes from `https://www.cellucid.com`, which always serves the
+current app, and the package from your environment. After a change of the
+messages between them, a page and a package of different releases do not open a
+viewer. The page says which one is older, and a call that waits for the viewer
+raises `ViewerError` with the code `host-other-release`.
+
+- **The package is older:** update it ({doc}`../installation`) and restart the
+  kernel, Python or the command. In an AI app, quit the app and open it again.
+- **The page is older:** it is an earlier copy, because
+  `https://www.cellucid.com` was not reached (by the browser for a notebook
+  widget, by the kernel's machine for a browser tab), or because a copy of the
+  app at `web_source_url=` was not updated. Reach the site, or update that copy,
+  and open the viewer again.
+
 ## The viewer shows the data, but Python hears nothing
 
 The kernel handles the widget's messages between cells: hooks fire and

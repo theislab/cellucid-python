@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ._plural import plural
+from ._refusal import CodedError
 
 #: The three dimension slots, in the order every mapping and identity lists them.
 DIMENSION_SLOTS: tuple[str, ...] = ("1d", "2d", "3d")
@@ -76,13 +77,12 @@ _VECTOR_BINDING_KEYS = frozenset({"key", "embedding"})
 DIMENSIONAL_UMAP_KEYS: tuple[str, ...] = ("X_umap_1d", "X_umap_2d", "X_umap_3d")
 
 #: The conventional names of one UMAP, in the order the default rule takes
-#: them: Scanpy's (``sc.tl.umap()`` writes ``X_umap``, as does a Seurat
-#: object's ``umap`` reduction and a SingleCellExperiment's ``UMAP``
-#: reducedDim), the same name in capitals (a Seurat reduction named ``UMAP``,
-#: or a file written elsewhere), then a Seurat object's weighted-nearest-neighbor
-#: and Azimuth reference UMAPs (``wnn.umap``, ``ref.umap``). An R object's
-#: reductions are ``obsm['X_<name>']`` with the name's case kept, and its
-#: reducedDims too but for scater's three names.
+#: them: Scanpy's (``sc.tl.umap()`` writes ``X_umap``; an R object's reduction
+#: ``umap`` or ``UMAP`` is read as it), the same name in capitals (a file
+#: written elsewhere), then a Seurat object's weighted-nearest-neighbor and
+#: Azimuth reference UMAPs (``wnn.umap``, ``ref.umap``). An R object's
+#: reductions are ``obsm['X_<name>']`` with the name's case kept, but for
+#: scater's names (``PCA``, ``UMAP``, ``TSNE``, ``DiffusionMap``).
 UMAP_KEYS: tuple[str, ...] = ("X_umap", "X_UMAP", "X_wnn.umap", "X_ref.umap")
 
 #: The prefix AnnData names a representation with: ``obsm['X_<basis>']`` is the
@@ -105,6 +105,21 @@ def obsm_namespace(key: str) -> tuple[str, str]:
     if 0 < colon < len(key) - 1:
         return key[: colon + 1], key[colon + 1 :]
     return "", key
+
+
+def shown_name(key: str, modality: str | None) -> str:
+    """The name the viewer shows an ``obs`` column, or an ``obsm`` or ``obsp`` key, by: a MuData modality's own as
+    ``<modality>:<key>``, the dataset's (``modality`` None) as itself (the web app's ``modalityKey``)."""
+    return key if modality is None else f"{modality}:{key}"
+
+
+def own_name(shown: str, modality: str | None) -> str | None:
+    """The key in ``modality`` of a name :func:`shown_name` gives; None for a name of another's.
+    Every name is one of the dataset itself (None), whose records name a modality's column as the viewer does."""
+    if modality is None:
+        return shown
+    prefix = shown_name("", modality)
+    return shown[len(prefix):] if shown.startswith(prefix) else None
 
 
 @dataclass(frozen=True)
@@ -178,16 +193,12 @@ _GENE_NAMES_COLUMN_PREFIX = "column:"
 _LAYER_PREFIX = "layer:"
 
 
-class DataMappingError(ValueError):
+class DataMappingError(CodedError, ValueError):
     """A mapping, column list or name set that breaks one exact rule.
 
     ``code`` is the stable machine-readable reason the conformance fixture
     pins; the message is for people.
     """
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
 
 
 # =============================================================================
@@ -246,7 +257,7 @@ def gene_name_text(value: object) -> str | None:
         number = float(value)
         return None if math.isnan(number) else str(number)
     raise DataMappingError(
-        "name_not_string",
+        "mapping-name-not-string",
         f"A gene name must be text or a number, got {type(value).__name__}.",
     )
 
@@ -254,22 +265,33 @@ def gene_name_text(value: object) -> str | None:
 def column_gene_names(var: Any, column: str | None) -> UniqueNames:
     """The unique gene names of one ``var`` frame: its index, or one column.
 
-    A column must hold text, categories or integers; its values are turned into text with
+    An index entry that is empty is its row's position (``"6"``), as AnnData
+    names the rows of a table without names: one such row leaves the others
+    their names. A column must hold text, categories or integers; its values are turned into text with
     :func:`gene_name_text`, an empty one takes the row's index name (which
     must be text), and the list is made unique with
     :func:`make_unique_names`. ``prepare()`` and the session reader name
     genes with this one function, the rule the web app's ``geneNameText``
     and cellucid-r apply too.
     """
-    index = var.index.tolist()
+    index = [str(position) if _is_missing_name(name) else name for position, name in enumerate(var.index.tolist())]
     if column is None:
         return make_unique_names(index)
-    if column not in var.columns:
-        raise KeyError(f"var column {column!r} is absent. Available columns: {list(var.columns)}")
+    held = var[column]
     verdict = next(item for item in _describe_var_columns(var) if item["key"] == str(column))
     if not verdict["usable"]:
-        raise DataMappingError("gene_names_column", f"var column {column!r}: {verdict['reason']}.")
-    return make_unique_names([gene_name_text(value) for value in var[column].tolist()], index=index)
+        raise DataMappingError("mapping-gene-names-column", f"var column {column!r}: {verdict['reason']}.")
+    return make_unique_names([gene_name_text(value) for value in held.tolist()], index=index)
+
+
+def _make_index_unique(index: Sequence[object], join: str) -> Sequence[object]:
+    """``index`` with its names unique by :func:`make_unique_names`; an entry
+    that is no name stays, and is refused where a gene needs it."""
+    held = [name for name in index if isinstance(name, str) and name]
+    if len(set(held)) == len(held):
+        return index
+    unique = iter(make_unique_names(held, join=join).names)
+    return [next(unique) if isinstance(name, str) and name else name for name in index]
 
 
 def make_unique_names(
@@ -282,7 +304,9 @@ def make_unique_names(
 
     1. An empty name (``None``, ``""`` or NaN) is replaced by the index value
        at the same position first. ``index`` is then required, and the value
-       it supplies must itself be a non-empty string.
+       it supplies must itself be a non-empty string. An index that repeats a
+       name is made unique before, as a prepared file holds it: its raw name
+       would name two genes.
     2. The list is walked in order. The first occurrence of a name keeps it.
     3. Each later occurrence of ``name`` becomes ``name{join}k``. ``k`` is a
        counter per original name that only counts up, and a candidate is
@@ -301,19 +325,22 @@ def make_unique_names(
     filled: list[str] = []
     from_index: list[bool] = []
     filled_from_index = 0
+    unique_index: Sequence[object] | None = None
     for position, value in enumerate(names):
         from_index.append(_is_missing_name(value))
         if from_index[-1]:
             if index is None:
                 raise DataMappingError(
-                    "missing_name",
+                    "mapping-missing-name",
                     f"Name at position {position} is empty and no index was supplied "
                     "to take its name from.",
                 )
-            index_name = index[position]
+            if unique_index is None:
+                unique_index = _make_index_unique(index, join)
+            index_name = unique_index[position]
             if not isinstance(index_name, str) or not index_name:
                 raise DataMappingError(
-                    "missing_index_name",
+                    "mapping-missing-index-name",
                     f"Name at position {position} is empty, and its index name is not "
                     f"a non-empty string: {index_name!r}.",
                 )
@@ -322,7 +349,7 @@ def make_unique_names(
             continue
         if not isinstance(value, str):
             raise DataMappingError(
-                "name_not_string",
+                "mapping-name-not-string",
                 f"Name at position {position} must be a string, got {type(value).__name__}.",
             )
         filled.append(value)
@@ -432,17 +459,17 @@ def validate_embedding_columns(
     The checks run in a fixed order and the first failure is reported, so every
     implementation reports the same reason for the same input:
 
-    ``too_narrow``
+    ``mapping-too-narrow``
         the array has fewer than ``dimension`` columns;
-    ``columns_not_list``
+    ``mapping-columns-not-list``
         ``columns`` is not a list;
-    ``column_count``
+    ``mapping-column-count``
         the list does not hold exactly ``dimension`` entries;
-    ``column_not_integer``
+    ``mapping-column-not-integer``
         an entry is not an integer (booleans are not integers);
-    ``column_out_of_range``
+    ``mapping-column-out-of-range``
         an entry is negative or not below ``width``;
-    ``column_duplicate``
+    ``mapping-column-duplicate``
         two entries name the same column.
     """
     if type(dimension) is not int or dimension not in (1, 2, 3):
@@ -451,33 +478,33 @@ def validate_embedding_columns(
         raise ValueError(f"width must be a non-negative integer, got {width!r}.")
     if width < dimension:
         raise DataMappingError(
-            "too_narrow",
+            "mapping-too-narrow",
             f"A {dimension}D embedding needs at least {dimension} {plural(dimension, 'column')}; "
             f"this array has {width}.",
         )
     if not isinstance(columns, list | tuple):
-        raise DataMappingError("columns_not_list", "Embedding columns must be a list.")
+        raise DataMappingError("mapping-columns-not-list", "Embedding columns must be a list.")
     if len(columns) != dimension:
         raise DataMappingError(
-            "column_count",
+            "mapping-column-count",
             f"A {dimension}D embedding reads exactly {dimension} {plural(dimension, 'column')}; got {len(columns)}.",
         )
     resolved: list[int] = []
     for column in columns:
         if type(column) is not int:
             raise DataMappingError(
-                "column_not_integer",
+                "mapping-column-not-integer",
                 f"Embedding column {column!r} must be an integer.",
             )
         if not 0 <= column < width:
             raise DataMappingError(
-                "column_out_of_range",
+                "mapping-column-out-of-range",
                 f"Embedding column {column} does not exist; the array has columns "
                 f"0 to {width - 1}.",
             )
         resolved.append(column)
     if len(set(resolved)) != len(resolved):
-        raise DataMappingError("column_duplicate", "Each axis needs a different column.")
+        raise DataMappingError("mapping-column-duplicate", "Each axis needs a different column.")
     return resolved
 
 
@@ -488,7 +515,7 @@ def validate_embedding_columns(
 
 def _require_exact_keys(value: object, expected: frozenset[str], *, label: str) -> dict[str, Any]:
     if not isinstance(value, dict):
-        raise DataMappingError("not_object", f"{label} must be an object.")
+        raise DataMappingError("mapping-not-object", f"{label} must be an object.")
     missing = sorted(expected - set(value))
     unknown = sorted(str(key) for key in set(value) - expected)
     if missing or unknown:
@@ -497,13 +524,13 @@ def _require_exact_keys(value: object, expected: frozenset[str], *, label: str) 
             details.append("missing " + ", ".join(missing))
         if unknown:
             details.append("unknown " + ", ".join(unknown))
-        raise DataMappingError("keys", f"{label} fields: " + "; ".join(details) + ".")
+        raise DataMappingError("mapping-keys", f"{label} fields: " + "; ".join(details) + ".")
     return value
 
 
 def _require_mapping_string(value: object, *, label: str) -> str:
     if not isinstance(value, str) or not value:
-        raise DataMappingError("not_string", f"{label} must be a non-empty string.")
+        raise DataMappingError("mapping-not-string", f"{label} must be a non-empty string.")
     return value
 
 
@@ -521,22 +548,22 @@ def validate_embedding_ref(
     key = _require_mapping_string(ref["key"], label=f"{label}.key")
     columns = ref["columns"]
     if not isinstance(columns, list):
-        raise DataMappingError("columns_not_list", f"{label}.columns must be a list.")
+        raise DataMappingError("mapping-columns-not-list", f"{label}.columns must be a list.")
     if dimension is not None and len(columns) != dimension:
         raise DataMappingError(
-            "column_count",
+            "mapping-column-count",
             f"{label}.columns must list exactly {dimension} {plural(dimension, 'column')}.",
         )
     if not 1 <= len(columns) <= 3:
-        raise DataMappingError("column_count", f"{label}.columns must list 1 to 3 columns.")
+        raise DataMappingError("mapping-column-count", f"{label}.columns must list 1 to 3 columns.")
     for column in columns:
         if type(column) is not int or column < 0:
             raise DataMappingError(
-                "column_not_integer",
+                "mapping-column-not-integer",
                 f"{label}.columns must hold non-negative integers.",
             )
     if len(set(columns)) != len(columns):
-        raise DataMappingError("column_duplicate", f"{label}: each axis needs a different column.")
+        raise DataMappingError("mapping-column-duplicate", f"{label}: each axis needs a different column.")
     return {"key": key, "columns": list(columns)}
 
 
@@ -550,7 +577,7 @@ def _validate_gene_names(value: object, *, label: str) -> str:
     ):
         return value
     raise DataMappingError(
-        "gene_names",
+        "mapping-gene-names",
         f"{label} must be \"index\" or \"column:<var column>\".",
     )
 
@@ -571,12 +598,12 @@ def _validate_log1p(value: object, *, label: str) -> dict[str, dict[str, Any]]:
     as stored. The result lists the matrices in code-point order.
     """
     if not isinstance(value, dict):
-        raise DataMappingError("log1p", f"{label} must be an object of expression matrices.")
+        raise DataMappingError("mapping-log1p", f"{label} must be an object of expression matrices.")
     result: dict[str, dict[str, Any]] = {}
     for matrix in sorted(value):
         if not _is_expression_matrix(matrix):
             raise DataMappingError(
-                "log1p",
+                "mapping-log1p",
                 f'{label} keys must be expression matrices: "X", "raw" or "layer:<name>".',
             )
         entry = _require_exact_keys(value[matrix], _LOG1P_ENTRY_KEYS, label=f"{label}.{matrix}")
@@ -589,7 +616,7 @@ def _validate_log1p(value: object, *, label: str) -> dict[str, dict[str, Any]]:
             and base != 1
         ):
             raise DataMappingError(
-                "log1p_base",
+                "mapping-log1p-base",
                 f"{label}.{matrix}.base must be null (base e) or a positive number other than 1.",
             )
         result[matrix] = {"base": base}
@@ -605,7 +632,7 @@ def _validate_expression(value: object, *, label: str) -> str | None:
     ):
         return value
     raise DataMappingError(
-        "expression",
+        "mapping-expression",
         f"{label} must be \"X\", \"raw\", \"layer:<name>\" or null.",
     )
 
@@ -638,7 +665,7 @@ def _validate_embeddings_group(value: object, *, label: str) -> dict[str, Any]:
     group = _require_exact_keys(value, _EMBEDDINGS_GROUP_KEYS, label=label)
     raw_enabled = group["enabled"]
     if not isinstance(raw_enabled, list):
-        raise DataMappingError("not_list", f"{label}.enabled must be a list.")
+        raise DataMappingError("mapping-not-list", f"{label}.enabled must be a list.")
     enabled = [
         validate_embedding_ref(ref, dimension=None, label=f"{label}.enabled[{position}]")
         for position, ref in enumerate(raw_enabled)
@@ -646,11 +673,11 @@ def _validate_embeddings_group(value: object, *, label: str) -> dict[str, Any]:
     order = [embedding_ref_sort_key(ref) for ref in enabled]
     if order != sorted(order):
         raise DataMappingError(
-            "embedding_order",
+            "mapping-embedding-order",
             f"{label}.enabled must be sorted by embedding key, then columns.",
         )
     if len(set(order)) != len(order):
-        raise DataMappingError("embedding_duplicate", f"{label}.enabled repeats an embedding.")
+        raise DataMappingError("mapping-embedding-duplicate", f"{label}.enabled repeats an embedding.")
     slots = _require_exact_keys(group["defaults"], frozenset(DIMENSION_SLOTS), label=f"{label}.defaults")
     defaults: dict[str, dict[str, Any] | None] = {}
     enabled_keys = set(order)
@@ -666,13 +693,13 @@ def _validate_embeddings_group(value: object, *, label: str) -> dict[str, Any]:
         )
         if embedding_ref_sort_key(valid) not in enabled_keys:
             raise DataMappingError(
-                "default_not_enabled",
+                "mapping-default-not-enabled",
                 f"{label}.defaults.{slot} must be one of the enabled embeddings.",
             )
         defaults[slot] = valid
     if enabled and all(ref is None for ref in defaults.values()):
         raise DataMappingError(
-            "no_default", f"{label}.defaults must name a default when an embedding is enabled."
+            "mapping-no-default", f"{label}.defaults must name a default when an embedding is enabled."
         )
     return {"enabled": enabled, "defaults": defaults}
 
@@ -699,7 +726,7 @@ def _binding_sort_key(binding: Mapping[str, Any]) -> tuple[Any, ...]:
 def _validate_modality(value: object, *, label: str) -> str:
     if not isinstance(value, str) or not value:
         raise DataMappingError(
-            "modality",
+            "mapping-modality",
             f"{label} must name one of the dataset's modalities; a dataset with one feature "
             "space has no modality key.",
         )
@@ -732,9 +759,9 @@ def validate_data_mapping(value: object, *, label: str = "dataMapping") -> dict[
     ``highlyVariable``, ``latent``, ``vectorFields``.
     """
     if not isinstance(value, dict):
-        raise DataMappingError("not_object", f"{label} must be an object.")
+        raise DataMappingError("mapping-not-object", f"{label} must be an object.")
     if value.get("kind") != ANNDATA_KIND:
-        raise DataMappingError("kind", f"{label}.kind must be \"{ANNDATA_KIND}\".")
+        raise DataMappingError("mapping-kind", f"{label}.kind must be \"{ANNDATA_KIND}\".")
     has_modality = MODALITY_KEY in value
     mapping = _require_exact_keys(
         value,
@@ -746,7 +773,7 @@ def validate_data_mapping(value: object, *, label: str = "dataMapping") -> dict[
 
     raw_bindings = mapping["vectorFields"]
     if not isinstance(raw_bindings, list):
-        raise DataMappingError("not_list", f"{label}.vectorFields must be a list.")
+        raise DataMappingError("mapping-not-list", f"{label}.vectorFields must be a list.")
     bindings: list[dict[str, Any]] = []
     for position, raw in enumerate(raw_bindings):
         binding_label = f"{label}.vectorFields[{position}]"
@@ -764,17 +791,17 @@ def validate_data_mapping(value: object, *, label: str = "dataMapping") -> dict[
     sort_keys = [_binding_sort_key(binding) for binding in bindings]
     if sort_keys != sorted(sort_keys):
         raise DataMappingError(
-            "vector_order",
+            "mapping-vector-order",
             f"{label}.vectorFields must be sorted by embedding key, embedding columns, "
             "then key.",
         )
     if len(set(sort_keys)) != len(sort_keys):
-        raise DataMappingError("vector_duplicate", f"{label}.vectorFields repeats a binding.")
+        raise DataMappingError("mapping-vector-duplicate", f"{label}.vectorFields repeats a binding.")
     enabled_keys = {embedding_ref_sort_key(ref) for ref in embeddings["enabled"]}
     for position, binding in enumerate(bindings):
         if embedding_ref_sort_key(binding["embedding"]) not in enabled_keys:
             raise DataMappingError(
-                "vector_not_enabled",
+                "mapping-vector-not-enabled",
                 f"{label}.vectorFields[{position}] is bound to an embedding that is not enabled.",
             )
 
@@ -843,8 +870,8 @@ def default_graph(keys: Iterable[str], *, modality: str | None = None) -> str | 
     listed = list(keys)
     if DEFAULT_GRAPH_KEY in listed:
         return DEFAULT_GRAPH_KEY
-    if modality is not None and f"{modality}:{DEFAULT_GRAPH_KEY}" in listed:
-        return f"{modality}:{DEFAULT_GRAPH_KEY}"
+    if modality is not None and shown_name(DEFAULT_GRAPH_KEY, modality) in listed:
+        return shown_name(DEFAULT_GRAPH_KEY, modality)
     if modality is not None and f"{modality}{_SNN_GRAPH_SUFFIX}" in listed:
         return f"{modality}{_SNN_GRAPH_SUFFIX}"
     shared = sorted(
@@ -880,10 +907,13 @@ def default_expression(
     holds more genes than ``X`` (``raw-more-genes``) or ``X`` holds scaled
     values (``x-scaled``: a dense float ``X`` with a negative value in its
     first rows); otherwise ``X``. Without ``X``: ``raw`` (guessed); otherwise
-    the only layer; otherwise the first layer whose name contains ``norm`` or
-    ``log``, then the other layers in code-point order, ``counts`` and
-    ``raw_counts`` last (guessed). ``prepare(data=adata)`` writes the matrix
-    this rule chooses, so a prepared file opens on the genes its source did.
+    the only layer; otherwise the best-named one (guessed): one whose name
+    contains ``norm`` or ``log``, then any other, then the counts (``counts``,
+    ``raw_counts``, ``raw``), and last the parts of the counts RNA velocity
+    tells apart from the spliced ones (``unspliced``, ``nascent``,
+    ``ambiguous``, ``spanning``); among equals the smaller name in code-point
+    order. ``prepare(data=adata)`` writes the matrix this rule chooses, so a
+    prepared file opens on the genes its source did.
     """
     if has_raw and has_x and (raw_has_more_genes or x_scaled):
         return DefaultExpression("raw", False, "raw-more-genes" if raw_has_more_genes else "x-scaled")
@@ -897,11 +927,13 @@ def default_expression(
 
     def rank(name: str) -> tuple[int, str]:
         lowered = name.lower()
-        tier = 0 if "norm" in lowered or "log" in lowered else 2 if name in ("counts", "raw_counts") else 1
-        return tier, name
+        if "norm" in lowered or "log" in lowered:
+            return 0, name
+        if name in ("counts", "raw_counts", "raw"):
+            return 2, name
+        return 3 if name in ("unspliced", "nascent", "ambiguous", "spanning") else 1, name
 
-    best = names[0] if len(names) == 1 else min(names, key=rank)
-    return DefaultExpression(f"{_LAYER_PREFIX}{best}", True, None)
+    return DefaultExpression(f"{_LAYER_PREFIX}{min(names, key=rank)}", True, None)
 
 
 def require_mapping_modality(mapping: Mapping[str, Any], modalities: Sequence[str] | None) -> None:
@@ -909,27 +941,27 @@ def require_mapping_modality(mapping: Mapping[str, Any], modalities: Sequence[st
 
     A dataset of several modalities needs one named, a dataset of one feature
     space (``modalities`` None) none, and the name must be one of them.
-    Raises :class:`DataMappingError` with code ``modality_missing``,
-    ``modality_unexpected`` or ``modality_unknown``.
+    Raises :class:`DataMappingError` with code ``mapping-modality-missing``,
+    ``mapping-modality-unexpected`` or ``mapping-modality-unknown``.
     """
     named = MODALITY_KEY in mapping
     if modalities is None:
         if named:
             raise DataMappingError(
-                "modality_unexpected",
+                "mapping-modality-unexpected",
                 f"This mapping reads the modality {mapping[MODALITY_KEY]!r}, and this dataset "
                 "has one feature space.",
             )
         return
     if not named:
         raise DataMappingError(
-            "modality_missing",
+            "mapping-modality-missing",
             f"This dataset has several modalities ({', '.join(modalities)}); its mapping must "
             "name the one it reads.",
         )
     if mapping[MODALITY_KEY] not in modalities:
         raise DataMappingError(
-            "modality_unknown",
+            "mapping-modality-unknown",
             f"This mapping reads the modality {mapping[MODALITY_KEY]!r}, which this dataset "
             f"does not have ({', '.join(modalities)}).",
         )
@@ -989,7 +1021,7 @@ def default_embedding_slots(
     array on purpose.
     """
     by_key = {entry.key: entry for entry in entries}
-    for prefix in ("",) if modality is None else ("", f"{modality}:"):
+    for prefix in ("",) if modality is None else ("", shown_name("", modality)):
         slots: dict[str, dict[str, Any] | None] = dict.fromkeys(DIMENSION_SLOTS)
         dimensional = [key for key in DIMENSIONAL_UMAP_KEYS if prefix + key in by_key]
         if dimensional:
@@ -1023,28 +1055,32 @@ _BEST_GUESS_TIERS: tuple[tuple[int, tuple[str, ...]], ...] = (
 _BEST_GUESS_NO_MATCH_TIER = 7
 
 
+def best_guess_tier(key: str) -> int:
+    """Rank one ``obsm`` key for the best guess, by its own name (``rna:X_umap`` is a UMAP): a lower tier is a better one."""
+    name = obsm_namespace(key)[1].lower()
+    return next((rank for rank, needles in _BEST_GUESS_TIERS if any(needle in name for needle in needles)), _BEST_GUESS_NO_MATCH_TIER)
+
+
+def names_embedding(key: str) -> bool:
+    """Whether a key says that its array is an embedding: it names a layout or
+    a latent space of the best guess (``X_umap``, ``UMAP_LSI``, ``spatial``)."""
+    return best_guess_tier(key) != _BEST_GUESS_NO_MATCH_TIER
+
+
 def best_guess_order(keys: Iterable[str], *, modality: str | None = None) -> list[str]:
     """Order ``obsm`` keys for the best guess: by tier, then namespace, then code point.
 
-    A key ranks by its own name (``rna:X_umap`` is a UMAP); among keys of one
-    tier the dataset's own come first, then the modality it opens with
+    Among keys of one tier (:func:`best_guess_tier`) the dataset's own come first, then the modality it opens with
     (``modality``), then the other modalities (:func:`obsm_namespace`).
     """
-
-    def tier(key: str) -> int:
-        name = obsm_namespace(key)[1].lower()
-        for rank, needles in _BEST_GUESS_TIERS:
-            if any(needle in name for needle in needles):
-                return rank
-        return _BEST_GUESS_NO_MATCH_TIER
 
     def namespace(key: str) -> int:
         prefix = obsm_namespace(key)[0]
         if prefix == "":
             return 0
-        return 1 if modality is not None and prefix == f"{modality}:" else 2
+        return 1 if modality is not None and prefix == shown_name("", modality) else 2
 
-    return sorted(keys, key=lambda key: (tier(key), namespace(key), key))
+    return sorted(keys, key=lambda key: (best_guess_tier(key), namespace(key), key))
 
 
 def resolve_embedding_slots(
@@ -1281,13 +1317,15 @@ FRAME_DRAWN_WHEN_CHOSEN = "a data frame, drawn when chosen"
 def obsm_entries(described: Sequence[Mapping[str, Any]]) -> list[ObsmEntry]:
     """Turn an ``obsm`` description into the entries the embedding rules
     read: what a file opens on and what is turned on by default (the web
-    app's ``obsmEntries``). A data frame of numbers is drawn when a person
-    chooses it, never by these rules: its columns are named quantities
-    (fates, scores), not an embedding's axes, so a file opens on the same
+    app's ``obsmEntries``). A data frame of numbers counts as the array of
+    its columns where its key names an embedding (:func:`names_embedding`:
+    an ``X_umap`` written from an R data frame). Under any other key its
+    columns are named quantities (fates, scores), not axes: it is drawn when
+    a person chooses it, never by these rules, so a file opens on the same
     layout whatever tables it holds beside it."""
     return [
         ObsmEntry(key=item["key"], width=obsm_width(item), usable=False, reason=FRAME_DRAWN_WHEN_CHOSEN)
-        if item["storage"] == "dataframe" and item["usable"]
+        if item["storage"] == "dataframe" and item["usable"] and not names_embedding(item["key"])
         else ObsmEntry(key=item["key"], width=obsm_width(item), usable=item["usable"], reason=item["reason"])
         for item in described
     ]
@@ -1350,10 +1388,7 @@ def resolve_gene_names(adata: Any, mapping: Mapping[str, Any]) -> UniqueNames:
     stringified the way anndata stores them.
     """
     var = mapped_var_axis(adata, mapping)
-    column = gene_names_column(mapping["geneNames"])
-    if column is not None and column not in var.columns:
-        raise KeyError(f"The data mapping names genes from var column {column!r}, which is absent.")
-    return column_gene_names(var, column)
+    return column_gene_names(var, gene_names_column(mapping["geneNames"]))
 
 
 def mapped_expression_matrix(adata: Any, mapping: Mapping[str, Any]) -> Any:
@@ -1377,12 +1412,13 @@ def mapped_expression_matrix(adata: Any, mapping: Mapping[str, Any]) -> Any:
     return adata.layers[layer]
 
 
-def require_mapping_matches_anndata(adata: Any, mapping: Mapping[str, Any]) -> None:
-    """Require every key an AnnData mapping names to exist on ``adata``.
+def mapping_keys_absent(adata: Any, mapping: Mapping[str, Any]) -> list[str]:
+    """What an AnnData mapping names that ``adata`` does not have, a phrase
+    each; none when it reads this dataset.
 
     Checks are metadata only: the keys exist and embedding columns fit the
     array width. An AnnData object has one feature space, so its mapping
-    names no modality.
+    names no modality (:class:`DataMappingError`).
     """
     require_mapping_modality(mapping, None)
     problems: list[str] = []
@@ -1414,7 +1450,7 @@ def require_mapping_matches_anndata(adata: Any, mapping: Mapping[str, Any]) -> N
                 width=width,
             )
         except DataMappingError as error:
-            problems.append(f"{label} uses obsm[{ref['key']!r}]: {error}")
+            problems.append(f"{label} uses obsm[{ref['key']!r}]: {str(error).rstrip('.')}")
     for binding in mapping["vectorFields"]:
         if binding["key"] not in described:
             problems.append(
@@ -1469,7 +1505,4 @@ def require_mapping_matches_anndata(adata: Any, mapping: Mapping[str, Any]) -> N
             problems.append(
                 f"highlyVariable uses var column {highly_variable!r}, which is not a true/false column"
             )
-    if problems:
-        raise ValueError(
-            "The session's data mapping does not match this dataset: " + "; ".join(problems) + "."
-        )
+    return problems

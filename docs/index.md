@@ -1,9 +1,9 @@
 ---
 myst:
   html_meta:
-    description: "Documentation for Cellucid, the free, open-source web app for interactive single-cell data visualization, and its Python and R packages."
+    description: "Documentation for Cellucid, the free, open-source web app to explore and analyze single-cell data in your browser, and its Python and R packages."
 og:title: "Cellucid documentation"
-og:description: "Cellucid is a free, open-source web app for interactive single-cell data visualization: millions of cells in 2D and 3D UMAP, in your browser. The web app, Python and R guides."
+og:description: "Open a single-cell file in your browser, find its cell types, compare conditions and make figures. The guides of the web app, the Python and the R package."
 ---
 
 # Cellucid
@@ -16,11 +16,11 @@ og:description: "Cellucid is a free, open-source web app for interactive single-
 ````{container} cl-hero
 
 ```{raw} html
-<p class="cl-hero-tagline">See every cell. <span>Keep the biology in view.</span></p>
-<p class="cl-hero-lead">A GPU-accelerated single-cell viewer that runs in your
-browser. Move through hundreds of thousands of cells in 1D, 2D and 3D, color
-them by any gene, compare populations, and leave with a figure, a saved session
-or a link. Nothing to install: your files are read in place, never uploaded.</p>
+<p class="cl-hero-tagline">Explore and analyze single-cell data <span>in your browser.</span></p>
+<p class="cl-hero-lead">Open a count matrix or an annotated file,
+find cell types, compare conditions and samples, and leave with a figure, a
+table, a saved session or a link. Nothing to install: your files are read in
+the browser and are not uploaded.</p>
 ```
 
 :::{container} cl-hero-actions
@@ -41,6 +41,9 @@ Take the 60-second tour
 
 :::
 
+Never used it? {doc}`Start here <user_guide/web_app/h_analysis/11_screenshots>`:
+one analysis on a built-in sample, from a click to a table.
+
 :::{container} cl-formats
 
 **Opens** {bdg-primary}`AnnData .h5ad` {bdg-primary}`AnnData Zarr`
@@ -59,17 +62,17 @@ Take the 60-second tour
          srcset="_static/screenshots/home/hero-light-1280.webp 1280w, _static/screenshots/home/hero-light-2400.webp 2400w"
          sizes="(min-width: 75rem) 70rem, 100vw"
          width="1280" height="889" decoding="async" loading="lazy"
-         alt="Cellucid in the light theme on the Studio backdrop: a 3D UMAP of the developing human immune system atlas (Suo), all 561,947 cells colored by cell type, beside the Coloring and filtering panel, whose legend lists each cell type with its number of cells.">
+         alt="Cellucid in the light theme on the Studio backdrop: a 3D UMAP of the developing human immune system atlas (Suo), every cell colored by cell type, beside the Coloring and filtering panel, whose legend lists each cell type with its number of cells.">
     <img class="only-dark"
          src="_static/screenshots/home/hero-dark-1280.webp"
          srcset="_static/screenshots/home/hero-dark-1280.webp 1280w, _static/screenshots/home/hero-dark-2400.webp 2400w"
          sizes="(min-width: 75rem) 70rem, 100vw"
          width="1280" height="889" decoding="async" loading="lazy"
-         alt="Cellucid in the dark theme on the Nebula backdrop: a 3D UMAP of the developing human immune system atlas (Suo), all 561,947 cells colored by cell type, beside the Coloring and filtering panel, whose legend lists each cell type with its number of cells.">
+         alt="Cellucid in the dark theme on the Nebula backdrop: a 3D UMAP of the developing human immune system atlas (Suo), every cell colored by cell type, beside the Coloring and filtering panel, whose legend lists each cell type with its number of cells.">
   </div>
-  <figcaption>The developing human immune system atlas (Suo), all 561,947
-  cells in a 3D UMAP, colored by cell type. It is one of the built-in
-  samples: open Cellucid and it is the first thing you see.</figcaption>
+  <figcaption>The developing human immune system atlas (Suo), every cell
+  in a UMAP, colored by cell type. It is one of the built-in
+  samples.</figcaption>
 </figure>
 ```
 
@@ -214,18 +217,39 @@ Hide categories, set value ranges and drop outliers, and see the count as you go
 Lasso, click or drag through the neighbor graph to build named groups of cells.
 :::
 
+:::{grid-item-card} {octicon}`cpu;1.1em;sd-mr-2` Compute
+:link: user_guide/web_app/h_analysis/14_compute_methods
+:link-type: doc
+
+From raw counts to batch correction, a UMAP, clusters and a trajectory, in the browser and under scanpy’s keys.
+:::
+
+:::{grid-item-card} {octicon}`git-compare;1.1em;sd-mr-2` Into your object and back
+:link: user_guide/python_package/f_notebooks_tutorials/06_cellucid_in_your_pipeline_python_and_r
+:link-type: doc
+
+What you make in the viewer, written onto your AnnData or Seurat object; your clusters, sent to the viewer.
+:::
+
+:::{grid-item-card} {octicon}`comment-discussion;1.1em;sd-mr-2` Work with an agent
+:link: user_guide/web_app/g_agents/index
+:link-type: doc
+
+Claude, ChatGPT or a local AI app, acting under your permissions, each change a step you can undo.
+:::
+
 :::{grid-item-card} {octicon}`history;1.1em;sd-mr-2` Every step, kept and shared
 :link: user_guide/web_app/m_state_history/index
 :link-type: doc
 
-Undo any step, branch off and pick up tomorrow; a session file carries the whole history, and a link opens the same dataset for anyone.
+Undo any step, branch off and pick up tomorrow; a session file carries the whole history, and a link opens the same dataset, or your session on it, for anyone.
 :::
 
 :::{grid-item-card} {octicon}`image;1.1em;sd-mr-2` Export figures
 :link: user_guide/web_app/k_figure_export/index
 :link-type: doc
 
-SVG and PNG figures of exactly what is on screen, with their provenance.
+SVG, PDF and PNG figures of exactly what is on screen, with their provenance.
 :::
 
 :::{grid-item-card} {octicon}`people;1.1em;sd-mr-2` Annotate together
@@ -341,6 +365,7 @@ Every term the app uses, defined once.
 :link-type: doc
 
 The Python API, function by function, with exact contracts.
+For R: {doc}`user_guide/r_package/g_api_reference_coverage/index`.
 :::
 
 :::{grid-item-card} {octicon}`tools;1.1em;sd-mr-2` Troubleshooting
@@ -387,6 +412,10 @@ Cellucid is one product in a few repositories, with clear handoffs:
   AnnData.
 - [cellucid-datasets](https://github.com/theislab/cellucid-datasets) hosts the
   public sample catalog, including the standard Pancreas dataset.
+- [cellucid-library](https://github.com/theislab/cellucid-library) holds gene
+  sets, pathway and transcription-factor networks, ligand and receptor pairs,
+  cell type models, gene names, gene positions and orthologs, each with its
+  licence and citation.
 - [cellucid-demo-custom-datasets](https://github.com/theislab/cellucid-demo-custom-datasets)
   is a tiny, inspectable model for your own public catalog.
 - [cellucid-annotation](https://github.com/theislab/cellucid-annotation)

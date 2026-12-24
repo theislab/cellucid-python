@@ -6,11 +6,12 @@ viewer, which reads it itself: the browser's own HDF5/Zarr reader fetches only
 the bytes a view needs, with HTTP range requests. Nothing is converted first.
 
 You run a small local Python server that:
-- serves the store's bytes exactly as they are on disk (an `.h5ad` file, a Zarr
-  store folder, a zipped Zarr store, or any other format of
-  {doc}`07_file_format_expectations`), and computes nothing per request
+- serves the bytes the viewer asks for, of any format of
+  {doc}`07_file_format_expectations`: a file `prepare()` wrote as it is on disk,
+  any other through a store in **priority order** made from it as it is read, so
+  a subsample transfers only its own cells. Your file is never changed
 - names the dataset and states the launch choices you made on the command line
-- establishes and serves the exact viewer generation on the same origin
+- serves the web app on the same origin
 
 Then you open the exact **Viewer URL printed by the server**
 (`/?viewer=true&viewerId=…&viewerToken=…&anndata=true`).
@@ -35,8 +36,8 @@ terminal and the Python API (the full list: {doc}`01_loading_options_overview`).
   - Zarr store folder (Zarr v2 with `.zgroup`, or v3 with `zarr.json`)
   - zipped Zarr store (`.zip`, for example `data.zarr.zip`)
   - or any other format Cellucid reads: `.h5mu` or MuData Zarr, `.loom`, a 10x
-    `.h5` or `outs/` folder, a MatrixMarket folder, an `.rds` / `.rda` /
-    `.RData` (gzipped or not)
+    `.h5` or `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder, an
+    `.rds` / `.rda` / `.RData` (gzipped or not)
 
 ## Security Model (Read Once)
 
@@ -64,8 +65,9 @@ This is safer and also avoids browser mixed-content issues.
 cellucid serve /path/to/data.h5ad --dataset-name "My dataset" --dataset-id my-dataset
 ```
 
-   An AnnData that already declares its Cellucid identity in
-   `uns['cellucid']['name']` and `uns['cellucid']['id']` needs neither flag.
+   Both flags are optional: without them the dataset takes the name and id
+   it declares in `uns['cellucid']`, else its file's name. Sessions are kept
+   under the id, so name it when the file may be renamed.
 
 2) Copy the exact **Viewer URL** printed by the command. With the default port
    it is:
@@ -75,7 +77,7 @@ http://127.0.0.1:8765/?viewer=true&viewerId=…&viewerToken=…&anndata=true
 ```
 
    The `viewerId` and `viewerToken` are new each time the server starts. They
-   open the page's viewer channel, through which an agent app on this computer
+   open the page's viewer channel, through which an AI app on this computer
    can work in it (`cellucid mcp`); the address without them,
    `http://127.0.0.1:8765/?anndata=true`, opens the same dataset with no
    channel.
@@ -96,9 +98,10 @@ notification. Start the server again and open its address again to continue.
 
 The same server, opened at its printed Viewer URL. The **Dataset** box
 describes the server's dataset, with its format and the program serving it as
-its host (here the Pancreas sample's Zarr folder: `Zarr v2 folder · cellucid serve`;
-an `.h5ad` reads `h5ad file`), and **Sample dataset** reads `—`: the dataset
-shown is not one of the samples. The **Link or server** bar stays empty — the
+its host (here `Zarr v2 folder · cellucid serve`, which is what any AnnData file
+served in priority order reads, an `.h5ad` of your own too; an `.h5ad`
+`prepare()` wrote reads `h5ad file`), and **Sample dataset** reads `Choose a sample…`:
+the dataset shown is not one of the samples. The **Link or server** bar stays empty — the
 page reaches the server through its viewer channel, not through an address
 typed into the bar.
 ```
@@ -137,26 +140,30 @@ cellucid serve /path/to/data.zarr.zip --dataset-name "My dataset" --dataset-id m
 ```
 
 What happens:
-- The file or folder is served as it is on disk: never copied, never converted,
-  never loaded into the server's memory.
+- The file or folder stays where it is and as it is: it is only read, never
+  loaded whole into the server's memory. The `Serving:` line of step 1 says how:
+  as it is on disk, or as a store in priority order made as the browser reads
+  it, whose decoded arrays are temporary files removed when the server stops.
 - The viewer reads it itself with HTTP range requests, as each view needs it:
   the obs columns and embeddings when the dataset opens, a gene when you color
   by it, the neighbor graph when a view draws it, a vector field when the
   overlay shows it.
 - The store is published under a route named by the dataset id
   (`/_cellucid/anndata/<dataset_id>.h5ad`, `.zarr.zip`, or `.zarr/<key>`), so
-  your local file name never leaves the machine.
+  your local path never leaves the machine (the id is made from the file's
+  name only when neither you nor the file gives one).
 
 The server runs four numbered steps, then prints its URLs:
 
 ```text
 $ cellucid serve pbmc_demo.h5ad \
       --dataset-name "PBMC demo" --dataset-id pbmc-demo --no-browser --port 8766
-cellucid v0.9.6
+cellucid v0.9.9
 
 [1/4] Detecting format...
       Path: /path/to/pbmc_demo.h5ad
       Format: AnnData (.h5ad)
+      Serving: a Zarr store in priority order, made as the browser reads it
       ✓ Format detected
 
 [2/4] Reading metadata...
@@ -172,9 +179,9 @@ cellucid v0.9.6
       ✓ Launch choices checked
 
 [4/4] Starting server...
-      Viewer UI generation: establishing exact configured source
-Cellucid web UI cache: 100%|██████████| 590/590 [02:31<00:00,  3.90file/s]
-      ✓ Viewer UI generation established
+      Web app: checking the copy of https://www.cellucid.com
+Cellucid web app: 100%|███████████████████| 20.1M/20.1M [00:01<00:00, 13.2MB/s]
+      ✓ Web app ready
       ✓ Server ready
 
 ════════════════════════════════════════════════════════════
@@ -198,9 +205,8 @@ same time.
 Two lines vary with your machine rather than with your data. The `Path:` line
 prints the **absolute** path Cellucid resolved, so it shows your own location,
 not the `/path/to/…` placeholder above. The progress bar is sized to your
-terminal width and paced by your network; its file count is the size of the
-published web generation on the day you run it, so yours will be whatever is
-current.
+terminal width and paced by your network, and shows only where something is
+fetched: at the first start on this computer, and after a new release.
 
 ### What each of the four steps tells you
 
@@ -209,7 +215,7 @@ current.
 | `[1/4] Detecting format` | Classifies the path by the input format registry (`AnnData (.h5ad)`, `AnnData Zarr, Zarr v2 folder`, `MuData (.h5mu)`, `Loom (.loom)`, …) and reads the dataset's identity | The `Format:` line confirms Cellucid agreed with you about what the path is |
 | `[2/4] Reading metadata` | Reads the cell and gene counts and the names of the `obsm`, `obs`, `obsp`, and `layers` entries | The sanity check worth reading before you open the browser |
 | `[3/4] Checking launch choices` | Checks every launch option you passed against that metadata, and prints each one it will hand the viewer | A misspelled key fails here, on the terminal, before a socket opens |
-| `[4/4] Starting server` | Establishes the exact viewer generation and binds the socket | The banner, and the **Viewer URL** you copy |
+| `[4/4] Starting server` | Fetches what is new of the web app and binds the socket | The banner, and the **Viewer URL** you copy |
 
 Two more lines appear only when they apply:
 
@@ -224,7 +230,7 @@ Two more lines appear only when they apply:
   Snappy or zfpy — prints
   `Browser cannot decode:` with the arrays and their codecs, then
   `Serving: a Zarr store in priority order, made as the browser reads it`.
-  Each chunk the browser asks for is decoded on the kernel (h5py or zarr, with
+  Each chunk the browser asks for is decoded by the server (h5py or zarr, with
   their codec plugins) and sent uncompressed; nothing is copied.
 - Any other AnnData file not written by `prepare()` is served the same way, in
   priority order, so a subsample the browser opens transfers only its cells
@@ -236,9 +242,13 @@ Two more lines appear only when they apply:
   order, …`, or `a MuData Zarr store …` for a MuData and for a 10x matrix of
   several feature types), holding what the browser presents from the file
   itself — the same cells, names, fields, embeddings and genes — so its
-  contents are read and the launch choices checked in steps 2 and 3. A Loom
-  file or a 10x matrix with no embedding (a `.h5` alone: serve its `outs/`
-  folder) is refused in step 1, saying what to do.
+  contents are read and the launch choices checked in steps 2 and 3.
+
+A file with no embedding is served all the same: step 2 prints `obsm: none`,
+and the viewer opens it with every cell, field and gene and the words **No
+map yet · Make a UMAP**. Compute makes one in the browser
+({doc}`../h_analysis/14_compute_methods`); for a 10x matrix alone (a `.h5`), its
+`outs/` folder has the embedding Cell Ranger made.
 
 ### Launch choices: what the viewer opens on
 
@@ -360,9 +370,10 @@ Serve a dataset file or folder to the viewer, which reads it itself.
 
 positional arguments:
   data_path             Path to a file or folder Cellucid reads: .h5ad,
-                        AnnData or MuData Zarr (folder or .zip), .h5mu, .loom,
-                        a 10x .h5 or outs/ folder, a MatrixMarket folder, or
-                        an R object (.rds, .rda, .RData, gzipped or not)
+                        AnnData, MuData or SpatialData Zarr (folder or .zip),
+                        .h5mu, .loom, a 10x .h5 or outs/ folder, a Xenium
+                        output folder, a MatrixMarket folder, or an R object
+                        (.rds, .rda, .RData, gzipped or not)
 
 options:
   -h, --help            show this help message and exit
@@ -380,15 +391,15 @@ options:
                         address, with no port, scheme or wildcard
   --cache-bytes BYTES   Bytes a store served in priority order keeps of what
                         it makes (renumbered genes), least recently used first
-                        out; 0 keeps nothing (default: a 64th of the machine's
-                        memory)
+                        out; 0 keeps nothing (default: a 64th of the memory
+                        this process may use)
   --no-browser          Don't open browser automatically
   --quiet, -q           Suppress info messages
   --verbose, -v         Enable verbose/debug logging
-  --no-web-ui           Serve scientific data endpoints without establishing
-                        the web application
-  --web-source-url URL  Exact origin publishing cellucid-web-assets.json
-  --web-cache-dir PATH  Directory for the active verified web build
+  --no-web-ui           Serve scientific data endpoints without the web
+                        application
+  --web-source-url URL  Address the web app is downloaded from
+  --web-cache-dir PATH  Folder the web app is kept in
   --latent-key KEY      obsm latent space (scVI, PCA) the outlier filter
                         measures in
   --centroid-min-points N
@@ -439,7 +450,9 @@ options:
 Formats (detected, by the input format registry the web app reads):
     - .h5ad files; AnnData Zarr store folders (v2 or v3) and zipped stores (.zip)
     - .h5mu files and MuData Zarr stores
+    - SpatialData Zarr stores (the browser asks which table opens)
     - .loom files; 10x Cell Ranger .h5 files and outs/ folders
+    - Xenium output folders (experiment.xenium, cell_feature_matrix.h5, cells.csv.gz)
     - MatrixMarket folders (a .mtx[.gz] file of any name, such as GEO's GSM..._matrix.mtx.gz)
     - R objects: .rds, .rda, .RData, gzipped or not (.rds.gz from GEO)
     The browser reads every one itself; the server serves the bytes. An
@@ -537,9 +550,9 @@ Key flags:
 
 - `--dataset-name` and `--dataset-id`:
   - Name the dataset, whatever its format. Each defaults to the
-    store's own `uns['cellucid']['name']` / `uns['cellucid']['id']`, and is
-    required when the store declares none.
-  - Sessions and community annotations are keyed by the dataset id, so keep it
+    store's own `uns['cellucid']['name']` / `uns['cellucid']['id']`, else to
+    the file's name (the id without its extension).
+  - Community annotations are keyed by the dataset id, so keep it
     stable across runs.
 
 - `--obs-key KEY`:
@@ -581,14 +594,13 @@ Key flags:
   - Mutually exclusive output levels.
 
 - `--no-web-ui`:
-  - Serve scientific endpoints without establishing or serving the web
-    application. Pair it with `--no-browser`; this is an API-consumer mode, not
+  - Serve scientific endpoints without the web application. Pair it with `--no-browser`; this is an API-consumer mode, not
     a browser-viewing workflow.
 
 - `--web-source-url` and `--web-cache-dir`:
-  - Advanced controls for establishing the exact verified web build. Leave
-    them at their defaults unless you operate an audited Cellucid web origin
-    and cache.
+  - Where the web app is downloaded from, and the folder it is kept in. Leave
+    them at their defaults unless you host a copy of the app, or the default
+    folder cannot be written to.
 
 ## Python API Server Mode
 
@@ -788,16 +800,16 @@ things you can fix from the command line. Read the last line.
 
 Not a failure. A store that declares no `uns['cellucid']['id']` and `['name']`
 is named as the R package names it, after its file, and the ID it was given is
-printed in one line, because sessions are kept under it:
+printed in one line, because community annotations go by it:
 
 ```text
 $ cellucid serve lung_atlas.h5ad --no-browser
-cellucid v0.9.6
+cellucid v0.9.9
 
 [1/4] Detecting format...
       Path: /path/to/lung_atlas.h5ad
       Format: AnnData (.h5ad)
-      Dataset id: lung_atlas (sessions are kept under it; name it with dataset_id=, --dataset-id on the command line, or uns['cellucid']['id'])
+      Dataset id: lung_atlas (community annotations go by it; name it with dataset_id=, --dataset-id on the command line, or uns['cellucid']['id'])
 ```
 
 For an ID that stays the same whatever the file is called, pass
@@ -823,11 +835,12 @@ your data — another process holds the port.
 ```text
 $ cellucid serve pbmc_demo.h5ad \
       --dataset-name "PBMC demo" --dataset-id pbmc-demo --no-browser --knn connectivities
-cellucid v0.9.6
+cellucid v0.9.9
 
 [1/4] Detecting format...
       Path: /path/to/pbmc_demo.h5ad
       Format: AnnData (.h5ad)
+      Serving: a Zarr store in priority order, made as the browser reads it
       ✓ Format detected
 
 [2/4] Reading metadata...
@@ -840,16 +853,16 @@ cellucid v0.9.6
       ✓ Metadata read
 
 [3/4] Checking launch choices...
-Error: knn_key names obsp['connectivities'], which this store does not have. obsp holds: []. Compute the neighbor graph with sc.pp.neighbors(adata), or leave knn_key unset.
+Error: --knn names obsp['connectivities'], which this store does not have. obsp holds: []. Compute the neighbor graph with sc.pp.neighbors(adata), or leave --knn unset.
 ```
 
 Every launch choice is checked the same way before the socket opens, and the
-message lists what the store does hold:
+message names the flag and lists what the store does hold:
 
 ```text
-Error: embedding_defaults['2d'] names obsm['X_tsne'], which this store does not have. obsm holds: ['X_umap'].
-Error: expression_source 'layer:counts' names a layer this store does not have. layers holds: [].
-Error: vector_field_default names field 'velocity', which this store does not declare. Its vector fields (obsm '<field>_<basis>' as wide as 'X_<basis>'): [].
+Error: --embedding-2d names obsm['X_tsne'], which this store does not have. obsm holds: ['X_umap'].
+Error: --expression 'layer:counts' names a layer this store does not have. layers holds: [].
+Error: --vector-field-default names field 'velocity', which this store does not declare. Its vector fields (obsm '<field>_<basis>' as wide as 'X_<basis>'): [].
 ```
 
 Fix the name, or drop the flag and let the viewer's default rule choose.
@@ -858,7 +871,7 @@ Fix the name, or drop the flag and let the viewer's default rule choose.
 
 The server checks names, not values, and a store with no usable embedding is
 no error: it starts, and the viewer opens it with every cell, field and gene,
-to an empty view (**No embedding yet · Compute one**). Under that line the
+to an empty view (**No map yet · Make a UMAP**). Under that line the
 viewer lists every `obsm` entry and why it was not used:
 
 ```text
@@ -866,7 +879,7 @@ obsm holds: X_df (table), spatial (4,096 × 2, not representable as float32 at c
 ```
 
 Here a table and an array with a value past float32. Compute an embedding in
-the viewer (**Compute one**, {doc}`../h_analysis/14_compute_methods`), or
+the viewer (**Make a UMAP**, {doc}`../h_analysis/14_compute_methods`), or
 repair the array, compute one in Python, or name a usable one with
 `--embedding-2d KEY`, and serve again.
 
@@ -881,9 +894,8 @@ repair the array, compute one in Python, or name a usable one with
 | The module is installed, but too old to hold the name Cellucid asked of it | Says the installed version is not one this Cellucid can use, and gives `pip install --upgrade <name>` |
 | The module belongs to the standard library and this interpreter cannot import it | Names the Python version, the interpreter's own path, and the Python range Cellucid requires — and offers no `pip` command, because no package installs a standard-library module |
 
-The third case is the one that used to send people in circles: no amount of
-installing fixes a module the running interpreter is supposed to provide, so
-the message points at the interpreter instead.
+In the third case no installation helps: the running interpreter is what
+provides the module, so the message points at the interpreter.
 
 :::{tip}
 If you ever do see a Python traceback, that is Cellucid's own failure, not
@@ -936,7 +948,7 @@ copy the traceback into the report.
     `An HTTPS Cellucid page requires an explicit HTTPS remote server URL`.
   - Always open the exact local Viewer URL printed by the server
     (`/?viewer=true&viewerId=…&viewerToken=…&anndata=true`), which serves the
-    verified UI generation.
+    web app beside the data.
   - Prefer an SSH tunnel when the kernel/server is remote.
 
 - **Vector fields only exist in one dimension**:

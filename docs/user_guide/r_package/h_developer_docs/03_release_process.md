@@ -23,8 +23,9 @@ The full step-by-step checklist lives in:
    date; CRAN records the publication day.
 3) Record user-visible changes in `NEWS.md` and keep `cran-comments.md`
    current.
-4) Ensure tests pass (`testthat::test_local()`, including the anndata round
-   trip with `CELLUCID_ANNDATA_PYTHON` set, and `R CMD check --as-cran`).
+4) Ensure tests pass (`tools/test.R`, including the anndata round trip with
+   `CELLUCID_ANNDATA_PYTHON` set, and `tools/check-cran.R`, the check as CRAN
+   runs it).
 5) Merge to main and wait for CI to be green there.
 6) Publish a GitHub Release whose tag is exactly `v` followed by the
    `DESCRIPTION` version, on `main`, not marked pre-release. `release.yaml`
@@ -32,10 +33,11 @@ The full step-by-step checklist lives in:
    a draft, a release marked pre-release, a `DESCRIPTION` version that is not
    `X.Y.Z` (CRAN takes final versions only), a tag other than
    `EXPECTED_TAG="v${VERSION}"`, and a tagged commit that is not on `main`.
-7) `release.yaml` then builds the source tarball, runs
-   `R CMD check --as-cran` on it, uploads it with its SHA-256 as the
-   `r-source-tarball` artifact, attaches both to the release and, when the
-   check reports no WARNING and no ERROR, submits the tarball to CRAN with
+7) `release.yaml` then runs every test, builds the source tarball, checks it
+   as CRAN does (`tools/check-cran.R`) and, when the check reports no WARNING
+   and no ERROR and CRAN's tests end within their bound, uploads it with its
+   SHA-256 as the `r-source-tarball` artifact, attaches both to the release and
+   submits the tarball to CRAN with
    `cran-comments.md` as the comment (`devtools:::upload_cran()`); CRAN then
    emails the maintainer a confirmation link, which the maintainer must
    click.

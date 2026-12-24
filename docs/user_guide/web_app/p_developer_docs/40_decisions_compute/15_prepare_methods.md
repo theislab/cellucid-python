@@ -19,7 +19,8 @@
   cell_ranger and seurat_v3 select scanpy's genes (Jaccard 1). The scale rows and budgets are on
   {doc}`02_budgets_and_acceptance`.
 - **Related.** Workflow 1, the walk from counts to clusters that holds these methods to the reference chain, and its
-  tutorial's contract: {doc}`02_budgets_and_acceptance`. The Prepare row and its diagnostics:
+  tutorial's contract: {doc}`02_budgets_and_acceptance`. Why these genes and components are the defaults, and what was
+  tried against them: {doc}`34_first_analysis_defaults`. The Prepare row and its diagnostics:
   {doc}`12_rows_forms_and_diagnostics`. The matrix pass they read through: {doc}`07_matrix_pass`.
 
 (compute-record-prepare)=
@@ -41,7 +42,7 @@ Practices) on planted and real data.
 
 - **Which matrix is read: the counts.** `app/utils/field-roles.js`
   `countsMatrix(matrices)` names the counts by name and content: a layer named
-  as counts (`counts`, `raw_counts`, a UMI layer, then any name with `counts`
+  as counts (`counts`, `raw_counts`, `raw`, a UMI layer, then any name with `counts`
   as a word), then `raw`, then `X`, each only when its stored values are
   counts. A layer named otherwise is never the counts. The method's Matrix
   option overrides it (`MATRIX_OPTION`). On a matrix that is not counts, the
@@ -51,8 +52,8 @@ Practices) on planted and real data.
   status line says so.
 - **Where the cells' totals come from** (one rule, `data/library-sizes.js`
   `totalsSourceOf`): the file's `uns['cellucid']['totalCounts']` field, then a
-  field named like a total (`field-roles.js` `librarySizeFields`), each only
-  for the **mapped** matrix; any other matrix's totals are summed. A computed
+  field named like a total (`field-roles.js` `librarySizeFields`) that agrees
+  with the matrix (`named-totals.js`), each only for the **mapped** matrix; any other matrix's totals are summed. A computed
   `total_counts` is never a library-size source (no feedback loop). A stored
   total is read from its obs field beside the matrix with no traversal; summed
   totals are a `matrix-totals` step in the chain.
@@ -69,6 +70,11 @@ Practices) on planted and real data.
   float32 rounds; read as stored, any that is not finite). The run is refused
   with them (`methods/shared.js` `notCountsSentence`, code `not-counts`) before
   anything is stored. The rule is in the kernel's closure; the sentence is not.
+  `ended` sees the genes a method reads, and totals are summed over every gene,
+  so `matrix-totals` itself refuses a value that is not finite
+  (`matrix-not-finite`, `methods/shared.js` `TOTALS_REFUSALS`): the rest of the
+  cell's genes are not its library, and no chain that takes the totals has
+  another use for them.
 
 #### QC metrics
 
@@ -85,7 +91,8 @@ the axis read (`raw.var` for `raw.X`): `n_cells_by_counts` (int32),
 name is the set form (a file that stores any key of the set gets every key
 numbered together). The gene families are `GENE_FAMILIES` under scanpy's keys
 (`QC_FAMILY_KEYS`), matched against the gene names the data mapping names on
-the axis read; a family's chip shows how many genes it matched. Diagnostics:
+the axis read (`candidates.js` `geneNamesColumn`: the axis it maps, and `raw.var`
+beside `var` where that has the column too); a family's chip shows how many genes it matched. Diagnostics:
 `distributions` (histograms of the log1p totals and genes) and the scatter of
 totals against genes, coloured by each cell's mitochondrial share where that
 family was asked (`counts-genes-mt`, Best Practices' quality plot), else plain
@@ -116,7 +123,8 @@ The flags are plain booleans, as scanpy's, unless the program counted a cell
 with no total (then a nullable boolean column, the cell holding no flag).
 Thresholds are per group of `groupby` when `per_sample` (default true);
 `groupby` left to Automatic is the sample field by its name (`field-roles.js`
-`sampleField`), else every cell together, which is what `per_sample` off
+`captureField`: the sample, the library, then the donor, where the analyses'
+replicates are the donor first), else every cell together, which is what `per_sample` off
 computes: the form's Samples then says "Automatic: every cell together", and a
 result's "Computed from" table says the same of a labeling that read no field
 (`define-method.js` `INPUT_KINDS[kind].none`, read by the form and by
@@ -170,8 +178,8 @@ of the one cell with no count.
 `sc.pp.normalize_total(adata, target_sum=..., key_added=...)`: each cell's total over every gene (or over the genes kept)
 divided by the target, float32, in `obs['size_factor']`. Three programs in one chain:
 
-- `matrix-totals` (the totals QC metrics and gene selection read): each cell's float64 total in ascending gene order, a
-  value that is not a number left out and counted.
+- `matrix-totals` (the totals every method that normalizes sums): each cell's float64 total in ascending gene order; a
+  value that is not finite refuses the run (`matrix-not-finite`).
 - `highly-expressed` (only with `exclude_highly_expressed`): one stream of two traversals. The first marks a gene whose
   count in some cell is above `max_fraction` times that cell's total; the second sums each cell's total over the genes
   not marked. It answers the count of genes left out.
@@ -183,8 +191,8 @@ The target is the Expression values target (`shape.target_sum`), so the recipe h
 totals after the exclusion; on a dense matrix over the cells with a count only, on CSR over every cell), and the method
 has no such option.
 
-Differences from scanpy, each said in `differsFromReference`: the target; a value that is not a number is left out of a
-total and counted (scanpy's total becomes NaN); a gene is compared with the float64 total (scanpy's CSR path compares
+Differences from scanpy, each said in `differsFromReference`: the target; a matrix with a value that is not a number is
+refused (scanpy's factor of that cell is NaN); a gene is compared with the float64 total (scanpy's CSR path compares
 with float32 totals, so a gene within float32 rounding of the share can differ); only the factors are written (scanpy
 also normalizes the matrix in place). The method writes no mask of the genes left out; it counts them.
 
@@ -195,8 +203,8 @@ flavours, one row each of one table (`numerics/programs/hvg-flavors.js`
 `HVG_FLAVORS`, at L0 because the kernel and both programs read it; it holds no
 words): whether a flavour models counts (and is refused on a matrix of none),
 what it reads of counts it does not model (normalised, or normalised and log1p),
-whether a matrix the data mapping marks log1p is read back through `expm1`,
-whether its model takes each cell's summed total, the pass's mode, its
+whether values that are not counts are read back through `expm1`,
+whether its model reads each cell's total over the genes kept, the pass's mode, its
 dispersion rule, how its batches combine (averaged dispersions, the median of
 places, the sum), whether it selects by cut-offs, the options it reads, the
 statistic a candidate must have, the statistics it writes (and those it writes
@@ -227,23 +235,57 @@ an earlier result holds replaces that result whole (the earlier flavour's
 columns do not stay beside the new ones). It lands as the mapping's highly
 variable genes when the mapping names none on that gene axis.
 
-The chain: a `matrix-totals` step when the totals are summed, then `hvg-pass`
-over every gene, then `hvg-select`. `hvg-pass` reads every gene's moments in
-each batch on its first traversal; between traversals it fits seurat_v3's loess
-(log10 variance on log10 mean, dloess's direct surface, in units of 1,024
-points) and each gene's clip, Pearson's residuals of the cells with no count
-over each batch's distinct totals, and the deviance's log shares; a second
-traversal (seurat_v3, Pearson, deviance) sums the clipped values, the residual
-corrections or the deviance terms. `hvg-select` finishes each flavour per batch,
+The chain: a `matrix-totals` step where normalised counts have no stored total,
+then `hvg-pass` over every gene, then `hvg-select`. `hvg-pass` reads every
+gene's moments in each batch on its first traversal, and marks the genes in at
+least `min_cells` cells (`kept`); everything after reads those genes only.
+seurat_v3: it fits the loess (log10 variance on log10 mean, dloess's direct
+surface, in units of 1,024 points) and each gene's clip, and a second traversal
+sums the clipped values. Pearson residuals and the deviance: a second traversal
+sums each cell's total over the genes kept (by cells a grain's rows at once; by
+genes each row unit its own rows, folded whole for the gene units); between
+traversals come Pearson's residuals of the cells with no count over each batch's
+distinct totals, or the deviance's log shares and its table of the counts'
+logarithms; a third traversal sums the residual corrections or the deviance terms. The recipe says those totals are of
+the genes kept (`totals: {source: 'kept'}`). `hvg-select` finishes each flavour per batch,
 combines the batches, orders the genes as scanpy sorts them and takes exactly
 the number asked among the candidates (genes in at least `min_cells` cells,
 default 20), writing the selected positions a later step reads. A candidate is
 a gene in enough cells with its flavour's statistic (by cut-offs, with a mean).
+**Least cells of a gene** (`min_cells`) is, for every flavour, scanpy's
+`filter_genes(min_cells=…)` before its call: the loess, the bins, the models'
+totals and every batch's places are of the genes kept, so with no batch key the
+rank of seurat_v3 and Pearson residuals marks exactly the genes selected (in
+batches it marks, as scanpy's does, every gene some batch ranks among those
+asked, more than are selected), and a gene left out has no statistic (no rank,
+no batch that selects it). A run's columns of the genes kept have the bits of
+the run on those genes alone. The scanpy lines run `filter_genes` on the matrix
+read, the call on a copy of the genes kept and put every column back at the
+genes' places; scry's take the genes in enough cells of `sce`. Genes the
+flavour's keys leave equal keep the file's order, as scanpy's stable sort
+leaves them; but with batches its seurat and cell_ranger group by gene name
+first, so there scanpy takes the first by name.
+**Values that are not counts.** seurat reads them back through `expm1`, as
+scanpy does, by the base the data mapping reads the matrix in: the one a person
+set, else the one its values show, else the file's `uns['log1p']`, else e
+(`log_base`; a line sets `uns['log1p']` where the base is not e, so scanpy
+reads the same one). Values known not to be log1p it reads as stored: the step
+is there to bring logged values back to normalised ones, and these are. The
+recipe then holds no `log_base`, the sentence says so, and the lines log the
+matrix first, which gives scanpy the same genes. What is known is the rule the
+fold change of an analysis asks too (`data/data-mapping-candidates.js`
+`matrixLog1p`, of `data/data-mapping.js` `readingOfLog1p`), which tells *not
+log1p* from *not known*. *Not known* are values below 0 with nothing recorded: a
+fold change undoes no log1p of them, and seurat takes them through `expm1`, as
+scanpy does, and its note counts them. A value that passes float32's largest once read back is
+no log1p: of a gene in enough cells, in a batch, the pass refuses it
+(`log1p-overflow`), where scanpy's bins fail on the infinity. The result's note says the values were read back, and how many
+are below 0. cell_ranger reads them as stored, as scanpy does.
 A variance needs two cells, so a batch of one cell is left out for every
 flavour, and with no batch used (batched, or a scope of one cell) no gene has
 its statistic and none is selected, which the run says; `batches` and
 `batches_left_out` are in every summary (with no batch key every cell is one
-batch). seurat and cell_ranger on a stored matrix leave a value that is not
+batch). seurat and cell_ranger on a matrix of no counts leave a value that is not
 finite out of its gene's numbers and count it (`non_finite`, said with QC
 metrics' sentence, `methods/shared.js` `nonFiniteSentence`). cell_ranger reads
 no number of bins (it bins by the means' percentiles); seurat_v3 with batches
@@ -306,16 +348,59 @@ matrix read as a stream and never copied or centred in memory:
   scratch `cursor`; the Rayleigh–Ritz eigen problem works in `eigen`
   (`symmetricEigenWorkLength(m)`) and `columns`, named by its phase alone, so
   counted on one member. No phase of PCA makes an array of its own
-  ({ref}`compute-record-engine`). On a resident run each log1p value is made once,
-  in place (`values`), and on handed-over buffers the product's second traversal
-  folds through the row units that own Ỹ;
+  ({ref}`compute-record-engine`). On a resident run that keeps nothing each log1p value
+  is made once, in place (`values`), and on handed-over buffers the product's second
+  traversal folds through the row units that own Ỹ;
+- **the first traversal of the products is kept** (`keep` by genes, `keepRows` by
+  cells, `pass/tiles.js`), and the
+  products and the scores read it there (`keptCells`, `keptGenes`): a piece is a run
+  of at most 64 genes in one row unit's rows (at most 512 of them), so that the rows
+  of `Y` it touches stay in a core's own cache while all its genes are read. An entry
+  is a byte: how many rows were passed over (0 to 14) and the place of its value in
+  its cell's table of fifteen; a value that is not there follows in four bytes. The
+  value kept is the one the product takes (log1p made once), and of a Pearson
+  residual the count. Blocks that found no room are read again on each traversal,
+  after those kept, so each sum has the same terms in the same order; the first
+  product takes them in the first traversal, beside the moments (unless genes are
+  scaled), so what finds no room asks for no traversal of its own;
+- **a block of cells is turned as it is kept**: the entries of each row unit's rows are
+  laid by gene, a run of genes at a time, into the same pieces, so the
+  products are one code for both ways of storing. The sums that a block of genes ends
+  in the middle of are the row unit's all the same. The products then go through the
+  cells a turn of 64 row units at a time (`TURN_UNITS`: `keptCells`, `centre`,
+  `groupFold`, `keptGenes`, then the next turn; for the scores `keptCells` and
+  `keptScores`), so the rows of `Y` are held of one turn, 16 MB of sixty columns, and
+  not of every cell; the sums run through the turns in the order of the cells, so the
+  bits are those of one turn. A worker owns a run of row units of every turn, so the
+  rows of a block are several workers' to turn; a block of more rows than a turn makes
+  the turn as long as itself, since a unit reads one run of a block's rows. A matrix stored by cells is kept
+  whole or not at all (`whole`, `numerics/program.js` `keptOf`): read again, its blocks
+  go through `rows` and `gsum`, whose cost is a search of every row by every run of
+  genes, and a share of the products in tiles does not repay the room it takes from
+  the reader. Where the entries turn out larger than expected, what found no room is
+  read again;
+- **what is kept is multiplied by WebAssembly kernels**
+  (`scripts/wasm-numerics/tiles.c`): one reads a gene of a piece into a list of rows
+  and values, one adds the list to the rows of `Y`, one gathers it from them, four
+  entries in one turn, in the entries' order. A unit holds its piece, its rows of `Y`,
+  its cells' tables and one gene's row in the kernels' memory
+  ({ref}`compute-record-engine`). A tile of the second product takes as many runs of
+  genes as give a unit about 2^10 entries, since each tile brings the unit's rows of
+  `Y` in. The work it states counts that beside the multiplications: a gene's list in
+  a unit as 1,000 of them, a number of `Y` brought in as 4. Without the two, one rate
+  would be off by up to 5 between 2 % and 40 % stored;
+- **entries four at a time** (`numerics/linalg/entry-products.js`): a run's entries
+  wait in the unit's own numbers and are added four in one turn of the loop over
+  the columns, in the entries' order, so every sum is the bits of one after
+  another;
 - **sizes** (`krylovSizes`, recorded): `k = min(n_comps, n − 1, G − 1)`,
   `l = min(k + 10, G)`, `q = 10`. The kernel refuses fewer than two cells or
   genes first (`too-small`); `krylovSizes` throws a `TypeError` that names the
   call and no words (a broken invariant, in PCA's kept code). Traversals by cells `q + 3` (13), by genes
-  `2(q + 1) + 1` (23), one more by genes when scaled, plus the chain's totals
-  step where the values normalise. The rank is the components whose eigenvalue
-  is above `2^−30` of the first; those past it are zero.
+  `2(q + 1) + 1` (23), one more by genes when scaled, and one where the whole
+  matrix is kept, plus the chain's totals step where the values normalise. The
+  rank is the components whose eigenvalue is above `2^−30` of the first; those
+  past it are zero.
 - Pearson residuals' cells of no entry are summed by distinct totals
   (`R = D + Z0`: `H_t = Σ_g r0(t·p_g)·M_g`), `r0` evaluated where it is used.
 
@@ -327,6 +412,13 @@ left out (no total) and `variance_ratio`, so an agent reads the scree through
 and ratio into the page once its steps ran; the page places the loadings at
 their var positions as float32. Diagnostic: `variance` (variance ratio bars, the
 cumulative line, the elbow, and the columns a neighbor graph of this PCA read).
+
+The elbow is told as a fact of the curve and never as a number of components to
+keep: neighbors on its components alone lose cell types ({doc}`34_first_analysis_defaults`),
+and Germain et al. (2020), who tested the same rule, advise against it. So the note of
+PCA and ComBat (`components.js` `componentNotes`) says that smaller cell types
+often need the later components, and Neighbors reads every column unless **Columns
+used** says otherwise.
 
 #### The median target of the expression values
 
@@ -357,7 +449,9 @@ frozen as that number with the count of cells it was taken over. The
 - **Keys and words.** `transformKey` is `normalized@<sum>` /
   `normalized-log1p@<sum>` at any total other than 10,000; the fixed keys are
   unchanged, and a median of exactly 10,000 shares them. Every cache keyed by
-  the key tells two targets apart. `transformWords` → "Normalized to the median
+  the key tells two targets apart. A result keeps `raw-mixed` where values as
+  stored are not of one kind in the dataset's samples
+  (`data/expression-words.js`). `transformWords` → "Normalized to the median
   (2,471.5) · log1p". A method's scanpy line writes the frozen number
   (`sc.pp.normalize_total(adata, target_sum=2471.5)`): scanpy's own
   `target_sum=None` takes the median of the cells it is handed, which differs by
@@ -384,7 +478,7 @@ frozen as that number with the count of cells it was taken over. The
   normalized is said too, and the fixed target as "normalized to 10,000".
   Python's and R's methods text read the label, so all three name the number.
 - **The total's source** is the output a method declares as each cell's total
-  of the matrix read (`cellTotals`, `computedTotalsOf`), not a method's name: a
+  of the matrix read, or of one it makes (`cellTotals`, `computedTotalsOf`), not a method's name: a
   result of a method the registry does not list declares none.
 
 #### References and fixtures
@@ -399,6 +493,17 @@ frozen as that number with the count of cells it was taken over. The
   scikit-image==0.25.2` with numpy, h5py, mudata and networkx, installed
   `--no-deps` then `pip check`. It is never used at test time; each generator
   has `--check`.
+- **One platform for the references of third-party numerics**: these
+  generators' and every other Compute family's (25 Python and 3 R, from
+  scanpy to miloR) are written and checked only on the maintainers' image with
+  the locked reference layers, on an AMD EPYC 9745 node (`amd_epyc_9745`),
+  one thread for every library; the maintainers run them there, and
+  `scripts/lib/reference_platform.py` stops a generator anywhere else, saying
+  so (Decisions, 2026-12-20).
+- **A reference made from a store is that store's**: a generator that reads
+  one of cellucid-datasets' stores finds it through `reference_platform.store()`,
+  which names the store and its catalog version on every run, and the stores
+  are rebuilt before the references that read them are regenerated.
 - **One counts model** (`scripts/generate-counts-fixtures.py`): six types with
   disjoint markers (log2 fold 2 to 3), log-normal libraries, Gamma–Poisson
   counts (θ = 10), real mitochondrial, ribosomal and haemoglobin symbols, 2 %
@@ -456,8 +561,8 @@ it.
   `getDefaultDimension()` is null, `setViewLayout('live', null)` is allowed (a
   kept view always shows a layout).
 - **The data mapping may enable nothing.** `enabled: []` with every default null
-  is valid; an enabled embedding with no default is refused `no_default`; a
-  default with nothing enabled `default_not_enabled`. `mappingReport(mapping)`
+  is valid; an enabled embedding with no default is refused `mapping-no-default`; a
+  default with nothing enabled `mapping-default-not-enabled`. `mappingReport(mapping)`
   lists the facts of a valid mapping a person or an agent is told; one today,
   `'no_embedding'`, which nothing refuses on. The shared conformance fixture is
   version 10, and Python (`data_mapping.py`, `mapping_report`) and R
@@ -499,11 +604,17 @@ it.
   a restore of the mapping, and Remove or Undo of the only embedding (which
   returns to the empty view).
 - **The empty view** (`app/ui/modules/empty-view.js`, its words in
-  `app/compute/no-embedding.js`): one line, "No embedding yet · Compute one (i)",
+  `app/compute/no-embedding.js`): one line, "No map yet · Make a UMAP (i)",
   centred in the viewer's presented area, shown exactly while a dataset is open
-  and the live view has no layout; the canvas is named "View 1: no embedding
-  yet". Compute one opens Neighbors and embeddings at UMAP with the keyboard on
-  Run, its line naming the chain and the time; it runs nothing. The (i) carries
+  and the live view has no layout; the canvas is named "View 1: no map
+  yet". Make a UMAP opens Neighbors and embeddings at UMAP with the keyboard on
+  Run, its line naming the chain and the time; it runs nothing. Where the file
+  stores coordinates that are not on (`storedEmbeddingToShow` in
+  `data/data-mapping-candidates.js`), the line reads "No map on · Show
+  coords · Make a UMAP (i)": what the file opens on when its mapping was emptied,
+  else the best data frame or array of named columns by the ranked names of the
+  best guess. A table is never drawn unasked, and one wider than a view is
+  offered only by a name that says it is an embedding. The (i) carries
   the hint and the detail.
 - **One availability rule for what needs positions**
   (`app/dataset/positions-availability.js`). Positions are missing for one of two
@@ -516,7 +627,7 @@ it.
   (without cells there is nothing to compute an embedding of);
   `positionsUnavailableReason(positions, purpose)` gives a control's title and
   `positionsRefusal(positions, purpose)` an action's refusal, always with
-  `code: 'unavailable'`. The coordinator decides the state once
+  `code: 'no-positions'` (kind `unavailable`). The coordinator decides the state once
   (`ui-coordinator.js` `publishPositions`, from the runtime's cells, told at each
   runtime publication, and the live view's layout, told at each dataset
   publication and each change of the live layout) and tells every part that
@@ -575,9 +686,15 @@ it.
 | --- | --- | --- | --- |
 | 2026-11-16 | Gene selection is one method with a flavour option (deviance, Pearson residuals, seurat_v3, seurat, cell_ranger) | One method's keys, form and help; a run under the same key replaces the whole earlier selection | One method a flavour; a mix of two flavours' columns |
 | 2026-11-16 | QC is two chained methods: QC metrics (the pass) and QC flags (from the metrics, no matrix read) | A changed threshold never reads the matrix again | One method that reads the matrix for every threshold |
-| 2026-11-16 | Defaults follow Single-cell Best Practices where it and scanpy differ: deviance with 4,000 genes on counts; unscaled MADs, 5 on the three QC metrics and the mitochondrial rule as the chapter states it; PCA not scaled; flags per sample | The owner's rule that Best Practices usually wins over scanpy's defaults | scanpy's defaults everywhere |
+| 2026-11-16 | Defaults follow Single-cell Best Practices where it and scanpy differ: deviance with 4,000 genes on counts; unscaled MADs, 5 on the three QC metrics and the mitochondrial rule as the chapter states it; PCA not scaled; flags per sample | The owner's rule that Best Practices usually wins over scanpy's defaults. Measured since against other choices: {doc}`34_first_analysis_defaults` | scanpy's defaults everywhere |
 | 2026-11-16 | PCA is randomized block Krylov with implicit centring, 50 components, on the selected genes' log-normalised values | Against ARPACK, block Krylov reached a subspace overlap of 1.00000 and a 15-neighbour graph agreeing 0.998 to 1.000, where power iteration reached 0.84 to 0.88; no copy of the matrix is written | Power iteration (the plan's first wording); a copy of the centred matrix |
 | 2026-11-17 | Ten Krylov steps | The smallest q that meets every bar on the validation's datasets: eight steps (enough on Suo and the PBMC with 4,000 genes) fails on Pancreas and the synthetic file, whose flat spectral tail is the hard case; an independent prototype gives the same numbers there, so the shortfall is the method's. It costs two traversals by cells and four by genes over eight | q = 8 |
+| 2026-12-23 | The deviance looks up the logarithm of a count, and of a cell's other counts, in a table of the whole numbers under 65,536 that each run makes; past it the logarithm is computed (`hvg-pass.js` `countLogs`, `logOfCount`) | Its terms are Σ y·log y and Σ (n − y)·log(n − y) over every entry, two det-math logarithms an entry, two thirds of the pass's time on it. Both arguments are whole (a value that is no count ends the run before), so the table's entries are the same numbers and no bit changes. 512 KB lie in a worker's own cache; most cells of a droplet file hold fewer counts (Measurements) | A table of the counts under 256 with a logarithm a cell for a count of 1: as fast only where most counts are 1; a cheaper logarithm with other bits |
+| 2026-12-22 | A product adds a run's entries four at a time: many rows into one (`gatherFour`: by cells `rows`, by genes `genes`), or one row into many (`scatterFour`: by genes `cells`, the scores); by cells `gsum` and the one traversal of the scores add one at a time | One at a time, most of a turn is counting it and reading and writing the sums. The order of the terms is the entries', so no bit changes. `gsum`'s rows lie apart in memory, and four at a time gained 4 % on one thread | One entry at a time; WebAssembly with SIMD (a third of the time in a prototype, the same bits): a WebAssembly program reads no stream today |
+| 2026-12-23 | By genes PCA keeps the matrix itself in its first traversal, a byte an entry and four more for a rare value, cut in tiles of a run of genes and a row unit, given room for the most it can take | The products of a large matrix waited for memory and for the reader: a gene's entries touch every row of `Y`, which leaves the cache before the next gene. In tiles the rows stay in a core's own cache, and what is kept is not unpacked, posted or read again | The reader's packed blocks (3 bytes a count, unpacked and posted on every traversal); one bit a cell and gene (as fast, 12.5 bytes an entry at 1 %) |
+| 2026-12-23 | By cells PCA turns each block once, as it keeps it, into the tiles a block of genes gives | Most files are stored by cells. Every run of genes searched every row anew in each of eleven products, one or two entries at a time: half the time of PCA of 841,922 cells, which tiles for a file stored by genes left as it was | Tiles of rows for one product and turned ones for the other (twice the memory); turning in the reader (one thread, and the entries posted again) |
+| 2026-12-24 | By cells the products of what is kept go through the cells in turns of 64 row units, one turn's rows of `Y` held | The rows of every cell at once took 404 MB for 841,922 cells, more than the entries of 2,000 genes themselves, where the reader's blocks had needed 9 MB. A block of cells also lay in one worker's rows, or two's, and the others waited while it was turned | Every cell's rows held (0.5 GB more than before at the peak); turns of 128 and of 256 units (as fast on shared memory; handed over a block's rows are fewer workers' to turn, and PCA of 219,731 cells took a twentieth longer at 128) |
+| 2026-12-23 | The kept entries are multiplied by WebAssembly kernels on a memory of each worker's own, a tile copied in at a time | The run's arena stays JavaScript's: of any size, owned by units, on both transports, one way in three engines | A WebAssembly program, whose arena holds everything and owns nothing; JavaScript loops, two to three times slower in tiles |
 | 2026-11-17 | The sign rule is scikit-learn ≥ 1.5's, by the gene loadings | scanpy's results carry it | Signs by the scores |
 | 2026-11-17 | Automatic values: log-normalised on a matrix the probe says holds counts, as stored on any other | Automatic should not choose a refusal | Log-normalising an unknown matrix |
 | 2026-11-17 | The size factors are no field of their own | scanpy writes no key for them; the totals are QC metrics' `total_counts` | A Cellucid key |
@@ -594,18 +711,26 @@ it.
 | 2026-11-17 | The flags are plain booleans unless a cell had no total | A computed `outlier` reads in pandas as `bool`, as scanpy's and the stored twin are; decided from the program's count, since the engine may hand the mask over unread | A nullable column always |
 | 2026-11-17 | The flags' record is `uns['outlier_thresholds']`, with one list entry a group | The thresholds are what Best Practices' rule decided, kept with the groups they were taken in | `uns['outlier']` |
 | 2026-11-17 | Exactly n genes are selected, ties to the gene first in the file, in every batch | A recipe says how many genes were taken; scanpy takes every gene tied with the last (the summary counts those left out as `tied`) | scanpy's tie rule |
-| 2026-11-17 | The candidate floor (`min_cells`, default 20, Best Practices' `filter_genes(min_cells=20)`) masks the selection only; every statistic is over every gene | The statistics stay scanpy's; the floor keeps genes of a few cells out of the selection | Filtering genes out of the matrix |
+| 2026-11-17 | The candidate floor (`min_cells`, default 20, Best Practices' `filter_genes(min_cells=20)`) masks the selection only; every statistic is over every gene (superseded on 2026-12-21: the genes below it are left out before every statistic, the row below) | The statistics stay scanpy's; the floor keeps genes of a few cells out of the selection | Filtering genes out of the matrix |
+| 2026-12-21 | Least cells of a gene is scanpy's `filter_genes(min_cells=…)` before the call, for every flavour: the loess, the bins, the models' totals and the batches' places are of the genes kept, and a gene left out has no statistic. This replaces the row above (owner) | The places counted genes the floor then left out, so a rank marked genes no run selected and the selected genes' ranks had gaps (PBMC 10k, 2,000 asked: seurat_v3, and Pearson residuals' 506); a person who filters genes first, as Best Practices does, got other genes than the lines gave. Now the lines (`filter_genes`, the call on the genes kept, the columns put back) reproduce the run, batches included | The floor masking the selection only; leaving genes out of the numbers with each cell's total still over every gene, which is neither scanpy's nor scry's after `filter_genes` |
+| 2026-12-21 | The models' totals are summed inside `hvg-pass`, on a traversal of their own between the moments and the last sums, by genes folded through the row units | Which genes are kept is known once the first traversal has counted their cells. The matrix is walked as often as with a `matrix-totals` step before the pass (three times), in one stream, so a resident matrix is read once rather than twice (Measurements) | A `matrix-totals` step over every gene, less the counts of the genes left out: a second stream; the totals of the genes left out subtracted in the last traversal, which needs them whole before its first entry |
+| 2026-12-21 | Genes the flavour's keys leave equal keep the file's order. This replaces the median of every place as the tie-break | scanpy's stable sort keeps them so (but for seurat and cell_ranger with batches, which it groups by gene name first), and the median of every place reordered them by a number no column holds, so the printed lines took other genes | The median of every place; the order of the genes' names |
+| 2026-12-22 | seurat reads values that are not counts back through `expm1` always, whether or not the mapping or the file marks them log1p; a value past float32 once read back refuses the run, where its gene is in enough cells and its cell in a batch | scanpy's seurat does so on every matrix, so on a log-normalised matrix with no `uns['log1p']` the printed line selected other genes than the run (24 of 40 on a seeded one); scanpy fails where the run refuses. Values below 0 are counted and said, not refused: scanpy computes from them | The values as stored where nothing marks them; asking the person; a largest plausible value of our own |
+| 2026-12-23 | seurat reads values known not to be log1p as stored: the matrix's first values show it or refute the record, or a person set them to As stored in Data mapping (`matrixLog1p`). What nothing is known of is read back still, as in the row above | The genes of one data set do not depend on whether it was logged before it was stored. Taken through `expm1`, values normalised to 10,000, 2,000 or 1,000 counts were refused, and of those normalised to 500 half of the genes selected were others; as stored they are the genes of the same values logged, every one | Another flavour for such a matrix: other genes for the same data |
 | 2026-11-17 | seurat reads counts normalised directly (`float32(y · float32(target / total))`), not `expm1` of float32 log values; cell_ranger merges equal percentile edges where scanpy raises; a batch of one cell is left out and said; Pearson clips each batch at the square root of its own cells, and a cell with no count has residual 0 | Each is the definition with no rounding of scanpy's own path, or a case where scanpy fails or reuses another batch's number | Following scanpy where it raises or misplaces |
 | 2026-11-17 | The loess fit lives in `hvg-pass`, between its traversals | The clip must be known before the second traversal, and one stream step is what a resident stream can hold | The fit in `hvg-select` |
 | 2026-11-17 | `n_top_genes` null is scanpy's cut-offs for seurat and cell_ranger; the ranking flavours then take 4,000 (recorded) | A refusal there would make a recipe of the options' own grid refuse; the number says what is done | Refusing null |
 | 2026-11-17 | A run under keys an earlier result holds replaces that result whole, for every method | Before, a seurat_v3 selection followed by a deviance one kept the first's `variances_norm` beside the second's columns, and a Leiden run of other options kept the first's modularity | Replacing key by key |
 | 2026-11-17 | One reference lock holding the whole freeze, no GPL package; one counts model for every counts fixture; `--check` compares content | The bars compare numpy's `percentile` and `median` exactly, so a transitive version that moves changes a fixture; HDF5 records write times, so bytes cannot be compared | A top-level request; a model a fixture; byte comparison |
+| 2026-12-20 | The references of third-party numerics (scanpy, scikit-learn, SciPy, umap-learn, openTSNE, numba, Palantir, harmonypy, edgeR, limma, miloR) are written and checked on one platform: the image with the locked reference layers on an AMD EPYC 9745 node, one thread for BLAS, OpenMP, MKL, numba and jax's XLA, whatever the job holds; every one was regenerated there once, and a generator run anywhere else stops with code 2, saying so (owner) | Their bytes follow the CPU type (OpenBLAS's kernel, numpy's SIMD loops, numba's target, the C library) and the thread count, not the versions, which are the locks' own: the MacBook's arm64, a Xeon node and an EPYC node write other bytes from one lock, and so do one thread and eight. Two EPYC 9745 nodes write the same bytes, every file of all 27 generators (Measurements). The MacBook that wrote the first ones is gone | References identical on every CPU type (OpenBLAS's kernel and numpy's dispatch pinned still left nine generators apart between a Xeon and an EPYC node); the MacBook's bytes with their checks off, which would no longer show that a reference is what its generator writes; a `--check` that compares within a tolerance, which a chaotic layout (UMAP, t-SNE, ForceAtlas2, Leiden) would not meet either |
 | 2026-11-17 | The synthetic `.h5` lives in `tests/fixtures/compute/`, not the formats corpus | The corpus's generator rewrites its index and drops entries it did not write | A corpus entry |
 | 2026-11-17 | The deviance is a numpy transcription of the paper's formula (Townes et al. 2019) | No GPL code is read or ported; scry is GPL | Reading scry |
-| 2026-11-17 | The PBMC reference ranks markers by Wilcoxon with tie correction, and takes exact neighbours | The app's Marker genes test is R's `wilcox.test` (tie corrected), and the populations must be found as the app ranks; scanpy's approximate neighbours fail on the pinned scipy above 4,096 cells, and a reference should be exact | scanpy's untied Wilcoxon; pynndescent |
+| 2026-11-17 | The PBMC reference takes exact neighbours | scanpy's approximate neighbours fail on the pinned scipy above 4,096 cells, and a reference should be exact | pynndescent |
+| 2026-12-22 | The PBMC reference ranks markers by Wilcoxon with no tie correction. This replaces the tie-corrected ranks of 2026-11-17 | It is scanpy's default and the one of the app's Marker genes, whose populations the reference is there to hold; the tie-corrected ranks named two clusters otherwise and found no platelets | The tie correction |
+| 2026-12-23 | QC flags' Samples left to Automatic takes the sample before the donor (`field-roles.js` `captureField`), and the lists of a capture's field (QC flags, Doublets, Condition enrichment) begin with it; the analyses' replicates stay the donor first | Medians and deviations are of one capture (Single-cell Best Practices): with a control and a stimulated sample of each donor the thresholds were taken over both, and the answer said "6 samples" of 12 | One order for replicates and captures |
 | 2026-11-18 | Gene selection's flavours are one table at L0, the words in the method; Automatic is resolved once (`flavorOf`), also by the form's `when`s; `code` and `reference` read a recipe and refuse `auto` | Seven hand lists restated what a flavour is and drifted: cell_ranger's recipe carried `n_bins`, an option it does not read (two ids for one result, `n_bins=` in its line); seurat_v3's `ranked` with batches left out `nbatches`; Automatic showed no flavour option, so a person on Automatic with Genes left blank could not reach the cut-offs it selects by; the reference page printed scry's R line in a `python` fence, the fence taken from Automatic read one way and the body another | Lists kept in step by a test; Automatic resolved where each reader needs it |
 | 2026-11-18 | No gene is selected when no batch has two cells, and the run says why, for every flavour | seurat_v3, Pearson residuals and the deviance took the first genes of the file on a scope of one cell | A selection of the first genes |
-| 2026-11-18 | What Automatic reads is said once (`candidates.js` `matrixRead`: named, or a layer by a counts name, then `raw`, then `X`, each when it holds whole numbers, else the mapped matrix as stored), and the form rules out the choices that need counts by it (`ruledOutWithoutCounts`) | A layer of whole numbers under another name (scVelo's `spliced`) beside a log-normalised `X` offered the deviance, Pearson residuals, seurat_v3 and PCA's log-normalised values, which the run then refused | The form's own guess at the matrix |
+| 2026-11-18 | What Automatic reads is said once (`candidates.js` `matrixRead`: named, or a layer by a counts name, then `raw`, then `X`, each when it holds counts, else the mapped matrix as stored), and the form rules out the choices that need counts by it (`ruledOutWithoutCounts`) | A layer of whole numbers under another name (scVelo's `spliced`) beside a log-normalised `X` offered the deviance, Pearson residuals, seurat_v3 and PCA's log-normalised values, which the run then refused | The form's own guess at the matrix |
 | 2026-11-18 | QC flags' tests hold each rule at the layer it is made, by values a removed guard would change | Constant columns flagged nothing with or without the MAD-0 guard; one group cannot hold both mitochondrial edges; a count of differing float32 cells would let a far-off difference pass | Constant columns; counts in place of cells |
 | 2026-11-19 | QC flags' record metrics map to QC metrics' roles in one place (`QC_FLAG_METRIC_BUFFERS`, `THRESHOLD_ROLES`) | The diagnostic restated the map (`THRESHOLD_METRICS`) and the program kept a `switch` of its own: a renamed role would have drawn an empty histogram silently | Three copies kept in step by a test |
 | 2026-11-22 | A recipe records what the run did, not what was asked: QC flags' `per_sample` is true only where a sample field was read | Asked per sample on a dataset that names no sample field, the thresholds were every cell's together while the recipe said "Per sample: yes", its scanpy line "# per sample", and the same flags had two recipe ids across the switch, so a kept result was not reused. Every other kernel's `resolve` was checked for the same: gene selection records `batch_key` as named and reads the batches exactly then, `n_top_genes` as the bound asked (the summary says asked and selected); PCA `n_comps` as `krylovSizes` clamps it, `values` as resolved, `clip` as taken; neighbors the resolved dimensions, `exact` and search parameters, the seed only where the search draws; QC metrics its families and shares in their choices' order; Leiden and UMAP each parameter the program runs | Recording the option as asked (the form says what the run does either way) |
@@ -674,6 +799,157 @@ resident (2026-11-17, same day, {ref}`compute-record-engine`): the PBMC 5.5 s
 and Suo 24.4 s on 8 shared workers. The time in a person's wait (from Run to
 the result landed) and the budgets set from it are in {ref}`compute-record-run`.
 
+**A product's entries four at a time, against one at a time** (2026-12-22, EPYC
+9745, the same bits in 114 runs of the program's examples under every cut). On
+one thread in Node (40,000 cells × 256 genes, 45 % stored, 60 columns, the stream
+held; ns a product, the median of three): `rows` 0.68 → 0.43, `genes` 0.85 → 0.52,
+`cells` 1.06 → 0.86. In Chromium on 6 workers of 8 CPUs, handed over, turn about:
+the PBMC's `genes` 2.08 → 1.43 and `cells` 2.02 → 1.88 (PCA 5.6 → 5.2 s, median of
+three); Suo's `genes` 2.5 → 2.1 to 2.2 and `cells` 1.8 → 1.8 (PCA 154.6, 150.4 and
+150.7 → 147.9, 139.5 and 135.5 s). Suo's products wait for memory: a block holds
+about 8 of its genes and a fold's tile one, so each row of `Y` leaves the cache
+after a few products. Blocks of 2^23 entries with tiles of four gene units gave the
+same bytes in 112 s where the build before took 152 s (one pair), with 0.3 GB more
+at the peak: not built, since entries kept in tiles do more (below).
+
+**What an entry takes, kept** (2026-12-23, the published samples and a made one of
+100,000 cells, the genes gene selection chooses by deviance, packed by `pass/tiles.js`):
+
+| Matrix | Genes | Filled | Bytes an entry |
+| --- | --- | --- | --- |
+| PBMC, 11,769 cells | 500 | 60 % | 2.37 |
+| PBMC | 2,000 | 49 % | 1.43 |
+| PBMC | 4,000 | 37 % | 1.29 |
+| Made, 100,000 | 2,000 | 52 % | 1.42 |
+| Suo, 560,646 | 1,000 | 45 % | 2.04 |
+| Suo | 1,800 | 30 % | 1.89 |
+| Pancreas, 3,696 | 2,000 | 29 % | 1.16 |
+| Lung (He), 71,650 | 2,000 | 6.0 % | 1.38 |
+| Gonad (Garcia), 219,731 | 2,000 | 5.6 % | 1.41 |
+| Heart (Kanemaru), 131,636 | 2,000 | 3.2 % | 1.58 |
+
+A price takes 1.5 for a value made of a whole count and 5.5 for any other, one made
+of a corrected count among them. Values that are not in a cell's table are what
+differs: on Suo one entry in four to five, on the PBMC's 500 genes one in three. How
+filled the genes are does not say it: genes chosen by variance over mean, no more
+filled, took 1.2 to 2.8. So where the room lies between a byte an entry and the most,
+the price's time is of 1.5 and its words say both ends: "reads the matrix 1 to 23 times".
+
+**PCA with its entries kept and multiplied by the kernels, against the build
+before** (2026-12-23, the same bytes, turn about in one job, EPYC 9745; seconds,
+median and range):
+
+| Cells | Engine | Shared: before | after | Handed over: before | after |
+| --- | --- | --- | --- | --- | --- |
+| Pancreas, 3,696 | Chromium | 2.6 (2.5–2.6) | 2.2 (2.1–2.2) | 3.3 (3.2–3.5) | 2.7 (2.7–2.8) |
+| Pancreas, 3,696 | Firefox | 3.3 (3.2–3.3) | 2.7 (2.7–2.8) | 4.3 (4.3–4.4) | 3.5 (3.4–3.6) |
+| Pancreas, 3,696 | WebKit | 2.2 (2.1–2.2) | 1.9 (1.8–2.0) | 2.7 (2.7–2.8) | 2.4 (2.3–2.4) |
+| PBMC, 11,769 | Chromium | 5.6 (5.6–6.0) | 3.6 (3.6–3.7) | 6.9 (6.9–7.1) | 4.3 (4.3–4.5) |
+| PBMC, 11,769 | Firefox | 8.0 (7.8–8.0) | 5.2 (5.1–5.3) | 11.0 (11.0–11.0) | 6.5 (6.4–6.6) |
+| PBMC, 11,769 | WebKit | 5.1 (4.8–5.1) | 3.6 (3.4–3.9) | 5.9 (5.9–5.9) | 4.2 (4.2–4.2) |
+| he, 71,650 | Chromium | 5.5 (5.4–6.1) | 3.7 (3.6–4.6) | 6.7 (6.7–7.6) | 4.5 (4.4–4.6) |
+| he, 71,650 | Firefox | 6.6 (6.6–6.7) | 4.3 (4.3–4.3) | 9.0 (8.9–9.2) | 5.4 (5.3–5.4) |
+| he, 71,650 | WebKit | 4.5 (4.5–4.7) | 3.3 (3.3–3.4) | 5.0 (5.0–5.1) | 3.9 (3.9–3.9) |
+| Kanemaru, 131,636 | Chromium | 6.2 (5.9–6.8) | 4.1 (4.1–4.4) | 7.4 (7.2–7.4) | 4.8 (4.8–4.9) |
+| Kanemaru, 131,636 | Firefox | 7.0 (6.9–7.1) | 4.7 (4.6–4.9) | 10.4 (10.0–10.6) | 6.0 (5.9–6.1) |
+| Kanemaru, 131,636 | WebKit | 5.2 (5.2–5.3) | 3.6 (3.6–3.7) | 6.2 (6.0–6.8) | 4.2 (4.2–4.5) |
+| Garcia, 219,731 | Chromium | 10.9 (10.5–11.7) | 5.7 (5.1–6.2) | 11.7 (11.7–11.8) | 5.6 (5.3–5.8) |
+| Garcia, 219,731 | Firefox | 12.5 (12.2–12.9) | 6.7 (6.3–6.9) | 16.3 (16.2–16.6) | 7.3 (6.9–7.9) |
+| Garcia, 219,731 | WebKit | 9.6 (9.4–10.1) | 4.7 (4.7–4.9) | 10.0 (9.8–10.6) | 5.3 (5.2–5.3) |
+| Suo, 560,646 | Chromium | 144 (140–145) | 36.4 (34.4–36.6) | 148 (145–152) | 41.3 (39.9–41.5) |
+| Suo, 560,646 | Firefox | 244 (229–253) | 122 (121–122) | 332 (315–353) | 119 (116–126) |
+
+On Suo in WebKit, against the same code before two other changes: shared 124 (122–134) and 63.2 (62.8–64.2), handed
+over 202 (201–206) and 75.1 (74.7–78.9).
+
+**PCA of files stored by cells, against the build before** (2026-12-24, the same bytes, turn about in one job, three
+rounds and two of Suo in Firefox, EPYC 9745, 6 workers; seconds, and the most memory the whole browser held in GB,
+median and range). A: the 4,000 genes the deviance chooses; B: 2,000 by Seurat's dispersions; C: 2,000 by Pearson
+residuals, each gene scaled; D: the same genes, PCA of the residuals themselves.
+
+| Cells, engine | | Shared: before | after | GB before | after | Handed over: before | after | GB before | after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Miller, 7,405 cells, Chromium | A | 3.3 (3.3–3.4) | 3.2 (3.0–3.2) | 0.64 (0.61–0.72) | 0.68 (0.68–0.74) | 4.0 (3.9–4.0) | 3.8 (3.8–3.9) | 0.87 (0.86–0.88) | 0.90 (0.88–0.92) |
+| Miller, 7,405 cells, Chromium | B | 2.0 (2.0–2.1) | 2.2 (2.1–2.2) | 0.65 (0.64–0.72) | 0.68 (0.67–0.76) | 2.4 (2.4–2.5) | 2.5 (2.5–2.5) | 0.78 (0.74–0.88) | 0.82 (0.81–0.87) |
+| Miller, 7,405 cells, Chromium | C | 2.3 (2.2–2.5) | 2.0 (2.0–2.2) | 0.66 (0.59–0.72) | 0.68 (0.61–0.76) | 2.6 (2.6–2.6) | 2.7 (2.5–2.7) | 0.81 (0.77–0.90) | 0.78 (0.75–0.85) |
+| Miller, 7,405 cells, Chromium | D | 3.0 (2.9–3.1) | 3.0 (2.9–3.4) | 0.64 (0.62–0.73) | 0.70 (0.69–0.73) | 3.7 (3.7–3.8) | 3.8 (3.7–3.8) | 0.82 (0.77–0.88) | 0.84 (0.83–0.89) |
+| Garcia, 219,731, Chromium | A | 15.8 (15.8–16.3) | 8.9 (8.9–9.4) | 1.51 (1.47–1.57) | 1.40 (1.33–1.42) | 22.4 (22.1–22.6) | 12.1 (12.0–12.3) | 2.17 (2.17–2.24) | 2.04 (1.97–2.08) |
+| Garcia, 219,731, Chromium | B | 5.9 (5.9–5.9) | 4.9 (4.7–5.1) | 1.38 (1.29–1.45) | 1.37 (1.36–1.38) | 8.6 (8.0–8.7) | 6.0 (5.7–6.2) | 1.77 (1.70–1.83) | 1.83 (1.78–1.85) |
+| Garcia, 219,731, Chromium | C | 8.8 (8.7–9.1) | 6.0 (5.7–6.1) | 1.46 (1.41–1.53) | 1.36 (1.35–1.40) | 12.7 (12.0–12.7) | 7.1 (7.0–7.5) | 1.86 (1.85–1.86) | 1.81 (1.80–1.81) |
+| Garcia, 219,731, Chromium | D | 11.6 (11.4–11.8) | 8.6 (8.5–8.8) | 1.59 (1.53–1.61) | 1.58 (1.52–1.60) | 16.9 (16.8–17.8) | 11.5 (11.4–11.9) | 3.16 (3.12–3.17) | 3.04 (3.02–3.06) |
+| Garcia, Firefox | A | 22.3 (21.9–22.7) | 14.3 (11.7–14.9) | 1.62 (1.56–1.64) | 1.45 (1.40–1.45) | 36.6 (34.5–37.4) | 15.5 (14.7–15.6) | 2.28 (2.22–2.29) | 2.05 (2.02–2.06) |
+| Garcia, Firefox | B | 8.3 (8.1–10.0) | 6.5 (6.2–6.6) | 1.43 (1.40–1.49) | 1.49 (1.45–1.54) | 13.3 (12.0–14.6) | 7.9 (7.9–8.1) | 1.79 (1.77–1.86) | 1.85 (1.83–1.89) |
+| Garcia, Firefox | C | 12.9 (11.9–13.0) | 7.2 (6.8–7.6) | 1.47 (1.46–1.53) | 1.52 (1.48–1.54) | 18.4 (18.0–19.8) | 9.4 (9.2–9.5) | 1.94 (1.87–1.98) | 1.84 (1.78–1.89) |
+| Garcia, Firefox | D | 17.5 (16.7–17.6) | 12.7 (12.4–14.3) | 1.76 (1.71–1.77) | 1.61 (1.57–1.66) | 30.9 (27.5–31.0) | 17.7 (17.5–19.1) | 3.08 (3.06–3.15) | 3.03 (3.02–3.06) |
+| Suo, 841,922, Chromium | A | 41.2 (40.0–42.1) | 20.3 (20.1–20.4) | 2.84 (2.80–2.87) | 2.31 (2.28–2.32) | 58.5 (57.7–58.5) | 28.6 (27.7–29.8) | 4.48 (4.43–4.56) | 3.65 (3.60–3.72) |
+| Suo, 841,922, Chromium | B | 13.8 (13.6–14.4) | 10.7 (10.2–10.7) | 2.47 (2.35–2.56) | 2.29 (2.23–2.36) | 22.0 (20.9–23.2) | 14.3 (13.2–14.3) | 3.49 (3.38–3.51) | 3.30 (3.26–3.54) |
+| Suo, 841,922, Chromium | C | 25.9 (25.7–26.5) | 14.3 (14.1–14.4) | 2.77 (2.60–2.83) | 2.29 (2.26–2.33) | 39.1 (37.7–39.2) | 19.6 (19.1–20.8) | 3.88 (3.85–3.93) | 3.44 (3.42–3.55) |
+| Suo, 841,922, Chromium | D | 33.2 (32.8–33.8) | 20.7 (20.7–20.9) | 3.38 (3.36–3.41) | 3.07 (3.07–3.08) | 52.6 (50.0–54.1) | 32.3 (30.7–36.7) | 8.66 (8.49–8.93) | 8.13 (8.12–8.21) |
+| Suo, Firefox | A | 57.2 (54.8–59.5) | 27.0 (27.0–27.1) | 3.32 (3.26–3.38) | 2.75 (2.70–2.79) | 88.2 (86.2–90.3) | 34.5 (34.2–34.7) | 4.63 (4.58–4.69) | 3.84 (3.68–4.01) |
+| Suo, Firefox | B | 18.6 (18.1–19.1) | 13.1 (12.1–14.1) | 2.86 (2.77–2.95) | 2.74 (2.72–2.75) | 29.1 (28.8–29.4) | 17.0 (16.9–17.2) | 3.81 (3.77–3.86) | 3.78 (3.71–3.85) |
+| Suo, Firefox | C | 39.2 (36.4–42.0) | 15.8 (15.7–15.8) | 3.24 (3.19–3.29) | 2.75 (2.70–2.80) | 58.9 (54.6–63.3) | 22.9 (22.3–23.4) | 4.12 (4.05–4.18) | 3.77 (3.65–3.89) |
+| Suo, Firefox | D | 52.2 (51.4–53.0) | 28.1 (27.1–29.1) | 3.92 (3.84–4.00) | 3.51 (3.50–3.53) | 144.1 (134.2–153.9) | 147.3 (143.7–151.0) | 4.30 (4.17–4.42) | 4.41 (4.32–4.51) |
+
+The same four forms on a file stored by genes (two rounds):
+
+| Cells, engine | | Shared: before | after | GB before | after | Handed over: before | after | GB before | after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Suo, 560,646, by genes, Chromium | A | 162.4 (160.9–164.0) | 38.6 (37.6–39.6) | 4.75 (4.75–4.75) | 2.76 (2.74–2.78) | 177.1 (172.2–181.9) | 57.2 (56.3–58.1) | 6.37 (6.35–6.40) | 2.97 (2.92–3.02) |
+| Suo, 560,646, by genes, Chromium | B | 179.8 (161.6–197.9) | 37.9 (37.5–38.3) | 4.81 (4.80–4.81) | 2.78 (2.74–2.82) | 194.2 (169.8–218.5) | 57.8 (56.6–58.9) | 6.39 (6.33–6.45) | 3.02 (2.95–3.09) |
+| Suo, 560,646, by genes, Chromium | C | 164.7 (152.4–177.1) | 40.1 (38.8–41.3) | 4.71 (4.55–4.86) | 2.91 (2.80–3.02) | 201.7 (200.5–202.9) | 60.4 (58.6–62.2) | 6.35 (6.35–6.36) | 2.88 (2.80–2.96) |
+| Suo, 560,646, by genes, Chromium | D | 237.7 (229.7–245.7) | 81.6 (80.1–83.0) | 5.28 (5.24–5.33) | 3.65 (3.62–3.68) | 251.3 (240.5–262.2) | 126.5 (124.2–128.9) | 10.25 (10.23–10.28) | 7.00 (6.96–7.04) |
+
+D on Suo in Firefox, handed over, gains nothing: the residuals' tables of every cell (`H`, `A`) leave a page there room for
+2 workers and none for the matrix, which is read 14 times by both builds.
+
+With 30 workers on 32 CPUs (two rounds) Suo took 6.7 to 11.4 s on shared memory where it took 7.8 to 15.7, and 13.7 to
+22.5 handed over where it took 16.5 to 48.2; handed over B and D then held 1 % more (9.40 → 9.53 GB, 16.42 → 16.62), A and
+C less. B on Garcia, handed over, holds 3 % more in both engines, its ranges overlapping. Miller, the smallest, takes the
+same time to 0.2 s and holds up to 0.06 GB more. Release 0.9.8 gives the same bytes: on Garcia in Chromium it took 26.9 s
+for A, 8.8 for B, 14.1 for C and 18.6 for D handed over, and 19.1, 6.6, 10.3 and 13.4 on shared memory (two rounds).
+
+Where the matrix did not fit (handed over, a page that says 8 GB of memory, Chromium, one round each, against that
+same earlier code): a made million
+cells × 2,000 genes, 1.04 billion values, 1,936 s before, 1,250 on the same 6 workers, which read it again on each of
+the 23 traversals, and 290 on the 2 workers the plan takes, which hold it ({ref}`compute-record-engine`); two million
+× 1,000, 1,459, 1,362 on 2 workers and 380 on 1.
+
+**The deviance's logarithms from a table** (2026-12-23; Chromium, 6 workers of 8 CPUs, the builds turn about, four rounds
+each, three for Suo on the Xeon's shared memory). Gene selection by the deviance, the reads in it, in seconds, the
+median of the rounds, and the ratio of each pair:
+
+| Data | Processor | Handed over | Pairs | Shared memory | Pairs |
+| --- | --- | --- | --- | --- | --- |
+| The PBMC, 11,769 cells | EPYC 9745 | 3.6 → 3.0 | 0.81–0.86 | 3.1 → 2.8 | 0.88–0.98 |
+| | Xeon Gold 6142 | 4.8 → 4.1 | 0.79–0.88 | 4.4 → 3.7 | 0.76–0.88 |
+| Garcia, 219,731 | EPYC 9745 | 4.9 → 4.2 | 0.80–0.91 | 4.2 → 3.8 | 0.78–0.95 |
+| | Xeon Gold 6142 | 6.9 → 5.3 | 0.76–0.88 | 5.6 → 4.7 | 0.79–0.90 |
+| Suo, 560,646 | EPYC 9745 | 39.2 → 31.7 | 0.78–0.86 | 38.6 → 33.7 | 0.84–0.88 |
+| | Xeon Gold 6142 | 55.3 → 46.0 | 0.78–0.85 | 50.0 → 41.8 | 0.80–0.89 |
+
+The deviance's own pass (`secondGenes`) took 0.26 to 0.47 of its time: Suo 10.6 → 3.9 s on the EPYC and 17.9 → 7.9 on the
+Xeon, handed over. The rest is the reading and the other two passes. Every element of every result had the same digest in
+both builds (the PBMC's compared on shared memory only). In Node, cells deeper than the table, whose rests are
+computed, took 100 ns an entry where they took 110.
+
+**The deviance's logarithms from a table** (2026-12-23; Chromium, 6 workers of 8 CPUs, the builds turn about, four rounds
+each, three for Suo on the Xeon's shared memory). Gene selection by the deviance, the reads in it, in seconds, the
+median of the rounds, and the ratio of each pair:
+
+| Data | Processor | Handed over | Pairs | Shared memory | Pairs |
+| --- | --- | --- | --- | --- | --- |
+| The PBMC, 11,769 cells | EPYC 9745 | 3.6 → 3.0 | 0.81–0.86 | 3.1 → 2.8 | 0.88–0.98 |
+| | Xeon Gold 6142 | 4.8 → 4.1 | 0.79–0.88 | 4.4 → 3.7 | 0.76–0.88 |
+| Garcia, 219,731 | EPYC 9745 | 4.9 → 4.2 | 0.80–0.91 | 4.2 → 3.8 | 0.78–0.95 |
+| | Xeon Gold 6142 | 6.9 → 5.3 | 0.76–0.88 | 5.6 → 4.7 | 0.79–0.90 |
+| Suo, 560,646 | EPYC 9745 | 39.2 → 31.7 | 0.78–0.86 | 38.6 → 33.7 | 0.84–0.88 |
+| | Xeon Gold 6142 | 55.3 → 46.0 | 0.78–0.85 | 50.0 → 41.8 | 0.80–0.89 |
+
+The deviance's own pass (`secondGenes`) took 0.26 to 0.47 of its time: Suo 10.6 → 3.9 s on the EPYC and 17.9 → 7.9 on the
+Xeon, handed over. The rest is the reading and the other two passes. Every element of every result had the same digest in
+both builds (the PBMC's compared on shared memory only). In Node, cells deeper than the table, whose rests are
+computed, took 100 ns an entry where they took 110.
+
 **Reading's share of PCA** (a prototype at q = 8, shared memory, 6 workers and
 2 decoders; seconds; "resident saves" is the share of PCA's time a stream read
 once removed):
@@ -737,6 +1013,18 @@ seurat_v3 (1,000 genes) selects all 240 planted markers; the ARI against the
 planted types is 1.0 for each of five Louvain seeds. The file is 3,014,099
 bytes (2,919,586 non-zeros, density 48.7 %).
 
+**The references' platform** (2026-12-20; the 27 generators of
+third-party numerics, each in write mode into a copy of the tree): on two
+EPYC 9745 nodes, one holding 2 CPUs and the other 8, with one thread and
+Python's hash seed left random, every file of every generator is the same
+bytes (27 of 27). With the thread counts left at the job's 8, 7 of them
+write other bytes (PCA, the PBMC chain, the trajectory references, Scrublet,
+Palantir and two browser fixtures); jax's XLA left free changes nothing at 8
+threads. Against the MacBook's, every one of the 27 differs somewhere
+(PCA's variances by up to 75 ulps, scipy.special's values by up to 22,282
+ulps, the chaotic layouts wholly); on a Xeon 6248R node, PCA's differ from an EPYC
+node's.
+
 **What a run measures, alone** (`compute-scale.spec` "Prepare from its
 matrix" per transport: QC metrics, QC flags per sample, gene selection by its
 default and by seurat_v3 under its own name, PCA of 50 components on the
@@ -765,6 +1053,30 @@ room made while a tab reads them and removed once none does. Each case compares
 what the kept-data catalog counts with the files on disk, and each record
 counts every file of its directory in every engine
 ({doc}`../23_decisions_partial_reading`, the catalog of kept data).
+
+**Least cells of a gene before the numbers** (2026-12-21; Node 26, a gang of 8 on an EPYC 9745, the matrix held;
+`hvg-pass` with its totals inside against a `matrix-totals` step and the pass as it was, both runs of each, ms):
+
+| Matrix, transport | Deviance, before → now | Pearson, before → now |
+| --- | --- | --- |
+| PBMC 10k by cells, shared | 450, 490 → 413, 420 | 520, 585 → 414, 421 |
+| PBMC 10k by cells, handed | 615, 685 → 573, 631 | 686, 763 → 584, 667 |
+| PBMC 10k by genes, shared | 471, 497 → 411, 436 | 590, 568 → 412, 452 |
+| PBMC 10k by genes, handed | 650, 709 → 612, 675 | 728, 781 → 602, 661 |
+| 150,000 cells of Suo by cells, shared | 416, 430 → 457, 402 | 401, 414 → 404, 355 |
+| 150,000 cells of Suo by cells, handed | 750, 854 → 793, 773 | 737, 798 → 641, 757 |
+| 150,000 cells of Suo by genes, shared | 203, 221 → 181, 189 | 170, 180 → 161, 147 |
+| 150,000 cells of Suo by genes, handed | 347, 376 → 330, 344 | 262, 260 → 234, 246 |
+
+The rates of the phases new in it (`keep`, `totalRows`, `totalCells`, `totalsFold`, `totalLogs`, `distinct`) are the
+geometric means of these runs' two matrices. Against scanpy 1.11.5 on PBMC 10k (2,000 genes, Least cells 20, the lines
+the method prints run as printed): Pearson residuals, seurat and cell_ranger 2,000 of 2,000, in two batches too
+(Pearson residuals with a clip given);
+seurat_v3 1,999, in two batches 1,998 (the loess fitted at every gene); Pearson residuals within 5.9e-8 and every rank
+equal, no gene ranked and not selected in one batch. In two batches of 4,707 and 7,062 cells with no clip given,
+Pearson residuals share 1,991: scanpy clips the second batch at the first one's √n, and with each batch run in scanpy
+at its own the 2,000 genes, the ranks and the batches are the run's. The deviance is within 1.5e-12 of its closed form
+on the genes kept, the same 2,000 genes.
 
 **Gene selection's table** (`computeInline`, 20,000 × 2,000 counts at 10 %,
 500 genes, median of 7, load 6.3 → 5.6; before / after the flavour table, ms):
@@ -844,15 +1156,17 @@ totals 6.8 ms. Suo's stored `total_counts` median is 136 over 561,947 cells.
 | `hvg-select` reading its own output to write the positions | No unit reads an output; one unit writes both from a local selection |
 | Gene selection's finished moments as an output later phases read | On handed-over buffers only the first member holds an output; they are state |
 | Tiling PCA's dense passes | The same bits and no faster at 2,000 genes |
+| Keeping PCA's entries as one bit a cell and gene, and a byte an entry | As fast, but 12.5 bytes an entry where 1 % is stored |
+| Room for the bytes PCA's kept entries are expected to take | Suo took 1.3 times that: a quarter of the matrix found no room and was read 23 times more (405 s where the build before took 174) |
 | Keeping each entry's value between PCA's two by-cells phases | Handed over, the buffer would reach every member after each block, doubling the relay |
 | Rounding PCA's loadings from the handoff in `elements` | A handed-over output is a port, read once; the few small outputs are read into the page instead |
 | The near-empty droplets as extra barcodes beside 3,000 typed cells | The file is the stated size: 2,980 typed and 20 near-empty |
-| scanpy's untied Wilcoxon for the PBMC's populations | It listed platelets, which the app's tie-corrected test ranks below markers its cluster alone expresses; measured on the app's own clusters |
 | Summing the names in the page | The page holds no name of a file read in parts; the worker reads them by blocks |
 | Asking the obs index through `readObsNames({rows})` a block | A range that is the whole index is read and kept whole by that method, which the digest must not do |
 | Positioning the empty view from frames while nothing was drawn | The frame loop returned before it resolved the presented layout; it now resolves it in that branch too (the selection bar over the no-dataset scene had the same defect) |
 | A row check inside each of `resolve_obs` and `resolve_expression` | Every count checked twice, and the first refusal depended on the order the components were resolved; one `cells_of` over all of them |
 | A wait for the viewer's point count in the catalog check | It is the open cell count in the empty view too; the check reads `hasLayout` |
+| One set of references for every node type of the cluster: OpenBLAS's kernel pinned to Haswell, numpy's AVX-512 loops off and one thread | Nine generators still wrote other bytes on a Xeon 6248R node than on an EPYC 9745 one; the references are of one node type instead (Decisions, 2026-12-20) |
 
 #### The median target of the expression values
 
@@ -907,17 +1221,17 @@ totals 6.8 ms. Suo's stored `total_counts` median is 136 over 561,947 cells.
 | --- | --- | --- |
 | The methods' words | `app/compute/methods/qc-metrics.js`, `qc-flags.js`, `highly-variable-genes.js`, `pca.js`, `shared.js` | `compute-methods-contract`, `compute-registry-contract` |
 | Their numbers | `app/compute/kernels/qc-metrics.js`, `qc-flags.js`, `highly-variable-genes.js`, `pca.js`, `counts.js`; `numerics/programs/qc-pass.js`, `qc-flags.js`, `hvg-pass.js`, `hvg-select.js`, `pca-krylov.js` | `compute-validation-qc-metrics`, `compute-validation-qc-flags`, `compute-validation-highly-variable-genes`, `compute-validation-pca`, `numerics-prepare`, `numerics-programs` |
-| The counts and the totals | `app/utils/field-roles.js` (`countsMatrix`, `sampleField`), `data/library-sizes.js` (`totalsSourceOf`, `factorsOf`) | `field-roles`, `expression-transform` |
-| Size factors | `app/compute/methods/normalize-total.js`, `kernels/normalize-total.js`; `numerics/programs/highly-expressed.js`, `size-factors.js` | `compute-validation-normalize-total` (the reference `prepare-reference.json` `sizeFactors`) |
+| The counts and the totals | `app/utils/field-roles.js` (`countsMatrix`, `captureField`), `data/library-sizes.js` (`totalsSourceOf`, `factorsOf`) | `field-roles`, `expression-transform` |
+| Size factors | `app/compute/methods/normalize-total.js`, `kernels/normalize-total.js`; `numerics/programs/highly-expressed.js`, `size-factors.js` | `tests/compute-validation-normalize-total.test.mjs` (the reference `prepare-reference.json` `sizeFactors`) |
 | Gene families | `app/analysis/shared/gene-sets.js` (`GENE_FAMILIES`, `QC_FAMILY_KEYS`, `countGeneFamilies`) | `compute-validation-qc-metrics` |
-| References | `scripts/compute-references.lock`, `generate-counts-fixtures.py`, `generate-prepare-fixtures.py`, `generate-pca-reference.py`, `generate-pbmc-reference.py` | each generator's `--check` |
+| References | `scripts/compute-references.lock`, `generate-counts-fixtures.py`, `generate-prepare-fixtures.py`, `generate-pca-reference.py`, `generate-pbmc-reference.py`; their one platform, `scripts/lib/reference_platform.py` | each generator's `--check`, on that platform |
 | Gene selection's flavours | `numerics/programs/hvg-flavors.js` (`HVG_FLAVORS`, `flavorOf`), `app/compute/candidates.js` (`matrixRead`), `app/compute/methods/shared.js` (`formReadsCounts`, `ruledOutWithoutCounts`, `nonFiniteSentence`) | `compute-methods-contract` (the flavours of the table offered, ruled out, shown, recorded, written and ranked by), `compute-validation-highly-variable-genes` |
 | Scale and a long day of Prepare | | browser `compute-scale.spec` (alone), `compute-long-day.spec` |
 | Opening, the hint, the detail | `data/anndata/views/refusal.js`, `data/anndata-reader-worker.js`, `data/base-anndata-adapter.js`, `data/data-mapping.js`, `data/data-source.js`, `data/dimension-manager.js` | `data-mapping-conformance` (fixture version 10), `anndata-corpus-conformance`, browser `layout-view-formats.spec` |
 | The scene and the moves | `rendering/viewer.js`, `rendering/viewer/viewer-contracts.js`, `app/state/managers/mapping-manager.js`, `app/ui/core/ui-coordinator.js` | browser `empty-dataset-state.spec`, `layout-view-formats.spec` |
 | The empty view | `app/ui/modules/empty-view.js`, `app/compute/no-embedding.js` | browser `layout-view-formats.spec` |
 | What needs positions | `app/dataset/positions-availability.js` (`positionsOf`, `positionsUnavailableReason`, `positionsRefusal`), `app/ui/core/ui-coordinator.js` (`publishPositions`, `setPositions`) | `positions-availability-contract` (the rule over every combination of its facts, its words never mixed, each mounted part told each state in turn: a new part is one row of its table), each refusing read's and action's contract in both states; browser `empty-dataset-state.spec` (with no dataset) and `layout-view-formats.spec` (with no embedding), one list of every control and action that needs positions (`tests/browser/helpers/positions.mjs`) |
-| The names basis | `data/cell-order-digest.js`, `data/anndata/reader/names.js`; cellucid-python `anndata_session/_apply.py`; cellucid-r `R/session-apply.R` | `session-cell-order-digest-contract`, cellucid-python `test_session_cell_order_fingerprint_contract.py`, cellucid-r `test-sessions.R` |
+| The names basis | `data/cell-order-digest.js`, `data/anndata/reader/names.js`; cellucid-python `anndata_session/_apply.py`; cellucid-r `R/session-apply.R` | `session-cell-order-digest-contract`, cellucid-python `test_session_cell_order_fingerprint_contract.py`, cellucid-r `test-session-golden-apply.R` |
 | The packages | cellucid-python `prepare_data/_inputs.py`, `data_mapping.py`, `jupyter/_wire.py`, `session.py`; cellucid-r `R/inputs.R`, `R/data-mapping.R`, `R/viewer-protocol.R` | cellucid-python `test_prepare_anndata_contract.py`, `test_data_mapping_conformance.py`, `test_viewer_channel_contract.py`; cellucid-r core run |
 
 #### The median target of the expression values

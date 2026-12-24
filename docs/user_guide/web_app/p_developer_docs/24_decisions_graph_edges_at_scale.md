@@ -95,7 +95,8 @@ Paths are under `cellucid/assets/js/`.
 6. **Memory is counted before anything is allocated.** `connectivityEdgeBytes`
    gives `build` and `held`. If `build` is more than
    `memoryAllowanceBytes()`, the build is refused at once with a
-   `RangeError` (`code: 'TOO_LARGE'`) that names both sizes. While the build
+   `RangeError` (`code: 'graph-build-too-large'`, `kind: 'TOO_LARGE'`) that
+   names both sizes. While the build
    runs, it is the `'graph build'` part of the working set
    (`data/memory-budget.js`), so every thread's caches make room. On the
    page, the published edges are the `'graph'` part (`app/ui/modules/connectivity-controls.js`).
@@ -111,7 +112,10 @@ Paths are under `cellucid/assets/js/`.
    chunk changed no pixel of the connectivity edges: the same 3-D graph of
    20,000 edges, drawn from the same records with the vertex shader before
    and after, gave identical pixels at line widths 1 and 2.5 in Chromium,
-   Firefox and WebKit. The PAGA graph's controls are page-wide, like the
+   Firefox and WebKit. The chunk also holds a line's width
+   (`lineHalfWidth`): CSS pixels at the pane's pixel ratio, never under one
+   drawn pixel, so a line is as wide on a 2× screen as on a 1× one (page 28).
+   The PAGA graph's controls are page-wide, like the
    vector field's: every view draws its own plan with one set of settings.
 8. **The k-NN tool reads rows, not the whole graph.** `KnnExpansion`
    (`rendering/selection-gesture-queries.js`) asks a `KnnRowSource` for

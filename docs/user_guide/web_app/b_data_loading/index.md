@@ -36,14 +36,15 @@ Use this as a decision tree. You can always switch later.
 
 | You have… | Best first choice | Why | Next page |
 |---|---|---|---|
-| A dataset you opened before in this browser | **My datasets** under **Open data** | One click opens it again, with the cells you chose for it | {doc}`01_loading_options_overview` |
+| A link, a server, a file or a folder you opened before in this browser | **My datasets** under **Open data** | One click opens it again, with the cells you chose for it | {doc}`01_loading_options_overview` |
 | A Zarr store folder (`.zarr`), for example from `prepare()` | **Open… › Folder…**, or drop the folder | Read key by key from disk, nothing zipped or uploaded | {doc}`03_browser_file_picker_tutorial` |
-| A `.loom`, a 10x Cell Ranger `outs/` folder, or a MuData `.h5mu` | **Open… › File…** (Loom, `.h5mu`) or **Folder…** (`outs/`) | Read in place as it is, no conversion | {doc}`18_open_loom_and_10x` or {doc}`19_multimodal_mudata` |
+| A `.loom`, a 10x Cell Ranger `outs/` folder, a Xenium output folder, or a MuData `.h5mu` | **Open… › File…** (Loom, `.h5mu`) or **Folder…** (`outs/`, Xenium) | Read in place as it is, no conversion | {doc}`18_open_loom_and_10x` or {doc}`19_multimodal_mudata` |
+| A SpatialData Zarr store | **Open… › Folder…**, or drop the folder | One of its tables, its cells on the image of their tissue, read in place | {doc}`22_open_spatialdata` |
 | A Seurat or SingleCellExperiment object (`.rds`, `.rda`, `.RData`), or a MatrixMarket folder | **Open… › File…** (R objects) or **Folder…** (MatrixMarket) | Cannot be read in parts: read whole once into this browser's storage and kept for next time, no R needed | {doc}`17_open_r_objects` |
 | A portable `.zarr.zip` or `.zip` | **Open… › File…** | One validated file selection in every supported browser | {doc}`03_browser_file_picker_tutorial` |
 | A `.h5ad` of any size, and no Python | **Open… › File…** | One file selection, nothing installed, nothing uploaded; read from disk as each view needs it | {doc}`03_browser_file_picker_tutorial` |
 | A `.h5ad` on a remote machine, or one you drive from a notebook | Server mode or Jupyter | Python hands the file to the browser, which reads it in place as each view needs it | {doc}`04_server_tutorial` or {doc}`05_jupyter_tutorial` |
-| A Zarr store folder on a remote machine | Server mode or Jupyter | Served key by key as it is on disk, nothing zipped or copied | {doc}`04_server_tutorial` or {doc}`05_jupyter_tutorial` |
+| A Zarr store folder on a remote machine | Server mode or Jupyter | Served key by key, nothing zipped or uploaded | {doc}`04_server_tutorial` or {doc}`05_jupyter_tutorial` |
 | An in-memory `AnnData` in a notebook | Jupyter | Fastest way to iterate while analyzing | {doc}`05_jupyter_tutorial` |
 | One dataset you want to share publicly, of any size | A Zarr store folder on GitHub | Free hosting, no file over GitHub's 100 MB limit, no Git LFS quota; one link opens it | {doc}`15_host_on_github` |
 | A dataset collection you want to share publicly | A dataset catalog on GitHub | Exact shareable URLs, no running server | {doc}`11_custom_dataset_repository` |
@@ -58,22 +59,23 @@ Use this as a decision tree. You can always switch later.
 :width: 532px
 
 Every loading path has its own label under **Open data** in the Session
-panel: **Sample dataset**, **My datasets** (once you have opened a dataset in
-this browser), **File or folder** and **Link or server**
+panel: **Sample dataset**, **My datasets** (what you opened in this
+browser: links, servers, files, folders and samples), **File or folder** and **Link or server**
 ([Interface reference](01_loading_options_overview.md#interface-reference)).
-**Stored** (once something is kept) sits below it, and under it two sections
+**Stored** sits below it (*Nothing stored yet* until something is kept), and
+under it two sections
 collapsed to one line each: **Subsampling** (how much is read: Cells to open,
 Genes read for) and **Data mapping**. The **Dataset** box at the top always
 describes the dataset currently open, whichever path opened it ([The Dataset
-box](01_loading_options_overview.md#the-dataset-box)). Sharing and loading a
+box](01_loading_options_overview.md#the-dataset-box)). Saving and opening a
 session file is in the sidebar's **State** section, under **Session**
-(**Share…** and **Load…**; {doc}`../m_state_history/index`).
+(**Save…** and **Open…**; {doc}`../m_state_history/index`).
 ```
 
 :::{note}
 The Session panel keeps every loading action and connection state visible;
 Subsampling and Data mapping start collapsed, each saying what it holds in its
-header ("100% cells · genes 6%", "3 embeddings · UMAP 2D"), and remember
+header ("100% cells · genes read for 6%", "3 embeddings · UMAP 2D"), and remember
 whether you opened them, in this browser only.
 Its compact `i` buttons only open explanatory help: click one, or focus it with
 {kbd}`Tab` and press {kbd}`Enter` or {kbd}`Space`. Press {kbd}`Escape`, click
@@ -96,10 +98,10 @@ Cellucid opens when it starts. Whatever you choose last is what you get:
   example *Opening data.h5ad…*.
 - Connecting to a server or GitHub repository that holds exactly one dataset
   opens that dataset, unless you chose another dataset, or applied a session
-  with **Load…** under **State › Session**, after clicking **Open**. Then what you
+  with **Open…** under **State › Session**, after clicking **Open**. Then what you
   did later stays and the connection is kept: its line under the bar still
   names it, with **Disconnect**.
-- A session file opened (**Load… › Open a session file…**) while a dataset loads waits for it, says so in a
+- A session file opened (**Open… › Open a session file…**) while a dataset loads waits for it, says so in a
   notification, and then applies the session to the dataset that loaded. A
   session saved from a different dataset is refused with an explanation, as
   always.
@@ -118,10 +120,13 @@ embedding, a folder without `datasets.json`, a file that is not shared),
 
 Instead of a button, you can drag one file (`.h5ad`, `.zarr.zip`, `.rds`,
 `.rda`/`.RData`, `.loom`, `.h5`, `.h5mu`), one `.zarr` store folder, one Cell
-Ranger `outs/` folder or one MatrixMarket folder from your file manager and
-drop it anywhere on the viewer. While you drag, an outline and a *Drop to open* card cover the viewer.
-A drop is read exactly as **Open… › File…** or **Open… › Folder…** would
-read it, and it replaces any load in progress like any other choice. A
+Ranger `outs/` folder, one Xenium output folder, one SpatialData store or one MatrixMarket folder
+from your file manager and drop it anywhere on the viewer. Samples dropped together (`.h5ad`, `.loom` or 10x `.h5`
+files, or their folders), and a matrix with its two lists, open as the folder they
+would lie in ({ref}`several samples as one dataset <open-several-samples>`). While you drag, an outline and a *Drop
+to open* card cover the viewer. A drop is read exactly as **Open… › File…** or **Open… › Folder…**
+would read it, and it replaces any load in progress like any other choice. Dropped
+on the start window, it closes that window, as its own buttons do. A
 dropped folder's files are asked for several at a time, as many as the
 browser answers faster with, and in Chrome and Edge through the folder's
 handle, which those browsers list faster than its entries: measured on a
@@ -132,8 +137,8 @@ under **My datasets** as a chosen one is, and in Chrome and Edge it opens
 again from there with one click ({ref}`reopen-local-file`).
 
 Anything else is refused with a notification that says what can be dropped:
-several items at once (drop the `.zarr` folder itself, not the files inside
-it), any other file, or a folder that holds no Zarr metadata (`.zgroup`,
+several items that do not open together (an `.h5ad` and a `.loom`, two `.rds`; of a
+`.zarr` store drop the folder itself, not the files inside it), any other file, or a folder that holds no Zarr metadata (`.zgroup`,
 `.zarray` or `zarr.json`), no Cell Ranger matrix and no MatrixMarket matrix. A file
 dropped onto the page never makes the browser leave Cellucid, including while
 it is still starting; until the data controls are ready, the pointer shows the
@@ -154,19 +159,13 @@ or with a screen reader.
 Every route into Cellucid — the browser itself (a sample, a link, a file) or a Cellucid server — and how to choose between them.
 :::
 
-:::{grid-item-card} {octicon}`file-directory;1.5em;sd-mr-1` Publish a Dataset Catalog
-:link: 02_local_demo_tutorial
+:::{grid-item-card} {octicon}`upload;1.5em;sd-mr-1` Browser File Picker
+:link: 03_browser_file_picker_tutorial
 :link-type: doc
 
-Publish a folder of AnnData files with a `datasets.json` catalog on GitHub Pages or any static host, and share it with one link — no server.
-:::
-
-:::{grid-item-card} {octicon}`repo;1.5em;sd-mr-1` Custom Dataset Repository
-:link: 11_custom_dataset_repository
-:link-type: doc
-
-Follow a complete five-dataset reference repository, validate its exact
-catalog contract, and publish stable dataset-specific links.
+Load a file (`.h5ad`, `.zarr.zip`, `.rds`, `.loom`, 10x `.h5`, `.h5mu`) or a
+folder (Zarr, SpatialData, Cell Ranger `outs/`, Xenium, MatrixMarket) with **Open…**, or by
+dropping it on the viewer.
 :::
 
 :::{grid-item-card} {octicon}`lock;1.5em;sd-mr-1` Google Drive, OneDrive and Private Sharing
@@ -175,14 +174,6 @@ catalog contract, and publish stable dataset-specific links.
 
 Open a file from Google Drive or OneDrive in place, and share unpublished data
 with a collaborator: one sign-in, nothing stored on a server.
-:::
-
-:::{grid-item-card} {octicon}`mark-github;1.5em;sd-mr-1` Host a Dataset on GitHub
-:link: 15_host_on_github
-:link-type: doc
-
-Publish a dataset as a Zarr folder on GitHub (Pages or raw), with the measured
-speed of each host, GitHub's limits, and Git LFS's bandwidth trade-off.
 :::
 
 :::{grid-item-card} {octicon}`pulse;1.5em;sd-mr-1` Standard Pancreas Sample
@@ -205,19 +196,10 @@ from its recipe, and what is recorded for the four that cannot.
 
 ---
 
-## Viewing Methods
+## With Python or R
 
 ::::{grid} 1 2 2 2
 :gutter: 3
-
-:::{grid-item-card} {octicon}`upload;1.5em;sd-mr-1` Browser File Picker
-:link: 03_browser_file_picker_tutorial
-:link-type: doc
-
-Load a file (`.h5ad`, `.zarr.zip`, `.rds`, `.loom`, 10x `.h5`, `.h5mu`) or a
-folder (Zarr, Cell Ranger `outs/`, MatrixMarket) with **Open…**, or by
-dropping it on the viewer.
-:::
 
 :::{grid-item-card} {octicon}`server;1.5em;sd-mr-1` Server Mode
 :link: 04_server_tutorial
@@ -231,6 +213,38 @@ Run a local HTTP server that hands an `.h5ad` or a Zarr store to the viewer, on 
 :link-type: doc
 
 Visualize AnnData objects directly within Jupyter notebooks with embedded interactive widgets.
+:::
+
+::::
+
+---
+
+## Publishing
+
+::::{grid} 1 2 2 2
+:gutter: 3
+
+:::{grid-item-card} {octicon}`mark-github;1.5em;sd-mr-1` Host a Dataset on GitHub
+:link: 15_host_on_github
+:link-type: doc
+
+Publish a dataset as a Zarr folder on GitHub (Pages or raw), with the measured
+speed of each host, GitHub's limits, and Git LFS's bandwidth trade-off.
+:::
+
+:::{grid-item-card} {octicon}`repo;1.5em;sd-mr-1` Custom Dataset Repository
+:link: 11_custom_dataset_repository
+:link-type: doc
+
+Follow a complete five-dataset reference repository, validate its exact
+catalog contract, and publish stable dataset-specific links.
+:::
+
+:::{grid-item-card} {octicon}`file-directory;1.5em;sd-mr-1` Publish a Dataset Catalog
+:link: 02_local_demo_tutorial
+:link-type: doc
+
+Publish a folder of AnnData files with a `datasets.json` catalog on GitHub Pages or any static host, and share it with one link — no server.
 :::
 
 ::::
@@ -269,6 +283,13 @@ Open a Seurat or SingleCellExperiment `.rds`, an `.rda` of several objects, or a
 :link-type: doc
 
 Open a `.loom`, a Cell Ranger `.h5` or its `outs/` folder with Cell Ranger's own UMAP and clusters.
+:::
+
+:::{grid-item-card} {octicon}`image;1.5em;sd-mr-1` SpatialData
+:link: 22_open_spatialdata
+:link-type: doc
+
+Open one table of a SpatialData store, its cells in place on the image of their tissue.
 :::
 
 :::{grid-item-card} {octicon}`stack;1.5em;sd-mr-1` Multimodal Data (MuData)
@@ -353,6 +374,7 @@ notebook needs nothing extra.
 21_subsampled_loading
 17_open_r_objects
 18_open_loom_and_10x
+22_open_spatialdata
 19_multimodal_mudata
 20_tutorials_open_published_data
 10_standard_pancreas_dataset

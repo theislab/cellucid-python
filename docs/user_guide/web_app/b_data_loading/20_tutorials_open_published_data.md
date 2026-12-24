@@ -33,7 +33,8 @@ files:
 | `GSM9843410_12hpf_umap_projection.csv.gz` | each cell's `UMAP-1`, `UMAP-2` |
 | `GSM9843410_12hpf_clusters_ID.csv.gz` | each cell's `Cluster` |
 
-1. Open [Cellucid](https://www.cellucid.com) and expand **Session**.
+1. Open [Cellucid](https://www.cellucid.com), close the window it begins with
+   ({kbd}`Escape`) and expand **Session**.
 2. Paste this into the **Link or server** bar under **Open data** and click
    **Open**:
 
@@ -64,7 +65,9 @@ opened first) and **Peaks** (the 239,160 peaks), chosen under
 A GEO sample without such a table opens to an empty view, with every cell
 and gene, and Compute makes an embedding in the browser
 ({ref}`no-cell-embedding`, {doc}`../h_analysis/16_tutorial_counts_to_clusters`). A series that holds several samples
-names each one's link when you paste the series alone (`geo:GSE336826`).
+names each one's link when you paste the series alone (`geo:GSE336826`); to
+have all of them in one dataset, download its `_RAW.tar`, unpack it and open the
+folder ({ref}`open-several-samples`).
 
 ---
 
@@ -88,9 +91,10 @@ mast cells across organs, CC0) holds one of 371 mouse mast cells,
    `X_pca` beside it, and every column of its `meta.data` as a field
    (`seurat_clusters`, `Group`, `percent.mt`, …), plus `active_ident`.
 4. The object has three assays, so **Session › Data mapping › Genes** shows a
-   **Modality** select: `integrated` (the object's active assay, 2,000
-   genes), `RNA` (28,936 genes) and `decontX`. Choose **RNA** and click
-   **Apply** to search every gene ({doc}`19_multimodal_mudata`).
+   **Modality** select: `RNA` (28,936 genes), which it opens on, so every gene
+   can be searched; `integrated` (the object's active assay, 2,000 genes) and
+   `decontX`. To read another, choose it and click **Apply**
+   ({doc}`19_multimodal_mudata`).
 
 Cellucid passes over what it does not use (each assay's `scale.data`, the
 PCA's feature loadings, the object's command log) as the file streams. The
@@ -125,9 +129,9 @@ tar -xzf pbmc_1k_v3_analysis.tar.gz -C outs
 
 (A folder Cell Ranger wrote itself is already laid out this way.)
 
-1. In the Session panel, under **Open data**, click **Open…**, then
-   **Folder…**, and choose the `outs` folder itself. Or drag the folder onto
-   the viewer.
+1. Press **Open a folder…** in the window Cellucid begins with (with a dataset
+   open: **Session › Open data › Open… › Folder…**), and choose the `outs` folder
+   itself. Or drag the folder onto the viewer.
 2. The matrix is read in place, like an `.h5ad`: opening reads only its
    structure and barcodes.
 3. **1,222 cells** appear on Cell Ranger's t-SNE (`X_tsne`; Cell Ranger 3.1
@@ -135,7 +139,8 @@ tar -xzf pbmc_1k_v3_analysis.tar.gz -C outs
    beside it and each clustering as a field: `graphclust` and
    `kmeans_2_clusters` to `kmeans_10_clusters`.
 
-The `.h5` on its own is refused, naming the folder to open instead. A folder
+The `.h5` on its own opens with no embedding, and says where Cell Ranger keeps
+its projections. A folder
 with `filtered_feature_bc_matrix/` (the `matrix.mtx.gz`, `features.tsv.gz`
 and `barcodes.tsv.gz` form) in place of the `.h5` opens the same way, read
 once rather than in place ({doc}`17_open_r_objects`).
@@ -166,7 +171,7 @@ fits and says so.
    cells, as many as the first gene reads in about 20 seconds on your
    connection: drawn first on the cells about 10 seconds read, then on more
    as the rest of the 20 seconds reads them. The header of the collapsed
-   **Session › Subsampling** says so ("100% cells · genes 1.8%"); opened,
+   **Session › Subsampling** says so ("100% cells · genes read for 1.8%"); opened,
    **Genes read for** shows the share and the cells ("40K of 2.3M cells"),
    and the **Details** table under Cells to open says why ("a gene in ~20 s
    here") and what every cell would take. The gene's legend says the
@@ -186,7 +191,7 @@ fits and says so.
 4. **The first gene.** A gene of a cell-major matrix is spread over every
    cell's row, so before reading the first one Cellucid says what it costs
    in one line — the bytes to read, the time at the speed it measured, the
-   cells — with a **Cancel** button; its **Details** say why, from how the
+   cells — with a **Cancel** button; its (i) says why, from how the
    file stores its matrix. Its colors fill in on a growing sample of the
    open cells, with the time the rest takes. Later genes read only their own
    entries; picking another gene while the first is read joins that read

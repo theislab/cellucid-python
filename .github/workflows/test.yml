@@ -89,7 +89,9 @@ jobs:
       # (with the libraries, codecs and workers they import), generators and
       # shared fixtures: the home of every file the three repositories share,
       # which the tests compare this package's copies with byte for byte (the
-      # AnnData files in older layouts are among its browser fixtures).
+      # AnnData files in older layouts are among its browser fixtures). The
+      # whole app, page bundles included, is what `cellucid mcp --headless`
+      # shows in the runner's Chrome.
       - name: Check out cellucid-r for the R twins and cross-writer stores
         uses: actions/checkout@v7
         with:
@@ -105,10 +107,20 @@ jobs:
           ref: main
           filter: blob:none
           sparse-checkout: |
-            assets/external/
-            assets/js/
-            assets/wasm/
-            assets/workers/
+            /README.md
+            /llms.txt
+            /*.html
+            /*.js
+            /*.json
+            /*.xml
+            /*.ico
+            /*.webmanifest
+            /*.mcpb
+            /setup.md
+            /relay/server.json
+            /relay/worker.js
+            /CITATION.cff
+            assets/
             scripts/
             tests/browser/fixtures/*.h5ad
             tests/browser/fixtures/*.zarr.zip
@@ -145,7 +157,8 @@ jobs:
           extra-packages: any::pkgload
 
       - name: Run the complete test suite
-        run: python -m pytest
+        # A test that stands still is ended, and the run goes on to say what failed.
+        run: python -m pytest -o faulthandler_exit_on_timeout=true
 
       - name: Check source and tests
         run: python -m ruff check src tests

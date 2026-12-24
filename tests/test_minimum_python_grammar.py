@@ -1,4 +1,5 @@
-"""Every Python file parses on the oldest Python this package supports.
+"""Every Python file, and every script the web app writes for Python, parses
+on the oldest Python this package supports.
 
 The suite usually runs on a newer Python than ``requires-python`` admits, and
 syntax that only a newer Python accepts then passes here and fails on the
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import ast
 import io
+import json
 import re
 import sys
 import token
@@ -19,6 +21,7 @@ import tokenize
 from pathlib import Path
 
 import pytest
+from _web_root import web_file
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ("src", "tests", "scripts", "docs")
@@ -90,12 +93,27 @@ def _quote(text: str) -> str:
     return body[:3] if body[:3] in ("'''", '"""') else body[:1]
 
 
+def _require_oldest_grammar(source: str, name: str) -> None:
+    ast.parse(source, filename=name, feature_version=MINIMUM)
+    if sys.version_info >= (3, 12) and MINIMUM < (3, 12):
+        assert _pep701_f_strings(source) == [], f"{name} needs Python 3.12"
+
+
 @pytest.mark.parametrize("path", _python_files(), ids=lambda path: str(path.relative_to(ROOT)))
 def test_the_file_parses_with_the_oldest_supported_grammar(path: Path) -> None:
-    source = path.read_text(encoding="utf-8")
-    ast.parse(source, filename=str(path), feature_version=MINIMUM)
-    if sys.version_info >= (3, 12) and MINIMUM < (3, 12):
-        assert _pep701_f_strings(source) == [], f"{path.relative_to(ROOT)} needs Python 3.12"
+    _require_oldest_grammar(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
+
+
+def test_what_the_web_app_writes_for_python_parses_with_the_oldest_supported_grammar() -> None:
+    """A history as a script, and the lines each method of Compute gives, run
+    in the reader's own Python."""
+    golden = json.loads((ROOT / "tests/fixtures/history_golden/history_golden.expected.json").read_text(encoding="utf-8"))
+    assert golden["scripts"]
+    for number, script in enumerate(golden["scripts"], 1):
+        _require_oldest_grammar(script["text"], f"script {number} of the golden histories")
+    for chain in json.loads(web_file("tests/fixtures/compute/method-lines.json").read_text(encoding="utf-8"))["chains"]:
+        for step in chain["steps"] if "R" not in chain["ran"] else []:  # a chain of an R package's methods is in R
+            _require_oldest_grammar("\n".join(step["code"]), f"{step['method']} of {chain['id']!r}")
 
 
 @pytest.mark.skipif(

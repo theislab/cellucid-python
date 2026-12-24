@@ -27,6 +27,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 from _serverless_viewer import serverless_viewer
 from scipy import sparse
 
@@ -92,9 +93,9 @@ def test_an_object_read_from_a_file_in_priority_order_is_named_in_original_order
         assert sent[-1]["action"] == "field.push"
         assert _cells(sent[-1]) == [3, 17] and np.asarray(sent[-1]["params"]["values"]).tolist() == [2.0, 1.0]
         # The object as stored is refused; restored, it is the viewer's cells in order.
-        with pytest.raises(ValueError, match="restore_original_order"):
+        with refused("object-stored-order"):
             viewer.subset(stored)
-        with pytest.raises(ValueError, match="restore_original_order"):
+        with refused("object-stored-order"):
             viewer.pull(stored)
         restored = cellucid.restore_original_order(stored)
         viewer._require_viewer_order(restored)
@@ -159,7 +160,7 @@ def test_a_mudata_object_is_served_from_a_snapshot_named_in_original_order(
         assert served.obs_names.tolist() == [mdata.obs_names[p] for p in positions]
         for name in ("rna", "prot"):
             np.testing.assert_array_equal(served.mod[name].X.toarray(), mdata.mod[name].X.toarray()[positions])
-        with pytest.raises(ValueError, match="restore_original_order"):
+        with refused("object-stored-order"):
             viewer.pull(stored)
     finally:
         viewer._server.stop()
@@ -183,8 +184,12 @@ def test_an_object_reordered_is_refused_with_repeated_names_too(monkeypatch: pyt
     viewer, _ = _shown(adata, monkeypatch)
     try:
         viewer._require_viewer_order(adata)
+        # prepare() numbers a repeated name in the file it writes: a viewer of that file shows this object's cells.
+        monkeypatch.setattr(type(viewer), "obs_names", property(lambda _: pd.Index([f"cell{i // 2}" + "-1" * (i % 2) for i in range(N)])))
+        viewer._require_viewer_order(adata)
+        monkeypatch.undo()
         reordered = adata[np.r_[np.arange(2, N), [0, 1]]].copy()
-        with pytest.raises(ValueError, match="another order"):
+        with refused("object-cell-order"):
             viewer._require_viewer_order(reordered)
     finally:
         viewer._server.stop()

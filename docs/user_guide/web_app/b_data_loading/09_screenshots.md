@@ -37,8 +37,8 @@ The same panel in the dark theme.
 
 **Open…** under **File or folder**, with its menu open. **File…** opens a
 single-file chooser for every file format Cellucid reads; **Folder…** opens a
-folder chooser (a Zarr store, a Cell Ranger `outs/`, a MatrixMarket folder). A
-browser's file dialog picks files or a folder, never both, which is why the
+folder chooser (a Zarr store, a Cell Ranger `outs/`, a Xenium output folder, a SpatialData store, a
+MatrixMarket folder). A browser's file dialog picks files or a folder, never both, which is why the
 button asks first.
 ```
 

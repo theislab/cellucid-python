@@ -53,7 +53,8 @@ viewer = show_anndata(adata)
 
 Data that declares no identity of its own (`uns['cellucid']`) is named
 `AnnData (<n> cells)` with an ID made from that, printed in one line; sessions
-are kept under it. Name it for an ID that stays the same:
+are kept under it, so another object of as many cells is offered them too (the
+offer says when its fields differ). Name it for an ID that stays the same:
 `show_anndata(adata, height=600, dataset_name="My study", dataset_id="my-study-v1")`.
 
 In marimo, make the widget the cell's output (end the cell with `viewer`);
@@ -71,7 +72,7 @@ viewer = show_anndata(
     dataset_id="my-study-v1",
 )
 # A Zarr store (folder or .zip) uses the same call shape, and so do .h5mu,
-# .loom, a 10x .h5 or outs/ folder, a MatrixMarket folder and .rds/.rda files.
+# .loom, a 10x .h5 or outs/ folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder and .rds/.rda files.
 ```
 
 ### C) Show a MuData
@@ -132,14 +133,15 @@ is {class}`~cellucid.AnnDataViewer`: the same API, served from this machine.
 ## Programmatic control (quick preview)
 
 Actions travel on the viewer's channel -- every action of the viewer is a
-method. One sent before the viewer has connected (the viewer loads once the
-cell finishes) waits and is delivered, in order, the moment it connects:
+method. One sent before the viewer is open (the viewer loads once the cell
+finishes) waits, and is carried out, in order, once the viewer shows the
+dataset:
 
 ```python
-viewer.highlight_cells(cells=[0, 1, 2], color="#ff0000")
+viewer.highlight_cells(cells=[0, 1, 2], label="Three cells")
 viewer.color_by(field={"source": "obs", "key": "cell_type"})
 viewer.cells_visibility_set(cells=[0, 1, 2], visible=False)
-viewer.camera_reset(view="live")
+viewer.camera_reset(view="View 1")
 ```
 
 Full hooks/events docs: {doc}`../e_jupyter_hooks/index`.

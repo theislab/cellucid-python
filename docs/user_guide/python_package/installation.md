@@ -5,12 +5,12 @@
 **Goal:** install `cellucid`, verify the CLI, and avoid the most common environment pitfalls
 
 :::{note}
-**Active package version: 0.9.8.** Version 0.9.8 is the PyPI submission <!-- CELLUCID_VERSION -->
+**Active package version: 0.9.9.** Version 0.9.9 is the PyPI submission <!-- CELLUCID_VERSION -->
 release. If the [PyPI package page](https://pypi.org/project/cellucid/) lists
-0.9.8, the normal install and pin commands below retrieve it. Until then, they <!-- CELLUCID_VERSION -->
+0.9.9, the normal install and pin commands below retrieve it. Until then, they <!-- CELLUCID_VERSION -->
 resolve only to versions available from PyPI; install the active source
 straight from the official GitHub repository (see **From the official source
-repository** below) when validating 0.9.8 before publication. <!-- CELLUCID_VERSION -->
+repository** below) when validating 0.9.9 before publication. <!-- CELLUCID_VERSION -->
 :::
 
 ## Requirements
@@ -18,23 +18,18 @@ repository** below) when validating 0.9.8 before publication. <!-- CELLUCID_VERS
 - **Python:** 3.11, 3.12, 3.13, or 3.14 (see `requires-python` in `pyproject.toml`)
 - **OS:** macOS, Linux, or Windows
 - **Browser:** a current Chrome, Edge, Firefox, or Safari release
-- **Network (at viewer startup):** the Python server establishes the exact web
-  generation published by `https://www.cellucid.com` before it starts serving
-  the viewer. The configured source must be reachable for every
-  `cellucid serve`, `serve_anndata(...)` or `AnnDataViewer(...)` startup that
-  serves the web UI. The first one downloads the app (about 1,200 files,
-  40 MB: under a minute on a typical connection); later ones reuse it while
-  the published build is the same. A notebook viewer (`show_anndata(...)`)
-  downloads nothing: the browser loads the app itself.
+- **Network (at viewer startup):** the first `cellucid serve`,
+  `serve_anndata(...)` or `AnnDataViewer(...)` on a computer downloads the web
+  app from `https://www.cellucid.com` (about 7 MB) and keeps it. Later starts
+  ask whether it is still the newest, fetch what changed, and work with no
+  network. A notebook viewer (`show_anndata(...)`) downloads nothing: the
+  browser loads the app itself.
 
 ```{note}
 Your **data is not uploaded** to `cellucid.com` by the Python package. The
 network request retrieves only the declared viewer files (HTML, JavaScript,
-CSS, icons, and related static assets). Cellucid verifies the source inventory,
-byte lengths, hashes, MIME types, build identity, and complete file set before
-publishing that generation locally. When the source cannot be reached, a cached
-build whose every file still matches its checksums is that exact build, and
-the viewer starts from it offline, saying so.
+CSS, icons, and related static assets). A file is kept and served only when its
+bytes are the ones the published list of files declares (SHA-256).
 ```
 
 ## Fast path (recommended)
@@ -124,7 +119,7 @@ pip install -U cellucid
 Pin a specific version (recommended for paper pipelines):
 
 ```bash
-pip install "cellucid==0.9.8"  # CELLUCID_VERSION
+pip install "cellucid==0.9.9"  # CELLUCID_VERSION
 ```
 
 ### Core scientific runtime
@@ -141,6 +136,11 @@ A Zarr store Python serves or reads is a Zarr v2 root (`.zgroup`, and
 complete reader runtime, including the compiled numcodecs wheel used on
 Python 3.14.
 
+With numpy 2.0 to 2.2.4, `adata.copy()` ends Python (a kernel that dies) when
+`uns` holds strings read from a Zarr store, a column's colors for one:
+`pip install -U numpy` takes a version that copies them. Cellucid's own copies
+work on every numpy it accepts.
+
 Building or reading a MuData object (for `prepare(data=mdata)` or
 `show_anndata(mdata)`) needs the `mudata` package, which the `mudata` extra
 installs:
@@ -150,6 +150,13 @@ pip install "cellucid[mudata]"
 ```
 
 Serving an `.h5mu` or MuData Zarr file by path does not.
+
+A Parquet table beside a matrix (the bins of a Visium HD slide, the cells of a
+Xenium folder copied without its `cells.csv.gz`) is read with `pyarrow`, which the `parquet` extra installs:
+
+```bash
+pip install "cellucid[parquet]"
+```
 
 ### Additional tools you might need
 
@@ -167,28 +174,27 @@ through the notebook's own connection, local or remote, HTTP or HTTPS. The
 browser loads the app from `https://www.cellucid.com`
 ({doc}`e_jupyter_hooks/03_supported_environments_matrix`).
 
-### Verify viewer-source access before a workshop or deployment
+### Have the web app on the computer before a workshop or a job
 
-`ensure_web_ui_cached()` exercises the same exact source-generation contract as
-viewer startup. Run it ahead of time to confirm that the configured source is
-reachable and the selected cache directory is writable. Once it has run, a
-later start with no network serves that verified build.
+`ensure_web_ui_cached()` does what a viewer's start does for the web app: it
+fetches what is new and keeps it. Run it where the network is (a login node);
+a later start with no network (a compute node) serves what is kept.
 
-1) Check where the cache will live:
+1) See where it is kept:
 
 ```bash
 python -c "from cellucid import get_web_cache_dir; print(get_web_cache_dir())"
 ```
 
-2) Establish and verify the source generation:
+2) Fetch it:
 
 ```bash
 python -c "from cellucid.web_cache import ensure_web_ui_cached; print(ensure_web_ui_cached())"
 ```
 
-3) (Optional) Select an explicit cache directory
+3) (Optional) Keep it in another folder
 
-The default cache is this user's own cache folder, reported by
+The default is this user's own cache folder, reported by
 `get_web_cache_dir()`: `~/.cache/cellucid/web` on Linux (`$XDG_CACHE_HOME`
 when set), `~/Library/Caches/cellucid/web` on macOS and
 `%LOCALAPPDATA%\cellucid\web` on Windows, so every user of a shared machine
@@ -268,33 +274,31 @@ python -m pip show cellucid
 
 **Fix**
 - Activate your environment (`source .venv/bin/activate`), then retry.
-- Or run via `python -m cellucid.cli --help` (advanced / debugging).
+- Or run the same command as a module of the environment’s Python: `python -m cellucid serve data.h5ad`.
 
 ---
 
-### Symptom: viewer startup reports that the web generation could not be established
+### Symptom: a start says that the web app could not be downloaded
 
 **Likely causes**
-- The configured web source is unavailable or blocked.
-- A response has the wrong MIME type, byte length, hash, or build identity.
-- Cache directory is not writable.
-
-**How to confirm**
-- Run:
-  ```bash
-  python -c "from cellucid import get_web_cache_dir; print(get_web_cache_dir())"
-  ```
+- `https://www.cellucid.com` (or the `web_source_url` you gave) is unreachable
+  or blocked, and no copy of the app is kept yet.
+- What answers is not the app (a proxy's own page): the error names the file.
+- The error says that the web app of this version **is not published yet**: a new
+  release is on PyPI a few minutes before its web app is live. Start again then.
 
 **Fix**
-- Confirm the exact source contract directly:
+- Fetch the app by itself; the error says what went wrong:
   ```bash
   python -c "from cellucid.web_cache import ensure_web_ui_cached; print(ensure_web_ui_cached())"
   ```
-- If the source is blocked, allow access to the configured
-  `--web-source-url`, or start once where it is reachable: later starts serve
-  the verified cached build (the error names the cache folder it looked in,
-  and says when the copy there does not check out).
-- If the destination is not writable, retry with
+- If the error says how many files of the app are here, the line stood still or
+  was cut: start again, and the download goes on from there.
+- If the source is blocked, start once where it is reachable: later starts
+  serve the copy that is kept. Or copy that folder from another computer
+  (`get_web_cache_dir()`) and name it with `--web-cache-dir`.
+- A start that says the app **could not be kept** works, but downloads it again
+  each time: name a folder that can be written to with
   `--web-cache-dir /path/to/writable/directory`.
 
 ---

@@ -6,7 +6,7 @@
 - What Cellucid’s correlation computes (Pearson/Spearman + p-value)
 - How scope works (correlation is computed **per selected page**)
 - How missing values are handled (paired values only)
-- How plotting differs from computation on very large pages (plot downsampling)
+- What the plot draws of a very large page
 
 **Prerequisites:**
 - A dataset loaded
@@ -38,6 +38,7 @@ What it is *not*:
 | Where | Options |
 | --- | --- |
 | Essentials | **X axis**, **Y axis**, then **Pages** |
+| More options → Cells | **Cells** (Automatic / All open cells / Visible cells) |
 | More options → Test | **Method** (Pearson / Spearman) |
 | More options → Display | **Color by** |
 
@@ -48,18 +49,36 @@ again (see {doc}`02_analysis_ui_overview`).
 
 ### X and Y
 
-Each is a continuous obs field or a gene, chosen with the same two-step picker
-Detailed uses (type, then the field or gene).
+Each is a numeric field or a gene, chosen with the same two-step picker
+Detailed uses (type, then the field or gene). In a dataset with surface proteins
+the genes and the proteins are one list, so a gene can be drawn against its
+protein. Each axis is in its own values and says which (`CD3E · log1p(norm.)`,
+`prot:CD3 · CLR`), see {ref}`features-in-analyses`.
 
 ### Pages
 
 Correlation is computed **separately for each selected page**.
 
+### Cells
+
+Of each page, the cells the view shows while it hides any, else every one
+(**Automatic**); **All open cells** takes every cell of the pages whatever is hidden.
+The line above Run says how many of the pages' cells that is, and a page with none
+of its cells shown is left out ({ref}`a page while cells are hidden
+<a-page-while-cells-are-hidden>`).
+
 ### Color by
 
-**Page** (default) colors points by page, with the page colors you set; a
-categorical obs field colors them by category, which can reveal substructure.
-The coefficient is always computed per page, never per color.
+**Page** (default) colors points by page, in the pages' own colors; a
+categorical field colors them by category, which can reveal substructure.
+Each category is drawn in the color and under the name its legend shows now
+(a color you picked, or the palette you chose in the legend's
+**Palette** menu), in the legend's order; cells without a category are
+**Missing**, in the gray the views draw them in. The categories are listed
+beside the plot; a plot too narrow for the list draws without it, and the
+expanded view shows it. A new color, name or order of the categories reaches the
+plot, its figure and its files at once. The coefficient
+is always computed per page, never per color.
 
 ### Defaults
 
@@ -68,6 +87,7 @@ The coefficient is always computed per page, never per color.
 |---|---|
 | X axis | None |
 | Y axis | None |
+| Cells | Automatic: the visible cells while the view hides any, else every open cell |
 | Method | Pearson |
 | Color by | Page |
 <!-- /options:correlation -->
@@ -86,9 +106,9 @@ Cells missing either value are excluded from that page’s calculation.
 
 Minimum size:
 - a page with fewer than 3 paired finite values **fails the run**. The whole
-  correlation stops with an error naming the page and the count it found —
-  `Correlation page "<pageId>" requires at least 3 paired values; received N` —
-  rather than printing a coefficient for the other pages and a blank for that one.
+  correlation stops with *Too few cells*, and the **(i)** names the page and the
+  count it found (`"Page 2" has 2 cells with both values, and a correlation needs
+  at least 3`), rather than printing a coefficient for the other pages and a blank for that one.
 
 ### Pearson vs Spearman
 
@@ -98,15 +118,17 @@ Minimum size:
 A gene is read in the values **Session › Data mapping › Expression values**
 shows it in (as stored by default; normalized, `log1p` or both: see
 {doc}`../b_data_loading/13_data_mapping`). Pearson's `r` changes with them
-(`log1p` is not linear), so the axis titles, the hover and the CSV's `x_label` /
-`y_label` name a gene's values when they are not as stored
-(`Ins1 · log1p(norm.)`); an obs field keeps its bare name.
+(`log1p` is not linear), so the form says them (`Values: raw counts`), and the
+axis titles, the hover and the CSV's `x_label` / `y_label` name them when they
+are raw counts or not as stored (`Ins1 · raw counts`, `Ins1 · log1p(norm.)`); an
+obs field keeps its bare name. Two genes' raw counts correlate through the depth
+of the cells alone, so normalize them first.
 
 ### Reported statistics
 
 Cellucid computes (per page):
-- `r` (correlation coefficient)
-- `r²`
+- `r` (correlation coefficient), named by its method: **Pearson r** or **Spearman r**
+- `R²` (`r` squared)
 - `p-value` (two-sided Student t distribution using `n-2` degrees of freedom)
 - `n` (number of paired values used)
 - `slope` and `intercept` for the trend line (linear regression)
@@ -138,13 +160,16 @@ For analysis-wide scope and assumptions, see {doc}`01_analysis_mental_model`.
 
 ---
 
-## Plotting vs computation (large datasets)
+## What the plot draws (large datasets)
 
-To keep the scatter plot responsive, Cellucid may downsample points for plotting:
-- the plot shows at most ~50,000 points per page,
-- downsampling is deterministic (stride-based) so repeated renders are stable.
+The plot draws every cell with both values, however many the page has, and the
+statistics (`r`, `p-value`, `n`) are of the same cells. The box on the plot gives
+that `n`, and beside it how many points are drawn where they are fewer
+(`n = 131,636, 500 drawn`):
 
-The reported statistics (`r`, `p-value`, `n`) are computed on the **full paired dataset**, not just the plotted subset.
+- on a log axis, the cells above 0;
+- with **Show density contours** (off by default, in the expanded view), about 500
+  of a page's cells over its density, which is of all of them.
 
 ---
 
@@ -153,7 +178,7 @@ The reported statistics (`r`, `p-value`, `n`) are computed on the **full paired 
 1) Create/select a page you want to analyze
 2) Open **Analysis → Correlation**
 3) Choose **X axis** and **Y axis**
-   - Start with continuous obs fields (QC) to confirm the workflow.
+   - Start with numeric fields (QC) to confirm the workflow.
 4) Select one or more pages
 5) Optional: **More options** → Method (Pearson or Spearman), Color by
 6) Press **Run**
@@ -189,7 +214,7 @@ That can be biologically real, but it’s not “within cell type” correlation
 Pearson is sensitive to outliers.
 If a small number of extreme values drive the relationship, consider:
 - Spearman,
-- or plotting with a log axis (if valid) and inspecting density contours.
+- or plotting with a log axis (if valid) and **Show density contours**.
 
 ### Log scales
 
@@ -202,9 +227,10 @@ If you enable log axes in the plot options:
 
 ## Troubleshooting (Correlation mode)
 
-### Symptom: the run fails with `requires at least 3 paired values; received N`
+### Symptom: the run fails with `Too few cells`
 
-The message names the page that failed and the `N` it actually found.
+The whole message, behind the card's **(i)**, names the page that failed and the
+number of its cells that have both values.
 
 Likely causes:
 - one or both variables are missing for most cells in that page,
@@ -212,9 +238,9 @@ Likely causes:
 - the page is tiny.
 
 How to confirm:
-- read `N` off the error — it is the paired finite count, not the page size,
+- read that number — it is the paired finite count, not the page size,
 - try a different variable pair (e.g., two QC metrics),
-- check page cell counts in Compare pages.
+- check page cell counts in **Pages**.
 
 Fix:
 - deselect the offending page, or use a larger one,
@@ -252,10 +278,10 @@ computed per page, never per color.
 ```
 
 ```{figure} ../../../_static/screenshots/analysis/correlation-expanded.png
-:alt: The expanded Correlation view of S_score against G2M_score: the scatter with its per-page trend lines, the options beside it, and the summary and statistics tables with r, r², p and n per page.
+:alt: The expanded Correlation view of S_score against G2M_score: the scatter with its per-page trend lines, the options beside it, and the summary and statistics tables with r, R², p and n per page.
 :width: 1440px
 
-Expanded Correlation. **Summary statistics** gives one row per page: `r`, `r²`,
+Expanded Correlation. **Summary statistics** gives one row per page: `r`, `R²`,
 the p-value in exponential notation, and `n` — the number of **paired finite**
 values that actually entered the calculation. **Statistical analysis** restates
 the same `r` as a direction and a strength band (the band boundaries are in the
@@ -265,7 +291,7 @@ the same `r` as a direction and a strength band (the band boundaries are in the
 :::{important}
 Read `n` and `r` together. In the capture above, `Rest of Page 1` reports
 `r = 0.4671` over `n = 3,434` with `p = 1.063e-185`. That vanishing p-value says
-only that the correlation is not zero; the `r² = 0.2182` beside it says the score
+only that the correlation is not zero; the `R² = 0.2182` beside it says the score
 explains about 22% of the variance. With tens of thousands of cells, a
 scientifically uninteresting `r` of 0.02 will also carry an astronomically small
 p-value. **The p-value answers “is it non-zero?”, never “is it big?”**

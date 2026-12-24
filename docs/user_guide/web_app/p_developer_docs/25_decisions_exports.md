@@ -5,7 +5,7 @@ field out as a CSV or an `.h5ad`, from a file of millions of cells over a
 slow link, and why is it built that way?"** It records the current design,
 the decisions behind it with their dates, the measurements that justify
 them, what was tried and reverted, and what is still open. Update this page
-in the same change as the code it describes. Figure export (PNG and SVG of
+in the same change as the code it describes. Figure export (PNG, SVG and PDF of
 the views) is a separate system: see {doc}`12_figure_export_architecture`.
 
 ## At a glance
@@ -39,17 +39,33 @@ Paths are under `cellucid/assets/js/`. The user-facing side is
    - the highlighted cells as an `.h5ad` subset (`highlightsH5ad`): obs
      names, every obs field, each group as a boolean column, the genes, the
      expression rows of the matrix the data mapping reads (CSR, float32),
-     and the embeddings the mapping shows.
+     and every `obsm` element whose columns are fields or that an embedding
+     shown is drawn from, once, with every column it has, and in `obsm` alone:
+     an array with one read of the exported cells' rows, a data frame or a
+     sparse matrix a column at a time. A tool takes an array by its name:
+     Scanpy's `neighbors` on an `X_pca` of the two drawn components finds other
+     neighbors and other clusters without a word. Its columns are fields of the
+     page too, and written as obs columns (`X_pca[0]` to `X_pca[49]`) they would
+     fill `obs`, read every open cell's value, and leave `neighbors` without its
+     `X_pca`.
 
    An obs-column CSV declares itself with a header row, a kind row
    (`highlight`, `categorical`, `continuous`) and a categories row (each
-   `categorical` column's categories in the field's order, a JSON array of
-   strings in one CSV cell; empty for the other kinds). The readers build a
-   categorical's categories from that row, never from the rows' order of
-   first appearance, which lost a trajectory's order (Pancreas `clusters`)
-   and every category no cell held. `cellucid/tests/fixtures/obs-columns.csv`
+   `categorical` column's categories in the order they are listed, an ordered
+   column's in its own (`utils/category-order.js` `writtenOrderOf`, which the
+   `.h5ad` subset follows too), a JSON array of strings in one CSV cell; empty
+   for the other kinds). The readers build a categorical's categories from
+   that row, never from the rows' order of first appearance, which lost a
+   trajectory's order (Pancreas `clusters`) and every category no cell held.
+   `cellucid/tests/fixtures/obs-columns.csv`
    pins that format for the web app, Python and R. Python's
    `cellucid.pull()` and R's `cellucid_pull()` read all three files back.
+
+   In every CSV (`analysis/operations/csv-export.js` `csvText`) a text that a
+   spreadsheet would run as a formula, one that begins with `=`, `+`, `-` or
+   `@` (behind spaces or apostrophes) and calls something (`(`, `|` or `!`),
+   gets an apostrophe before it; the readers take one off again. `-1.5` and
+   `CD4+` stay as they are.
 2. **Cells are listed in ascending original position**, whatever order the
    file stores them in or the app opened them in. The order comes from a
    radix sort of 32-bit original positions (`app/exports/cell-exports.js`
@@ -137,6 +153,7 @@ Paths are under `cellucid/assets/js/`. The user-facing side is
 | 2026-10-30 | Embedding rows of an export are read for its listed cells alone | Runs of open rows merged across 4,096-row gaps (`rowRuns`, removed) covered every open row at a uniform share: one cell type of a 50% share of 10M cells read all 5M rows, 173 MB in 5.1 s, more time than every cell's export (0.8 s now) | Runs of open rows between exported cells |
 | 2026-10-30 | A spool writes a file for each segment of about 32 MB written; on a full storage it frees this page's earlier exports' files, then keeps the rest in memory | An `.h5ad` export of every cell of a 10M-cell file failed with `QuotaExceededError` after a 148 MB CSV export in the same page (a spool's files stayed until the next page); a file for each 1 MB CSV batch cost a file's creation each: 153 files for every cell of a 10M-cell file, seconds of an export the committed tree made in memory in 5 s | An export failed by storage the browser could free, or by bytes a single file write had already swallowed; a file a write |
 | 2026-10-30 | Rows of a gene-major (CSC) matrix are a cell subset of every gene (`readMatrixRows` → `getMatrixCellSubset`), not an index of every stored row | 2,000 cells of a 1% share of a 10M-cell priority-ordered file decoded every chunk of X (244 MB, 10 s, 1.9 GB peak); now each gene's prefix (0.8 s, 0.7 GB) | A transposed index of the whole matrix for an export |
+| 2026-12-23 | A text a spreadsheet would run as a formula is written with an apostrophe before it, and read without it | A category's or a highlight's name can come from a session somebody else made, and a spreadsheet runs `=HYPERLINK(…)` or a DDE call from a CSV when it opens | An apostrophe before every text that begins with a sign, which changed names such as `-` and `+/-` |
 | 2026-10-29 | Public S3 objects are read over seven addresses (42 connections, not 24) | S3 speaks HTTP/1.1, six connections per host; every connection was busy | (see {doc}`22_decisions_link_model_and_request_planning`) |
 | 2026-10-30 | Bytes only an export reads skip the page's cache of fetched bytes | They were copied and posted to the page (812 MB for an HLCA export) only to evict what other reads use | Caching write-once bytes |
 | by 2026-11-12 | The page's cache of fetched bytes finds a range by binary search over the ranges kept, which are ordered because none holds another (`data/byte-range-cache.js`) | An export of tens of thousands of scattered chunks kept each one in a scan of every range kept: 2.8 s of the page's main thread on a 21,285-cell export of HLCA core | A scan of every kept range per chunk |
@@ -367,7 +384,7 @@ version.
 | Concern | Module(s) | Tests |
 |---|---|---|
 | A copy of the open dataset | `cellucid/assets/js/data/anndata/write/` (`copy.js`, `gene-major.js`, `element-writer.js`, `layout.js`, `ready-writer.js`, `changes.js`, `names.js`, `acknowledged-sink.js`, `pool-encoder.js`), `cellucid/assets/js/formats/zarr/writer.js`, `cellucid/assets/js/formats/zip/writer.js` | `cellucid/tests/anndata-copy-contract.test.mjs`, the round-trip matrix (`cellucid/tests/anndata-round-trip*.test.mjs`, {ref}`compute-record-round-trip`), `cellucid/tests/browser/anndata-copy.spec.mjs` |
-| A save into the folder | `cellucid/assets/js/data/anndata/write/in-place.js`, `cellucid/assets/js/formats/zarr/stores/folder-writer.js`, `cellucid/assets/js/formats/zarr/format-v3.js`, `cellucid/assets/js/app/history/exports/anndata-copy.js` (`inPlace`) | `cellucid/tests/anndata-in-place-contract.test.mjs`, `cellucid/tests/anndata-round-trip-in-place.test.mjs`, `cellucid/tests/anndata-round-trip-cross-language.test.mjs`, `cellucid/tests/zarr-writer-v3-contract.test.mjs`, `cellucid/tests/browser/anndata-in-place.spec.mjs` |
+| A save into the folder | `cellucid/assets/js/data/anndata/write/in-place.js`, `cellucid/assets/js/formats/zarr/stores/folder-writer.js`, `cellucid/assets/js/formats/zarr/format-v3.js`, `cellucid/assets/js/app/history/exports/anndata-copy.js` (`inPlace`) | `cellucid/tests/anndata-in-place-contract.test.mjs`, `cellucid/tests/anndata-in-place-crashes-<k>-of-3.test.mjs`, `cellucid/tests/anndata-round-trip-in-place.test.mjs`, `cellucid/tests/anndata-round-trip-cross-language-folders-<k>-of-3.test.mjs`, `cellucid/tests/zarr-writer-v3-contract.test.mjs`, `cellucid/tests/browser/anndata-in-place.spec.mjs` |
 | Writers, order, spools, price | `cellucid/assets/js/app/exports/cell-exports.js`, `cellucid/assets/js/utils/radix-order.js`, `cellucid/assets/js/formats/hdf5/writer.js` | `cellucid/tests/scale-boundaries-contract.test.mjs`, `cellucid/tests/round-trip-contract.test.mjs` |
 | Buttons, card, Cancel | `cellucid/assets/js/app/ui/modules/cell-exports-ui.js`, `cellucid/assets/js/data/open-cells-work.js` | `cellucid/tests/cell-export-reads.test.mjs`, `cellucid/tests/open-cells-lease-contract.test.mjs`, `cellucid/tests/browser/cell-exports.spec.mjs` |
 | Streamed rows, gathered rows, price, listed names | `cellucid/assets/js/data/anndata/reader/matrix-rows.js` (`readMatrixRows`, `matrixRowsCost`), `cellucid/assets/js/data/anndata/reader/names.js` (`readObsNames`), `cellucid/assets/js/data/anndata/matrix-access.js` (`pipelined`), `cellucid/assets/js/data/base-anndata-adapter.js` (`readMatrixRowsOf`, `getMatrixRowsCostOf`) | `cellucid/tests/cell-export-reads.test.mjs` |
@@ -377,7 +394,7 @@ version.
 
 ## Related pages
 
-- {doc}`12_figure_export_architecture`: figure export (PNG/SVG), its worker
+- {doc}`12_figure_export_architecture`: figure export (PNG, SVG, PDF), its worker
   and its Cancel.
 - {doc}`09_data_loading_pipeline_and_caching`: the reader's many-row reads;
   {doc}`22_decisions_link_model_and_request_planning`: link pricing in long form.

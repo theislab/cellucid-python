@@ -8,8 +8,17 @@ what to change
 
 ## How errors are reported
 
-- Every problem stops the call with an R error (`stop(..., call. = FALSE)`), so
-  the message is the whole report; there are no warnings. (Of the viewer
+- Every problem stops the call with an error of class `cellucid_argument_error`,
+  whose message is the whole report and whose `code` names the rule broken
+  (`"argument-embedding-rows"`): tell errors apart by `code`, never by the
+  words. cellucid-python's `ArgumentError` has the same codes. (A
+  `priority_seed` out of its range is a `cellucid_subsample_error`, as any seed of
+  a subsample is.) (A viewer raises
+  `cellucid_viewer_error` too, for one that has stopped, does not answer or
+  cannot be served, and `cellucid_web_cache_error` when the web app cannot be
+  read, each with a `code` of its own. What cannot be written is a
+  `cellucid_write_error`: `"write-cut"` on a full disk or quota,
+  `"write-not-allowed"`, `"write-link-loop"` or `"write-not-moved"`.) There are no warnings. (Of the viewer
   functions, only a failing `cellucid_on()` handler warns, and the other
   handlers still run.)
 - Arguments are checked before anything is written. A problem found while
@@ -29,10 +38,9 @@ The messages below are copied from the package. Parts in angle brackets (`<n>`,
 ## Required arguments
 
 ```text
-cellucid_prepare() is missing 5 required arguments:
+cellucid_prepare() is missing 4 required arguments:
   - out_path: the path to write: a folder ending in ".zarr" for format = "zarr", or a file ending in ".zarr.zip" for format = "zarr.zip".
   - format: the kind of output to write, "zarr" (a .zarr folder of small files: for GitHub, no file over 100 MB, no LFS) or "zarr.zip" (the same store in one .zarr.zip file: for single-file hosts such as Zenodo, Figshare, Hugging Face, S3 or a lab server, local files, cellucid serve and Jupyter).
-  - embeddings: a named list mapping each obsm key to a matrix with one row per cell, for example list(X_umap = umap).
   - dataset_id: one portable identifier of 1-180 ASCII letters, numbers, '.', '_', or '-', beginning with a letter or number and not ending with '.'.
   - dataset_name: one non-empty name for the dataset, shown to the reader verbatim.
 ```
@@ -43,7 +51,10 @@ Only the arguments you left out are listed.
 
 | Message | Fix |
 |---|---|
-| `data must be a Seurat, SingleCellExperiment or SummarizedExperiment object; got <a class> object. Pass matrices and data frames as the other arguments instead (embeddings, obs, gene_expression, ...).` | Pass an object of one of those classes, or the matrices themselves. |
+| `data must be a Seurat, SingleCellExperiment or SummarizedExperiment object, or a matrix of genes x cells; got <a class> object.` | Pass an object of one of those classes, or a matrix. |
+| `data is a data frame. If it holds counts, genes in rows, pass data = as.matrix(data); a data frame of the cells is obs.` | Pass the counts as a matrix. |
+| `data is a list of <n> objects. Pass one of them, as data[[1]].` | One dataset a call. |
+| `data is a matrix without row names, so nothing names its genes (its rows are the genes, its columns the cells). Name them first: rownames(data) <- genes.` | Name the genes; pass `t(x)` if the rows are the cells. |
 | `data is a <class> object from the <package> package, which is not installed, so it cannot be read. Install it with <the install line>.` | Install the package it names. |
 | `data is a Seurat v2 object (class 'seurat'), which Cellucid does not read. Update it first: data <- SeuratObject::UpdateSeuratObject(data).` / `This Seurat object was made by Seurat <version>, which Cellucid does not read. ...` | Update the object as the message says. |
 | `This Seurat object has Seurat v5 assays (<assays>), which SeuratObject <version> cannot read. Install SeuratObject 5 or later: install.packages("SeuratObject").` | Install SeuratObject 5. |
@@ -74,6 +85,7 @@ Only the arguments you left out are listed.
 | `zarr_format must be 2 or 3, got <value>.` | Pass `2` (the default), `3`, or leave it `NULL`. |
 | `<path> already exists; pass force = TRUE to replace it.` | Choose another path, or pass `force = TRUE`. |
 | `<path> exists and is not a Zarr store, so force = TRUE does not replace it; remove it yourself if it should go.` | The folder has neither a `.zgroup` nor a `zarr.json`; `force` never deletes it. |
+| `<path> is a symbolic link; remove it yourself if it should go.` | `force` never replaces a link. Write to the path it leads to, or remove it. |
 | `<path> is a folder, and format = "zarr.zip" writes a file; remove it yourself if it should go.` | Remove the folder, or choose another path. |
 | `force must be exactly TRUE or FALSE.` | Pass `TRUE` or `FALSE`. |
 
@@ -99,7 +111,7 @@ Only the arguments you left out are listed.
 | `Embedding '<key>' must be a real numeric matrix or vector.` | Pass numbers. |
 | `Embedding '<key>' has no columns.` | Pass at least one column. |
 | `All embeddings must have one row per cell: '<a>' has <n> rows and '<b>' has <m>.` | Align the cells. |
-| `Embedding '<key>': every cell's values are missing (NaN or infinite). A cell whose row holds NaN is a cell the array has no value for; at least one cell needs finite values.` | Pass the embedding computed over the cells. A row of `NA`/`NaN` alone is not refused: that cell is written as given and not drawn in that embedding. |
+| `Embedding '<key>': no cell has a value in every column (NaN or infinite). A cell whose row holds NaN is a cell the array has no value for; at least one cell needs finite values. Leave the array out, or fill its missing values.` | Pass the embedding computed over the cells. A row of `NA`/`NaN` alone is not refused: that cell is written as given and not drawn in that embedding. |
 | `Embedding '<key>' holds values beyond the float32 range (magnitude above 3.4e38), which would be stored as infinities.` | Rescale. |
 
 ## Names that become paths
@@ -139,7 +151,7 @@ subject:
 | `gene_expression must be a real numeric matrix, a Matrix::Matrix, or a matrix held outside R's memory (BPCells, DelayedArray).` | Pass a numeric matrix, a `Matrix` sparse matrix, or a BPCells / DelayedArray matrix. |
 | `gene_expression must hold numbers, not a pattern of non-zeros.` | Convert a pattern matrix (`ngCMatrix`) to numbers. |
 | `gene_expression has <n> rows, but embedding '<key>' has <m>. gene_expression is cells x genes; transpose a genes x cells matrix with t().` | Usually `Matrix::t(expr)`. |
-| `gene_expression must contain only finite values. gene_expression cannot be stored: of <n> stored non-zero values, 1 +Inf. ...` | Remove `NA`, `NaN`, `Inf`. |
+| `gene_expression must hold numbers within the float32 range, or NA where a value is missing. gene_expression cannot be stored: of <n> stored non-zero values, 1 +Inf. ...` | Replace each `Inf` with `NA`. |
 | `gene_expression holds values beyond the float32 range (magnitude above 3.4e38), which would be stored as infinities.` | Rescale. |
 | `Gene <i> holds more values than were counted: the matrix changed while it was read.` / `... fewer values ...` | A matrix held outside R's memory (BPCells, DelayedArray) changed on disk between its passes; keep it unchanged while `cellucid_prepare()` or `cellucid_view()` reads it. |
 | `var must be a data.frame with one row per gene.` | Pass a `data.frame`. |
@@ -148,7 +160,7 @@ subject:
 | `The genes have no names: set rownames(var) or colnames(gene_expression) to the gene identifiers, or pass var_gene_id_column.` | Name the genes. |
 | `Gene names must not be missing or empty.` | Fix the names. |
 | `var_gene_id_column '<name>' not found in var. Available columns: c(...).` | Use an existing column. |
-| `var column '<name>': floating-point values cannot name genes.` / `var column '<name>': true/false values cannot name genes.` | Use a text, factor, or integer column. |
+| `var_gene_id_column: var column '<name>': floating-point values cannot name genes.` (or `true/false values`, or `a Date column`) | Use a text, factor, or integer column. |
 | `gene_identifiers must not contain duplicate identifiers.` | De-duplicate. |
 | `gene_identifiers contains identifiers not found in var: c("<g>"). Identifiers are matched against the gene names the viewer shows (var_gene_id_column, or the var row names), after repeated names were made unique.` | Check the spelling, and which column names the genes. |
 
@@ -160,7 +172,7 @@ subject:
 | `connectivities must be <n> x <n> (one row and one column per cell), got <a> x <b>.` | Pass the cells x cells graph. |
 | `Connectivity weights must all be finite.` / `Connectivity weights must all be non-negative.` | Fix the weights. |
 | `Connectivity matrix must be exactly symmetric: a directed neighbor graph ...` | A directed graph (Seurat's `RNA_nn`): pass a symmetric one (`RNA_snn`), or symmetrize, for example `(graph + Matrix::t(graph)) / 2` (`pmax()` makes a large sparse matrix dense). A diagonal is left out, never refused. |
-| `The Matrix package is required to store connectivities.` | `install.packages("Matrix")`. |
+| `A sparse matrix or a neighbor graph needs the Matrix package: install.packages("Matrix").` | Install it. It need not be loaded. |
 
 ## `vector_fields`
 

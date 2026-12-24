@@ -9,9 +9,7 @@
 
 ## The one-sentence definition
 
-In Cellucid, **dataset identity** is the app’s “primary key” for a dataset: a stable identifier (plus a few stability assumptions) that the UI uses to decide whether saved state, caches, and annotations belong to *this* dataset or a *different* one.
-
-If dataset identity changes, Cellucid will behave as if you opened a new dataset—even if the points “look similar”.
+A dataset has a **dataset id**, the name community annotation, catalogs and **My datasets** know it by, and it has **what it holds**: its cells, their order and its genes. Sessions, saved states and replays go by what it holds, so they work however the file was opened and whatever it is called; the id is what you keep stable for everything else.
 
 ---
 
@@ -21,7 +19,7 @@ If dataset identity changes, Cellucid will behave as if you opened a new dataset
 2) Write it into the file once: `prepare(..., dataset_id=...)` stores it as
    `uns['cellucid']['id']`, and every route then opens the file under it.
 3) Keep it stable when you write the file again *unless you intentionally want a new dataset*.
-4) If you share datasets (catalogs, sessions, community annotation), treat the dataset id like a **permalink**: changing it breaks links between artifacts and the dataset.
+4) If you share datasets (catalogs, community annotation), treat the dataset id like a **permalink**: changing it breaks links between artifacts and the dataset.
 
 ---
 
@@ -37,7 +35,7 @@ Seurat object carries it in `misc$cellucid` and a SingleCellExperiment in
 
 **Key property:** because it is stored in the file, the same file has the same
 id from every route: opened from your disk, from a link, from a catalog, or
-served by Python. A session saved on one route restores on the others.
+served by Python.
 
 ### 2) A file that states no id
 
@@ -52,15 +50,15 @@ served by Python. A session saved on one route restores on the others.
 `<structure>` is eight hexadecimal digits of what the file holds: its cell
 count, its gene count and its gene names (the var index), for example
 `h5ad_atlas_1bd42f4e`. So two different files that happen to share a name
-(`data.h5ad`) are two datasets, with their own sessions and community
+(`data.h5ad`) are two datasets, with their own community
 annotations, and the same data written again (an observation column added,
 the file saved anew) keeps its id. The id names the dataset, not a version of
 the file: two files with the same name, cell and gene counts and gene list
-are one dataset to Cellucid (sessions still tell their cells apart by their
-coordinates), and share annotations, unless they carry their own id.
+share annotations, unless they carry their own id.
 
-A file without an id therefore has a different id on each route; write one into
-it (`prepare()` and `cellucid_prepare()` do) to make sessions and annotations
+A file without an id therefore has a different id on each route. Its sessions
+and saved states are found again all the same, by the cells and genes; write an
+id into it (`prepare()` and `cellucid_prepare()` do) to make annotations
 portable.
 
 ### 3) A dataset catalog (sample datasets, linked folders)
@@ -102,8 +100,8 @@ Exact behavior:
   is refused, not removed.
 
 Use the same exact `dataset_id` whenever you reopen the same dataset
-generation. Changing it intentionally creates a different dataset identity,
-which prevents a session for the old identity from being applied implicitly.
+generation, so that community annotation and **My datasets** find it. A session
+or a saved state needs none: it goes by the cells and genes.
 
 ---
 
@@ -112,15 +110,14 @@ which prevents a session for the old identity from being applied implicitly.
 ### Must stay stable if you want things to “carry over”
 
 **1) Dataset id**
-- Used throughout the web app as the primary dataset key (URL selection,
-  session fingerprints, caches, the saved states this browser keeps, and the
-  entry of the dataset under **My datasets**, {ref}`my-datasets`).
+- The key of a catalog's entry, of community annotation, and of the
+  dataset's entry under **My datasets** ({ref}`my-datasets`), which shows
+  the saved states of the same data opened from elsewhere too.
 
 **2) Cell ordering / row alignment**
 - Cellucid assumes that arrays like embeddings, `obs` fields, and gene expression all refer to the same cell order.
-- If you reorder cells and reuse the same dataset id, you risk “silent mismatch” bugs:
-  - selections/highlights point to the wrong biological cells
-  - cached results apply to the wrong rows
+- If you reorder or subset cells and reuse the same dataset id, what was saved by position does not follow: a session, a saved state and a replayed selection check that the cells are the same ({ref}`how <history-replay-same-cells>`), and are refused on others.
+- Community annotation votes and the entry under **My datasets** go by the dataset id alone: give a subset an id of its own.
 
 **3) Field names**
 - `obs` column names and the names you publish your genes under should remain stable if you want saved “color-by”, filters, or analysis inputs to restore. A session records field names, so a field that is renamed between writes of a file is a field a saved session can no longer find.
@@ -166,7 +163,7 @@ print(adata.uns.get("cellucid", {}).get("id"))
 ```
 
 In the web app, the **Dataset** box under **Session** shows the dataset that
-is open; a saved session records its id in its fingerprint.
+is open; a saved session records its id, for messages.
 
 ### AnnData server / Jupyter
 
@@ -188,7 +185,8 @@ viewer.debug_connection()["dataset"]   # {'id': 'pbmc_10k', 'format': 'h5ad'}
 ## Edge cases (read if you share sessions or annotations)
 
 - **Two different datasets with the same dataset id**:
-  - The app may treat them as “the same dataset” for some caches/sessions.
+  - Community annotation treats them as one dataset. Sessions, saved states and **My datasets** do not: they go by the cells and genes.
+  - The page says so when it finds work kept under that id on other cells, and offers to replay its steps ({doc}`../m_state_history/03_saved_states_and_autosave`).
   - At minimum, you risk confusing collaborators.
   - Use unique dataset ids for different datasets, even if their names are similar.
 
@@ -208,23 +206,15 @@ viewer.debug_connection()["dataset"]   # {'id': 'pbmc_10k', 'format': 'h5ad'}
 ### Symptom: “My session won’t restore / says dataset mismatch”
 
 **Likely causes**
-- The `dataset_id` given at launch (or declared in the store's
-  `uns['cellucid']['id']`) changed.
-- You wrote a different dataset but reused the same dataset id.
-- The file states no id, and you opened it on another route than the one the
-  session was saved on (each route then gives it its own id).
+- The file holds other cells or genes than the one the session was saved on, or
+  the same cells in another order. The message names what differs.
 
-**How to confirm**
-- Compare the current dataset id to the saved one:
-  - the file: check `uns['cellucid']['id']`
-  - a server or notebook: check the `dataset_id` passed to `show_anndata()`,
-    `serve_anndata()`, or `cellucid serve`, else the store's
-    `uns['cellucid']['id']`; a server's `/_cellucid/datasets` (or a notebook
-    viewer's `debug_connection()["dataset"]`) shows the one in use
+The dataset id, the file's name and how it was opened are never the cause.
 
 **Fix**
-- If you intended to keep identity: write the id into the file (`prepare(..., dataset_id=...)`, or `adata.uns["cellucid"]["id"]`), or pass the same `dataset_id=...` to the server.
-- If you intended a new dataset: accept the mismatch and treat it as a new dataset (new session/annotation scope).
+- Open the version of the file the session was saved on.
+- If the data changed on purpose: save a new session on them, or replay the
+  steps of the old one there ({ref}`how <history-replay-same-cells>`).
 
 ### Symptom: “Community annotation shows ‘no votes’ / ‘wrong dataset’”
 

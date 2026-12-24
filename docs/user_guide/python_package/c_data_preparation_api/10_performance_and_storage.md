@@ -50,15 +50,20 @@ every gene in two cell types). Full method and the per-step numbers:
   holds for an AnnData `show_anndata()` serves (its X, layers and raw). A
   dense dask array is computed.
 - Compressing the chunks is most of the time `prepare()` takes. An `.h5ad`'s
-  chunks are compressed on every core and stored with HDF5's direct chunk
+  chunks are compressed on every CPU the process may use (a Slurm job's or a
+  container's cores, never the whole machine's) and stored with HDF5's direct chunk
   write, in the layout HDF5 itself writes; a Zarr store's are compressed
-  concurrently by zarr-python. A `.zarr.zip` adds the time to pack the folder.
+  concurrently by zarr-python. A `.zarr.zip`'s chunks go into one spool file
+  beside it as they are made, and the archive is packed from it: two files on
+  the target's disk, never a folder of small ones, so on a network filesystem
+  (an HPC's Lustre) it takes about the time of an `.h5ad`, where a `.zarr`
+  folder costs a round trip per chunk file.
 - `gene_identifiers=[...]` keeps chosen genes; subsetting cells before the call
   (`adata[mask]`) shrinks everything else.
 
 ## Reading in the browser
 
-- One gene is one range of `X/data` and `X/indices` (chunks of 16,384 values),
+- One gene is one range of `X/data` and `X/indices` (chunks of 65,536 values),
   so coloring by a gene costs a few requests whatever the dataset size; in
   priority order a subsample reads only the first values of each gene.
 - Embeddings and `obs` columns are read by rows, in chunks of 65,536 values

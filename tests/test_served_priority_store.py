@@ -19,36 +19,48 @@ tests read every key of such a store and check, against direct computations:
 
 from __future__ import annotations
 
+import contextlib
+import errno
+import gc
 import http.client
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import warnings
 from collections.abc import Callable
+from concurrent.futures import Future
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import anndata as ad
+import h5py
 import numpy as np
 import pandas as pd
 import pytest
 import zarr
 from _mapped_files import mapped_files
+from _refusals import refused
 from scipy import sparse
 from zarr.core.buffer import default_buffer_prototype
+from zarr.core.sync import sync
 
-from cellucid import _served_store
-from cellucid._anndata_files import classify_anndata_path
+from cellucid import _scratch, _served_store
+from cellucid._anndata_files import AnnDataStore, classify_anndata_path, read_into_memory
 from cellucid._file_versions import path_version
+from cellucid._scratch import Scratch
 from cellucid._served_store import (
     SERVED_ENTRY_CHUNK_ELEMENTS,
     SERVED_PRIORITY_SEED,
     PriorityStore,
     file_order,
 )
+from cellucid._source_arrays import sparse_source
 from cellucid.anndata_server import AnnDataServer
 from cellucid.prepare_data._priority import (
     ORIGINAL_POSITION_COLUMN,
@@ -56,6 +68,7 @@ from cellucid.prepare_data._priority import (
     CellPriority,
     prefix_levels,
 )
+from cellucid.prepare_data._store import EVERY_CHUNK_STORED, SLICED_CHUNK_ELEMENTS
 from cellucid.subsample import _ranks
 
 
@@ -242,6 +255,268 @@ def test_a_text_column_is_served_as_prepare_stores_it() -> None:
     assert source.obs["donor"].dtype == object
 
 
+def _noted(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str, tuple[str, ...], str]]:
+    """The notes said since the last call: each one's component, reason, elements and sentence."""
+    said = [
+        (record.component, record.reason, record.elements, record.text)  # type: ignore[attr-defined]
+        for record in caplog.records if record.name == "cellucid.prepare"
+    ]
+    caplog.clear()
+    return said
+
+
+#: Columns of no AnnData encoding, by what they hold: each makes anndata, numpy or Zarr fail in its own words.
+_NO_ENCODING: dict[str, Callable[[int], Any]] = {
+    "a-date": lambda n: pd.date_range("2020-01-01", periods=n),
+    "a-date-of-a-zone": lambda n: pd.date_range("2020-01-01", periods=n, tz="UTC"),
+    "a-time-span": lambda n: pd.to_timedelta(np.arange(n), "h"),
+    "a-period": lambda n: pd.period_range("2020-01-01", periods=n, freq="D"),
+    "text-and-numbers": lambda n: np.asarray([["a", 1][i % 2] for i in range(n)], dtype=object),
+    "numbers-as-objects": lambda n: np.asarray(list(range(n)), dtype=object),
+    "intervals": lambda n: pd.cut(np.arange(n), 3),
+    "sparse": lambda n: pd.arrays.SparseArray(np.zeros(n)),
+}
+
+
+@pytest.mark.parametrize("holds", list(_NO_ENCODING))
+def test_a_column_prepare_leaves_out_is_left_out_of_an_object_shown_in_the_same_words(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, holds: str
+) -> None:
+    """An object with a date column, or any other column of no AnnData
+    encoding, is shown without it, and the note is ``prepare()``'s, word for
+    word: the two leave out the same columns by one rule."""
+    from cellucid import prepare
+
+    source = _adata(n=60, m=5)
+    del source.raw
+    source.obs["left"] = _NO_ENCODING[holds](source.n_obs)
+    source.var["left"] = _NO_ENCODING[holds](source.n_vars)
+    prepare(tmp_path / "prepared.zarr", format="zarr", data=source)
+    prepared = [note for note in _noted(caplog) if note[1] == "no-encoding"]
+    assert [(note[0], note[2]) for note in prepared] == [("obs", ("obs['left']",)), ("var", ("var['left']",))]
+    server = AnnDataServer(source, port=0)
+    try:
+        assert _noted(caplog) == prepared
+        served, _ = _read(server._served.priority)
+        assert "left" not in served.obs and "left" not in served.var
+        _check(_with_raw(served), _with_raw(source[:, :].copy(), without="left"))
+    finally:
+        server.stop()
+    assert "left" in source.obs and "left" in source.var
+
+
+def _with_raw(adata: ad.AnnData, *, without: str | None = None) -> ad.AnnData:
+    """``adata`` with ``raw`` of itself (which :func:`_check` compares), less the column ``without`` of obs and var."""
+    if without is not None:
+        adata.obs, adata.var = adata.obs.drop(columns=without), adata.var.drop(columns=without)
+    adata.raw = adata.copy()
+    return adata
+
+
+def test_each_slot_of_an_object_shown_leaves_out_what_no_store_holds(caplog: pytest.LogCaptureFixture) -> None:
+    """Every slot of an AnnData held in memory -- obs, var, raw, the tables of
+    obsm and varm, uns at any depth, the layers -- keeps what a store holds and
+    names what it leaves out; nothing of it stops the rest from being shown."""
+    source = _adata(n=60, m=5)
+    n, m = source.shape
+    genes = pd.DataFrame({"symbol": [f"S{j}" for j in range(m)], "day": pd.date_range("2020", periods=m)}, index=source.var_names)
+    raw = ad.AnnData(source.X.copy(), obs=source.obs[[]], var=genes)
+    raw.varm["day"] = genes[["day"]]
+    source.raw = raw
+    source.obs[7] = 1.0
+    source.obs["a/b"] = 1.0
+    source.obsm["fates"] = pd.DataFrame({"alpha": np.arange(n), "day": pd.date_range("2020", periods=n)}, index=source.obs_names)
+    source.obsm["numbered"] = pd.DataFrame(np.ones((n, 2)), index=source.obs_names)
+    source.obsm["cube"] = np.arange(n * 6.0).reshape(n, 2, 3)
+    source.varm["loadings"] = pd.DataFrame({"day": pd.date_range("2020", periods=m), "pc": np.arange(m)}, index=source.var_names)
+    source.layers["fit"] = np.where(np.arange(m) == 1, np.inf, np.ones((n, m)))
+    source.uns["run"] = {"when": pd.Timestamp("2020-01-01"), "kinds": {"a", "b"}, "shape": (2, 3), 5: "five", "deep": {"on": True, "by": object()}}
+    source.uns["run"]["deep"]["run"] = source.uns["run"]
+    source.uns["calls"] = pd.DataFrame(
+        {"score": [1.0, 2.0], "day": pd.date_range("2020", periods=2)}, index=pd.date_range("2020", periods=2)
+    )
+    source.uns["log1p"] = {"base": None}
+    store = PriorityStore.of_anndata(source)
+    try:
+        served, _ = _read(store)
+        contents = store.contents()
+    finally:
+        store.close()
+    left = {element: note.reason for note in store.notes for element in note.elements}
+    assert left.pop("layers['fit']") == "values-not-stored"
+    assert left == {
+        "obs[7]": "not-a-store-key", "obs['a/b']": "not-a-store-key",
+        "raw.var['day']": "no-encoding", "raw.varm['day']['day']": "no-encoding",
+        "obsm['fates']['day']": "no-encoding", "varm['loadings']['day']": "no-encoding", "uns['calls']['day']": "no-encoding",
+        "uns['run']['when']": "no-stored-value", "uns['run']['kinds']": "no-stored-value", "uns['run']['deep']['by']": "no-stored-value",
+        "uns['run']['deep']['run']": "no-stored-value",
+    }
+    assert _noted(caplog) == []  # the store keeps them; the server that shows it says them
+    order = served.obs[ORIGINAL_POSITION_COLUMN].to_numpy().astype(np.int64)
+    assert served.obsm["fates"].columns.tolist() == ["alpha"]
+    np.testing.assert_array_equal(served.obsm["fates"]["alpha"], order)
+    assert served.obsm["numbered"].columns.tolist() == ["0", "1"]
+    np.testing.assert_array_equal(served.obsm["cube"], source.obsm["cube"][order])
+    assert served.varm["loadings"].columns.tolist() == ["pc"]
+    assert (served.raw.var.columns.tolist(), contents.raw_var_columns) == (["symbol"], frozenset({"symbol"}))
+    assert sorted(served.layers) == sorted(contents.layers) == ["counts", "dense"]
+    run = served.uns["run"]
+    assert sorted(run) == ["5", "deep", "shape"] and run["5"] == "five" and run["shape"].tolist() == [2, 3] and dict(run["deep"]) == {"on": True}
+    assert served.uns["calls"]["score"].to_dict() == {"2020-01-01 00:00:00": 1.0, "2020-01-02 00:00:00": 2.0}
+    assert served.uns["log1p"] == {"base": None}
+
+
+def test_cells_named_by_dates_are_refused_in_prepare_s_words(tmp_path: Path) -> None:
+    """A cell's name is text: an index of dates is refused by a server as
+    ``prepare()`` refuses it, saying how to convert it."""
+    from cellucid import prepare
+
+    source = ad.AnnData(np.ones((30, 3), dtype=np.float32), obsm={"X_umap": np.ones((30, 2), dtype=np.float32)})
+    source.obs.index = pd.date_range("2020", periods=source.n_obs)
+    with refused("argument-row-names") as prepared:
+        prepare(tmp_path / "dated.zarr", format="zarr", data=source, dataset_id="d", dataset_name="D")
+    with refused("argument-row-names") as served:
+        PriorityStore.of_anndata(source)
+    assert str(served.value) == str(prepared.value)
+
+
+def test_a_column_is_stored_as_prepare_stores_it_whatever_its_type(tmp_path: Path) -> None:
+    """A type anndata has no encoding for and ``prepare()`` stores as another
+    (nullable numbers, pandas' text, categories of it) is served as it stores
+    it, in obs and var, and so is a table whose index is named as one of its
+    columns, or by a number (a table read from a file without a header)."""
+    from cellucid import prepare
+
+    source = _adata(n=60, m=6)
+    for frame in (source.obs, source.var):
+        n = len(frame)
+        frame["nullable"] = pd.array([None, *np.linspace(0, 1, n - 1)], dtype="Float64")
+        frame["whole"] = pd.array(range(n), dtype="Int64")
+        frame["text"] = pd.array([None, *(f"t{i % 2}" for i in range(n - 1))], dtype="string")
+        frame["named"] = pd.Series(pd.array([f"c{i % 2}" for i in range(n)], dtype="string"), index=frame.index).astype("category")
+        frame["missing"] = np.asarray([None] * n, dtype=object)
+    source.obs.index.name = "whole"
+    source.var.index.name = 0
+    prepared = ad.read_zarr(prepare(tmp_path / "prepared.zarr", format="zarr", data=source, gene_expression=source.X, var=source.var))
+    store = PriorityStore.of_anndata(source)
+    try:
+        served, _ = _read(store)
+    finally:
+        store.close()
+    assert store.notes == []
+    for mine, theirs in ((served.obs, prepared.obs), (served.var, prepared.var)):
+        pd.testing.assert_frame_equal(mine, theirs, check_names=False)
+
+
+def test_a_mudata_shown_leaves_out_what_no_store_holds_of_its_root_and_of_each_modality(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The same of a MuData held in memory, root and modalities, each part
+    named as ``prepare()`` names it, and the columns left out in its words."""
+    import mudata
+
+    from cellucid import prepare
+
+    rna, adt = _adata(n=40, m=5), _adata(n=40, m=4, seed=4)
+    adt.var_names = [f"p{j}" for j in range(4)]
+    for modality in (rna, adt):
+        del modality.raw
+        modality.uns.clear()
+    mdata = mudata.MuData({"rna": rna, "adt": adt})
+    days = pd.date_range("2020", periods=40)
+    mdata.obs["day"] = days
+    mdata.mod["rna"].obs["day"] = days
+    mdata.mod["adt"].var["day"] = days[:4]
+    mdata.uns["when"] = days[0]
+    mdata.mod["rna"].uns["when"] = days[0]
+    mdata.obsm["fates"] = pd.DataFrame({"alpha": np.arange(40), "day": days}, index=mdata.obs_names)
+    mdata.mod["adt"].layers["fit"] = np.full((40, 4), np.inf)
+    names = {"dataset_id": "m", "dataset_name": "M"}
+    prepare(tmp_path / "prepared.zarr", format="zarr", data=mdata, **names)
+    prepared = [note for note in _noted(caplog) if note[1] == "no-encoding"]
+    server = AnnDataServer(mdata, port=0, **names)
+    try:
+        said = _noted(caplog)
+        store = server._served.priority
+        assert store is not None
+        store.laid_out()
+        columns = store.contents().obs_columns
+    finally:
+        server.stop()
+    assert [note[2] for note in prepared] == [("mdata.obs['day']",), ("mdata.mod['rna'].obs['day']",), ("mdata.mod['adt'].var['day']",)]
+    assert [note for note in said if note[0] in ("obs", "var")] == prepared
+    assert sorted(element for note in said if note[0] not in ("obs", "var") for element in note[2]) == [
+        "mdata.mod['adt'].layers['fit']", "mdata.mod['rna'].uns['when']", "mdata.obsm['fates']['day']", "mdata.uns['when']",
+    ]
+    assert "day" not in columns and "rna:day" not in columns and "rna:cell_type" in columns
+    # The columns asked for are the only ones a note names.
+    server = AnnDataServer(mdata, port=0, obs_keys=["rna:cell_type"], **names)
+    server.stop()
+    assert [note for note in _noted(caplog) if note[0] == "obs"] == []
+    with refused("argument-obs-key-unknown"):
+        AnnDataServer(mdata, port=0, obs_keys=["rna:day"], **names)
+    assert [note[2] for note in _noted(caplog) if note[0] == "obs"] == [("mdata.mod['rna'].obs['day']",)]
+
+
+@pytest.mark.parametrize("held", ["in-memory", "backed"])
+def test_obs_keys_looks_only_at_the_columns_it_names(tmp_path: Path, caplog: pytest.LogCaptureFixture, held: str) -> None:
+    """Naming the columns to show says nothing of a column it does not name
+    that no store holds, and refuses one it names, after the note saying why;
+    an object opened from a file (``backed="r"``) and the notebook's viewer alike."""
+    from cellucid.jupyter import Widget
+
+    source = _adata(n=60, m=5)
+    if held == "backed":
+        source.write_h5ad(tmp_path / "source.h5ad")
+        source = ad.read_h5ad(tmp_path / "source.h5ad", backed="r")
+    source.obs["day"] = pd.date_range("2020", periods=source.n_obs)
+    source.obs[3] = 1
+    server = AnnDataServer(source, port=0, obs_keys=["cell_type"])
+    try:
+        assert server.defaults["obsKeys"] == ["cell_type"]
+        assert "score" in server.contents.obs_columns and "day" not in server.contents.obs_columns
+    finally:
+        server.stop()
+    assert _noted(caplog) == []
+    with refused("argument-obs-key-unknown"):
+        AnnDataServer(source, port=0, obs_keys=["cell_type", "day"])
+    assert [(note[0], note[2]) for note in _noted(caplog)] == [("obs", ("obs['day']",))]
+    viewer = Widget(source, dataset_name="Demo", dataset_id="demo")
+    try:
+        assert [(note[0], note[2]) for note in _noted(caplog)] == [("obs", ("obs[3]",)), ("obs", ("obs['day']",))]
+    finally:
+        viewer.stop()
+    if held == "backed":
+        source.file.close()
+
+
+def test_the_matrix_the_viewer_opens_is_refused_where_prepare_refuses_it(tmp_path: Path) -> None:
+    """Of the matrices of an object, the one the viewer opens it with is
+    refused when Cellucid does not store its values, as ``prepare()`` refuses
+    it; any other is left out with a note, as ``prepare()`` does not read it."""
+    from cellucid import prepare
+
+    source = _adata(n=60, m=5)
+    broken = source.X.toarray()
+    broken[0, 0] = np.inf
+    source.X = broken
+    with refused("argument-not-finite"):
+        prepare(tmp_path / "x.zarr", format="zarr", data=source)
+    with refused("argument-not-finite"):
+        PriorityStore.of_anndata(source)
+    # Scaled values beside raw: raw is opened, and X is not read.
+    broken[0, 1] = -1
+    source.X = broken
+    prepare(tmp_path / "raw.zarr", format="zarr", data=source)
+    store = PriorityStore.of_anndata(source)
+    try:
+        contents = store.contents()
+    finally:
+        store.close()
+    assert not contents.has_x and contents.raw_var_columns is not None
+    assert [(note.reason, note.elements) for note in store.notes] == [("values-not-stored", ("X",))]
+
+
 def test_a_record_array_in_uns_is_served_as_anndata_wrote_it() -> None:
     """A structured (record) array in ``uns`` -- every Scanpy object after
     ``sc.tl.rank_genes_groups`` holds several -- is served field for field: its
@@ -380,11 +655,11 @@ def test_a_cell_uns_names_by_its_row_is_served_at_that_cell_s_row(tmp_path: Path
         data: Any = md.MuData({"all": ad.AnnData(X=adata.X, obs=pd.DataFrame(index=adata.obs_names), var=adata.var.set_axis([f"a{j}" for j in range(adata.n_vars)])), "rna": modality})
         data.obs = data.obs.join(adata.obs[["cell_type"]])
         data.uns.update({key: value for key, value in adata.uns.items() if key != "cellucid"})
-        record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2", "rna:uns/iroot"], "follows": []}]
+        record = [{"id": "0" * 64, "code": "", "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2", "rna:uns/iroot"], "tables": [], "follows": []}]
         data.uns["cellucid"] = {"id": "served", "name": "Served", "computed": json.dumps(record)}
     else:
         data = adata
-        record = [{"id": "0" * 64, "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2"], "follows": []}]
+        record = [{"id": "0" * 64, "code": "", "method": "dpt", "recipe": {}, "keys": ["uns/iroot_2"], "tables": [], "follows": []}]
         data.uns["cellucid"] = {**data.uns["cellucid"], "computed": json.dumps(record)}
     if source.endswith("file"):
         path = tmp_path / ("given.h5mu" if mudata else "given.h5ad")
@@ -430,6 +705,41 @@ def test_long_genes_span_chunks_and_are_sorted_once(monkeypatch: pytest.MonkeyPa
         store.close()
 
 
+
+@pytest.mark.parametrize("source", ["object", "file"])
+def test_the_proteins_a_file_keeps_in_uns_are_served_and_prepared_with_their_cells(tmp_path: Path, source: str) -> None:
+    """A curated CITE-seq file's matrices in ``uns`` hold a row a cell: they are served in the cells' order, and
+    ``prepare()`` writes the counts as the ``obsm`` table the viewer reads the same proteins from."""
+    adata = _adata(n=60, m=4)
+    counts = np.arange(60 * 3, dtype=np.float32).reshape(60, 3)
+    adata.uns.update({
+        "antibody_features": pd.DataFrame(index=pd.Index(["CD3", "CD4", "CD19"])),
+        "antibody_raw.X": sparse.csr_matrix(counts), "antibody_X": sparse.csc_matrix(counts / 4),
+    })
+    if source == "file":
+        adata.write_h5ad(tmp_path / "given.h5ad")
+        store = PriorityStore.of_file(classify_anndata_path(tmp_path / "given.h5ad"))
+    else:
+        store = PriorityStore.of_anndata(adata)
+    try:
+        store.laid_out()
+        memory = {key: default_buffer_prototype().buffer.from_bytes(store.get(key)) for key in store.stored_keys()}
+        group = zarr.open_group(zarr.storage.MemoryStore(store_dict=memory), mode="r", zarr_format=2)
+        names, uns = ad.io.read_elem(group["obs"]).index, ad.io.read_elem(group["uns"])
+    finally:
+        store.close()
+    rows = adata.obs_names.get_indexer(names)
+    assert rows.tolist() != list(range(60))
+    assert uns["antibody_raw.X"].toarray().tolist() == counts[rows].tolist()
+    assert uns["antibody_X"].toarray().tolist() == (counts / 4)[rows].tolist()
+    from cellucid.prepare_data import prepare
+
+    prepare(tmp_path / "ready.h5ad", format="h5ad", data=adata, dataset_id="t", dataset_name="T")
+    ready = ad.read_h5ad(tmp_path / "ready.h5ad")
+    table = ready.obsm["protein_expression"]
+    assert table.columns.tolist() == ["CD3", "CD4", "CD19"]
+    assert table.to_numpy().tolist() == counts[adata.obs_names.get_indexer(ready.obs_names)].tolist()
+
 # =============================================================================
 # Files
 # =============================================================================
@@ -463,10 +773,55 @@ def test_a_file_is_served_in_priority_order_from_the_file(tmp_path: Path, layout
         # of the decoded copy); the layouts are written beside them.
         folder = store._folder.folder
         if folder is not None:
-            assert {path.name.split("-")[0] for path in folder.iterdir()} <= {"owner", "source", "X", "layers", "raw"}
+            assert {path.name.split("-")[0] for path in folder.iterdir()} <= {"source", "X", "layers", "raw"}
     finally:
         store.close()
     assert folder is None or not folder.exists()
+
+
+@pytest.mark.parametrize("zarr_format", [2, 3])
+@pytest.mark.parametrize("layout", ["folder", "zip"])
+def test_a_store_that_lost_a_chunk_its_writer_stored_is_refused_never_served_as_zeros(
+    tmp_path: Path, layout: str, zarr_format: int
+) -> None:
+    """zarr-python reads a chunk that is not there as the fill value. Where the
+    server lays a store out anew it would hand those zeros to every viewer, so
+    an array that says its writer stored every chunk is looked at first. An
+    array that says nothing keeps Zarr's own rule."""
+    from cellucid.prepare_data import prepare
+
+    whole = tmp_path / "whole.zarr"
+    prepare(whole, format="zarr", zarr_format=zarr_format, data=_adata(), dataset_id="served", dataset_name="Served")
+    lost = "obs/score/0" if zarr_format == 2 else "obs/score/c/0"
+
+    def opened(name: str, *, without: str | None, marked: bool) -> AnnDataStore:
+        folder = tmp_path / name / "cells.zarr"
+        shutil.copytree(whole, folder)
+        # In no priority order: laid out anew by the server.
+        shutil.rmtree(folder / "uns/cellucid/priority")
+        root = zarr.open_group(str(folder), mode="r+", use_consolidated=False)
+        if not marked:
+            del root["obs/score"].attrs[EVERY_CHUNK_STORED]
+        zarr.consolidate_metadata(str(folder))
+        if without is not None:
+            (folder / without).unlink()
+        if layout == "folder":
+            return classify_anndata_path(folder)
+        shutil.make_archive(str(folder), "zip", root_dir=folder.parent, base_dir=folder.name)
+        return classify_anndata_path(folder.with_suffix(".zarr.zip"))
+
+    store = PriorityStore.of_file(opened("kept", without=None, marked=True))
+    store.close()
+    damaged = opened("lost", without=lost, marked=True)
+    for read in (PriorityStore.of_file, read_into_memory):
+        with refused("file-store-incomplete") as refusal:
+            read(damaged)
+        assert lost in str(refusal.value)
+    store = PriorityStore.of_file(opened("silent", without=lost, marked=False))
+    try:
+        assert not _read(store)[0].obs["score"].any()
+    finally:
+        store.close()
 
 
 def test_a_file_in_priority_order_is_served_as_it_is(tmp_path: Path) -> None:
@@ -535,10 +890,10 @@ def test_served_bytes_of_a_prefix_grow_with_k(tmp_path: Path) -> None:
     entries of every gene of a cell-major X laid out gene-major (as the
     viewer's prefix path does: a ``Range`` of each chunk, the store's chunks
     being uncompressed), transfers the prefix's bytes alone, where the same
-    subsample of the file in its own order touches every chunk of 2^14
-    entries. A key of X asked for before its layout is done is answered 503
+    subsample of the file in its own order touches every chunk ``prepare()``
+    would cut. A key of X asked for before its layout is done is answered 503
     with Retry-After, and the store's other keys at once."""
-    # Genes of many of prepare()'s chunks each (2^14 entries a chunk), as an atlas's are.
+    # Genes of several of prepare()'s chunks each, as an atlas's are.
     n, m = 400_000, 4
     rng = np.random.default_rng(0)
     x = sparse.random(n, m, density=0.5, format="csr", dtype=np.float32, random_state=0)
@@ -567,9 +922,8 @@ def test_served_bytes_of_a_prefix_grow_with_k(tmp_path: Path) -> None:
                     response = connection.getresponse()
                     body = response.read()
                     if response.status == 503:
-                        assert "laid out gene-major" in body.decode()
-                        # Always a wait the viewer can read: whole seconds, at least one.
-                        assert int(response.headers["Retry-After"]) >= 1
+                        assert "X is being reordered by gene" in body.decode()
+                        assert response.headers["Retry-After"] == "1"
                         waited.append(key)
                         threading.Event().wait(min(0.05, float(response.headers.get("Retry-After") or 0.05)))
                         continue
@@ -608,9 +962,9 @@ def test_served_bytes_of_a_prefix_grow_with_k(tmp_path: Path) -> None:
         assert small <= prefix_values + one_chunk_each
         assert small < whole / 5
         # The same cells of the file in its own order lie in every chunk of
-        # 2^14 entries of its X (as prepare() would chunk it).
+        # its X as prepare() would cut it.
         kept = np.sort(CellPriority.of(n, SERVED_PRIORITY_SEED).order[:k])  # type: ignore[union-attr]
-        entries_chunk = 2**14
+        entries_chunk = SLICED_CHUNK_ELEMENTS
         own = np.unique(np.asarray(x.indptr)[kept] // entries_chunk)
         assert len(own) == -(-x.nnz // entries_chunk)
     finally:
@@ -723,6 +1077,287 @@ def test_a_range_of_a_served_chunk_is_made_alone(monkeypatch: pytest.MonkeyPatch
         store.close()
 
 
+def test_what_takes_long_to_make_is_made_once_and_said_meanwhile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A pass over a matrix, or over an array a file stores in chunks, can take
+    minutes. The viewer takes a silent request for lost and sends it again, so
+    a request is answered 503 with how far it is meanwhile, and however often a
+    chunk is asked for, its pass runs once and what it made is taken."""
+    path = tmp_path / "cells.h5ad"
+    _adata().write_h5ad(path, compression="gzip")
+    keys = ("X/indices/0", "X/data/0", f"varm/{PREFIX_COUNTS_KEY}/0.0", "obsm/X_umap/0.0", "obsp/connectivities/data/0")
+    expected = {}
+    with contextlib.closing(PriorityStore.of_file(classify_anndata_path(path))) as store:
+        store.laid_out()
+        expected = {key: store.get(key) for key in keys}
+    let_go, passes = threading.Event(), []
+
+    def slow(owner: type, name: str) -> None:
+        make = getattr(owner, name)
+
+        def made(self: Any, *args: Any, **kwargs: Any) -> Any:
+            if threading.current_thread().name == "cellucid-making":
+                passes.append(name)
+                assert let_go.wait(60)
+            return make(self, *args, **kwargs)
+
+        monkeypatch.setattr(owner, name, made)
+
+    slow(_served_store.GeneMajorLayout, "entries_now")
+    slow(_served_store.GeneMajorLayout, "count_prefixes")
+    slow(_served_store.Rows, "take")
+    # The worker counts the matrix and lays nothing out: every chunk is asked for before its turn.
+    stood = threading.Event()
+    place = _served_store.GeneMajorLayout.place
+    monkeypatch.setattr(_served_store.GeneMajorLayout, "place", lambda self: (stood.wait(60), place(self))[1])
+    server = AnnDataServer(path, port=0, quiet=True, serve_web_ui=False, dataset_id="cells")
+    try:
+        answered_when_counted(server, "_cellucid/anndata/cells.zarr/X/indptr/0")
+        monkeypatch.setattr(_served_store, "HELD_SECONDS", 0.01)
+
+        def ask(key: str) -> tuple[int, dict[str, str], bytes]:
+            return server.answer_request("GET", f"_cellucid/anndata/cells.zarr/{key}", None)
+
+        for key in keys * 3:
+            status, headers, body = ask(key)
+            assert (status, headers["Retry-After"]) == (503, "1"), key
+            what = "X is being reordered by gene, once" if key[0] in "Xv" else f"{'/'.join(key.split('/')[:2])} is being read from its file, once"
+            assert body.decode().startswith(what), (key, body)
+        # X's chunk for its indices and its data together, the counts, the embedding, the graph.
+        assert sorted(passes) == ["count_prefixes", "entries_now", "take", "take"]
+        let_go.set()
+        monkeypatch.setattr(_served_store, "HELD_SECONDS", 60)
+        for key in keys:
+            assert ask(key)[::2] == (200, expected[key]), key
+        assert passes.count("entries_now") == passes.count("count_prefixes") == 1
+    finally:
+        let_go.set()
+        stood.set()
+        server.stop()
+
+
+def _laid_out(store: PriorityStore, path: str) -> None:
+    """Wait for the layout of ``path``."""
+    job = next(job for job in store._jobs if job.label == path)
+    assert job.finished.wait(60)
+    job.require()
+
+
+def _few_of(matrix: sparse.csr_matrix, first: int) -> list[list[float]]:
+    """Of the ``first`` stored values of ``matrix``, the cells with most distinct ones above 0 until 1,024 of them are
+    said, sixteen cells at least: the sixteen smallest of each, and 48 spread over its larger ones."""
+    ends = np.minimum(matrix.indptr, first)
+    cells = [sorted({float(value) for value in matrix.data[start:end] if value > 0}) for start, end in zip(ends[:-1], ends[1:], strict=True)]
+    few: list[list[float]] = []
+    for held in sorted((held for held in cells if held), key=len, reverse=True):
+        if len(few) >= 16 and sum(map(len, few)) >= 1024:
+            break
+        few.append(held if len(held) <= 64 else held[:16] + [held[16 + i * (len(held) - 16) // 48] for i in range(48)])
+    return few
+
+
+@pytest.mark.parametrize("form", ["csr", "csr in one piece", "csc", "csc in one piece", "csc by the gene", "dense", "dense in one piece", "dense by the gene", "dense, no gene at first"])
+def test_a_store_says_a_few_cells_values_of_each_layout(tmp_path: Path, form: str) -> None:
+    """However a matrix is stored, each cell's values are its own: where the
+    first chunk holds one gene, the next one's are said with them, a chunk of
+    zeros alone is passed over, and one in one piece says more than the few
+    genes of its first cell."""
+    rng = np.random.default_rng(3)
+    counts = rng.poisson(2, (40, 12)) * (rng.random((40, 12)) < 0.7)
+    counts[:, 0] = rng.integers(1, 9, 40)
+    if form.endswith("no gene at first"):
+        counts[:, :4] = 0
+    values = np.log1p(counts / np.maximum(counts.sum(1, keepdims=True), 1) * 1e4).astype(np.float32)
+    path = tmp_path / "cells.h5ad"
+    ad.AnnData(obs=pd.DataFrame(index=[f"c{i}" for i in range(40)]), obsm={"X_umap": rng.random((40, 2))}).write_h5ad(path)
+    with h5py.File(path, "a") as file:
+        if form.startswith("dense"):
+            stored = file.require_group("layers").create_dataset("logged", data=values, chunks={"dense": (40, 12), "dense in one piece": None, "dense by the gene": (40, 1)}.get(form, (40, 4)))
+            stored.attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
+        else:
+            matrix = sparse.csc_matrix(values) if form.startswith("csc") else sparse.csr_matrix(values)
+            group = file.require_group("layers").create_group("logged")
+            group.attrs.update({"encoding-type": f"{matrix.format}_matrix", "encoding-version": "0.1.0", "shape": np.asarray(matrix.shape)})
+            for part in ("data", "indices", "indptr"):
+                array = getattr(matrix, part)
+                group.create_dataset(part, data=array, chunks=None if form.endswith("one piece") else (40 if form.endswith("the gene") and part != "indptr" else len(array),))
+    with h5py.File(path, "r") as file:
+        node = file["layers/logged"]
+        source = None if form.startswith("dense") else sparse_source(node, None)
+        said = _served_store._first_values(node if source is None else source.data.array, np.dtype(np.float32), 12, source)
+    cells = said[_served_store.FIRST_VALUES_ATTRIBUTE]["cells"]
+    whole = {tuple(sorted({float(value) for value in row if value > 0})) for row in values}
+    assert len(cells) > 16 and max(map(len, cells)) > 1, "cells of few values: more of them are said"
+    assert all(any(set(held) <= set(row) for row in whole) for held in cells)
+
+
+def test_a_large_file_takes_the_disk_once_and_only_for_the_matrices_looked_at(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A matrix stored by cell takes its size on the disk once it is laid out
+    by gene. What the viewer asks of every matrix as it opens (counts? scaled?)
+    is said by the store, so a layer nobody looks at takes nothing; and the
+    copy a layout decodes its source into goes when the layout is done, or has
+    failed, on Windows too, which removes no file that is mapped."""
+    adata = _adata()
+    adata.layers["norm"] = sparse.csr_matrix(adata.X) / 3
+    adata.layers["holed"] = adata.X.copy()
+    adata.layers["holed"].data[:] = np.nan
+    adata.raw.X.data[0] = -2
+    path = tmp_path / "cells.h5ad"
+    adata.write_h5ad(path, compression="gzip")
+
+    def files(store: PriorityStore) -> set[str]:
+        folder = store._folder.folder
+        return set() if folder is None else {file.stem for file in folder.iterdir()}
+
+    with contextlib.closing(PriorityStore.of_file(classify_anndata_path(path))) as store:
+        metadata = json.loads(store.get(".zmetadata") or b"")["metadata"]
+        first = {name: metadata[f"{name}/.zattrs"].get(_served_store.FIRST_VALUES_ATTRIBUTE) for name in ("X", "layers/norm", "layers/holed", "raw/X")}
+        matrices = {"X": adata.X, "layers/norm": adata.layers["norm"], "raw/X": adata.raw.X}
+        with h5py.File(path, "r") as file:
+            chunk = {name: file[f"{name}/data"].chunks[0] for name in matrices}
+        assert first == {
+            **{
+                name: {"whole": False, "smallest": float(matrix.data[: chunk[name]].min()), "largest": float(matrix.data[: chunk[name]].max())}
+                | ({"cells": _few_of(matrix, chunk[name])} if name != "raw/X" else {})  # below 0: no log1p, and nothing more to say
+                for name, matrix in matrices.items()
+            },
+            "layers/holed": None,  # missing values say nothing: the viewer reads on
+        }
+        _laid_out(store, "X")
+        assert files(store) == {"X-indices", "X-data"}
+        with contextlib.suppress(_served_store.NotReady):
+            store.get("layers/norm/data/0")
+        store._worker.wait([job for job in store._jobs if job.label == "layers/norm"], 60)
+        assert files(store) == {"X-indices", "X-data", "layers-norm-indices", "layers-norm-data"}
+        served, _ = _read(store)
+        source = ad.read_h5ad(path)
+        assert np.isnan(served.layers["holed"].data).all() and served.layers["holed"].nnz == source.layers["holed"].nnz
+        del served.layers["holed"], source.layers["holed"]  # no missing value equals another
+        _check(served, source)
+
+    # A request still reading the decoded copy when the layout ends keeps it until it is answered.
+    asked, let_go = threading.Event(), threading.Event()
+    entries_now = _served_store.GeneMajorLayout.entries_now
+    place = _served_store.GeneMajorLayout.place
+
+    def reading(layout: Any, start: int, end: int) -> Any:
+        layout.source.data.take(np.arange(3))
+        asked.set()
+        assert let_go.wait(60)
+        return entries_now(layout, start, end)
+
+    monkeypatch.setattr(_served_store.GeneMajorLayout, "entries_now", reading)
+    monkeypatch.setattr(_served_store.GeneMajorLayout, "place", lambda layout: (asked.wait(60), place(layout))[1])
+    monkeypatch.setattr(_served_store, "HELD_SECONDS", 0.01)
+    with contextlib.closing(PriorityStore.of_file(classify_anndata_path(path))) as store:
+        x = store._planned["X/data"].matrix  # type: ignore[attr-defined]
+        assert x.layout.counted.wait(60)
+        with pytest.raises(_served_store.NotReady):
+            store.get("X/data/0")
+        _laid_out(store, "X")
+        assert any(name.startswith("source-") for name in files(store))
+        let_go.set()
+        for thread in store._makings._threads:
+            thread.join(60)
+        assert files(store) == {"X-indices", "X-data"}
+        with contextlib.suppress(_served_store.NotReady):
+            assert store.get("X/data/0") == served.X.data.tobytes()
+
+    # A layout, or the last request after it, that fails with rows of the copy at hand lets them go too.
+    def failing(layout: Any, *_range: int) -> Any:
+        rows = layout.source.data.span(0, 3)
+        raise EOFError(f"{len(rows)} rows, then the end")
+
+    def failing_last(layout: Any, *_range: int) -> Any:
+        assert layout.finished.wait(60)
+        failing(layout)
+
+    for ends, asks in ((failing, None), (place, failing_last)):
+        monkeypatch.setattr(_served_store.GeneMajorLayout, "place", ends)
+        monkeypatch.setattr(_served_store.GeneMajorLayout, "entries_now", asks or entries_now)
+        with contextlib.closing(PriorityStore.of_file(classify_anndata_path(path))) as store:
+            matrix = store._planned["X/data"].matrix  # type: ignore[attr-defined]
+            assert matrix.job.finished.wait(60) if asks is None else matrix.layout.counted.wait(60)
+            if asks is not None:
+                with pytest.raises(EOFError):
+                    matrix._entries_now(0, 3)
+            assert not any(name.startswith("source-") for name in files(store))
+
+
+def test_a_store_says_nothing_of_first_values_it_cannot_read() -> None:
+    """The viewer then asks for the values themselves, and is told what is wrong with them."""
+
+    class Damaged:
+        shape, dtype, chunks = (8,), np.dtype(np.float32), (4,)
+
+        def __getitem__(self, rows: object) -> np.ndarray:
+            raise OSError("the chunk is damaged")
+
+    class Stored(Damaged):
+        def __init__(self, values: list[float]) -> None:
+            self.values = np.asarray(values, dtype=np.float32)
+
+        def __getitem__(self, rows: tuple[slice, ...]) -> np.ndarray:
+            return self.values[rows]
+
+    said = {_served_store.FIRST_VALUES_ATTRIBUTE: {"whole": True, "smallest": 1.0, "largest": 4.0, "past_one": 4.0}}
+    assert _served_store._first_values(Stored([1, np.nan, 4, 2, 0.5]), np.dtype(np.float32), 3) == said
+    assert _served_store._first_values(Stored([1, np.inf, 4, 2, 0.5]), np.dtype(np.float32), 3) == {}
+    assert _served_store._first_values(Damaged(), np.dtype(np.float32), 3) == {}
+
+
+def test_closing_a_store_ends_what_it_is_making(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A pass made for a request ends at its next step once the store closes,
+    and the files it maps are let go before their folder is removed."""
+    path = tmp_path / "cells.h5ad"
+    _adata().write_h5ad(path)
+    began = threading.Event()
+    scanned = _served_store.GeneMajorLayout._scanned
+
+    def scan(self: Any, *args: Any) -> None:
+        began.set()
+        assert self._stop.wait(60)
+        scanned(self, *args)
+
+    monkeypatch.setattr(_served_store.GeneMajorLayout, "_scanned", scan)
+    monkeypatch.setattr(_served_store.GeneMajorLayout, "place", lambda self: self._stop.wait(60))
+    store = PriorityStore.of_file(classify_anndata_path(path))
+    try:
+        matrix = store._planned["X/data"].matrix  # type: ignore[attr-defined]
+        assert matrix.layout.counted.wait(60)
+        monkeypatch.setattr(_served_store, "HELD_SECONDS", 0.01)
+        with pytest.raises(_served_store.NotReady):
+            store.get("X/data/0")
+        assert began.wait(60)
+        [making], [thread] = store._makings._open.values(), store._makings._threads
+    finally:
+        store.close()
+    assert not thread.is_alive() and "closed" in str(making.exception())
+
+
+def test_a_store_of_a_file_names_the_files_version_and_any_other_names_none(tmp_path: Path) -> None:
+    path, folder = tmp_path / "cells.h5ad", tmp_path / "cells.zarr"
+    _adata().write_h5ad(path)
+    _adata().write_zarr(folder)
+
+    def version(source: Any) -> str | None:
+        server = AnnDataServer(source, port=0, quiet=True, serve_web_ui=False)
+        try:
+            named = server._datasets_document()["datasets"][0]["anndata"]["file"].get("version")
+            assert named == server._served.priority.version
+            return named
+        finally:
+            server.stop()
+
+    first = version(path)
+    assert first is not None
+    assert version(path) == first, "a later server of the same file names the same version"
+    path.touch()
+    assert version(path) not in (None, first), "a file written again is another version"
+    # Nothing tells one of these from a later one.
+    assert version(_adata()) is None
+    assert version(folder) is None
+
+
 def test_the_server_publishes_the_store_and_the_widget_reads_the_same_keys(tmp_path: Path) -> None:
     source = _adata()
     server = AnnDataServer(source, port=0, quiet=True, serve_web_ui=False)
@@ -733,7 +1368,6 @@ def test_the_server_publishes_the_store_and_the_widget_reads_the_same_keys(tmp_p
             {"url": "_cellucid/anndata/served.zarr/", "kind": "zarr", "layout": "folder"},
         )
         assert (server.server_info["format"], server.server_info["n_cells"]) == ("zarr", source.n_obs)
-        assert ORIGINAL_POSITION_COLUMN in server.contents.obs_columns
         store = server._served.priority
         assert store is not None
         for key in (".zmetadata", "X/indptr/0", f"obs/{ORIGINAL_POSITION_COLUMN}/0", f"varm/{PREFIX_COUNTS_KEY}/0.0"):
@@ -756,7 +1390,7 @@ def test_the_served_chunks_are_the_ones_prepare_writes(tmp_path: Path) -> None:
     ``WHOLE_CHUNK_ELEMENTS`` -- on a dataset whose per-cell arrays span several
     chunks -- except the expression entries, which a server serves in chunks
     of ``SERVED_ENTRY_CHUNK_ELEMENTS`` (a request over loopback costs more than
-    a file's chunk of 2^14 values moves)."""
+    a file's chunk moves)."""
     from cellucid.prepare_data import prepare
     from cellucid.prepare_data._store import CELL_CHUNK_ELEMENTS
 
@@ -803,6 +1437,12 @@ def test_the_served_chunks_are_the_ones_prepare_writes(tmp_path: Path) -> None:
                 else:
                     assert ours[key].chunks == theirs[key].chunks, key
                 compared.append(key)
+                assert dict(ours[key].attrs) == dict(theirs[key].attrs), key
+        silent = [
+            path for path, node in served.members(max_depth=None)
+            if isinstance(node, zarr.Array) and node.attrs.get(EVERY_CHUNK_STORED) is not True
+        ]
+        assert silent == [], "every array says all its chunks are stored"
         for key in (f"obs/{ORIGINAL_POSITION_COLUMN}", "obs/score", "obs/cell_type/codes", "obsm/X_umap", "X/data", "X/indices"):
             assert key in compared, key
         assert served[f"obs/{ORIGINAL_POSITION_COLUMN}"].chunks == (CELL_CHUNK_ELEMENTS,)
@@ -875,11 +1515,9 @@ def test_an_object_s_matrices_are_read_only_while_the_worker_lays_them_out(form:
     store = PriorityStore.of_anndata(source)
     try:
         values = source.X.data if sparse.issparse(source.X) else source.X
-        with pytest.raises(ValueError, match="read-only"):
-            np.log1p(values, out=values)
+        assert not values.flags.writeable
         umap = source.obsm["X_umap"]
-        with pytest.raises(ValueError, match="read-only"):
-            umap[:] = -1
+        assert not umap.flags.writeable
         # A key of a matrix not laid out yet is made at once from the
         # snapshot, the bytes the layout will hold (and a range of it, only
         # its bytes); an obsm array not copied yet likewise; the first
@@ -940,31 +1578,187 @@ def test_an_object_s_matrix_is_stored_as_prepare_stores_it() -> None:
         assert _read(store)[0].X.dtype == np.float64
     finally:
         store.close()
-    for bad in (np.nan, np.inf):
-        broken = ad.AnnData(X=sparse.csr_matrix(np.array([[bad, 1.0], [0.0, 2.0]])), obs=pd.DataFrame(index=["a", "b"]))
-        with pytest.raises(ValueError, match="finite"):
-            PriorityStore.of_anndata(broken)
+    broken = ad.AnnData(X=sparse.csr_matrix(np.array([[np.inf, 1.0], [0.0, 2.0]])), obs=pd.DataFrame(index=["a", "b"]))
+    with refused("argument-not-finite"):
+        PriorityStore.of_anndata(broken)
+    # NaN is a missing value, stored as an entry.
+    store = PriorityStore.of_anndata(ad.AnnData(X=sparse.csr_matrix(np.array([[np.nan, 1.0], [0.0, 2.0]])), obs=pd.DataFrame(index=["a", "b"])))
+    try:
+        served, _ = _read(store)
+    finally:
+        store.close()
+    assert served.X.nnz == 3 and np.isnan(served.X.toarray()[served.obs[ORIGINAL_POSITION_COLUMN].to_numpy() == 0, 0]).all()
+
+
+def test_a_scratch_folder_goes_once_the_processes_that_are_ending_let_it_go(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What holds a file of it is a file that is open on Windows, and a folder nobody may change elsewhere."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    scratch = Scratch()
+    folder = scratch.path()
+    profile = folder / "profile"
+    profile.mkdir()
+    with (profile / "data").open("w") as held:
+        profile.chmod(0o500)
+
+        def let_go(_seconds: float) -> None:
+            held.close()
+            profile.chmod(0o700)
+
+        monkeypatch.setattr(_scratch, "time", SimpleNamespace(monotonic=time.monotonic, sleep=let_go))
+        scratch.close(wait=30)
+    assert not folder.exists()
+
+
+def test_a_scratch_array_takes_its_space_when_it_is_made_or_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A write through a memory map that finds no block left ends the process
+    (SIGBUS): an array laid out for the viewer has them all from the start,
+    and an object there is no room for is refused by the call that shows it,
+    in words that say what to do."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    scratch = Scratch(threading.Event())
+    try:
+        made = scratch.array("a", np.dtype(np.float32), (1000, 700))
+        assert made.shape == (1000, 700) and not made.any()
+        [file] = scratch.path().iterdir()
+        if hasattr(os, "posix_fallocate"):
+            assert file.stat().st_blocks * 512 >= made.nbytes
+
+        def full(*_: object) -> None:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "posix_fallocate", full, raising=False)
+            with pytest.raises(OSError) as refused_there:
+                scratch.array("b", np.dtype(np.float32), (1000, 700))
+        assert refused_there.value.errno == errno.ENOSPC
+        assert str(tmp_path) in str(refused_there.value)
+        assert list(scratch.path().iterdir()) == [file]
+        del made
+    finally:
+        scratch.close()
+    free = shutil.disk_usage(tmp_path)
+    monkeypatch.setattr(shutil, "disk_usage", lambda folder: free._replace(free=1000))
+    for matrix in (sparse.random(300, 40, density=0.5, format="csr", dtype=np.float32, random_state=0), np.ones((300, 40), dtype=np.float32)):
+        adata = ad.AnnData(matrix)
+        with pytest.raises(OSError) as refused:
+            PriorityStore.of_anndata(adata)
+        assert refused.value.errno == errno.ENOSPC
+        values = adata.X.data if sparse.issparse(adata.X) else adata.X
+        assert values.flags.writeable
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_what_a_served_file_s_store_cannot_give_is_refused_in_the_server_s_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page says what the server knows: a matrix there is no room to lay
+    out is refused by the code of the rule and in words that say what to do,
+    over HTTP and to a widget alike. The words of an error the server did not
+    foresee may name files of the computer: the answer says where it is shown."""
+    path = tmp_path / "cells.h5ad"
+    _adata().write_h5ad(path)
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+    free = shutil.disk_usage(tmp_path)
+    monkeypatch.setattr(shutil, "disk_usage", lambda folder: free._replace(free=1000))
+
+    def full(*_: object) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "posix_fallocate", full, raising=False)
+    server = AnnDataServer(path, port=0, quiet=True, serve_web_ui=False, dataset_id="cells")
+    server.start_background()
+    assert server._server is not None
+    host, port = server._server.server_address[:2]
+    route = "_cellucid/anndata/cells.zarr/X/data/0"
+
+    def refusal() -> tuple[int, str | None, str]:
+        while True:
+            connection = http.client.HTTPConnection(host, port, timeout=60)
+            try:
+                connection.request("GET", f"/{route}", headers={"Origin": "https://www.cellucid.com"})
+                response = connection.getresponse()
+                answer = (response.status, response.headers.get("Cellucid-Refusal"), response.read().decode())
+                exposed = response.headers["Access-Control-Expose-Headers"]
+            finally:
+                connection.close()
+            if answer[0] != 503:
+                break
+            threading.Event().wait(0.05)
+        assert "Cellucid-Refusal" in exposed.split(", ")
+        status, headers, body = server.answer_request("GET", route, None)
+        assert (status, headers.get("Cellucid-Refusal"), body.decode()) == answer
+        return answer
+
+    try:
+        status, code, said = refusal()
+        assert (status, code) == (500, "viewer-layout-failed")
+        assert str(temporary) in said and "TMPDIR" in said and str(path) not in said
+
+        def broken(_store: PriorityStore, key: str) -> None:
+            raise KeyError(f"{path}: {key}")
+
+        monkeypatch.setattr(PriorityStore, "body", broken)
+        status, code, said = refusal()
+        assert (status, code) == (500, "viewer-fault")
+        assert said and str(path) not in said
+    finally:
+        server.stop()
 
 
 def test_a_killed_process_s_scratch_folder_is_removed_by_the_next_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The next store removes the folder of a process of this computer and
+    process-id namespace that has ended, and no other: not a running one's, nor
+    one of another computer or container that shares the temporary folder (a
+    cluster's nodes, containers of one host), whose process ids say nothing
+    here, nor one that names no owner."""
+    import os
+    import socket
+
     from cellucid import _scratch
 
     monkeypatch.setattr(_scratch.tempfile, "tempdir", str(tmp_path))
-    dead = tmp_path / "cellucid-scratch-dead"
-    dead.mkdir()
-    (dead / "owner").write_text("999999999", encoding="utf-8")
-    (dead / "X-data.npy").write_bytes(b"x" * 100)
-    alive = tmp_path / "cellucid-scratch-alive"
-    alive.mkdir()
-    (alive / "owner").write_text(str(_scratch.os.getppid()), encoding="utf-8")
-    unnamed = tmp_path / "cellucid-scratch-unnamed"
-    unnamed.mkdir()
+    from cellucid._owners import _namespace
+
+    host = socket.gethostname()
+    here = f"{host}.{_namespace()}"
+    folders = {
+        name: tmp_path / f"cellucid-scratch-{owner}x1"
+        for name, owner in {
+            "dead": f"{here}.999999999.",
+            "alive": f"{here}.{os.getppid()}.",
+            "elsewhere": f"another-{here}.999999999.",
+            # Namespace "1" stands in for a container's: the kernel numbers none so.
+            "another-container": f"{host}.1.999999999.",
+            "a-bare-id": "999999999.",
+            "unnamed": "",
+        }.items()
+    }
+    for folder in folders.values():
+        folder.mkdir()
+        (folder / "X-data.npy").write_bytes(b"x" * 100)
     store = PriorityStore.of_anndata(_adata(n=50, m=4))
     try:
-        assert not dead.exists()
-        assert alive.exists() and unnamed.exists()
+        # The store makes its folder (removing the ended ones first) when its
+        # worker writes the first layout, which may not have run yet.
+        store.laid_out()
+        assert [name for name, folder in folders.items() if not folder.exists()] == ["dead"]
         mine = store._folder.folder
-        assert mine is not None and (mine / "owner").read_text(encoding="utf-8") == str(_scratch.os.getpid())
+        assert mine is not None and mine.name.startswith(f"cellucid-scratch-{here}.{os.getpid()}.")
+        # Nor does another computer, where this process's id names none that runs, remove this store's.
+        from cellucid import _owners
+
+        with monkeypatch.context() as other:
+            other.setattr(_owners, "this_host", lambda: "another-host")
+            other.setattr(_owners, "process_alive", lambda pid: False)
+            assert _scratch.remove_stale_scratch() == []
+        # Nor does a container of this computer, which numbers its processes on its own.
+        with monkeypatch.context() as other:
+            other.setattr(_owners, "_namespace", lambda: "1")
+            other.setattr(_owners, "process_alive", lambda pid: False)
+            assert mine not in _scratch.remove_stale_scratch()
+        assert mine.exists()
     finally:
         store.close()
     assert not mine.exists()
@@ -993,7 +1787,7 @@ def test_every_file_a_store_maps_is_let_go_however_it_ends(tmp_path: Path, monke
     assert folder is not None and mapped_files(folder) != []
     store.close()
     assert mapped_files(tmp_path) == [] and not folder.exists()
-    with pytest.raises(RuntimeError, match="closed"):
+    with refused("viewer-store-closed"):
         store.get("X/data/0")
 
     # Dropped: the store lets go as it is collected, with no close.
@@ -1003,6 +1797,28 @@ def test_every_file_a_store_maps_is_let_go_however_it_ends(tmp_path: Path, monke
     assert folder is not None and mapped_files(folder) != []
     del store
     assert mapped_files(tmp_path) == [] and not folder.exists()
+
+    # A chunk asked for as the layout ends (placed between the read's check
+    # and its making) is made from the layout's files: what the store keeps
+    # of it is let go with the rest, and so is what the thread that made it
+    # holds, which a busy machine puts aside once its chunk is taken.
+    store = PriorityStore.of_anndata(adata)
+    store.laid_out()
+    laid = store._planned["X/data"].matrix
+    monkeypatch.setattr(laid.layout, "ready", lambda end: False)
+    hand_over = Future.set_result
+
+    def put_aside(making: Future[Any], made: object) -> None:
+        hand_over(making, made)
+        time.sleep(0.3)
+
+    with monkeypatch.context() as busy:
+        busy.setattr(Future, "set_result", put_aside)
+        assert store.get("X/data/0") is not None
+        folder = store._folder.folder
+        assert folder is not None
+        store.close()
+        assert mapped_files(tmp_path) == [] and not folder.exists()
 
     # A file: its arrays in one piece mapped where they lie, chunked ones decoded.
     source = tmp_path / "source.h5ad"
@@ -1020,12 +1836,15 @@ def test_every_file_a_store_maps_is_let_go_however_it_ends(tmp_path: Path, monke
     # as the store is made), its source arrays writeable again.
     real_count = GeneMajorLayout.count
 
+    failure = RuntimeError("layout failed")
+
     def fail(*_args: object) -> None:
-        raise RuntimeError("layout failed")
+        raise failure
 
     monkeypatch.setattr(GeneMajorLayout, "count", fail)
-    with pytest.raises(RuntimeError, match="layout failed") as raised:
+    with pytest.raises(RuntimeError) as raised:
         PriorityStore.of_anndata(adata)
+    assert raised.value is failure
     # The error is alive (as it is while the store is closed): it holds no mapping.
     assert raised.value.__traceback__ is not None
     assert mapped_files(tmp_path) == [] and scratch_folders() == []
@@ -1041,14 +1860,49 @@ def test_every_file_a_store_maps_is_let_go_however_it_ends(tmp_path: Path, monke
 
     monkeypatch.setattr(GeneMajorLayout, "place", fail_placing)
     store = PriorityStore.of_anndata(adata)
-    with pytest.raises(RuntimeError, match="placing failed"):
+    with pytest.raises(RuntimeError):
         store.laid_out()
-    with pytest.raises(RuntimeError, match="could not be laid out for the viewer: placing failed"):
+    with refused("viewer-layout-failed") as told:
         store.get("X/data/0")
+    assert isinstance(told.value.__cause__, RuntimeError) and str(told.value.__cause__) in str(told.value)
     assert adata.X.data.flags.writeable
     store.close()
     assert mapped_files(tmp_path) == [] and scratch_folders() == []
     monkeypatch.setattr(GeneMajorLayout, "place", real_place)
+
+    # Dropped in a reference cycle while its matrix is laid out: it goes when
+    # Python next collects, in whichever thread that is. In the layout's own,
+    # the pass under way maps the folder's files; Zarr's is the one the layout
+    # reads through. The layout ends before the folder goes, and no thread
+    # waits for one that waits for it.
+    stored = tmp_path / "source.zarr"
+    adata.write_zarr(stored)
+    real_block = GeneMajorLayout._place_block
+
+    async def collected_by_zarr() -> None:
+        gc.collect()
+
+    for collect in (gc.collect, lambda: sync(collected_by_zarr())):
+        dropped = threading.Event()
+
+        def collecting(layout: GeneMajorLayout, *args: Any, dropped: threading.Event = dropped, collect: Callable[[], object] = collect) -> np.ndarray:
+            assert dropped.wait(30)
+            collect()
+            return real_block(layout, *args)
+
+        monkeypatch.setattr(GeneMajorLayout, "_place_block", collecting)
+        store = PriorityStore.of_file(classify_anndata_path(stored))
+        store.itself = store  # type: ignore[attr-defined]
+        laying_out = store._worker._thread
+        assert laying_out is not None
+        del store
+        dropped.set()
+        laying_out.join(30)
+        assert not laying_out.is_alive()
+        for thread in threading.enumerate():
+            if thread.name == "cellucid-release":
+                thread.join(30)
+        assert mapped_files(tmp_path) == [] and scratch_folders() == []
 
 
 def test_a_dense_file_matrix_in_whole_row_chunks_is_laid_out_once(tmp_path: Path) -> None:
@@ -1102,7 +1956,6 @@ def test_rows_in_any_order_are_one_take_from_the_decoded_or_mapped_source(
     so the files can be removed and replaced on every system."""
     import h5py
 
-    from cellucid._scratch import Scratch
     from cellucid._source_arrays import Rows, Vector
 
     # h5py names the default driver "windows" on Windows (HDF5's Windows
@@ -1143,7 +1996,7 @@ def test_rows_in_any_order_are_one_take_from_the_decoded_or_mapped_source(
     scratch.close()
     assert mapped_files(tmp_path) == []
     assert folder is None or not folder.exists()
-    with pytest.raises(RuntimeError, match="closed"):
+    with refused("viewer-store-closed"):
         rows_of_matrix.take(picks)
 
 
@@ -1155,7 +2008,7 @@ def test_obs_of_every_encoding_is_cut_straight_in_served_order() -> None:
     string array -- is cut straight from the column in priority order, in
     ``CELL_CHUNK_ELEMENTS`` chunks, the position column last. anndata reads it
     back as the frame in served order, value for value."""
-    from cellucid._served_store import _served_obs
+    from cellucid.prepare_data._data import held_frame
     from cellucid.prepare_data._store import CELL_CHUNK_ELEMENTS
 
     n = CELL_CHUNK_ELEMENTS + 777
@@ -1183,7 +2036,7 @@ def test_obs_of_every_encoding_is_cut_straight_in_served_order() -> None:
     finally:
         store.close()
     order = served.obs[ORIGINAL_POSITION_COLUMN].to_numpy().astype(np.int64)
-    expected = _served_obs(obs, "obs").iloc[order]
+    expected = held_frame(obs, "obs", "obs")[0].iloc[order]
     assert list(served.obs.columns) == [*obs.columns, ORIGINAL_POSITION_COLUMN]
     assert served.obs.index.name == "barcode"
     assert served.obs.index.tolist() == expected.index.tolist()

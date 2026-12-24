@@ -9,11 +9,11 @@ You will use the Cellucid web UI to pick one of:
 - a portable **`.zarr.zip` or `.zip` archive** containing one Zarr store (v2 or v3)
 
 The same buttons open a Seurat or SingleCellExperiment `.rds`, a Loom file, a
-10x Cell Ranger `.h5` or `outs/` folder, a MatrixMarket folder and a MuData
-(`.h5mu`, MuData Zarr): {doc}`17_open_r_objects`, {doc}`18_open_loom_and_10x`
-and {doc}`19_multimodal_mudata` say what each holds.
+10x Cell Ranger `.h5` or `outs/` folder, a Xenium output folder, a SpatialData store, a
+MatrixMarket folder and a MuData (`.h5mu`, MuData Zarr): {doc}`17_open_r_objects`,
+{doc}`18_open_loom_and_10x` and {doc}`19_multimodal_mudata` say what each holds.
 
-If your dataset lives on another machine, use **Server Mode** ({doc}`04_server_tutorial`): it hands the file to the same reader in the browser.
+If your dataset lives on another machine, use **server mode** ({doc}`04_server_tutorial`): it hands the file to the same reader in the browser.
 
 ## At A Glance
 
@@ -41,17 +41,18 @@ If your dataset lives on another machine, use **Server Mode** ({doc}`04_server_t
 ## Fast Path (Wet Lab Friendly)
 
 1) Open [Cellucid](https://www.cellucid.com/).
-2) Expand **Session** in the left sidebar and find **File or folder** under
-   **Open data**.
-3) Click **Open…** and choose what you have:
+2) In the window it begins with, press **Open a file…** or **Open a folder…**.
+   With a dataset open, the same two are in the left sidebar: **Session › Open
+   data › Open…**, then **File…** or **Folder…**.
+3) Choose what you have:
    - **File…** — one `.h5ad` (of any size), one `.zarr.zip` / `.zip` archive,
      one Seurat or SingleCellExperiment `.rds` / `.rda` / `.RData`
      ({doc}`17_open_r_objects`), or one `.loom`, 10x `.h5` or `.h5mu` file
      ({doc}`18_open_loom_and_10x`, {doc}`19_multimodal_mudata`)
-   - **Folder…** — one `.zarr` store folder, one Cell Ranger `outs/` folder or
-     one MatrixMarket folder (choose the folder itself)
+   - **Folder…** — one `.zarr` store folder, one Cell Ranger `outs/` folder, one Xenium output
+     folder, one SpatialData store or one MatrixMarket folder (choose the folder itself)
    A browser's file dialog picks files *or* a folder, never both, which is why
-   **Open…** asks first. What you pick decides how it is read. Or drag the file
+   you say first which it is. What you pick decides how it is read. Or drag the file
    or folder from your file manager and drop it anywhere on the page; see
    {ref}`drop-to-open`.
 4) Wait for the dataset to load.
@@ -118,12 +119,11 @@ opens it again:
 - **From My datasets**: choose it in the menu (it reads *File* or *Folder*
   and when it was last opened), or press **Open** or **Continue** in
   **All…**.
-- **After a reload** of a tab that showed it, a notification says
-  *"cells.h5ad" was open in this tab before the page was reloaded.* with
-  **Reopen cells.h5ad**. (The page itself opens what its address names, as
-  before; the dataset the tab showed is noted in the tab's own
-  `sessionStorage`, never in the address.)
-- **Loading a session saved on it** (**State › Session › Load… › Open a session file…**) opens
+- **When you come back**, or reload the page, and it was the last dataset you
+  opened: it opens by itself behind the start window, with your work on it,
+  where the browser still lets Cellucid read it. Otherwise it is the first in
+  the window's list, and one click opens it.
+- **Loading a session saved on it** (**State › Session › Open… › Open a session file…**) opens
   it, then applies the session. When the browser still lets Cellucid read the
   file, this needs no click; otherwise the session offers **Reopen
   cells.h5ad** and is applied once you click it and the file is open.
@@ -349,8 +349,8 @@ Its **Show** button opens the Data mapping panel. See
 {doc}`13_data_mapping`.
 
 A file with no drawable `obsm` array at all is not refused either: it opens
-with every cell, field and gene, to an empty view that says **No embedding
-yet · Compute one**. Under it, the view says what `obsm` holds and why each
+with every cell, field and gene, to an empty view that says **No map
+yet · Make a UMAP**. Under it, the view says what `obsm` holds and why each
 entry was not used, for example:
 
 ```text
@@ -359,7 +359,7 @@ obsm holds: X_df (table), spatial (10,000 × 2, not representable as float32 at 
 
 The list is the useful half: a table, a sparse array, or a dense array and why
 it cannot be drawn (another row count, every cell missing, a value past
-float32 at the cell named). **Compute one** computes a UMAP in the browser
+float32 at the cell named). **Make a UMAP** computes a UMAP in the browser
 ({doc}`../h_analysis/14_compute_methods`); or fix that array, or add an
 embedding (for example `sc.tl.umap(adata)`), and open the file again
 ({ref}`no-cell-embedding`).
@@ -367,8 +367,8 @@ embedding (for example `sc.tl.umap(adata)`), and open the file again
 ## Common Failure Modes (and Why They Happen)
 
 ### “It worked for a demo dataset but not my data”
-- Your file stores no embedding: it opens to the empty view, where **Compute
-  one** makes one.
+- Your file stores no embedding: it opens to the empty view, where **Make
+  a UMAP** makes one.
 - Your Zarr ZIP is incomplete, contains multiple roots, or omits required
   `.zgroup`, `.zattrs`, or `.zarray` entries.
 
@@ -401,7 +401,7 @@ embedding (for example `sc.tl.umap(adata)`), and open the file again
   the site view the folder's files.
 - **File…** is an ordinary single-file input in Firefox and Safari, and the
   browser's file picker in Chrome and Edge (so the file can be reopened with
-  one click, {ref}`reopen-local-file`); the same names are offered and the
+  one click, {ref}`reopen-local-file`), which shows every file; the
   same validation applies in all four. Where a browser policy blocks those
   pickers, the same click opens the file inputs instead.
 - **Permission prompts**: if you deny folder access, Cellucid cannot read files.
@@ -452,7 +452,7 @@ Use this like a checklist. Most issues are diagnosable in < 2 minutes.
 
 ---
 
-### Symptom: “The view says No embedding yet”
+### Symptom: “The view says No map yet”
 
 **Likely causes**
 - `obsm` holds no dense numeric array with one row per cell: only tables
@@ -472,7 +472,7 @@ Use this like a checklist. Most issues are diagnosable in < 2 minutes.
   ```
 
 **Fix**
-- Press **Compute one**: a UMAP is computed in the browser, with what it needs
+- Press **Make a UMAP**: a UMAP is computed in the browser, with what it needs
   first, and becomes the view ({doc}`../h_analysis/14_compute_methods`).
 - Or compute an embedding in Python: `sc.tl.umap(adata)` writes the plain
   `X_umap`, which this picker reads as written.
@@ -491,7 +491,8 @@ Use this like a checklist. Most issues are diagnosable in < 2 minutes.
 **Fix**
 - Turn the array on, and for a wide array choose its columns, in **Session ›
   Data mapping**, mark it **Default** if every new view should show it, and
-  press **Apply**. A view shows it once you choose it in **View N shows**
+  press **Apply**. A view shows it once you choose it in **Map**, at the
+  top of **Coloring & filtering**
   (or it is the default). See {doc}`13_data_mapping`.
 
 ---

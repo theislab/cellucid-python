@@ -79,7 +79,7 @@ with the launch defaults you stored in `uns['cellucid']`.
   window).
 - `dataset_name`, `dataset_description`, `citation_text`/`citation_url` and
   `source_name`/`source_url` say what the dataset is and how to cite it.
-- `dataset_id` is stable: sessions and community annotations are keyed on it, so
+- `dataset_id` is stable: community annotations and catalogs are keyed on it, so
   keep it the same when you replace the store with a new version.
 
 ## Troubleshooting

@@ -6,7 +6,7 @@
 Cellucid starts in **Points**. Choose **Volumetric smoke cloud** only when a
 density-shaped overview is more useful than individual-cell inspection. The
 dropdown labels it `(beta)` and the sidebar tags it `Beta`: it is slower than
-points, and figure export cannot reproduce it.
+points, and a figure draws it in PNG and Hybrid SVG only.
 
 ## Choose the representation before tuning it
 
@@ -38,7 +38,7 @@ Use **Visualization → Render mode**:
 A pill reading `Beta` sits beside the `Render mode` label and is shown only
 while smoke is the selected mode. It names the maturity of the selected option,
 not of the control, so `Points` never wears it, and its hover text reads
-`Volumetric smoke cloud is in beta: it is slower than points, and figure export cannot reproduce it.`
+`Volumetric smoke cloud is in beta: it is slower than points, and a figure draws it in PNG and Hybrid SVG only.`
 Smoke is the only thing in Cellucid carrying a maturity tag; see
 {doc}`../a_orientation/04_ui_glossary_terminology`.
 
@@ -63,12 +63,23 @@ Its relevant controls are:
 
 - `Point size`, then **Depth cues:** `3D lighting`,
   `Atmospheric fog`, and `Perspective size scaling`. `Point size` is a
-  logarithmic slider, not a percentage, and a dataset opens at the size its cell
-  count implies rather than at a fixed default — which is why the same slider
-  position looks different on a 3,696-cell trajectory and on an atlas.
+  logarithmic slider, not a percentage, and a dataset opens at the size whose
+  cells, together, cover the embedding's area once (unless its saved session
+  or published view sets one) rather than at a fixed default — which is why the
+  same slider position looks different on a 3,696-cell trajectory and on an atlas.
+  While a view shows a tissue of spots whose width the file says, they are drawn
+  at their true size ({doc}`10_tissue_sections`).
+  Likewise, until you move `3D lighting` or `Atmospheric fog` yourself, each
+  view has those of the dimension it shows: 0 in 1D or 2D, so its cells are
+  flat dots of exactly the legend's colors, and 60 and 50 in 3D, where both
+  are depth cues. They change with the view when you switch its dimension, and
+  the sliders show the selected view's. Once you move a slider, your value
+  holds in every view until you undo it, reset the display or open another
+  dataset. A saved session or published view keeps
+  what it was saved with.
   With `Perspective size scaling` a cell is a ball of one size in the
   embedding's space, so a cell near the camera is drawn larger, up to
-  160 pixels across (or the GPU's own largest point, where that is smaller).
+  160 pixels across on any screen (or the GPU's own largest point, where that is smaller).
   However near the camera comes, every cell is drawn whole and opaque and can
   be picked, on screen and in a figure alike.
 - **Shader quality** `Full (lighting + fog)`, `Sculpted (soft 3D light)`,
@@ -102,13 +113,18 @@ Its relevant controls are:
   pointing at. Both are checkboxes; **both start off, and turn on by
   themselves** when a frame drawing every cell is measured slower than 33 ms
   (30 frames a second) on this device, once per opening, and stay on only if
-  the frames drawn with them are then measured faster; otherwise they go off
-  again until the view moves (the Performance tip says what was measured). A small dataset stays under it on ordinary
+  the frames drawn with them are then within those 33 ms, or at least twice as
+  fast. Otherwise every cell is drawn again, and they are tried again once the
+  view moves, unless the cells are not what makes frames slow here (the
+  Performance tip says what was measured). A small dataset stays under it on ordinary
   hardware, and below 1,000 cells level of detail stays off whatever is
-  measured (every level would be every cell); culling is tried only where some
-  cells lie outside the view, so a small dataset shown whole is not measured
-  at all. Turning either
-  off yourself is a choice that stands for the page. Ticking
+  measured (every level would be every cell), and culling is tried alone, only
+  where some cells lie outside the view, so a small dataset shown whole is not
+  measured at all. Turning either
+  on or off yourself is a choice: it stands until you open a session or a
+  published view, which brings its own, and it is saved with your work. What the
+  page turned on by itself is saved as automatic, so a session or a link opened
+  on another device is measured there. Ticking
   `Level of detail (LOD)` makes the `Force LOD level` slider directly beneath
   it usable; while the checkbox is clear the row stays where it is, grayed out
   (it does not appear and disappear, so nothing under it moves when the page
@@ -137,6 +153,29 @@ setting, see
 For large datasets, begin here and use
 {doc}`../n_benchmarking_performance/03_large_dataset_best_practices`.
 
+(which-cell-lies-on-top)=
+### Which cell lies on top
+
+Where dots lie over each other you see the one on top. In 3D that is the one
+nearest to you. In 1D and 2D none is nearer, nor in 3D of cells at one place, so
+chance decides: each cell has a place in one random order, the one that also says which cells a level of detail
+draws first. Of cells at one place each is as likely to lie on top as another,
+whatever its group, its value and its row in the file: two samples of equal
+size that cover the same places each show at about half of them, also when one
+is stored after the other.
+
+The random order is fixed, so the same cells on the same map give the same
+picture at every opening: with `Level of detail` on or off, after a filter was
+set and removed, in every view beside the first, and in figures. A click names the cell you see.
+
+Three things lie above that order, whatever it says:
+
+- highlighted cells, over all others;
+- the cells a field has a value for, over the gray ones without;
+- small groups over larger ones, if you turn on {ref}`small-groups-on-top`.
+
+In a crowded place most cells are still covered. `Density ink`, next, shows them all.
+
 ## Density ink
 
 `Density ink` is the fifth choice of **Shader quality**, in **Visualization**
@@ -159,8 +198,23 @@ Use it:
 
 Choose `Full` or `Light` instead to pick out single cells or a rare population
 of a few cells (a lone cell is a pale touch of ink), and treat the picture as a
-picture: how dark a place is depends on the view, as the next paragraph says.
-It is not a density estimate you can quote.
+picture: how dark a place is depends on the view, as the paragraph after the
+figures says. It is not a density estimate you can quote.
+
+```{figure} ../../../_static/screenshots/web_app/window-density-ink.svg
+:alt: Placeholder for a screenshot of the whole window in Density ink: the Suo atlas in 2D, colored by cell type, drawn as ink that adds up where cells crowd, and the sidebar with the Ink strength slider under Shader quality.
+:width: 480px
+
+A whole atlas in `Density ink`: the dark places are where most of its cells
+lie, and where two cell types overlap the ink is between their colors.
+```
+
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-dark.svg
+:alt: Placeholder for a screenshot of the same window in the dark theme.
+:width: 480px
+
+On a dark background the same ink is light: the crowds glow.
+```
 
 **How dark is dark.** The ink is relative to what the view shows. Cellucid
 finds how dense the place around a typical cell of the view is (over small
@@ -181,10 +235,40 @@ go away with it:
 | UI label | Initial value | Meaning |
 |---|---|---|
 | `Ink strength` | 50 / `1.00×` | How deep the ink is, from `0.25×` to `4.00×` on a logarithmic slider: the middle is `1.00×`, where the typical place is 85% inked, and the strength doubles every quarter of the track (`0.50×` at 25, `2.00×` at 75). Below `1.00×` the ink is paler and only the most crowded places are dark; above it every cell is darker and the crowds saturate. The readout is the strength. The (i) beside it explains the look. |
-| `Mix` | `Values` | Shown only while the view is colored by a continuous field (a gene, or a numeric column). `Values` colors a place with the color map at the **mean value** of its cells, so every color you see is on the legend. `Colors` mixes the cells' own colors instead, which can fall between the map's colors: the mean of viridis's purple and yellow is a gray-green no cell has. A categorical field always mixes the colors of its categories (the row is hidden then). |
+| `Mix` | `Values` | Shown only while the view is colored by a numeric field or a gene. `Values` colors a place with the color map at the **mean value** of its cells, so every color you see is on the legend. `Colors` mixes the cells' own colors instead, which can fall between the map's colors: the mean of viridis's purple and yellow is a gray-green no cell has. A categorical field always mixes the colors of its categories (the row is hidden then). |
 
 Colors are mixed in linear light, as light mixes: where a red group and a green
 group overlap the ink is yellow, not a muddy brown.
+
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-strength-low.svg
+:alt: Placeholder for a screenshot of Density ink on cell type with Ink strength at its lowest, 0.25×: the ink is pale and only the most crowded places are dark.
+:width: 480px
+
+`Ink strength` at `0.25×`: only the crowds are left.
+```
+
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-strength-high.svg
+:alt: Placeholder for a screenshot of Density ink on cell type with Ink strength at its highest, 4.00×: every cell is darker and the crowds saturate.
+:width: 480px
+
+At `4.00×` the sparse cells show too, and the crowds no longer differ.
+```
+
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-mix-values.svg
+:alt: Placeholder for a screenshot of Density ink on the gene CD14 with Mix at Values: where cells overlap their expression is averaged and the average colored.
+:width: 480px
+
+A gene with `Mix` at `Values`: every color is on the legend, the mean of the
+cells there.
+```
+
+```{figure} ../../../_static/screenshots/web_app/window-density-ink-mix-colors.svg
+:alt: Placeholder for a screenshot of the same CD14 view with Mix at Colors: where purple and yellow cells crowd the ink is a gray-green no cell has.
+:width: 480px
+
+The same view with `Mix` at `Colors`: the gray-greens are mixtures, not values
+on the legend.
+```
 
 ### What each kind of cell adds
 
@@ -203,8 +287,8 @@ group overlap the ink is yellow, not a muddy brown.
   along each line of sight. `Atmospheric fog` makes distant cells add less ink;
   `3D lighting` does not apply.
 - **Highlighted cells** are drawn over the ink, with `Light`'s flat ring, held
-  still. **Clicking** picks the front-most cell under the pointer, as in every
-  look.
+  still. **Clicking** picks the cell the points would show under the pointer, as in
+  every look.
 - **Level of detail** draws fewer, larger points; each carries the ink of the
   cells it stands for, so the picture keeps its weight at every level.
 
@@ -253,7 +337,7 @@ for `Full`. The numbers are in
 Smoke draws the **currently visible** cells as a lit, semi-transparent cloud,
 colored by the active field: each region of the cloud takes the mean display
 color of the cells there, so a categorical field tints each cluster in its
-legend color and a continuous field blends its colormap. Density sets how
+legend color and a numeric field blends its colormap. Density sets how
 opaque a region is; the color says which cells produced it.
 
 ```{figure} ../../../_static/screenshots/web_app/window-smoke-cloud.png
@@ -270,6 +354,12 @@ A 2D or 1D embedding, or a 3D one that happens to be flat, has no thickness
 along its missing axes. Smoke spreads such a cloud into a soft slab (a soft
 tube for 1D) of fixed thickness rather than drawing a sheet a ray would step
 straight over, so a 2D embedding renders as a thin, evenly lit layer.
+
+Centroid labels stand over the cloud where they stand over the points, and
+follow the camera. Everything else drawn on or between cells is left out while
+smoke is on: highlighted cells, connectivity edges, centroid points, the vector
+field and the PAGA graph. A figure of the view holds the same, as PNG or Hybrid
+SVG ({doc}`../k_figure_export/06_edge_cases`).
 
 ## Smoke controls: exact current inventory
 
@@ -307,6 +397,11 @@ noise resolution, and a recorded readout reproduces an appearance.
 
 Only `Grid density` rebuilds the volume and `Noise detail` regenerates the
 noise; every other control applies on the next frame.
+
+The noise is made over many frames, seconds at `128³` on a software renderer.
+Until it is ready the cells stay drawn as points, and a line under
+`Render mode` says how far it is (`Preparing the smoke… 40%`, then
+`Drawing the smoke…` until the first frame of the cloud, when the line goes).
 
 ## What is rebuilt, and when
 

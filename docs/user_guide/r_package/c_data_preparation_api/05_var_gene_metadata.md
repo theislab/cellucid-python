@@ -46,6 +46,20 @@ taken -- and a message says what changed:
 Gene names: 1 duplicate name was made unique, e.g. 'MATR3' → 'MATR3-1'.
 ```
 
+What each gene was called is kept in the store's `var`, as
+`cellucid_original_name`, so that the viewer still knows a name of two genes from
+a gene's own ({ref}`gene-names-shared`). A Seurat object keeps no such record: Seurat
+makes the names unique as it reads a file (`MATR3.1`), and they are taken as they are.
+
+The same holds for a SingleCellExperiment whose row names repeat a gene (10x
+symbols, `rownames(sce) <- rowData(sce)$Symbol`): `cellucid_prepare()`,
+`cellucid_view()` and `cellucid_apply_session()` read it as it is, and the
+object keeps its own row names. A Marker genes result of both genes is not
+written into it: its `pts` is a data frame, which every reader takes as
+scanpy's frame (zellkonverter, the web app), and whose row names name each
+gene once. cellucid-python and the web app's Save AnnData write such a
+result as scanpy does, the name each time.
+
 Without `var`, the store holds a `var` data frame with the gene names and no
 columns.
 
@@ -70,7 +84,8 @@ rule the viewer reads it with:
 - integer values name genes by their digits (`7157L` is `"7157"`);
 - a double or logical column cannot name genes and is refused
   (`var column 'score': floating-point values cannot name genes.`);
-- an empty value (`NA` or `""`) takes the row's var index name;
+- an empty value (`NA` or `""`) takes the row's var index name, after the
+  index was made unique;
 - repeated names are made unique as above.
 
 The column is stored unchanged, and the viewer applies the last two rules when

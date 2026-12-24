@@ -51,7 +51,7 @@ Most Cellucid analyses are framed around:
 
 - **Highlight pages** (independent groups of highlighted cells)
 - **Visibility** (filters/outliers)
-- **Variables** (categorical obs, continuous obs, gene expression)
+- **Variables** (categorical fields, numeric fields, gene expression)
 
 The comparison module listens to state events:
 - `page:changed` (pages added/removed/renamed/switched)
@@ -67,7 +67,7 @@ This is why highlight pages are treated as first-class state: they are analysis 
 ## Code map (analysis directory)
 
 Analysis lives under:
-- `cellucid/assets/js/app/analysis/`
+- `cellucid/assets/js/app/analysis/` (its `README.md` says what each folder and module owns, and where to start)
 
 Key entry point:
 
@@ -79,11 +79,12 @@ Subdirectories (high-level):
 - `analysis/core/`: plot plugin contract, validation, the plot registry
 - `analysis/operations/`: the analyses' operations, their CPU backends and a worker's analysis tasks (`worker-tasks.js`); the pool that runs them is the app's one worker pool, `app/worker-pool/`, shared with the kernel programs
 - `analysis/data/`: data layer and streaming gene loader
-- `analysis/stats/`: statistical tests, corrections, result formatting; the special functions behind their p-values are `numerics/special.js` and their order statistics `numerics/order-stats.js`, shared with Compute's kernels, and every elementary function is `numerics/det-math.js`'s, so a value is the same bits in every engine
+- `analysis/stats/`: statistical tests, corrections, result formatting, and differential expression across samples (`across-samples.js`: which cells make a sample, `sample-units.js`; its model, `sample-design.js`; one read of every gene, summed a sample, `unit-sums.js`; the fit, `pseudobulk.js` or `quasi-likelihood.js`, on `numerics/linear-models/`, whose design Milo's kernel makes too; why, in {doc}`37_decisions_analysis`); the special functions behind their p-values are `numerics/special.js` and their order statistics `numerics/order-stats.js`, shared with Compute's kernels, and every elementary function is `numerics/det-math.js`'s, so a value is the same bits in every engine
+- `analysis/enrichment/`: Enrichment on another analysis's result, or on the gene programs of Compute (`compute/program-reads.js`): the source's groups as columns of gene values (`enrichment-source.js`), the kinds of library file they are tested against, each declared once (its option, its words) with the methods that read it (`enrichment-library.js`), the run in two steps on the workers (`enrichment-run.js`), what decides its numbers, a file's sets on the result's genes among it (`enrichment-steps.js`), the table and its CSV (`enrichment-table.js`), what it says (`enrichment-words.js`), and the record of a saved AnnData (`enrichment-record.js`); the arithmetic is `numerics/enrichment/`
 - `analysis/plots/`: plot infrastructure and types
-- `analysis/ui/`: UI manager, analysis-type UIs, floating windows, shared UI components
-- `analysis/shared/`: plot theme, debug utils, cleanup utilities, the run tuner, the plot panel (`plot-panel.js`), a Marker genes result as scanpy keeps it (`rank-genes-groups.js`), the gene families (`gene-sets.js`), the order the dot plot's and the Marker genes heatmap's groups take from their field's dendrogram (`dendrogram-order.js`, reading the record through `data/anndata/dendrogram-record.js` and the comparison module's `readUns`, stored or computed alike)
-- `analysis/options/`: the analyses' list (`analysis-modes.js`), the accordion's rows (`analysis-rows.js`), each analysis's options schema, the option kinds (`option-schema.js`) and the form that draws every kind (`render-options-form.js`: a kind that names what the data holds, `latent`, `graph`, `expression`, `labeling`, `genes`, `result`, `pseudotime`, is one select listed by the context call `DATA_CHOICES` names; a choice the data rules out is disabled with its reason, `unusable`; a root, `cell`, is `ui/components/cell-control.js`, and some categories of a field, `categories`, `ui/components/categories-picker.js`)
+- `analysis/ui/`: UI manager, analysis-type UIs, floating windows, shared UI components (the plot panel is `components/plot-panel.js`)
+- `analysis/shared/`: plot theme, debug utils, cleanup utilities, the run tuner, the cells a run takes as Run is pressed (`held-cells.js`), the cells and values it reads of them (`run-cells.js`), what a result was computed on, by which version of what (`result-provenance.js`; {ref}`compute-record-analysis-code`), the results an AnnData keeps in `uns`, each kind by its record (`analysis-records.js`: a Marker genes result as scanpy keeps it, `rank-genes-groups.js`, by the names of `scanpy-names.js`, and an Enrichment result), the gene families (`gene-sets.js`), the order the dot plot's and the Marker genes heatmap's groups take from their field's dendrogram (`dendrogram-order.js`, reading the record through `data/anndata/dendrogram-record.js` and the comparison module's `readUns`, stored or computed alike)
+- `analysis/options/`: the analyses' list (`analysis-modes.js`), the accordion's rows (`analysis-rows.js`), each analysis's options schema, the option kinds (`option-schema.js`) and the form that draws every kind (`ui/components/render-options-form.js`: a kind that names what the data holds, `latent`, `graph`, `expression`, `labeling`, `genes`, `result`, `pseudotime`, is one select listed by the context call `DATA_CHOICES` names; a choice the data rules out is disabled with its reason, `unusable`; a root, `cell`, is `ui/components/cell-control.js`, some categories of a field, `categories`, `ui/components/categories-picker.js`, and two of them compared, `comparison`, each named as the reference or the test, `ui/components/comparison-control.js`)
 
 ---
 
@@ -151,14 +152,24 @@ changes a number. The operations are:
   or more. A Compute run's summary takes the medians its kernel names
   (`kernel.medians`, batch mixing's iLISI and cLISI) by `COMPUTE_MEDIAN`, one
   selection a worker, before the summary (`compute/order-statistics.js`).
+- a gene's counts averaged over each cell and its neighbors in a graph
+  (`COMPUTE_NEIGHBOR_MEANS`, `operations/neighbor-means.js`), for RNA velocity's
+  phase portrait, always in a worker.
 - the Genes panel's hierarchical clustering (`COMPUTE_PAIRWISE_DISTANCES` in
   row blocks across the pool, then `COMPUTE_AGGLOMERATION` in one worker,
   `numerics/hierarchy.js`, the one module the Compute dendrogram uses too:
   scipy's linkage and leaf order, pandas' Pearson), always in the workers.
   The dot plot's own group order, without a dendrogram, is clustered by the same
-  engine (`genes-panel/clustering-engine.js` `clusterMatrix`), in the workers too.
-  Either takes for its groups the order and tree of the field's dendrogram when it
-  has one whose leaves are its groups (`shared/dendrogram-order.js`);
+  engine (`genes-panel/clustering-engine.js` `clusterMatrix`), in the workers too,
+  and so are the rows and columns of Compare results' heatmap, by a tree.
+  The first two take for their groups the order and tree of the field's dendrogram when it
+  has one whose leaves are those groups (`shared/dendrogram-order.js`);
+- the linear models of a test across samples (`FIT_SAMPLES`): one fit of every
+  gene for the run, or one a category when each category of a field is tested by
+  itself, several categories at once. By edgeR's quasi-likelihood the fit is
+  five steps (`FIT_SAMPLES_AS_COUNTS`), two of them over the genes in tasks of
+  256, so one category uses every worker too. The genes are read and summed once
+  before them, whatever the number of categories;
 - per-cell CSV files (`COMPUTE_CSV_EXPORT`, `operations/csv-export.js`): each
   worker writes a range of rows as a Blob, joined after the header.
 
@@ -211,6 +222,12 @@ Every gene and observation-field load goes through one download scheduler
   it (`setSourceRequestConcurrency`): six to an HTTP/1.1 host until a reader
   says otherwise, the host's streams over HTTP/2 or HTTP/3, and no bound for a
   source whose reads cost no request (a local file).
+- **A read that needs others first.** A gene shown normalized needs each cell's
+  total: when they are not kept yet, every gene is summed, in `bulk` reads of
+  their own. The gene waits for them through the `aside` its `start` is given,
+  and holds no place meanwhile; holding one, it would keep back the reads it
+  waits for, for ever. Canceled while it waits, it ends at once. A new read
+  that asks for another inside its own `start` does the same.
 - **Reads ahead, straight to the workers.** A run that streams genes
   (markers, DE, the dot plot: `analysis/shared/gene-stream-runner.js`) hands them to the workers in tasks
   of several genes, and reads the tasks queued after the ones being computed,
@@ -262,7 +279,9 @@ Every gene and observation-field load goes through one download scheduler
   deadline: a task is one synchronous call with no progress to measure, so a
   bound would only turn a slow success (10M cells on few cores) into a
   failure of every window's tasks. A task stops through its signal, and a
-  worker that does not come back from a canceled task is replaced. A
+  worker that does not come back from a canceled task is replaced
+  (`ABANDONED_TASK_GRACE_MS`), judged a turn after that time is up: an
+  answer that waited while the page was busy keeps its worker. A
   failed task's error reaches the caller with its class
   (`utils/error-wire.js`).
 - **Progress.** Every read is reported to the read activity log
@@ -291,24 +310,44 @@ Plots are managed via:
 - one plot panel (`app/analysis/ui/components/plot-panel.js`, `createPlotPanel`) for every
   plot shown as a preview and, on Expand, in the expanded view: it owns the two
   render slots, the expanded view and its teardown, the Expand button and the
-  PNG, SVG and CSV exports; its owner (a form-based analysis, Detailed,
+  PNG, SVG, PDF and CSV exports; its owner (a form-based analysis, Detailed,
   Compute's diagnostics) says what is drawn. `FormBasedAnalysisUI` makes its
   panel in `_createPlotPanel` and draws through it from `_renderPreviewPlot` and
   `_renderModalPlot`; a mode that overrides those draws through the panel too,
-  which also writes its PNG, SVG and the CSV of its table. The expanded view
+  which also writes its PNG, SVG, PDF and the CSV of its table. A mode says in
+  `_marksOf` what a press on its plot's marks does, and every drawing, one after
+  a changed option too, puts that on the plot (`_paint`); what a mark says when
+  pointed at is the plot type's own label. The expanded view
   offers a pane only while it holds something (`ui/components/modal.js`
   `offerPanes`): an analysis leaves a pane with nothing to say empty, with no
-  placeholder sentence, and the view does not offer it
+  placeholder sentence, and the view does not offer it. The view has the
+  window's room less a margin and stands its statistics beside the plot or under
+  it (`statisticsBeside`), by the stylesheet's own shares (`_modals.css`); a
+  script writes only what a person gave (`SPLITS`, `shared/analysis-view-sizes.js`).
+  What a press in it did is said on one line at the button
+  (`ui/components/press-answer.js`): an owner's file of its own goes through
+  `_fileRow`, which refuses it of a result out of date
 - one picture engine (`app/analysis/plots/plot-picture.js`):
   `pictureOfDrawing(drawing, {width, height, format, signal})` draws a drawing
   (`{plotType, pageData, options}`) through the same render slot and plot type
   the panel draws with, in a host of its own outside the view, waits for what
   the draw finishes later (the point layer's images), takes the image
-  (`plotly-loader.js` `imageOf`, which the panel's PNG and SVG use too) and
-  purges; pictures are drawn one at a time. An image of a plot is made from its
-  SVG loaded through a data URL, in every engine. Each analysis says what it
-  draws with `figureOf(result)` (the dot plot's at a size: its dots sized to the
-  picture), and `figure(size)` on a shown analysis answers its drawing. Each
+  (`plotly-loader.js` `imageOf`) and purges; pictures are drawn one at a time.
+  An image of a plot is made from its SVG loaded through a data URL, in every
+  engine. A plot's file is such a picture as a figure's panel (`plots/plot-file.js`
+  `plotFileOf`): at its printed size (`shared/plot-file-size.js`, one for the
+  page), on paper (`PAPER_PLOT_THEME`, given to the drawn plot as a change of
+  the app's theme is), and, from the panel's buttons, in the view the person
+  made of the plot shown (`plots/plot-view.js`: zoomed axes, groups switched
+  off, scrolled rows). Its points are drawn at its resolution, an SVG's too. A plot
+  type whose names need room says the least box that holds them
+  (`leastSize(pageData, size)`), and one drawn too low for the legend above it is
+  drawn again as high as that needs (`plots/legend-room.js`): the file is no
+  smaller, and says so. A plot of a
+  result another version of Cellucid computed says that in its file (`otherVersion`:
+  the PNG's `Description`, the SVG's `<desc>`). The buttons
+  and `analysis.export` make it the one way. Each analysis says what it draws with
+  `figureOf(result)`, and `figure(size)` on a shown analysis answers its drawing. Each
   plot type says what one of its marks stands for (`marks`: `'cells'` or
   `'groups'`, `marksOf`), as each Compute diagnostic does
   (`DIAGNOSTIC_BUILDERS[id].marks`), which the agents' data guard reads
@@ -316,26 +355,51 @@ Plots are managed via:
   draw: the scatter plot's density grid on an analysis worker or in slices
   (`plotly-density-bins.js`, Plotly's own binning ported), a categorical plot's
   counts in slices (`countsCategories`), a heavy plot's margins from a light
-  figure of the same axes (`marginFigure`: the composition bars, the category
-  heatmap), so Plotly draws once. A figure is built in one task and drawn in the
+  figure of the same axes (`marginFigure`: the composition bars), so Plotly
+  draws once. Every plot of rows and columns (the heatmaps, the dot plot and
+  its matrix and violins, the enriched sets, communication's two plots) says its
+  margins itself: `plots/grid-frame.js` places the names, the trees, the brackets,
+  the color bar and the size key for the box, on the page and in a file, and says
+  the room the plot takes in a panel (`roomOfGrid`). A figure is built in one task and drawn in the
   next (`PlotFactory.render`, the volcano's `render`). The dot plot's dots are
   the point layer's one image and its rows the y axis's ticks. Every axis a plot
   draws categories on says its type (`category`), so groups named by numbers
   keep their order. Each draws the picture Plotly drew before; the browser
   specs `analysis-scatter-density-identity` and `analysis-point-layer-identity`
   compare the two
+- names beside points (a volcano's genes) are placed by `utils/label-places.js`,
+  the same places on every engine; a plot type that names points passes them in
+  the order they matter, the person's own first
+- one line at Run for every form, an analysis's and a Compute row's
+  (`app/ui/components/run-line.js` `createRunLine`): why Run is off or what the run
+  will take, then the run itself (`app/jobs/job-watch.js` puts a job in its words),
+  with Cancel on Run's right end. An analysis without a Run says its run on its
+  result line, where a first pass on screen that the run refines comes before it. `_sayRun` of `base-analysis-ui.js` and `form-based-analysis.js` is
+  where a panel is told; no analysis draws a progress of its own. What keeps Run off
+  is a sentence where something is still to be chosen, and `{asSet}`
+  (`shared/run-refusals.js` `refusedAsSet`) where what is chosen cannot run
 - one result line under Run for every analysis
   (`app/analysis/ui/components/result-line.js`, owned by `base-analysis-ui.js`
   `_getResultLine`): an analysis says its result through
-  `_showResultSummary({text, tone, facts, actions})` (a few words of a known
-  length; each fact a label and its sentence, shown in the line's (i); the
+  `_showResultSummary({text, tone, facts, actions})` (what was found first,
+  in a few words, or in several wordings, the fullest first; each fact a label and its sentence, shown in the line's (i); the
   buttons that act on the result), and the base adds out of date, a first pass,
   the cells used and how the open cells were chosen. An analysis draws no chip,
   no result line and no stale chip of its own
+- an analysis without a Run (Quick, Detailed) follows its settings through one
+  base (`ui/analysis-types/base/following-analysis.js`): it takes its cells once
+  for each choice, keeps them while a filter changes, and ends its line with
+  **Draw again** while the view shows others
+  ({ref}`why <analysis-followed-stays-as-drawn>`)
 
 Theme integration:
 - CSS variables must be resolved into concrete colors for Plotly.
-- Centralized in `analysis/shared/plot-theme.js` and updated on `cellucid:theme-change`.
+- A plot type reads them in one place, `getPlotTheme()` (`analysis/shared/plot-theme.js`), while it builds its traces
+  and its layout, and names nothing for a later change: a build is in one theme (`inThemeOf`), the app's on the page and
+  white paper's for a file.
+- On `cellucid:theme-change` the render slot draws each plot in sight again from its own payload, behind the one shown,
+  and shows it once it is whole; a plot closed or scrolled away is drawn when it is next seen
+  ({ref}`why <analysis-theme-drawn-again>`).
 
 ### 5) Memory and cleanup
 
@@ -381,28 +445,46 @@ person's changes in a panel or a window are recorded by observation
 
 What the analyses hold is the `analysis` state domain
 (`app/state/domains/analysis.js`): the floating windows (mode, title,
-settings, result) and the docked panel's
-open mode with every opened mode's settings and result. A result is kept as
+settings, result) and, of the docked panel, the settings and result of every
+mode something was chosen or computed in (`BaseAnalysisUI.isAsOpened` tells
+one only opened, which is left out; the first step on it says what it had
+opened with, {doc}`29_action_layer_domains_and_history`). A result is kept as
 the analysis exported it (`analysis/shared/analysis-result-session.js`: JSON
 and typed arrays, the arrays by reference) and put back as it was, never
-computed again by a restore. A share that leaves results out writes each as
+computed again by a restore. An analysis encodes its shown result once, and
+again only when the result or its plot options change
+(`FormBasedAnalysisUI.exportResult`): a rename changes the names in it and no
+array (`analysis/shared/result-names.js`; the run's own names go to the
+provenance's `names`). The history captures the analyses with
+every step, and the same arrays each time are compared by reference and
+hashed once. A share that leaves results out writes each as
 the record of a result left out (`leftOutResultOf`: its kind and what it was
 computed on, no payload); once that session file or saved state is shown,
 `session/recompute-results.js` runs each analysis at the head whose result was
 left out again through `analysis.run` (origin `session`, an ordinary step),
 compares what the new result was computed on with the shared one
-(`result-provenance.js` `staleReasons`) and says why where they differ. Only
-opening does this, never a jump; an analysis that is not shown is refused
+(`result-provenance.js` `staleReasons`), and which version of Cellucid made the
+shared one, and says why the two may differ. A result
+made again so, or by a step applied again (`history.stepAgain`), reads its library
+file's genes by the table of gene names its record names (`genesBy`), as a
+computed result does by its recipe. Only opening does this, never a jump; an analysis that is not shown is refused
 (it cannot draw) and keeps its record, so the next opening tries again. A
 restore reopens the windows from their descriptors
 (`createFromSessionDescriptor`) and hands the docked panel its record
-(`importSessionState`) only when they differ. Where each window stands, its
-size, whether it is folded and the sizes remembered per analysis are page
-layout: the `layout` domain holds them (`layout.analysis`, read and put back
-through `exportWindowPlaces` / `applyWindowPlaces` and
-`exportViewSizes` / `importViewSizes`), so the window actions that only move,
-resize or fold a window touch `layout`, and opening, copying or closing one
-touches both. A session file holds the domain
+(`importSessionState`) only when they differ. Which row of the panel is open,
+what of an options form is open (**More options** and the groups in it), where
+each window stands, its size, whether it is folded and the sizes remembered per
+analysis are page layout: the `layout` domain holds them
+(`layout.analysis`, read and put back through `getOpenMode` / `openMode`,
+`exportFolds` / `applyFolds`, `exportWindowPlaces` / `applyWindowPlaces` and
+`exportViewSizes` / `importViewSizes`), so opening a row or an option group and
+the window actions that only move, resize or fold a window touch `layout`, and opening, copying or
+closing a window touches both.
+
+An analysis opened again shows the pages chosen in it; one no page was chosen
+in follows the pages the analyses share
+(`AnalysisUIManager._pagesFor`). An analysis that is not shown takes them when
+they change, inside that change's step, never when its row is next opened. A session file holds the domain
 like every other ({doc}`29_action_layer_domains_and_history`,
 {doc}`10_sessions_persistence_and_serialization`).
 
@@ -413,7 +495,7 @@ like every other ({doc}`29_action_layer_domains_and_history`,
 ### 1) Variable selection + mutual exclusion
 
 Many analysis UIs treat variable selection as mutually exclusive:
-- categorical obs vs continuous obs vs gene expression
+- categorical fields, numeric fields or gene expression
 
 When adding new modes, be explicit about:
 - which variable types are accepted
@@ -471,6 +553,12 @@ these properties, and each one is pinned by a test:
   {doc}`37_decisions_analysis`). Results are bit identical to the
   sort-based definition (`tests/analysis-engine-rank-kernel-identity.test.mjs`,
   `tests/statistical-tests.test.mjs`).
+- **The exact Wilcoxon p-value is a function of the same tie blocks.** Under
+  `exact` the rank pass hands each block of cells that share a value, in
+  ascending order, to one `ExactRankSum` a thread (`operations/exact-rank-sum.js`),
+  then asks it for the p and the score of each group: it reads no gene again and
+  holds no cell. What it counts, and where it approximates:
+  {doc}`37_decisions_analysis`.
 - **Page membership is recomputed only when the page changes.**
   `DataLayer` keeps each page's membership and digest beside the structure it
   came from (the page, its group list, each group, its `enabled` flag, its
@@ -496,8 +584,29 @@ these properties, and each one is pinned by a test:
   value is scanpy's bit for bit (tests `analysis-fold-change-scaled-data`, the
   scanpy parity fixture). On E-ANND-5, cells 0–399 against 400–799 over
   33,538 genes: 32 infinite or NaN fold changes before, none after. Such means
-  also show the matrix is not log1p: the user guide's DE page says to set
-  **Values** to **As stored** under Data mapping. Python and R compute no DE.
+  also show the matrix is not log1p, and the data mapping then reads it as
+  stored (`storedValueFacts` `notLog1p`). Python and R compute no DE.
+
+- **What the change is called** is one function's word (`changeNames`,
+  `stats/differential-words.js`): the axis, the columns, a cutoff, a file's
+  column and an agent's rows all take it from the run's `foldChange.mode`. Of
+  means as stored it is no "fold change" (why: {doc}`37_decisions_analysis`).
+- **Which log1p a change undoes, and why**, is one record a result carries,
+  `foldChange: {mode, base, by}`, made once before the run
+  (`foldChangeChosen`, `operations/gene-statistics.js`, of the choice and of how
+  the matrix is read: `DataLayer.foldChangeOf`). How a matrix is read is decided
+  in one place for every caller, `readingOfLog1p(record, probe)`
+  (`data/data-mapping.js`); `matrixLog1p` (`data/data-mapping-candidates.js`)
+  adds what a person set, and gene selection asks the same function. `by` is
+  `values`, `record`, `assumed`, `negative` or `set`, of the reading; `run` where
+  the analysis logged the counts itself; `chosen` where **Fold change from** is
+  not Automatic; null where it is not known or a model made the change. The form
+  (`changeAhead`), the step and the methods text (`changeTaken`), the result's
+  Statistics and its caution (`changeName`, `changeCaution`), an enrichment ranked
+  by the change, an agent's `foldChange` and a saved object's
+  `analyses_applied` (`fold_change`) all read that record. An analysis that reads
+  another number of the matrix (the Dot plot's means, a score) undoes nothing and
+  has none.
 
 ---
 

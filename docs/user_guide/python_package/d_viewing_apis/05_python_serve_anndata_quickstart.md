@@ -128,10 +128,10 @@ server.stop()
 ```
 
 Use `server.viewer_url` when opening the application. Its exact `anndata=true`
-marker identifies this user-served launch before the first paint, so the
-ordinary sample-catalog welcome overlay is not shown, and the viewer opens the
-one dataset the server lists at `/_cellucid/datasets`. The data and viewer
-remain on the same server origin.
+marker identifies this user-served launch before the first paint, so the window
+Cellucid otherwise begins with is not shown, and the viewer opens the one
+dataset the server lists at `/_cellucid/datasets`. The data and viewer remain on
+the same server origin.
 
 ## Options you can pass
 
@@ -144,12 +144,12 @@ the store's own `uns['cellucid']['defaults']`, else the viewer's default rule
 (see {doc}`08_anndata_mode_show_anndata_and_serve_anndata`).
 
 - `dataset_name`: non-empty, unpadded human-readable identity without control
-  characters; Unicode is preserved. Defaults to `uns['cellucid']['name']`;
-  required when the store has none
+  characters; Unicode is preserved. Defaults to `uns['cellucid']['name']`, else
+  the file's name (`AnnData (2,638 cells)` for an object)
 - `dataset_id`: portable 1–180 character ASCII identity (letter or digit first;
   then letters, digits, `.`, `_`, or `-`; no trailing `.` or reserved Windows
-  device name). Defaults to `uns['cellucid']['id']`; required when the store
-  has none
+  device name). Defaults to `uns['cellucid']['id']`, else it is made from the
+  file's name without its extension, or from the object's cell count
 - `latent_key`: the `obsm` latent space (scVI, PCA) the outlier filter
   measures in, never a 2D/3D layout. The viewer reads the outlier quantiles
   the store holds for it, or computes them on first use
@@ -160,8 +160,8 @@ the store's own `uns['cellucid']['defaults']`, else the viewer's default rule
   quantiles (10 when None)
 - `obs_keys`: exact `adata.obs` columns the viewer shows, in this order (the
   columns an apply or a pull wrote are listed after them); every
-  column is shown when omitted. Use it to leave out a column Cellucid cannot
-  show, such as a `datetime64` collection date
+  column is shown when omitted. A column Cellucid cannot show (a `datetime64`
+  collection date) is left out with a note: {ref}`what an object shown leaves out <what-an-object-shown-leaves-out>`
 - `vector_field_default`: the vector field the overlay opens on, by its field
   id (`velocity` for `obsm['velocity_umap']`)
 - `embedding_defaults`: the `obsm` array of a dimension slot, such as
@@ -172,9 +172,9 @@ the store's own `uns['cellucid']['defaults']`, else the viewer's default rule
 - `var_gene_id_column`: the column of the gene axis that names genes (default: its
   index); empty values take the index name and repeated names are made unique
   (`MATR3`, `MATR3-1`)
-- `expression_source`: `"X"`, `"raw"`, or `"layer:<name>"` (default: `X`, or
-  without `X` the guess described in
-  {doc}`08_anndata_mode_show_anndata_and_serve_anndata`)
+- `expression_source`: `"X"`, `"raw"`, or `"layer:<name>"` (default: `raw` when
+  it holds more genes than `X` or `X` holds scaled values, else `X`; the whole
+  rule is in {doc}`08_anndata_mode_show_anndata_and_serve_anndata`)
 - `modality`: for a multimodal dataset (a MuData), the modality the viewer
   opens on (one of `mdata.mod`); when None, the first gene-expression modality
   (`rna`, `gex`, …), else the first. Refused for data with one feature space

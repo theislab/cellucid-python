@@ -1,6 +1,8 @@
 import anndata as ad
 import numpy as np
+import pandas as pd
 import pytest
+from _refusals import refused
 from scipy import sparse
 
 from cellucid.data_mapping import parse_vector_field_key
@@ -79,15 +81,15 @@ def test_add_transition_drift_to_obsm_works_on_any_basis(basis, embedding, expec
 
 def test_add_transition_drift_to_obsm_names_the_missing_embedding():
     adata = _adata_with(X_umap_2d=TRIANGLE_2D, X_umap_3d=TRIANGLE_3D)
-    with pytest.raises(ValueError, match=r"obsm\['X_umap'\].*X_umap_2d.*X_umap_3d"):
+    with refused("argument-embedding-unknown"):
         add_transition_drift_to_obsm(adata, np.eye(3, dtype=np.float32), normalize_rows=False)
 
 
 def test_add_transition_drift_to_obsm_refuses_a_key_that_reads_as_another_field():
     adata = _adata_with(X_umap=TRIANGLE_2D, X_fwd_umap=TRIANGLE_2D)
-    with pytest.raises(ValueError, match=r"reads as the field 'T' on obsm\['X_fwd_umap'\]"):
+    with refused("argument-vector-field-key-read"):
         add_transition_drift_to_obsm(adata, np.eye(3, dtype=np.float32), normalize_rows=False)
-    with pytest.raises(ValueError, match="starts with 'X_'"):
+    with refused("argument-vector-field-key-read"):
         add_transition_drift_to_obsm(
             adata, np.eye(3, dtype=np.float32), field_prefix="X", normalize_rows=False
         )
@@ -96,12 +98,28 @@ def test_add_transition_drift_to_obsm_refuses_a_key_that_reads_as_another_field(
 
 def test_add_transition_drift_to_obsm_keeps_an_existing_key_unless_told():
     adata = _adata_with(X_umap=TRIANGLE_2D, T_fwd_umap=np.ones((3, 2), dtype=np.float32))
-    with pytest.raises(KeyError, match="overwrite=True"):
+    with refused("argument-key-taken"):
         add_transition_drift_to_obsm(adata, np.eye(3, dtype=np.float32), normalize_rows=False)
     key = add_transition_drift_to_obsm(
         adata, np.eye(3, dtype=np.float32), normalize_rows=False, overwrite=True
     )
     assert np.allclose(adata.obsm[key], 0)
+
+
+def test_a_drift_of_inputs_that_name_their_cells_in_two_orders_is_refused():
+    names = ["a", "b", "c"]
+    embedding = pd.DataFrame(TRIANGLE_2D, index=names)
+    steps = pd.DataFrame([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]], index=names, columns=names)
+    drift = compute_transition_drift(steps, embedding, normalize_rows=False)
+    np.testing.assert_array_equal(drift, compute_transition_drift(steps.to_numpy(), TRIANGLE_2D, normalize_rows=False))
+    adata = _adata_with(X_umap=TRIANGLE_2D)
+    adata.obs_names = names
+    for turned in (steps.loc[names[::-1]], steps[names[::-1]]):
+        with refused("argument-cell-names-disagree"):
+            compute_transition_drift(turned, embedding, normalize_rows=False)
+        with refused("argument-cell-names-disagree"):
+            add_transition_drift_to_obsm(adata, turned, normalize_rows=False)
+    assert "T_fwd_umap" not in adata.obsm
 
 
 def test_compute_transition_drift_takes_any_embedding_width():
@@ -120,7 +138,7 @@ def test_compute_transition_drift_rejects_zero_row_sum_instead_of_substitution()
         dtype=np.float32,
     )
 
-    with pytest.raises(ValueError, match="nonzero finite row sum"):
+    with refused("argument-transition-row-sum"):
         compute_transition_drift(
             transition,
             embedding,

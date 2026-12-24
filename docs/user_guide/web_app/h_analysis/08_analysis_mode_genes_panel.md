@@ -1,9 +1,9 @@
-# Analysis mode: Marker Genes (Genes Panel)
+# Analysis mode: Marker genes
 
 **Audience:** everyone (especially computational users; wet lab-friendly for interpretation)  
 **Time:** 25–60 minutes  
 **What you’ll learn:**
-- How Marker Genes finds the markers of every category of a field at once
+- How Marker genes finds the markers of every category of a field at once
 - How the reference, the groups and the cells are chosen
 - What happens to groups that are too small
 - How to read score, log2FC, adjusted p, % expressing and AUROC
@@ -12,13 +12,13 @@
 **Prerequisites:**
 - A dataset loaded
 - Gene expression available
-- At least one **categorical obs** field with two or more categories (e.g., `cell_type` or `cluster`)
+- At least one **categorical** field with two or more categories (e.g., `cell_type` or `cluster`)
 
 ---
 
-## What Marker Genes is for
+## What Marker genes is for
 
-Marker Genes is the “many groups” marker discovery tool. Use it when you want:
+Marker genes is the “many groups” marker discovery tool. Use it when you want:
 - the marker genes of *each* cell type or cluster of a field,
 - a list or heatmap of those markers across groups,
 - marker gene sets to score ({doc}`07_analysis_mode_gene_signature`) or to plot
@@ -26,7 +26,7 @@ Marker Genes is the “many groups” marker discovery tool. Use it when you wan
 
 How it differs from DE:
 - {doc}`06_analysis_mode_differential_expression_de` compares **two groups** (A vs B).
-- Marker Genes compares **every group** of a field against the rest, or against
+- Marker genes compares **every group** of a field against the rest, or against
   one reference group, in one run.
 
 The tests are scanpy’s `rank_genes_groups`, with the same column names in the
@@ -59,13 +59,13 @@ result at once; any other change marks it **Out of date**.
 | Compare against | Rest |
 | Reference group | The largest group |
 | Groups to test | All |
-| Cells | All cells |
+| Cells | Automatic: the visible cells while the view hides any, else every open cell |
 | Rest includes | All other cells |
 | Min cells per group | 10 |
 | Small groups | Skip and list |
 | Method | Wilcoxon rank-sum |
-| Wilcoxon p-values | Exact or continuity-corrected (R) |
-| Multiple testing | Benjamini–Hochberg |
+| Wilcoxon p-values | Normal (scanpy) |
+| Multiple testing | BH |
 | Expression matrix | The mapped matrix |
 | Fold change from | Automatic |
 | Direction | Up |
@@ -76,7 +76,7 @@ result at once; any other change marks it **Out of date**.
 | Exclude genes | None |
 | Exclude pattern | None |
 | Only genes in | All genes |
-| Gene list | None |
+| Gene list | None chosen yet |
 | Rank by | Score (z or t) |
 | Top genes per group | 10 |
 <!-- /options:genesPanel -->
@@ -85,13 +85,18 @@ result at once; any other change marks it **Out of date**.
 
 ## Group by and compare against
 
-**Group by** is a categorical field; each of its categories with cells is a group,
-largest first. Cells whose category is missing belong to no group. An
+**Group by** is a categorical field; each of its categories with cells is a group.
+The plots, the tables and the files list the groups as the field's legend does
+({ref}`the-order-of-categories`). Cells whose category is missing belong to no group, and the rest
+of a group leaves them out too: a cell nobody has named is no evidence that it is
+of another group. scanpy counts them in its rest, so where a field has such cells
+its numbers differ; give them a category of their own (`Unknown`) to have them in
+here. An
 out-of-range category code stops the run with a data-contract error.
 
 **Compare against**:
-- **Rest** (default): each group against every other cell (scanpy’s
-  `reference='rest'`).
+- **Rest** (default): each group against every cell of the other groups
+  (scanpy’s `reference='rest'`, on a field without missing categories).
 - **Group**: each group against one **Reference group** (scanpy’s
   `reference='<group>'`), by default the largest. Only the reference and the
   groups to test take part.
@@ -102,8 +107,11 @@ out-of-range category code stops the run with a data-contract error.
 
 - **Groups to test** — a searchable checklist of the field’s groups with their
   cell counts (All / None / Invert). By default every group is tested.
-- **Cells** — **All cells**, **Visible cells** (what the current filters show) or
-  a page. The groups and their counts are taken inside these cells only.
+- **Cells** — **Automatic** (the visible cells while the view hides any, else
+  every cell: {ref}`which cells a run takes <which-cells-a-run-takes>`), **All
+  cells**, **Visible cells** (what the current filters show) or a page ({ref}`its
+  visible cells <a-page-while-cells-are-hidden>`). The groups and their counts are
+  taken inside these cells only.
 - **Rest includes** — shown when comparing against the rest with a subset of
   groups: **All other cells** (default) or **Selected groups only** (the rest is
   the other chosen groups).
@@ -128,7 +136,9 @@ that sample, so a common cell type can fall under the minimum there. The
 its cells (`ionocyte (3 of 1,523)`), and the **(i)** has **Read genes for more
 cells**. Reading genes for more cells (**Session ›
 Subsampling › Genes read for**, {ref}`genes-read-for`), then **Run**, tests
-them on more cells.
+them on more cells. A group with no cell at all among the sample is in no test
+and not in the rest: the line above Run counts it (`10 of 47 groups can be
+tested`), and the result's **(i)** names it (**Not read**).
 
 A group is then compared against its reference for one gene when **both sides
 hold at least `max(2, Min cells per group)` cells with a measured value** — 2
@@ -140,14 +150,16 @@ count.
 
 ### When Run is disabled
 
+The line's **(i)** and Run's tooltip say the whole of it.
+
 | Line above Run | Meaning |
 | --- | --- |
-| `This dataset has no categorical field to group by` | Marker Genes needs a categorical field. |
+| `No field to group by` | Marker genes needs a categorical field. |
 | `Reading the groups…` | The field is still being read. |
-| `At least 2 groups with cells are needed to compare. Found: N.` | Too few groups in the chosen cells. |
-| `Choose the reference group` / `The reference group has fewer than N cells` | Pick a larger reference. |
+| `Too few groups to compare` | Fewer than 2 groups have cells among the chosen ones: choose another field, or more cells. |
+| `Choose the reference group` / `The reference group is too small` | Pick a larger reference. |
 | `Choose groups to test` | Groups to test is empty. |
-| `No group to test has N cells or more` | Lower Min cells per group, or choose Test anyway. |
+| `Every group to test is too small` | Lower Min cells per group, or choose Test anyway. |
 
 ---
 
@@ -158,26 +170,31 @@ The same options as Differential expression; formulas and conventions are in
 
 - **Method**: Wilcoxon rank-sum (default), t-test (Welch), or t-test with
   overestimated variance.
-- **Wilcoxon p-values**: exact or continuity-corrected (SciPy, R; default), the
-  normal approximation (scanpy’s default), or normal, tie-corrected.
-- **Multiple testing**: Benjamini–Hochberg (default) or Bonferroni, over the genes
+- **Wilcoxon p-values**: the normal approximation (scanpy’s default; the
+  default), normal, tie-corrected (scanpy’s `tie_correct=True`), or exact (R’s
+  `wilcox.test(exact = TRUE)`). It sets the score too, and so the ranking.
+  Choose **Exact** for small clusters and for genes that few cells express: a
+  gene in 5 cells of a 40-cell cluster and in none of 9,972 others has
+  p = 0.17 by the default and 1.6e-12 exactly
+  ([which to choose](06_analysis_mode_differential_expression_de.md#wilcoxon-p-values)).
+- **Multiple testing**: BH (Benjamini-Hochberg, the default) or Bonferroni, over the genes
   tested in each group.
 - **Expression matrix**: the matrix the genes are read from (see
   [Expression matrix](#expression-matrix)).
 - **Fold change from**: Automatic (undo `log1p` when the values are `log1p`:
-  the expression values' log1p, or a matrix the data mapping says holds
-  `log1p` values), Undo log1p (scanpy), or As stored (see
+  counts as a test reads them, or a matrix the data mapping reads as `log1p`),
+  Undo log1p (scanpy), or As stored, whose change is named **log2 ratio** (see
   [Values tested](#values-tested)).
-- The values tested are not an option of the analysis: they follow
-  **Data mapping › Expression values** (see [Values tested](#values-tested)).
+- The values tested are not an option of the analysis: counts are tested
+  normalized and `log1p` (see [Values tested](#values-tested)).
 
 For each group and gene the result holds:
 
 | Value | Meaning |
 | --- | --- |
-| **Score** | Wilcoxon: the z of the group’s rank sum (scanpy’s `scores`); t-test: Welch’s t |
-| **log2FC** | Group against its reference, as **Fold change from** says |
-| **adj p** | Adjusted p-value |
+| **Score** | Wilcoxon: under the normal approximation, the z of the group’s rank sum, scanpy’s `scores`; under Normal, tie-corrected, the same with the tie factor; under Exact, the z of the exact p-value, which scanpy does not have. t-test: Welch’s t |
+| **log2FC** (**log2 ratio** of values as stored) | Group against its reference, as **Fold change from** says |
+| **Adj. p** | Adjusted p-value |
 | **% in** / **% ref** | Share of the group’s / the reference’s cells whose value is not zero |
 | **AUROC** | Wilcoxon: the chance a random group cell ranks above a random reference cell |
 
@@ -210,8 +227,10 @@ Each matrix names its genes on its own axis: `X` and every layer share `var`;
 highly variable subset). The names come from the mapping's gene-name column where
 that axis has the column, else from its index. The genes tested are that matrix's
 genes, after the gene filters; **Only genes in → Highly variable** keeps the genes
-the mapped matrix marks. **Fold change from → Automatic** reads the chosen
-matrix's own `log1p` record. The same option is in Differential expression and
+the mapped matrix marks. **Fold change from → Automatic** goes by how the data
+mapping reads the chosen matrix. The same option is in Differential expression,
+Samples (both read the file's counts by themselves:
+[Automatic](06_analysis_mode_differential_expression_de.md#de-expression-matrix)) and
 Dot plot, where a gene the chosen matrix lacks is named as not found.
 
 The list holds only **Mapped** when the file has no other usable matrix, or when
@@ -225,39 +244,62 @@ Results and sessions record the choice.
 
 ### Values tested
 
-The genes are tested in the values **Data mapping › Expression values** sets
-for the whole app (see {doc}`../b_data_loading/13_data_mapping`, Expression
-values): as stored (the default), normalized to a target total, `log1p`, or
-both — `x' = ln(1 + x · target / t)`, scanpy's `normalize_total` then
-`log1p`, `t` the cell's total count and the target 10,000
-(`target_sum=1e4`) or the median of the cells' totals, frozen as a number when
-chosen (`target_sum=None` as scanpy takes it, on the cells it was taken
-over). The
-analysis has no option of its own for it: the values it tests are the ones every
-view, legend and filter shows. A matrix other than the mapped one
-([Expression matrix](#expression-matrix)) is transformed the same way when it
-holds counts and is not `log1p` already, else read as stored. Its cells'
-totals are its own genes summed, once, and kept for the open dataset: an obs
-column of totals (the file's `totalCounts`, or one named like a total) is
-taken for the mapped matrix only, since it need not be over another.
+A matrix of counts is tested normalized and `log1p` — `x' = ln(1 + x · target / t)`,
+scanpy's `normalize_total` then `log1p`, `t` the cell's total count — whatever
+**Data mapping › Expression values** shows (see
+{doc}`../b_data_loading/13_data_mapping`, Expression values): the values
+scanpy's `rank_genes_groups`, Seurat's `FindMarkers` and the single-cell best
+practices test, so a score never ranks a gene by the cells' sequencing depth
+and a fold change is never a ratio of raw counts' means. The target is
+Expression values' own: 10,000 (`target_sum=1e4`, Seurat's `scale.factor`)
+unless the median of the cells' totals was chosen there, frozen as a number
+when chosen (`target_sum=None` as scanpy takes it, on the cells it was taken
+over), the target a Compute method that normalizes counts takes too. The
+analysis has no option for it, and raw counts are not tested: the views may
+show counts as stored while the test reads them normalized. A matrix that does
+not hold counts, or holds `log1p` values already, is tested as stored. A matrix
+other than the mapped one ([Expression matrix](#expression-matrix)) follows the
+same rule. Its cells' totals are its own genes summed, once, and kept for the
+open dataset: an obs column of totals (the file's `totalCounts`, or one named
+like a total) is taken for the mapped matrix only, since it need not be over
+another. Counts of surface proteins or hashtags are tested as their centered log
+ratio within each cell instead (CLR, {ref}`values-of-proteins`): a cell's total
+of a chosen panel is no measure of its depth. Proteins normalized by DSB
+({ref}`compute-dsb`) are tested as they are, where the matrix chosen is theirs.
+
+**Saved into an AnnData**, a result is scanpy's `uns['rank_genes_groups']`,
+whose `params` cannot say the values tested. The save says them beside it: in the
+result's row ("Tested on X normalized to 10,000, then log1p.") and in the record
+`cellucid.analyses_applied(adata)` reads (cellucid-r:
+`cellucid_analyses_applied()`), with the total and where the cells' own totals
+came from. `sc.pp.normalize_total` to that total, then `sc.pp.log1p`, makes them
+from the stored counts
+({ref}`Marker genes results in a file <marker-genes-in-a-file>`).
 
 A run fixes its values when it starts: the cells' totals are read first when it
 normalizes (for the mapped matrix an obs column, else every gene summed once, kept for the open
 dataset and shared with the coloring and every other analysis), genes a view
 already shows are taken as shown, and genes read from the file are put in the
 run's values where they arrive (zeros stay zeros, so a sparse gene stays
-sparse). Changing Expression values after a run marks its result **Stale**
-(`The expression values changed since this result`).
+sparse). A result goes **Out of date** when what its test reads would change (its
+groups, or the target chosen in Expression values: `The expression values changed since this
+result`; {ref}`what-puts-a-result-out-of-date`); switching the views' Normalize or log1p leaves it current.
 
 With log1p values, **Fold change from → Automatic** undoes the `log1p` (natural
-log) as scanpy's `logfoldchanges` does; with values normalized but not logged it
-is the ratio of the means. The line under the form says the values in a few words
-(`Values: Normalized · log1p`; its **(i)** says them in full, the median's number
-included, and where they are set), and the heatmap's color bar names them
-(`z-score · log1p(norm.)`); the expanded view's statistics (**Values**)
+log) as scanpy's `logfoldchanges` does. Values that are not counts are taken for logged ones where neither they nor
+the file say it, as scanpy takes them, and the form and the result say that it is assumed. Where they show that they
+are not logged, or some are below 0, the change is the log2 ratio of the means as stored and is named so
+({doc}`06_analysis_mode_differential_expression_de`, *Fold change from*). The line under the form says the values in a few words
+(`Values: Normalized · log1p`; its **(i)** says them in full, the target
+included, and, when the views show other values, that a test of counts reads
+them so), and the heatmap's color bar names them
+(`z-score · log1p(norm.)`), with a tick at each of its ends and at 0 (high
+red, low blue; an end drawn over a set range says `≥` or `≤` when values lie
+past it); the expanded view's statistics (**Values**)
 and an agent's `analysis.result` (`about.values`) say the formula and where the
 cells' totals came from, or `raw counts as stored`. Differential expression
-(cells as observations), Dot plot and Gene signature follow the same setting;
+(cells as observations), Dot plot and Gene signature (its scores, UCell's
+excepted, which ranks within each cell) read counts the same way;
 pseudobulk differential expression always sums raw counts; Composition counts
 cells and reads no expression. Measured against scanpy 1.11.5 on a fixed matrix:
 each transform's values, and rank_genes_groups' Wilcoxon and t-test scores,
@@ -274,7 +316,7 @@ result, so changing one never tests again.
 | Option | A gene passes when |
 | --- | --- |
 | **Direction** | Up: score above 0 (higher in the group, default) · Down: below 0 · Both |
-| **Max adjusted p** | adj p ≤ the value (0.05) |
+| **Max adjusted p** | Adjusted p ≤ the value (0.05) |
 | **Min \|log2FC\|** | \|log2FC\| ≥ the value (0) |
 | **Min % expressing in group** | % in ≥ the value (0) |
 | **Max % in reference** | % ref ≤ the value (100) |
@@ -306,7 +348,8 @@ These decide which genes are **tested**, so changing them marks the result stale
   marked in place.
 - **Only genes in** — All genes, **Highly variable** (when the data mapping names
   a highly variable column), or **A gene list** (typed or pasted; names matched as
-  in Gene signature).
+  in Gene signature, among the genes of the modality tested:
+  {ref}`features-in-analyses`).
 
 ---
 
@@ -325,7 +368,10 @@ Ties are broken by gene order in the dataset.
 
 Under Run one line says what was compared (`12 groups vs the rest`, or
 `2 groups vs a reference`), or, when a group was not tested, `23 of 24 groups
-tested` in amber. Its **(i)** names the rest: each group **Not tested**, with
+tested` in amber. The line is amber too where no donor has cells in two of the
+groups, as when they are conditions: their markers are then their donors' as well
+([cells of several donors](06_analysis_mode_differential_expression_de.md#cells-of-several-donors)).
+Its **(i)** names the rest: each group **Not tested**, with
 its cells, the minimum it is under, that its cells stay in the rest and what
 tests it (**Pool into one group**, **Test anyway, flagged**, a lower **Min
 cells per group**, or on a gene sample **Read genes for more cells**); the
@@ -337,11 +383,17 @@ tested.
 
 **Show** switches the view without testing again:
 - **List** — each tested group and its markers, in rank order;
-- **Heatmap** (default) — the shown markers (rows) against the tested groups
-  (columns), from the group means the run kept;
+- **Heatmap** (default) — the tested groups, a row each, against the shown
+  markers, a column each, from the group means the run kept; z-scores are drawn as scanpy's
+  `bwr` draws them, high red, low blue and a z-score of 0 white;
 - **Clustered** — the heatmap with genes and groups ordered by hierarchical
   clustering; the groups take their field's dendrogram when it has one
   ([below](#groups-ordered-by-a-dendrogram)).
+
+**Point at a square** of the heatmap to read the gene's numbers in that group:
+the value drawn, log2FC, the adjusted and the plain p-value, and the share of
+cells expressing the gene, in the group and in what it was compared against. A
+gene not tested in the group says "not tested".
 
 **Click a gene** — in the list or in the expanded view's table — to color the
 cells by it: the same as choosing it under **Coloring & filtering → Gene
@@ -350,17 +402,22 @@ always agree. A gene the shown expression matrix lacks (a run on another
 [Expression matrix](#expression-matrix)) colors nothing; a notification says so.
 
 The result also hands its markers on: **Score as signature** opens Gene signature
-with one set per group, and **Dot plot** opens a dot plot of them by the same
-field.
+with one set per group, and **Dot plot** opens a dot plot of them, both by the
+same field and on the cells the result is of. If those are a highlight page you
+have deleted since, nothing opens: undo the deletion first.
 
 ### Expanded view
 
 **Expand** opens the four-region view:
 
 - **Options:** the filters, ranking and Top genes at the top, then the heatmap’s
-  look: Transform (z-score, log(1 + x), none), Cluster genes, Cluster groups,
-  Distance (correlation, Euclidean, cosine), Linkage (average, complete, single),
-  the dendrograms and the colors. Clustering choices re-cluster at once.
+  look: Transform (Automatic, z-score, log(1 + x), Mean), Cluster genes, Cluster
+  groups, Distance (correlation, Euclidean, cosine), Linkage (average, complete,
+  single), the dendrograms and the colors. Clustering choices re-cluster at once.
+  **Automatic** draws each gene's z-score over the groups in blue to red, and its
+  mean in each group, faint to strong, where only one or two groups are drawn: of
+  two values the z-scores are always 1 and −1, a gene ten times higher in one
+  group and a gene hardly different alike. The color bar says which it is.
 - **Summary statistics:** Group by, groups tested, method, p-values, multiple
   testing, expression matrix, fold change, genes tested, duration.
 - **Statistical analysis:** one group at a time (choose it above the table), with
@@ -402,7 +459,7 @@ refuse.
 
 A finished run is kept in memory (up to a quarter of the analysis memory budget,
 least recently used first out). The same run — same field and grouping, cells,
-groups, reference, test and expression matrix — is answered from it and marked **Cached**; press
+groups, reference, test and expression matrix — is answered from it at once, with no first pass, and marked **Cached**; press
 **Recompute** to run it again. Changing the field’s categories, the data mapping
 or the dataset makes it a different run. A canceled run is never cached.
 
@@ -416,6 +473,10 @@ From the expanded view:
   column names.
 - **All genes CSV** — every gene of every group.
 - **GMT** — each group’s shown markers as a gene set.
+
+`viewer.analysis_result(analysis="markers", genes=["LYZ"]).result()` in Python,
+`cellucid_analysis_result(viewer, "markers", genes = "LYZ")` in R, and an agent asked about a gene
+by name read its numbers in every group tested, whatever the filters show.
 
 Columns and formats are in {doc}`09_exporting_analysis_results`.
 
@@ -433,7 +494,7 @@ Columns and formats are in {doc}`09_exporting_analysis_results`.
 
 ---
 
-## Troubleshooting (Marker Genes)
+## Troubleshooting (Marker genes)
 
 ### Symptom: Run is disabled
 
@@ -477,6 +538,7 @@ hierarchical clustering, and the two dendrograms are drawn along the axes.
 
 ## Next steps
 
+- {doc}`21_analysis_mode_enrichment` (the pathways and processes each group's markers have in common)
 - {doc}`06_analysis_mode_differential_expression_de` (two-group DE with volcano plot)
 - {doc}`07_analysis_mode_gene_signature` (score the markers as gene sets)
 - {doc}`09_exporting_analysis_results` (what each mode exports)

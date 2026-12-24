@@ -33,13 +33,13 @@ def on_selection(event):
 ```
 
 ```{note}
-A callback that raises does not take the channel down: the server logs the
-exception (logger `cellucid.viewer_channel`), the hooks registered after it
+A callback that raises does not take the channel down: its traceback appears
+under the viewer and in the log (logger `cellucid.viewer_channel`), the hooks registered after it
 still run for that event, and the next event is delivered. The event itself
 was recorded in `viewer.state` and handed to `wait_for_event(...)` before any
 hook ran, so a failing callback never costs the notebook the event. Catch only
-an error that the callback can handle completely; otherwise let it surface in
-the log.
+an error that the callback can handle completely; otherwise let it surface
+there.
 ```
 
 ## Practical patterns

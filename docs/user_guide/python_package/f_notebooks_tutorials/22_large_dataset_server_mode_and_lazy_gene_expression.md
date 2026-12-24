@@ -46,12 +46,12 @@ Cellucid’s viewer runs in the browser, but your dataset may be:
 
 So Cellucid uses an HTTP server that serves:
 - the viewer UI assets
-- the data: the bytes of one dataset (an `.h5ad` or Zarr store, or any other
-  format the web app reads) exactly as they are on disk
+- the data: one dataset (an `.h5ad` or Zarr store, or any other format the web
+  app reads), a file `prepare()` wrote as it is on disk, any other as a store in
+  priority order made from it as the viewer reads it
 
-The server computes nothing. The web app's own HDF5/Zarr
-reader reads the store in place with HTTP range requests, so only the bytes a
-view needs cross the wire. A notebook viewer (`show_anndata`, a widget) runs
+The web app's own HDF5/Zarr reader reads that store in place with HTTP range
+requests, so only the bytes a view needs cross the wire. A notebook viewer (`show_anndata`, a widget) runs
 no server: the same reads travel through the notebook's own connection to the
 kernel, and are answered the same way.
 
@@ -113,7 +113,8 @@ viewer
 ```
 
 `dataset_name` and `dataset_id` may be omitted when the file declares them in
-`uns['cellucid']['name']` and `uns['cellucid']['id']`.
+`uns['cellucid']['name']` and `uns['cellucid']['id']`; without either, the
+dataset is named after the file.
 
 ### Option C (browser-only, no notebook): `cellucid serve /path/to/data`
 
@@ -174,15 +175,13 @@ Details: {doc}`../d_viewing_apis/14_performance_scaling_and_lazy_loading`.
 
 ## Paths and in-memory objects
 
-When you pass a path the browser can read as it is, it is served as it is on
-disk — never copied — and the browser reads it in place: an `.h5ad`, a Zarr store folder (v2 or v3), or a
-zipped Zarr store (`.zip`) — or a MuData, Loom, 10x or MatrixMarket file or
-folder, or an R object, which the browser reads too
-({doc}`25_serve_loom_10x_and_matrixmarket`). A file whose cells are not in
-priority order (one `prepare()` did not write) is served instead as a store in
+A path is any file or folder the browser reads: an `.h5ad`, a Zarr store folder
+(v2 or v3) or a zipped one (`.zip`), a MuData, Loom, 10x or MatrixMarket file or
+folder, or an R object ({doc}`25_serve_loom_10x_and_matrixmarket`). One
+`prepare()` wrote is served as it is on disk. Any other is served as a store in
 priority order made from the file as the viewer reads it, its compressed
 arrays decoded once into temporary memory-mapped files removed when the server
-stops ({doc}`../d_viewing_apis/08_anndata_mode_show_anndata_and_serve_anndata`).
+stops; an R object or a MatrixMarket folder is read by the browser once, whole ({doc}`../d_viewing_apis/08_anndata_mode_show_anndata_and_serve_anndata`).
 
 An in-memory `AnnData` object is served as a Zarr store with its cells in
 priority order, each chunk made when the viewer asks for it from a snapshot of
@@ -323,9 +322,8 @@ Fix:
 ### Symptom: “Startup sits for a long time before printing a URL”
 
 Likely causes:
-- the viewer generation is being fetched and verified (`[4/4] Starting server`):
-  every start downloads the whole declared web build again and checks every
-  file, so a slow link to the configured source slows every start
+- the first start on this computer downloads the web app (`[4/4] Starting
+  server`, about 7 MB)
 - a gene asked for before its matrix is laid out (an in-memory object's
   expression matrices, and a cell-major `X` of a file, are laid out gene-major
   in the background; the viewer asks again when they are)
@@ -352,7 +350,7 @@ Fix:
 - choose the graph there, or restart with `knn_key="connectivities"`
   (`--knn connectivities` from the terminal).
 
-### Symptom: the view says “No embedding yet”
+### Symptom: the view says “No map yet”
 
 Likely causes:
 - no `obsm` array can be plotted: `obsm` is empty or holds only tables and
@@ -365,7 +363,7 @@ How to confirm:
   not used.
 
 Fix:
-- compute one in the viewer (**Compute one**, or `viewer.compute_umap()`),
+- compute one in the viewer (**Make a UMAP**, or `viewer.compute_umap()`),
   repair or compute an embedding in Python, or name a usable one with
   `embedding_defaults={"2d": "<key>"}` (`--embedding-2d <key>` from the terminal),
   then re-save the file if you serve a path rather than an in-memory object.

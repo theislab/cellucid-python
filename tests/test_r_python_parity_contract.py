@@ -22,7 +22,7 @@ from _r_package import evaluated_by_r
 import cellucid
 from cellucid.anndata_server import AnnDataServer, serve_anndata
 from cellucid.anndata_session import ApplyPlan
-from cellucid.history import Tracker
+from cellucid.history import History
 from cellucid.jupyter import (
     ActionRequest,
     AnnDataViewer,
@@ -44,15 +44,30 @@ TWINS: dict[str, str] = {
     "show_anndata": "cellucid_view",
     "Widget": "- the viewer cellucid_view() returns in a Jupyter notebook (pane = \"notebook\")",
     "AnnDataViewer": "- the viewer object cellucid_view() returns",
+    "viewers": "cellucid_viewers",
+    "stop_all": "cellucid_stop_all",
+    "replay": "- cellucid_replay_session() in a viewer: R holds no unseen browser, which is driven over two more pipes than R gives a process",
+    "Replay": "- what cellucid_load_session_result() returns for a replay",
+    "library_file": "cellucid_library_file",
     "serve_anndata": "cellucid_serve",
     "AnnDataServer": "- the viewer object cellucid_serve() returns",
     "read_session": "cellucid_read_session",
     "CellucidSession": "- the cellucid_session object cellucid_read_session() returns",
+    "SessionFileError": "- the condition class cellucid_session_error (its `code`)",
+    "ArgumentError": "- the condition class cellucid_argument_error (its `code`)",
+    "RoundTripError": "- the condition class cellucid_round_trip_error (its `code`)",
+    "ViewerError": "- the condition class cellucid_viewer_error (its `code`)",
+    "DataMappingError": "- the condition class cellucid_data_mapping_error (its `code`)",
+    "ServerBindError": "- the condition class cellucid_viewer_error (\"viewer-port-taken\")",
+    "WebCacheError": "- the condition class cellucid_web_cache_error (its `code`)",
+    "WriteError": "- the condition class cellucid_write_error (its `code`)",
+    "SubsampleError": "- the condition class cellucid_subsample_error (its `code`)",
     "apply_cellucid_session_to_anndata": "cellucid_apply_session",
     "ApplyPlan": "- the cellucid_apply_plan object cellucid_apply_session() returns",
     "ApplyReport": "- the object's attribute \"cellucid_apply_report\"",
     "history_applied": "cellucid_history_applied",
     "computed_applied": "cellucid_computed_applied",
+    "analyses_applied": "cellucid_analyses_applied",
     "pull": "cellucid_pull",
     "write_gmt": "cellucid_write_gmt",
     "read_gmt": "cellucid_read_gmt",
@@ -78,6 +93,7 @@ TWINS: dict[str, str] = {
     "AnnDataViewer.gene_sets": "cellucid_gene_sets",
     "AnnDataViewer.history": "cellucid_last_history_change",
     "AnnDataViewer.load_session": "cellucid_load_session",
+    "AnnDataViewer.replay_session": "cellucid_replay_session",
     "AnnDataViewer.obs_names": "- the object's own cell names (colnames)",
     "AnnDataViewer.on_click": "cellucid_on",
     "AnnDataViewer.on_command_error": "cellucid_on",
@@ -109,6 +125,7 @@ TWINS: dict[str, str] = {
     "ActionRequest.done": "- printing the request says waiting, answered or failed",
     "ActionRequest.step": "- request$step",
     "ActionRequest.unrecorded": "- request$unrecorded (cellucid_action_result() warns it, class cellucid_action_not_recorded)",
+    "ActionRequest.said": "- request$said (cellucid_action_result() says it in a message, class cellucid_action_names)",
     "ActionRequest.cancel": "- R waits only inside cellucid_action_result(): nothing waits to be canceled",
     "SessionRequest.result": "cellucid_session_result",
     "SessionRequest.done": "- printing the request says waiting, answered or failed",
@@ -117,7 +134,7 @@ TWINS: dict[str, str] = {
     "LoadSessionRequest.done": "- printing the request says waiting, answered or failed",
     "LoadSessionRequest.cancel": "- R waits only inside cellucid_load_session_result(): nothing waits to be canceled",
     "LiveHistory.last_change": "cellucid_last_history_change",
-    "LiveHistory.tracker": "cellucid_last_history_change",
+    "LiveHistory.id": "cellucid_last_history_change",
     "LiveHistory.head": "cellucid_last_history_change",
     "LiveHistory.branch": "cellucid_last_history_change",
     "LiveHistory.on_change": "cellucid_on",
@@ -125,27 +142,31 @@ TWINS: dict[str, str] = {
     # A session and its history
     "CellucidSession.apply": "cellucid_apply_session",
     "CellucidSession.conversations": "cellucid_conversations",
-    "CellucidSession.tracker": "cellucid_tracker",
+    "CellucidSession.history": "cellucid_history",
+    "CellucidSession.script": "- R opens no page unseen; cellucid_history_script() asks the viewer that is open",
     "CellucidSession.save": "- cellucid_session_result(file = ) keeps the file; one read from a path is that file",
     "CellucidSession.cells": "- session$cells",
     "CellucidSession.chrome": "- session$chrome",
+    "CellucidSession.citation": "- session$citation",
     "CellucidSession.computed": "- session$computed",
     "CellucidSession.dataset_fingerprint": "- session$dataset_fingerprint",
+    "CellucidSession.field_values": "- session$field_values",
     "CellucidSession.genes": "- session$genes",
+    "CellucidSession.library": "- session$library",
     "CellucidSession.manifest": "- session$manifest",
     "CellucidSession.requires": "- session$requires",
     "CellucidSession.sha256": "- session$sha256",
     "CellucidSession.source": "- session$source",
-    "Tracker.branch": "cellucid_branch",
-    "Tracker.group": "cellucid_group",
-    "Tracker.methods": "cellucid_methods",
-    "Tracker.notes_table": "cellucid_notes",
-    "Tracker.path_to": "- cellucid_steps(tracker, branch) is a branch's path from the root",
-    "Tracker.pseudocode": "cellucid_pseudocode",
-    "Tracker.stale": "cellucid_stale",
-    "Tracker.step": "cellucid_step",
-    "Tracker.steps": "cellucid_steps",
-    "Tracker.turn": "- one row of cellucid_turns(tracker)",
+    "History.branch": "cellucid_branch",
+    "History.group": "cellucid_group",
+    "History.methods": "cellucid_methods",
+    "History.notes_table": "cellucid_notes",
+    "History.path_to": "- cellucid_steps(history, branch) is a branch's path from the root",
+    "History.pseudocode": "cellucid_pseudocode",
+    "History.stale": "cellucid_stale",
+    "History.step": "cellucid_step",
+    "History.steps": "cellucid_steps",
+    "History.turn": "- one row of cellucid_turns(history)",
     "ApplyPlan.apply": "cellucid_apply_plan",
     "ApplyPlan.table": "- the cellucid_apply_plan object is the table",
     "ApplyPlan.writes_anything": "- any(plan$status == \"write\")",
@@ -153,14 +174,12 @@ TWINS: dict[str, str] = {
 
 #: cellucid-r's own exports that are no twin above, and why Python has none.
 R_ONLY: dict[str, str] = {
-    "cellucid_stop_all": "Python stops each viewer (viewer.stop()); interpreter exit stops them all",
-    "cellucid_viewers": "Python keeps the viewer objects it returned",
     "cellucid_mcp": "Python's is the command line's `cellucid mcp`",
-    "cellucid_trackers": "CellucidSession.tracker() and the session's manifest list them",
-    "cellucid_branches": "Tracker.branches",
-    "cellucid_groups": "Tracker.groups",
-    "cellucid_journal": "Tracker.journal",
-    "cellucid_turns": "Tracker.turns",
+    "cellucid_histories": "CellucidSession.histories",
+    "cellucid_branches": "History.branches",
+    "cellucid_groups": "History.groups",
+    "cellucid_journal": "History.journal",
+    "cellucid_turns": "History.turns",
     "cellucid_step_state": "Step.state",
     "cellucid_step_diff": "Step.diff()",
 }
@@ -186,8 +205,8 @@ def _python_names() -> set[str]:
     ):
         names |= {f"{cls.__name__}.{name}" for name in _public(cls, base)}
     # The history's methods (its fields are the records R's tables hold).
-    fields = {field for field in getattr(Tracker, "__dataclass_fields__", {})}
-    names |= {f"Tracker.{name}" for name in _public(Tracker) - fields}
+    fields = {field for field in getattr(History, "__dataclass_fields__", {})}
+    names |= {f"History.{name}" for name in _public(History) - fields}
     return names
 
 
@@ -267,16 +286,30 @@ def test_a_served_file_states_the_same_launch_defaults_from_both_packages() -> N
     assert python == set(evaluated_by_r(".view_path_arguments"))
 
 
+def test_a_notebook_viewer_is_as_tall_in_both_packages() -> None:
+    assert evaluated_by_r("eval(formals(cellucid_view)$height)") == [inspect.signature(show_anndata).parameters["height"].default]
+
+
 def test_both_packages_say_the_same_words_when_the_web_app_source_is_unreachable() -> None:
-    """Offline start parity: the cached build served, or why not and
-    how to get the app, in one text, filled the same way in both packages."""
+    """The copy kept on this computer is served, or why not and how to get the
+    app, in one text, filled the same way in both packages."""
     from cellucid import web_cache
 
     pairs = {
-        "WEB_APP_OFFLINE_NOTICE": ".web_app_offline_notice",
+        "WEB_APP_KEPT_NOTICE": ".web_app_kept_notice",
+        "WEB_APP_UNKEPT_NOTICE": ".web_app_unkept_notice",
+        "WEB_APP_WAITING": ".web_app_waiting",
+        "WEB_APP_SILENT": ".web_app_silent",
         "WEB_APP_UNAVAILABLE": ".web_app_unavailable",
-        "WEB_APP_NOT_CACHED": ".web_app_not_cached",
-        "WEB_APP_CACHE_UNVERIFIED": ".web_app_cache_unverified",
+        "WEB_APP_NOT_PUBLISHED": ".web_app_not_published",
+        "WEB_APP_NOT_KEPT": ".web_app_not_kept",
+        "WEB_APP_PART_KEPT": ".web_app_part_kept",
+        "WEB_APP_SOME_KEPT": ".web_app_some_kept",
+        "WEB_APP_COPY_UNREADABLE": ".web_app_copy_unreadable",
+        "WEB_APP_GO_ON": ".web_app_go_on",
+        "WEB_APP_TRY_AGAIN": ".web_app_try_again",
+        "WEB_APP_CONNECT": ".web_app_connect",
+        "WEB_APP_FILE_MISSING": ".web_app_file_missing",
     }
     r = evaluated_by_r(f"list({', '.join(f'{name} = {r_name}' for name, r_name in pairs.items())})")
     assert r == {name: [getattr(web_cache, name)] for name in pairs}

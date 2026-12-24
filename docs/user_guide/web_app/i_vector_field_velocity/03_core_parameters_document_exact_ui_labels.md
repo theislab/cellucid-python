@@ -35,11 +35,9 @@ rewrite `adata.obsm`, the dataset file, or the dataset identity.
 `Sync with LOD` is a fidelity control, not only a performance one. The LOD
 ladder runs from level `0` (coarsest) to the last level (full detail), and this
 checkbox multiplies particle count by a fixed step measured from full detail:
-`1.0` at full detail, `0.5` one or two levels below it, `0.25` three to five
-levels below, and `0` at six or more levels below — where it **disposes the
-overlay entirely** and the flow vanishes with no message. If the animation
-disappears while you are zooming out, that is this control, not a missing field.
-Turn it off, or zoom back in.
+`1.0` at full detail, `0.5` one or two levels below it, and `0.25` three or more
+levels below, the least. If the flow gets thinner while you are zooming out, that
+is this control. Turn it off, or zoom back in.
 
 It needs **Visualization → Performance → Level of detail (LOD)** enabled
 *and* a level actually below full detail. Left on `Force LOD level` `Auto`, the
@@ -47,15 +45,13 @@ renderer coarsens as you pull back at any dataset size, down to a floor of
 `min(2,000,000, cells ÷ 8)` points — so every step of the particle scale is
 reachable under `Auto`.
 
-The step is counted in *levels*, not in points: it is `1.0` at full detail,
-`0.5` one or two levels below, `0.25` three to five below, and `0` — the overlay
-disposed — at six or more. On a cloud too small to sample that matters more, not
-less. No level ever holds fewer than 1,000 points, so on the 3,696-cell Pancreas
-sample used throughout these pages the coarse rungs all hold the same 1,000
-points, but they are still seventeen rungs below full detail — so pulling right
-back disposes the overlay while the picture behind it barely changes. Zoom back
-in, or set `Force LOD level` to a rung you choose; the forced slider is
-deliberately not held to the floor.
+The step is counted in *levels*, not in points. No level ever holds fewer than
+1,000 points, so on the 3,696-cell Pancreas sample used throughout these pages
+the coarse rungs all hold the same 1,000 points, but they are still up to
+seventeen rungs below full detail — so pulling right back thins the flow to a
+quarter while the picture behind it barely changes. Zoom back in, or set
+`Force LOD level` to a rung you choose; the forced slider is deliberately not
+held to the floor.
 :::
 
 :::{note}

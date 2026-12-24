@@ -51,6 +51,7 @@ from typing import Any, Final
 import numpy as np
 
 from .._plural import plural
+from ._primitives import RoundTripError
 
 __all__ = ["UNDEFINED", "decode_analysis_result"]
 
@@ -95,8 +96,8 @@ _SPECIAL_NUMBERS: Final[dict[str, float]] = {"NaN": math.nan, "Infinity": math.i
 _CODE_TYPES: Final = (np.dtype("u1"), np.dtype("<u2"), np.dtype("<u4"))
 
 
-def _fail(path: str, what: str) -> ValueError:
-    return ValueError(f"{path} {what}")
+def _fail(code: str, path: str, what: str) -> RoundTripError:
+    return RoundTripError(code, f"{path} {what}")
 
 
 def _is_number(value: Any) -> bool:
@@ -106,13 +107,13 @@ def _is_number(value: Any) -> bool:
 def _require_tag(node: dict[str, Any], path: str, keys: tuple[str, ...]) -> None:
     expected = sorted(("$", *keys))
     if sorted(node) != expected:
-        raise _fail(path, f"must hold exactly {', '.join(expected)}")
+        raise _fail("apply-result-keys", path, f"must hold exactly {', '.join(expected)}")
 
 
 def _array(values: Any, dtype: np.dtype[Any], path: str, name: str) -> np.ndarray:
     """A node's typed values, which must be a numpy array of ``dtype`` (the session reads them so)."""
     if not isinstance(values, np.ndarray) or values.ndim != 1 or values.dtype != dtype:
-        raise _fail(path, f"values must be a {name}")
+        raise _fail("apply-result-array", path, f"values must be a {name}")
     return values
 
 
@@ -134,7 +135,7 @@ def decode_analysis_result(encoded: Any, label: str = "Analysis result") -> Any:
 
     Raises
     ------
-    ValueError
+    RoundTripError
         A node the codec does not write, named by its path.
     """
     nodes: list[Any] = []
@@ -144,10 +145,10 @@ def decode_analysis_result(encoded: Any, label: str = "Analysis result") -> Any:
             return value
         if _is_number(value):
             if not math.isfinite(value):
-                raise _fail(path, "must be a finite number")
+                raise _fail("apply-result-number", path, "must be a finite number")
             return value
         if not isinstance(value, dict) or not isinstance(value.get("$"), str):
-            raise _fail(path, "must be an encoded result node")
+            raise _fail("apply-result-node", path, "must be an encoded result node")
         tag = value["$"]
         if tag == "undefined":
             _require_tag(value, path, ())
@@ -155,13 +156,13 @@ def decode_analysis_result(encoded: Any, label: str = "Analysis result") -> Any:
         if tag == "number":
             _require_tag(value, path, ("value",))
             if value["value"] not in _SPECIAL_NUMBERS:
-                raise _fail(path, "names an unknown number")
+                raise _fail("apply-result-number", path, "names an unknown number")
             return _SPECIAL_NUMBERS[value["value"]]
         if tag == "ref":
             _require_tag(value, path, ("id",))
             at = value["id"]
             if not isinstance(at, int) or isinstance(at, bool) or not 0 <= at < len(nodes):
-                raise _fail(path, "refers to a value not yet decoded")
+                raise _fail("apply-result-reference", path, "refers to a value not yet decoded")
             return nodes[at]
         if tag == "typed":
             _require_tag(value, path, ("type", "values"))
@@ -172,11 +173,11 @@ def decode_analysis_result(encoded: Any, label: str = "Analysis result") -> Any:
             else:
                 widened = _WIDENED.get(kind) if isinstance(kind, str) else None
                 if widened is None:
-                    raise _fail(path, "names an unknown typed array type")
+                    raise _fail("apply-result-array-type", path, "names an unknown typed array type")
                 written = _array(value["values"], widened[1], path, next(name for name, dtype in _NATIVE.items() if dtype == widened[1]))
                 typed = written.astype(widened[0])
                 if not np.array_equal(typed.astype(widened[1]), written):
-                    raise _fail(path, f"holds a value outside {kind}")
+                    raise _fail("apply-result-array-value", path, f"holds a value outside {kind}")
             nodes.append(typed)
             return typed
         if tag == "object":
@@ -187,7 +188,7 @@ def decode_analysis_result(encoded: Any, label: str = "Analysis result") -> Any:
                 or any(not isinstance(key, str) for key in keys) or len(set(keys)) != len(keys)
                 or not isinstance(value["nullPrototype"], bool)
             ):
-                raise _fail(path, "must list distinct string keys and one value per key")
+                raise _fail("apply-result-keys", path, "must list distinct string keys and one value per key")
             out: dict[str, Any] = {}
             nodes.append(out)
             for key, item in zip(keys, items, strict=True):
@@ -201,7 +202,7 @@ def decode_analysis_result(encoded: Any, label: str = "Analysis result") -> Any:
     def list_of(value: Any, path: str) -> list[Any]:
         """The decoded elements of a list node (a list that is a node itself was registered by its caller)."""
         if not isinstance(value, dict) or not isinstance(value.get("$"), str):
-            raise _fail(path, "must be an encoded list")
+            raise _fail("apply-result-node", path, "must be an encoded list")
         tag = value["$"]
         if tag == "numbers":
             _require_tag(value, path, ("values",))
@@ -216,18 +217,18 @@ def decode_analysis_result(encoded: Any, label: str = "Analysis result") -> Any:
                 not isinstance(labels, list) or any(not isinstance(item, str) for item in labels)
                 or not isinstance(codes, np.ndarray) or codes.ndim != 1 or codes.dtype not in _CODE_TYPES
             ):
-                raise _fail(path, "must hold string labels and integer codes")
+                raise _fail("apply-result-labels", path, "must hold string labels and integer codes")
             if codes.size and int(codes.max()) >= len(labels):
-                raise _fail(path, f"code {int(codes.max())} has no label")
+                raise _fail("apply-result-labels", path, f"code {int(codes.max())} has no label")
             return [labels[int(code)] for code in codes]
         if tag == "records":
             return records(value, path)
         if tag == "array":
             _require_tag(value, path, ("items",))
             if not isinstance(value["items"], list):
-                raise _fail(path, "items must be an array")
+                raise _fail("apply-result-node", path, "items must be an array")
             return [node(item, f"{path}[{index}]") for index, item in enumerate(value["items"])]
-        raise _fail(path, f'has an unknown tag "{tag}"')
+        raise _fail("apply-result-node", path, f'has an unknown tag "{tag}"')
 
     def records(value: dict[str, Any], path: str) -> list[dict[str, Any]]:
         _require_tag(value, path, ("length", "keys", "present", "columns"))
@@ -238,19 +239,20 @@ def decode_analysis_result(encoded: Any, label: str = "Analysis result") -> Any:
             or not isinstance(present, list) or len(present) != len(keys)
             or not isinstance(columns, list) or len(columns) != len(keys)
         ):
-            raise _fail(path, "must describe records by keys, presence and columns")
+            raise _fail("apply-result-records", path, "must describe records by keys, presence and columns")
         out: list[dict[str, Any]] = [{} for _ in range(length)]
         nodes.extend(out)
         lists: list[list[Any]] = []
         for key, flags, column in zip(keys, present, columns, strict=True):
             if flags is not None and not (isinstance(flags, np.ndarray) and flags.dtype == np.dtype("u1") and flags.shape == (length,)):
-                raise _fail(f"{path}.{key}", "presence must be null or one Uint8Array flag per record")
+                raise _fail("apply-result-records", f"{path}.{key}", "presence must be null or one Uint8Array flag per record")
             if flags is not None and bool(((flags != 0) & (flags != 1)).any()):
-                raise _fail(f"{path}.{key}", "presence flags must be 0 or 1")
+                raise _fail("apply-result-records", f"{path}.{key}", "presence flags must be 0 or 1")
             items = list_of(column, f"{path}[*].{key}")
             expected = length if flags is None else int(np.count_nonzero(flags))
             if len(items) != expected:
                 raise _fail(
+                    "apply-result-records",
                     f"{path}[*].{key}",
                     f"holds {len(items):,} {plural(len(items), 'value')} for {expected:,} {plural(expected, 'record')}",
                 )

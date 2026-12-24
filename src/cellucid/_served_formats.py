@@ -4,7 +4,7 @@ server makes in priority order (:mod:`cellucid._served_store`).
 
 The browser reads a Loom file or a Cell Ranger matrix through its own layout
 views, which present it as AnnData (``views/loom.js``, ``views/tenx-h5.js``,
-``views/tenx-outs.js`` in the web app). When Python serves such a file by
+``views/tenx-outs.js``, ``views/xenium.js`` in the web app). When Python serves such a file by
 path, it presents the same AnnData here, by the same rules, so the store in
 priority order holds what the browser would show from the file itself --
 the same ``obs``, ``var``, embeddings, graphs and matrices, cell for cell --
@@ -30,7 +30,9 @@ A Cell Ranger matrix (stored by barcode, AnnData's CSR) is ``X`` with the
 names ``scanpy.read_10x_h5`` gives; several feature types (or genomes) are
 modalities, each a column window of the one matrix. An ``outs/`` folder adds
 Cell Ranger's projections (``obsm``) and clusterings (``obs``), matched by
-barcode.
+barcode, and a Space Ranger one its slide (:mod:`cellucid._space_ranger`). A
+Xenium folder, whose matrix is laid out alike, adds the places of its cells
+(:mod:`cellucid._xenium`).
 
 Arrays with one row per cell are read where they are (h5py), lazily, by the
 served store; metadata with one value per cell or gene (names, attributes,
@@ -39,6 +41,7 @@ projections) is read whole, as anndata reads an ``.h5ad``'s ``obs``.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import re
 from collections.abc import Callable
@@ -50,7 +53,11 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from ._contracts import ArgumentError
 from ._plural import plural
+from ._space_ranger import Slide, read_slide
+from ._xenium import read_region
+from .prepare_data._data import Note
 
 #: The obs and var index attributes a Loom file names its axes by, in order.
 LOOM_OBS_INDEX_KEYS = ("CellID", "obs_names", "cell_names")
@@ -63,12 +70,14 @@ _STACK_PATTERNS = (
     (re.compile(r"^(.*[A-Za-z])([123])$", re.DOTALL), ("1", "2", "3")),
 )
 
-#: The matrix files of an ``outs/`` folder, preferred first.
-OUTS_MATRIX_FILES = (
-    "filtered_feature_bc_matrix.h5",
-    "sample_filtered_feature_bc_matrix.h5",
-    "filtered_gene_bc_matrices_h5.h5",
-)
+#: By folder format: what its matrix file is called, preferred first, and what one of several in a folder is.
+FOLDER_MATRICES: dict[str, tuple[tuple[str, ...], str]] = {
+    "tenx-outs": (
+        ("filtered_feature_bc_matrix.h5", "sample_filtered_feature_bc_matrix.h5", "filtered_gene_bc_matrices_h5.h5", "filtered_feature_cell_matrix.h5"),
+        "Cell Ranger sample",
+    ),
+    "xenium-outs": (("cell_feature_matrix.h5",), "Xenium region"),
+}
 
 _PROJECTION = re.compile(r"(?:^|/)analysis/(umap|tsne|pca)/([^/]+)/projection\.csv$")
 _ARC_PROJECTION = re.compile(r"(?:^|/)analysis/dimensionality_reduction/([^/]+)/(umap|tsne)_projection\.csv$")
@@ -86,17 +95,21 @@ class Presented:
     layers: dict[str, Any] = field(default_factory=dict)
     obsm: dict[str, Any] = field(default_factory=dict)
     obsp: dict[str, Any] = field(default_factory=dict)
+    #: What the source holds that is not presented, and why.
+    notes: list[Note] = field(default_factory=list)
 
 
 @dataclass
 class PresentedModalities:
     """Several modalities over the same cells (a Cell Ranger matrix of several
-    feature types or genomes): the shared ``obs``/``obsm``, each modality's
-    ``var`` and ``X``."""
+    feature types or genomes): the shared ``obs``/``obsm``/``uns``, each
+    modality's ``var`` and ``X``."""
 
     obs: pd.DataFrame
     obsm: dict[str, Any]
+    uns: dict[str, Any]
     modalities: dict[str, Presented]
+    notes: list[Note] = field(default_factory=list)
 
 
 # =============================================================================
@@ -258,7 +271,8 @@ def _loom_graph(group: Any, n_cells: int, label: str) -> sparse.csr_matrix | Non
     for values in (rows, columns):
         outside = (values < 0) | (values >= n_cells)
         if outside.any():
-            raise ValueError(
+            raise ArgumentError(
+                "file-breaks-format",
                 f"Loom graph {label} names cell {int(values[outside][0])}, outside its {n_cells:,} {plural(n_cells, 'cell')}."
             )
     # Each row's entries by column, kept one by one (never summed), as the browser builds them.
@@ -284,7 +298,8 @@ def loom_presented(root: Any, name: str) -> Presented:
         if first != second and fits(col_lengths, first) and fits(row_lengths, second):
             transposed = False
         else:
-            raise ValueError(
+            raise ArgumentError(
+                "file-layout-refused",
                 f"{name} is a Loom file whose cell and gene attributes do not match its {first} × {second} matrix "
                 f"(cell attributes have {_lengths(col_lengths)}, gene attributes {_lengths(row_lengths)}). "
                 "Write it again with loompy (loompy.create) "
@@ -411,7 +426,8 @@ def _feature_windows(types: np.ndarray, name: str) -> list[tuple[str, int, int]]
             windows[-1][2] += 1
             continue
         if any(window[0] == kind for window in windows):
-            raise ValueError(
+            raise ArgumentError(
+                "file-layout-refused",
                 f"{name} keeps the features of type '{kind}' in more than one place, so they cannot be read as one "
                 "modality. Read it with scanpy (sc.read_10x_h5(path, gex_only=False)) and write it as .h5ad, then "
                 "serve that file."
@@ -423,7 +439,8 @@ def _feature_windows(types: np.ndarray, name: str) -> list[tuple[str, int, int]]
 def cell_ranger_matrices(root: Any, name: str) -> list[CellRangerMatrix]:
     """The matrices of a Cell Ranger ``.h5`` (``views/tenx-h5.js``): one (Cell Ranger 3), or one per genome (2)."""
     if _text_attribute(root, "filetype") == "molecule":
-        raise ValueError(
+        raise ArgumentError(
+            "file-layout-refused",
             f"{name} is a Cell Ranger molecule table (molecule_info.h5), not a count matrix. "
             "Serve filtered_feature_bc_matrix.h5 from the same outs/ folder, or the whole outs/ folder."
         )
@@ -475,10 +492,11 @@ def cell_ranger_matrices(root: Any, name: str) -> list[CellRangerMatrix]:
             )
         )
     if not found:
-        raise ValueError(f"{name} holds no Cell Ranger count matrix (no /matrix group, and no genome group).")
+        raise ArgumentError("file-layout-refused", f"{name} holds no Cell Ranger count matrix (no /matrix group, and no genome group).")
     if len({matrix.n_cells for matrix in found}) != 1:
         held = ", ".join(f"{m.windows[0][0]}: {m.n_cells}" for m in found)
-        raise ValueError(
+        raise ArgumentError(
+            "file-layout-refused",
             f"{name} holds genomes with different cells ({held}). Read one genome with scanpy "
             "(sc.read_10x_h5(path, genome='…')), write it as .h5ad and serve that."
         )
@@ -520,31 +538,39 @@ def _label_order(left: str, right: str) -> int:
 def _parse_csv(text: str, label: str) -> tuple[list[str], list[list[str]]]:
     lines = [line for line in re.split(r"\r?\n", text) if line]
     if not lines:
-        raise ValueError(f"{label} is empty.")
+        raise ArgumentError("file-layout-refused", f"{label} is empty.")
     header = lines[0].split(",")
     rows = [line.split(",") for line in lines[1:]]
     for index, row in enumerate(rows):
         if len(row) != len(header):
-            raise ValueError(
+            raise ArgumentError(
+                "file-layout-refused",
                 f"{label} line {index + 2} has {len(row)} {plural(len(row), 'field')} where its header has {len(header)}."
             )
     return header, rows
 
 
-def outs_matrix_file(files: tuple[str, ...]) -> tuple[str, str] | None:
-    """The matrix file of an ``outs/`` folder (the shallowest of the preferred names) and its folder."""
-    for wanted in OUTS_MATRIX_FILES:
-        found = sorted(
-            (path for path in files if path == wanted or path.endswith(f"/{wanted}")),
-            key=lambda path: (path.count("/"), path),
-        )
-        if found:
-            return found[0], found[0][: len(found[0]) - len(wanted)]
-    return None
+def matrix_files_of(files: tuple[str, ...], names: tuple[str, ...]) -> list[tuple[str, str]]:
+    """The matrix file of each sample a folder holds and the folder it is in (``views/folder-files.js``, ``matrixFilesOf``).
+
+    A folder with a matrix is one sample whatever lies below it; ``S1/outs/``
+    beside ``S2/outs/``, or ``cellranger multi``'s
+    ``per_sample_outs/<sample>/count/``, are several.
+    """
+    by_folder: dict[str, str] = {}
+    for wanted in names:
+        for path in files:
+            if path == wanted or path.endswith(f"/{wanted}"):
+                by_folder.setdefault(path[: len(path) - len(wanted)], path)
+    return sorted(
+        (path, base) for base, path in by_folder.items() if not any(base != other and base.startswith(other) for other in by_folder)
+    )
 
 
-def outs_analysis(folder: Path, files: tuple[str, ...], base: str, barcodes: np.ndarray) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Cell Ranger's projections and clusterings beside the matrix (``views/tenx-outs.js``): obs columns, obsm."""
+def folder_beside(kind: str, folder: Path, files: tuple[str, ...], base: str, *, library: str, barcodes: np.ndarray) -> Slide:
+    """What a folder of format ``kind`` holds beside its matrix (``views/tenx-outs.js``, ``views/xenium.js``): the
+    projections and clusterings of its analysis, and its tissue: Space Ranger's slide, kept under ``library``, or the
+    region Xenium read."""
     cell_of = {str(barcode): cell for cell, barcode in enumerate(barcodes)}
     n_cells = len(barcodes)
     projections: dict[str, list[tuple[str, str]]] = {}
@@ -586,25 +612,37 @@ def outs_analysis(folder: Path, files: tuple[str, ...], base: str, barcodes: np.
             if cell is not None:
                 codes[cell] = code_of[row[1]]
         obs[directory] = pd.Categorical.from_codes(codes, categories=pd.Index(labels, dtype=object))
-    return obs, obsm
+    if kind == "xenium-outs":
+        slide = read_region(folder, files, base, name=library, barcodes=barcodes)
+    else:
+        slide = read_slide(folder, files, base, library=library, cell_of=cell_of, n_cells=n_cells, parse_csv=_parse_csv, number=_js_number)
+    return Slide(obs={**slide.obs, **obs}, obsm={**obsm, **slide.obsm}, uns=slide.uns, notes=slide.notes)
+
+
+def _library(root: Any) -> str | None:
+    """What the matrix file calls its library, as Cell Ranger names it (``library_ids``)."""
+    named = np.asarray(root.attrs.get("library_ids", ())).ravel()
+    first = (named[0].decode("utf-8") if isinstance(named[0], bytes) else str(named[0])) if named.size else ""
+    return first or None
 
 
 def cell_ranger_presented(
     root: Any,
     name: str,
     *,
-    analysis: Callable[[np.ndarray], tuple[dict[str, Any], dict[str, Any]]] | None,
+    beside: Callable[[str, np.ndarray], Slide] | None,
 ) -> Presented | PresentedModalities:
     """A Cell Ranger matrix as the browser presents it: one AnnData, or one modality per feature type or genome.
 
-    ``analysis(barcodes)``: an ``outs/`` folder's obs columns and obsm (None
-    for the file alone, which then has no embedding: the viewer opens it with
-    nothing drawn, as it opens the file itself).
+    ``beside(library, barcodes)``: what a folder holds beside its
+    matrix, ``library`` being what the matrix calls its library (None for the
+    file alone, which then has no embedding: the viewer opens it with nothing
+    drawn, as it opens the file itself).
     """
     matrices = cell_ranger_matrices(root, name)
     barcodes = _text(matrices[0].group["barcodes"])
-    obs_columns, obsm = ({}, {}) if analysis is None else analysis(barcodes)
-    obs = _frame(None, barcodes, len(barcodes), obs_columns)
+    held = Slide() if beside is None else beside(_library(root) or name, barcodes)
+    obs = _frame(None, barcodes, len(barcodes), held.obs)
 
     def presented(matrix: CellRangerMatrix, start: int, count: int) -> Presented:
         var = _frame(
@@ -613,15 +651,17 @@ def cell_ranger_presented(
             count,
             {key: values[start : start + count] for key, values in matrix.columns.items()},
         )
-        return Presented(obs=obs, var=var, x=CellRangerX(matrix, start, count), obsm=obsm)
+        return Presented(obs=obs, var=var, x=CellRangerX(matrix, start, count))
 
     entries = [(window_name, matrix, start, count) for matrix in matrices for (window_name, start, count) in matrix.windows]
     if len(entries) == 1:
         _, matrix, start, count = entries[0]
-        return presented(matrix, start, count)
+        return dataclasses.replace(presented(matrix, start, count), obsm=held.obsm, uns=held.uns, notes=held.notes)
     return PresentedModalities(
         obs=obs,
-        obsm=obsm,
+        obsm=held.obsm,
+        uns=held.uns,
+        notes=held.notes,
         modalities={window_name: presented(matrix, start, count) for window_name, matrix, start, count in entries},
     )
 

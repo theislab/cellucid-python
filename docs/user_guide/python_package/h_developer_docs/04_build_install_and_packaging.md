@@ -18,12 +18,12 @@ Key sections:
 
 - `[project]`
   - `name = "cellucid"`
-  - `version = "0.9.8"` (beta) <!-- CELLUCID_VERSION -->
+  - `version = "0.9.9"` (beta) <!-- CELLUCID_VERSION -->
   - `requires-python = ">=3.11,<3.15"`
   - runtime dependencies (`numpy`, `pandas`, `scipy`, `tqdm`, `anndata`, `zarr`, `numcodecs`, `ipython`, `anywidget`)
 - `[project.optional-dependencies]`
   - `mudata`: `mudata`, for building or reading a MuData (`prepare(data=mdata)`, `.h5mu` and MuData Zarr)
-  - `dev`: the `mudata` extra, `pytest`, `pytest-cov`, `ruff`, `mypy`, `pre-commit` (ruff and mypy pinned exactly)
+  - `dev`: the `mudata` extra, the oldest `pandas` and `mudata` the tests can compare with, `pytest`, `pytest-xdist`, `pytest-cov`, `ruff`, `mypy`, `pre-commit` (ruff and mypy pinned exactly)
   - `docs`: `sphinx`, `myst-nb`, theme, etc.
 - `[project.scripts]`
   - `cellucid = "cellucid.cli:main"`
@@ -32,12 +32,11 @@ Key sections:
 
 ## Versioning and `cellucid.__version__`
 
-`cellucid.__version__` is loaded from installed package metadata:
-- `importlib.metadata.version("cellucid")`
-
-This means:
-- `__version__` matches installed package metadata;
-- missing package metadata raises immediately instead of inventing a version.
+The version is written in `pyproject.toml` and in `src/cellucid/__init__.py`
+(`cellucid.__version__`), both with the `CELLUCID_VERSION` marker, so
+`scripts/sweep_versions.py` and a test hold them equal. The package says its
+version without reading its installed metadata: that reader takes a tenth of a
+second, which every start of the command and every import would wait for.
 
 If you are debugging a version mismatch, confirm:
 

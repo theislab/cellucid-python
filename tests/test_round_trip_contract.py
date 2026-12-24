@@ -10,8 +10,10 @@ call reads what it already sent.
 
 from __future__ import annotations
 
+import errno
 import json
-import re
+import os
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -19,12 +21,14 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 from _serverless_viewer import serverless_viewer
 from _web_root import assert_shared_file
 
 import cellucid
 import cellucid.jupyter as jupyter
 from cellucid._category_colors import default_category_color
+from cellucid.anndata_session import _results
 from cellucid.anndata_session._results import field_push_params, read_obs_names
 from cellucid.jupyter import _wire as wire
 
@@ -32,6 +36,8 @@ N_OBS = 6
 #: The epoch of the fake page's results (one page's account of one dataset).
 EPOCH = "0123456789abcdef"
 OBS_NAMES = [f"cell-{index}" for index in range(N_OBS)]
+#: Two histories of the dataset the fake page shows.
+HISTORY, OTHER_HISTORY = "t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10", "t-5d0e1c2b-7a4f-4e8b-9c3d-2f1a0b9c8d7e"
 
 
 def _adata() -> ad.AnnData:
@@ -86,6 +92,19 @@ def _highlight(result_id: str, cells: list[int], **meta: Any) -> dict[str, Any]:
          "pageName": "Page 1", "color": "#e41a1c", "enabled": True},
         cells=cells,
     )
+
+
+def _names(
+    categories: dict[str, dict[str, str]] | None = None, columns: dict[str, str] | None = None, *,
+    history: str = HISTORY, step: str = "s4", revision: int = 60,
+) -> dict[str, Any]:
+    """What the person calls columns of the dataset and their categories, each by the dataset's own name."""
+    return _result("names", "names", {
+        "history": history, "branch": "b0", "step": step,
+        "columns": [{"key": key, "name": name} for key, name in (columns or {}).items()],
+        "categories": [{"column": column, "category": category, "name": name}
+                       for column, called in (categories or {}).items() for category, name in called.items()],
+    }, cells=[], revision=revision)
 
 
 def _viewer_results(*, open_cells: list[int] | None = None) -> list[dict[str, Any]]:
@@ -177,7 +196,7 @@ class FakeViewer:
         body = bytearray(json.dumps(outcome).encode("utf-8"))
         self.viewer._handle_frontend_message({
             "type": "action_result", "requestId": message["requestId"],
-            "step": {"id": "s1", "label": message["action"]}, "unrecorded": None, "body": body,
+            "step": {"id": "s1", "label": message["action"]}, "unrecorded": None, "said": [], "body": body,
         })
         return True
 
@@ -287,6 +306,129 @@ def test_prune_removes_only_what_the_viewer_no_longer_holds(connected) -> None:
     assert summary.removed_gene_sets == ["T"] and adata.uns["cellucid"]["gene_sets"] == {}
 
 
+def test_a_pull_names_what_the_viewer_holds_and_does_not_send(connected) -> None:
+    viewer, _fake = connected()
+    adata = _adata()
+    viewer.pull(adata)
+    # Opened again, the browser holds the count's recipe and not its values.
+    unsent = [_result("unsent", name, {"reason": reason}, cells=[])
+              for name, reason in (("obs/total_counts", "no-values"), ("obsm/X_umap", "not-obs"))]
+    kept = [event for event in _viewer_results() if event["id"] not in {"obs/total_counts", "obs/leiden_2"}]
+    send_snapshot(viewer, [*kept, *unsent], epoch="fedcba9876543210")
+    with pytest.warns(UserWarning) as said_once:
+        summary = viewer.pull(adata)
+    # What is not in the object is said, but for what it holds already, whether or not the summary is looked at.
+    assert len(said_once) == 1
+    for name, words in summary.skipped.items():
+        assert (name in str(said_once[0].message)) is (not words.startswith("pushed")), name
+        assert name in repr(summary) and repr(summary).count(words) == 1
+    assert all(name in repr(summary) for name in (*summary.columns, *summary.removed, *summary.gene_sets))
+    # A column an earlier pull wrote stays while the viewer holds its result; one whose result is gone goes.
+    assert summary.removed == ["leiden_2"] and "total_counts" in adata.obs
+    said = {name: words for name, words in summary.skipped.items() if "/" in name}
+    assert set(said) == {"obs/total_counts", "obsm/X_umap"}
+    assert "color by it" in said["obs/total_counts"] and "apply_session_to_anndata" in said["obsm/X_umap"]
+    assert not any("/" in name for name in viewer.pull(adata, fields=False).skipped)
+
+
+def test_clusters_renamed_in_the_viewer_are_renamed_in_the_object_and_the_pull_says_so(connected) -> None:
+    viewer, _fake = connected([*_viewer_results(), _names()])
+    adata = _adata()
+    adata.uns["leiden_colors"] = ["#111111", "#222222", "#333333"]
+    adata.uns["rank_genes_groups"] = {
+        "params": {"groupby": "leiden", "reference": "rest"},
+        "names": np.array([("A", "B", "C")], dtype=[("0", "O"), ("1", "O"), ("2", "O")]),
+    }
+    # What an apply wrote says which clusters it is of, by the name of their column.
+    analysis = {
+        "kind": "markers", "key": "rank_genes_groups", "code": "", "clusters": {"groups": "leiden", "of": "f" * 64},
+        "provenance": {"cells": N_OBS, "scope": None, "gene_sample": False, "matrix": "X", "modality": None, "values": None,
+                       "fold_change": {"mode": "log1p", "base": None, "by": "run"}},
+    }
+    adata.uns["cellucid"] = {"analyses": json.dumps([analysis])}
+    assert viewer.pull(adata).renamed_categories == {} and cellucid.history_applied(adata) == []
+
+    viewer._handle_frontend_message(_names({"leiden": {"0": "T cell", "2": "NK"}}, {"leiden": "cell_type"}))
+    summary = viewer.pull(adata)
+    assert summary.renamed_columns == {"leiden": "cell_type"} and "leiden" not in adata.obs
+    assert summary.renamed_categories == {"cell_type": {"0": "T cell", "2": "NK"}}
+    assert "2 categories renamed" in repr(summary) and "renamed_categories of cell_type: 0 is now T cell, 2 is now NK" in repr(summary)
+    assert adata.obs["cell_type"].tolist() == ["T cell", "1", "T cell", "NK", "1", "T cell"]
+    assert adata.uns["cell_type_colors"] == ["#111111", "#222222", "#333333"] and "leiden_colors" not in adata.uns
+    record = adata.uns["rank_genes_groups"]
+    assert record["params"]["groupby"] == "cell_type" and record["names"].dtype.names == ("T cell", "1", "NK")
+    assert cellucid.analyses_applied(adata) == [{**analysis, "clusters": {"groups": "cell_type", "of": "f" * 64}}]
+    # The record names the history and no session file; a pull that renames nothing adds none.
+    (entry,) = cellucid.history_applied(adata)
+    assert (entry["session_sha256"], entry["history"], entry["branch"], entry["step"]) == (None, HISTORY, "b0", "s4")
+    again = viewer.pull(adata)
+    assert (again.renamed_columns, again.renamed_categories, len(cellucid.history_applied(adata))) == ({}, {}, 1)
+
+    # Renamed again, and one taken back: each is the category it was, whatever the object calls it now.
+    viewer._handle_frontend_message(_names({"leiden": {"0": "CD4 T cell"}}, {"leiden": "cell_type"}, step="s6", revision=61))
+    assert viewer.pull(adata, renames=False).renamed_categories == {}
+    assert viewer.pull(adata).renamed_categories == {"cell_type": {"T cell": "CD4 T cell", "NK": "2"}}
+    viewer._handle_frontend_message(_names(step="s0", revision=62))
+    assert viewer.pull(adata, prune=False).renamed_columns == {}, "nothing is taken back"
+    viewer.pull(adata)
+    assert adata.obs["leiden"].cat.categories.tolist() == ["0", "1", "2"]
+    # Another history says nothing of a name this one gave.
+    viewer._handle_frontend_message(_names({"leiden": {"0": "T cell"}}, revision=63))
+    viewer.pull(adata)
+    viewer._handle_frontend_message(_names(history=OTHER_HISTORY, revision=64))
+    viewer.pull(adata)
+    assert adata.obs["leiden"].cat.categories.tolist() == ["T cell", "1", "2"]
+
+
+def test_a_pull_says_a_name_it_does_not_write_and_two_clusters_of_one_name_become_one(connected) -> None:
+    viewer, _fake = connected([*_viewer_results(), _names({"leiden": {"0": "T cell", "1": "T cell", "9": "B cell"}, "gone": {"a": "b"}}, {"leiden": "batch"})])
+    adata = _adata()
+    adata.obs["batch"] = pd.Categorical(["x"] * N_OBS)
+    with pytest.warns(UserWarning) as said:
+        summary = viewer.pull(adata)
+    assert adata.obs["batch"].tolist() == ["x"] * N_OBS, "a column the object has is never written over"
+    assert set(name for name in summary.skipped if name.startswith("obs/")) == {"obs/leiden", "obs/leiden: 9", "obs/gone: a"}
+    assert "already has an obs column" in summary.skipped["obs/leiden"] and "no category" in summary.skipped["obs/leiden: 9"]
+    assert adata.obs["leiden"].cat.categories.tolist() == ["T cell", "2"]
+    assert summary.renamed_categories == {"leiden": {"0": "T cell", "1": "T cell"}}
+    # Whether or not the summary is looked at.
+    assert all(name in str(said[0].message) for name in ("obs/leiden", "obs/leiden: 9", "obs/gone: a")) and len(said) == 1
+    # Told apart again in the viewer: nothing in the object says which cell was of which, and the pull says so.
+    viewer._handle_frontend_message(_names({"leiden": {"0": "CD4", "1": "CD8"}}))
+    summary = viewer.pull(adata)
+    assert "nothing here says which cell was of which" in summary.skipped["obs/leiden: 0"]
+    assert adata.obs["leiden"].cat.categories.tolist() == ["T cell", "2"]
+
+
+def test_a_pull_that_cannot_write_its_columns_renames_nothing(connected) -> None:
+    viewer, _fake = connected([*_viewer_results(), _names({"leiden": {"0": "T cell"}}, {"leiden": "clusters"})])
+    adata = _adata()
+    adata.obs["annotation"] = "mine"
+    with refused("pull-name-taken"):
+        viewer.pull(adata)
+    assert adata.obs["leiden"].cat.categories.tolist() == ["0", "1", "2"] and "cellucid" not in adata.uns
+    # A column renamed out of the way leaves its name to a field of the person's.
+    viewer._handle_frontend_message(_names({}, {"annotation": "mine"}))
+    summary = viewer.pull(adata)
+    assert summary.renamed_columns == {"annotation": "mine"} and adata.obs["annotation"].cat.categories.tolist() == ["B", "T"]
+
+
+def test_a_pull_that_is_interrupted_leaves_the_object_as_it_was(connected, monkeypatch: pytest.MonkeyPatch) -> None:
+    viewer, _fake = connected()
+    adata = _adata()
+    adata.uns["annotation_colors"] = ["#000000"]
+    columns, uns = list(adata.obs), dict(adata.uns)
+
+    def interrupted(*_args: Any, **_kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(_results, "_merge_gene_sets", interrupted)
+        viewer.pull(adata)
+    assert (list(adata.obs), dict(adata.uns)) == (columns, uns)
+    assert "annotation" in viewer.pull(adata).columns
+
+
 def test_a_file_pull_and_a_viewer_pull_keep_each_others_columns(connected, tmp_path: Path) -> None:
     viewer, _fake = connected()
     adata = _adata()
@@ -297,7 +439,7 @@ def test_a_file_pull_and_a_viewer_pull_keep_each_others_columns(connected, tmp_p
     assert adata.uns["cellucid"]["pulled"]["groups"]["pulled_from"] == "groups.csv"
     # A file column of a name the viewer wants is another source's: a conflict.
     (tmp_path / "annotation.csv").write_text('obs_name,annotation\nkind,categorical\ncategories,"[""a""]"\ncell-0,a\n', encoding="utf-8")
-    with pytest.raises(ValueError, match="'annotation'"):
+    with refused("pull-name-taken"):
         cellucid.pull(adata, tmp_path / "annotation.csv")
 
 
@@ -318,7 +460,7 @@ def test_a_column_cellucid_did_not_write_is_a_conflict_settled_by_on_conflict(co
     viewer, _fake = connected()
     adata = _adata()
     adata.obs["annotation"] = "mine"
-    with pytest.raises(ValueError, match="'annotation'.*on_conflict='replace'"):
+    with refused("pull-name-taken"):
         viewer.pull(adata)
     assert list(adata.obs.columns) == ["leiden", "annotation"]
     viewer.pull(adata, on_conflict="suffix")
@@ -343,19 +485,19 @@ def test_a_subsampled_viewer_leaves_its_unopened_cells_unknown(connected) -> Non
 
 def test_a_pull_into_another_dataset_is_refused(connected) -> None:
     viewer, _fake = connected()
-    with pytest.raises(ValueError, match="dataset of 6 cells and this object has 5"):
+    with refused("pull-other-cell-count"):
         viewer.pull(_adata()[:5].copy())
 
 
 def test_before_its_snapshot_or_with_one_short_the_viewer_holds_no_results() -> None:
     viewer = serverless_viewer()
-    with pytest.raises(RuntimeError, match="has not sent what it holds yet"):
+    with refused("pull-not-sent-yet"):
         viewer.pull(_adata())
     viewer._handle_frontend_message(
         {"type": "results", "epoch": EPOCH, "dataset": "demo", "revision": 1, "nObs": N_OBS,
          "items": [{"kind": "highlight", "id": "highlight_1", "revision": 1}]}
     )
-    with pytest.raises(RuntimeError, match="incomplete"):
+    with refused("pull-incomplete"):
         viewer.gene_sets()
 
 
@@ -389,7 +531,7 @@ def test_a_new_page_replaces_the_old_ones_results_whatever_their_revisions() -> 
     # A late frame of the old page is not mixed in: it starts its own epoch,
     # incomplete until its snapshot ends, and is refused until then.
     viewer._handle_frontend_message({**_highlight("highlight_9", [0]), "revision": 40})
-    with pytest.raises(RuntimeError, match="has not sent what it holds yet"):
+    with refused("pull-not-sent-yet"):
         _ = viewer.results
 
 
@@ -401,12 +543,12 @@ def test_results_of_another_dataset_are_refused_until_the_hosts_is_open_again() 
     viewer._handle_frontend_message(
         {"type": "results", "epoch": "1111111111111111", "dataset": None, "revision": 0, "nObs": 2700, "items": []}
     )
-    with pytest.raises(RuntimeError, match="did not open: another one was opened in it.*'demo'"):
+    with refused("pull-dataset-not-opened"):
         viewer.pull(_adata())
-    with pytest.raises(RuntimeError, match="did not open"):
+    with refused("pull-dataset-not-opened"):
         viewer.gene_sets()
     send_snapshot(viewer, [_highlight("highlight_1", [0])], epoch="2222222222222222", dataset="other")
-    with pytest.raises(RuntimeError, match="describe the dataset 'other', and this viewer serves 'demo'"):
+    with refused("pull-other-dataset"):
         viewer.subset(_adata(), "highlight_1")
     send_snapshot(viewer, [_highlight("highlight_2", [1])], epoch="3333333333333333")
     assert [result.id for result in viewer.results] == ["highlight_2"]
@@ -424,7 +566,17 @@ def test_selection_subset_and_gene_sets(connected) -> None:
     assert list(viewer.subset(adata, "Picked").obs_names) == ["cell-3"]
     assert list(viewer.subset(adata, "highlight_1").obs_names) == ["cell-0", "cell-2"]
     assert list(viewer.subset(adata, "visible").obs_names) == ["cell-0", "cell-1", "cell-2"]
-    with pytest.raises(ValueError, match="names 0 highlight groups.*highlight_1 \\(Lasso selection\\)"):
+    # Cells filtered away since: a place in this object is another cell's, whatever is asked for.
+    fewer = adata[[0, 1, 2, 4]].copy()
+    for which in (None, "Picked", "visible"):
+        with refused("pull-other-cell-count"):
+            viewer.subset(fewer, which)
+    # The same where only the browser reads the file, so that no name tells.
+    viewer._obs_names_cache = None
+    with refused("pull-other-cell-count"):
+        viewer.subset(fewer)
+    viewer._obs_names_cache = pd.Index(OBS_NAMES)
+    with refused("subset-group"):
         viewer.subset(adata, "nothing")
     # By identifier (the var index), or by the names shown: here those of a
     # var column (feature_name) the viewer's data mapping names the genes by.
@@ -447,7 +599,7 @@ def test_push_aligns_a_column_by_obs_names_and_sends_it_at_once(connected) -> No
     viewer, fake = connected()
     adata = _adata()
     request = viewer.push(adata.obs["leiden"])
-    assert request.result(timeout=0) == {"name": "leiden", "kind": "categorical", "id": "pushed:leiden"}
+    assert request.result(timeout=0) == {"name": "leiden", "kind": "categorical", "id": "pushed:leiden", "matched": "name"}
     assert request.step == {"id": "s1", "label": "field.push"}
     result = _pushed(viewer, "pushed:leiden")
     assert result.kind == "categorical" and result.meta["categories"] == ["0", "1", "2"]
@@ -457,9 +609,12 @@ def test_push_aligns_a_column_by_obs_names_and_sends_it_at_once(connected) -> No
     result = _pushed(viewer, "pushed:score")
     assert result.kind == "continuous"
     assert result.cells.tolist() == [1, 4] and result.values.tolist() == [-1.0, 2.5]
-    with pytest.raises(ValueError, match="not cells of the viewer's dataset"):
+    with refused("push-cell-unknown"):
         viewer.push(pd.Series([1.0], index=["nope"], name="x"))
-    with pytest.raises(ValueError, match="Name the field"):
+    # One value per cell in order names no cell: the answer says so. So does a Series of plain positions.
+    for column in (np.arange(N_OBS), pd.Series(np.arange(N_OBS))):
+        assert viewer.push(column, key="ordered").result(timeout=0)["matched"] == "position"
+    with refused("push-name-missing"):
         viewer.push(np.zeros(N_OBS))
     # A gene set is the gene-set.save action, from any sequence of names.
     viewer.gene_set_save(name="T cells", genes=pd.Index(["CD3E", "CD3D"]), description="markers")
@@ -478,16 +633,16 @@ def test_a_refused_push_is_reported_where_the_notebook_looks(
     def refuse(message: dict[str, Any]) -> bool:
         viewer._handle_frontend_message(
             {"type": "command_error", "command": "action", "requestId": message["requestId"],
-             "reason": 'A field named "leiden" exists already'}
+             "reason": 'A field named "leiden" exists already', "code": "field-name-taken", "kind": "refused"}
         )
         return True
 
     monkeypatch.setattr(viewer, "send_message", refuse)
     request = viewer.push(_adata().obs["leiden"])
     assert "viewer.field_push(...) did not take effect in the viewer" in capsys.readouterr().err
-    with pytest.raises(jupyter.ActionError, match="exists already") as refused:
+    with pytest.raises(jupyter.ActionError) as refusal:
         request.result(timeout=0)
-    assert refused.value.action == "field.push" and refused.value.reason == 'A field named "leiden" exists already'
+    assert refusal.value.action == "field.push" and refusal.value.reason == 'A field named "leiden" exists already'
 
 
 
@@ -512,8 +667,19 @@ def test_run_all_a_push_before_the_viewer_opened_goes_when_it_says_its_cells(
         ("field.push", "leiden", waiting.request_id)
     ]
     assert [(error["command"], error["requestId"]) for error in errors] == [("action", short.request_id)]
-    assert "2 values" in errors[0]["reason"]
-    with pytest.raises(jupyter.ActionError, match="2 values"):
+    assert errors[0]["code"] == "push-cell-count"
+    viewer._handle_frontend_message({
+        "type": "action_result", "requestId": waiting.request_id, "step": None, "unrecorded": None, "said": [], "body": bytearray(b'{"name": "leiden"}'),
+    })
+    assert waiting.result(timeout=0) == {"name": "leiden", "matched": "name"}
+    # Where only the browser reads the names, a Series' names say no cell known here: only one value per cell in order is taken.
+    unnamed = serverless_viewer()
+    unnamed.state.ready = {"n_cells": N_OBS, "n_obs": N_OBS, "dimensions": 2}
+    monkeypatch.setattr(unnamed, "send_message", lambda _message: True)
+    with refused("push-viewer-names-unknown"):
+        unnamed.push(_adata().obs["leiden"])
+    assert unnamed.push(_adata().obs["leiden"].to_numpy(), key="leiden")._matched == "position"
+    with refused("push-cell-count", jupyter.ActionError):
         short.result(timeout=0)
     # A dataset this process reads: its cell count is known, nothing waits.
     served = serverless_viewer()
@@ -540,15 +706,15 @@ def test_an_embedding_is_pushed_as_rows_of_two_or_three_coordinates_aligned_to_t
     assert params["cells"].dtype == np.uint32 and params["cells"].tolist() == [1, 4]
     assert params["dimensions"] == 3
     np.testing.assert_array_equal(params["values"], np.array([4, np.nan, 6, 1, 2, 3], dtype=np.float32))
-    with pytest.raises(ValueError, match="2 or 3 coordinates"):
+    with refused("push-embedding-width"):
         embedding_push_params(np.zeros((N_OBS, 4)), "X", n_obs=N_OBS, obs_names=obs_names)
-    with pytest.raises(ValueError, match="rows and the viewer's dataset"):
+    with refused("push-cell-count"):
         embedding_push_params(np.zeros((N_OBS - 1, 2)), "X", n_obs=N_OBS, obs_names=obs_names)
-    with pytest.raises(ValueError, match="not cells of the viewer's dataset"):
+    with refused("push-cell-unknown"):
         embedding_push_params(pd.DataFrame([[0.0, 0.0]], index=["nope"]), "X", n_obs=N_OBS, obs_names=obs_names)
-    with pytest.raises(ValueError, match="finite coordinates"):
+    with refused("push-embedding-infinite"):
         embedding_push_params(np.full((N_OBS, 2), np.inf), "X", n_obs=N_OBS, obs_names=obs_names)
-    with pytest.raises(TypeError, match="2-D array"):
+    with refused("push-embedding-type"):
         embedding_push_params(np.zeros(N_OBS), "X", n_obs=N_OBS, obs_names=obs_names)
 
 
@@ -561,19 +727,38 @@ def test_a_graph_is_pushed_in_compressed_rows_over_every_cell() -> None:
     for row in range(N_OBS):
         ring[row, (row + 1) % N_OBS] = 0.5
         ring[row, (row - 1) % N_OBS] = 0.5
-    params = graph_push_params(ring.tocsc(), "connectivities", n_obs=N_OBS)
+    obs_names = pd.Index(OBS_NAMES)
+    params = graph_push_params(ring.tocsc(), "connectivities", n_obs=N_OBS, obs_names=obs_names)
     assert params["key"] == "connectivities" and params["n_obs"] == N_OBS and params["cells"] is None
     assert [params[name].dtype for name in ("indptr", "indices", "data")] == [np.uint32, np.uint32, np.float32]
     assert params["indptr"].tolist() == [2 * row for row in range(N_OBS + 1)]
     assert params["indices"][:2].tolist() == [1, N_OBS - 1], "each row's neighbors in the order of their columns"
     assert set(params["data"].tolist()) == {0.5}
     # A dense square array is read as its entries; a stored zero is no entry.
-    dense = graph_push_params(ring.toarray(), "dense", n_obs=N_OBS)
+    dense = graph_push_params(ring.toarray(), "dense", n_obs=N_OBS, obs_names=None)
     assert dense["indices"].tolist() == params["indices"].tolist()
-    with pytest.raises(ValueError, match="a row and a column a cell"):
-        graph_push_params(sparse.eye(N_OBS - 1), "bad", n_obs=N_OBS)
-    with pytest.raises(TypeError, match="SciPy sparse matrix"):
-        graph_push_params("connectivities", "bad", n_obs=N_OBS)
+    # A table that names its cells is read by the names, in any order; a side nobody named lists them as the other.
+    path = np.diag([1.0, 2.0, 3.0, 4.0, 5.0], 1) + np.diag([1.0, 2.0, 3.0, 4.0, 5.0], -1)
+    expected = graph_push_params(path, "path", n_obs=N_OBS, obs_names=None)
+    mixed = pd.DataFrame(path, index=OBS_NAMES, columns=OBS_NAMES).iloc[[4, 0, 5, 1, 3, 2], [4, 0, 5, 1, 3, 2]]
+    for named in (mixed, mixed.set_axis(range(N_OBS), axis=1), mixed.set_axis(range(N_OBS), axis=0), mixed[OBS_NAMES]):
+        given = graph_push_params(named, "path", n_obs=N_OBS, obs_names=obs_names)
+        assert all(given[part].tolist() == expected[part].tolist() for part in ("indptr", "indices", "data"))
+    with refused("push-viewer-names-unknown"):
+        graph_push_params(mixed, "path", n_obs=N_OBS, obs_names=None)
+    with refused("push-graph-shape"):
+        graph_push_params(sparse.eye(N_OBS - 1), "bad", n_obs=N_OBS, obs_names=obs_names)
+    for no_graph in ("connectivities", None, np.full((N_OBS, N_OBS), "1"), np.zeros((N_OBS, N_OBS, 2))):
+        with refused("push-graph-type"):
+            graph_push_params(no_graph, "bad", n_obs=N_OBS, obs_names=obs_names)
+
+    # A graph there is no memory for is a graph all the same.
+    def too_large(_graph: object) -> None:
+        raise MemoryError("Unable to allocate 7.28 TiB")
+
+    with pytest.MonkeyPatch.context() as short, pytest.raises(MemoryError):
+        short.setattr(sparse, "csr_matrix", too_large)
+        graph_push_params(ring.toarray(), "large", n_obs=N_OBS, obs_names=obs_names)
 
 
 def test_an_embedding_and_a_graph_are_sent_as_their_actions_at_once_or_once_the_viewer_says_its_cells(
@@ -592,7 +777,7 @@ def test_an_embedding_and_a_graph_are_sent_as_their_actions_at_once_or_once_the_
         ("embedding.push", "X_tsne", embedding.request_id), ("graph.push", "diagonal", graph.request_id),
     ]
     assert sorted(out[1]["params"]) == ["cells", "data", "indices", "indptr", "key", "n_obs"]
-    # The viewer's answer is handed back as it came, what its landing did included: its notes, and, asked to show
+    # The viewer's answer is handed back as it came, with how a push was matched to the cells, what its landing did included: its notes, and, asked to show
     # it (the action's own method takes show), whether it was shown. Each key is one the catalog's result declares.
     shown = served.embedding_push(
         key="X_shown", n_obs=N_OBS, cells=None, dimensions=2, values=np.zeros(N_OBS * 2, np.float32), show=True,
@@ -610,13 +795,19 @@ def test_an_embedding_and_a_graph_are_sent_as_their_actions_at_once_or_once_the_
         assert set(answer) <= declared
         served._handle_frontend_message({
             "type": "action_result", "requestId": request_id,
-            "step": {"id": "s1", "label": f"Added the embedding {answer['name']}"}, "unrecorded": None,
+            "step": {"id": "s1", "label": f"Added the embedding {answer['name']}"}, "unrecorded": None, "said": [],
             "body": bytearray(json.dumps(answer).encode("utf-8")),
         })
-    assert [embedding.result(timeout=0), shown.result(timeout=0)] == list(answers.values())
-    with pytest.raises(ValueError, match="Name the embedding"):
+    assert embedding.result(timeout=0) == {**answers[embedding.request_id], "matched": "position"}
+    assert shown.result(timeout=0) == answers[shown.request_id]
+    named = served.push_embedding(pd.DataFrame(np.zeros((N_OBS, 2)), index=OBS_NAMES), "X_named")
+    table = pd.DataFrame(np.eye(N_OBS), index=OBS_NAMES, columns=OBS_NAMES)
+    tables = [served.push_graph(each, "named") for each in (table, table.reset_index(drop=True))]
+    assert [request._matched for request in (named, graph, *tables)] == ["name", "position", "name", "name"]
+    del out[-3:]
+    with refused("push-name-missing"):
         served.push_embedding(np.zeros((N_OBS, 2)), " ")
-    with pytest.raises(ValueError, match="2 or 3 coordinates"):
+    with refused("push-embedding-width"):
         served.push_embedding(np.zeros((N_OBS, 5)), "X_wide")
     assert len(out) == 2, "what is refused here is never sent"
     # A format only the browser reads: both wait for the viewer's cell count.
@@ -650,10 +841,18 @@ def test_push_dtype_rules(values: Any, kind: str, expected: list[float]) -> None
 
 
 def test_push_refuses_what_it_cannot_carry() -> None:
-    with pytest.raises(ValueError, match="infinity"):
+    with refused("push-column-infinite"):
         field_push_params(np.array([1.0, np.inf, 0, 0, 0, 0]), "k", n_obs=N_OBS, obs_names=None)
-    with pytest.raises(ValueError, match="5 values"):
+    with refused("push-cell-count"):
         field_push_params(np.zeros(5), "k", n_obs=N_OBS, obs_names=None)
+    # Values named by their cells, where nothing says which cell of the viewer has a name (a file only the browser reads).
+    turned = pd.Series(np.arange(float(N_OBS)), index=OBS_NAMES[::-1])
+    with refused("push-viewer-names-unknown"):
+        field_push_params(turned, "k", n_obs=N_OBS, obs_names=None)
+    from cellucid.anndata_session._results import embedding_push_params
+
+    with refused("push-viewer-names-unknown"):
+        embedding_push_params(pd.DataFrame({"x": turned, "y": turned}), "X", n_obs=N_OBS, obs_names=None)
 
 
 def test_highlight_cells_takes_obs_names(connected) -> None:
@@ -661,7 +860,7 @@ def test_highlight_cells_takes_obs_names(connected) -> None:
     viewer.highlight_cells(cells=pd.Index(["cell-5", "cell-1"]), label="Two")
     message, frame = fake.sent[-1]
     assert message["params"]["label"] == "Two" and message["params"]["cells"].tolist() == [5, 1]
-    with pytest.raises(ValueError, match="not in the viewer's dataset"):
+    with refused("cells-not-in-dataset", jupyter.ActionArgumentError):
         viewer.highlight_cells(cells=["cell-9"])
 
 
@@ -701,10 +900,11 @@ def test_the_shared_obs_column_csv_fixture_keeps_every_declared_kind() -> None:
     assert obs["cellucid_highlight__QC__Doublets"].tolist() == [True, False, True, pd.NA, False, pd.NA]
     # Labels that read as numbers, or as True/False, stay labels; the
     # categories are the categories row's, in its order (not the rows'),
-    # one no cell holds among them.
-    assert list(obs["leiden"].cat.categories) == ["10", "1", "0", 'unused, "quoted"']
+    # one no cell holds among them. The apostrophe that keeps a spreadsheet
+    # from running a label is not the label's.
+    assert list(obs["leiden"].cat.categories) == ["10", "1", "0", "=SUM(1;2)", 'unused, "quoted"']
     leiden = obs["leiden"].astype(object)
-    assert leiden.where(leiden.notna(), None).tolist() == ["0", "1", "10", "1", None, None]
+    assert leiden.where(leiden.notna(), None).tolist() == ["0", "1", "10", "=SUM(1;2)", None, None]
     assert list(obs["flag"].cat.categories) == ["False", "True"]
     flag = obs["flag"].astype(object)
     assert flag.where(flag.notna(), None).tolist() == ["True", "False", "True", None, "False", None]
@@ -726,26 +926,88 @@ def test_a_fields_csv_keeps_the_fields_category_order_and_its_empty_categories(t
     assert stage.astype(object).where(stage.notna(), None).tolist() == [
         "Endocrine", "Progenitor", "Pre-endocrine", None, None, None]
     # The categories row is the file's word on each column; anything else is refused.
-    for categories_row, cells, refusal in [
-        ('categories,"[""a""]"', "cell-0,b", "categorical column 'x' holds 'b'"),
-        ("categories,", "cell-0,a", "categorical column 'x' lists no categories"),
-        ('categories,"[""a"",1]"', "cell-0,a", "not a JSON array of strings"),
-        ('categories,"[""a"""', "cell-0,a", "not a JSON array of strings"),
-        ('categories,"{""a"":1}"', "cell-0,a", "not a JSON array of strings"),
-        ('categories,"[""a"",""a""]"', "cell-0,a", "lists the category 'a' twice"),
+    for categories_row, cells, code in [
+        ('categories,"[""a""]"', "cell-0,b", "pull-csv-category-unlisted"),
+        ("categories,", "cell-0,a", "pull-csv-categories-missing"),
+        ('categories,"[""a"",1]"', "cell-0,a", "pull-csv-categories-json"),
+        ('categories,"[""a"""', "cell-0,a", "pull-csv-categories-json"),
+        ('categories,"{""a"":1}"', "cell-0,a", "pull-csv-categories-json"),
+        ('categories,"[""a"",""a""]"', "cell-0,a", "pull-csv-category-twice"),
         # A label is the categories row's exactly: " a" is not "a".
-        ('categories,"[""a""]"', "cell-0, a", "holds ' a'"),
+        ('categories,"[""a""]"', "cell-0, a", "pull-csv-category-unlisted"),
     ]:
         path.write_text(f"obs_name,x\nkind,categorical\n{categories_row}\n{cells}\n", encoding="utf-8")
-        with pytest.raises(ValueError, match=re.escape(refusal)):
+        with refused(code):
             cellucid.pull(_adata(), path)
     path.write_text('obs_name,x\nkind,continuous\ncategories,"[""a""]"\ncell-0,1\n', encoding="utf-8")
-    with pytest.raises(ValueError, match="continuous column 'x' lists categories"):
+    with refused("pull-csv-categories-kind"):
         cellucid.pull(_adata(), path)
     # The two-row layout (no categories row) is not an obs-column CSV.
     path.write_text("obs_name,x\nkind,categorical\ncell-0,a\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="categories row"):
+    with refused("pull-csv-header"):
         cellucid.pull(_adata(), path)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has neither these permissions nor links for everybody")
+def test_a_file_written_again_is_the_same_file_to_everybody_else(tmp_path: Path) -> None:
+    """A link to it still leads to it, and it is read by whoever read it: a
+    shared folder's results are."""
+    shared, mine = tmp_path / "shared", tmp_path / "mine"
+    shared.mkdir()
+    mine.mkdir()
+    file = shared / "sets.gmt"
+    cellucid.write_gmt({"a": ["CD3E"]}, file)
+    file.chmod(0o640)
+    link = mine / "sets.gmt"
+    link.symlink_to(Path("..") / "shared" / "sets.gmt")
+    chained = mine / "chained.gmt"
+    chained.symlink_to(link)
+    assert cellucid.write_gmt({"b": ["CD3D"]}, chained) == chained
+    assert chained.is_symlink() and link.is_symlink()
+    assert cellucid.read_gmt(file) == {"b": ["CD3D"]}
+    assert stat.S_IMODE(file.stat().st_mode) == 0o640
+    # A link whose file is not there yet: the file is made.
+    file.unlink()
+    cellucid.write_gmt({"c": ["CD8A"]}, link)
+    assert link.is_symlink() and cellucid.read_gmt(file) == {"c": ["CD8A"]}
+    # In a group this process may not give the file, that group's bits are for nobody else.
+    file.chmod(0o640)
+    with pytest.MonkeyPatch.context() as patch:
+        def not_mine(path: Path, uid: int, gid: int) -> None:
+            raise PermissionError(errno.EPERM, "Operation not permitted")
+
+        patch.setattr(os, "chown", not_mine)
+        real_stat = Path.stat
+        patch.setattr(Path, "stat", lambda self, **how: _other_group(real_stat(self, **how)) if self == file else real_stat(self, **how))
+        cellucid.write_gmt({"d": ["CD4"]}, file)
+    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    # A file that may not be written, and a link that leads nowhere but back.
+    if os.geteuid() != 0:
+        file.chmod(0o440)
+        with refused("write-not-allowed") as closed:
+            cellucid.write_gmt({"e": ["CD4"]}, file)
+        assert isinstance(closed.value, OSError) and closed.value.errno == errno.EACCES
+        assert cellucid.read_gmt(file) == {"d": ["CD4"]}
+    loop = mine / "loop.gmt"
+    loop.symlink_to(loop)
+    with refused("write-link-loop"):
+        cellucid.write_gmt({"f": ["CD4"]}, loop)
+    assert loop.is_symlink()
+    # A folder stands where the file goes, and a folder that takes no file.
+    (mine / "taken.gmt").mkdir()
+    with refused("write-not-moved"):
+        cellucid.write_gmt({"f": ["CD4"]}, mine / "taken.gmt")
+    assert sorted(item.name for item in [*shared.iterdir(), *mine.iterdir()]) == ["chained.gmt", "loop.gmt", "sets.gmt", "sets.gmt", "taken.gmt"]
+    if os.geteuid() != 0:
+        shared.chmod(0o500)
+        with refused("write-not-allowed"):
+            cellucid.write_gmt({"f": ["CD4"]}, shared / "new.gmt")
+        shared.chmod(0o700)
+
+
+def _other_group(found: os.stat_result) -> os.stat_result:
+    """``found``, of a file of another group."""
+    return os.stat_result([value if index != stat.ST_GID else value + 1 for index, value in enumerate(tuple(found)[:10])])
 
 
 def test_the_web_apps_exports_pull_in_one_call(tmp_path: Path) -> None:
@@ -769,16 +1031,16 @@ def test_the_web_apps_exports_pull_in_one_call(tmp_path: Path) -> None:
     assert set(again.columns) == set(summary.columns)
     assert list(adata.uns["cellucid"]["gene_sets"]) == ["T"]
     (tmp_path / "bad.csv").write_text("obs_name,x\nkind,continuous\ncategories,\ncell-99,1\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="not in this object"):
+    with refused("pull-csv-cell-unknown"):
         cellucid.pull(adata, tmp_path / "bad.csv")
     (tmp_path / "bad.csv").write_text("obs_name,x\ncell-1,1\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="kind row"):
+    with refused("pull-csv-header"):
         cellucid.pull(adata, tmp_path / "bad.csv")
     (tmp_path / "bad.csv").write_text("obs_name,x\nkind,continuous\ncategories,\ncell-1,one\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="continuous column 'x' holds 'one'"):
+    with refused("pull-csv-number"):
         cellucid.pull(adata, tmp_path / "bad.csv")
     (tmp_path / "bad.csv").write_text("obs_name,x\nkind,label\ncategories,\ncell-1,one\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="of kind 'label'"):
+    with refused("pull-csv-kind"):
         cellucid.pull(adata, tmp_path / "bad.csv")
 
 
@@ -842,6 +1104,12 @@ def test_mudata_takes_the_pull_on_its_global_obs(connected) -> None:
         pytest.skip("the two modalities share their cells")
     viewer.pull(mdata)
     assert "cellucid_highlight__Page_1__Lasso_selection" in mdata.obs
+    # A modality's own column is renamed where it lies.
+    viewer._handle_frontend_message(_names({"rna:leiden": {"0": "T cell"}}, {"rna:leiden": "rna:cell_type"}))
+    summary = viewer.pull(mdata)
+    assert summary.renamed_columns == {"rna:leiden": "rna:cell_type"} and summary.renamed_categories == {"rna:cell_type": {"0": "T cell"}}
+    assert mdata.mod["rna"].obs["cell_type"].cat.categories.tolist() == ["T cell", "1", "2"]
+    assert mdata.mod["atac"].obs["leiden"].cat.categories.tolist() == ["0", "1", "2"]
 
 
 @pytest.mark.parametrize("colors", [
@@ -853,10 +1121,60 @@ def test_mudata_takes_the_pull_on_its_global_obs(connected) -> None:
 ])
 def test_a_categorical_results_colors_are_one_lowercase_hex_color_a_category(colors: Any) -> None:
     meta = {"key": "annotation", "categories": ["B", "T"], "colors": colors, "origin": "user"}
-    with pytest.raises((ValueError, TypeError), match=r"colors must be one #rrggbb color"):
+    with pytest.raises(wire.ProtocolError) as refusal:
         wire._require_result_meta("categorical", meta)
+    assert refusal.value.code == "protocol-categorical-colors"
     assert wire._require_result_meta("categorical", {**meta, "colors": ["#123456", "#0077c8"]})["colors"] == [
         "#123456", "#0077c8"]
+
+
+_HIGHLIGHT_META = {"label": "Lasso", "tool": "lasso", "pageId": "p1", "pageName": "Page 1", "color": "#0077c8", "enabled": True}
+_CATEGORICAL_META = {"key": "annotation", "categories": ["B", "T"], "colors": ["#123456", "#0077c8"], "origin": "user"}
+
+
+@pytest.mark.parametrize(("event", "code"), [
+    ({**_result("highlight", "g1", _HIGHLIGHT_META, cells=[0]), "epoch": "0123"}, "protocol-result-epoch"),
+    ({**_result("highlight", "g1", _HIGHLIGHT_META, cells=[0]), "revision": 0}, "protocol-result-revision"),
+    ({**_result("highlight", "g1", _HIGHLIGHT_META, cells=[0]), "kind": "lasso"}, "protocol-result-kind"),
+    ({**_result("highlight", "g1", _HIGHLIGHT_META, cells=[0]), "id": ""}, "protocol-result-id"),
+    ({**_result("highlight", "g1", _HIGHLIGHT_META, cells=[0]), "nObs": -1}, "protocol-result-n-obs"),
+    ({**_result("highlight", "g1", _HIGHLIGHT_META, cells=[0]), "cells": "1"}, "protocol-result-cells"),
+    ({**_result("highlight", "g1", _HIGHLIGHT_META, cells=[0]), "values": "int8"}, "protocol-result-values"),
+    ({**_result("highlight", "g1", _HIGHLIGHT_META, cells=[0]), "undeclared": 1}, "protocol-result-header"),
+    (_result("highlight", "g1", {**_HIGHLIGHT_META, "extra": 1}, cells=[0]), "protocol-result-meta"),
+    (_result("categorical", "annotation", {**_CATEGORICAL_META, "origin": "nobody"}, cells=None,
+             values=np.zeros(N_OBS, np.uint8)), "protocol-result-origin"),
+    (_result("highlight", "g1", {**_HIGHLIGHT_META, "tool": "pen"}, cells=[0]), "protocol-highlight-label"),
+    (_result("highlight", "g1", {**_HIGHLIGHT_META, "pageId": "page 1"}, cells=[0]), "protocol-highlight-page"),
+    (_result("highlight", "g1", {**_HIGHLIGHT_META, "enabled": 1}, cells=[0]), "protocol-highlight-color"),
+    (_result("highlight", "g1", _HIGHLIGHT_META, cells=[]), "protocol-highlight-cells"),
+    (_result("highlight", "g1", _HIGHLIGHT_META, cells=[3, 1]), "protocol-cells-order"),
+    (_result("highlight", "g1", _HIGHLIGHT_META, cells=[N_OBS]), "protocol-cells-range"),
+    ({**_result("highlight", "g1", _HIGHLIGHT_META, cells=[0]), "body": "x"}, "protocol-frame-body"),
+    (_result("categorical", "annotation", {**_CATEGORICAL_META, "categories": ["B", "B"]}, cells=None,
+             values=np.zeros(N_OBS, np.uint8)), "protocol-text-list-repeat"),
+    (_result("categorical", "annotation", _CATEGORICAL_META, cells=None, values=np.full(N_OBS, 2, np.uint8)),
+     "protocol-category-code"),
+    (_result("categorical", "annotation", _CATEGORICAL_META, cells=None, values=np.zeros(N_OBS, np.float32)),
+     "protocol-categorical-codes"),
+    (_result("continuous", "score", {"key": "", "origin": "user"}, cells=None, values=np.zeros(N_OBS, np.float32)),
+     "protocol-continuous-key"),
+    (_result("continuous", "score", {"key": "score", "origin": "user"}, cells=None,
+             values=np.full(N_OBS, np.inf, np.float32)), "protocol-values-finite"),
+    (_result("geneSet", "set", {"name": "T cells", "description": "", "genes": ["CD3E"], "symbols": ["CD3E", "X"],
+                                 "origin": "user"}, cells=[]), "protocol-gene-set-symbols"),
+    (_result("visibility", "shown", {}, cells=[0]), "protocol-visibility-result"),
+    (_result("unsent", "obs/leiden", {"reason": "lost"}, cells=[]), "protocol-unsent-result"),
+    (_result("unsent", "obs/leiden", {"reason": "not-obs"}, cells=None), "protocol-unsent-result"),
+    ({**_names(), "id": "labels"}, "protocol-names-result"),
+    (_names(history=""), "protocol-names-result"),
+    ({**_names(), "meta": {**_names()["meta"], "columns": [{"key": "leiden"}]}}, "protocol-names-result"),
+    ({**_names(), "meta": {**_names()["meta"], "columns": [{"key": "leiden", "name": "a"}, {"key": "leiden", "name": "b"}]}}, "protocol-names-result"),
+])
+def test_a_result_that_breaks_a_rule_the_web_app_holds_is_refused_by_its_code(event: dict[str, Any], code: str) -> None:
+    with pytest.raises(wire.ProtocolError) as refusal:
+        wire._require_inbound_jupyter_event(event)
+    assert refusal.value.code == code
 
 
 def test_the_protocol_document_lists_every_result_kind() -> None:
@@ -911,11 +1229,11 @@ def test_a_viewer_of_a_priority_ordered_file_names_cells_by_original_position(
     # The object restored to its original order is what pull and subset take;
     # the file read as stored is refused, never written in the wrong rows.
     stored = ad.read_zarr(path)
-    with pytest.raises(ValueError, match="restore_original_order"):
+    with refused("object-stored-order"):
         viewer.subset(stored)
-    with pytest.raises(ValueError, match="restore_original_order"):
+    with refused("object-stored-order"):
         viewer.pull(stored)
-    with pytest.raises(ValueError, match="restore_original_order"):
+    with refused("object-stored-order"):
         cellucid.pull(stored, viewer)
     restored = cellucid.restore_original_order(stored)
     assert list(viewer.subset(restored).obs_names) == ["cell-3", "cell-17"]
@@ -932,11 +1250,11 @@ def test_the_object_a_viewer_shows_is_pulled_into_in_its_own_order(connected) ->
     assert adata.obs["cellucid_highlight__Page_1__Lasso_selection"].tolist()[:3] == [True, False, True]
     # The same cells in another order (sorted since, say) are refused, never
     # written in the wrong rows; another dataset's cells too.
-    with pytest.raises(ValueError, match="another order.*adata\\[viewer.obs_names\\]"):
+    with refused("object-cell-order"):
         viewer.pull(_adata()[::-1].copy())
-    with pytest.raises(ValueError, match="another order"):
+    with refused("object-cell-order"):
         viewer.subset(_adata()[::-1].copy(), "highlight_1")
     renamed = _adata()
     renamed.obs_names = [f"other-{index}" for index in range(N_OBS)]
-    with pytest.raises(ValueError, match="6 of this object's cells are not cells of the viewer's dataset"):
+    with refused("object-other-cells"):
         viewer.pull(renamed)

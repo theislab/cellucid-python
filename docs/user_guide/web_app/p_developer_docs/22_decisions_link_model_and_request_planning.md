@@ -20,7 +20,7 @@ blind. Update this page in the same change as the code in `formats/io/`
   retried or kept.
 
 **Time**
-- 30 minutes.
+- Not read whole: start at What it does now; each table can be read alone.
 
 **Prerequisites**
 - {doc}`20_read_path_architecture` (which module owns each step) and the
@@ -116,7 +116,9 @@ these records, where the day of the decision itself was not recorded.
      share a connection end together). A delivery bounded by its
      round trip (under `TRANSFER_BOUND`, three round trips: small reads, a
      subsample's kept rows) can raise it, never lower it (BBR's
-     application-limited samples).
+     application-limited samples). So can one of an answer that fits TCP's
+     initial window (`ONE_FLIGHT_BYTES`), however long it took: it takes one
+     round trip, and past that it waited.
    - `connectionBytesPerMs`: what one connection carries, measured only by a
      transfer-bound request that was alone on the link from start to end.
      Under 80% of the link (`CONNECTION_BOUND_SHARE`) the link is
@@ -246,7 +248,11 @@ these records, where the day of the decision itself was not recorded.
    once they are in; on a web host the shard indexes in hand count exactly,
    one more is read, and the other shards' inner chunks count the mean
    stored size of the indexes in hand; a folder or ZIP, which knows its
-   shards' sizes, reads every index. Of an unfiltered HDF5 chunk (anndata's
+   shards' sizes, reads every index. An array of a Zarr folder on a web host
+   that is not sharded has no index to ask: what is priced before a download
+   (`{estimate: true}`: a matrix pass, the arrays of a reference) asks the
+   host for the size of one chunk, the one in the middle, and counts each at
+   it; every other read counts nothing until it has fetched. Of an unfiltered HDF5 chunk (anndata's
    default sparse `.h5ad`), or a Zarr chunk stored as its values' bytes (no
    compressor or filter, C order: what `cellucid serve` and `cellucid_serve`
    answer), only the run of bytes a selection needs is fetched
@@ -260,6 +266,27 @@ these records, where the day of the decision itself was not recorded.
    rejects every one at once.
 
 (link-model-shared-reads)=
+(link-model-local-file)=
+### Reading a local file
+
+A worker reads a file, a slice of one and an answer's body through
+`formats/io/whole-bytes.js` alone: a file and a slice with a `FileReader`
+(`wholeBytes`, `wholeText`), a body with its stream's reader (`streamBytes`).
+In Firefox the readers a `Blob` and a `Response` have of their own
+(`arrayBuffer()`, `text()` and the rest) go through the page's thread even in
+a worker, so each read waited until the page had drawn its frame; these two do
+not, and Chromium and WebKit read as fast with them (Measurements). In Safari's
+engine a worker's read of a file waits for the page's thread whichever way it is
+asked, so nothing is won or lost there. The price is Firefox's: its `FileReader`
+and its streams hand over 32 KB each time the worker's own thread comes free, so
+a read of many megabytes made while the worker computes (the build of a gene
+index) takes longer than `arrayBuffer()`, which copies elsewhere: where the page
+is idle a first gene of a large file comes up to a fifth later, and where the
+page draws a third to two thirds sooner. A read the browser refuses (a file
+deleted or changed since it was picked) fails with the same error either way.
+`tests/worker-bundles-contract.test.mjs` refuses one of those readers in any
+module a worker loads.
+
 ### Shared reads and the page's requests
 
 The reader client sends the gene reads asked for in one task as one request
@@ -299,8 +326,8 @@ background.
 Over an HTTP/1.1 host a Zarr folder stays where six requests at a time put
 it: each chunk is its own object, and nothing merges two objects into one
 request. A picked or dropped `.zarr` folder is read file by file
-(`formats/zarr/stores/directory.js`), each chunk a
-`File.slice().arrayBuffer()`:
+(`formats/zarr/stores/directory.js`), each chunk a slice of its file
+({ref}`link-model-local-file`):
 
 - its link is this machine's disk, a local file's policy, and is **never
   measured**: a folder read is one file each, whose time is the file
@@ -327,6 +354,82 @@ last 256 KiB (the footer and central directory), and every entry lying in
 those bytes is served from them: an archive no longer than that is read
 once, in one request, locally or over HTTP. Every entry is checked against
 its CRC-32, computed sixteen bytes at a time from 32-bit words.
+
+(link-model-absent-objects)=
+**An absent object.** A Zarr writer leaves out a chunk that holds only the
+fill value, so an object a web host has not (404, 410, the site's own page for
+any address, a bucket's 403) reads as that value. A host that serves nothing
+of the store any more gives the same answer for every object: its sign-in page
+once a session ran out, a site taken down, a folder moved. So
+`formats/zarr/stores/http.js` believes an absence only when the store answered
+something it was asked for **after** the absence arrived (`requireServed`):
+
+1. The root document the store was opened with is asked about again, with one
+   `HEAD` for every absence that arrived before it, one at a time. Another
+   object answered meanwhile does as well. A read of many absent chunks costs
+   about one small request a round trip, and an absence that is known is
+   never asked about again.
+2. Where that answer is a page or an absence too, the read fails and says what
+   answered. Nothing is noted, kept or forgotten, so the next read asks again.
+3. A page is an absence only where the host answers a path nobody has with one
+   (`requirePageOfNothing`: one request a store, asked when the first page
+   came). At a host that says 404 there, it stands in for an object that is
+   there, and the read fails.
+4. Where it shows another deployment, what was read is compared, as for any
+   object (`storeHolds`).
+5. An object read before, on this visit or an earlier one, that is absent now
+   is a changed store and the read is refused. What is kept stays: only other
+   bytes show another version.
+6. The absence of a root document (`.zmetadata`, `zarr.json`) is kept for later
+   visits only once the store served the other one.
+7. A mirror's absence is judged by that mirror, and one that serves the store no
+   more is dropped.
+8. An array whose attributes say that its writer stored every chunk
+   ({ref}`the mark <every-chunk-stored>`; `formats/zarr/every-chunk.js`) lacks a
+   chunk only where this copy lost it, in a web folder, a picked folder or a ZIP
+   alike: the read is refused (`ZarrIncompleteError`, `file-store-incomplete`)
+   with the object's name, and the absence is not noted, so the read finds it
+   once the copy was mended. The same holds for the few arrays no writer leaves a
+   chunk out of, whoever wrote them (`chunkAbsence` in
+   `data/anndata/chunk-absence.js`: a sparse matrix's `indices`, an axis's names, a
+   categorical's categories). An absent chunk of a sparse matrix's `data` is read as
+   zeros and told ({ref}`below <link-model-missing-parts>`). A
+   folder or a ZIP that lists its files keeps such an array where the
+   consolidated metadata names it and its files are gone, so the read is refused
+   rather than the array left out of the dataset.
+9. A host that hides `_` and `.` paths is asked about them only where it matters:
+   for a marked array once one of its chunks is absent, for any other beside its
+   first read.
+
+(link-model-missing-parts)=
+**A sparse matrix's values with parts missing.** The entries of a sparse matrix
+are the ones that are not zero, yet a writer may store a zero among them and
+zarr-python leaves out a chunk of nothing else. So the read is not refused, and
+nothing made of it is taken for whole:
+
+- `MissingParts` (`data/anndata/missing-parts.js`) holds what the reads met, under
+  a random mark. The worker tells the page before the values (`missing-parts`),
+  which says it once and on the Dataset box.
+- No gene index is kept in the browser, and none is carried to another choice of
+  cells, while parts are missing.
+- What reads the element has the mark in its code (`parts-missing:<mark>`,
+  `data/kept/result-code.js`): a result of it is kept in memory only, answers a run
+  while the reading is the same, and is out of date after.
+- Every request that reads a matrix or a graph asks for missing parts again first,
+  as many as go out at once, and so does a run before it looks for a result it could
+  answer with. With one found, the indexes and the decoded values are let go of, the
+  mark is dropped, and the page reads its loaded genes again (`readGenesAgain`): those
+  a view holds at once, a copy with its gene; one put away as its sparse form is let go
+  of, and read when it is next chosen. A cut of a gene and a highlight by its range
+  follow (`takeInGeneValues`): of a gene that is not at hand, the values before are
+  zeros, for a missing part was read as that. Where the genes cannot be read, the page
+  says so, with Try again.
+- What reads a matrix is stamped with the code of `chunk-absence.js`, so an index or
+  a result kept by a version that read the zeros and said nothing answers nothing
+  now.
+
+Cellucid's own servers keep the same rule at their end
+({doc}`26_decisions_served_store_and_widgets`).
 
 (link-model-web-host-requests)=
 ### Requests to a web host
@@ -355,7 +458,10 @@ ever:
   draw from the request's own URL and range (`retryWaitMs`, `spreadOf`:
   requests a busy host turned away together come back apart, and the same
   request always waits the same), never shorter than a `Retry-After` the
-  page may read. A request is reported as failed once it was asked again at
+  page may read. A stall is asked again without a wait and has doubled the
+  timeout itself, so it is not counted among the doublings: a connection that
+  ends after three stalls, 21 s of silence, is made again within 24 to 36 s.
+  A request is reported as failed once it was asked again at
   least three times and its waits add up to 100 seconds (`RETRY_AT_LEAST`,
   `RETRY_FOR_MS`: RFC 1122 4.2.3.5's R1 and R2, the least a TCP connection
   is given before it is dropped). That patience is for a read its host
@@ -379,13 +485,13 @@ ever:
   left and its reset stated (below), is the host saying when: the request is
   asked again then, however often the host says so, and it counts toward
   neither the repeats nor the 100 seconds. A `503` with `Retry-After` is the
-  server preparing what was asked for (`cellucid serve` laying a matrix out
-  gene-major answers so, with how far it is in a `text/plain` line, `Retry-
-  After` one second until it has a pace): it holds that request only, never
-  the server's other keys, and the read's activity carries the server's line
-  (`ReadActivity.waiting`), which the gene's notification shows ("Reading
-  gene CD3E: X is being laid out gene-major for the viewer (37% done, about
-  12 s left).") and the opening progress shows as **Waiting for the host**
+  server preparing what was asked for (`cellucid serve` reordering a matrix by
+  gene answers so every second, with how far it is in a `text/plain` line):
+  it holds that request only, never the server's other keys, and the read's
+  activity carries the server's line (`ReadActivity.waiting`) without a gap
+  until the request settles, which the gene's notification says behind its
+  (i) ("X is being reordered by gene, once, so that every gene can then be
+  read at once (37% done, about 12 s left).") and the opening progress shows as **Waiting for the host**
   (the transfer log's `waiting`), never as a stall or a retry.
 - **A host's request budget paces every request to it** (`formats/io/hosts.js`,
   `realmHosts`, one book of hosts per realm). Where a host states its budget
@@ -472,7 +578,10 @@ ever:
   a notebook's kernel (`formats/io/host-fetch.js`): the kernel answers its
   requests one after another, and none while a cell runs, so asking again
   would only queue a copy; its silence is reported ("still waiting") and
-  the request waited for. The link's `ResponseClock` (`formats/io/link.js`)
+  the request waited for. A write to GitHub (`fetchOnce`'s `askedOnce`) is not
+  asked again either, since whether a write given up was made is not known: its
+  silence is said the same way, and it is given up only once silent for the 100 s
+  a read is asked again for. The link's `ResponseClock` (`formats/io/link.js`)
   applies TCP's retransmission timeout (RFC 6298) to the time requests wait
   for their answers: the timeout is the smoothed wait plus four times its
   variation, never under one second, and three seconds before the first
@@ -497,10 +606,18 @@ ever:
   gave without a probe, from Zenodo or Hugging Face, from how long the host
   took to answer the provider's own request, `hosts.js` `rememberAnswer`),
   so a host slower than a second to answer is not taken for stalled on every
-  first read. The silence is judged a turn after the timer that found it
-  (`fetchOnce`): an answer that reached the realm while its thread was busy
-  (a long task, a throttled tab) waits behind that timer's tick, and is taken
-  in first.
+  first read. A silence is looked at as it lasts, ten times over the time it
+  is allowed (`formats/io/silence.js`, `createSilenceWatch`), and judged only
+  once an echo is back. On the page an echo is a turn: an answer that reached
+  the thread while it was busy (a long task, a throttled tab) waits behind the
+  timer's tick, and is taken in first. On a worker it is a request of its own
+  that asks no host (`requestEcho`), because in WebKit the page's thread hands
+  a worker's requests to the network and their answers back, while the
+  worker's timers run on. An echo away for longer than the looks are apart
+  was held by the page, with the request or its answer: that time is not
+  counted, a second echo is judged instead, and the answer measures neither
+  the link's timeout nor the host. A request answered before its first look
+  sends no echo, and the requests of a link looked at together share one.
 - **A file that changed between its description and its first read is
   refused**: the `ETag` or, from a host that sends none, the `Last-Modified`
   the probe saw (`describeRemoteFile` carries both; with the size they are
@@ -592,7 +709,10 @@ ever:
   `suo.zarr/obsm/X_umap_3d/3.0`: a problem on `<host>`'s side, not with the
   link or with Cellucid. It usually passes; try again later." (429: "is
   limiting requests from this network … Try again in 30 s, as `<host>`
-  asks"), the requests above under its **Details** (its cause). A request no
+  asks"), the requests above under its **Details** (its cause). A Cellucid server that
+  refuses says itself what failed and what to do: its answer names the rule in a header
+  (`Cellucid-Refusal`, {ref}`server-refusals`), and its sentence is said as it is
+  (`own`, `ownFaultOf`), whatever the status and whatever was read. A request no
   answer arrived for keeps its own words (they name its address, for
   **Details**) and carries the fault where it is known (`unansweredFault`):
   this computer `offline`; every host asked lately silent (`connection`); or
@@ -648,32 +768,44 @@ ever:
 
 1. **The page's byte cache.** The page keeps the bytes of remote files its
    reader workers fetched (`data/byte-range-cache.js`, bounded by its
-   `fetchedRanges` memory share, least recently used ranges dropped first),
-   and every reader worker reaches it through a `MessagePort` posted when
-   the worker starts (`formats/io/range-cache.js`), closed when the reader
-   closes or the page is left (`AnnDataReaderClient`); the cache itself
-   lives as long as the page. A remote file's reads ask the page for the
-   bytes it holds first and fetch only the rest, which the page then keeps
-   (except bytes only a cell export reads, `ReadActivity.readOnce`: read once
-   for a file written out, they would only push out what other reads use, at
-   a copy and a message each), and finds by binary search, under a key
-   naming the file's bytes exactly (its identity's key and version, or its
-   URL, size and `ETag`; a file known by no validator is not kept). A reader
-   asks the page once a file which ranges it holds of it, adds the ranges it
-   hands the page itself, and asks for a read's bytes only when the read
-   touches them: a read of bytes the page does not hold goes to the host at
-   once. A read that touches them waits for the page's answer no longer than
-   one round trip of its link (before the link is measured, no longer than
-   the host is given to answer), since the page answers from its main
-   thread, which a long task may hold; then it fetches, and the late answer
-   is dropped. A canceled read stops waiting at once, and the request's
-   round trip is timed from when it went to the host. So a dataset opened
-   again in a new worker (a worker the page ended and started again, the
-   same file in another reader) fetches nothing the old one fetched. A read
-   answered in part from the page measures no link. Pieces the page holds
-   split a read into the parts it does not, each a request of its own; a
-   held piece smaller than the gap the link makes worth fetching to save a
-   request (`planMergeGap`, the byte reader's own pricing, once the link is
+   `fetchedRanges` memory share, least recently used ranges dropped first), in
+   a worker of their own (`data/byte-range-cache-worker.js`), which the first
+   reader of a host's files starts (`data/byte-range-cache-client.js`): it does
+   nothing but answer, so a page busy drawing does not delay it. Every reader
+   worker reaches it through a `MessagePort` posted before the worker opens a
+   host's files (`formats/io/range-cache.js`), closed when the reader closes or
+   the page is left (`AnnDataReaderClient`); the cache lives as long as the
+   page, and a cache worker the browser ended is started anew, empty, and every
+   reader handed a port to it. Where no worker starts, or its script did not
+   load, its readers are told that they reach no cache: one left with the port
+   of a cache that is gone would copy every byte it fetches into it. A remote
+   file's reads ask the cache for the bytes it holds first and fetch only the
+   rest, which it then keeps (except bytes only a cell export reads,
+   `ReadActivity.readOnce`: read once for a file written out, they would only
+   push out what other reads use, at a copy and a message each), and finds by
+   binary search, under a key naming the file's bytes exactly (its identity's
+   key and version, or its URL, size and `ETag`; a file known by no validator
+   is not kept). A reader asks the cache once a file which ranges it holds of
+   it, adds the ranges it hands the cache itself, and asks for a read's bytes
+   only when the read touches them: a read of bytes the page does not hold goes
+   to the host at once. A read that touches them waits for the cache's answer,
+   which comes within a message's crossing. A cache whose worker is still
+   starting holds nothing and is not asked: the page tells each reader whether
+   it runs, and it says so itself on each channel once it does, so no opening
+   waits for its script. One that has ended is found by its silence: a reader
+   waits as long as a host may stay silent before a request to it is taken for
+   stalled (`ResponseClock`, at least 1 s), watched as a request is
+   (`formats/io/silence.js`): WebKit passes a worker's messages to another
+   worker through the page's thread too, and the time a busy page holds them is
+   not counted. Then the waiting reads fetch, and the cache is asked and handed
+   nothing more until it speaks (`ask`, `keep`). A canceled read stops waiting
+   at once, and the request's round trip is timed from when it went to the
+   host. So a dataset opened again in a new worker (a worker the page ended and
+   started again, the same file in another reader) fetches nothing the old one
+   fetched. A read answered in part from the page measures no link. Pieces the
+   page holds split a read into the parts it does not, each a request of its
+   own; a held piece smaller than the gap the link makes worth fetching to save
+   a request (`planMergeGap`, the byte reader's own pricing, once the link is
    measured) is fetched again with its neighbors instead (`withRangeCache`).
 2. **A Zarr folder's objects in the page.** A Zarr folder on a web host
    (every object a file of its own: the sample datasets, GitHub, Hugging
@@ -760,6 +892,10 @@ ever:
    `EMBEDDED_HOST_ORIGIN`), nor of a store a Python or R server serves
    (`served-anndata.js` `keptParts: false`; a store served from an object in
    memory is named anew every run): a copy spares no download.
+   An R file's first bytes, which say how it is read, are read once an opening and
+   handed on, and the pass over a compressed one goes on from them
+   (`formats/rds/index.js` `readRHead`): the page's range cache answers a second read
+   of them only once it runs, and never for a file of no version.
 6. **A Zarr folder's objects across visits.** A Zarr store folder on a web
    host keeps its objects (`formats/zarr/stores/http.js` `keeping`: whole
    objects and a shard's ranges, each with the validator the host answered
@@ -811,6 +947,77 @@ ever:
    names the file, one byte of it when something is kept; a link naming the
    file by its id reads the head beside the item, whole (512 KiB transfer in
    less than the round trip a read after the item would cost).
+9. **Bytes changed on their way.** What is fetched is kept as it arrives,
+   before anything decodes it, and a kept copy's checksums say what was
+   written, not that the host sent it so. So a piece that breaks its format
+   as it is decoded (a chunk, a shard's or a file's chunk index, a heap of
+   strings, a ZIP entry) is read once more from its host, past every copy
+   kept (`formats/io/anew.js`): the bytes that arrive take the copies' place
+   in the reader, in the page's memory and in this browser, and are decoded.
+   A piece that breaks its format still does so at its host, and that is told.
+   What no piece shows alone (uncompressed values outside their matrix)
+   fails the read that puts the pieces together; the same read asked again
+   (**Try again**) goes past every copy for as long as it runs
+   (`data/anndata-reader-worker.js` `doubtCopies`), and the other reads go
+   on from what is kept. What breaks its format while a dataset opens lets go of
+   every copy kept of it, so the next try reads it from its host. A read that
+   decodes costs nothing more.
+
+(link-model-link-copies)=
+### Links opened with no answer
+
+An opening of a link asks its provider or host which file it is and which
+version it has now, before anything kept of it is used. When no answer comes,
+the link opens from what this browser keeps (`data/link-copy.js`
+`openingOrCopy`), for every way in: `data/link-source.js`, the samples and
+linked folders (`data/local-demo-source.js`, `data/sources/anndata-catalog.js`),
+a session, a history, and a reference.
+
+1. **What is recorded** (`data/kept/link-copies.js`): when a link has opened, a
+   record of what its provider said: file, size, version, public address,
+   title, citation, when. It is filed under the file's identity, so it is
+   listed, removed and forgotten with the file's parts, and named by a digest
+   of the link. The last `datasets.json` of each list is kept too, with the
+   starting views used of it (pinned by their SHA-256, so a kept one is never
+   asked for again). Nothing is recorded of a file with no version, nor of one
+   this machine serves.
+2. **What is no answer** (`noAnswerOf`): this computer is offline; the host
+   cannot be reached; a web page answers in its place (HTTP 511 included);
+   or silence, when no request of the page's has been answered for as long as a
+   link's first answer may take (`ResponseClock.timeoutMs`, 3 s). Any status,
+   and a host that lets no other website read it, is an answer: the opening
+   fails with it.
+3. **The question goes on, and nobody waits for it.** A copy opened for silence
+   keeps the question under way, and its answer is the check. A check is waited
+   for (`checking`) as long as an opening is, 3 s of silence since it was asked.
+   Then it is `overdue`: the line offers **Check** again, and a person who
+   presses it, or the browser saying it is online, has the question asked anew
+   from its start, not after the wait the old one had come to. A read joins the
+   question under way instead: were each read to ask its own, a host slower than
+   3 s would never be heard. One lost while the computer is offline is
+   cancelled and asked anew when the browser says it is online, so a copy opens
+   at once offline and is never checked by a request made before the network
+   was back.
+4. **An unchecked dataset asks its host for nothing** (`UncheckedCopy`). Each of
+   its files is read through an access (`data/sources/access.js`) that first has
+   the version confirmed: the same version, and the read goes to the address the
+   check gave; no answer, and the read fails at once, naming that only a part is
+   held; another version, and the read is refused. So the dataset shown is of
+   one version for as long as it is open, and what is computed on it is filed
+   under that version. Opening the new one is the person's step (**Open new
+   version**), and today's rules for a changed file hold from there.
+5. **A sign-in is part of the copy.** The record of a file read with a sign-in
+   holds the random name of that sign-in (`auth.connection()`), and opens under
+   no other. Signing out asks whether to remove what is kept of the files last
+   read with it (`app/sign-out-question.js`, by `filesReadSignedIn`): the newest
+   record of a link to a file says how it was read, so an opening with a sign-in
+   is recorded as soon as its provider answered, before anything of it is kept.
+   The question waits for a record being written (`linksOnRecord`), and what a
+   provider answers after the sign-out is not recorded, so it is not kept.
+6. **Where it is said:** the Dataset box's one line and its (i)
+   (`app/ui/modules/dataset-card.js` `describeCopy`), a note under a reference,
+   and the failed read itself. There is no warning beforehand: which parts a
+   later read needs is known only when it is asked.
 
 (link-model-remembered-links)=
 ### Remembered links
@@ -884,7 +1091,9 @@ internet (Colab, a JupyterHub).
 
 | Date | Decision | Why | Rules out |
 |---|---|---|---|
+| 2026-12-23 | A worker reads files with a `FileReader` and bodies with their stream's reader, in every engine | Firefox's own readers of a `Blob` and a `Response` wait for the page's thread: with the page held for 300 ms a 64 KB slice took 301 ms by `arrayBuffer()` and 0 to 3 ms by the others (Measurements) | `arrayBuffer()`, `text()` and the rest in a worker; `FileReaderSync` and a stream's reader for files (as fast for one read, up to three times as long for several at once in Chromium and twice for many small ones in WebKit); a way of Firefox's own |
 | 2026-12-12 | An activity's times come from a clock it is given (`formats/io/activity.js` `ReadActivity`, `clock`, else `performance.now`), as the byte reader's and the link's do | Its estimate of the time left divides by the elapsed time; a contract test that moved the start back 2 s on the real clock and allowed 100 ms failed whenever the machine held the test's thread for longer than that between two lines (twice at loads of 14 to 19; reproduced with a clock that jumps up to 100 ms at random reads: 2 failures in 7 runs before, 0 in 7 after). The test now gives a clock it moves and asserts exact times | A wider allowance on the real clock |
+| 2026-12-23 | The time left is said only from a pace that has held (`activity.js` `Pace`), and the share of a read counts the passes that follow it (`follow`), each as much as the reading | A MatrixMarket folder's card counted its bytes alone: 50 samples of 10,000 cells (1.3 GB) said "89% · ~2 s left" at 24 s and were done at 103 s, for the sort by cell and the layout by gene took four fifths of the time. The passes are nearly equal, and as long as the reading of a file on this computer; over a slow link the reading is longer, so what the passes will take is not guessed from it. A time is off by about as much as the pace of its later half may differ (a quarter) | A time from the first request on; a constant for how fast a computer sorts; the reading alone as the whole bar, then a second bar |
 | 2026-12-10 | A request that shares the link with more bytes than one round trip carries never measures the round trip, however long it took; a stretch of requests that end together within a round trip measures the bandwidth whole | When the bandwidth falls during large reads, each took over twice its transfer at the old bandwidth and was counted as a round trip; a window of them replaced the round trip, and against the longer one no read was long enough to lower the bandwidth. Simulated: 50 ms and 10 MB/s falling to 2 MB/s settled at 3,050 ms and 9 MB/s, now 54 ms and 2.0 to 2.6 MB/s. Measured at Suo on a server of this machine: graph reads of 580 to 833 KB, six at once, put a round trip of 2.2 ms at 21 to 24 ms, and a module score of 2.5 s was priced at 23 to 26 s | Pricing a host on this machine at the shortest round trip of the whole visit (it leaves remote hosts wrong); a longer window (only later) |
 | — | Nothing asks where a file is; every shape follows the measured link, starting from the source's prior | One code path for a disk, `cellucid serve`, a kernel and the internet | Per-host or per-provider tuning tables |
 | — | A single `Range` header and `cache: 'no-store'` on every range request | CORS-safelisted (no preflight some CDNs refuse); Chromium lets one request per URL through its cache at a time, so ranges of one file asked for together went out one round trip after another (Measurements) | Conditional headers on reads; the HTTP cache for ranges |
@@ -908,7 +1117,6 @@ internet (Colab, a JupyterHub).
 | by 2026-11-12 | A remembered rate is what the reads sustained (`busyMs`), not the fastest delivery | HLCA's fastest delivery was 6.2 MB/s while its gene reads sustained 1.6 MB/s, and sizing from the fastest gave a later opening's first gene three times its target | Remembering `bytesPerMs` |
 | — | Every read through an open store runs within the store's lifetime: `close()` aborts it, the reader closes its store on leave, and a failed opening cancels the requests it started | A source disconnected while the reader kept a built gene index on disk had that background read (`X/indptr/0` of a Zarr folder over HTTP) go on with no signal of its own, retrying a host that had stopped answering for as long as the worker lived; found on 2026-11-01 under the slow-delivery preload, when the contract suite's process never ended | A background read with no owner to stop it |
 | — | On a clock that stands still the link is never measured, and the source's prior shapes the queue | On the real clock a slow runner priced the gaps between far-apart reads (the entries of a ZIP archive) as worth fetching, because the link was measured from how long the machine took to read the archive's end, and merged the queued reads | Measuring the link from a clock that cannot tell a read's time |
-| — | A page's answer about a held range is waited for one round trip of the link, never a fixed short time | On a link whose round trip is 1 ms, a page slower than 1 ms (a Windows runner, 2026-11-01) was given no time and the whole range was fetched | A fixed wait for the page |
 
 ### Requests to a web host
 
@@ -936,10 +1144,15 @@ internet (Colab, a JupyterHub).
 | — | A host whose answers no cache may reuse (Google Drive: `private, max-age=0, must-revalidate`, no validators) gives each request in flight its own URL, `<url>&lane=<n>` with `n` the lowest number no request in flight holds, read under `cache: 'default'` (`byte-source.js` `lane`, `data/sources/providers/gdrive.js`) | Chromium's HTTP cache lets one request of a URL through at a time, so ranges of one URL went out one round trip after another; with `no-store` each is preflighted instead, and with lanes each lane's preflight is asked for once and kept (Measurements). No other host names a lane, so nothing is ever answered from the cache | `no-store` ranges on a host that preflights each; a lane on a host whose answers a cache may reuse |
 | — | Offline (`navigator.onLine` false), a read waits for the connection, not a back-off, and is asked again the moment it is back; the wait looks every `ONLINE_POLL_MS` (500 ms) | A back-off outlasts the outage: a read waited up to 20 s more after an 18 s outage ended. A dedicated worker is not reliably told by an `online` event in Chromium (measured 2026-11-11), so it looks | A back-off while the browser reports no connection; waiting on the `online` event |
 | 2026-11-10 | A sample that stopped answering is said by the host-fault sentence for an unanswered request | It was said with the generic "Try again", its URL-led sentence being unshowable | The generic retry sentence for an unanswered host |
-| — | A sample listing that fails to read (a busy host, a file taken down) while the person works on the open dataset leaves the open dataset shown and the picker recoverable | The samples are listed from their files once the open dataset has its first view; one failing used to empty the whole picker with "The dataset list could not be loaded", as if the open dataset were gone, when only that sample's listing failed (`tests/browser/data-source-failure-modes.spec.mjs`) | One failed listing emptying the picker |
+| 2026-12-22 | A catalog's datasets are listed one by one: a file that cannot be read (a busy host, a file taken down, another dataset's id) leaves the others listed and the open one chosen, and the notice names it with its reason and a Try again that reads it alone; the catalog holds it still, so naming it in an address, a saved state or an agent's action gives that file's reason. A catalog opens only its default by itself, at startup and from the address bar: one that cannot be read is said (`LINK_DATASET_UNREAD`), and nothing opens in its place. Only a `datasets.json` that cannot be read, or a catalog none of whose files can, fails the list | The samples are listed from their files once the open dataset has its first view; one failing used to empty the whole picker with "The dataset list could not be loaded", as if the open dataset were gone, and then the list of samples, when only that file failed (`tests/browser/data-source-failure-modes.spec.mjs`) | One failed file emptying the picker, or its source's list; leaving it out without saying so; offering it in the list as a choice that fails; the first readable dataset in the default's place, which shows data nobody asked for; a Try again that reads `datasets.json` and every file again |
+| 2026-12-23 | A catalog's entry says what a list shows of its dataset: its name, `cells` and `dimensions` (the last two together, or neither). The samples are listed by their entries alone; a linked folder's entry that states no cells is listed from its file, as before. `default` is optional: a catalog of several that names none opens nothing by itself (owner) | Listing the samples read the head of every sample's store, 142 requests and 1.25 MB of a first visit, to say a name and a cell count its catalog's build already knows; and no sample opens by itself, so a catalog has no dataset to name where the choice is the person's | Reading the files after the first view (the same bytes, later); counts written by hand and held by nothing (the build that writes the stores writes them); a `default` the app then ignores; making the two keys required, which refuses every catalog published so far |
 | — | A catalog entry's own name is read from the catalog, not only the dataset's id | The picker and the opening say "Opening Garcia", not "Opening garcia", before the file is read (`data/sources/anndata-catalog.js`) | An id shown as the name until the file is read |
 | — | A host that sends half a range and stops is reported as stalling, not read as content-coding its files | Read as content-coded, the whole file's first bytes came, so the opening downloaded the file whole, which stalled again and said nothing of a stall | Reading a half-sent range as a content coding |
 | — | A server's 409 for a file changed on disk is refused as changed, in the server's words (`changedWhereServed`); the store reads nothing more of either version | A file written again while `cellucid serve` served it had every chunk answered 500 with an HDF5 error, said as the server failing ("try again later"); the server now answers 409 with what to do | Reading it as the host failing |
+| 2026-12-22 | An absent Zarr object is believed only once the store answered something asked for after it ({ref}`An absent object <link-model-absent-objects>`) | A host that answered every address with its sign-in page made a gene read as empty chunks (298 of 300 cells NaN, no error), and the absences were kept, so it did at the next visit too; an object read before that answered so removed everything kept of the store | A page or a 404 taken by itself for an absent chunk; asking about the metadata once for each absent chunk; taking an absence for another version of the store |
+| 2026-12-22 | A chunk no writer leaves out is asked for as one the store must hold, told by what the array is (`openZarr`'s `absence`) | An upload cut short, or a file over the host's size limit, left genes with zeros for the values it lacked: other marker genes, other categories, and nothing said | Refusing every absent chunk of a store by the program that wrote it: nothing in the store said which arrays that program had written |
+| 2026-12-23 | Each array Cellucid writes says that every chunk of it is stored (`cellucid-every-chunk-stored`), and a chunk such an array lacks is refused | An all-zero column and a lost file were the same to a reader: a lost chunk of a column's codes put 65,536 cells in the first category. Told by what the array is, only names, categories and a matrix's entries could be refused | One mark for the whole store: another program that adds an array leaves the mark standing where it is no longer so. A mark in `uns`: anndata carries it into the store it writes, whose chunks zarr-python leaves out. A list or a count of the chunks in a document of its own: a second record that every writer would have to keep in step |
+| 2026-12-23 | A chunk another program's sparse matrix lacks of its values is read as zeros and told, and everything made of that reading is marked as of it ({ref}`the rule <link-model-missing-parts>`) | A chunk of values missing from a copy gave genes of zeros, other marker genes and clusters, with nothing said, and the gene index and the results of them could be kept under the file's version: they answered for the lost values once the host served them | Refusing the read: a writer may leave out a chunk of stored zeros, and such a store would open nowhere. Saying it and keeping the results: a result kept with zeros answers the next run |
 | — | A failure the person can act on is one sentence naming the file and what to do: a Zarr host answering a missing object with its single-page site (200 `text/html`) is read as absent, as a 404 is; a catalog file answered with a page is "not found", not a network failure; a Loom or 10x file missing the part its layout needs, an HDF5 or Zarr store of no format, and an AnnData store without `obs` are said so | They were read as AnnData and refused as "has no cell embedding" (`tests/reader-resilience-contract.test.mjs`) | A refusal worded by the last check that failed |
 | — | A host with a public and a private folder is not said to refuse "this network for now, which it gives everyone" for the private file; a host whose public folder sends CORS headers and whose other folder does not is told apart from one that stopped answering; a Zarr folder on a host without CORS headers is said as a file there is; a dataset switched to after going offline is not said to be refused "for now, as hosts do ... after many requests"; a host that stops sending is said to stall, not to refuse CORS | No host blocks a network with a 401. The store's error crosses the reader worker as a plain `Error` named `ByteSourceError`, which `isUnanswered` did not know, so a missing-CORS folder was said as a host silent. The offline case was measured in a browser test | One sentence for every refusal |
 | 2026-11-15 | Nothing is said about a sign-in window the person closed, Microsoft's or Google's: the step under way keeps its button, on the line and in its notification, the page listens until the step ends, and a sign-in finished in a window the page could no longer see still counts. A work account whose organization lets only an administrator approve Cellucid (seen on one research institute's tenant, 2026-10-25) is said so | What a page reads of a window it opened (`closed`) is also what the browser reports of a window that is open and cut off from the page by a Cross-Origin-Opener-Policy: the page's own once the site is cross-origin isolated, Microsoft's, or an organization's own sign-in on the way. From 2026-10-25 the step read it as "was closed before it finished", offered the button again and went on listening. Measured in Chromium, Firefox and WebKit, the reading turned true 54 to 212 ms after the click wherever a policy cut the window off, on an isolated page and on a plain one alike, so on the isolated site every Microsoft sign-in would have begun with a false report ({doc}`39_decisions_cross_origin_isolation`, "Sign-in on an isolated page") | A report of a closed window read from the window's handle; a step that waits for its window to close before it goes |
@@ -953,6 +1166,19 @@ internet (Colab, a JupyterHub).
 | by 2026-11-12 | Bytes only a cell export reads are not kept in the page's cache (`ReadActivity.readOnce`) | Read once for a file written out, they would only push out what other reads use, at a copy and a message each: 812 MB for 21,285 cells of HLCA | Keeping every fetched byte in the page |
 | by 2026-11-12 | What the readers hold of fetched requests is bounded by the `fetchedRanges` budget, least recently used first (`configureByteReaders`) | A long read such as a cell export asks for each region once and held every request it made until it ended: 210 of 216 fetched MB for a 21,285-cell export of a 10M-cell file | Holding a running read's requests unbounded |
 | by 2026-11-12 | A store folder's objects across visits are kept only under a version that names its content (a Hugging Face git tree, a GitHub commit) | A plain host's metadata validators say when the metadata was written, not that every object is as it was (`rclone`/`gsutil rsync` and in-place writes rewrite objects under the same metadata) | Keeping a plain host's objects by its metadata's validators |
+| 2026-12-22 | A folder's listing is sorted a directory at a time, as each ends (`local-folder.js` `DirectoryListing`) | One sort of every path held the page for as long as the store has files (Measurements); a subdirectory's name taken with its slash gives the same order | Leaving the files unsorted: a folder input gives them sorted |
+| 2026-12-22 | What is kept of a file is forgotten only for an answer that is the file's own and names or shows another version (`requireFileAnswer`, `confirmSourceVersion`) | A provider that could not be asked, a 403, a 503 and a web page counted as "changed", so a dropped connection or a site that answers its own page for every path removed what earlier visits had downloaded. A 404 is told to the person and keeps the copy too: the next opening that finds the file names its version | Forgetting on any failed check (a lost connection loses gigabytes); forgetting only after the new version has opened (while a large file is converted, storage would hold both, and others' copies would go to make room) |
+| 2026-12-22 | A link opens from its copy when no answer comes, never for an answer with an error | A person with a dataset held in the browser could not open it on a train. A 403 or 404 is the host's word about the file, and a copy opened past it would hide that a file was withdrawn | Opening the copy first and checking after it (the usual opening would show a version the host no longer has); a setting |
+| 2026-12-22 | Silence counts as no answer after `ResponseClock.timeoutMs` with nothing heard from any host, and the question goes on | It is the wait after which the reader itself holds a first request for lost; an answer that comes later is still the check. While another host answers, the network is there and the slow one is waited for | A time of its own for copies; giving the question up |
+| 2026-12-22 | With no copy, a first request lost offline is still asked once more, as any is (`withRetries`) | A connection that drops for a moment as a page starts then loses nothing; failing at once was tried and lost that | Failing at once whenever the browser says it is offline |
+| 2026-12-22 | A sign-out asks once whether to remove what this browser keeps of the files last read with that sign-in | Without the sign-in they do not open, yet their bytes stay on a computer others may use. Removed without asking, a person who signs out every evening would download their atlases every morning | Removing without asking; a setting; asking when nothing is kept |
+| 2026-12-21 | The page's byte cache answers from a worker of its own (`data/byte-range-cache-worker.js`), started with the first dataset of a host | On the page's thread it answered between the page's tasks: a page drawing the cells of the opening before held it past the round trip a reader waits, and the reader fetched again what the page held (Suo's cell types, under "Kept bytes and remembered links" below) | A longer wait for the page's answer (a wait on a busy page costs more than the fetch it saves); the cache on the page's thread; a worker for a page that only reads this computer's files |
+| 2026-12-21 | A reader waits for the byte cache as long as a host may stay silent (`ResponseClock`), the time a busy page held the question not counted (`silence.js`); a cache that says nothing by then is asked nothing more until it speaks (`range-cache.js` `ask`) | The cache answers from its own thread within a message's crossing, so the wait only has to find one that ended, and costs its readers that once. WebKit passes messages between workers through the page's thread, and a worker's requests the same way, so waiting there costs nothing the fetch would not (under "Kept bytes and remembered links" below) | One round trip of the link (a wait on the page's own thread had to cost no more than the fetch it saved): in WebKit a busy page holds the answer past it, and the reader fetched again what the page held. The same, going on while a request of the reader's own was held longer than a round trip: a page let go within a round trip of the deadline still lost the answer, by 1 to 2 ms (3 of 8 runs). Asking which engine it is; reader workers started by the cache's worker (a worker's messages to its own starter do not pass the page), a rebuilding of how the page reaches every reader |
+| 2026-12-22 | A wait of a worker is judged silent only once a request of its own that asks no host (`data:,`) has come back, and the time the page held that request is no silence (`formats/io/silence.js`); an answer the page held measures no link | In WebKit the page's thread hands a dedicated worker's requests to the network, and the worker's timers run on, so a page held past a second made the stall watch abort a request its host had never seen and ask again: two requests of the worker at every such hold, both of which reached the host in 5 of 18 (measured below), and after a hold of 3 s a link that waited 2.1 s to find a host silent. Shared workers and service workers are held alike, so no place for the requests avoids it. The two waits a worker judges, a request's and the byte cache's, now follow one rule, for every engine | A longer timeout (a silent host is found later on every page); waiting the silence again once the echo came back, as the byte cache's wait did first (a cache that ended costs twice the wait); beginning the count again at each hold (a page that never rests is never judged); asking the page when it is free (a message to it is held the same way, and needs a protocol on both sides); asking which engine it is |
+| 2026-12-22 | A reader tells the page a file's totals and its link at most every 250 ms, and before each reply (`anndata-reader-worker.js` `tellTotals`), and every thread what its caches hold as often (`memory-budget.js` `noteMemoryChanged`), by one timer (`utils/at-most-every.js`) | Each request's end was three messages, each a task of the page's thread, and each `link` a write of what the browser keeps of the host: 122,727 messages for a matrix of 37,356 chunk files (Measurements). What must be known at once (a request waiting, retried or arriving, a refused allocation) is still told at once, after the totals before it | A message a request; a debounce, which a read that never pauses would never run |
+| 2026-12-21 | A byte cache whose worker is still starting is not asked (`adoptRangeCachePort` `running`) | It holds nothing yet, and the first read of a visit would wait for its script to load | Starting it with the page, for pages that open no host's files |
+| 2026-12-23 | A write to the annotation service is waited for past the link's stall timeout (`fetchOnce` `askedOnce`), its silence said on the card | The timeout is learnt from reads GitHub answers in milliseconds, so it stood at its one-second floor when the commit was sent, and a commit that took longer ended the Publish as "The connection dropped" although GitHub was making it | A longer floor for every request of the link (reads that stall would wait as long); asking again (a second commit); no end at all (a dead connection would hold the card until the browser noticed) |
+| 2026-12-23 | Bytes that break their format are read once more from their host in place of every copy kept (`formats/io/anew.js`) | A chunk changed on its way was kept before it was decoded, so **Try again** read the same bytes until the page was reloaded, and with kept parts on the next visit too | Checking bytes before they are kept (most formats hold no checksum of them, and decoding first would hold every write back); letting go of everything kept of a file for one chunk; a reload as the way out |
 | by 2026-11-12 | An object answered with a new validator is checked by its bytes (`read-witness.js`) before it is refused | GitHub Pages gives every file of a site new validators at every deployment although their bytes are the same | Refusing every new validator |
 
 ## Measurements that justify it
@@ -967,6 +1193,8 @@ reader thread). Suo is 562k cells × 8,192 genes.
 
 | What | Conditions | Result |
 |---|---|---|
+| Ways a worker can read a local file | A picked file and one kept by the browser, slices of 4 KB to 128 MB, 1 to 64 at once, and up to 200 one after another; medians of 7, on an AMD EPYC 9745 (and an Intel Xeon Gold 6142, which orders them the same), 2026-12-23 | `FileReader` against `arrayBuffer()`: Firefox 64 slices of 256 KB 6 for 7 ms, one of 128 MB 59 for 75 ms; Chromium 11.5 for 11.6 and 25.2 for 25.0; WebKit 14 for 13 and 45 for 45. `FileReaderSync` and the stream's reader: four slices of 32 MB in Chromium 28 and 44 ms for 14, 64 of 256 KB in WebKit 23 and 29 ms for 13. With the page's thread held for 300 ms, a slice by `arrayBuffer()`: 301 ms in Firefox, 1 in Chromium; by the others 0 to 1 ms in both; 301 ms in WebKit by each of the four |
+| A picked file opened, by the way a worker reads it | Garcia-Alonso (219,731 cells, `.h5ad`) in Firefox on an AMD EPYC 9745 with 8 CPUs, builds turn about, `FileReader` to `arrayBuffer()`, 2026-12-23 | First gene, page idle 1.01 to 1.22 of the time (0.83 s becomes 0.97 s); page held 25 of every 50 ms 0.51 to 0.68; 100 of every 200 ms 0.30 to 0.39. The other steps of an opening: no difference beyond the spread, page idle or held, but for quality metrics at the longer holds (0.67 to 0.78). Chromium and WebKit: no difference beyond the spread. `FileReaderSync`, or pieces of 256 KB joined: the first gene twice to four times as long in Chromium and twice in WebKit |
 | S3 round trip under load | CELLxGENE Census, us-west-2, from Europe, 2026-10-29 | 230 ms shortest, 0.35-0.5 s per small request with 42 in flight; an HLCA export priced 198 s at the shortest took 271-386 s; an opening's first requests priced an export's round trip at 883 ms against 365 ms as it ran, each also setting up its connection (so `loadedLatencyMs` counts only requests made on a connection already set up) |
 | S3 request rate | same, 2026-10-30 | 70-88 requests/s with 42 in flight (14 ms each, where a round trip over the connections said 6 ms) |
 | S3 per-connection throughput | full HLCA edges (703.5 MB), 2026-10-30 | ~2,300 requests of 64-256 KB: 172 s; 320-600 requests of several MB: 252-296 s (about 7 of 42 connections busy): S3 delivers about 0.5 MB/s a connection and tens of MB/s in all, which is why one connection's bound is tested against the link's best (`CONNECTION_BOUND_SHARE`) |
@@ -1015,9 +1243,11 @@ it (1,000 cells: 22 s at 80 ms).
 | What | Conditions | Result |
 |---|---|---|
 | A folder's link measured | from its first small files (a 21 KB `.zmetadata` in 1 ms) | a disk delivering gigabytes a second fell below the 64 MB/s read-ahead line in most opens, and a CSC matrix's cell rows were indexed without their values (1,000 rows of Suo, Node: 2.3–2.7 s instead of 1.4–1.6 s): hence never measured |
+| Telling the page of a read: a request at a time → at most every 250 ms | Suo's whole matrix, 37,356 chunk files, for t-test marker genes, a server on this machine (AMD EPYC 9745, 8 CPUs, Chromium, three runs each, turn about) | the page's thread busy 8.3 to 9.2 → 3.3 to 3.7 s; the run 24.1 to 26.4 → 22.3 to 24.8 s, the same requests and bytes |
 | Fewest axes copied | 24-column `scanvi` embedding, 562k cells | 69 → 59 ms in Chromium; 127 → 109 ms in Node |
 | Queue per activity | 25,000 queued background reads | 2.4 s of queue work before (100,000 took over a minute: the pass looked at every waiting task a start, now at each waiting activity), 14 ms now |
 | `.zarr.zip` tail | the 39 KB demo archive `synthetic-cell-types-2d.zarr.zip`, opened and every array read | 30 requests and 56 KB before, now 1 request and 39 KB |
+| Sorting a listed folder: every path at once → a directory at a time | 38,356 files, two directories of 18,678 (Node, AMD EPYC 9745, six runs) | one block of 96 to 289 ms → the longest 13 to 19 ms, the same order |
 | Listing a dropped Zarr folder with calls in flight at once (`data/local-folder.js`) | 22,000-file and 6,272-file Zarr folders | WebKit answers each file on a background thread, so its listing takes about 0.73 of the time; Chromium's file system answers one call at a time however many are asked (its directory handles are the faster way, read where a drop gives one: {doc}`23_decisions_partial_reading`); Firefox answers a file in microseconds, with nothing to overlap |
 | Node against a browser | `File` from `fs.openAsBlob`, which opens and reads a file on the reading thread (about 0.35 ms per file) | a folder's 1,580 chunk files of one cell-row read cost about half a second more than the same bytes in one `.zarr.zip` (1,000 cells: 1.34 s against 0.72 s); in Chromium the browser reads files off the worker's thread |
 
@@ -1085,6 +1315,10 @@ while the index competes for the reader thread.
 |---|---|---|
 | Held pieces | dense `.h5ad`, 100 genes read after a few others, 150 ms / 5 MB/s HTTP/1.1, 2026-10-28 | 208 → 22 requests, 6.09 → 2.92 s (floor 3.01 s), fetching 4% of the bytes again |
 | A dataset opened again in a new worker | atlas-shaped CSR `.h5ad` over 150 ms / 50 MB/s, re-opening at 10% after 5% blocks | 1.1 s and 12 requests before, none now; its first gene 6.0 s / 81 MB before, 2.7 s / 34 MB now |
+| The byte cache on the page's thread, and in its worker | Suo (561,947 cells, a Zarr folder on a web host 40 ms away at 12.5 MB/s), 2026-12-21: opened whole, then half of its cells by cell type, then whole again, each in a new reader worker | on the page's thread the first reopening fetched the 10 objects of its cell types again (Chromium 18 of 18 runs, the page's long tasks of 140 to 480 ms over its asks; Firefox 8 to 10 of them in 3 of 3; WebKit 3 of 3), 72 to 80 requests in all; in the worker nothing in Chromium (12 of 12) and Firefox (3 of 3), 64 requests; in WebKit the same 10 (9 of 9) while a reader waited one round trip. With the wait a host is allowed, on the built page: nothing in WebKit (16 of 16), Chromium (5 of 5) and Firefox (5 of 5), 64 requests |
+| A message between two workers while the page's thread is held 600 ms | a `MessageChannel` each end of which the page handed one worker, asked every 5 ms, 2026-12-21 | longest answer: Chromium 0 ms, Firefox 2 ms, WebKit 599 ms; to a worker started by the asking worker, through its own `postMessage`: 0, 1 and 1 ms |
+| A request a worker sends while the page's thread is held (550 ms left) | loopback host, three runs an engine, 2026-12-21 | reached the host after 1 to 2 ms in Chromium, 1 to 4 ms in Firefox (its answer reached the worker once the page was free), 550 ms in WebKit; an empty blob of the worker's own came back after 2 to 3 ms in Chromium, 550 ms in Firefox and WebKit, and in at most 1 ms at rest in each |
+| A range read by a worker while the page's thread is held | the app's byte reader on a loopback host, its silence allowed 1 s, WebKit, six runs a hold, 2026-12-22 | requests the worker made at holds of 1.15, 1.5 and 3 s: 2 in every run with the silence counted by the worker's timer alone, of which the host saw both in 0, 3 and 2 of 6; 1 in every run with the echo. A range the host never answered, asked for on the free page after, was asked again after 1.01 s (1.02 at most) with the echo; by the timer alone after 1.01 to 1.02 s, and 2.14 s after the hold of 3 s, whose length the link had taken for the host's |
 | Kept parts lost on close | Firefox under load, a tab closed the moment its reads ended | one range in about one close in twelve is fetched again next visit |
 | Kept ranges in order | a first visit whose analyses read 200,000 ranges | opens again in about a second |
 | Revisits from kept parts | Chromium, CELLxGENE atlases (HLCA core, full HLCA, 11.4M embryo), 2026-10-30 | open + whole map: 0 requests beyond the version check |
@@ -1095,6 +1329,7 @@ while the index competes for the reader thread.
 | Chromium's off-the-record storage | a private window or a test browser's new context, once the site's share is spent, 2026-10-29 | a write reports every byte and keeps part: a 40,000,000-byte payload kept as 29,060,298 with `navigator.storage.estimate()` still saying 3 GB; a 10M-cell Seurat object's UMAP read back as 94,031,122 of its 160,000,000 bytes ("Offset is outside the bounds of the DataView"): hence every write is checked against the file's size and a short read is refused as a full storage |
 | Loopback opening rate | 10M-cell `.h5ad` CSR / Zarr v3 sharded on a loopback web host (HTTP/1.1), Chromium, 2026-10-31 | the opening (before the gene sample is priced) measured 45 MB/s over 0.9 MB / 9.3 MB/s over 51 KB, 2.5-5 ms round trips (1.5-7 ms at rest elsewhere), no delivery bounded by transfer; priced at that, every cell's first gene (5-7 s in fact) was priced at 15-37 s, so the first gene was read for a sample of 22-68% of the cells; priced as this machine, every cell's first gene read in 5.1-5.2 s / 4.4 s |
 | Loopback opening under load | the same stores and host, Chromium, 2026-10-31, ten CPU-bound processes running beside the browser, each opening right after a run of the code before the change | 5 of 6 openings priced the first gene far past its time: Zarr: a slowed metadata read counted as filling the link at 100-1,546 B/ms (`bandwidthMeasured`); `.h5ad`: 13,067 B/ms the same way, or a round trip under load of 863 ms (shortest 10.6 ms); first gene for 19,779-1,947,096 of 10M cells. None at rest (6 of 6 the same hour). Priced as this machine at rest: every cell's first gene, sums exact, in 10 of 10 openings alternating with runs of the code before the change (4 of them with four CPU-bound processes beside) and in 9 of 10 with ten (5 of which measured 174-2,304 B/ms from a slowed read); the tenth measured even its shortest round trip at 900 ms ({doc}`23_decisions_partial_reading`, Known limits) |
+| Small answers that waited, taken for the link | the CELLxGENE Suo atlas (589,390 cells, 7.2 GB, gzip) by link, 100 Mbit/s and 20 ms, Chromium on two CPUs, 2026-12-23, seven visits, turn about | about 40 chunk-index leaves of 2,096 bytes ended together once the reader's thread was free, 240 ms after they were asked for, and filled the window: the link read at 318, 12,201 and 687 B/ms, a QC pass foretold at 2 h 42 min, 5 min 0 s and 1 h 15 min. With `ONE_FLIGHT_BYTES`: 11,941, 12,161, 12,291 and 12,227 B/ms, 5 min 0 s to 5 min 25 s. On eight CPUs the pass took 5 min 37 s |
 
 The time floor every read is judged against (`cellucid/scripts/efficiency-floor/floor.mjs`, corrected
 2026-10-28): `max((dependent + ceil(requests / concurrency)) x RTT,
@@ -1122,6 +1357,10 @@ request's round trip; 360 of the time misses then counted were the model's.
   long enough to relax its kept pace; the block that comes back then holds
   the pace for that visit. It is the price of no remembered pace binding a
   visit unmeasured.
+- **In WebKit a reader's requests still wait for the page**: they leave, and
+  their answers arrive, once its thread is free. They are asked once
+  (`formats/io/silence.js`), but a page that draws for a second delays its
+  reads by that second, whichever kind of worker makes them.
 - **A pace is per realm**: the page and the reader worker each space their
   own requests, and tell each other every change.
 - **A block coming back within one visit was never run in a browser**: the
@@ -1148,6 +1387,9 @@ request's round trip; 360 of the time misses then counted were the model's.
   head on a cold connection costs 5-6 round trips of slow start); a probe
   without `HEAD` on hosts that expose `Content-Range`; a GitHub revisit
   without the `HEAD` and 1 KB read.
+- Bytes changed on their way are seen only where they break the format: a
+  value changed in an array with no compression and no checksum reads as it
+  arrived.
 - Hosts without a readable version (Dropbox: no `ETag` or `Last-Modified`
   exposed) keep no parts: every visit re-reads.
 - A host naming only a tag made from the bytes shows a rewrite of a store
@@ -1158,6 +1400,11 @@ request's round trip; 360 of the time misses then counted were the model's.
   answer some of its objects from before the rebuild; a chunk that does not
   fit the new metadata is refused naming its URL.
 - Zenodo share comparisons need each run in its own budget window.
+- A Zarr folder on a plain web host, and a file whose host names no version,
+  open from no copy: nothing of them is kept across visits.
+- What a sign-out may remove goes by how a file was last read, not by whose it
+  is: a public file read with the sign-in counts, and the files of two
+  accounts of one provider are not told apart.
 - Journals accumulate one directory per burst of reads; compaction is not
   built.
 - The share-cost residuals that depend on merge pricing (string heaps at 10M
@@ -1176,13 +1423,18 @@ request's round trip; 360 of the time misses then counted were the model's.
 | Link model, protocol, concurrency, clock | `formats/io/link.js` | `reader-link-measurement-contract.test.mjs`, `formats-io-contract.test.mjs` |
 | Planning, merging, in-flight registry, surplus, metadata cache | `formats/io/byte-reader.js` | `formats-io-contract.test.mjs`, `obs-strings-share-contract.test.mjs`, `subsample-share-cost-contract.test.mjs` |
 | HDF5 chunk indexes, Zarr shard indexes | `formats/hdf5/chunk-index.js`, `formats/zarr/array.js` | `hdf5-reader-structures.test.mjs`, `zarr-format-conformance.test.mjs` |
+| How a worker reads a file, a slice or a body | `formats/io/whole-bytes.js` | `worker-bundles-contract.test.mjs`, `formats-io-contract.test.mjs`, `zarr-folder-reads.test.mjs` |
 | Sources, priors, `fetchOnce`, retries | `formats/io/byte-source.js` | `http-request-resilience-contract.test.mjs`, `host-budget-contract.test.mjs` |
 | Who is at fault when a host does not give (host faults) | `formats/io/byte-source.js` (`hostFaultSentence`, `withRetries`), `data/data-source.js` (`hostFaultFailure`), `data/link-source.js` (`providerFault`), `data/sources/remote-file.js`, `data/sources/providers/geo.js` (`geoFailing`) | `host-fault-contract.test.mjs`, `host-connection-contract.test.mjs`, `host-refusal-contract.test.mjs`, `startup-data-source-failure-messages.test.mjs`, `browser/host-faults.spec.mjs` |
+| When a request or a question to the byte cache is silent, and what a held page is | `formats/io/silence.js` | `http-request-resilience-contract.test.mjs`, `formats-io-contract.test.mjs` (a held page: `helpers/held-page.mjs`) |
 | Host budgets, stalls across realms, pace, refusals | `formats/io/hosts.js` | `host-budget-contract.test.mjs`, `host-refusal-contract.test.mjs`, `host-refusal-mid-read-contract.test.mjs`, `public-links-contract.test.mjs`, `browser/host-waits.spec.mjs` |
 | S3 addresses and mirrors | `formats/io/s3.js`, `formats/io/mirrors.js` | `formats-io-contract.test.mjs`, `zarr-web-host-guards.test.mjs` |
 | Zarr folders on disk and on web hosts, witnesses of a store's bytes | `formats/zarr/stores/directory.js`, `formats/zarr/stores/http.js`, `formats/io/read-witness.js` | `formats-io-contract.test.mjs`, `zarr-folder-reads.test.mjs`, `zarr-web-host-guards.test.mjs`, `kept-parts-contract.test.mjs`, `host-redeploy-content-contract.test.mjs` |
-| Bytes shared between readers | `formats/io/range-cache.js`, `data/byte-range-cache.js` | `formats-io-contract.test.mjs` |
+| Bytes shared between readers | `formats/io/range-cache.js`, `data/byte-range-cache.js`, `data/byte-range-cache-worker.js`, `data/byte-range-cache-client.js` | `formats-io-contract.test.mjs`, `anndata-reader-worker-contract.test.mjs` |
+| Bytes changed on their way, read again | `formats/io/anew.js`, `data/anndata/open.js` (`letGoOfBrokenCopies`), `data/anndata-reader-worker.js` (`doubtCopies`) | `kept-parts-contract.test.mjs`, `reader-resilience-contract.test.mjs` |
 | Kept parts and page checks | `data/kept/kept-parts.js`, `formats/io/page-checks.js` | `kept-parts-contract.test.mjs`, `kept-parts-leave-contract.test.mjs`, `page-checks-contract.test.mjs`, `browser/kept-parts.spec.mjs` |
+| What a sign-out leaves | `app/sign-out-question.js`, `data/link-copy.js` (`filesReadSignedIn`), `data/anndata-reader-client.js` (`readersLeft`) | `sign-out-question-contract.test.mjs`, `browser/data-link-drive-onedrive-figshare.spec.mjs` |
+| Links opened with no answer | `data/link-copy.js`, `data/kept/link-copies.js`, `data/sources/store-identity.js`, `app/ui/modules/dataset-card.js` | `link-copy-contract.test.mjs`, `dataset-card-contract.test.mjs`, `browser/link-copy.spec.mjs` |
 | Remembered link and pace | `data/host-link-memory.js` | `host-link-memory-contract.test.mjs` |
 | Read prices from the link | `data/anndata/subsample-plan.js` (`linkReadMs`), `data/anndata/progressive-open.js` | `subsample-share-cost-contract.test.mjs` |
 | Opening rounds per source | `data/sources/` | `public-link-opening-rounds-contract.test.mjs` |

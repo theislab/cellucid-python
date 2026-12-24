@@ -32,6 +32,10 @@ Choose another path, or pass `force = TRUE` to replace the store.
 `out_path` is a folder that does not hold a Zarr store (no `.zgroup`).
 Cellucid never deletes such a folder; pick another path or remove it yourself.
 
+**`... is a symbolic link; remove it yourself if it should go.`**
+`force = TRUE` replaces a store, never a link to one: write to the path the
+link leads to, or remove the link.
+
 **`dataset_id 'a b' is not a portable identifier. Use 1-180 ASCII letters, numbers, '.', '_', or '-', beginning with a letter or number and not ending with '.'.`**
 Use an id such as `pbmc-3k` or `liver_atlas.v2`.
 
@@ -55,9 +59,18 @@ For example `10`, the number used when it is not set.
 
 ## Objects (`data`, `modalities`, `modality`)
 
-**`data must be a Seurat, SingleCellExperiment or SummarizedExperiment object; got a matrix object. ...`**
-Pass matrices and data frames as `embeddings`, `obs`, `gene_expression` and
-the other arguments instead.
+**`data must be a Seurat, SingleCellExperiment or SummarizedExperiment object, or a matrix of genes x cells; got a character object.`**
+Pass the object or the matrix itself; cell metadata is `obs`, coordinates are
+`embeddings`.
+
+**`data is a data frame. If it holds counts, genes in rows, pass data = as.matrix(data); a data frame of the cells is obs.`**
+The columns of a data frame of counts are the cells.
+
+**`data is a list of 2 objects. Pass one of them, as data[[1]].`**
+One call writes or shows one dataset.
+
+**`data is a matrix without row names, so nothing names its genes (its rows are the genes, its columns the cells). Name them first: rownames(data) <- genes.`**
+If its rows are the cells, pass `t(x)`.
 
 **`data is a Seurat object from the SeuratObject package, which is not installed, so it cannot be read. Install it with install.packages("SeuratObject").`**
 (`BiocManager::install()` for SingleCellExperiment and SummarizedExperiment.)
@@ -93,7 +106,7 @@ needs none).
 **`All embeddings must have one row per cell: 'X_umap' has 3 rows and 'X_b' has 2.`**
 Every embedding must describe the same cells in the same order.
 
-**`Embedding 'X_umap': every cell's values are missing (NaN or infinite). ...`**
+**`Embedding 'X_umap': no cell has a value in every column (NaN or infinite). ...`**
 No row of the embedding is finite. Pass the embedding computed over the cells;
 a row of `NA` in an otherwise finite embedding is a cell it does not place,
 which is written as given and not drawn in that embedding.
@@ -134,8 +147,9 @@ Reorder one input to match the other (for example
 **`gene_expression has 2000 rows, but embedding 'X_umap' has 5000. gene_expression is cells x genes; transpose a genes x cells matrix with t().`**
 Use `Matrix::t(expr)`.
 
-**`gene_expression must contain only finite values. ...`**
-Replace `NA`, `NaN`, and `Inf` values first.
+**`gene_expression must hold numbers within the float32 range, or NA where a value is missing. ...`**
+Replace each `Inf` with `NA`: `counts@x[is.infinite(counts@x)] <- NA`. One
+often comes from a division by a total of 0.
 
 **`var describes the genes of gene_expression, and no gene_expression was supplied.`**
 Pass `gene_expression`, or leave out `var`, `gene_identifiers`, and

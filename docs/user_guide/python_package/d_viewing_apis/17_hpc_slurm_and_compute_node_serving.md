@@ -204,6 +204,7 @@ Startup reports four numbered steps. None of them reads an array, so an
 [1/4] Detecting format...
       Path: /path/to/data.h5ad
       Format: AnnData (.h5ad)
+      Serving: a Zarr store in priority order, made as the browser reads it
       ✓ Format detected
 
 [2/4] Reading metadata...
@@ -301,7 +302,8 @@ tunnel, and the server only serves bytes:
   its arrays are copied once (a sparse `X` laid out gene-major) into
   memory-mapped files in the system temporary directory, which need disk space
   for one uncompressed copy of them; a later server removes them when a job
-  was killed before it stopped its own.
+  was killed before it stopped its own. A `/tmp` too small for them (some nodes
+  hold it in memory) is refused with the space needed.
 - **The neighbor graph costs nothing until it is drawn.** The viewer reads
   `obsp['connectivities']` (or the graph `--knn` names) the first time a view
   draws edges. See {doc}`08_anndata_mode_show_anndata_and_serve_anndata`.
@@ -312,9 +314,11 @@ tunnel, and the server only serves bytes:
   `--dataset-id`, because it carries its own identity.
   See {doc}`../c_data_preparation_api/01_prepare_overview`.
 
-Startup also needs outbound network access to establish the verified web build,
-which some compute nodes do not have. `--no-web-ui` serves the data endpoints
-without it; see
+The first start also needs outbound network access, for the web app (about
+7 MB), which some compute nodes do not have. Fetch it once on the login node
+(`python -c "from cellucid.web_cache import ensure_web_ui_cached;
+ensure_web_ui_cached()"`); every node that sees your home folder then serves
+it. `--no-web-ui` serves the data endpoints alone; see
 {doc}`../b_concepts_mental_models/06_privacy_security_and_offline_vs_online`.
 
 ## Failure table

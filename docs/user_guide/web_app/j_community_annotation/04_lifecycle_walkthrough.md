@@ -160,19 +160,23 @@ than supported, which is almost never what you want but is representable.
 The out-of-the-box defaults, when a column has no explicit settings, are
 **1 minimum annotator** and a **0.5 threshold**.
 
+The column can be one you computed or drew here. The others then need your session
+file before they connect: {ref}`annotation-computed-column`.
+
 ---
 
 ## Step 7 — Spot a votable column
 
-Once a column is open for annotation it is badged everywhere it is offered.
+Once a column is open for annotation, the select that offers it says so.
 
 ```{figure} ../../../_static/screenshots/community_annotation/lifecycle-08-votable-badge.png
-:alt: The Categorical obs select holding clusters, prefixed by a ballot-box badge marking it open for voting, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
+:alt: The Categorical obs select holding clusters, the word voting beside its label, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
 :width: 496px
 
-“(voting)” after a column's name in the **Categorical obs** dropdown marks a
-column that is open for voting. A column with neither word is an ordinary
-column; a column the author has closed says “(voting closed)” instead.
+**voting** beside the label **Categorical fields** marks the chosen column as open
+for voting. With no word there it is an ordinary column; a column the author has
+closed says **voting closed** instead. Open the list to see every such column,
+under the heading **Voting**.
 ```
 
 ---
@@ -377,9 +381,9 @@ author control that will fail on write, or hiding one you are entitled to.
 
 Three causes, in order of likelihood:
 
-1. The column is **closed** — its name says “(voting closed)” rather than “(voting)”. Ask the author.
+1. The column is **closed**: **voting closed**, rather than **voting**, stands beside **Categorical fields**. Ask the author.
 2. You are signed out. The panel will say so.
-3. The column was never opened for annotation. Its name says neither.
+3. The column was never opened for annotation. Neither word stands there.
 
 ---
 

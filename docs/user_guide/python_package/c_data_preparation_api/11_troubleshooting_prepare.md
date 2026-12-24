@@ -14,8 +14,11 @@ on disk. The message names the argument, what was found, and usually the fix.
 | `prepare() needs format=, the kind of output to write. format must be "h5ad", "zarr", "zarr.zip" or "h5mu": ...` | `format` is required. `"zarr"`: a folder of small files, for GitHub (no file over 100 MB, no LFS). `"h5ad"`: one file, for single-file hosts (Zenodo, Figshare, Hugging Face, S3, a lab server), local files, `cellucid serve` and Jupyter. `"zarr.zip"`: the Zarr store in one file, wherever an `.h5ad` goes. `"h5mu"`: one file for a MuData (`data=mdata`). See {ref}`which-format`. |
 | `format must be "h5ad", "zarr", "zarr.zip" or "h5mu": ... Got '...'.` | Pass one of the four exactly, in lower case. |
 | `format="zarr" writes a .zarr folder, and out_path 'data.h5ad' ends in .h5ad, which format="h5ad" writes: write 'data.zarr' instead.` | `out_path` ends in the suffix of `format`. Write the path named, or pass the `format` the suffix belongs to. |
-| `... already exists; pass force=True to replace it.` | Pass `force=True` to replace an earlier output of the same kind. |
+| `... already exists. force=True replaces it with the Cellucid-ready copy, ...: if it is the file your data came from, write to another path.` | Pass `force=True` to replace an earlier output of `prepare()`. If the path is your source file, write to another one (`my_dataset_cellucid.h5ad`): the copy leaves out layers, `raw`, other graphs and the rest of `uns`. |
+| `... is what your data is read from, and force=True would replace it ...` | The AnnData is open on that file (`backed="r"`), or its matrix is. Write to another path. |
+| `You may not write in ..., where out_path puts the file.` | Write to a folder of your own, or ask for the right to write there. |
 | `... exists and is not a Zarr store, so force=True does not replace it` | A `.zarr` path names a folder holding other things. Choose another path, or remove the folder yourself. |
+| `... is a symbolic link; remove it yourself if it should go.` | `force=True` replaces a file or a store, never a link to one. Write to the path the link leads to, or remove the link. |
 | `... is a folder, and format="h5ad" writes a file` (or `"zarr.zip"`) | A folder sits where the file would go; remove it yourself. |
 | `zarr_format applies to format="zarr" or "zarr.zip", not format="h5ad".` (or `"h5mu"`) | Drop `zarr_format` for an `.h5ad` or `.h5mu`. |
 
@@ -34,7 +37,7 @@ on disk. The message names the argument, what was found, and usually the fix.
 |---|---|
 | `All embeddings must have one row per cell: ...` / `obs has N rows, but embedding 'X_umap' has M.` | Inputs come from different cell sets or orders; take every array from one AnnData. |
 | `gene_expression has N rows, but embedding 'X_umap' has M. gene_expression is cells x genes; transpose ...` | Pass cells × genes (`matrix.T` for a genes × cells matrix). |
-| `... must hold finite numbers within the float32 range. ...: of N values, 3 NaN. First affected positions: ...` | Remove or replace the NaN/infinite values at the positions named, or cast values beyond float32's range. |
+| `... must hold numbers within the float32 range, or NaN where a value is missing. ...: of N values, 3 +Inf. First affected positions: ...` | Replace the infinities with NaN: `adata.X.data[np.isinf(adata.X.data)] = np.nan` (sparse), `adata.X[np.isinf(adata.X)] = np.nan` (dense). One often comes from a division by a total of 0. |
 | `obs column 'x' holds N infinite values (first at row r)` | Replace infinities with NaN, which is stored as missing. |
 | `obs column 'x' mixes text with int values` | `obs["x"] = obs["x"].astype(str)`. |
 | `obs column 'x' is a datetime64[ns] column, which has no AnnData encoding Cellucid writes` | Convert it, e.g. `.astype(str)`. |
@@ -44,6 +47,7 @@ on disk. The message names the argument, what was found, and usually the fix.
 | Message | Cause and fix |
 |---|---|
 | `Embedding 'X/umap' contains a character that cannot appear in a file name on every platform ...` | Rename the key or column; see the path rules in {doc}`02_input_requirements_global`. |
+| `obs column 'x' contains U+200B ZERO WIDTH SPACE, which is not seen where the name is shown ...` | A character of the name with no glyph, or white space at an end (a table read from Excel or CSV leaves both). The refusal gives the line that renames every such column. |
 | `... differ only in letter case` | Two keys would be one folder on macOS and Windows; rename one. |
 | `obs column '_index' is reserved` | Rename the column. |
 | `obs row names must be non-empty text` / `var row names ...` | `obs.index = obs.index.astype(str)`. |
@@ -56,6 +60,7 @@ on disk. The message names the argument, what was found, and usually the fix.
 | Message | Cause and fix |
 |---|---|
 | `Connectivity matrix must be exactly symmetric: a directed neighbor graph ...` | A directed graph (Seurat's `RNA_nn`, Scanpy's `distances`): pass a symmetric one (`obsp['connectivities']`, Seurat's `RNA_snn`), or symmetrize: `(g + g.T) / 2`. A diagonal (each cell its own neighbor, as in `RNA_snn`) is left out, never refused. |
+| `Connectivity weights must all be finite, within the float32 range. ...` | Compute the graph again (`sc.pp.neighbors`): an edge has no missing weight. |
 | `Connectivity weights must all be non-negative.` | Pass connectivities, not signed or distance-like values. |
 | `Vector field 'velocity' on embedding 'pca': the viewer binds a vector field to the embedding 'X_<basis>' it is named for ('velocity_umap' to 'X_umap'), so the embedding needs an 'X_<basis>' key. ...` | Name the embedding `X_<basis>` (`X_pca`) ({doc}`08_vector_fields_velocity_displacement`). |
 | `Vector field 'velocity' on embedding 'X_umap' has 3 columns, and 'X_umap' has 2: a vector field has one component per embedding column.` | Pass an array exactly as wide as its embedding. |
@@ -101,7 +106,7 @@ All of it, with examples: {doc}`12_prepare_from_anndata_or_mudata`.
 - **No velocity overlay**: the view must show the embedding the field was
   written for (`velocity` on `X_umap` is `obsm['velocity_umap']`, drawn over
   `X_umap`). An `obsm['velocity_umap_2d']` written by hand beside a bare
-  `X_umap` (no `X_umap_2d`) no longer binds: name it `velocity_umap`, scVelo's
+  `X_umap` (no `X_umap_2d`) does not bind: name it `velocity_umap`, scVelo's
   own name, or pass it through `vector_fields={"velocity": {"X_umap": v}}`.
 - **Slow over the internet**: host an `.h5ad` or `.zarr.zip` rather than a
   `.zarr` folder ({doc}`10_performance_and_storage`).

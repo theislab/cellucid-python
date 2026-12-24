@@ -43,13 +43,14 @@ Fix:
 
 Symptoms:
 - `obs column '<name>' contains a character that cannot appear in a file name on every platform ...`
+- `obs column '<name>' ends with U+0020 SPACE, which is not seen where the name is shown ...`
 - `... differ only in letter case. ...`
 - `obs column '_index' is reserved ...`
 
 Fix:
 - every `obs` / `var` column name and every `obsm` key becomes a folder in the
-  store: rename the offending ones (for example
-  `names(obs) <- make.names(names(obs), unique = TRUE)`)
+  store: rename the offending ones; the refusal gives the line that renames
+  them all
 - see {doc}`../c_data_preparation_api/04_obs_cell_metadata`
 
 ### 4) Columns with no AnnData encoding

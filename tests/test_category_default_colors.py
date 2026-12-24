@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 
 import pytest
+from _refusals import refused
 from _web_root import assert_shared_file
 
 from cellucid._category_colors import default_category_color
@@ -32,5 +33,5 @@ def test_the_colors_are_the_web_apps() -> None:
 
 @pytest.mark.parametrize("index", [-1, 1.0, True, "0"])
 def test_a_place_is_a_non_negative_whole_number(index: object) -> None:
-    with pytest.raises(ValueError, match="non-negative whole number"):
+    with refused("argument-category-count"):
         default_category_color(index)  # type: ignore[arg-type]

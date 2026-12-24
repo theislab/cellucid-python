@@ -39,7 +39,7 @@ Browser tab:  Python ──starts──▶ local HTTP server ◀── fetch() (
 2) {doc}`02_data_flows` (what runs where: Python vs browser vs server)
 3) {doc}`03_state_persistence_and_scope` (what persists, what resets, and why)
 4) {doc}`04_dataset_identity_and_reproducibility` (stable IDs, versioned files, and “paper-ready” workflows)
-5) {doc}`05_sessions_to_anndata_bridge` (pulling session state into Python and mutating AnnData safely)
+5) {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back` (labels, highlights and results back into AnnData)
    - Optional deep dive: {doc}`05_sessions_to_anndata_design`
 6) {doc}`06_privacy_security_and_offline_vs_online` (what leaves your machine, and how to run offline)
 7) {doc}`07_performance_mental_model_and_scaling` (what gets slow, why, and what to do)
@@ -80,11 +80,11 @@ Live viewer state vs durable session files vs reproducible dataset files (and wh
 How to choose stable dataset IDs, version dataset files, and avoid “session applied to wrong data”.
 :::
 
-:::{grid-item-card} {octicon}`repo;1.5em;sd-mr-1` Sessions → AnnData
-:link: 05_sessions_to_anndata_bridge
+:::{grid-item-card} {octicon}`repo;1.5em;sd-mr-1` Bring your work back
+:link: ../../web_app/l_sessions_sharing/14_bring_your_work_back
 :link-type: doc
 
-Capture a `.cellucid-session` file into Python (no download) and apply highlights/fields to AnnData.
+Labels, highlight groups and results back into your object: which way, and what each one writes.
 :::
 
 :::{grid-item-card} {octicon}`law;1.5em;sd-mr-1` Sessions → AnnData (design)

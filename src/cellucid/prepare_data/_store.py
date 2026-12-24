@@ -47,34 +47,47 @@ index.
 The whole output is written beside its target under a temporary name and moved
 into place only once it is complete, so an interrupted or failed call never
 leaves a half-written file at the path a viewer would open.
+
+A Zarr store holds every chunk, and each of its arrays says so
+(:data:`EVERY_CHUNK_STORED`): to Zarr a chunk that is not there is a run of the
+fill value, so an upload or a copy that lost one would otherwise read as zeros.
 """
 
 from __future__ import annotations
 
+import asyncio
+import io
+import math
 import os
 import shutil
+import threading
 import warnings
 import zipfile
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
-from dataclasses import dataclass
+from collections.abc import Callable, Coroutine, Iterable, Iterator, Mapping, MutableMapping
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType, TracebackType
 from typing import Any, Literal, Protocol
 
 import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from .._owners import owner_gone, owner_tag
+from .._scratch import usable_cpu_count
+from .._whole_file import keep_access, moved, write_refusals
 from ._gene_major import GeneMajor
 from ._priority import ORIGINAL_POSITION_COLUMN, PREFIX_COUNTS_KEY
 
 #: Elements per chunk of an array the viewer reads by slices: the data and
 #: indices of the expression matrix, read one gene's range at a time (or, in
-#: priority order, its first values). A gene's read drags the rest of the
-#: chunks it touches, so a larger chunk fetches more of its neighbors; a much
-#: smaller one grows the chunk index, which the first gene pays for with a
-#: round trip (measured: 09_cellucid_ready_anndata_specification.md).
-SLICED_CHUNK_ELEMENTS = 2**14
+#: priority order, its first values). Each chunk is a file of a Zarr folder and
+#: a request of a pass over the matrix, and an entry of a ZIP's or an HDF5
+#: file's index, which opening reads; a gene's read drags the rest of the
+#: chunks it touches, so a larger chunk fetches more of its neighbors
+#: (measured: 09_cellucid_ready_anndata_specification.md).
+SLICED_CHUNK_ELEMENTS = 2**16
 
 #: Elements per chunk of an array the viewer reads whole.
 WHOLE_CHUNK_ELEMENTS = 2**18
@@ -88,18 +101,15 @@ WHOLE_CHUNK_ELEMENTS = 2**18
 #: folder (measured: 09_cellucid_ready_anndata_specification.md).
 CELL_CHUNK_ELEMENTS = 2**16
 
+#: The side of a chunk of an image of a tissue section, in pixels: the web app
+#: reads a large image in tiles of whole chunks, about a thousand pixels a side.
+IMAGE_CHUNK_SIDE = 256
+
 #: The deflate level of every compressed chunk, zlib's own default: a higher
 #: level writes far slower for little size, a lower one writes larger
 #: expression values, and the browser inflates every level equally fast
 #: (measured: 09_cellucid_ready_anndata_specification.md).
 DEFLATE_LEVEL = 6
-
-#: The block HDF5 gathers an ``.h5ad``'s metadata in (:func:`_write_h5ad`):
-#: the web app's metadata block on a web host (256 KiB,
-#: ``REMOTE_POLICY.blockBytes``). What the metadata leaves of the block holds
-#: the chunk indexes written with the values. More metadata goes on in further
-#: blocks; the unused part of the block stays in the file.
-H5AD_META_BLOCK_BYTES = 256 * 1024
 
 #: The Zarr format ``prepare()`` writes unless asked for the other one, as
 #: cellucid-r's ``cellucid_prepare()`` does: every anndata release since 0.8
@@ -111,8 +121,13 @@ DEFAULT_ZARR_FORMAT: Literal[2, 3] = 2
 #: so an archive's bytes never depend on when it was written.
 _ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
 
-#: The buffer one ``.zarr.zip`` entry is copied through.
-_COPY_BYTES = 1 << 20
+#: The attribute of a Zarr array whose writer stores every chunk (``True``),
+#: also one that holds the fill value alone: a chunk such an array lacks is
+#: missing from this copy of the store, and Cellucid's readers refuse to read it
+#: as the fill value. On each array, given as it is made, so an array another
+#: program adds or writes again never carries it. Every other reader ignores
+#: it. An ``.h5ad`` needs none: HDF5 records which chunks it stored.
+EVERY_CHUNK_STORED = "cellucid-every-chunk-stored"
 
 #: The metadata documents of a Zarr store, which no element key may shadow.
 ZARR_METADATA_NAMES = frozenset({".zarray", ".zattrs", ".zgroup", ".zmetadata", "zarr.json"})
@@ -159,6 +174,8 @@ class Elements:
     #: Gene-major (:class:`._gene_major.GeneMajor`; in priority order it
     #: carries ``varm['cellucid_prefix_counts']``), or dense.
     x: GeneMajor | np.ndarray | None
+    #: Attributes of ``X`` beside its encoding (:mod:`._cell_totals`).
+    x_says: Mapping[str, Any]
     obs_index: np.ndarray
     obs: dict[str, Any]
     var_index: np.ndarray
@@ -167,6 +184,8 @@ class Elements:
     obsm: Mapping[str, np.ndarray | ObsmTable]
     obsp: dict[str, sparse.csr_matrix]
     uns: dict[str, Any]
+    #: The matrices beside ``x``, each stored as it is, without prefix counts, and its attributes, as ``x_says``.
+    layers: Mapping[str, tuple[GeneMajor | np.ndarray, Mapping[str, Any]]] = field(default_factory=dict)
 
 
 class StoreContent(Protocol):
@@ -176,7 +195,9 @@ class StoreContent(Protocol):
     file's root group (``kind`` ``"h5ad"``) or a Zarr group.
     """
 
-    def write(self, root: Any, kind: Literal["h5ad", "zarr"], zarr_format: int | None) -> None: ...
+    def write(
+        self, root: Any, kind: Literal["h5ad", "zarr"], zarr_format: int | None, still_written: Callable[[], None]
+    ) -> None: ...
 
 
 # =============================================================================
@@ -188,29 +209,50 @@ def _encoding(kind: str, version: str) -> dict[str, str]:
     return {"encoding-type": kind, "encoding-version": version}
 
 
+#: The header (RFC 1952) of every gzip chunk this writer stores: deflate, no
+#: flags, modification time 0, no extra flags, operating system 255
+#: ("unknown"). These are the ten bytes cellucid-r writes (``.framed()`` in
+#: ``zarr-store.R``) and numcodecs' ``GZip`` writes but for its time, on
+#: every platform. zlib's own gzip framing (``gzip.compress(mtime=0)``) names
+#: the operating system zlib was built for, so a chunk's bytes would depend
+#: on the machine that wrote it.
+GZIP_HEADER = bytes((0x1F, 0x8B, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF))
+
+
+def gzip_member(data: Any, level: int) -> bytes:
+    """``data`` as one gzip member: :data:`GZIP_HEADER`, the raw deflate
+    stream at ``level``, then the CRC-32 and size of ``data``, little-endian."""
+    import struct
+    import zlib
+
+    trailer = struct.pack("<II", zlib.crc32(data), memoryview(data).nbytes & 0xFFFFFFFF)
+    return GZIP_HEADER + zlib.compress(data, level, wbits=-15) + trailer
+
+
 def _reproducible_gzip(level: int) -> Any:
-    """Zarr format 3's ``gzip`` codec, writing the same bytes on every run.
+    """Zarr format 3's ``gzip`` codec, writing the same bytes on every run and platform.
 
     numcodecs' ``GZip`` stamps the time of writing into each chunk's gzip
     header, so two runs over the same input would differ in every chunk.
-    This one writes a zero time (as ``gzip -n`` does); the metadata still
-    names the standard ``gzip`` codec, and readers see no difference.
+    This one writes every chunk as :func:`gzip_member` (a zero time, the
+    same header on every platform); the metadata still names the standard
+    ``gzip`` codec, and readers see no difference.
     """
-    import gzip
-    from functools import cached_property
+    import asyncio
 
     from numcodecs.compat import ensure_contiguous_ndarray
-    from numcodecs.gzip import GZip
     from zarr.codecs import GzipCodec
-
-    class _GZip(GZip):  # type: ignore[misc]
-        def encode(self, buf: Any) -> bytes:
-            return gzip.compress(ensure_contiguous_ndarray(buf), compresslevel=self.level, mtime=0)
+    from zarr.core.buffer.cpu import as_numpy_array_wrapper
 
     class _GzipCodec(GzipCodec):
-        @cached_property
-        def _gzip_codec(self) -> GZip:
-            return _GZip(self.level)
+        # Both ways in: zarr's older releases call the coroutine alone, its newer ones either.
+        def _encode_sync(self, chunk_bytes: Any, chunk_spec: Any) -> Any:
+            return as_numpy_array_wrapper(
+                lambda data: gzip_member(ensure_contiguous_ndarray(data), self.level), chunk_bytes, chunk_spec.prototype
+            )
+
+        async def _encode_single(self, chunk_bytes: Any, chunk_spec: Any) -> Any:
+            return await asyncio.to_thread(self._encode_sync, chunk_bytes, chunk_spec)
 
     return _GzipCodec(level=level)
 
@@ -270,13 +312,24 @@ class _Writer:
     heap collection, which it places among the values written so far, or in
     a collection that strings written before it left room in. Declared before
     any value, the attributes' strings sit together right after the metadata,
-    where opening reads them with the tree, instead of among ``obs``.
+    where opening reads them with the tree, instead of among ``obs``. An
+    array's chunk index is placed with its first chunk, so each array is
+    declared with a first chunk (:meth:`_place_index`), which its values
+    replace: every index lies at the start too.
     """
 
-    def __init__(self, root: Any, kind: Literal["h5ad", "zarr"], zarr_format: int | None):
+    def __init__(
+        self,
+        root: Any,
+        kind: Literal["h5ad", "zarr"],
+        zarr_format: int | None,
+        still_written: Callable[[], None],
+    ):
         self.root = root
         self.kind = kind
         self.zarr_format = zarr_format
+        #: Raises what the disk refused of an ``.h5ad`` (:class:`_FileUnderHDF5`).
+        self.still_written = still_written
         #: The values of an ``.h5ad`` still to write: what opening reads, then
         #: the rest in the order declared. Each is a dataset and a function
         #: giving its values, so a converted copy exists only while written.
@@ -310,9 +363,25 @@ class _Writer:
     def _fill(self, dataset: Any, values: Callable[[], Any], *, opening: bool) -> None:
         """Write a declared array's values: now in a Zarr store, at the end in an ``.h5ad``."""
         if self.kind == "h5ad":
+            self._place_index(dataset)
             (self._opening_fills if opening else self._fills).append((dataset, values))
         else:
             dataset[...] = values()
+
+    @staticmethod
+    def _place_index(dataset: Any) -> None:
+        """Give an ``.h5ad`` array its chunk index now, which HDF5 places when
+        a first chunk is stored: one byte, too little a room for any chunk to
+        take afterwards. HDF5 writes strings itself, and reads the chunk they
+        go to, so theirs is a whole one of empty strings."""
+        import zlib
+
+        if dataset.chunks is None:
+            return
+        chunk = b"\0"
+        if dataset.dtype.kind == "O":
+            chunk = zlib.compress(bytes(math.prod(dataset.chunks) * VLEN_STRING_BYTES), DEFLATE_LEVEL)
+        dataset.id.write_direct_chunk((0,) * dataset.ndim, chunk, 0)
 
     def group(self, parent: Any, key: str, attrs: Mapping[str, Any]) -> Any:
         group = parent.create_group(key)
@@ -372,6 +441,7 @@ class _Writer:
                 dtype=dtype,
                 chunks=chunks,
                 fill_value=np.zeros((), dtype=dtype).item(),
+                attributes={EVERY_CHUNK_STORED: True},
                 **self._zarr_codecs(dtype.itemsize, shuffle=shuffle),
             )
             if values.size:
@@ -421,7 +491,8 @@ class _Writer:
 
             strings = np.asarray(value, dtype=object)
             dataset = parent.create_array(
-                key, shape=strings.shape, dtype=VariableLengthUTF8(), chunks=chunks, compressors=self.codec
+                key, shape=strings.shape, dtype=VariableLengthUTF8(), chunks=chunks, compressors=self.codec,
+                attributes={EVERY_CHUNK_STORED: True},
             )
             dataset.attrs.update(_encoding("string-array", "0.2.0"))
             if len(strings):
@@ -432,6 +503,7 @@ class _Writer:
         # An empty Zarr array declares the store's codec too: a reader
         # checks the codec before it sees there is no chunk to decode.
         write_elem(parent, key, value, dataset_kwargs={"chunks": chunks, "compressor": self.codec})
+        parent[key].attrs[EVERY_CHUNK_STORED] = True
 
     def scalar(self, parent: Any, key: str, value: str | bool | int | float) -> None:
         """One text or number of ``uns``, a 0-dimensional array, which opening reads.
@@ -474,7 +546,7 @@ class _Writer:
             fill_value = np.zeros((), dtype=dtype).item()
             encoding = _encoding("numeric-scalar", "0.2.0")
             codecs = self._zarr_codecs(data.dtype.itemsize)
-        dataset = parent.create_array(key, shape=(), dtype=dtype, fill_value=fill_value, **codecs)
+        dataset = parent.create_array(key, shape=(), dtype=dtype, fill_value=fill_value, attributes={EVERY_CHUNK_STORED: True}, **codecs)
         dataset[...] = np.asarray(value)
         dataset.attrs.update(encoding)
 
@@ -487,7 +559,9 @@ class _Writer:
         column is; a text or number is a scalar (:meth:`scalar`). Opening
         reads all of ``uns`` except the stored outlier quantiles, an array
         per categorical obs column read only when outliers are filtered, with
-        one value per cell (``per_cell``: chunked as an obs column is).
+        one value per cell (``per_cell``: chunked as an obs column is), and
+        the images of tissue sections, of which a view reads the parts it
+        shows (:data:`IMAGE_CHUNK_SIDE`).
         """
         if isinstance(value, Mapping):
             group = self.dict_group(parent, key)
@@ -499,6 +573,9 @@ class _Writer:
                     opening=opening and not (key == "cellucid" and name == "outlierQuantiles"),
                     per_cell=per_cell or (key == "outlierQuantiles" and name == "fields"),
                 )
+        elif isinstance(value, np.ndarray) and value.ndim > 1:
+            chunks = tuple(max(1, min(extent, IMAGE_CHUNK_SIDE)) for extent in value.shape)
+            self.array(parent, key, value, chunks, opening=False)
         elif isinstance(value, np.ndarray):
             chunks = _cell_chunks(len(value)) if per_cell else _vector_chunks(len(value), WHOLE_CHUNK_ELEMENTS)
             if value.dtype.kind == "O":
@@ -578,11 +655,12 @@ class _Writer:
         matrix: GeneMajor | sparse.csc_matrix | sparse.csr_matrix,
         *,
         opening: bool = False,
+        says: Mapping[str, Any] = MappingProxyType({}),
     ) -> Any:
-        """A sparse matrix's group and its ``indptr``; :meth:`sparse_entries` writes the rest."""
+        """A sparse matrix's group, ``says`` among its attributes, and its ``indptr``; :meth:`sparse_entries` writes the rest."""
         kind = "csc_matrix" if matrix.format == "csc" else "csr_matrix"
         group = self.group(
-            parent, key, {**_encoding(kind, "0.1.0"), "shape": [int(extent) for extent in matrix.shape]}
+            parent, key, {**_encoding(kind, "0.1.0"), "shape": [int(extent) for extent in matrix.shape], **says}
         )
         self.array(
             group,
@@ -620,7 +698,7 @@ class _Writer:
         (the ``var`` index), the pointers of a sparse ``X`` and the labels of
         every categorical ``obs`` column -- so it sits together right after
         them; then the other values in the order declared, the bulk of ``X``
-        last. (A Zarr store keeps each chunk in
+        last, and after it each layer's. (A Zarr store keeps each chunk in
         its own file or entry, in any order, and is written as declared.)
         """
         root = self.root
@@ -629,7 +707,9 @@ class _Writer:
         self.dataframe(root, "var", elements.var_index, elements.var, opening=True)
         x = elements.x
         x_group = (
-            None if x is None or isinstance(x, np.ndarray) else self.sparse_pointers(root, "X", x, opening=True)
+            None
+            if x is None or isinstance(x, np.ndarray)
+            else self.sparse_pointers(root, "X", x, opening=True, says=elements.x_says)
         )
         self.dataframe(root, "obs", elements.obs_index, elements.obs, opening_categories=True, per_cell=True)
         obsm = self.dict_group(root, "obsm")
@@ -644,11 +724,18 @@ class _Writer:
             counts = x.prefix_counts
             self.array(varm, PREFIX_COUNTS_KEY, counts, (max(1, min(counts.shape[0], WHOLE_CHUNK_ELEMENTS)), 1))
         self.dict_group(root, "varp")
-        self.dict_group(root, "layers")
+        layers = self.dict_group(root, "layers")
         if isinstance(x, np.ndarray):
             self.array(root, "X", x, _strip_chunks(x.shape), shuffle=False)
+            root["X"].attrs.update(elements.x_says)
         elif x is not None:
             self.sparse_entries(x_group, x, sliced=True)
+        for name, (layer, says) in elements.layers.items():
+            if isinstance(layer, np.ndarray):
+                self.array(layers, name, layer, _strip_chunks(layer.shape), shuffle=False)
+                layers[name].attrs.update(says)
+            else:
+                self.sparse_entries(self.sparse_pointers(layers, name, layer, says=says), layer, sliced=True)
         self.flush()
 
     def flush(self) -> None:
@@ -656,14 +743,18 @@ class _Writer:
 
         Each array is flushed as soon as it is written: HDF5 keeps chunks
         smaller than its chunk cache until their dataset is flushed or
-        closed, and places them only then. (A Zarr store has nothing left
+        closed, and places them only then; the metadata declared so far is
+        flushed first, for the same reason. (A Zarr store has nothing left
         to write.)
         """
+        if self.kind == "h5ad":
+            self.root.file.flush()
         for dataset, produce in [*self._opening_fills, *self._fills]:
             values = produce()
-            if not _write_chunks_in_parallel(dataset, values):
+            if not _write_chunks_in_parallel(dataset, values, self.still_written):
                 dataset[...] = values
             dataset.flush()
+            self.still_written()
         self._opening_fills.clear()
         self._fills.clear()
 
@@ -691,14 +782,15 @@ def _chunk_bytes(values: np.ndarray, start: tuple[int, ...], chunks: tuple[int, 
     return zlib.compress(raw.tobytes(), DEFLATE_LEVEL)
 
 
-def _write_chunks_in_parallel(dataset: Any, values: Any) -> bool:
-    """Write a numeric ``.h5ad`` array's chunks, compressed on every core.
+def _write_chunks_in_parallel(dataset: Any, values: Any, still_written: Callable[[], None]) -> bool:
+    """Write a numeric ``.h5ad`` array's chunks, compressed on every CPU this process may use.
 
     HDF5 compresses the chunks of a write one after the other on the calling
     thread, where deflating the values is most of the time ``prepare()``
     takes. Each chunk is compressed here, as HDF5's own filters would
-    (:func:`_chunk_bytes`), by a pool of threads --
-    zlib releases the interpreter lock while it deflates -- and stored with
+    (:func:`_chunk_bytes`), by a pool of a thread for each CPU this process
+    may use (:func:`cellucid._scratch.usable_cpu_count`) -- zlib releases the
+    interpreter lock while it deflates -- and stored with
     HDF5's direct chunk write, in grid order, so the file's layout is what
     HDF5 writes. Returns False for an array this does not apply to (text, a
     scalar, an unchunked or otherwise filtered array), which the caller
@@ -718,7 +810,7 @@ def _write_chunks_in_parallel(dataset: Any, values: Any) -> bool:
     shuffle = bool(dataset.shuffle)
     grid = [range(0, length, size) for length, size in zip(dataset.shape, chunks, strict=True)]
     starts = product(*grid)
-    workers = max(1, os.cpu_count() or 1)
+    workers = usable_cpu_count()
     with ThreadPoolExecutor(max_workers=workers) as pool:
         # A window of chunks in flight, written in order as each completes:
         # memory holds a few chunks per thread, never the compressed array.
@@ -728,6 +820,7 @@ def _write_chunks_in_parallel(dataset: Any, values: Any) -> bool:
             if len(pending) >= 4 * workers:
                 first, future = pending.pop(0)
                 dataset.id.write_direct_chunk(first, future.result(), 0)
+                still_written()
         for first, future in pending:
             dataset.id.write_direct_chunk(first, future.result(), 0)
     return True
@@ -757,12 +850,16 @@ def _position_dtype(matrix: GeneMajor | sparse.csc_matrix | sparse.csr_matrix) -
 
 
 def _write_root(
-    root: Any, kind: Literal["h5ad", "zarr"], zarr_format: int | None, content: Elements | StoreContent
+    root: Any,
+    kind: Literal["h5ad", "zarr"],
+    zarr_format: int | None,
+    content: Elements | StoreContent,
+    still_written: Callable[[], None],
 ) -> None:
     if isinstance(content, Elements):
-        _Writer(root, kind, zarr_format).write(content)
+        _Writer(root, kind, zarr_format, still_written).write(content)
     else:
-        content.write(root, kind, zarr_format)
+        content.write(root, kind, zarr_format, still_written)
 
 
 #: The user block an ``.h5mu`` starts with: mudata reads its first bytes
@@ -777,16 +874,66 @@ def _h5mu_header() -> bytes:
     return f"MuData (format-version=0.1.0;creator=cellucid;creator-version={version('cellucid')})".encode()
 
 
+#: The bytes HDF5 stores a variable-length string in within a chunk: its length and its place in a heap.
+VLEN_STRING_BYTES = 16
+
+
+class _FileUnderHDF5(io.FileIO):
+    """The file HDF5 writes an ``.h5ad`` through, which keeps what the disk
+    refuses (:attr:`refused`) and tells HDF5 every write was made.
+
+    HDF5 cannot close a file it could not write: it keeps the file's objects
+    and writes to them again at a garbage collection or at the end of the
+    process, which ends the process with a segmentation fault, a notebook and
+    all it holds with it. So the refusal is ours to raise
+    (:meth:`still_written`), between two of HDF5's calls, and HDF5 closes a
+    file that is thrown away. HDF5 may read back what was not written before
+    that, and fail on it with words of its own: the refusal is the reason
+    whatever the block raises.
+    """
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(path, "w+b")
+        self.refused: OSError | None = None
+
+    def still_written(self) -> None:
+        if self.refused is not None:
+            raise self.refused
+
+    def __exit__(self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None) -> None:
+        super().__exit__(kind, error, trace)
+        if error is None or isinstance(error, Exception):
+            self.still_written()
+
+    def write(self, data: Any) -> int:
+        rest = memoryview(data).cast("B")
+        size = len(rest)
+        while len(rest) and self.refused is None:
+            try:
+                # A system writes at most 2 GiB in one call.
+                rest = rest[super().write(rest) :]
+            except OSError as error:
+                self.refused = error
+        return size
+
+    def truncate(self, size: int | None = None) -> int:
+        if self.refused is None:
+            try:
+                return super().truncate(size)
+            except OSError as error:
+                self.refused = error
+        return size or 0
+
+
 def _write_h5ad(path: Path, content: Elements | StoreContent, *, mudata: bool = False) -> None:
     """An ``.h5ad`` that opens with one read of its start.
 
-    HDF5 gathers metadata -- object headers, attributes, chunk indexes -- in
-    blocks of ``meta_block_size`` (:data:`H5AD_META_BLOCK_BYTES`), the first
-    one at the start of the file; with HDF5's default 2 KiB blocks it is
-    scattered between the arrays, and opening a file waits one round trip per
-    level of its tree. Every group and array is declared before any value is
-    written (:class:`_Writer`), so the attributes' strings follow the metadata
-    block, and then come the values opening reads: ``uns`` (but its outlier
+    Every group and array is declared before any value is written
+    (:class:`_Writer`), so the metadata -- object headers, attributes, chunk
+    indexes -- lies together at the start of the file, the attributes'
+    strings after it; scattered between the arrays, as HDF5 places what is
+    declared as it is written, opening a file would wait one round trip per
+    level of its tree. Then come the values opening reads: ``uns`` (but its outlier
     quantiles), the gene names, the pointers of ``X`` and the labels of every
     categorical ``obs`` column -- where the web app's first request of the
     file (``HEAD_BYTES``, 512 KiB) reaches them
@@ -804,61 +951,176 @@ def _write_h5ad(path: Path, content: Elements | StoreContent, *, mudata: bool = 
     """
     import h5py
 
-    with h5py.File(
-        path,
-        "w",
-        libver=("v110", "v110"),
-        meta_block_size=H5AD_META_BLOCK_BYTES,
-        userblock_size=H5MU_USERBLOCK_BYTES if mudata else 0,
+    with _FileUnderHDF5(path) as written, h5py.File(
+        written, "w", libver=("v110", "v110"), userblock_size=H5MU_USERBLOCK_BYTES if mudata else 0
     ) as file:
-        _write_root(file, "h5ad", None, content)
+        _write_root(file, "h5ad", None, content, written.still_written)
     if mudata:
         header = _h5mu_header()
         with path.open("r+b") as file:
             file.write(header + b"\0" * (H5MU_USERBLOCK_BYTES - len(header)))
 
 
-def _write_zarr_folder(path: Path, content: Elements | StoreContent, zarr_format: Literal[2, 3]) -> None:
+def _write_zarr(store: Any, content: Elements | StoreContent, zarr_format: Literal[2, 3]) -> None:
+    """Write ``content`` as a Zarr store into ``store``: a folder's path, or a
+    zarr store (:class:`_SpooledEntries` behind a ``.zarr.zip``)."""
     import anndata
     import zarr
 
-    root = zarr.open_group(str(path), mode="w", zarr_format=zarr_format)
+    root = zarr.open_group(store, mode="w", zarr_format=zarr_format)
     # Every array unsharded: one chunk is one file, read with one request.
     # Every chunk stored, one that holds only the fill value too (as
-    # cellucid-r and the served store write them): zarr-python leaves it out
-    # by default, and a web host answers a chunk left out with 404, which the
-    # browser reports as an error (the priority seed of 0 at every opening).
-    # Leaving it out saves no request: a reader asks for it either way.
+    # cellucid-r and the served store write them), which each array says
+    # (EVERY_CHUNK_STORED): zarr-python leaves it out by default, and then a
+    # chunk lost on the way to a reader looks like one left out. A web host
+    # answers a chunk left out with 404, which the browser reports as an
+    # error (the priority seed of 0 at every opening), and leaving it out
+    # saves no request: a reader asks for it either way.
     with anndata.settings.override(auto_shard_zarr_v3=False), zarr.config.set({"array.write_empty_chunks": True}):
-        _write_root(root, "zarr", zarr_format, content)
+        _write_root(root, "zarr", zarr_format, content, lambda: None)
     # A browser cannot list a folder: the consolidated metadata is how it
     # learns every array and group with one request. zarr-python warns that
     # consolidated metadata is not yet in the v3 specification; the web app
     # and anndata both read it.
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Consolidated metadata is currently not part")
-        zarr.consolidate_metadata(str(path), zarr_format=zarr_format)
+        zarr.consolidate_metadata(store, zarr_format=zarr_format)
 
 
-def _zip_entries(folder: Path) -> list[Path]:
-    """The files of a store folder in the order a ``.zarr.zip`` holds them.
+def _write_zarr_folder(path: Path, content: Elements | StoreContent, zarr_format: Literal[2, 3]) -> None:
+    """Write ``content`` into the folder ``path``. zarr writes chunks side by
+    side and raises at the first that fails, the others still being written:
+    a write that fails ends with the last of them, so the folder can be
+    removed whole."""
+    from zarr.core.buffer import Buffer
+    from zarr.core.sync import sync
+    from zarr.storage import LocalStore
+
+    class Folder(LocalStore):
+        def __init__(self, root: Path) -> None:
+            super().__init__(root)
+            self._ended = False
+            self._under_way: set[asyncio.Future[None]] = set()
+
+        # Runs in zarr's one event loop, as every method of a store does.
+        async def _written(self, writing: Coroutine[Any, Any, None]) -> None:
+            if self._ended:
+                writing.close()
+                raise asyncio.CancelledError
+            write = asyncio.ensure_future(writing)
+            self._under_way.add(write)
+            try:
+                await write
+            finally:
+                self._under_way.discard(write)
+
+        async def set(self, key: str, value: Buffer) -> None:
+            await self._written(super().set(key, value))
+
+        async def set_if_not_exists(self, key: str, value: Buffer) -> None:
+            await self._written(super().set_if_not_exists(key, value))
+
+        async def end(self) -> None:
+            self._ended = True
+            await asyncio.gather(*self._under_way, return_exceptions=True)
+
+    store = Folder(path)
+    try:
+        _write_zarr(store, content, zarr_format)
+    except BaseException:
+        sync(store.end())
+        raise
+
+
+class _SpooledEntries(MutableMapping[str, Any]):
+    """The entries of a Zarr store bound for a ``.zarr.zip``, as zarr's
+    ``MemoryStore`` holds them: the metadata documents in memory (zarr reads
+    and rewrites them while it writes), every chunk appended to one spool
+    file as it arrives, by its offset and length. zarr writes an array's
+    chunks concurrently, in no fixed order, so the archive is written once
+    the store is complete (:func:`_zip_store`), in :func:`_zip_order`; and a
+    store of thousands of chunks is two files on the target's filesystem, not
+    a folder of thousands of small ones (on a network filesystem each file
+    costs a round trip to its metadata server)."""
+
+    def __init__(self, spool: Path) -> None:
+        self._spool = spool.open("w+b")
+        self._documents: dict[str, bytes] = {}
+        self._chunks: dict[str, tuple[int, int]] = {}
+        self._end = 0
+        # zarr may store chunks from several threads, and the spool has one
+        # position: a chunk is written, and read, whole under the lock.
+        self._lock = threading.Lock()
+
+    def close(self) -> None:
+        self._spool.close()
+
+    def __getitem__(self, key: str) -> Any:
+        from zarr.core.buffer import default_buffer_prototype
+
+        return default_buffer_prototype().buffer.from_bytes(self.bytes_of(key))
+
+    def bytes_of(self, key: str) -> bytes:
+        """One entry's bytes."""
+        if key in self._documents:
+            return self._documents[key]
+        with self._lock:
+            offset, length = self._chunks[key]
+            self._spool.seek(offset)
+            return self._spool.read(length)
+
+    def size_of(self, key: str) -> int:
+        return len(self._documents[key]) if key in self._documents else self._chunks[key][1]
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        data = value.to_bytes()
+        if key.rsplit("/", 1)[-1] in ZARR_METADATA_NAMES:
+            with self._lock:
+                self._documents[key] = data
+            return
+        with self._lock:
+            self._spool.seek(self._end)
+            self._spool.write(data)
+            self._chunks[key] = (self._end, len(data))
+            self._end += len(data)
+
+    def __delitem__(self, key: str) -> None:
+        if key in self._documents:
+            del self._documents[key]
+        else:
+            del self._chunks[key]
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._documents or key in self._chunks
+
+    def __iter__(self) -> Iterator[str]:
+        return iter([*self._documents, *self._chunks])
+
+    def __len__(self) -> int:
+        return len(self._documents) + len(self._chunks)
+
+    def clear(self) -> None:
+        self._documents.clear()
+        self._chunks.clear()
+
+
+def _zip_order(keys: Iterable[str]) -> list[str]:
+    """The keys of a store in the order a ``.zarr.zip`` holds them.
 
     The chunks first, then the metadata documents, the consolidated metadata
     last: a reader opening the archive reads its end -- the central directory
     -- and with it the documents that describe the store, so it opens with
     one read. The chunks of an array follow one another in their grid order.
     """
-    files = [path for path in folder.rglob("*") if path.is_file()]
 
-    def order(path: Path) -> tuple[Any, ...]:
-        relative = path.relative_to(folder)
-        if path.name in ZARR_METADATA_NAMES:
-            consolidated = len(relative.parts) == 1
-            return (1, consolidated, relative.parts)
+    def order(key: str) -> tuple[Any, ...]:
+        parts = tuple(key.split("/"))
+        if parts[-1] in ZARR_METADATA_NAMES:
+            consolidated = len(parts) == 1
+            return (1, consolidated, parts)
         # A chunk: its array's path, then its grid position in numbers
         # ("X/data/10" after "X/data/9"). Format 3 keys a chunk "c/<i>/<j>"
         # under its array ("c" alone for a scalar), format 2 "<i>.<j>".
-        parts = relative.parts
         for at in range(len(parts) - 1, -1, -1):
             if parts[at] == "c" and all(part.isdigit() for part in parts[at + 1 :]):
                 array, position = parts[:at], tuple(int(part) for part in parts[at + 1 :])
@@ -867,27 +1129,26 @@ def _zip_entries(folder: Path) -> list[Path]:
             array, position = parts[:-1], tuple(int(part) for part in parts[-1].split("."))
         return (0, array, position)
 
-    return sorted(files, key=order)
+    return sorted(keys, key=order)
 
 
-def _zip_folder(folder: Path, archive: Path) -> None:
-    """Pack a store folder into one stored ZIP whose top level is the store.
+def _zip_store(entries: _SpooledEntries, archive: Path) -> None:
+    """Pack a complete store into one stored ZIP whose top level is the store.
 
     Entries are stored, not deflated: every chunk is compressed already, and a
     stored entry is read with one range request at its offset. They are in
-    :func:`_zip_entries` order. The bytes depend on the entries alone, as
-    cellucid-r's writer makes them: every timestamp is 1980-01-01 00:00 and
-    every entry a 0644 regular file, never the time or permissions the folder
-    was written with.
+    :func:`_zip_order`. The bytes depend on the entries alone, as cellucid-r's
+    writer makes them: every timestamp is 1980-01-01 00:00 and every entry a
+    0644 regular file.
     """
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as file:
-        for source in _zip_entries(folder):
-            entry = zipfile.ZipInfo(source.relative_to(folder).as_posix(), _ZIP_EPOCH)
+        for key in _zip_order(entries):
+            entry = zipfile.ZipInfo(key, _ZIP_EPOCH)
             entry.create_system = 3
             entry.external_attr = 0o100644 << 16
-            entry.file_size = source.stat().st_size
-            with source.open("rb") as reader, file.open(entry, "w") as writer:
-                shutil.copyfileobj(reader, writer, _COPY_BYTES)
+            entry.file_size = entries.size_of(key)
+            with file.open(entry, "w") as writer:
+                writer.write(entries.bytes_of(key))
 
 
 def _remove(path: Path) -> None:
@@ -897,71 +1158,115 @@ def _remove(path: Path) -> None:
         path.unlink()
 
 
-def _remove_stale_staging(target: OutputTarget) -> None:
-    """What a writer killed before it finished (its process gone) left beside
-    the target, removed, as cellucid-r's writer removes it: its staging
-    (``.<name>.<pid>.partial``), and the target it had moved aside
-    (``.<name>.<pid>.replaced``) when the target is there again -- when it is
-    not, the moved-aside copy is the only one, and it is left."""
-    import re
+#: What a writer keeps beside its target: the output being written
+#: (``partial``; a ``.zarr.zip``'s is a folder that also holds the spool of
+#: its chunks, :class:`_SpooledEntries`), and the output it replaces, moved
+#: aside (``replaced``).
+_BESIDE = ("partial", "replaced")
 
-    from .._scratch import _process_alive
 
-    pattern = re.compile(rf"^\.{re.escape(target.path.name)}\.([0-9]+)\.(partial|replaced)$")
-    for entry in target.path.parent.iterdir():
-        found = pattern.match(entry.name)
-        if found is None:
+def _beside(target: Path, owner: str, kind: str) -> Path:
+    """What the process ``owner`` (:func:`.._owners.owner_tag`) keeps beside
+    ``target`` as ``kind`` (:data:`_BESIDE`): ``.<name>.<owner>.<kind>``. Every
+    such name is made here, and :func:`_settle_staging` finds the ones
+    made here and those cellucid-r makes (``R/output.R``)."""
+    return target.with_name(f".{target.name}.{owner}.{kind}")
+
+
+def _settle_staging(target: OutputTarget) -> None:
+    """What a writer killed before it finished (its process known to have
+    ended: :func:`.._owners.owner_gone`) left beside the target, settled: the
+    store it had moved aside (``replaced``) is put back when nothing is at the
+    target, being the only one, and everything else is removed. What cannot be
+    moved or removed (another user's) is left: it is in no one's way."""
+    for entry in list(target.path.parent.iterdir()):
+        owner, _, kind = entry.name.removeprefix(f".{target.path.name}.").rpartition(".")
+        if kind not in _BESIDE or entry.name != _beside(target.path, owner, kind).name or not owner_gone(owner):
             continue
-        pid = int(found.group(1))
-        if pid == os.getpid() or _process_alive(pid):
-            continue
-        if found.group(2) == "replaced" and not (target.path.exists() or target.path.is_symlink()):
-            continue
-        _remove(entry)
+        with suppress(OSError):
+            if kind == "replaced" and not (target.path.exists() or target.path.is_symlink()):
+                os.replace(entry, target.path)
+            else:
+                _remove(entry)
+
+
+def _put_in_place(output: Path, target: Path, replaced: Path) -> None:
+    """Move the finished ``output`` to ``target``.
+
+    A file takes the place of a file in one step: whatever happens, the old or
+    the new one is there. A folder cannot be moved over one that holds
+    something, so the old one is moved aside (``replaced``) first, and put back
+    when the new one cannot take its place -- by the next writer
+    (:func:`_settle_staging`) when the process ends between the two. A file
+    keeps the access of the one it replaces; a folder's many have the
+    process's umask."""
+    if not output.is_dir():
+        with moved(target):
+            keep_access(target, output)
+            os.replace(output, target)
+        return
+    if not (target.exists() or target.is_symlink()):
+        with moved(target):
+            os.replace(output, target)
+        return
+    with moved(target):
+        os.replace(target, replaced)
+        try:
+            os.replace(output, target)
+        except BaseException:
+            os.replace(replaced, target)
+            raise
 
 
 @contextmanager
 def _staged(target: OutputTarget) -> Iterator[Path]:
-    """A temporary sibling of the target, moved into place once complete."""
-    parent = target.path.parent
-    parent.mkdir(parents=True, exist_ok=True)
-    _remove_stale_staging(target)
-    tag = f".{target.path.name}.{os.getpid()}"
-    staging = parent / f"{tag}.partial"
-    replaced = parent / f"{tag}.replaced"
+    """Where to write the output beside its target, moved into place once
+    complete: everything the writer makes is in the one staging it names."""
+    target.path.parent.mkdir(parents=True, exist_ok=True)
+    _settle_staging(target)
+    staging, replaced = (_beside(target.path, owner_tag(), kind) for kind in _BESIDE)
     for leftover in (staging, replaced):
         _remove(leftover)
+    output = staging
     try:
-        yield staging
-        had_target = target.path.exists() or target.path.is_symlink()
-        if had_target:
-            os.replace(target.path, replaced)
+        with write_refusals(target.path, target.path.parent):
+            if target.zipped:
+                staging.mkdir()
+                output = staging / target.path.name
+            yield output
+        _put_in_place(output, target.path, replaced)
+    except BaseException:
+        # Why the store could not be written is what is told, whatever becomes
+        # of its staging: what cannot be removed now, the next writer removes.
+        shutil.rmtree(staging, ignore_errors=True)
+        with suppress(OSError):
+            _remove(staging)
+        raise
+    for leftover in (replaced, staging):
         try:
-            os.replace(staging, target.path)
-        except BaseException:
-            if had_target:
-                os.replace(replaced, target.path)
-            raise
-        if had_target:
-            _remove(replaced)
-    finally:
-        _remove(staging)
+            _remove(leftover)
+        except OSError as error:
+            warnings.warn(
+                f"{target.path} is written, but {leftover}, which nothing needs any more, could not be removed ({error}): remove it yourself.",
+                UserWarning, stacklevel=2,
+            )
 
 
 def write_store(target: OutputTarget, content: Elements | StoreContent) -> None:
     """Write ``content`` to ``target``, replacing what was there only once complete."""
-    with _staged(target) as staging:
+    with _staged(target) as output:
         if target.kind in ("h5ad", "h5mu"):
-            _write_h5ad(staging, content, mudata=target.kind == "h5mu")
+            _write_h5ad(output, content, mudata=target.kind == "h5mu")
             return
         assert target.zarr_format is not None
         if not target.zipped:
-            _write_zarr_folder(staging, content, target.zarr_format)
+            _write_zarr_folder(output, content, target.zarr_format)
             return
-        folder = staging.with_name(f"{staging.name}.zarr")
-        _remove(folder)
+        from zarr.storage import MemoryStore
+
+        entries = _SpooledEntries(output.with_name("chunks"))
         try:
-            _write_zarr_folder(folder, content, target.zarr_format)
-            _zip_folder(folder, staging)
+            _write_zarr(MemoryStore(store_dict=entries), content, target.zarr_format)
+            _zip_store(entries, output)
         finally:
-            _remove(folder)
+            entries.close()

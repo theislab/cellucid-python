@@ -80,15 +80,15 @@ scater's `PCA` and `TSNE` under the keys scanpy writes),
 ```r
 files <- list.files("pbmc_small.zarr", recursive = TRUE, all.files = TRUE)
 length(files)
-max(file.size(file.path("pbmc_small.zarr", files)))
+max(file.size(file.path("pbmc_small.zarr", files))) < 100e6  # GitHub takes no larger file
 ```
 
 ```text
 [1] 136
-[1] 11076
+[1] TRUE
 ```
 
-136 files, the largest 11 KB. Look at it in the viewer exactly as others will:
+136 files, each far below GitHub's limit of 100 MB. Look at it in the viewer exactly as others will:
 
 ```r
 viewer <- cellucid_view("pbmc_small.zarr")
@@ -117,8 +117,8 @@ a time.
 
 ## Step 5: share the link
 
-Open [Cellucid](https://www.cellucid.com), and in **Session › Link or server**
-enter `OWNER/REPOSITORY/pbmc_small.zarr` and click **Open**. The address bar
+Open [Cellucid](https://www.cellucid.com), and in **Session › Open data › Link
+or server** enter `OWNER/REPOSITORY/pbmc_small.zarr` and click **Open**. The address bar
 now carries the link to share:
 
 ```text

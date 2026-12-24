@@ -31,13 +31,13 @@ This is the workflow you want when:
 ## What a session is
 
 A session is a single file with extension:
-- `.cellucid-session` (session format 4)
+- `.cellucid-session` (session format 5)
 
 It holds the dataset's **history**:
 - a manifest (what wrote it, `datasetFingerprint`, `source`, `requires` — the
   obs columns and genes the shown state uses —, the subsample it was saved
-  on, what the share kept, and the trackers)
-- each tracker's steps: which action each applied, with which parameters, who
+  on, what the share kept, and the histories)
+- each history's steps: which action each applied, with which parameters, who
   took it (the person, an agent, a notebook) and its label, in a tree with
   named branches, with notes, bookmarks, turns and the journal of the
   history's own edits
@@ -46,15 +46,15 @@ It holds the dataset's **history**:
   each stored once
 
 In Python, it is read with {func}`cellucid.read_session` as a
-{class}`cellucid.CellucidSession`; its trackers, branches and steps are the
+{class}`cellucid.CellucidSession`; its histories, branches and steps are the
 reading model of {mod}`cellucid.history`.
 
 ```{note}
 Sessions are treated as **untrusted input** in Python: `read_session` reads
 the whole file and checks every chunk, array, value and record before
 anything is returned, and the AnnData applier checks the dataset before it
-plans anything. A session file of format 3, saved by an earlier Cellucid, is
-refused with the web app's sentence; one written by a newer Cellucid than
+plans anything. A session file of another format is refused with the web app's
+sentence; one written by a newer Cellucid than
 this package is refused as newer: *This session was written by a newer
 Cellucid (X) than this package reads (Y); update the cellucid package to read
 it.*
@@ -92,6 +92,7 @@ the view itself, and can be reopened in the web app.
 ### Step 1 — Open a viewer
 
 ```python
+import cellucid
 from cellucid import show_anndata
 
 viewer = show_anndata(
@@ -106,8 +107,9 @@ viewer
 ### Step 2 — Create some meaningful state in the UI
 
 Examples:
-- create highlight groups (select cells, then “confirm” into a group)
-- create user-defined categorical fields (if supported by the UI)
+- create highlight groups (select cells, then **Confirm**)
+- create fields of your own (the plus beside a categorical field, **Duplicate**,
+  then rename or merge its categories in the legend)
 
 For the highlight mental model and UI walkthrough:
 - {doc}`../../web_app/f_highlighting_selection/index`
@@ -136,10 +138,10 @@ browser-tab viewer, `AnnDataViewer`, answers while a cell runs: there
 
 ```python
 session.dataset_fingerprint
-tracker = session.tracker()              # the tracker the viewer shows
-tracker.steps[["id", "branch", "label", "origin"]]
-tracker.branches                         # each branch: its fork step, its tip
-tracker.step(tracker.head_id).state()["highlights"]   # the highlight pages at the step shown
+history = session.history()              # the history the viewer shows
+history.steps[["id", "branch", "label", "origin"]]
+history.branches                         # each branch: its fork step, its tip
+history.step(history.head_id).state()["highlights"]   # the highlight pages at the step shown
 ```
 
 ---
@@ -178,7 +180,7 @@ meaningful in analysis contexts:
 Presentation (filters, colors, views, the camera, analyses) is reported as
 one row per domain the step changed and never applied: it is how the data was
 shown, not the data. Any other step: `step="s3"`, a branch's tip with
-`branch=`, another tracker with `tracker=`; `tracker.steps` lists the ids.
+`branch=`, another history with `history=`; `history.steps` lists the ids.
 
 ### Plan, then apply
 
@@ -203,27 +205,29 @@ cellucid.history_applied(adata)[-1]
 Applying the same step again writes nothing: every row is `unchanged` or
 `not-applied`.
 
-### Apply with full control
+### Plan with full control
+
+`cellucid.apply_cellucid_session_to_anndata()` makes the same plan from a
+session file, for any step:
 
 ```python
-import cellucid
-
 plan = cellucid.apply_cellucid_session_to_anndata(
     adata,
     session,
-    tracker=None,                 # the tracker the viewer shows
+    history=None,                 # the history the viewer shows
     branch=None,                  # its active branch
     step=None,                    # the step the viewer shows
     dry_run=True,                 # plan only; False applies at once
     overwrite=False,              # replace what an earlier apply wrote with other values
     keep_session=False,           # True keeps the session file (base64) in the apply's record
 )
-report = plan.apply()
+plan.table                        # after the apply above: nothing left to write
 ```
 
 ### How to use the result in analysis
 
-List the columns written:
+List the columns the apply wrote (`report.provenance` is `None` when there was
+nothing to write):
 
 ```python
 written = report.provenance.columns
@@ -265,16 +269,18 @@ session.dataset_fingerprint
                  'knn': None,
                  'geneNames': 'index',
                  'expression': 'X',
+                 'log1p': {},
+                 'highlyVariable': None,
                  'latent': None,
                  'vectorFields': []}}
 ```
 
 Only what the chosen step needs is checked, before anything is planned: the
-dataset id when `adata.uns['cellucid']['id']` names one, the cell count, the
+cell count, the
 keys the `dataMapping` names (an `obsm`, `obsp`, layer, `raw`, or `var`
 column), the gene count of the axis that mapping reads (`adata.raw.n_vars`
-for `expression: "raw"`), the cell order when `adata` has the embedding
-`cellOrder` names, and the obs columns and genes the step's state uses. A
+for `expression: "raw"`), the cell order by the embedding `cellOrder` names,
+and the obs columns and genes the step's state uses. A
 mismatch raises before the target is changed. A gene-sourced user-defined
 field is copied from that same axis: the gene is found among the mapping's
 gene names, made unique with the shared rule, and read from the mapping's
@@ -300,11 +306,12 @@ the cells' obs names as stored, each cell named by its position: the names
 basis.
 
 The viewer compares it on the cells it opens. Applying a session compares it
-when `adata` has that embedding: the digest of its stored values over the
+too: the digest of `adata`'s stored values of that embedding over the
 session's cells must be the session's, or the apply is refused (a digest is a
 sum over the cells, so a mismatch says the cells differ, not which). An
-object without that embedding is not checked for cell order. Over the names
-basis it is always checked, against `adata.obs_names` as they are.
+object without that embedding is refused as well, since its cells cannot be
+confirmed. Over the names basis it is checked against `adata.obs_names` as
+they are.
 
 The practical consequence: **apply a session only to the `AnnData` that produced
 it, in its original cell order** (a session names cells by original position;
@@ -312,13 +319,13 @@ a Cellucid-ready file read with anndata comes back in its stored priority order:
 `cellucid.restore_original_order(adata)` first, and applying to it before is
 refused). A file object subset or re-sorted since it was read gets a warning
 (its priority record no longer describes it, so its rows are taken as they
-are); the cell-order digest refuses it when it keeps the session's embedding.
+are); the cell-order digest refuses it.
 
 ```python
 # Safe: the object the viewer was opened on, untouched.
 plan = viewer.apply_session_to_anndata(adata, request)
 
-# Refused: a re-sorted copy that keeps X_umap gives another cell-order digest.
+# Refused: a re-sorted copy gives another cell-order digest.
 resorted = adata[adata.obs.sort_values("cell_type").index].copy()
 ```
 
@@ -362,7 +369,7 @@ Fix:
 
 Likely causes:
 - the step applied holds no highlight groups or user-defined fields (an
-  earlier step, another branch, or another tracker may)
+  earlier step, another branch, or another history may)
 - a column of that name exists already and Cellucid did not write it (its
   row is `not-applied`)
 - the same step was applied before (every row is `unchanged`)
@@ -370,13 +377,13 @@ Likely causes:
 How to confirm:
 ```python
 plan.table[["kind", "name", "status", "note"]]
-tracker.steps[["id", "branch", "label"]]
-tracker.step(tracker.head_id).state()["field-overlays"]["userFields"]
+history.steps[["id", "branch", "label"]]
+history.step(history.head_id).state()["field-overlays"]["userFields"]
 ```
 
 Fix:
 - create highlight groups in the UI before capturing
-- apply the step, branch or tracker that holds them
+- apply the step, branch or history that holds them
 
 ### Symptom: “This object's cells are not the cells the session was saved on, in the same order”
 
@@ -391,6 +398,15 @@ session.dataset_fingerprint["cellOrder"]
 Fix: apply the session to the object it was saved on, in its original cell
 order. A digest is only meaningful if it was taken at the moment the state
 was captured.
+
+### Symptom: “This object's cells cannot be confirmed to be the cells the session was saved on”
+
+`adata` does not have the embedding the session tells its cells by
+(`session.dataset_fingerprint["cellOrder"]["embedding"]`), or has fewer columns
+of it.
+
+Fix: put that embedding back as the file has it, or apply the session to the
+object it was saved on.
 
 ### Symptom: applying raises that the data mapping does not match
 

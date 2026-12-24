@@ -61,15 +61,13 @@ reaches it through a tunnel or proxy you set up.
 
 ### The viewer UI assets
 
-Each browser-tab server startup downloads the declared web generation from
-its configured source, verifies it completely, and publishes it locally
-before the server binds.
+A browser-tab server serves the web app from a copy it keeps on the computer.
+Each start asks its configured source whether there is a newer one.
 
 Security implications:
 - Your dataset is **not uploaded** to cellucid.com by this mechanism.
-- Every browser-tab server startup reads its configured `web_source_url`;
-  when it cannot, only a cached build whose every file matches its checksums is
-  served offline.
+- A file is served only when its SHA-256 is the one the source's list of files
+  declares.
 
 ## Authentication and integrity
 
@@ -128,7 +126,7 @@ Treat session files as sensitive data:
   access; for remote access, use SSH port forwarding.
 - Do not run untrusted notebooks: their code runs in your kernel, where it can
   read any viewer's token.
-- Clear a browser-tab server's web UI cache if you suspect stale assets or want to remove cached copies:
+- Remove the web app a browser-tab server keeps on this computer:
   - `viewer.clear_web_cache()` or `cellucid.clear_web_cache()`
 
 ## Next steps

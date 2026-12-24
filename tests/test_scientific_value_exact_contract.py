@@ -6,6 +6,7 @@ import anndata
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 
 from cellucid import prepare
 
@@ -29,6 +30,11 @@ INVALID_VECTORS = [
 ]
 
 
+def _refusal_of(invalid: np.ndarray) -> str:
+    """The rule a vector breaks: numbers not finite in float32, or no real numbers."""
+    return "argument-not-finite" if invalid.dtype.kind == "f" else "argument-not-numbers"
+
+
 def _embedding() -> np.ndarray:
     return np.array(
         [[0.0, 0.0], [1.0, 0.25], [0.25, 1.0]],
@@ -46,6 +52,8 @@ def _obs() -> pd.DataFrame:
 #: A NaN or an infinity in a row of a per-cell array is a cell the array does
 #: not place (web, Python and R alike): it is written as given, not refused.
 UNPLACED_VECTORS = [param for param in INVALID_VECTORS if param.id in {"nan", "infinity"}]
+#: A gene's NaN is a value that is missing, stored as given (test_prepare_anndata_contract.py).
+REFUSED_GENE_VECTORS = [param for param in INVALID_VECTORS if param.id != "nan"]
 REFUSED_LATENT_VECTORS = [param for param in INVALID_VECTORS if param.id not in {"nan", "infinity"}]
 
 
@@ -57,7 +65,7 @@ def test_prepare_rejects_invalid_latent_values_atomically(
     output = tmp_path / "must-not-exist.h5ad"
     latent = np.column_stack([invalid, np.array([0.0, 1.0, 2.0])])
 
-    with pytest.raises((TypeError, ValueError), match=r"Embedding 'X_latent'.*(real|finite)"):
+    with refused(_refusal_of(invalid)):
         prepare(
             output,
             format="h5ad",
@@ -99,14 +107,14 @@ def test_a_latent_row_with_nan_or_infinity_is_an_unplaced_cell(
     assert np.isnan(quantiles[1]) and not np.isnan(quantiles[[0, 2]]).any()
 
 
-@pytest.mark.parametrize("invalid", INVALID_VECTORS)
+@pytest.mark.parametrize("invalid", REFUSED_GENE_VECTORS)
 def test_prepare_rejects_invalid_gene_values_atomically(
     tmp_path: Path,
     invalid: np.ndarray,
 ) -> None:
     output = tmp_path / "must-not-exist.h5ad"
 
-    with pytest.raises((TypeError, ValueError), match=r"gene_expression.*(real|finite)"):
+    with refused(_refusal_of(invalid)):
         prepare(
             output,
             format="h5ad",

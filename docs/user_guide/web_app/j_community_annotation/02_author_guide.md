@@ -476,6 +476,8 @@ Important edge cases:
 - Suggestions are ranked by net vote first and upvote count second. A top tie
   exists only when suggestions have both equal net vote and equal upvote count;
   that tie is **Disputed**.
+- A leading suggestion nobody upvoted (a model's label, ahead of one voted down)
+  is **Disputed**, whatever `threshold` says.
 
 See Section 9 for worked examples and recommended defaults.
 
@@ -833,9 +835,12 @@ the accepted Worker source and then verify the live root and browser lifecycle.
 If the dataset loaded in Cellucid is not present in `annotations/config.json`:
 
 - Annotators are blocked (they cannot Pull).
-- Authors can still connect (with a warning) and then **Publish** to write an updated config that adds/updates `supportedDatasets[]` for the current dataset id.
+- Authors are asked “Set up this dataset for annotation?”. **Connect**, add the
+  columns to vote on under **Annotated columns**, then **Publish**: it writes
+  `supportedDatasets[]` for the current dataset id.
 
-This “author override” exists to make first-time bootstrapping smooth.
+This is how every new dataset is set up. If the dataset was set up in this
+repository before, the one open now has another id than it had then.
 
 ### “Am I actually an author?” (role sanity check)
 
@@ -858,7 +863,7 @@ If you do not:
 
 Once connected, open **Annotated columns** inside the **Community annotation** accordion:
 
-1) Select the categorical obs field you want to control (dropdown labeled **Categorical obs**).
+1) Select the categorical field you want to control (dropdown labeled **Categorical fields**).
 2) Click **Add** to include it in annotation.
 3) Optionally adjust consensus settings (Section 9).
 4) Click **Publish** so others receive the settings on Pull.
@@ -867,6 +872,8 @@ To stop annotation on a field:
 
 - **Close** locks voting/suggestions/comments for annotators (you can reopen later).
 - **Remove** removes it from the annotatable list entirely.
+- **Add** is off for a column whose name in the file starts or ends with a space:
+  the repository's files hold no such name. Rename the column in the file.
 
 :::{warning}
 Once annotation is enabled for a categorical field:
@@ -884,6 +891,23 @@ For mixed audiences (computational + wet-lab):
 - Start with one column that has a manageable number of categories (e.g., 10–50).
 - Avoid columns that are “not biological” (e.g., `batch`, `donor`) unless your project specifically wants that.
 - Use a stable clustering label column rather than something that changes with filtering.
+
+(annotation-computed-column)=
+### Clusters you computed or drew in Cellucid
+
+A dataset without clusters can still be annotated: compute them here
+({doc}`../h_analysis/14_compute_methods`), then **Add** them like any column. They
+are in your browser, not in the data file, so give them to the group:
+
+1) In **State**, press **Save…**, then **Save file**, and send the session file with
+   the name of the repository.
+2) Each annotator opens the dataset, then your session file (**State › Open…**), then
+   connects. Without your clusters Cellucid refuses the connection and names the
+   column that is missing.
+
+Votes are kept by the name of the column and of the category (`leiden`, `3`), not by
+the cells. Clusters another person computes under the same name would show the votes
+given to yours: everyone works on yours, and a new clustering gets a new name.
 
 ---
 
@@ -1044,16 +1068,25 @@ Example of one entry (illustrative):
 
 Open **View merged** on the target suggestion. Authors can detach a merged
 member there. Only the GitHub identity that created a merge record can edit or
-delete its note. Publish afterward to write the changed merge log. For recovery
+delete its note. Publish afterward to write the changed merge log: with their
+next Pull everybody sees the labels apart again. For recovery
 outside the UI, revert the commit that changed
 `annotations/moderation/merges.json`; direct JSON editing is advanced and must
 be validated before Pull.
+
+### Several authors
+
+A Pull brings the merges and the settings of the annotated columns that other
+authors published, and what they undid. What you changed here and have not
+published stays: your merges, the ones you detached, and the settings of a
+column you changed (the panel counts them in `changes not published`). Where
+two authors changed the same thing, yours stands here until you publish it.
 
 ---
 
 ## 11) Build a Consensus Column (Optional, Local)
 
-Cellucid can build a local derived categorical obs column for visualization:
+Cellucid can build a local derived categorical field for visualization:
 
 1) Open **Consensus column**.
 2) Choose an annotatable source column (e.g. `leiden`; a column you renamed
@@ -1200,13 +1233,14 @@ For non-technical collaborators, a screenshot of the status panel + error messag
 
 ### Repo setup / structure
 
-- **“Repo missing annotations/config.json / annotations/schema.json / annotations/users/”**
+- **“… has no annotations/config.json”** (or no `annotations/` or
+  `annotations/users/` folder, or no schema file)
   - Cause: repo not created from template or paths renamed.
   - Fix: ensure the required layout exists exactly (case-sensitive).
 
 - **“annotations/… is not the schema this Cellucid reads (Git blob …, expected …)”**
   - Cause: one of the three schema files differs from the template's: an
-    older version (for example the version-2 schemas), an edit, or changed
+    older version, an edit, or changed
     line endings.
   - Fix: copy the named file again, unchanged, from
     [theislab/cellucid-annotation](https://github.com/theislab/cellucid-annotation),
@@ -1239,8 +1273,12 @@ For non-technical collaborators, a screenshot of the status panel + error messag
 
 - **Annotators cannot Pull and see a dataset mismatch error**
   - Cause: the current dataset id is not in `annotations/config.json`.
-  - Fix: as author, connect anyway and Publish; this updates `supportedDatasets[]` and unblocks annotators.
+  - Fix: as author, connect, add its columns and Publish; this updates `supportedDatasets[]` and unblocks annotators.
   - Prevention: add the dataset id to config before inviting annotators.
+
+- **Annotators see “This dataset lacks a column the repository asks labels for”**
+  - Cause: the column was computed or drawn in your browser, or their file is another version of the dataset.
+  - Fix: send them your session file ({ref}`annotation-computed-column`), or the same data file.
 
 ### “I’m an author but the UI says I’m not”
 
@@ -1290,12 +1328,14 @@ For non-technical collaborators, a screenshot of the status panel + error messag
 - **“Remote user file changed since your last Pull” / “… changed on GitHub while publishing”**
   - Cause: the contributor's file on GitHub is newer than the one their last
     Pull read (for example after publishing from another device).
-  - An annotator's Publish pulls (merging the two) and publishes again by
-    itself. It stops with this message only for an author whose repository
-    settings or merges are not published yet, since a Pull would bring the
-    repository's over them.
-  - Fix: note the staged settings, Pull latest, check them, then Publish
-    again. Cellucid never replaces a remote file it has not read.
+  - Publish pulls (merging the two) and publishes again by itself. Cellucid
+    never replaces a remote file it has not read.
+
+- **“`annotations/moderation/merges.json` changed since your last Pull” / “`annotations/config.json` changed since your last Pull”**
+  - Cause: another author published merges or settings after your last Pull.
+  - Fix: **Pull latest**, look at what they changed, then Publish again. The
+    Pull keeps the merges and settings you have not published
+    ([Several authors](#several-authors)).
 
 ### Pull is slow / rate-limited
 
@@ -1323,26 +1363,23 @@ files: 5,000 user files of about 1 KB each take about six batch requests.
   - keep the annotation repo “clean” (only JSON + scripts; avoid large binaries)
   - ask annotators to Pull on demand instead of using aggressive auto-pull intervals
 
-### Local cache corruption / storage restrictions
+### Storage restrictions
 
-- **Error that the local raw cache is unavailable**
-  - Cause: browser storage policies (private mode, strict settings, embedded iframe restrictions).
+- **Pull says that the files it keeps could not be opened, and why**
+  - Cause: browser storage policies (private mode, strict settings, embedded iframe restrictions), or a browser whose storage gives no answer.
   - Impact: the files a Pull read are kept in IndexedDB; annotation state and
     the cross-tab lock use local storage. The persistent raw-file cache
     requires IndexedDB. Cellucid never switches to an in-memory cache. Pull
-    fails without replacing the current annotation view.
-  - Fix: use a normal browser profile, allow site storage, avoid restrictive privacy modes for the annotation session.
+    fails without replacing the current annotation view, and the repository
+    stays connected.
+  - Fix: Pull again; if the storage still gives no answer, restart the browser. Otherwise use a normal browser profile, allow site storage, avoid restrictive privacy modes for the annotation session.
 
 - **Error that local annotation state was written by another Cellucid version**
-  - Cause: the local annotation state of this repository was saved by an
-    earlier Cellucid in a format this one does not read.
+  - Cause: the local annotation state of this repository was saved by
+    another version of Cellucid, in a format this one does not read.
   - Fix: clear that repository's local annotation state (**Clear session**
     under **Snapshot and cache**) and Pull again. Published annotations stay
     on GitHub; local work that was never published is not carried over.
-
-- **Error about local cache being corrupted**
-  - Fix: clear site data for the Cellucid origin and Pull again.
-  - Caution: clearing site data removes unsynced local changes; publish anything important first.
 
 ### CAP (Cell Annotation Platform) search issues
 
@@ -1439,7 +1476,7 @@ If you want a ready-to-send message for annotators, adapt this.
 > We’re running a Cellucid community annotation round for **<dataset name>**.
 >
 > - Start here: `<cellucid link>?annotations=<owner/repo>@<branch>`
-> - Please annotate the column: **<fieldKey>** (look for “(voting)” after its name in the field dropdown).
+> - Please annotate the column: **<fieldKey>** (in **Categorical fields**, under the heading **Voting**).
 > - Please Publish your work when you’re done so others can see it (PRs must be merged).
 > - Use comments to add evidence (markers, references, rationale).
 > - If you can’t find the repo in the UI, the most common fix is to install the Cellucid GitHub App and then reload repos in the GitHub sync modal.

@@ -33,6 +33,11 @@ see {doc}`../f_highlighting_selection/index`.
 
 ## The Analysis mode accordion (how it behaves)
 
+One row is open at a time: opening another closes it, and the header you
+clicked stays in view. A run goes on when its row is closed or its window
+folded: its result is kept and stands in the history once it is done, and its
+plot is drawn when you open the row again.
+
 Inside the Analysis section you’ll see the analyses in three groups, and
 below them a fourth group, **Compute**, whose rows calculate new data
 instead of answering a question ({doc}`14_compute_methods`):
@@ -40,25 +45,36 @@ instead of answering a question ({doc}`14_compute_methods`):
 - **Genes**
   - **Marker genes** (the markers of every category of a field)
   - **Differential expression** (compare two groups of cells; volcano plot + gene table)
-  - **Dot plot** (mean expression and % expressing of genes per group)
+  - **Enrichment** (the pathways, processes and regulators behind either result, or behind gene programs: {doc}`21_analysis_mode_enrichment`)
+  - **Compare results** (two results you already have, against each other: {doc}`25_analysis_mode_compare_results`)
+  - **Dot plot** (mean expression and % expressing of genes per group; QC metrics, scores and activities too)
   - **Gene signature** (score gene sets across selected pages)
 - **Cells**
-  - **Composition** (cell-type proportions across samples and conditions)
+  - **Samples** (how alike the samples or donors are, and which of their fields explain what separates them: {doc}`23_analysis_mode_samples`)
+  - **Composition** (cell-type proportions across samples and conditions, or along a number such as age)
+  - **Clones** (how expanded the T or B cells of each group are, across samples and conditions, and which groups share clones: {doc}`26_analysis_mode_clones`)
+  - **Communication** (the ligands and receptors the cell types express together, as Ligand-receptor found them)
+  - **Genome heatmap** (gains and losses of chromosomes in each group of cells, as Copy number found them)
 - **Explore**
   - **Quick** (automatic composition + stats summaries)
   - **Detailed** (choose a variable + plot type + options)
   - **Correlation** (choose X and Y variables; scatter plot + stats)
 - **Compute**
-  - **Prepare** (from a count matrix to a latent space)
+  - **Prepare** (from a count matrix to a latent space: quality numbers and flags, doublets, genes, components)
+  - **Integration** (batches evened out or joined: {ref}`compute-integration`)
   - **Neighbors and embeddings** (a neighbor graph, and the embeddings and maps made from it)
+  - **Tissue** (which cells lie side by side in a section, and what follows from it)
   - **Clustering** (clusters, a ladder of resolutions, sub-clusters drawn on the plot: {doc}`18_tutorial_refine_atlas`)
   - **Trajectory** (an order of the cells from a root you choose: {doc}`17_tutorial_trajectory_pancreas`)
-  - **Scores** (each cell's score for a gene list, the cell cycle)
-  - **Quality** (doublets, how well a layout keeps each cell's neighbors, how well samples mix, how pure a labeling is)
+  - **Scores** (each cell's score for a gene list, the cell cycle, the activity of pathways and transcription factors, gene programs, copy number, which Genome heatmap draws)
+  - **Quality** (ambient RNA, how well a layout keeps each cell's neighbors, how well samples mix, how pure a labeling is)
   - **Conditions** (where cells of one condition are more or fewer than another's, across samples)
+  - **Perturbation** (how far each perturbation of a screen shifts its cells, and which of them are perturbed)
+  - **Cell types** (a label for each cell, by a trained model or from a reference dataset the cells are mapped onto)
+  - **Ligand-receptor** (the ligands and receptors the cell types express together, which Communication draws: {ref}`compute-liana`)
+  - **Computed** (what was computed, with its count: show it, run it again, remove it)
 
   {doc}`14_compute_methods` lists each family's methods.
-  - **Computed** (what was computed, with its count: show it, run it again, remove it)
 
 ```{figure} ../../../_static/screenshots/analysis/analysis-panel-modes.png
 :alt: The Analysis panel with every analysis collapsed, in three groups: Genes (Marker genes, Differential expression, Dot plot, Gene signature), Cells (Composition) and Explore (Quick, Detailed, Correlation); each row carries a chevron, an (i) and a copy-window button.
@@ -66,9 +82,10 @@ instead of answering a question ({doc}`14_compute_methods`):
 
 Every analysis, collapsed. Each row shows its name, an (i) that says what it
 does, a **copy** button that opens it in a floating window, and a chevron that
-opens it in place. (The picture shows the three groups of analyses; the
-Compute group stands below them, and its rows have no copy button: a
-computation has no floating window.)
+opens it in place. (The picture shows the three groups of analyses, taken
+before Enrichment was added under Differential expression; the Compute group
+stands below them, and its rows have no copy button: a computation has no
+floating window.)
 ```
 
 ```{figure} ../../../_static/screenshots/analysis/compute-rows-trajectory.svg
@@ -96,9 +113,15 @@ Accordion behavior:
 **Quick** and **Detailed** recompute as soon as their inputs are valid: selecting
 pages or a variable, changing plot options, or editing a page’s cells.
 
-Every other analysis — **Marker genes**, **Differential expression**, **Dot
-plot**, **Gene signature**, **Composition** and **Correlation** — is a form that
-ends in **Run**, and nothing is computed until you press it.
+**Communication** and **Genome heatmap** compute nothing: they draw what
+**Compute → Ligand-receptor** and **Compute → Copy number** found, and follow it.
+
+Every other analysis — **Marker genes**, **Differential expression**,
+**Enrichment**, **Dot plot**, **Gene signature**, **Samples**, **Composition**,
+**Clones** and **Correlation** — is a form that ends in **Run**, and nothing is computed until
+you press it. Enrichment reads the result of Marker genes or Differential
+expression, and runs that first when it is missing or out of date; or the gene
+programs Compute found, which you run yourself.
 
 ::::{grid} 1 1 2 2
 :gutter: 3
@@ -136,38 +159,110 @@ however many options it has:
    pages shows its page selector here too.
 2. **More options** — one collapsed disclosure holding a collapsed group per topic
    (Cells, Test, Filters, Display, …). Each header counts the options changed
-   from their defaults (`2 changed`), and **Reset to defaults** puts them back. An
+   from their defaults (`2 changed`), open or closed, and **Reset to defaults** puts them back. An
    option that does not apply (the reference group while comparing against the
    rest) is hidden.
 3. **Run** — with a muted line above it when the analysis cannot run, saying why
-   (`Choose two pages`, `Add genes to a set`). Run is disabled until then.
+   in a few words (`Choose two pages`, `Too few samples`). Where there is more to
+   say, the line's **(i)** and Run's tooltip say it whole, with what to do. Run is
+   disabled until then.
+
+(analysis-typed-number)=
+**A number an option cannot take** (0 where the least is 1, text that is no
+number) stays in its box, framed in red, and the line above Run says
+`A value needs correcting`, with the reason behind its (i)
+(`Min genes in a set must be at least 1`). Run does not start with the
+number that was there before: pressed, it opens the options, puts the
+keyboard in that box and says the reason there. Type decimals with a point or a comma. A comma before
+three digits separates thousands where the option can reach 1,000
+(`1,500` is 1500) and is a decimal comma where it cannot (a share of
+`1,250` is 1.25); the box then shows the number taken. Where an option has no
+upper limit it could be either, so it is refused: type it without the comma.
 
 **A field that is no longer in the dataset.** An option keeps the field it
 names when that field leaves the dataset (a computed clustering you removed, a
 field you deleted, a session opened on a file without it). Its control shows
-the name with **(missing)** in a red frame, the line above Run says which
+the name in a red frame, with **missing** beside its label, the line above Run says which
 option it is, in the warning tone (`Group by: not in this dataset`; the whole
-sentence is its tooltip and Run's), and Run is off until you choose another
+sentence is behind its **(i)** and in Run's tooltip), and Run is off until you choose another
 field or bring the field back (Undo). A result already shown stays, with the
 groups it ran on. Quick and Detailed say the same in one line of their own
 (`1 field not in this dataset`, `Variable: not in this dataset`) and go on
 showing their other fields.
 
-Every default is stated in a **Defaults** table on the mode’s page. Which groups
-you left open is remembered with the session.
+(analysis-names-followed)=
+**A field, a category or a gene you rename.** What was set to it is set to it
+still: the options of every analysis and of **Compute** take the new name in the
+same step. So does a result shown: name the clusters after you have found their
+markers, and the table, the plot, the CSV and the analyses that read the result
+say the new names. Its numbers and its cells stay as they are, and it stays up to
+date. A highlight page you rename is followed the same way, and a new order of the
+categories or a new color reaches every plot that shows them. The result line's
+**(i)** says under **Renamed since** what the run called each, so that a CSV
+written before can be matched to one written after. Undo a rename, and the result
+says the earlier name again.
+
+A result keeps the names it has where there is no new name for its groups: two
+clusters you merge stay two groups in it until you run it again, and a name you
+give to clusters computed since is not one of its own. A gene list you wrote stays
+as you wrote it, and finds the gene all the same: a gene is known by its name in
+the file, its identifier and the name you gave it
+({ref}`A gene you rename <field-rename-gene>`).
+
+(analysis-category-gone)=
+**A category or a cluster that is no longer there.** The same holds for the
+categories an option names: Group A and Group B, the categories of Within, the
+groups to test, a reference group, the groups **Detailed** shows, and in
+**Compute** a root or the clusters to split. One the field does not have stays
+chosen, by its name, with **1 missing** beside it, the line above Run says so
+(`Group A: 1 missing`), and Run is off until you choose again; Detailed says it above its
+plot and draws nothing until then. The first group you check lets go of what is missing.
+
+So does a highlight page that **Cells** or **Within** names once you delete it: it
+stays chosen, marked **missing**, the line says `Cells: a deleted page`,
+and Run is off until you choose other cells or undo the deletion.
+
+Clusters are told apart by the run that made them, not by their number. When a
+clustering is computed again and comes out different, cluster 3 is another set of
+cells. An option set to the old cluster 3 then says `Group A: new clusters` and
+never runs on the new one by itself: check 3 again if that is the cluster you
+mean. The same goes for a session opened where its clusters come out different. A
+result already shown keeps the groups it ran on, by the names they had last.
+
+**A gene you deleted.** Deleting a gene hides it from what is shown; the
+analyses that test every gene (Marker genes, Differential expression) still
+test it. An option that names it, by its name or in another case (a gene
+list, a gene set of Dot plot or Gene signature, a Correlation axis, Detailed's
+variable), says so on the line above Run in the warning tone (`Gene list: a
+deleted gene`; its **(i)**: `"CD3E" was deleted; restore it from
+Deleted fields, or choose another gene.`), and Run is off until you restore
+the gene from **Deleted fields** or take it out of the option. A gene deleted
+for good is no longer in the dataset, said as above.
+
+Every default is stated in a **Defaults** table on the mode’s page. Opening
+**More options** or a group in it is finding your way, no step of the history,
+and is remembered with the session.
 
 **After a run.** Changing an option that would change the numbers leaves the
 result in place, dimmed, and its line under Run says **Out of date** (why is
 behind its **(i)**): press **Run** to run again. Options that only change what is shown — the filters and labels of a
 volcano, the ranking and number of markers, a signature’s plot and rescaling —
 redraw the result at once, without computing again. Changing pages or page
-contents marks a result stale the same way. So does changing **Data mapping ›
+contents puts a result out of date the same way. So does changing **Data mapping ›
 Expression values**, for a result whose genes were read in them: each mode
 declares the values it reads (the values line under its form, and an agent's
-`computed_on.values`), so a pseudobulk result (raw counts summed per sample),
-a UCell signature (ranks) or a Composition (no gene values) stays current. The
-values line is a few words (`Values: Normalized · log1p`, `Values: raw counts per
-sample`); its **(i)** says the values in full (a median target's number included),
+`computed_on.values`). Marker genes, Differential expression of cells, Dot plot
+and Gene signature test counts normalized and `log1p` whatever is shown, so only
+a new target puts them out of date; a pseudobulk result or a map of Samples (raw counts summed per
+sample), a UCell signature (ranks), a Composition or Clones (no gene values) stays current. Another
+matrix, other gene names or another modality under **Data mapping** close every result, and a
+notice says how many; an embedding you compute or turn on, a graph or a latent space leaves them.
+Everything that puts a result out of date, and what does not, is in
+{ref}`what-puts-a-result-out-of-date`. The
+values line is a few words (`Values: Normalized · log1p`, `Values: raw counts`,
+`Values: counts, summed by sample`, `Values: as stored` where they are no counts, and where a fold change
+undoes their `log1p`, `Values: log1p`); its
+**(i)** says the values in full (the matrix, a median target's number),
 where they are set, and why an analysis reads its genes as stored.
 
 ---
@@ -175,38 +270,41 @@ where they are set, and why an analysis reads its genes as stored.
 ## Running, canceling and running again
 
 Every analysis that reads genes or computes for more than a moment runs as one
-**job** you can stop: Differential expression, Marker genes, Dot plot,
-Composition, Correlation, Gene signature, Quick and Detailed (a gene's
+**job** you can stop: Differential expression, Marker genes, Enrichment, Dot
+plot, Samples, Composition, Clones, Correlation, Gene signature, Quick and Detailed (a gene's
 values, a box, violin, histogram or density plot).
 
-**While it runs.** Run reads `Running…`, and a box under the form (in Quick
-Insights and Detailed, where the result appears) shows, once the job has run for
-a quarter of a second:
+**While it runs.** The line above Run says what the run does, how far it is and
+how long is left (`Testing genes · 42% · ~12 s`), once it has run for a quarter of
+a second. **Cancel** lies on the right end of Run, which is off until the run
+ends; nothing on the panel moves, and the result shown before stays until the new
+one is whole. In Quick and Detailed, which draw by themselves, the line above the
+plot says it, with **Cancel** at its end. The line's **(i)** holds the rest:
 
-- the mode's name and, when it is known, what the run covers
-  (`3,753 genes in Alpha (1,234 cells) vs Beta (5,678 cells)`);
-- what it is doing: the step (`Preparing groups`, `Testing genes`,
-  `Correcting for multiple testing`, `Reading genes`, `Scoring cells`,
-  `Computing the correlation`, `Reading <variable>`, `Drawing the result`), how
-  many genes are done of how many, how much it has read and how fast, and how
-  long is left;
-- a progress bar, and **Cancel**.
+- **Step**: `Preparing groups`, `Testing genes`, `Correcting for multiple
+  testing`, `Reading genes`, `Scoring cells`, `Computing the correlation`,
+  `Reading <variable>`, `Drawing the result`;
+- **Done**: how many genes of how many, and how much is read;
+- **Run**: what it covers (`3,753 genes in Alpha (1,234 cells) vs Beta (5,678
+  cells)`);
+- **Time left**, in full.
 
-A job that takes longer than a second also shows one progress notification with
-the same line and its own **Cancel** button. It is the run's only
+A job that takes longer than a second also shows a
+[job card](../a_orientation/04_ui_glossary_terminology.md#job-cards) as a
+notification, with its own **Cancel** button. It is the run's only
 notification: the gene reads it makes are not announced again by the general
 read notifications -- neither is a gene a view started reading before the run
 needed it too, which the run takes as its own read from then on -- and it
-closes with the outcome (`Differential expression: 412 significant genes`).
+closes with the outcome on its line (`412 significant genes`).
 
 **First answer on a sample.** Differential expression, Marker genes, Gene
-signature, Correlation, Composition, Dot plot, Detailed and Quick Insights can answer twice: a
+signature, Correlation, Composition, Dot plot, Detailed and Quick can answer twice: a
 first pass on a uniform random sample of the open cells, then the same run on
 every cell, whose result replaces the first in place. The sample is the first
 cells of the open cells' priority order (the same cells the coarsest levels of
 detail draw; {doc}`../n_benchmarking_performance/02_performance_considerations_what_gets_slow_and_why`),
 and each page or group is taken as its cells in it, so the first pass is an
-unbiased preview of the final answer. One line under the progress box says which
+unbiased preview of the final answer. The result's line says which
 cells the shown result used, `First pass: 4.2% · refining…`, then `Every open
 cell`; its **(i)** says it in full: `First pass: each group's cells in a uniform
 sample of 4.2% of the open cells (about 420,000 of 10,000,000); refining on every
@@ -218,11 +316,19 @@ genes are read for.
 The final result is exactly what a single run on every cell gives, bit for
 bit; it is the one saved in sessions and exported.
 
-A first pass is taken only when it pays, judged from what earlier runs of the
-same analysis measured on this device. With nothing measured yet, when the
+A comparison between samples has no first pass: Differential expression with
+**Replicates** set, and a map of the samples by their genes ({doc}`23_analysis_mode_samples`),
+sum each sample's counts over all its cells. On a sample of the cells some
+donors would be missing and others thin, which answers for another set of
+donors, so these runs read every cell and answer once.
+
+A first pass is taken only when it pays, judged from what earlier runs that
+computed the same (the same analysis, with the same test) measured on this device. With nothing measured yet, when the
 whole run is predicted to take under a second, or when a first pass would not
 answer at least twice as soon (most of the time goes to work a sample does not
-shorten), the analysis runs once. Reading genes shortens with the sample where
+shorten, such as reading every gene whole: Marker genes, and Differential
+expression against the rest, time those reads apart from the first run on),
+the analysis runs once. Reading genes shortens with the sample where
 the file allows: the sample is the first cells, so an analysis that reads its
 groups' cells (Differential expression, Marker genes) reads only those cells'
 part of each gene from a file Cellucid wrote (each gene's values are stored by
@@ -231,7 +337,9 @@ cell by cell whose index is built in parts (only the parts the sample's cells
 lie in); the final pass then reads the rest. Otherwise the first pass
 takes as many cells as fit in about a second, and never fewer than the square
 root of the number of open cells. A first pass the sample cannot carry (a
-group with fewer than two of its cells in the sample) is skipped. The
+group with fewer than two of its cells in the sample) is skipped, and so is
+every first pass of a run already kept in memory (Marker genes' cache): its
+result is shown at once. The
 measurements are kept in this browser (they are a convenience, never needed).
 
 What a run measured counts only for runs over the same genes (the dataset's
@@ -261,18 +369,52 @@ cells** row says how the open cells were chosen when a subsample is open. The
 changes how many cells genes are read for (there is no size control inside an
 analysis). A group with fewer than two cells among the sample is named with
 how many it has.
+An agent that runs or reads the analysis is told the same, in the same words
+({ref}`what an agent is told <agents-are-told-the-cautions>`).
 Marker genes counts each group among the sample: a group with fewer than
 **Min cells per group** of its cells there is not tested, and its result line's
 **(i)** says which group and why (its **Not tested** row: each group's cells
 among the sample of its cells).
-Per-cell gene scores have no value on the other cells, and the gene means a
+
+(agents-are-told-the-cautions)=
+**An agent is told what the page warns of.** What turns a result's line amber is a
+row behind its **(i)**, and an agent reads that row word for word, as it does the
+rows that ask for care and leave the line gray. An analysis it runs answers with
+the top rows of the result, how many rows there are in all, and these cautions. This holds for every analysis, in the chat, in an
+agent's app and without a window. **Detailed** is the exception: agents read no
+numbers of it.
+
+(samples-and-groups-not-read)=
+**Samples and groups that are not read.** The sample's cells are whole pieces of
+the file. In a file stored one donor after another, or one cell type after
+another, some donors and cell types then have no cell among them, and a result is
+of the others. Two such samples can hold other donors and give other genes, so
+the form says it before Run, in amber:
+
+- Differential expression with **Replicates**: `2 of 4 vs 10 of 14 samples read`,
+  of the samples that have **Min cells per sample** or more among all open cells;
+- Samples: `15 of 25 samples read`, or with **Cell types** `47 of 47 types lack
+  samples`;
+- Marker genes: `10 of 47 groups can be tested`; Dot plot: `10 of 47 groups can be
+  drawn`.
+
+The **(i)** names those that are not read. The result says the same numbers:
+its line (in a narrow panel those of both groups together, `12 of 18 samples`), its
+**(i)** (**Not read**), its Statistics, the step in the history, the CSV, and what an
+agent and a notebook read of it. With genes read for every open
+cell there is no such line, and the counts have no "of". Read genes for every cell
+(**Session › Subsampling › Genes read for**) before you report a comparison of
+donors.
+
+Per-cell gene scores have no value on the cells genes are not read for, and the gene means a
 module score bins and a z-score divides by are over the sample's cells.
 **Genes read for** reads genes for more cells (up to every open cell,
 {ref}`genes-read-for`); results that read genes are then marked **Out of
 date**, and run again use the cells now read; a Detailed view of a gene draws
 itself again on them.
 
-**Cancel.** Canceling stops the job where it is: its gene reads stop in the
+**Cancel.** The line then says `Canceled after 12 s` until you change the form or
+run again. Canceling stops the job where it is: its gene reads stop in the
 file reader (a remote file stops downloading), and its computations stop in
 the analysis workers (a worker still busy a quarter of a second after the
 cancel is replaced by a fresh one, so nothing keeps running for a canceled
@@ -285,18 +427,33 @@ waits for, the gene the embedding is colored by, or the same gene another
 analysis window reads, goes on for it.
 
 The same happens, without asking, when you close the analysis window or switch
-to another dataset. Changing an option while a run goes does not stop it: the
-result arrives and is marked **Out of date** if the form no longer matches it. So is a result when the
+to another dataset. Changing an option, or a field it reads, while a run goes does not stop it: the
+result is of what there was when you pressed **Run**, and is marked **Out of date** if that is
+another now ({ref}`a-change-while-it-runs`). So is a result when the
 open cells change (a larger or smaller share applied in place, a large
 dataset's progressive opening growing; {doc}`../b_data_loading/21_subsampled_loading`):
 the window stays, the line's **(i)** says the open cells changed (with the
 counts then and now), and Run computes on the cells open now. A run under
 way when the cells are to change finishes first, on the cells it started
-on (the change waits for it), and its result is then marked stale; a run
-started while they change starts on the new cells. A stale result
-is never passed on as current: it is not saved in a session, its exports
-(CSV, PNG, SVG, GMT) are refused with a note saying why, and its scores and
+on (the change waits for it), and its result is then out of date; a run
+started while they change starts on the new cells. A result out of date
+is never passed on as current: a session saves it with what it was computed
+on, so it is out of date where the session is opened too; its exports
+(CSV, PNG, SVG, PDF, GMT) are refused with a note saying why; and its scores and
 gene sets are withdrawn from what a notebook reads until it is run again.
+
+(analysis-other-version)=
+**Made by another version of Cellucid.** A result says which version of its
+method made it, and of every computed result it read (the clusters of its
+groups, the scores of a signature). Opened where one of them is another version
+now, it is shown with the numbers it was saved with, marked **Out of date**, and
+the line's **(i)** names the method: "Made with Marker genes of another version
+of Cellucid: Run again makes it with this one." Nothing is computed until you
+press **Run**. Where clusters it read are another version's, it says which to run
+again first. Its exports are written, since it is still the result of the data
+shown, and say so: a card names the method, and so does the file where its format
+has a place for it (a PNG's description, an SVG's description, the credit lines of
+an Enrichment's, a Communication's or a Genome heatmap's CSV, the description of a GMT gene set).
 
 **After a cancel** the box reads `<mode> canceled` and
 `Canceled after 12 s. 1,240 of 3,753 genes were done. Nothing was kept.`,
@@ -308,15 +465,24 @@ the form as it stands.
 
 ---
 
-## Page selection UI (“Compare pages”)
+## Page selection UI (“Pages”)
 
-Most modes include a page selector labeled **Compare pages**.
+Most modes include a page selector labeled **Pages**.
 
 What you can do there:
-- click tabs to select which pages are included,
+- click a page to include it or leave it out,
 - see per-page cell counts,
-- customize page colors (used consistently in plots),
+- click a page's color square to recolor the page: it is the color the page has
+  under **Highlighting**, so every plot and tab takes it,
 - select all/deselect all quickly.
+
+Until you choose, an analysis compares every page that holds cells, also those
+you highlight later. Correlation and Gene signature compare the pages chosen in
+Detailed, if any are, until you choose others in them. Once you choose, the
+analysis keeps to your pages: a page made later is offered, not added, and one
+whose cells are gone is let go. With **Group by** at a field, an analysis
+compares that field's groups and no pages; the pages you had chosen are there
+again when you set it back to **Pages**.
 
 Some modes also show derived pages:
 - **Rest of \<page\>** (the complement of a page across the full dataset).
@@ -326,8 +492,8 @@ Some modes also show derived pages:
 :width: 448px
 
 `Rest of Page 1` is the derived complement — every cell **not** in Page 1. You do
-not create it; it appears next to each base page with its own count and color,
-which is what makes a two-group comparison possible from a single selection.
+not create it; it appears next to each base page with its own count, in a color
+that follows the page's, which is what makes a two-group comparison possible from a single selection.
 ```
 
 :::{tip}
@@ -342,7 +508,7 @@ Always confirm which pages are selected in the mode you’re currently using.
 ### Detailed mode
 
 Detailed uses a two-step variable selector:
-1) choose the **type**: Categorical obs / Continuous obs / Gene expression
+1) choose the **type**: Categorical fields / Numeric fields / Gene expression
 2) choose the **specific variable** (field key or gene)
 
 If gene expression is not available in the dataset, the selector will show an explicit “No gene expression data available” message.
@@ -360,7 +526,7 @@ needs no wait. Moving on cancels that load, and choosing the gene uses it.
 
 ### Correlation mode
 
-Correlation’s **X axis** and **Y axis** use the same picker (continuous obs or
+Correlation’s **X axis** and **Y axis** use the same picker (a numeric field or
 gene). **Method** (Pearson or Spearman) and **Color by** are under More options.
 
 ---
@@ -379,8 +545,8 @@ Its job is to confirm that the run produced something and to give you a shape to
 recognize.
 
 Plots trade away decoration rather than legibility at that width. A category
-axis prints only the names that fit and drops the rest whole, so the labels you
-can see are real categories rather than truncated ones; the volcano keeps its
+axis turns its names, cuts a long one with “…” and leaves names out only where a
+line of text each is still too much; the volcano keeps its
 axis titles and drops its legend, because an unlabeled axis cannot be read at
 any size while a red/blue/gray volcano still reads without a key. Both come back
 as the box grows, so expand when you need the names.
@@ -407,12 +573,17 @@ separated by splitters you can move:
 | Region | Holds |
 | --- | --- |
 | **Plot** (top left) | the same plot, with room to be legible |
-| **Options** (right) | the **Export:** row — PNG · SVG · CSV — and **Plot options** |
-| **Summary statistics** (bottom left) | the numeric table for this mode |
-| **Statistical analysis** (bottom right) | tests, interpretation, ranked tables |
+| **Options** (right of the plot) | the **Export** row (PNG · SVG · PDF · CSV) and **Plot options** |
+| **Summary statistics** | the numeric table for this mode |
+| **Statistical analysis** | tests, interpretation, ranked tables |
+
+In a view 1,400 px wide or more the last two stand in a column of their own at
+the right, one above the other, so that the plot keeps the window's height. In a
+narrower one, or a window that is higher than wide, they stand side by side under
+the plot.
 
 ```{figure} ../../../_static/screenshots/analysis/detailed-expanded.png
-:alt: The expanded Detailed modal headed Comparing: cell_type with a grouped bar plot top-left whose horizontal axis prints five of the eight category names, an Export row and Plot options column on the right, a Summary statistics table bottom-left, and a Statistical analysis panel bottom-right holding a chi-squared card reading N/A, with a pointer on the CSV button.
+:alt: The expanded Detailed modal headed Detailed analysis: cell_type with a grouped bar plot top-left whose horizontal axis prints five of the eight category names, an Export row and Plot options column on the right, a Summary statistics table bottom-left, and a Statistical analysis panel bottom-right holding a chi-squared card reading N/A, with a pointer on the CSV button.
 :width: 1440px
 
 The four-region expanded layout, here for **Detailed**. Every mode with an Expand
@@ -420,6 +591,12 @@ button uses this same layout, so learning it once is enough.
 ```
 
 Close it with the `×` in its header or with `Escape`.
+
+It opens over the whole window but for a narrow margin, and follows the window
+when you resize that: every row of a dot plot or of an enrichment plot is there at
+once where the window has the room, and the plot scrolls where it has not. The
+image files keep the size you set beside **PNG**, **SVG** and **PDF**, whatever
+the size of the view.
 
 **Moving and resizing.** Drag the header to move the view, with a mouse, a pen
 or a finger. Drag any edge or corner to resize it; the bottom-right corner shows
@@ -429,9 +606,10 @@ From the keyboard, `Tab` reaches the splitters and the bottom-right corner; the
 arrow keys move them 16 px (64 px with `Shift`), and `Home` / `End` take the
 corner to the least and the largest size.
 
-The size and the splits you give an analysis’s expanded view are remembered
-for that analysis: its next expanded view opens the same way. They are saved
-in the session, and forgotten when another dataset opens.
+What you give an analysis’s expanded view, its size or one of its splits, is
+remembered for that analysis: its next expanded view opens the same way, and
+what you did not give still follows the window. It is saved in the session, and
+forgotten when another dataset opens.
 
 On a screen 768 px wide or less the expanded view fills the screen, in one
 column; the grip between the plot and the statistics moves that split.
@@ -446,13 +624,41 @@ Two consequences worth remembering:
 
 - The expanded view's options list the mode's own display options (those that
   only change what is shown: differential expression's filters, the dot plot's
-  Values and Layout, composition's Show) above the plot's options.
+  Values and Layout, composition's Show, every option of communication and of the genome
+  heatmap) above
+  the plot's options.
 - Changing a **plot option** in the expanded view re-draws; it does **not**
   re-run the analysis. Statistics computed by the run are fixed. This is why
   moving a differential-expression threshold is instant.
+  What you set stays when you run the analysis again, while it draws the same
+  kind of plot.
 - Changing a **form control** back in the sidebar re-runs an auto-run mode the
   moment the control changes; in a mode with **Run** it marks the result
   **Out of date**, unless it only changes what is shown.
+
+(analysis-plot-names)=
+### Title and axes of a plot
+
+**Title and axes**, at the foot of the plot options, holds what you write on the
+plot yourself: a title, the name of each axis, and where an axis of numbers
+begins and ends. A box left empty stands for the plot's own words, or its own
+end. What you write is on the plot in the panel, in the expanded view, in its
+PNG, SVG and PDF, and on a {doc}`figure page <../k_figure_export/index>`.
+
+- A **title** stands over the plot, which is laid out in the room under it. One
+  longer than a fifth of the plot's height holds is cut with “…”; a larger file
+  has it whole.
+- **From** and **to** are the numbers as the axis shows them (percent on an axis
+  in percent). What lies outside is not drawn, and no result changes: every
+  number is computed from all the cells. With the larger number first the axis
+  runs the other way. A log axis has no zero, so an end of 0 or less is left to
+  the plot.
+- An axis of names (cell types, genes, donors) has no ends, and a pie has no
+  axes: only what the plot has is offered.
+
+They stay while the plot is of the same thing: through another run, a zoom, a
+saved session. When it shows something else, another gene or another comparison,
+it has its own words again.
 
 ---
 
@@ -523,19 +729,21 @@ or widening the window gives every window back its own place and size.
 ## Sessions (what restores)
 
 If you save/restore a session:
-- the docked panel reopens the mode that was open, with every mode's settings
-  and which of its More options groups were open,
+- the panel opens the row that was open, and every analysis you chose something
+  in has its settings and which of its More options groups were open,
 - floating analysis windows reopen with their settings and their place, size
   and open or collapsed state (which window is in front is not saved: a click
   raises a window), and new windows and expanded views keep the sizes
   remembered for each analysis,
 - the shown results of Differential expression, Marker genes, Gene signature,
-  Correlation, Dot plot and Composition are saved and restored as they were, without recomputing; Quick and
-  Detailed recompute from their settings,
-- a saved result comes back with the groups it was computed on, whatever its
-  field holds now (categories renamed, merged or computed again under the same
-  name, or the field removed) and whatever became of the highlight pages it
-  ran on; it is refused only when it names a gene the open dataset lacks,
+  Correlation, Dot plot, Samples, Composition and Clones are saved and restored as they were, without recomputing; Quick and
+  Detailed recompute from their settings, and Communication and Genome
+  heatmap draw the restored result of Compute by their own,
+- a saved result comes back with the groups it was computed on, under the names
+  they had when it was saved, whatever its field holds now (categories merged or
+  computed again under the same name, or the field removed) and whatever became
+  of the highlight pages it ran on; it is refused only when it names a gene the
+  open dataset lacks,
 - gene-expression caches are not saved; genes are read again when needed.
 
 See {doc}`../l_sessions_sharing/index` for session semantics.

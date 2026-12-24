@@ -75,7 +75,7 @@ on. Scenario `orientation-window-map`.
 :alt: The whole window colored by expression of the gene Ins1 on a Viridis scale from 0 to 1260, almost every cell dark and a small patch at the foot of the lower-right arm bright, with the continuous legend in the sidebar.
 :width: 1440px
 
-Coloring by a gene. The same continuous legend as a continuous obs field, and
+Coloring by a gene. The same continuous legend as a numeric field, and
 the same controls plus one switch of its own, **Gray for zero**. Scenario `fields-window-gene-coloring`.
 ```
 

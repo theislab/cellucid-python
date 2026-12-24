@@ -4,9 +4,8 @@
 **Time:** 15–30 minutes  
 **What you'll learn:**
 - What a Cellucid session file is (and what it is not)
-- The layers that keep your work: the page, this browser, the session file, browser preferences
-- Why a load is all or nothing
-- How to choose between sharing a link, sharing a session, and sharing the dataset file
+- Why a load is all or nothing, and what it checks first
+- When a session is the right thing to share
 
 **Prerequisites:**
 - A dataset loaded in the web app (demo datasets are fine)
@@ -15,7 +14,7 @@
 
 ## Mental model (one sentence)
 
-A Cellucid session file is the **history of one dataset** (every tracker, every step of each, its branches, and the step shown) saved as a single `.cellucid-session` file, which **Load…** puts back beside your own trackers, at the step it showed, with every step still there to undo to.
+A Cellucid session file is the **history of one dataset** (every history, every step of each, its branches, and the step shown) saved as a single `.cellucid-session` file, which **Open…** puts back beside your own histories, at the step it showed, with every step still there to undo to.
 
 ---
 
@@ -29,12 +28,12 @@ If you're not technical, think:
   highlighted, and which page of the notebook is open.
 
 Every change you make is one **step** of the history (see
-{doc}`../m_state_history/01_the_history`). When you click **Share…** under
+{doc}`../m_state_history/01_the_history`). When you click **Save…** under
 **State › Session**, then **Save file**, Cellucid downloads the steps you chose
 as a file named after the dataset, like
 `Pancreatic endocrinogenesis.cellucid-session`.
 
-When you choose that file in **Load… › Open a session file…**, Cellucid adds
+When you choose that file in **Open… › Open a session file…**, Cellucid adds
 its history beside yours: the view is the one that was shown when the file
 was saved, and **Undo** walks back through the steps that led to it.
 
@@ -47,69 +46,20 @@ sample, a data link or a Cellucid server opens that dataset by itself.
 
 ---
 
-## The layers that keep your work (this prevents most confusion)
-
-Cellucid keeps your work in several places. They are easy to mix up:
-
-1) **The page (volatile)**
-   - What is on screen now, with its history.
-   - Lost from the page when you refresh, crash or close the tab, but see 2.
-
-2) **The history kept in this browser**
-   - Every step is written to this browser as you make it (**Autosave in this
-     browser**, on by default, in **History settings**).
-   - Reopening the dataset offers **Continue where you left off?**, and
-     **State › Session › Load…** lists every history kept.
-   - It stays in this browser and this computer. See
-     {doc}`../m_state_history/03_saved_states_and_autosave`.
-
-3) **Session file (`.cellucid-session`)**
-   - The file you download with **Share…**: the history, the current state
-     only, or the steps only, as you choose.
-   - Intended for:
-     - keeping your work outside this browser,
-     - reproducibility ("these exact steps, views, filters and highlights"),
-     - sharing with collaborators.
-
-4) **Browser preferences (small conveniences)**
-   - Antialiasing, and the theme and background new pages open with.
-   - Not a reproducibility mechanism, and not shared.
-
-Practical implication:
-- To **share** or **reproduce**, use a **session file** (and the dataset).
-- To pick up your own work on the same computer, the history kept in this
-  browser is enough.
-
----
-
-## Fast path (wet lab / non-technical): save your work and send it to someone
-
-1) Load your dataset.
-2) Explore until you have what you want (color by a field, filters,
-   highlights, kept views).
-3) Open the **State** section of the sidebar.
-4) Under **Session**, click **Share…**, then **Save file**.
-5) Find the downloaded file (usually in your Downloads folder).
-6) Send the file to your collaborator. A session saved on a sample, a data link
-   or a server records where the dataset is and opens it; for a dataset opened
-   from your own computer, send the dataset file with it.
-
-To reopen it later, click **Load… › Open a session file…** and pick your
-`.cellucid-session` file. Its dataset opens first if it is not open already; a
-session saved on a local file needs that file opened again first (in Chrome
-and Edge, **Load…** offers
-**Reopen <name>** when this browser kept the file).
+A session file is one of several ways to keep your work. {ref}`which-save` lists
+them all, with the steps to save and to open again.
 
 ---
 
 ## Practical path (computational users): what "state" actually means
 
-What you can change is split into sixteen parts. A step records which parts it
+What you can change is split into eighteen parts. A step records which parts it
 changed, and their value before and after. A session file holds those values
 for every step.
 
 - **Parts of the whole dataset view:**
   - the cells to open and the genes read for them,
+  - computed data (the results of **Compute**: embeddings, clusters, scores, …),
   - the data mapping (which stored arrays are plotted and read),
   - the expression values (genes normalized and/or log1p, or as stored),
   - fields and labels (renames, deleted fields, fields you made),
@@ -120,6 +70,7 @@ for every step.
   - the camera path,
   - settings (every stable sidebar control, Figure Export),
   - analysis windows and the analysis panel, with their results,
+  - the figure page, with its panels' pictures,
   - layout (docked and floating panels, open sections, sidebar, theme).
 - **Parts each view has its own of** (the live view and each kept view):
   - the field or gene it is colored by,
@@ -152,27 +103,33 @@ A load is all or nothing:
    shown.
 4. The other steps' values are read while it is shown; a new step waits for
    them.
-5. The load ends in a notice reading **Session fully restored.**
+5. The file's histories and conversations, with the pictures of their figures,
+   are shown as soon as they are read and checked, before the page computes a
+   result the file left out (**Compute on open**): the chat shows the shared
+   conversation while it does.
+6. The load ends in a notice reading **Session fully restored.**
 
 If anything fails, or you press **Cancel**, Cellucid puts back what was shown
-before and keeps the trackers you had. Loading another session while one is
+before and keeps the histories you had. Loading another session while one is
 loading cancels the first.
 
 ### Dataset identity (the first restore check)
 
-Each session carries a **dataset fingerprint**: the dataset id (and its
-display name, used only in messages), cell count, gene count, a
+Each session carries a **dataset fingerprint**: the dataset's id and display
+name (used only in messages), cell count, gene count, a
 **cell-order record**, and the **data mapping**, which stored embeddings and
 arrays the dataset was shown with. Beside it the session lists every
 observation field and gene the shown step uses, so a dataset missing one is
 refused before anything changes, naming every missing key.
 
-The first three say *which* dataset. The cell-order record says *which ordering
-of its cells*, which the first three cannot: a session names cells by their
-position in the dataset's own order, and a dataset written again under the same
-name with the same number of cells and genes but its rows in a different order
-matches all three while every position now points at a different cell. The
-record is a short digest of the stored coordinates of one embedding, each cell
+A dataset is known by what it holds, never by its name, its address or the
+program that opened it: a session saved on a file opened from your computer
+loads on the same file opened by a link, from a server or in a notebook, and the
+other way round. The counts alone do not say that the cells are the same: a
+session names cells by their position in the dataset's own order, and a dataset
+written again with the same number of cells and genes but its rows in a
+different order has the same counts while every position points at a different
+cell. The cell-order record tells them apart. It is a short digest of the stored coordinates of one embedding, each cell
 named by its position, plus that embedding and its dimension (a digest only
 means anything within one embedding). Cellucid checks the digest on that
 embedding whichever one is on screen when you load; how the cells were opened
@@ -191,18 +148,17 @@ You will see one of these messages, each naming what actually happened:
 
 | What you see | What it means | What to do |
 |---|---|---|
-| The session was saved on a different dataset (with both cell and gene counts named) | it is not this dataset | open the dataset the session was saved on |
-| The session was saved on a different dataset with the same number of cells and genes (naming both datasets by the names they show) | the sizes agree exactly and the identity does not: two datasets, or one dataset reached two ways under two ids | open the dataset the session was saved on |
+| The session is of other data (naming the dataset it was saved on and the one open now, each with its cells and genes) | it holds another number of cells or genes, so it is not this dataset | open the dataset the message names first, or {ref}`replay its steps <history-replay-same-cells>` on this one |
 | The session uses an embedding (or neighbor graph, modality, gene names, expression matrix, expression transform, highly variable genes, latent space, or vector field) this dataset does not have or cannot use, naming it | it was saved on another version of the dataset (a saved choice this dataset does have is put back, not refused) | open the dataset version the session was saved on |
-| The dataset has the same name and counts but its cell coordinates differ | either the cells are listed in a different order, or the same cells were exported again from a re-computed embedding; a one-way digest cannot say which | load the version the session was saved on, or re-create the selections here |
-| The dataset has the same name and counts, but the cell names differ | the session was saved on a dataset shown with no embedding, and here the cells are listed in a different order or were renamed | load the version the session was saved on, or re-create the selections here |
+| The dataset has the same name and counts but its cell coordinates differ | either the cells are listed in a different order, or the same cells were exported again from a re-computed embedding; a one-way digest cannot say which | load the version the session was saved on, or {ref}`replay its steps <history-replay-same-cells>` here |
+| The dataset has the same name and counts, but the cell names differ | the session was saved on a dataset shown with no embedding, and here the cells are listed in a different order or were renamed | load the version the session was saved on, or {ref}`replay its steps <history-replay-same-cells>` here |
 | The session uses observation fields or genes the dataset does not have, naming every one | it was saved on another version of the dataset | open the dataset version the session was saved on |
-| The session was saved by an earlier version of Cellucid (session format 3, or older), which this version no longer reads | a session file now holds the history of every step (session format 4); an earlier one held one saved state | open it in the version of Cellucid that saved it, or re-create the session in this version |
-| The file is not a Cellucid session file of format 4 | it does not start with the format-4 signature `CELLUCID_SESSION/4` | check that you picked a session file saved by this release |
+| The file is a Cellucid session file of another format than 5 | this release reads session format 5 only | open it in the version of Cellucid that saved it |
+| The file is not a Cellucid session file of format 5 | it does not start with the format-5 signature `CELLUCID_SESSION/5` | check that you picked a session file saved by this release |
 
 The format version is part of every session file's signature, and this
-release reads format 4 only. The Python and R packages read the same format
-and refuse an earlier one with the same sentence; a file written by a newer
+release reads format 5 only. The Python and R packages read the same format
+and refuse any other with the same sentence; a file written by a newer
 Cellucid than the package, with records it does not know, is refused as newer
 (update the package), never as damaged.
 
@@ -216,9 +172,9 @@ matching rules and safe collaboration recipes.
 A `.cellucid-session` is a single file that contains:
 
 - a JSON **manifest**: the dataset fingerprint, where the dataset opens from,
-  the cells it was saved on, the fields the shown step uses, which tracker is
-  active, and each tracker's root, step shown, branches and names; and
-- length-prefixed, gzip-compressed **chunks**: the steps of each tracker, the
+  the cells it was saved on, the fields the shown step uses, which history is
+  active, and each history's root, step shown, branches and names; and
+- length-prefixed, gzip-compressed **chunks**: the steps of each history, the
   values of the parts at those steps, and the typed arrays those values hold.
 
 A value or an array is stored once, however many steps refer to it: a
@@ -264,9 +220,9 @@ Sessions are not ideal for:
 
 Loading a session is intentionally "strong":
 
-- It **adds the file's trackers beside yours** (a name you already use gets
+- It **adds the file's histories beside yours** (a name you already use gets
   "(shared)") and shows the step the file showed; the notice after it has
-  **Undo**, which removes them again. Opening a saved state from **Load…**
+  **Undo**, which removes them again. Opening a saved state from **Open…**
   instead replaces the history shown.
 - Every part is put back exactly, empty ones included: an empty camera path in
   the file clears the one on screen, and analysis windows the file does not
@@ -277,9 +233,9 @@ Loading a session is intentionally "strong":
   done.
 - Loading another session while one is loading cancels the first.
 
-Nothing you had is lost: your trackers stay beside the loaded ones, and while
+Nothing you had is lost: your histories stay beside the loaded ones, and while
 **Autosave in this browser** is on the history is kept in this browser as
-before. To keep it outside this browser, **Share…** it first.
+before. To keep it outside this browser, **Save…** it first.
 
 ---
 
@@ -289,7 +245,7 @@ before. To keep it outside this browser, **Share…** it first.
 :alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Share… and Load…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
 :width: 540px
 
-The **State** section holds the session's **Share…** and **Load…** above the
+The **State** section holds the session's **Save…** and **Open…** above the
 history: the steps a session file keeps, with the step shown marked.
 ```
 
@@ -298,7 +254,7 @@ history: the steps a session file keeps, with the step shown marked.
 ## Next steps
 
 - {doc}`02_what_gets_saved_and_restored` (exact list of what is and is not saved)
-- {doc}`03_save_restore_ux` (**Share…** / **Load…** step by step)
+- {doc}`03_save_restore_ux` (every kind of save, and saving and opening step by step)
 - {doc}`05_share_workflows_links_sessions_data_files` (how to share with collaborators)
 - {doc}`10_troubleshooting_sessions` (if anything goes wrong)
-- {doc}`../m_state_history/index` (the history: steps, undo, branches, trackers)
+- {doc}`../m_state_history/index` (the history: steps, undo, branches, histories)

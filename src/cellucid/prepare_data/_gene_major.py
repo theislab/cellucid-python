@@ -16,8 +16,9 @@ order, storing the values as ``prepare()`` stores them:
   by value, and a sum of three or more can then differ in its last bit from
   the one R's Matrix gives and the browser takes: a stable sort keeps stored
   order), no stored zero;
-- values real and finite within the float32 range (refused otherwise, counted
-  by :func:`cellucid._non_finite.describe_non_finite`), stored as float32, or
+- values real and within the float32 range, or NaN, a missing value, kept as
+  an entry (an infinity is refused, counted by
+  :func:`cellucid._non_finite.describe_non_finite`), stored as float32, or
   as float64 when they are integer counts float32 cannot hold exactly (above
   2^24) -- decided on the genes stored; a value nearer zero than float32
   holds becomes no value.
@@ -45,18 +46,21 @@ for (a served snapshot). cellucid-r lays a matrix out the same way, in C
 from __future__ import annotations
 
 import contextlib
+import math
 import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import numpy as np
 from scipy import sparse
 
+from .._contracts import ArgumentError, ViewerError
 from .._non_finite import describe_non_finite_blocks
-from .._scratch import machine_memory_bytes
+from .._scratch import usable_memory_bytes
 from .._source_arrays import SparseSource
+from ._cell_totals import TOTALED_CELLS, cell_totals
 
 __all__ = ["PASS_ENTRIES", "GeneMajor", "GeneMajorLayout", "counts_below", "line_order", "position_dtype", "stored_dtype"]
 
@@ -65,14 +69,14 @@ __all__ = ["PASS_ENTRIES", "GeneMajor", "GeneMajorLayout", "counts_below", "line
 _BLOCK_BYTES_PER_VALUE = 40
 
 #: Stored values one step of a pass holds at a time, so its temporaries take
-#: a 64th of the machine's memory (the share a served store keeps of what it
+#: a 64th of the memory this process may use (the share a served store keeps of what it
 #: makes, :func:`cellucid._served_store.default_cache_bytes`). A scheduling
-#: choice from the machine's real memory, not a limit on the matrix; the
+#: choice from the memory this process may use, not a limit on the matrix; the
 #: layout's time does not depend on it above about a million values
 #: (measured: 26_decisions_served_store_and_widgets.md), and the bytes never
 #: do. Every pass over a matrix steps by it: the layout here, the served
 #: store's dense snapshots and layouts and its prefix counts.
-PASS_ENTRIES = max(1, machine_memory_bytes() // 64 // _BLOCK_BYTES_PER_VALUE)
+PASS_ENTRIES = max(1, usable_memory_bytes() // 64 // _BLOCK_BYTES_PER_VALUE)
 
 #: The largest integer float32 holds exactly. Integer counts above it are
 #: stored as float64, so every count reads back as it was given.
@@ -184,6 +188,16 @@ def _typed(block: sparse.csr_matrix, dtype: np.dtype) -> sparse.csr_matrix:
     return typed
 
 
+def _entries_of_first_cells(block: sparse.csr_matrix, lines: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The first :data:`~._cell_totals.TOTALED_CELLS` cells' entries in
+    canonical ``lines`` of a gene-major source, line by line: the cells, and
+    their values. A line's cells ascend, so its first entries hold them all."""
+    heads = block.indptr[lines, None].astype(np.int64) + np.arange(TOTALED_CELLS)
+    heads = heads[heads < block.indptr[lines + 1, None]]
+    heads = heads[block.indices[heads] < TOTALED_CELLS]
+    return block.indices[heads], block.data[heads]
+
+
 def _stored_in_float32(values: np.ndarray) -> np.ndarray:
     """Which values are not zero once stored (a value nearer zero than float32
     holds is none; an integer count above 2^24, stored as float64, never is)."""
@@ -195,7 +209,8 @@ def _stored_in_float32(values: np.ndarray) -> np.ndarray:
 
 class _Stats:
     """What decides the stored type, gathered block by block: the values'
-    kind, their range, and (float64) whether every one is a whole number."""
+    kind, their range, and (float64) whether every one is a whole number; a
+    missing value (NaN) decides nothing."""
 
     def __init__(self, dtype: np.dtype) -> None:
         self.kind = dtype.kind
@@ -205,17 +220,15 @@ class _Stats:
         #: Every float64 value so far a whole number.
         self.whole = True
 
-    def add(self, values: np.ndarray, low: float | None = None, high: float | None = None) -> None:
-        """Values (``low``/``high``: their range, when known already)."""
-        if values.size == 0 or self.kind == "b":
+    def add(self, values: np.ndarray, extent: tuple[float, float] | None = None) -> None:
+        """Values (``extent``: their :func:`value_range`, when known already)."""
+        extent = extent or value_range(values)
+        if extent is None:
             return
-        self.low = min(self.low, float(values.min()) if low is None else low)
-        self.high = max(self.high, float(values.max()) if high is None else high)
+        self.low = min(self.low, extent[0])
+        self.high = max(self.high, extent[1])
         if self.kind == "f" and self.itemsize > 4 and self.whole:
-            self.whole = all(
-                bool(np.all(np.floor(part) == part))
-                for part in (values[start : start + _INTEGRAL_BLOCK] for start in range(0, values.size, _INTEGRAL_BLOCK))
-            )
+            self.whole = whole_numbers(values)
 
     def dtype(self) -> np.dtype:
         """float32, unless the values are integer counts float32 cannot hold exactly."""
@@ -235,20 +248,32 @@ def stored_dtype(values: np.ndarray) -> np.dtype:
     return stats.dtype()
 
 
-def _range(values: np.ndarray) -> tuple[float, float] | None:
-    """The smallest and largest value (None for none, or booleans)."""
+def value_range(values: np.ndarray) -> tuple[float, float] | None:
+    """The smallest and largest value, NaN (a missing value) aside, with no
+    array allocated beside the values; None where there is none, or they are
+    booleans."""
     if values.size == 0 or values.dtype.kind == "b":
         return None
-    return float(values.min()), float(values.max())
+    low, high = float(values.min()), float(values.max())
+    if math.isnan(low):
+        # One NaN makes both NaN: once more, passing it over.
+        low, high = float(np.fmin.reduce(values, axis=None)), float(np.fmax.reduce(values, axis=None))
+    return None if math.isnan(low) else (low, high)
 
 
-def _within_float32(extent: tuple[float, float] | None) -> bool:
-    """Every value finite and within the float32 range, decided from the
-    smallest and largest alone (a NaN makes both NaN)."""
-    if extent is None:
-        return True
-    low, high = extent
-    return bool(np.isfinite(low) and np.isfinite(high) and max(-low, high) <= FLOAT32_MAX)
+def whole_numbers(values: np.ndarray) -> bool:
+    """Whether every value but a missing one (NaN) is a whole number."""
+    for start in range(0, len(values), _INTEGRAL_BLOCK):
+        part = values[start : start + _INTEGRAL_BLOCK]
+        whole = np.floor(part) == part
+        if not (np.all(whole) or np.all(whole | np.isnan(part))):
+            return False
+    return True
+
+
+def within_float32(extent: tuple[float, float] | None) -> bool:
+    """Whether a :func:`value_range` lies within the float32 range (an infinity does not)."""
+    return extent is None or max(-extent[0], extent[1]) <= FLOAT32_MAX
 
 
 #: Allocates one output array: ``(part, dtype, length)`` -> an array to fill
@@ -299,7 +324,7 @@ class GeneMajorLayout:
     ) -> None:
         dtype = np.dtype(source.data.dtype)
         if dtype.kind not in "biuf":
-            raise TypeError(f"{label} must hold real numbers, got dtype {dtype}.")
+            raise ArgumentError("argument-not-numbers", f"{label} must hold real numbers, got dtype {dtype}.")
         self.source = source
         self.order = order
         self.new_row = new_row
@@ -327,6 +352,8 @@ class GeneMajorLayout:
         self.error: BaseException | None = None
         self.result: GeneMajor | None = None
         self._canonical = False
+        #: Of a gene-major source, what :meth:`count` met of its first cells: the cells and their values.
+        self._first_cells: list[tuple[np.ndarray, np.ndarray]] = []
         self._per_gene: np.ndarray | None = None
         self._placed_until = 0
         #: The placing pass's progress over a cell-major source, moved on
@@ -349,8 +376,10 @@ class GeneMajorLayout:
         self.request_copied = 0
         self._request_spent = 0.0
         self._request_last = 0.0
+        #: Whether the values are decoded in a pass of their own (:meth:`place`).
+        self._decodes = source.form == "csr" and order is not None and not source.data.at_hand
         # Progress: stored values gone through by each pass, and when the work began.
-        self._work = (1 if as_stored and source.form == "csc" else 2) * max(1, source.nnz)
+        self._work = ((1 if as_stored and source.form == "csc" else 2) + self._decodes) * max(1, source.nnz)
         self._done = 0
         self._began: float | None = None
         # Source column -> stored gene (-1: not stored).
@@ -408,11 +437,6 @@ class GeneMajorLayout:
         elapsed = time.monotonic() - self._began
         return share, elapsed * (self._work - self._done) / self._done
 
-    def _step(self, values: int) -> None:
-        if self._stop is not None and self._stop.is_set():
-            raise RuntimeError("The served store was closed while its matrix was laid out.")
-        self._done += values
-
     # -- the run -------------------------------------------------------------
 
     def run(self) -> GeneMajor:
@@ -442,6 +466,33 @@ class GeneMajorLayout:
         self._per_gene = per_gene
         self.indptr = indptr
         self.counted.set()
+
+    def cell_totals(self) -> dict[str, Any]:
+        """What the source's first cells add up to, of the genes stored, as the
+        matrix's writer says it (:mod:`._cell_totals`). A cell-major source's
+        first lines are read for it; a gene-major one's cells were met by
+        :meth:`count`, which comes first unless ``as_stored``."""
+        assert self.dtype is not None
+        if self.dtype.kind != "f":
+            return {}
+        source = self.source
+        n_cells = min(self.shape[0], TOTALED_CELLS)
+        if source.form == "csc":
+            cells, values = (np.concatenate(part) for part in zip(*self._first_cells, strict=True)) if self._first_cells else (np.zeros(0), np.zeros(0))
+            return cell_totals(cells, values.astype(self.dtype, copy=False), n_cells)
+        pointers = np.asarray(source.indptr(n_cells + 1), dtype=np.int64)
+        lengths, span = np.diff(pointers), slice(int(pointers[0]), int(pointers[-1]))
+        values = np.asarray(source.data.array[span])
+        if not self.as_stored:
+            block = _typed(_canonical(lengths, np.asarray(source.indices.array[span]), values, source.extent)[0], self.dtype)
+            lengths, values, columns = np.diff(block.indptr), block.data, block.indices
+        elif self._gene_of is not None:
+            columns = np.asarray(source.indices.array[span])
+        cells = np.repeat(np.arange(n_cells), lengths)
+        if self._gene_of is not None:
+            kept = self._gene_of[columns] >= 0
+            cells, values = cells[kept], values[kept]
+        return cell_totals(cells, values, n_cells)
 
     def entries_now(self, start: int, end: int) -> tuple[np.ndarray, np.ndarray]:
         """Stored entries ``[start, end)`` -- their rows and values -- exactly
@@ -564,15 +615,15 @@ class GeneMajorLayout:
     def count_prefixes(self) -> np.ndarray:
         """Each stored gene's values below each level of rows in the target
         order (``varm['cellucid_prefix_counts']``), exactly as the placing pass
-        records them, by a counting pass over the source alone (nothing
-        placed): for a reader that asks before the placing pass has ended.
+        records them, by a counting pass over the source alone, in its stored
+        order (nothing placed): for a reader that asks before the placing pass has ended.
         After :meth:`count`."""
         assert self.indptr is not None and self.dtype is not None
         pointers = self._pointers()
         n_obs, n_vars = self.shape
         levels = self.levels
-        counts = np.zeros((n_vars, len(levels)), dtype=np.uint32)
         if self.source.form == "csc":
+            counts = np.zeros((n_vars, len(levels)), dtype=np.uint32)
             source_lines = None if self.genes is None else np.asarray(self.genes, dtype=np.int64)
             for start, end in self._blocks(pointers, source_lines, n_vars):
                 lines = np.arange(start, end, dtype=np.int64) if source_lines is None else source_lines[start:end]
@@ -582,29 +633,36 @@ class GeneMajorLayout:
                     rows = self.new_row[rows]
                 counts[start:end] = counts_below(rows, np.diff(block.indptr).astype(np.int64), levels)
             return counts
-        # A cell-major source: its lines in the target order, level by level.
-        level_at = {int(level): j for j, level in enumerate(levels.tolist())}
-        boundaries = np.unique(np.concatenate([levels[levels < n_obs], [n_obs]])).astype(np.int64)
-        cursor = np.zeros(n_vars, dtype=np.int64)
-        row = 0
-        for boundary in boundaries.tolist():
-            span = np.arange(row, boundary, dtype=np.int64) if self.order is None else self.order[row:boundary]
-            for start, end in self._blocks(pointers, span, boundary - row):
-                block = _typed(self._block(pointers, span[start:end])[0], self.dtype)
-                genes = block.indices if self._gene_of is None else self._gene_of[block.indices]
-                cursor += np.bincount(genes[genes >= 0], minlength=n_vars)
-            row = boundary
-            if boundary in level_at:
-                counts[:, level_at[boundary]] = cursor
-        return counts
+        # A cell-major source: each value counted at the first level above its row.
+        steps = len(levels) + 1
+        level_above = np.searchsorted(levels, np.arange(n_obs) if self.new_row is None else self.new_row, side="right")
+        seen = np.zeros(n_vars * steps, dtype=np.int64)
+        for start, end in self._blocks(pointers, None, self.source.n_lines):
+            if self.as_stored:
+                lengths = np.diff(pointers[start : end + 1])
+                columns = self.source.indices.span(int(pointers[start]), int(pointers[end]))
+            else:
+                block = self._block(pointers, np.arange(start, end, dtype=np.int64))[0]
+                lengths, columns = np.diff(block.indptr), block.indices
+            genes = columns.astype(np.int64) if self._gene_of is None else self._gene_of[columns]
+            places = genes * steps + np.repeat(level_above[start:end], lengths)
+            seen += np.bincount(places if self._gene_of is None else places[genes >= 0], minlength=seen.size)
+        return np.cumsum(seen.reshape(n_vars, steps), axis=1)[:, :-1].astype(np.uint32)
 
     def place(self) -> GeneMajor:
         """The placing pass (after :meth:`count`)."""
         assert self.indptr is not None and self.dtype is not None and self._per_gene is not None
         if self._began is None:
             self._began = time.monotonic()
-        self._placing.set()
         pointers = self._pointers()
+        if self._decodes:
+            # Rows in the target order lie all over the file. Its chunks are
+            # decoded in the file's own order first: read here and there, a
+            # network or spinning disk gives a hundredth of its rate.
+            for start, end in self._blocks(pointers, None, self.source.n_lines):
+                self.source.data.span(int(pointers[start]), int(pointers[end]))
+                self._done += int(pointers[end] - pointers[start])
+        self._placing.set()
         indptr = self.indptr
         result: GeneMajor | None = None
         if self.source.form == "csc":
@@ -625,13 +683,16 @@ class GeneMajorLayout:
 
     def _blocks(self, pointers: np.ndarray, lines: np.ndarray | None, count: int) -> Iterator[tuple[int, int]]:
         """Steps ``[start, end)`` over ``count`` lines (``lines[i]`` the source line of
-        step position ``i``; None: the source's own), about :data:`PASS_ENTRIES` stored values each."""
+        step position ``i``; None: the source's own), about :data:`PASS_ENTRIES` stored values each;
+        every pass goes by them, and ends at the next one once the store it is for closes."""
         lengths = np.diff(pointers) if lines is None else (pointers[lines + 1] - pointers[lines])
         ends = np.cumsum(lengths, dtype=np.int64)
         start = 0
         while start < count:
             base = 0 if start == 0 else int(ends[start - 1])
             end = min(count, max(start + 1, int(np.searchsorted(ends, base + PASS_ENTRIES, side="right"))))
+            if self._stop is not None and self._stop.is_set():
+                raise ViewerError("viewer-store-closed", "The served store was closed while its matrix was laid out.")
             yield start, end
             start = end
 
@@ -660,7 +721,7 @@ class GeneMajorLayout:
                 per_gene += np.bincount(genes[genes >= 0], minlength=self.shape[1])
             else:
                 per_gene += np.bincount(columns, minlength=self.shape[1])
-            self._step(int(pointers[end] - pointers[start]))
+            self._done += int(pointers[end] - pointers[start])
         return per_gene
 
     def _count_canonical(self, pointers: np.ndarray) -> np.ndarray:
@@ -676,14 +737,15 @@ class GeneMajorLayout:
         canonical = True
         for start, end in self._blocks(pointers, None, n_lines):
             block, unchanged = self._block(pointers, np.arange(start, end, dtype=np.int64))
-            extent = _range(block.data)
-            if not _within_float32(extent):
+            extent = value_range(block.data)
+            if not within_float32(extent):
                 blocks = (
                     self._block(pointers, np.arange(first, last, dtype=np.int64))[0].data
                     for first, last in self._blocks(pointers, None, n_lines)
                 )
-                raise ValueError(
-                    f"{self.label} must hold finite numbers within the float32 range. "
+                raise ArgumentError(
+                    "argument-not-finite",
+                    f"{self.label} must hold numbers within the float32 range, or NaN where a value is missing. "
                     + describe_non_finite_blocks(blocks, self.label)
                 )
             # Zeros are gone; a float64 value nearer zero than float32 holds is none once stored.
@@ -699,7 +761,7 @@ class GeneMajorLayout:
                     stats.add(block.data[kept])
                 else:
                     per_gene += np.bincount(columns, minlength=self.shape[1])
-                    stats.add(block.data, *(extent or (None, None)))
+                    stats.add(block.data, extent)
             else:
                 if stored is None:
                     line_counts = lengths.astype(np.int64)
@@ -711,10 +773,12 @@ class GeneMajorLayout:
                     kept = targets >= 0
                     per_gene[targets[kept]] = line_counts[kept]
                     stats.add(block.data[np.repeat(kept, lengths)])
+                    self._first_cells.append(_entries_of_first_cells(block, np.flatnonzero(kept)))
                 else:
                     per_gene[start:end] = line_counts
-                    stats.add(block.data, *(extent or (None, None)))
-            self._step(int(pointers[end] - pointers[start]))
+                    stats.add(block.data, extent)
+                    self._first_cells.append(_entries_of_first_cells(block, np.arange(end - start)))
+            self._done += int(pointers[end] - pointers[start])
         self.dtype = stats.dtype()
         self._canonical = canonical and np.dtype(source.data.dtype) == self.dtype
         return per_gene
@@ -740,7 +804,7 @@ class GeneMajorLayout:
                 indices[first:last] = source.indices.span(first, last)
                 data[first:last] = source.data.span(first, last)
                 self._placed_until = last
-                self._step(last - first)
+                self._done += last - first
         counts = None
         if self._count_levels:
             counts = np.zeros((self.shape[1], len(self.levels)), dtype=np.uint32)
@@ -772,7 +836,7 @@ class GeneMajorLayout:
             if counts is not None:
                 counts[start:end] = counts_below(rows, lengths, self.levels)
             self._placed_until = last
-            self._step(int((pointers[lines + 1] - pointers[lines]).sum()))
+            self._done += int((pointers[lines + 1] - pointers[lines]).sum())
         return GeneMajor(self.shape, indptr, indices, data, counts)
 
     def _place_rows(
@@ -844,5 +908,5 @@ class GeneMajorLayout:
         indices[places] = part.indices.astype(indices.dtype, copy=False) + indices.dtype.type(row + start)
         data[places] = part.data
         del places
-        self._step(int((pointers[lines + 1] - pointers[lines]).sum()))
+        self._done += int((pointers[lines + 1] - pointers[lines]).sum())
         return step

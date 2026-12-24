@@ -31,11 +31,11 @@ At a high level, the Python package supports three related workflows:
    - Browser: `cellucid serve data.h5ad --dataset-name "My dataset" --dataset-id my-dataset`
 
 2) **Prepare for speed + sharing: AnnData, MuData or arrays → Cellucid-ready AnnData (or MuData) → viewer**  
-   - Python: `prepare("my_dataset.h5ad", format="h5ad", data=adata, dataset_id=..., dataset_name=...)`
+   - Python: `prepare("my_dataset_cellucid.h5ad", format="h5ad", data=adata, dataset_id=..., dataset_name=...)`
      (or the components one by one: `embeddings=...`, `obs=...`, ...; a
      MuData is written as `.h5mu` or MuData Zarr)
-   - Then view in a browser: `cellucid serve my_dataset.h5ad`  
-     (or embed in a notebook: `show_anndata("my_dataset.h5ad")`), or host the
+   - Then view in a browser: `cellucid serve my_dataset_cellucid.h5ad`  
+     (or embed in a notebook: `show_anndata("my_dataset_cellucid.h5ad")`), or host the
      file and open it from a link
 
 3) **Notebook integration (bidirectional): viewer ↔ Python**  
@@ -110,8 +110,8 @@ Use this when:
 - you will host the dataset on the web.
 
 Typical entry points:
-- Python: `prepare("my_dataset.h5ad", format="h5ad", embeddings=..., dataset_id=..., dataset_name=..., ...)`
-- Then view: `cellucid serve my_dataset.h5ad` (or open the file in the web app)
+- Python: `prepare("my_dataset_cellucid.h5ad", format="h5ad", embeddings=..., dataset_id=..., dataset_name=..., ...)`
+- Then view: `cellucid serve my_dataset_cellucid.h5ad` (or open the file in the web app)
 
 Tradeoffs:
 - Fast loading and consistent performance
@@ -127,7 +127,9 @@ and `show_anndata`) from:
   viewer reads them)
 - **`.h5ad`** files and **AnnData Zarr** stores, a folder or zipped (`.zip`)
 - **`.h5mu`** files and **MuData Zarr** stores
+- **SpatialData Zarr** stores, one table at a time
 - **`.loom`** files, **10x Cell Ranger `.h5`** files and **`outs/`** folders
+- **Xenium output folders** (`experiment.xenium` and the files beside it)
 - **MatrixMarket folders** (a `.mtx.gz` with barcodes and features, whatever
   its name: `matrix.mtx.gz`, GEO's `GSM..._matrix.mtx.gz`) and **R objects** (`.rds`, `.rda`,
   `.RData`, gzipped or not), which the viewer reads once from the start
@@ -153,8 +155,7 @@ The architecture is intentionally simple:
     reads and messages travel to the kernel through the notebook's own
     connection (a Jupyter comm). No port, no server.
   - In a browser tab (`cellucid serve`, `serve_anndata`, `AnnDataViewer`) a
-    local HTTP server establishes the exact verified app build and serves it
-    from the **same origin** as the dataset.
+    local HTTP server serves the app from the **same origin** as the dataset.
 - Bidirectional communication: one channel, the viewer channel (the widget's
   comm in a notebook, a WebSocket at `/_cellucid/ws` for a browser tab),
   authenticated with the viewer's token:
@@ -168,7 +169,7 @@ If you maintain or extend `cellucid`, the “mental model” to keep in mind is:
 ## Key terms (used throughout this guide)
 
 - **Cellucid-ready AnnData**: a standard AnnData written by `prepare()` for fast browser reads.
-- **Dataset identity**: `uns['cellucid']['id']` and `['name']` (or `dataset_id`/`dataset_name` passed when serving); sessions are keyed by the id.
+- **Dataset identity**: `uns['cellucid']['id']` and `['name']` (or `dataset_id`/`dataset_name` passed when serving); catalogs and community annotations go by the id, sessions by the cells and genes.
 - **Embedding**: an `obsm` array the viewer plots, any number per dimension.
 - **`obs` fields**: per-cell metadata (categorical or continuous).
 - **`var` / gene expression**: per-gene metadata + expression values (optional).
@@ -180,9 +181,8 @@ If you maintain or extend `cellucid`, the “mental model” to keep in mind is:
 
 - **Web UI availability**: a notebook widget needs the *browser* to reach
   `https://www.cellucid.com` (or the copy named by `web_source_url=`); a
-  browser-tab server establishes the complete exact build published by the
-  configured web source at startup, and a source failure is raised before the
-  server binds.
+  browser-tab server downloads the app at its first start on a computer, and
+  serves what it keeps when there is no network.
 - **Notebooks without widget support** cannot show the viewer; see
   {doc}`03_compatibility_matrix_must_be_explicit`.
 

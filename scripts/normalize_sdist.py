@@ -29,23 +29,31 @@ WINDOWS_RESERVED_NAMES = frozenset(
 )
 
 
+class SdistError(ValueError):
+    """A source distribution this tool does not normalize; ``code`` names the rule it breaks."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 def _resolve_sdist(path: Path) -> Path:
     if path.is_dir():
         candidates = sorted(path.glob("cellucid-*.tar.gz"))
         if len(candidates) != 1:
-            raise ValueError(f"{path} must contain exactly one cellucid source distribution")
+            raise SdistError("sdist-one", f"{path} must contain exactly one cellucid source distribution")
         path = candidates[0]
     if not path.is_file() or not path.name.startswith("cellucid-"):
-        raise ValueError(f"{path} is not a Cellucid source distribution")
+        raise SdistError("sdist-name", f"{path} is not a Cellucid source distribution")
     if not path.name.endswith(".tar.gz"):
-        raise ValueError(f"{path} must end in .tar.gz")
+        raise SdistError("sdist-name", f"{path} must end in .tar.gz")
     return path
 
 
 def _validated_members(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
     members = archive.getmembers()
     if not members:
-        raise ValueError("source distribution is empty")
+        raise SdistError("sdist-empty", "source distribution is empty")
 
     names: set[str] = set()
     logical_names: set[str] = set()
@@ -60,7 +68,7 @@ def _validated_members(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
             or name.as_posix() != member.name
             or any(not part or part in {".", ".."} for part in parts)
         ):
-            raise ValueError(f"unsafe source-distribution member: {member.name!r}")
+            raise SdistError("sdist-member-path", f"unsafe source-distribution member: {member.name!r}")
         for part in parts:
             if (
                 unicodedata.normalize("NFC", part) != part
@@ -70,27 +78,27 @@ def _validated_members(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
                 or len(part.encode("utf-8")) > 255
                 or part.split(".", 1)[0].upper() in WINDOWS_RESERVED_NAMES
             ):
-                raise ValueError(f"nonportable source-distribution member: {member.name!r}")
+                raise SdistError("sdist-member-portable", f"nonportable source-distribution member: {member.name!r}")
         if member.name in names:
-            raise ValueError(f"duplicate source-distribution member: {member.name!r}")
+            raise SdistError("sdist-member-twice", f"duplicate source-distribution member: {member.name!r}")
         logical_name = member.name.casefold()
         if logical_name in logical_names:
-            raise ValueError(f"aliased source-distribution member: {member.name!r}")
+            raise SdistError("sdist-member-alias", f"aliased source-distribution member: {member.name!r}")
         if not (member.isdir() or member.isfile()):
-            raise ValueError(f"unsupported source-distribution member: {member.name!r}")
+            raise SdistError("sdist-member-kind", f"unsupported source-distribution member: {member.name!r}")
         names.add(member.name)
         logical_names.add(logical_name)
         roots.add(name.parts[0])
         payload_bytes += member.size
         if payload_bytes > MAX_NORMALIZED_SDIST_BYTES:
-            raise ValueError("source-distribution payload exceeds the release limit")
+            raise SdistError("sdist-size", "source-distribution payload exceeds the release limit")
 
     if len(roots) != 1:
-        raise ValueError("source distribution must contain exactly one root directory")
+        raise SdistError("sdist-root", "source distribution must contain exactly one root directory")
     root = next(iter(roots))
     root_members = [member for member in members if member.name == root]
     if len(root_members) != 1 or not root_members[0].isdir():
-        raise ValueError("source distribution root must be one declared directory")
+        raise SdistError("sdist-root", "source distribution root must be one declared directory")
     return sorted(members, key=lambda member: member.name)
 
 
@@ -163,7 +171,7 @@ def normalize_sdist(path: Path) -> Path:
                 temporary_file.flush()
                 os.fsync(temporary_file.fileno())
                 if temporary_file.tell() > MAX_NORMALIZED_SDIST_BYTES:
-                    raise ValueError("normalized source distribution exceeds the release limit")
+                    raise SdistError("sdist-size", "normalized source distribution exceeds the release limit")
         os.chmod(temporary_path, source_mode)
         os.replace(temporary_path, source_path)
         temporary_path = None

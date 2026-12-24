@@ -55,8 +55,10 @@ The var index comes from `rownames(var)` (when set), else
 
 Every matrix -- embeddings, expression, vector fields, the graph -- is stored as
 **float32**. Values must be within the float32 range (magnitude up to about
-3.4e38); a larger value would become an infinity and is refused. Expression and
-the graph must be finite (no `NA`, `NaN`, or `Inf`). An embedding or a vector
+3.4e38); a larger value would become an infinity and is refused, as `Inf` is.
+In the expression matrix `NA` and `NaN` are a missing value (a gene a cell was
+not measured for), stored as `NaN` and drawn neutral gray. The graph must be
+finite. An embedding or a vector
 field may hold rows of `NA`/`NaN`: a cell that array has no value for, written
 as given and not drawn in that embedding (or drawn without an arrow); at least
 one of its cells must be finite. `obs` and `var` columns keep their own types
@@ -79,7 +81,9 @@ platform, whichever platform writes it:
 - not a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`,
   `LPT1`-`LPT9`, also with an extension);
 - not `.`, `..`, `.zarray`, `.zattrs`, `.zgroup`, or `.zmetadata`;
-- for a data frame column, not `_index` (AnnData keeps the row names there);
+- for a data frame column, not `_index` (AnnData keeps the row names there),
+  no zero-width character (U+200B, U+2060, U+FEFF) and no white space at
+  either end: it is not seen where the name is shown;
 - different from its neighbors by more than letter case: `"Sex"` and `"sex"`
   are one folder on macOS and Windows.
 
@@ -101,7 +105,7 @@ either end. `dataset_name` must not be empty;
 
 `dataset_id` must be a portable identifier: 1-180 ASCII letters, digits, `.`,
 `_`, or `-`, starting with a letter or digit, not ending with `.`, and not a
-Windows device name. Sessions and community annotations are keyed on it, so
+Windows device name. Community annotations and catalogs are keyed on it, so
 keep it stable across versions of the same dataset.
 
 ## Output path

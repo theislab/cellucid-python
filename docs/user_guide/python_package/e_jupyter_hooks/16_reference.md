@@ -50,7 +50,7 @@ from cellucid import show_anndata
   `dataset_name` and `dataset_id` default to `uns['cellucid']['name']` and
   `uns['cellucid']['id']`; data that declares neither is named after its file,
   or in memory as `AnnData (N cells)` (`MuData (N cells)`), with an id made
-  from that name and printed (sessions are kept under it).
+  from that name and printed (community annotations go by it).
   Every launch choice (`latent_key` through `modality`) is optional:
   each one named is checked against the data's metadata before the viewer is
   shown and handed to it as a launch default; one left unset is taken
@@ -59,7 +59,7 @@ from cellucid import show_anndata
   is shown when it is omitted. `vector_field_default` names the vector field the
   overlay opens on. `web_source_url` is where the browser loads the app from.
   `cache_bytes` bounds what the kernel keeps of what it makes for a store
-  served in priority order (a 64th of the machine's memory when None).
+  served in priority order (a 64th of the memory this process may use when None).
   The widget opens no port; for a viewer in a browser tab of its own (a
   script, an SSH tunnel) construct `AnnDataViewer`, which also takes `port`,
   `client_server_url`, `web_cache_dir` and `allowed_hosts`.
@@ -78,7 +78,8 @@ from cellucid import show_anndata
 - `viewer.stop()` → freeze the displayed view, stop answering it (an
   `AnnDataViewer`: stop its server), unregister hooks, and report any freeze
   or shutdown failure
-- `cellucid.jupyter.cleanup_all()` → stop all active viewers (also registered via `atexit`)
+- `cellucid.viewers()` → the running viewers, the first started first
+- `cellucid.stop_all()` → stop them all and return how many (Python does so as it exits)
 
 ### Actions (Python → viewer)
 
@@ -91,7 +92,7 @@ returns an `ActionRequest` at once ({doc}`06_python_to_frontend_commands`):
 - one method per action, its type with underscores:
   `viewer.color_by(field=...)`, `viewer.highlight_cells(cells=..., color=..., label=...)`,
   `viewer.highlight_clear_all()`, `viewer.cells_visibility_set(cells=..., visible=...)`,
-  `viewer.camera_reset(view="live")`, `viewer.mapping_set(...)`,
+  `viewer.camera_reset(view="View 1")`, `viewer.mapping_set(...)`,
   `viewer.gene_set_save(name=..., genes=...)`, `viewer.fields_list()`,
   `viewer.history_get()`, `viewer.history_undo()`, `viewer.history_redo()`,
   `viewer.history_jump(step=...)` (these three move the history and record no
@@ -102,7 +103,9 @@ returns an `ActionRequest` at once ({doc}`06_python_to_frontend_commands`):
   history step; `request.done`, `request.step` (`{"id", "label"}` of the
   history step, or `None`), `request.unrecorded` (why a change made no step:
   `"unchanged"`, `"retracted"`, `"off"`, `"paused"`, `"elsewhere"`,
-  `"no-history"`; `None` beside a step and for a read), `request.cancel()`
+  `"no-history"`; `None` beside a step and for a read), `request.said` (what a
+  gene's other name was read as, a sentence each; `result()` warns
+  `ActionNamesWarning`), `request.cancel()`
 - `viewer.push(values, key=None) -> ActionRequest` (a pandas column or an
   array as a field: the `field.push` action)
 - `viewer.push_embedding(values, key) -> ActionRequest` (an array of 2 or 3
@@ -117,24 +120,29 @@ returns an `ActionRequest` at once ({doc}`06_python_to_frontend_commands`):
 - `with viewer.turn(label: str) as turn_id:` → every action sent inside the
   block is one turn of the viewer's history (`turn_id` is `python-` and 12
   hexadecimal digits); the State panel groups its steps and undoes them
-  together. Turns do not nest (`RuntimeError`).
+  together. Turns do not nest ({class}`~cellucid.ViewerError`).
 - `viewer.history` → a `LiveHistory`: `last_change` (the latest
-  `history_changed` payload, or `None`), `tracker`, `head`, `branch`,
+  `history_changed` payload, or `None`), `history`, `head`, `branch`,
   `on_change(callback)`, `read()` (the same as `viewer.request_session()`).
   The history is changed through the generated `history_*` actions:
   `viewer.history_undo()`, `viewer.history_jump(step=...)`,
   `viewer.history_branch_switch(...)`, `viewer.history_note_add(...)`, …
-- `loading = viewer.load_session(path)` → a `LoadSessionRequest`: the file's
-  trackers are added beside the person's own; `loading.result(timeout: float
-  | None = 60.0)` → `{"tracker": {"id", "name"}, "head"}` (raises
-  `RuntimeError` with the viewer's reason when it refused), `loading.done`,
+- `loading = viewer.load_session(path)` (a file, or its web address) → a `LoadSessionRequest`: the file's
+  histories are added beside the person's own; `loading.result(timeout: float
+  | None = 60.0)` → `{"history": {"id", "name"}, "head"}` (raises
+  {class}`~cellucid.ViewerError` with the viewer's reason when it refused), `loading.done`,
   `loading.cancel()`
+- `replaying = viewer.replay_session(session, *, history=None, branch=None,
+  mapping=None)` → a `LoadSessionRequest`: the steps of a session of any dataset
+  applied again, by name, in a new history; its result has `"report"` too, what
+  became of every step ({ref}`history-replay-code`)
 
 ### Results back (one call)
 
 - `summary = viewer.pull(adata)` → every highlight group, user-defined field,
   obs column computed in the viewer, score and gene set it holds, written
-  onto `adata.obs` / `adata.uns['cellucid']['gene_sets']`
+  onto `adata.obs` / `adata.uns['cellucid']['gene_sets']`, and the names you
+  gave the dataset's own columns and categories
 - `viewer.subset(adata, which=None)`, `viewer.gene_sets()`
 - Function-level, also for the web app's exports: `cellucid.pull(adata, source)`
 - Details: {doc}`../g_api_reference_coverage/api/round_trip`
@@ -142,7 +150,8 @@ returns an `ActionRequest` at once ({doc}`06_python_to_frontend_commands`):
 ### Hooks (viewer → Python)
 
 Decorators:
-- `@viewer.on_ready`
+- `@viewer.on_ready` (registered once the viewer is ready, it runs at once,
+  in your cell, with the `ready` event)
 - `@viewer.on_selection`
 - `@viewer.on_hover`
 - `@viewer.on_click`
@@ -151,7 +160,7 @@ Decorators:
 - `@viewer.on_data_mapping` (the viewer resolved or changed its data mapping;
   `viewer.data_mapping` holds the latest one)
 - `@viewer.on_history_change` (the viewer's history changed: a step, a move,
-  an edit, a tracker, a loaded session; `viewer.state.history` holds the
+  an edit, a history, a loaded session; `viewer.state.history` holds the
   latest one)
 - `@viewer.on_message` (catches every current event type)
 
@@ -165,9 +174,9 @@ Programmatic registration:
 - `viewer.clear_hooks(event: str | None = None)`
 
 `event` is one of the viewer's events (`cellucid.jupyter.HOOK_EVENTS`: every
-event of {doc}`07_frontend_to_python_events` except an agent app's own) or
-`message`; any other name raises `ValueError`, as a misspelt one would never
-fire. R's `cellucid_on()` takes the same names.
+event of {doc}`07_frontend_to_python_events` except an AI app's own) or
+`message`; any other name raises {class}`~cellucid.ArgumentError`, as a
+misspelt one would never fire. R's `cellucid_on()` takes the same names.
 
 Synchronous API (a notebook widget hears the viewer only between cells, so
 the waiting calls raise at once in the cell that waits; see
@@ -183,7 +192,11 @@ Data mapping (the viewer reports it because this package lists `data_mapping` in
   change the named groups (`embeddings`, `knn`, `gene_names`, `expression`,
   `log1p`, `highly_variable`, `latent`, `vector_fields`, `modality`); the
   viewer reports the new mapping as a `data_mapping` event of origin
-  `notebook`, which becomes `viewer.data_mapping`
+  `notebook`, which becomes `viewer.data_mapping`. `log1p` says how the values
+  of the matrices it names are read, and leaves the others:
+  `mapping_set(log1p=[{"matrix": "X", "values": "log1p"}])`, with a `base` where
+  it is not e; `"stored"` for values that are not logged, and `"automatic"` for
+  what the file says
 
 ### Sessions (the history, durable)
 
@@ -191,15 +204,15 @@ Data mapping (the viewer reports it because this package lists `data_mapping` in
   `session = request.result(timeout: float | None = 60.0)` (a
   {class}`~cellucid.CellucidSession`) -- the one way, in a notebook widget
   (in a later cell) and a browser-tab viewer alike
-- `session.save("path/to/file.cellucid-session")`, `session.trackers`,
-  `session.tracker(name_or_id=None)` (a {class}`~cellucid.history.Tracker`:
+- `session.save("path/to/file.cellucid-session")`, `session.histories`,
+  `session.history(name_or_id=None)` (a {class}`~cellucid.history.History`:
   `steps` as a table, `step(id).state()`, `branch(name)`, `notes_table()`,
-  `methods()`, `pseudocode()`), `session.conversations(tracker)`
-- `plan = viewer.apply_session_to_anndata(adata, request, *, tracker=None,
+  `methods()`, `pseudocode()`), `session.conversations(history)`
+- `plan = viewer.apply_session_to_anndata(adata, request, *, history=None,
   branch=None, step=None, dry_run=True, overwrite=False, keep_session=False,
   timeout=60.0, cleanup_file=True)` → an `ApplyPlan` (one row per change);
   `report = plan.apply()` writes it into `adata`
-- `plan = session.apply(adata, *, tracker=None, branch=None, step=None,
+- `plan = session.apply(adata, *, history=None, branch=None, step=None,
   dry_run=True, overwrite=False, keep_session=False)`
 - Function-level: `cellucid.apply_cellucid_session_to_anndata(adata, session, ...)`;
   `cellucid.history_applied(adata)` lists every apply recorded on `adata`
@@ -215,11 +228,10 @@ Data mapping (the viewer reports it because this package lists `data_mapping` in
   listed dataset id (a `HEAD` and a one-byte `Range` read of the served
   AnnData store)
 - `AnnDataViewer` only:
-  - `viewer.ensure_web_ui_cached(force=True, show_progress=True)` → establish
-    the complete source UI generation
-  - `viewer.ensure_web_ui_cached(force=False, show_progress=True)` → verify
-    the selected existing generation without network access or mutation
-  - `viewer.clear_web_cache()` → clear cached viewer UI assets
+  - `viewer.ensure_web_ui_cached()` → fetch what is new of the web app
+    (`force=False`: ask for no file; what is kept, or an error that says what is
+    missing)
+  - `viewer.clear_web_cache()` → remove the web app kept on this computer
 
 ---
 
@@ -289,9 +301,21 @@ rejected.
   "step": {"id": str, "label": str} | None,   # the history step it made; None for a read
   "unrecorded": str | None,    # why a change made no step: "unchanged", "retracted", "off",
                                # "paused", "elsewhere", "no-history"; None beside a step and for a read
+  "said": [str],               # what a gene's other name was read as, a sentence each
   "outcome": object,           # the frame's body, UTF-8 JSON: a change's outcome or a read's result
 }
 ```
+
+### `action_file` (binary)
+
+```python
+{
+  "requestId": str,            # the action's request, sent with save_to
+  "name": str,                 # the app's name for the file, without a folder; the body is the file
+}
+```
+
+Written where `save_to` says before the action's answer; it reaches no hook.
 
 ### `session_bundle`
 
@@ -327,8 +351,8 @@ rejected.
 
 ```python
 {
-  "kind": str,              # "step", "moved", "edited", "tracker" or "loaded"
-  "tracker": str,           # the id of the tracker in use
+  "kind": str,              # "step", "moved", "edited", "history" or "loaded"
+  "history": str,           # the id of the history in use
   "head": str,              # the step shown
   "step": str | None,       # the step recorded (kind "step"), else None
   "branch": str | None,     # the id of the active branch
@@ -340,8 +364,9 @@ rejected.
 ```python
 {
   "requestId": str,                       # the load_session command's request
-  "tracker": {"id": str, "name": str},    # the tracker the viewer shows now
+  "history": {"id": str, "name": str},    # the history the viewer shows now
   "head": str,                            # its step shown
+  "report": None | list,                  # a replay's: what became of every step
 }
 ```
 
@@ -387,7 +412,8 @@ or a `command_error` naming `action` and the `requestId`.
 
 ```python
 # binary header; then the .cellucid-session file
-{"type": "load_session", "requestId": "...", "name": "my-session.cellucid-session"}
+{"type": "load_session", "requestId": "...", "name": "my-session.cellucid-session",
+ "replay": None}   # to replay it: {"history": ..., "branch": ..., "mapping": ...}
 ```
 
 `name` is the file's name, without a folder. Answered by one
@@ -398,6 +424,7 @@ or a `command_error` naming `action` and the `requestId`.
 
 ```python
 {"type": "requestSessionBundle", "requestId": "..."}
+{"type": "take_files", "requestId": "..."}    # just before the action of that request
 {"type": "ping", "requestId": "..."}
 {"type": "debug_snapshot", "requestId": "..."}
 {"type": "freeze"}
@@ -425,8 +452,8 @@ it is not used to discover or select a proxy.
 Returns `version`, `type`, `format`, `host`, `port`, `n_cells`, `n_genes` and
 `runtime`: what opened the viewer, `"jupyter"` for a viewer started in a
 notebook kernel, `"python"` in a script or session, `"cellucid-serve"` for
-`cellucid serve` and `"cellucid-mcp"` for `cellucid mcp --open`, which every
-sentence of the viewer names.
+`cellucid serve`, `"cellucid-replay"` for `cellucid.replay()` and `"cellucid-mcp"` for
+`cellucid mcp --open`, which every sentence of the viewer names.
 
 ### `GET /_cellucid/datasets`
 
@@ -434,13 +461,12 @@ Returns the one dataset the server serves: its id, name, store route and launch 
 
 ### `GET /_cellucid/protocol`
 
-Returns where the viewer channel is and what it carries: `channel` (its path,
-`_cellucid/ws`), `events` (the inbound event types it validates),
-`commands` (the commands it may send, which is also the set of names a
-`command_error` may report) and `binaryCommands` (those it may send as binary
-frames: `action` and `load_session`). The lists grow between releases; there is no
-version number. A web build asks this route before it opens the channel and
-sends only the events listed. See
+Returns where the viewer channel is and what it carries: `schema` (the number
+of the protocol, 6), `channel` (its path, `_cellucid/ws`), `events` (the inbound
+event types it validates) and `commands` (the commands it may send, which is
+also the set of names a `command_error` may report). A web build asks this route
+before it opens the channel: it opens nothing when the number is not its own,
+and sends only the events listed. See
 {doc}`../h_developer_docs/09_server_mode_architecture_endpoints_and_security`.
 
 ### `GET /_cellucid/ws` (WebSocket)
@@ -450,12 +476,12 @@ The viewer channel ({doc}`05_architecture_viewer_channel`).
 Behavior:
 - the upgrade passes the `Host` check (421) and an `Origin` check (403): the
   server's own host, a loopback name, or a host in `allowed_hosts`
-- the first frame must be `{"type": "hello", "viewerId", "viewerToken"}`; the
-  answer is `{"type": "welcome"}`, or close code 4401 for an unknown viewer or
-  a wrong token
+- the first frame must be `{"type": "hello", "viewerId", "viewerToken", "schema"}`;
+  the answer is `{"type": "welcome"}`, or close code 4401 for an unknown viewer or
+  a wrong token, or 1008 for another number of the protocol
 - commands: JSON text frames, and binary frames for an `action` whose
   parameters hold arrays and for `load_session`; events: JSON text frames (at most 1 MiB each) and
-  binary frames for `selection`, `result`, `action_result` and
+  binary frames for `selection`, `result`, `action_result`, `action_file` and
   `session_bundle` (uint32 little-endian header length, JSON header, body)
 - close codes: 1001 the viewer or its server was stopped, 4409 a newer channel of the same
   viewer replaced this one, 1008 a frame broke the protocol
@@ -470,11 +496,11 @@ The server answers no `POST` (405).
 
 | Argument | Meaning | When to use |
 |---|---|---|
-| `web_source_url` | Where the app comes from: loaded by the browser for a widget; the exact origin publishing `cellucid-web-assets.json` for a browser-tab server | A copy of the app you host; testing |
-| `web_cache_dir` | `AnnDataViewer`: directory for the active verified web generation | Controlled writable location or explicit inspection |
+| `web_source_url` | Where the app comes from: loaded by the browser for a widget; downloaded from there by a browser-tab server | A copy of the app you host; testing |
+| `web_cache_dir` | `AnnDataViewer`: the folder the web app is kept in | The default cannot be written to (each start then downloads the app again), or a copy of the app is elsewhere |
 | `client_server_url` | `AnnDataViewer`: exact browser-facing HTTP(S) server base | A reverse proxy or tunnel in front of the server |
 | `allowed_hosts` | `AnnDataViewer`, `serve_anndata`: extra exact host names the data server answers to (`Host`) and accepts viewer pages from (`Origin`); one bare host name per entry, no port, scheme or wildcard | Required behind a reverse proxy, which forwards the browser's `Host` verbatim |
-| `cache_bytes` | Every entry point: bytes a store served in priority order keeps of what it makes (renumbered genes), least recently used first out; None keeps a 64th of the machine's memory, 0 nothing (cellucid-r's `cache_bytes` alike) | A large object on a machine whose memory other work needs, or a large machine with room to spare |
+| `cache_bytes` | Every entry point: bytes a store served in priority order keeps of what it makes (renumbered genes), least recently used first out; None keeps a 64th of the memory this process may use, 0 nothing (cellucid-r's `cache_bytes` alike) | A large object on a machine whose memory other work needs, or a large machine with room to spare |
 
 ---
 
@@ -487,9 +513,8 @@ The server answers no `POST` (405).
 - Hook callbacks run on the viewer channel's thread, one event at a time; keep them fast and avoid heavy work inline.
 - Applying a session checks only what the chosen step needs (the cell
   count, the dataset id when `uns['cellucid']['id']` names one, the data
-  mapping and gene count, the cell order when `adata` has the session's
-  embedding, the fields the step uses); any mismatch raises before AnnData is
-  changed.
+  mapping and gene count, the cell order by the session's embedding, the
+  fields the step uses); any mismatch raises before AnnData is changed.
 
 ---
 

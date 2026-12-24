@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from cellucid._server_base import CELLUCID_WEB_URL
+from cellucid._addresses import CELLUCID_WEB_URL
 from cellucid.jupyter import AnnDataViewer
 
 

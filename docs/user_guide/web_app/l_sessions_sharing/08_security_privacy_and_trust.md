@@ -23,13 +23,13 @@ Rule of thumb:
 ## What a session file can contain (privacy perspective)
 
 A session file holds the **whole history** of the dataset, not only what is on
-screen: steps you undid, other branches and other trackers are in it too.
+screen: steps you undid, other branches and other histories are in it too.
 Depending on what you did, it may include:
 
 - **The steps themselves**
   - each step's action and settings, its label, and when it was taken
   - who took it: you, an agent (by its name), or a notebook (Python or R)
-  - tracker and branch names you typed
+  - history and branch names you typed
 - **Dataset identifiers**
   - the dataset id, name, counts and cell-order digest of the dataset it was
     saved on
@@ -39,6 +39,8 @@ Depending on what you did, it may include:
     name
   - which cells were open (a subsample's specification and its cells) and how
     many cells genes were read for
+  - a digest (16 characters) of each cell metadata field the state rests on,
+    from which no label or number can be read back
 - **Field names and category labels**
   - including any renames you applied, and the names before each rename
   - including deleted fields
@@ -54,18 +56,19 @@ Depending on what you did, it may include:
   - which analyses were open (sidebar panel and floating windows) and their
     settings
   - their results: differential expression, marker genes, signatures,
-    correlations, dot plots and compositions, i.e. statistics derived from the
+    correlations, dot plots, maps of the samples (with every sample's name and
+    fields) and compositions, i.e. statistics derived from the
     data
-- **Figure Export settings**
+- **Figure export settings**
   - including the figure title and axis labels you typed
 
 Practical implication:
 - Do not put patient identifiers or private sample barcodes into names you type
-  (highlight pages and groups, categories, trackers) if you intend to share the
+  (highlight pages and groups, categories, histories) if you intend to share the
   session. Renaming later is not enough: the earlier name stays in the step
   before the rename. Share the **Current state** only (it holds what is shown,
   without the steps before), or leave the branches that hold such steps
-  unticked in **Share…**, and read **What's inside** before you save
+  unticked in **Save…**, and read **What's inside** before you save
   ({doc}`../m_state_history/06_sharing_and_replay`).
 
 ---
@@ -90,7 +93,7 @@ By design, sessions do not include:
 
 This reduces risk, but does not eliminate it (sessions can still contain meaningful derived information).
 
-The history this browser keeps (**Load…**, {doc}`../m_state_history/03_saved_states_and_autosave`) holds the same information
+The history this browser keeps (**Open…**, {doc}`../m_state_history/03_saved_states_and_autosave`) holds the same information
 as a session file, but it stays in this browser and is never uploaded; see
 {doc}`../m_state_history/03_saved_states_and_autosave`.
 
@@ -100,7 +103,7 @@ as a session file, but it stays in this browser and is never uploaded; see
 
 Cellucid loads `.cellucid-session` files with safety checks:
 
-- the signature, the manifest, every tracker and every chunk entry are checked
+- the signature, the manifest, every history and every chunk entry are checked
   exactly; unknown, missing, duplicate or reordered chunks are refused
 - every chunk is decompressed to exactly its declared size, within bounds, and
   its single gzip stream is checked before it is inflated
@@ -124,6 +127,30 @@ the cancellation as a failure.
 Even with safety checks, best practice is still:
 - only open sessions from sources you trust.
 :::
+
+(a-session-behind-a-link)=
+### A session behind a link
+
+A link can open a session (`?session=<address>`): somebody else's file, opened
+without your choosing it. It can do no more than one you open by hand, and
+less without asking:
+
+- **Every name, note and label is text.** Nothing in a session runs. A link in
+  a note opens only a web address, in a tab of its own, and a picture a note
+  names by its address is not fetched.
+- **One address is read: its dataset's.** The page shows it before anything
+  there is asked for. One on your computer or its network waits for your
+  press. A dataset a step reads beside it (a reference) is asked about, also
+  when you replay the steps.
+- **Nothing long starts by itself.** Results the file left out, and a first
+  view that takes long to compute, wait for **Compute**; a file of steps only
+  waits for **Run them**.
+- **Your own work is not touched**, and the session is kept in your browser
+  only once you add to it.
+- **Tables you save** put an apostrophe before a text that a spreadsheet would
+  run as a formula (`=…(`), whoever wrote it
+  ({ref}`such texts in a CSV <csv-formulas>`).
+- **An agent** reads what a session says as data, never as instructions.
 
 ---
 
@@ -149,18 +176,24 @@ Prefer:
 ### 3) Check what the history holds before you send it
 
 A history file holds the steps of the branches you tick, undone ones
-included. In **Share…**, tick only what should leave your computer, choose
+included. In **Save…**, tick only what should leave your computer, choose
 **Current state** when the way you got there does not matter, set **Times** and
 **Dataset** to what you want to say, and open **What's inside**: it lists the
 branches, cell sets, results, notes, conversations, agents and models, names
 of people, times and dataset the file will hold.
 
-### 4) Don't publish sessions by accident
+### 4) A link to a session publishes it
+
+Whoever has the address of a session file can read all of it, not only what
+the page shows first. Before you put one online, read **What's inside** in
+**Save…**, as before sending it.
+
+### 5) Don't publish sessions by accident
 
 If you are distributing a dataset file or a dataset catalog folder publicly:
 - do not include session files unless you intend them to be opened by anyone.
 
-### 5) For high-sensitivity environments, share encrypted archives
+### 6) For high-sensitivity environments, share encrypted archives
 
 If your organization requires it:
 - share the dataset file + sessions via encrypted storage or approved systems.

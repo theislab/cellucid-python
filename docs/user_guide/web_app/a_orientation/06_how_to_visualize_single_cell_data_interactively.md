@@ -21,11 +21,10 @@ Every route ends in the same viewer, with millions of cells drawn on the GPU in
 
 ## Route 1: open a file in the browser
 
-1. Open [www.cellucid.com](https://www.cellucid.com) and choose **Start
-   exploring** on the welcome card.
-2. In the **Session** panel, under **Open data**, press **Open…**, choose
-   **File…** and pick your file (or **Folder…** for a Zarr store, a Cell
-   Ranger `outs/` folder or a MatrixMarket folder), or drop it on the page.
+1. Open [www.cellucid.com](https://www.cellucid.com).
+2. Press **Open a file…** and pick your file (or **Open a folder…** for a Zarr
+   store, a Cell Ranger `outs/` folder, a Xenium output folder, a SpatialData
+   store or a MatrixMarket folder), or drop it on the page.
 
 The data needs no embedding: a count matrix with its cells and genes opens,
 to an empty view from which Compute makes one
@@ -70,8 +69,9 @@ or Positron, served from memory
 
 `cellucid_prepare()` writes your object's embeddings, metadata and (optionally)
 gene expression into a Cellucid-ready AnnData Zarr store (`.zarr`). In the
-viewer, press **Open…** under **Open data**, choose **Folder…** and pick
-that folder, or drop it on the page. The recipes extract everything from a
+viewer, press **Open a folder…** in the window it begins with (with a dataset
+open: **Session › Open data › Open… › Folder…**) and pick that folder, or drop it
+on the page. The recipes extract everything from a
 Seurat or SingleCellExperiment object:
 
 - {doc}`../../r_package/e_integrations_recipes/01_seurat_recipe`
@@ -84,9 +84,9 @@ Seurat or SingleCellExperiment object:
 - **Filter** to a subset of categories or a value range, and the plot follows.
 - **Compare** two colorings, two subsets or the 2D and 3D layout side by side
   with **Keep view** under **Compare views**.
-- **Select cells** with lasso, neighborhood or proximity tools and compare the
-  selection in **Analysis** (differential expression, marker genes, gene-set
-  scores).
+- **Select cells** by category, along the neighbor graph, within a radius, or
+  with a lasso or a box, and compare the selection in **Analysis**
+  (differential expression, marker genes, gene-set scores).
 - **Export a figure** as vector SVG or high-resolution PNG.
 
 {doc}`03_quick_tour_60_seconds` walks through each of these.

@@ -23,10 +23,11 @@ The calls, side by side:
 | show | `viewer = cellucid.show_anndata(adata, dataset_name=…, dataset_id=…)` | `viewer <- cellucid_view(seu)` |
 | everything back | `viewer.pull(adata)` | `seu <- cellucid_pull(seu, viewer)` |
 | from exported files | `cellucid.pull(adata, "exports/")` | `seu <- cellucid_pull(seu, "exports/")` |
-| a column into the viewer | `viewer.push(adata.obs["leiden"])` | `cellucid_push(viewer, seu$seurat_clusters, key = "seurat_clusters")` |
+| a column into the viewer | `viewer.push(adata.obs["leiden"], key="leiden_notebook")` | `cellucid_push(viewer, seu$seurat_clusters, key = "clusters")` |
 | a gene set into the viewer | `viewer.gene_set_save(name="Beta", genes=genes)` | `cellucid_gene_set_save(viewer, name = "B", genes = genes)` |
 | the viewer's gene sets | `viewer.gene_sets()` | `cellucid_gene_sets(viewer)` |
 | GMT files | `cellucid.write_gmt()`, `cellucid.read_gmt()` | `cellucid_write_gmt()`, `cellucid_read_gmt()` |
+| a file of your own for a method (a CellTypist model, gene sets, a network, ligand-receptor pairs) | `cellucid.library_file()` | `cellucid_library_file()` |
 | cells of a selection or group | `viewer.subset(adata, which)`, `viewer.selection` | `cellucid_subset(seu, viewer, which)`, `cellucid_selection(viewer)` |
 | the viewer's subsample | `cellucid.subsample_cells(adata, fraction=…, seed=…)` | `cellucid_subsample_cells(seu, fraction = …, seed = …)` |
 
@@ -52,9 +53,7 @@ to do instead. Actions never wait: `push()` and `mapping_set()` (R:
 them, so a notebook run top to bottom works. A session file is asked for in
 one cell and collected in the next: `request = viewer.request_session()`,
 then `request.result()` (R: `cellucid_request_session()`, then
-`cellucid_session_result()`). Actions on the viewer (`highlight_cells`,
-`push`, …) go out at once; `push` needs the viewer to have opened its dataset,
-so run it in a cell after the viewer shows the cells.
+`cellucid_session_result()`).
 
 In RStudio, Positron or an R or Python console (a browser-tab viewer:
 `cellucid_view()` outside Jupyter, `cellucid.AnnDataViewer`), the same calls

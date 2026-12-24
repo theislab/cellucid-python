@@ -23,8 +23,8 @@ Cellucid treats “coloring” and “filtering” as coupled:
 
 | You want to… | Do this in the UI | Why |
 |---|---|---|
-| Color by clusters / sample / batch | **Coloring & filtering → Categorical obs** | Best for discrete labels; legend lets you hide categories and edit labels/colors |
-| Color by a score (QC, pseudotime, marker score) | **Coloring & filtering → Continuous obs** | Gives a continuous colorbar; you can filter by min/max and rescale the palette |
+| Color by clusters / sample / batch | **Coloring & filtering → Categorical fields** | Best for discrete labels; legend lets you hide categories and edit labels/colors |
+| Color by a score (QC, pseudotime, marker score) | **Coloring & filtering → Numeric fields** | Gives a continuous colorbar; you can filter by min/max and rescale the palette |
 | Color by a gene | **Coloring & filtering → Gene expression** | Search genes, load on demand, and use the same continuous legend controls |
 
 ---
@@ -103,7 +103,7 @@ How categorical vs continuous coloring works, how missing values look, and what 
 :link: 04_legend_behavior
 :link-type: doc
 
-All legend interactions: colormaps, log scale, range sliders, category colors, rename/merge/delete categories.
+All legend interactions: colormaps, log scale, range sliders, category colors and palettes, rename/merge/delete categories.
 :::
 
 :::{grid-item-card} {octicon}`bug;1.5em;sd-mr-1` Troubleshooting

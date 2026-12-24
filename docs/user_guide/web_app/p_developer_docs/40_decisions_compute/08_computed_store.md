@@ -30,26 +30,29 @@ each element the run made sits under the path it has in an AnnData
 (`obs/leiden`, `obsm/X_umap`, `obsp/connectivities`, `uns/neighbors`; a
 modality's own `var` and `varm` under `mod/<name>/`), encoded as anndata
 encodes it. An array of one value per cell holds the cells of the result's
-scope in ascending original position.
+scope in ascending original position. A layer made of another matrix is kept as
+what it is made of, never as its values ({ref}`compute-record-ambient-corrected`).
 
 Where its bytes are:
 
 | What | Where |
 | --- | --- |
 | Zarr documents, and arrays of up to 64 KiB | the result's `entries`, beside its record in the catalog of kept data (IndexedDB `cellucid-kept`) |
-| every other array | one file a result, `cellucid-computed/<dataset>/<id>.bin` in the origin-private file system, each array starting on a 16 KiB page |
+| every other array | one file a result, `cellucid-computed/<dataset>/<name>.bin` in the origin-private file system, each array starting on a 16 KiB page |
 | a result whose arrays come to less than 1 MiB | no file: its bytes are kept with its entries |
-| a result the browser has no room for, and every result of a window without storage | memory, for as long as the dataset is open in the tab |
+| a result the browser has no room for (its record says `noRoom`, and its run's card says so), and every result of a window without storage | memory, for as long as the dataset is open in the tab |
 
 `<dataset>` is the digest of the file with its version (and its address's);
 a file whose version cannot be told gets a folder of the opening's own,
-which goes when the dataset closes or its tab dies. `<id>` is the SHA-256 of
-the result's recipe (what its values depend on), so asking for the same
-computation again finds the result.
+which goes when the dataset closes or its tab dies. A result's **id** is the
+SHA-256 of its recipe (what was asked), and its **code** names every method
+behind its values with the version that ran (below). Its values are kept by
+the two (`<name>` is the SHA-256 of them), so asking for the same computation
+again finds the result while the methods are the same.
 
 The reader worker of the open dataset is the one writer
-(`data/kept/computed-store.js`): `computedClaim(id)` answers the record of
-the result kept or a write to store it with; `computedPut` stores one
+(`data/kept/computed-store.js`): `computedClaim(id, code)` answers the record
+of the values kept or a write to store them with; `computedPut` stores one
 element from arrays in hand or handed over by a kernel run (as they arrive
 over a port from the gang's first member, a piece at a time, on both
 transports);
@@ -70,11 +73,75 @@ CRC-32 of each 16 KiB page, with its literals (categories, a shape, the JSON
 of an `uns` value). It is taken as the bytes pass and is the same however the
 array arrived and wherever it is kept.
 
-A record carries two **code stamps**: how the result is laid out, and the
-kernel of the method that made it (one fingerprint a method, derived from the
-methods the app registers; the WebAssembly binaries are part of it when the
-method calls them). A result stamped by other code is never read; it is made
-again from its recipe.
+A record says two things of the code behind it. `format`, the fingerprint of
+how a result is laid out: one laid out by other code is never read, and is
+made again from its recipe. And `code`, the code behind its **values**
+(`data/kept/result-code.js`): each method behind them with the fingerprint of
+its kernel, its own and those of every computed result it read, sorted, as one
+text (`leiden:4f… neighbors:91…`; empty for an array a notebook pushed). A
+fingerprint covers what decides the numbers and no word: a sentence, a title or a
+comment changed moves none.
+
+(compute-record-code-covers)=
+#### What a method's fingerprint covers
+
+`scripts/kept-code-fingerprints.mjs` follows the imports of a method's entries,
+and derives the entries from what the method reads (`RUN_ORDER`, `GENE_LISTS`,
+`libraryParser`, `LIBRARY_GENES` and `SUMMARY_MEDIANS` there, a row each):
+
+| A method that | is covered with |
+| --- | --- |
+| has a kernel | the kernel's module, the programs it runs, and the WebAssembly binaries when one of them calls them |
+| reads a field of the cells, or is sized by one | what reads the page's values of the cells and lays them out in a run's order (`obs-read.js`, `run-order.js`, `cell-identity.js`) |
+| reads a list or a family of genes | what finds a name among the dataset's genes (`gene-sets.js`, and what reads a typed list) |
+| reads a file of the library | the parser of the library's form of it and what finds its genes, through the tables of gene names and of orthologs (`gene-match.js`, `gene-tables.js`, `gene-names.js`) |
+| takes a median into its summary | what takes it (`finite-median.js`) |
+
+An analysis has a kind of its own as a method has (`compute:markers`,
+`ANALYSIS_RUNS`): the tests, sums and corrections of a run, and which cells,
+groups and gene values it is handed ({ref}`compute-record-analysis-code`).
+
+What hands a run its input (`RUN_INPUTS`: `resolve.js`, `run.js`, an analysis's
+form, the data layer) plans, says and draws as well, so its own lines are in no
+fingerprint; what it imports that decides a value is in a module of its own.
+`kept-code-fingerprints-contract` follows every import those modules make and
+names one that is in no fingerprint, hands no input on itself, and is not listed
+with the reason it decides none (`HANDS_NO_VALUE`: it names what is read, moves
+bytes, says when work runs, refuses, or says and draws).
+
+What stays outside: the reader, which takes a file's values out at the rows and
+genes asked for; the lines of the modules that hand a run its input; and the
+choice of which field, matrix, cells and genes a run reads, which its recipe or
+its options say.
+
+(compute-record-result-code)=
+#### Values of another version
+
+A mend of a method changes its values and not its recipes, so the same id has
+other values. A result is therefore named by its id **and** its code wherever
+it is held: the store's record, a state's value (`MountedResult.code`), a
+session's `computed`, a saved AnnData's `uns['cellucid']['computed']`. Every
+place compares the two texts, and nothing else. A comparison of two states leaves
+the code out (Verify, a delete's look: `canonicalComputed`): it compares the
+values themselves.
+
+- **A run** asks for the values of today's code: the code of the plan's method
+  with that of what it reads (`resolve.js` `codeOf`). Values of other code
+  answer nothing, in the store, in a session or in a file: the result is made
+  again, after what it read.
+- **A state** shows the values it was made with. The mount asks for its code,
+  then for what is kept of the result (today's code first, then the newest).
+  Nothing is computed by an opening, a move or a load.
+- **What is shown** says what it is. A result whose code names a method that is
+  another version now is `out-of-date`, with one reason: which methods, and what
+  to do (*Run again makes it with this one*, or which result to run again
+  first). It is not removed or hidden: a session may be read on a machine that
+  cannot compute it, and what a figure was drawn from stays to be seen.
+- **An input named** is read as it is. What is made from it carries its code and
+  says the same; an input left to Automatic is made again first.
+- **Each code beside the other.** The values of one result by two codes are two
+  kept results, so an undo after Run again finds the earlier ones, and
+  Session › Stored › Manage says which was *made by another version of Cellucid*.
 
 A record's **cost** (`cost.ms`, what the room weighs a result by when it must
 remove one) is what making the result again would cost: for a method that reads
@@ -106,6 +173,33 @@ result being written, by a holder naming it, or by `releaseScopes` (the work
 ended with no result). `scope(digest)` answers either place.
 `computedRecord(id)` answers whether a result is kept, with
 no claim (a price asks it).
+
+(compute-record-analysis-code)=
+#### An analysis's result says its code too
+
+A saved result of Marker genes, Differential expression, Enrichment, Dot plot,
+Gene signature, Composition or Correlation holds the same text in its provenance
+(`provenance.code`), in a session, in the history and in the record a saved
+AnnData keeps of it (`uns['cellucid']['analyses']`), with the arrays computed in
+the browser that it read, each by its name and digest (`provenance.arrays`). The
+code is that of the analysis, that of every computed result it read (the clusters
+its groups are, the scores a signature compares) and, for Enrichment, that of the
+result it tests. The rule and the words are the ones above (`other-version.js`
+`otherVersionOf`), and one more thing is told apart:
+
+- **The page changed** (its cells, pages, fields, settings, or the clusters under
+  a name it read): the result is of other data than what is shown. It is out of
+  date and no file of it is written.
+- **Another version made it**: it is of the data shown, by another version's
+  code. It is out of date, says which method and what to run again, and its
+  files are written, for a person may have no other way to them; the notice says
+  the method and the version, and the file does where its format has a place for
+  it: a PNG's `Description`, an SVG's `<desc>`, the credit line of an
+  Enrichment's CSV, the description of a GMT set. A CSV of a table has none.
+
+Run again computes it by the code of now. A computed result it reads that is
+itself another version's is run again first, and the reason names it; Enrichment
+runs its source first by itself.
 
 (compute-record-pool)=
 #### The history's arrays in storage, and the pushes
@@ -144,10 +238,11 @@ The same arrays pushed again are the same result and make no step.
 
 ### Decisions and why
 
-All of 2026-11-15, each from the measurements below.
+Of 2026-11-15 and from the measurements below, where a row gives no date.
 
 | Decision | Why | Weighed against |
 | --- | --- | --- |
+| 2026-12-23: a write to the catalog that the browser refuses for room is answered as a write to a result's file is: room is made once (`makeRoom`), the write is made again, and refused again the result is held in memory, with a line on its run's card | The intent and the record are in IndexedDB, which a full browser refuses too: the result was lost there, with an error that said nothing | A run refused because its result cannot be kept; a result made room for by what a tab uses (a result can be made again) |
 | one file a result, no manifest, no file an array | a result is the unit that is made, referred to and removed; one engine counts every small file as a megabyte | a directory a result with a manifest (four small files a result, and in every walk of what is kept); a file an array |
 | a result under 1 MiB has no file | WebKit's storage estimate charges a 64 KiB file 1 MiB, and twenty of them 20 MiB (Measurements); a cluster column of a million cells is 1 MB | a file for every result (twenty small results would count as 20 MiB of the quota) |
 | arrays start on a 16 KiB page, and an array's digest is made of its own pages' CRC-32s | the checksum a read is checked against is the checksum the digest is made of: taken once as the bytes pass, at the rate of a checksum, on either transport; SHA-256 over the values would be a second pass (46 MB/s without WebCrypto, and WebCrypto takes no shared view and no stream) | SHA-256 of the values; one digest a result |
@@ -155,14 +250,20 @@ All of 2026-11-15, each from the measurements below.
 | a categorical's codes are narrowed to anndata's width as they pass | a kernel labels in 32 bits; a million cells in 8 clusters are 1 MB kept, not 4, and the element is what anndata would write | storing the kernel's width |
 | a write the browser refuses twice keeps the result in memory | the computation is done and the person waits for it: losing it to a full disk would run it again for the same refusal | failing the run; a size refused before the write (an estimate is not a limit) |
 | a result of a file without a version belongs to the opening | nothing tells a later opening that the bytes are the same; a result of other bytes must never be shown | keeping them under the address (wrong values after the file changed) |
-| the method's kernel has a fingerprint of its own | a fix to one kernel makes that method's results again and no other's; the layout's fingerprint covers only what decides a kept result's bytes and names | one fingerprint for all computed data (every kernel change would empty every result) |
+| the method's kernel has a fingerprint of its own | a fix to one kernel makes that method's results again, with what was made from them, and no other's; the layout's fingerprint covers only what decides a kept result's bytes and names | one fingerprint for all computed data (every kernel change would empty every result) |
+| values are named by the result's id and the code of every method behind them (2026-12-22) | a mend of ComBat left the graph, the UMAP and the clusters made from the wrong values with a valid stamp of their own; and a session or a saved AnnData, which said no code, gave earlier values back as today's when a person ran the method again. One text made of the texts of what was read stays true wherever values travel, and is compared once | the code in the recipe, so in the id (every step of a history would name another result after a mend, a golden would change with a kernel, and a notebook's recipe names no code of ours); a list of a result's inputs with a fingerprint each, compared one by one (the inputs may not be there to ask); a version number raised by hand |
+| values of other code are shown and said, never removed or made again on opening (2026-12-22) | a person may have no way to make them: the matrix is too large for the machine, the reference is not there, or the session is somebody else's | hiding them (a saved figure without its layout); making them again on a load (hours, unasked) |
 | a method's fingerprint follows its kernel module and the programs it runs, never the engine (`numerics/engine/`), the pool (`app/worker-pool/`) or the description of a program (`numerics/program.js`) | those decide when and where work runs; a change to scheduling must not make every result again | covering everything a kernel imports |
+| what turns the page's cells, groups and genes and a library file into what a run reads is in the fingerprint, in modules that hold no sentence and download nothing; a contract test follows every import of what hands a run its input (2026-12-22) | the worst wrong numbers were in no kernel: a field's codes handed over in the page's order (condition enrichment, batch mixing), and a human gene read as the wrong mouse one. Mended, neither marked a result out of date. A list of modules kept by hand is as good as the memory of who adds one | the whole of `resolve.js`, `library-inputs.js` or an analysis's form (a word changed would make every result out of date); a longer list with no test |
+| an analysis's result says its code, by the same text, rule and words as a computed result (2026-12-22) | its statistics are mended as a kernel is, and it reads computed results that are; a session showed the older numbers as current | a second mechanism for the analyses; a number raised by hand; leaving them out until a later session format |
+| a result of another version is exported, and its file says so; one the page changed since is not (2026-12-22) | the first is of the data shown and may be all a person has; the second is of other data, and a table without that word would pass for the data shown | refusing both (a published figure's numbers could not be written out); writing both |
 | an array over a port is read and filled only under a signal, and the store adds one that ends with the dataset | a sender that is gone (a run stopped, a worker replaced) would leave the store waiting for a piece for ever, holding the result's writing lock | a wait without an end |
 | an element that fails part-way stops its result | its bytes are already in the result's file; a result is written whole or not at all | removing the element's bytes from the middle of a file |
 | the Stored listing and the place of results are a module the page loads without the writer | the page lists, removes and collects; only the reader worker writes | one module (the page would carry the writer) |
 | a scope's cells are the store's, kept exactly as long as something names the scope (2026-11-16): in the catalog while a kept result computed on it, or a holder, names it, removed in the transaction that removes the last of them; in memory only for work that has not ended, for a result kept in memory, or where nothing lasts | the history names a scope by its digest alone, so the cells must outlive a result's mount somewhere, and the store is where a later visit looks anyway. As first built no code deleted a scope's record, and the memory copy of a scope whose run ended without a result had no owner | the reader holding every scope it was told of for as long as the dataset is open (4 bytes a cell for each, also for a run refused or stopped); holding a scope from a run's naming to its mount (the reader cannot tell which claim a scope is for, and a queued run may wait behind other mounts); scopes listed in Stored on their own |
 | a run or a push that ends with no result hands its cells back (2026-11-16): the resolver records each telling of a scope, and the run hands them back once no method's action is under way (`run.js` `settleScopes`, on `actions.whenPrepared()`); a count of tellings lets two runs on the same cells end in either order | a scope told for a run that was refused, stopped or superseded stayed in the store's memory for as long as the dataset was open | a scope released by the run that told it, whatever other run still needs it |
 | the cells of a result that is named and not made are kept in the catalog beside the reference (2026-11-16): the tab and each saved state say the scopes of the results they name (`catalog.setRefs(holder, ids, {named, cells})`) | a session opened as recipes had its scopes in the store's memory only, so after a reload the autosaved history named a scope nothing held and making the result was refused. The catalog is where the reader worker already looks, it is keyed by the dataset's version and shared by tabs, the sweep runs there, and an unsaved tab's history has no array store | the history's array store |
+| a scope a holder names is found whatever file key the holder was told of (2026-12-22): `catalog.scopeNamed(digest)`, asked when this file's key has none; a holder told anew has it written under the new key in the same transaction (`setRefs`) | A host that names no version of a file gives it a new key at every opening, so the cells kept beside a history were never found again, and Continue brought back no result, filter or coloring. The digest says the cells, and what is read is checked against it, so a copy under another key is the same cells | Filing scopes by digest alone: one scope would then be swept by the holders of every dataset, where the sweep reads one file's keys |
 | a kept result is not byte for byte what a saved AnnData holds | a result is uncompressed, on its scope's rows, each array at its real width; a copy lays an element out for the file it joins (the file's rows, chunked by role, deflated). The values are the same | one layout for both (a compressed result would be decoded on every read; a result on the file's rows would be mostly missing values for a subset) |
 | (2026-11-17) A result's cost is the price of making it again with nothing kept, for a method that reads the matrix | A run that read its file's kept parts was fast because of them; once they are removed, making it again fetches the file. The room ranks a large intermediate by what it costs to have it back | The run's wall time for every method |
 | (2026-11-20) the store reads an element by the path and the form it was written by (`elementPath`, `slotOf(slot).form`), and its round trip covers every slot of the table | `read` built its own path from the slot's name (`raw.var/<key>`) and chose the form by a list of slot names, so a computed `raw.var` column was never found, and a share with values and Save AnnData both failed on a raw-mapped dataset with a computed gene selection; a `raw.varm` array was read as an array only by the fall-through | a list of slots in the reader |
@@ -295,6 +396,9 @@ the page this way at every redraw of a large dataset.
   the Python and R packages.
 - **A method's fingerprint needs the methods' module to load in Node** (the
   generator imports it): it must not touch the DOM when it is imported.
+- **Values of an earlier version stay while something names the result**, by
+  its id: a holder says ids, not codes, so nothing in use is removed. They count
+  in the storage until then, or until they are removed in Session › Stored › Manage.
 - A damaged page is found when it is read, not before: the read fails,
   the result is forgotten, and whoever shows it has it made again
   ({ref}`compute-record-mounted`).
@@ -362,6 +466,8 @@ the page this way at every redraw of a large dataset.
 
 #### Kept data made again once
 
+- every computed result, with the code of its values in what it is filed under
+  (the `computed` fingerprint moved);
 - `neighbors`, `palantir-diffmap`, `palantir` and `gene-trends`, with the
   adaptive kernel at distance 0 and the example inputs (their code
   fingerprints moved; {ref}`compute-record-after-trajectory`);
@@ -396,7 +502,8 @@ the page this way at every redraw of a large dataset.
 | --- | --- | --- |
 | What a kept result is | `data/kept/computed-format.js` | `computed-store-contract` |
 | The store, its place, listing and removal | `data/kept/computed-store.js`, `data/kept/computed-results.js`, `data/kept/handoff.js`, `data/anndata-reader-worker.js` (`computed*`), `data/anndata-reader-client.js`, `data/base-anndata-adapter.js` | `computed-store-contract`, browser `computed-store.spec` |
-| Code stamps | `scripts/kept-code-fingerprints.mjs` | `kept-code-fingerprints-contract` |
+| The code behind a result's values | `data/kept/result-code.js`; `app/compute/resolve.js` (`codeOf`), `app/compute/other-version.js` (`otherVersionOf`), `app/compute/results.js`; an analysis's: `app/analysis/ui/analysis-types/base/form-based-analysis.js` (`getStanding`, `otherVersion`), `app/analysis/shared/result-provenance.js` | `result-code-contract` (the store, a session, a saved AnnData), `computed-store-contract`, `analysis-stale-result-contract` (the analyses); cellucid-python `tests/test_session_computed.py`; cellucid-r `tests/testthat/test-session-computed.R` |
+| Code fingerprints | `scripts/kept-code-fingerprints.mjs` | `kept-code-fingerprints-contract` |
 | Stored › Manage | `app/ui/modules/kept-stores-dialog.js` | `kept-stores-dialog`, browser `kept-stores-dialog.spec` |
 | References from the tab and the saved states | `app/compute/refs.js`, `data/kept/catalog.js` (`setRefs`, `dropHolder`), `data/kept/room.js` | `computed-domain-contract`, browser `compute-long-day.spec` (the catalog ends holding exactly what the history's references name) |
 | The catalog of every kept kind, its locks and its room | `data/kept/catalog.js`, `locks.js`, `room.js` ({doc}`../23_decisions_partial_reading`) | `kept-catalog-contract`, `kept-catalog-bounds` |

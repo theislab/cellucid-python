@@ -5,7 +5,8 @@
 **Goal:** know how each `obs` column is stored and shown
 
 `obs` is a pandas DataFrame with one row per cell, in the cell order of the
-embeddings. Its index names the cells ({doc}`02_input_requirements_global`).
+embeddings. Its index names the cells, and is held to the names the other
+inputs give them ({doc}`02_input_requirements_global`).
 Every column is stored; the viewer lists them as fields to color and filter
 by.
 

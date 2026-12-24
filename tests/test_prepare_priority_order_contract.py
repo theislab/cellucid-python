@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 import subprocess
 import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -22,18 +24,21 @@ import numpy as np
 import pandas as pd
 import pytest
 import zarr
+from _refusals import refused
 from _repository_source import CHILD_PROCESS_FENCE
 from _web_root import node_executable, web_file
 from scipy import sparse
 
 from cellucid import prepare, restore_original_order, subsample_cells
+from cellucid._source_arrays import placement_map
 from cellucid.prepare_data._priority import (
     LEVEL_RATIO,
+    ORIGINAL_POSITION_COLUMN,
     prefix_levels,
     stored_order,
     stored_order_of,
 )
-from cellucid.subsample import _ranks
+from cellucid.subsample import SubsampleError, _ranks
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 N_CELLS = 300
@@ -147,6 +152,34 @@ def test_cells_are_stored_by_ascending_rank_with_every_per_cell_element(
         np.testing.assert_allclose(values, written_as_given.uns["cellucid"]["outlierQuantiles"]["fields"][key], rtol=1e-6)
 
 
+@pytest.mark.parametrize("several", [False, True], ids=["anndata", "mudata"])
+def test_a_category_no_cell_holds_is_there_again_with_its_color(tmp_path: Path, several: bool) -> None:
+    """A restored object is the one given: a stage nobody is in is still a stage, in its place among the others."""
+    stages, colors = ["early", "middle", "late"], ["#112233", "#445566", "#778899"]
+    given = ad.AnnData(
+        X=sparse.random(40, 4, density=0.5, format="csr", random_state=2, dtype=np.float32),
+        obs=pd.DataFrame(
+            {"stage": pd.Categorical(["late", "early"] * 20, categories=stages, ordered=True)}, index=[f"c{i}" for i in range(40)]
+        ),
+        var=pd.DataFrame(index=[f"g{i}" for i in range(4)]),
+        obsm={"X_umap": np.random.default_rng(3).normal(size=(40, 2)).astype(np.float32)},
+        uns={"stage_colors": np.array(colors, dtype=object)},
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if several:
+            md = pytest.importorskip("mudata")
+            path = prepare(tmp_path / "m.h5mu", format="h5mu", data=md.MuData({"rna": given}), dataset_id="m", dataset_name="M")
+            restored = restore_original_order(md.read_h5mu(path)).mod["rna"]
+        else:
+            path = prepare(tmp_path / "a.h5ad", format="h5ad", data=given, dataset_id="a", dataset_name="A")
+            restored = restore_original_order(ad.read_h5ad(path))
+    assert restored.obs_names.tolist() == given.obs_names.tolist()
+    assert restored.obs["stage"].dtype == given.obs["stage"].dtype
+    assert restored.obs["stage"].tolist() == given.obs["stage"].tolist()
+    assert list(restored.uns["stage_colors"]) == colors
+
+
 def test_the_prefix_levels_step_down_by_three_quarters_as_cellucid_r_counts_them() -> None:
     assert LEVEL_RATIO == (3, 4)
     assert prefix_levels(1).tolist() == []
@@ -169,7 +202,7 @@ def test_priority_seed_none_stores_the_cells_as_given_and_a_bad_seed_is_refused(
     assert "priority" not in stored.uns["cellucid"] and "cellucid_prefix_counts" not in stored.varm
     assert restore_original_order(stored) is stored
     for seed in (-1, 2**32, 1.5, True, "0"):
-        with pytest.raises((TypeError, ValueError), match="priority_seed"):
+        with refused("subsample-uint32", SubsampleError):
             prepare(tmp_path / f"bad-{seed!s}.zarr", format="zarr", priority_seed=seed, **given)
 
 
@@ -182,12 +215,23 @@ def test_a_file_prepared_again_keeps_its_cells_original_positions(tmp_path: Path
     # the cells, so they are taken as given (never refused, never misread).
     broken = first.copy()
     broken.obs["cellucid_original_position"] = np.zeros(N_CELLS, dtype=np.uint32)
-    with pytest.warns(UserWarning, match="is not its seed's order"):
+    with _said_why(broken):
         rewritten = _stored_quiet(prepare(tmp_path / "broken.zarr", format="zarr", data=broken, priority_seed=None))
     assert rewritten.obs_names.tolist() == first.obs_names.tolist()
     assert "cellucid_original_position" not in rewritten.obs
-    with pytest.warns(UserWarning, match="is not its seed's order"):
+    with _said_why(broken):
         assert restore_original_order(broken) is broken
+
+
+@contextmanager
+def _said_why(data: Any) -> Iterator[None]:
+    """The body warns why the rows of ``data`` are taken as they are: the
+    notice :func:`stored_order` gives its priority record."""
+    notice = stored_order_of(data).notice
+    assert notice is not None
+    with pytest.warns(UserWarning) as said:
+        yield
+    assert notice in [str(warning.message) for warning in said]
 
 
 def _stored_quiet(path: Path) -> ad.AnnData:
@@ -232,10 +276,10 @@ def test_the_record_names_its_cell_count_and_is_verified_before_it_is_used(tmp_p
 
     # Objects changed after they were read: restore leaves them as they are.
     dropped = stored[np.arange(N_CELLS) != 150].copy()
-    with pytest.warns(UserWarning, match="written for 300 cells, and there are 299"):
+    with _said_why(dropped):
         assert restore_original_order(dropped) is dropped
     resorted = stored[np.argsort(stored.obs_names.to_numpy())].copy()
-    with pytest.warns(UserWarning, match="is not its seed's order"):
+    with _said_why(resorted):
         assert restore_original_order(resorted) is resorted
     # A record whose column was dropped still restores, from its seed.
     no_column = stored.copy()
@@ -271,14 +315,15 @@ def test_prepare_without_a_seed_puts_a_stored_order_back_first(tmp_path: Path) -
     assert "priority" not in as_given.uns["cellucid"]
     np.testing.assert_array_equal(as_given.obsm["X_umap"], given["embeddings"]["X_umap"].astype(np.float32))
     # obs= given alone (no record beside the column): the column is not written.
-    with pytest.warns(UserWarning, match="is not written"):
+    with pytest.warns(UserWarning) as said:
         plain = _stored_quiet(prepare(tmp_path / "o.zarr", format="zarr", priority_seed=None,
                                       **{**given, "obs": stored.obs, "embeddings": {"X_umap": stored.obsm["X_umap"]},
                                          "gene_expression": stored.X, "connectivities": None, "latent_key": None}))
+    assert any(ORIGINAL_POSITION_COLUMN in str(warning.message) for warning in said)
     assert "cellucid_original_position" not in plain.obs
 
 
-def test_a_mudata_orders_each_modality_by_its_cells_priority(tmp_path: Path) -> None:
+def test_a_mudata_orders_each_modality_by_its_cells_priority(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     md = pytest.importorskip("mudata")
     rng = np.random.default_rng(2)
     names = [f"c{i}" for i in range(400)]
@@ -301,7 +346,7 @@ def test_a_mudata_orders_each_modality_by_its_cells_priority(tmp_path: Path) -> 
         stored = md.read_h5mu(path)
     levels = np.asarray(stored.uns["cellucid"]["priority"]["levels"])
     for name in ("rna", "prot"):
-        obsmap = np.asarray(stored.obsmap[name]).astype(np.int64)
+        obsmap = placement_map(stored.obsmap[name]).astype(np.int64)
         rows = obsmap[obsmap > 0]
         assert np.all(np.diff(rows) > 0), name
         below = np.concatenate([[0], np.cumsum(obsmap > 0)])[levels]
@@ -316,6 +361,18 @@ def test_a_mudata_orders_each_modality_by_its_cells_priority(tmp_path: Path) -> 
     assert restored.mod["prot"].obs_names.tolist() == prot.obs_names.tolist()
     np.testing.assert_array_equal(restored.mod["prot"].X.toarray(), prot.X.toarray())
     np.testing.assert_array_equal(restored.mod["rna"].X.toarray(), rna.X.toarray())
+    # Read in another order (as mudata 0.3 reads a MuData whose modalities hold other cells): returned
+    # as it is, and where mudata has the setting that keeps the order, the warning names it.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        mixed = stored[np.roll(np.arange(400), 1)].copy()
+    for setting in (True, False):
+        monkeypatch.setattr(md, "set_options", None, raising=False)
+        if not setting:
+            monkeypatch.delattr(md, "set_options")
+        with pytest.warns(UserWarning) as said:
+            assert restore_original_order(mixed) is mixed
+        assert any("set_options(pull_on_update=False)" in str(warning.message) for warning in said) is setting
 
 
 _WEB_PREFIX = r"""
@@ -402,15 +459,14 @@ def test_a_session_is_applied_in_original_order_and_refuses_a_stored_order(tmp_p
 
     stored = _stored(prepare(tmp_path / "s.zarr", format="zarr", **_inputs()))
     fixture = Path(__file__).parent / "fixtures" / "history_golden" / "history_golden.cellucid-session"
-    with pytest.raises(ValueError, match="restore_original_order"):
+    with refused("object-stored-order"):
         apply_cellucid_session_to_anndata(stored, fixture)
     # A record that no longer describes the object (rows reordered since):
     # each row is its own original position, as the web app read the file;
     # the warning says why, and the session's own checks apply.
     resorted = stored[np.argsort(stored.obs_names.to_numpy())[::-1]].copy()
-    with pytest.warns(UserWarning, match="is not its seed's order"), pytest.raises(ValueError) as refused:
+    with _said_why(resorted), refused("apply-other-cell-count"):
         apply_cellucid_session_to_anndata(resorted, fixture)
-    assert "restore_original_order" not in str(refused.value)
 
 
 _WEB_MUDATA_PREFIX = _WEB_PREFIX.replace(

@@ -17,7 +17,7 @@ Each entry follows the same structure:
 If you’re stuck, do this first:
 
 1) Confirm **Visualization → Render mode:** is `Points`.  
-2) Confirm the selected view shows an embedding that actually has vector fields: under **Compare views → View N shows**, the embedding the vectors were computed on.  
+2) Confirm the selected view shows an embedding that actually has vector fields: under **Coloring & filtering → Map**, the embedding the vectors were computed on.  
 3) Enable `Show overlay`, then temporarily set:
    - `Particle density` 5K
    - `Trail length` 3.0s
@@ -58,7 +58,7 @@ If you’re stuck, do this first:
 
 ### Likely causes (ordered)
 
-1) Vector fields exist, but **not for the embedding the selected view shows**: only 2D vectors exist and the view shows a 3D embedding, or it shows another embedding of the same dimension (a t-SNE chosen under **Compare views → View N shows**).  
+1) Vector fields exist, but **not for the embedding the selected view shows**: only 2D vectors exist and the view shows a 3D embedding, or it shows another embedding of the same dimension (a t-SNE chosen under **Coloring & filtering → Map**).  
 2) The dataset only contains vector fields for a different basis/dimension than you expect.  
 
 ### How to confirm
@@ -72,7 +72,7 @@ If you’re stuck, do this first:
 
 ### Fix
 
-1) Show one of the named embeddings in the view (**Compare views → View N shows**). The overlay is drawn in every view that shows an embedding the field is bound to; other views stay without it.
+1) Show one of the named embeddings in the view (**Coloring & filtering → Map**). The overlay is drawn in every view that shows an embedding the field is bound to; other views stay without it.
 2) If you need vectors on another embedding, export/generate a vector field for it and reload the dataset.
 
 ### Prevention
@@ -278,27 +278,23 @@ The checkbox stays on in each case, as you set it; the line says why nothing is 
 
 ---
 
-## Symptom: “The flow vanishes when I zoom out”
+## Symptom: “The flow gets thinner when I zoom out”
 
-### Likely causes (ordered)
+### Likely cause
 
-1) `Sync with LOD` is enabled and the renderer has dropped six or more levels
-   below full detail. At that point the overlay's particle multiplier is `0` and
-   the overlay is disposed until you come back up.  
-2) You are only seeing the intermediate steps of the same ladder — the flow
-   thins rather than disappearing (`0.5` at one or two levels below full detail,
-   `0.25` at three to five).  
+`Sync with LOD` is enabled and the renderer draws a level below full detail: half
+of the particles one or two levels below, a quarter three or more levels below.
 
 ### How to confirm
 
-- Zoom back in. If the flow returns without you touching any control, this is
+- Zoom back in. If the flow fills up without you touching any control, this is
   the ladder, not a failure.
-- Uncheck `Sync with LOD` and repeat the zoom. If the flow now survives, the
+- Uncheck `Sync with LOD` and repeat the zoom. If the flow now stays as dense, the
   ladder was the cause.
 
 ### Fix
 
-- Uncheck `Sync with LOD` if you need the flow at every zoom level, and accept
+- Uncheck `Sync with LOD` if you need the whole flow at every zoom level, and accept
   the frame cost, or
 - raise `Force LOD level` so the renderer stays nearer full detail.
 
@@ -309,7 +305,7 @@ The checkbox stays on in each case, as you set it; the line says why nothing is 
 
 ---
 
-## Symptom: `Preparing velocity overlay…` takes a long time
+## Symptom: `Preparing the velocity overlay` takes a long time
 
 ### Likely causes (ordered)
 

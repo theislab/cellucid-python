@@ -137,7 +137,7 @@ If the canvas is blank or you see WebGL errors, jump to {doc}`../a_orientation/0
 
 ### Fix
 
-- Show the same embedding in two views (`View N shows`), or keep a view of the one you want to compare.
+- Show the same embedding in two views (`View N map`), or keep a view of the one you want to compare.
 
 ---
 
@@ -245,6 +245,8 @@ This is almost always GPU memory pressure (or a driver reset).
 - Usually nothing: the viewer restores the graphics as soon as the browser
   gives the context back, with your filters, selections, kept views and
   analyses.
+- If the graphics do not come back, press **Reload** in the dialog: it says
+  whether this browser keeps the history; if not, press **Save session** first.
 - If the dialog says *The graphics could not be restored*, the session
   captured at the loss has already been downloaded: press **Reload**, then
   open that session.

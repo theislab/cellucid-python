@@ -202,6 +202,17 @@ def is_prerelease_version(version: str) -> bool:
     return re.fullmatch(r"\d+\.\d+\.\d+", version) is None
 
 
+class ReleaseEventRefused(SystemExit):
+    """A release event the publishing workflow stops on, with its message; ``rule`` names what it breaks.
+
+    ``SystemExit.code`` is what the process exits with, the message here, so the rule has a name of its own.
+    """
+
+    def __init__(self, rule: str, message: str) -> None:
+        super().__init__(message)
+        self.rule = rule
+
+
 def validate_release_event(event: dict[str, object], tag: str, version: str) -> None:
     """Require the GitHub ``release`` event to publish exactly ``tag``.
 
@@ -210,19 +221,26 @@ def validate_release_event(event: dict[str, object], tag: str, version: str) -> 
     only when ``version`` is one; this package declares ``X.Y.Z`` versions
     only, so a release marked pre-release is always refused.
     """
-    _require(event.get("action") == "published", "the GitHub release event must be 'published'")
+
+    def _stop_unless(holds: bool, rule: str, message: str) -> None:
+        if not holds:
+            raise ReleaseEventRefused(rule, message)
+
+    _stop_unless(event.get("action") == "published", "action", "the GitHub release event must be 'published'")
     release = event.get("release")
-    _require(isinstance(release, dict), "the GitHub event carries no release")
+    _stop_unless(isinstance(release, dict), "release", "the GitHub event carries no release")
     assert isinstance(release, dict)
-    _require(
+    _stop_unless(
         release.get("tag_name") == tag,
+        "tag",
         f"the GitHub release names tag {release.get('tag_name')!r}, not {tag!r}",
     )
-    _require(release.get("draft") is False, "a draft GitHub release is never published")
+    _stop_unless(release.get("draft") is False, "draft", "a draft GitHub release is never published")
     prerelease = release.get("prerelease")
-    _require(isinstance(prerelease, bool), "the GitHub release does not say whether it is a pre-release")
-    _require(
+    _stop_unless(isinstance(prerelease, bool), "prerelease", "the GitHub release does not say whether it is a pre-release")
+    _stop_unless(
         prerelease == is_prerelease_version(version),
+        "prerelease-mark",
         (
             f"the GitHub release is marked pre-release but {version} is a final version"
             if prerelease

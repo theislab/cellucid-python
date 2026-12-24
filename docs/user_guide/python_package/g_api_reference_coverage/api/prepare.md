@@ -65,8 +65,11 @@ prepare(
     obs_colors=None,
     var=None,
     gene_expression=None,
+    layers=None,
     connectivities=None,
     neighbors=None,
+    spatial=None,
+    fullres_images=False,
     vector_fields=None,
     modalities=None,
     gene_identifiers=None,
@@ -121,9 +124,10 @@ path to write instead.
 | `obs`, `var` | `obs`, `var` (repeated text as categorical) |
 | `obs_colors` | `uns['<column>_colors']`, Scanpy's colors of each categorical `obs` column written (one a category, in its order; a MuData modality's own column `<modality>:<column>`, in that modality's `uns`); from `data`, the colors it holds for the columns written, those that cannot color them left out with a message; given, checked; `{}` writes none |
 | `gene_expression` | `X`: CSC when sparse, float32 (float64 for counts above 2^24) |
+| `layers` | `layers['<name>']`, each as `X` is stored: names of `data`'s layers (`["spliced", "unspliced"]`), `{name: matrix}`, or with a MuData of several modalities `{"rna": [names]}`; none by default ({ref}`layers-prepare`) |
 | `connectivities` | `obsp['connectivities']`, symmetric CSR float32 |
 | `vector_fields` | `obsm['<field>_<basis>']` for each embedding `X_<basis>` (`velocity_umap`) |
-| `modalities` | with a MuData, the modalities written, in order: several as a MuData of those, one as an AnnData |
+| `modalities` | with a MuData, the modalities written, in order: several as a MuData of those, one as an AnnData, its own `obs` columns beside the MuData's ({ref}`their names <one-modality-obs-names>`) |
 | `gene_identifiers` | keeps those genes, in that order |
 | `total_counts` | names the `obs` column of each cell's total count over all genes, recorded in `uns['cellucid']['totalCounts']` (`"over": "all genes"`); unnamed, a counts `X`'s row sums are written as `obs['total_counts']` (`"stored genes"`) ({ref}`total-counts-spec`) |
 | `total_counts_over` | what that column covers: `"all genes"` (None) or `"source panel"`, every gene of the source's gene panel, more than are stored but not the whole transcriptome (with a MuData, one value or `{"rna": "source panel"}`); refused without `total_counts` |
@@ -153,6 +157,12 @@ A loaded dataset in Cellucid: the sidebar controls the active view while the cat
 .. autofunction:: prepare
 
 .. autofunction:: restore_original_order
+
+.. autoexception:: ArgumentError
+   :show-inheritance:
+
+.. autoexception:: WriteError
+   :show-inheritance:
 ```
 
 (prepare-notes)=
@@ -168,10 +178,15 @@ the fields of cellucid-r's `cellucid_note` condition:
 
 | Attribute | What it holds |
 |---|---|
-| `component` | the `prepare()` argument the part belongs to (`"obs"`, `"gene_expression"`, `"connectivities"`); given, that argument replaces the part and the note is not said |
+| `component` | the `prepare()` argument the part belongs to (`"obs"`, `"gene_expression"`, `"connectivities"`); given, that argument replaces the part and the note is not said. Of an object shown, also `"uns"`, `"varm"` and `"varp"` |
 | `reason` | why, as a code (`"names-made-unique"`, `"no-encoding"`, `"one-matrix"`, `"one-graph"`, `"no-embedding"`, …) |
-| `elements` | where each part is in `data`, a tuple (`("layers['counts']",)`, `("mdata.mod['rna'].obsp['distances']",)`; the names themselves, for names made unique) |
+| `elements` | where each part is in `data`, a tuple (`("layers['counts']",)`, `("mdata.mod['rna'].obsp['distances']",)`; the names themselves, for cell or gene names made unique) |
 | `text` | the sentence, the record's message |
+
+An AnnData or MuData object shown from memory ({func}`~cellucid.show_anndata`,
+{func}`~cellucid.serve_anndata`, {class}`cellucid.jupyter.Widget`) says what it leaves out
+through the same logger, a column in the words `prepare()` says it in
+({ref}`what an object shown leaves out <what-an-object-shown-leaves-out>`).
 
 Every code, its meaning and which package gives it are listed in
 `prepare_note_reasons.json`, shipped with the package
@@ -196,7 +211,7 @@ kept = KeepNotes()
 logger = logging.getLogger("cellucid.prepare")
 logger.addHandler(kept)
 try:
-    cellucid.prepare("pbmc.zarr", format="zarr", data=adata)
+    cellucid.prepare("pbmc.zarr", format="zarr", data=adata, dataset_id="pbmc", dataset_name="PBMC")
 finally:
     logger.removeHandler(kept)
 left_out = [(note.reason, note.elements) for note in kept.notes]
@@ -216,21 +231,22 @@ Silence them, once checked, with
 - **Existing outputs.** Replaced only with `force=True`; a folder that is not a
   Zarr store is never replaced.
 - **Names.** Repeated cell or gene names are made unique (`MATR3`, `MATR3-1`)
-  and reported; keys and columns must be portable path components
+  and reported, the gene names as given kept in `var['cellucid_original_name']`;
+  keys and columns must be portable path components
   ({doc}`../../c_data_preparation_api/02_input_requirements_global`).
 - **Notes.** What `prepare()` changes of `data`, or does not read or write as
   `data` holds it, it says as a note of one line and goes on: names made
-  unique, a column of no AnnData encoding, a layer, `raw`, graph or `obsm`
+  unique, a column of no AnnData encoding, a layer not named in `layers=`, `raw`, graph or `obsm`
   entry not read (of an AnnData, a MuData's root or one of its modalities), a
   part of a record, colors that cannot color their column, a dataset with no
   embedding. A note about a part an argument replaces (`obs=`,
   `connectivities=`) is not said. Each note is a record of the logger
   `cellucid.prepare` with a reason code, the code cellucid-r's
   `cellucid_prepare()` gives the same case ({ref}`prepare-notes`).
-- **Values.** Expression and the graph must be finite and fit in float32;
-  embeddings and vectors fit float32, a row of NaN being a cell the array does
-  not place (written as given, not drawn in that embedding); `obs`/`var`
-  numbers may hold NaN but not infinities.
+- **Values.** Numbers fit in float32 and hold no infinity. NaN is a missing
+  value in the expression matrix, `obs` and `var`; a row of NaN in an embedding
+  or a vector field is a cell the array does not place (written as given, not
+  drawn in that embedding); the graph is finite.
 - **Cell order.** The cells are stored in priority order (`priority_seed`), so
   `anndata.read_h5ad` / `anndata.read_zarr` give them in that order;
   {func}`~cellucid.restore_original_order` puts them back in the order given.

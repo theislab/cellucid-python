@@ -56,7 +56,9 @@ engines" means those three.
    Python and R packages' servers add them to every answer of the app's own
    paths, and to none of their dataset routes
    ({ref}`server-isolation-headers`). The service
-   worker does not make the page isolated, and never answers a navigation.
+   worker does not make the page isolated: it passes on the host's own
+   answer to a page, and answers the start page itself only when the network
+   gives none, with the headers that page was kept with.
 3. **One list says which pages are served without them**:
    `pages_without_isolation_headers` in `cellucid-web-assets.json`, written
    by the generator from its one declaration
@@ -65,8 +67,8 @@ engines" means those three.
    and the proxy's rule is written from it. Those pages must stay outside
    the policies to do their work: Google's sign-in window (item 10), from
    which Google's script opens a window that must keep it as its opener,
-   and which frames Google's picker. The code cache never
-   answers a navigation, so such a page is always its host's own answer:
+   and which frames Google's picker. The code cache keeps no page but the
+   start page, so such a page is always its host's own answer:
    served without the headers, it is without them in the browser, on a first
    visit and on every later one.
 4. **The embedder policy binds a page whether or not the page is isolated.**
@@ -101,7 +103,9 @@ engines" means those three.
    reloaded: a worker's script goes to the network as soon as the service
    worker is unregistered, also from a page that worker still controls. A
    page that unregistered one, or that one still controls, registers no
-   code cache; the next visit does.
+   code cache; the next visit does. Where registering takes a removed one
+   back, because another tab still holds it (Chromium), the page unregisters
+   it again and leaves the code cache to a visit after that tab is closed.
 7. **The reachability probe has three answers**
    (`assets/js/data/sources/remote-file.js`, `hostAnswers`): the host
    answers and refuses other websites; the host cannot be reached; or, on a
@@ -223,6 +227,7 @@ engines" means those three.
 | A worker's script asked for by a page that the registered service worker does not control | Three engines, 2026-11-15 | It reaches the service worker in all three, a classic and a module worker alike; a `fetch` of the same page goes to the network. A worker's script is matched to the registration by its own address, not through the page's controller |
 | The same after `unregister()` | Three engines, 2026-11-15 | It goes to the network at once in all three, also from a page the unregistered worker still controls; the page loaded again has no controller |
 | The address a worker has when its script is answered with a kept `Response` | Three engines, 2026-11-15 | Chromium and WebKit: the address the kept answer was fetched at, so a worker asked for at `#second` reads no fragment, or `#first` when the copy was kept from a request at `#first`. Firefox: the address it was asked for at. With an answer written anew: the address it was asked for at, in all three |
+| The address a worker has when several are started together from one script | WebKit on a loaded node, 2026-12-23, 60 page starts each way, turn about | With the registered service worker answering: now and then that of another worker started with it, fragment included, though the answer is written anew; 15 of the 60 starts failed for it. With service workers blocked: its own, in all 60 starts (960 workers). So what travels in the fragment is the starter's, the same for every worker it starts then (`workers/worker-script.js` `handToWorkers`), and never one worker's own |
 | A page under no embedder policy starting a worker whose script a service worker answers declaring `require-corp` | Three engines, 2026-11-15 | It starts in all three (classic and module) |
 | That worker starting a worker of its own | Three engines, 2026-11-15 | From the network, on a host that declares no policy: refused in all three. From the service worker, which declares it: it starts in all three. So the code cache declares the policy on every worker script it answers, kept or not, and never on some |
 | The app on a host that sends no headers, on a visit under the code cache: the reader started from a kept script that declares the policy, and a worker started by the reader as its decode pool starts them | Three engines, 2026-11-15 (`tests/browser/code-cache.spec.mjs`) | The dataset opens and the reader's own worker answers, in all three |
@@ -359,10 +364,10 @@ repositories.
   that registers the code cache while a tab of the earlier visit, or a page
   in the back/forward cache, is still controlled by the service worker of
   other code takes that registration back in Chromium, as above. The new
-  page cannot see it: it is in no list a page reads. A worker started before
-  the code cache is active then reaches that worker and is refused with an
-  error, which the opening reports, or waits for the activation, which that
-  worker holds only while it is answering the other page.
+  page cannot see it before: it is in no list a page reads. What `register()`
+  resolves to shows it, its active worker of other code, and the page
+  unregisters it again at once. A worker started between the two reaches that
+  worker and is refused with an error, which the opening reports.
 - **A hard reload was not measured.** A page loaded that way has no
   controller; whether its workers' scripts still reach the registered
   service worker then, as they do from any other page it does not control,
@@ -396,8 +401,8 @@ repositories.
 
 ## The order it is switched on
 
-1. A build with everything on this page is pushed, and GitHub Pages serves
-   it. The app works as before: no host sends the headers yet.
+1. A build with everything on this page is live
+   ({ref}`web-app-goes-live`). The app works as before: no host sends the headers yet.
 2. A quarter of an hour passes: a browser or a CDN may hold the previous
    build's page for ten minutes, and that page has no guard.
 3. The proxy in front of the site adds the three headers to every answer
@@ -427,7 +432,7 @@ boot script removes it before any worker starts.
 | The reachability probe | `cellucid/assets/js/data/sources/remote-file.js` (`hostAnswers`, `hostRefusal`) | `cellucid/tests/host-refusal-contract.test.mjs` |
 | The memory measurement | `cellucid/assets/js/data/memory-budget.js` (`sampleMeasuredMemory`) | `cellucid/tests/memory-budget-contract.test.mjs` |
 | The pages served without the headers | `cellucid/scripts/generate-web-asset-inventory.mjs` (`PAGES_WITHOUT_ISOLATION_HEADERS`), `cellucid/cellucid-web-assets.json` | `cellucid/tests/web-asset-inventory-contract.test.mjs`, `cellucid/tests/browser-test-server-survival-contract.test.mjs` |
-| The headers the Python and R packages' servers send | `cellucid-python/src/cellucid/_server_base.py` (`CORSMixin.isolation_headers`), `cellucid-r/R/viewer-server.R` (`.isolation_headers`); the inventory's list in `cellucid-python/src/cellucid/web_cache.py` and `cellucid-r/R/web-cache.R` | `cellucid-python/tests/test_web_asset_delivery_contract.py`, `cellucid-r/tests/testthat/test-viewer-server.R` (one table of requests, `isolation_headers_conformance.json`, the same bytes in both), `cellucid-r/tests/testthat/test-web-cache.R`; the viewer specs (`tests/browser/viewer-*.spec.mjs`, `r-viewer-*.spec.mjs`, `mcp-local.spec.mjs`, `notebook-widget-jupyterlab.spec.mjs`) |
+| The headers the Python and R packages' servers send | `cellucid-python/src/cellucid/_server_base.py` (`CORSMixin.isolation_headers`), `cellucid-r/R/viewer-server.R` (`.isolation_headers`); the inventory's list in `cellucid-python/src/cellucid/web_cache.py` and `cellucid-r/R/web-cache.R` | `cellucid-python/tests/test_web_asset_delivery_contract.py`, `cellucid-r/tests/testthat/test-viewer-server.R` (one table of requests, `isolation_headers_conformance.json`, the same bytes in both), `cellucid-python/tests/test_web_asset_delivery_contract.py` and `cellucid-r/tests/testthat/test-web-cache.R` (the list itself); the viewer specs (`tests/browser/viewer-*.spec.mjs`, `r-viewer-*.spec.mjs`, `mcp-local.spec.mjs`, `notebook-widget-jupyterlab.spec.mjs`) |
 | The notebook widget's frame | `cellucid-python/src/cellucid/jupyter/static/widget.js` (`cellucid-r/inst/widget/widget.js`, the same bytes) | `cellucid/tests/browser/notebook-widget-jupyterlab.spec.mjs` |
 | An isolated page, end to end | | `cellucid/tests/browser/cross-origin-isolation.spec.mjs` |
 | The suite served either way | `cellucid/scripts/browser-test-ports.mjs`, `cellucid/scripts/serve-browser-tests.mjs`, `cellucid/scripts/run-browser-smoke.mjs`, `cellucid/tests/browser/helpers/isolation.mjs`, `cellucid/tests/browser/helpers/google-hosts.mjs` | `cellucid/tests/browser-test-port-contract.test.mjs`, `cellucid/tests/browser-test-server-survival-contract.test.mjs` |
@@ -442,7 +447,7 @@ boot script removes it before any worker starts.
 
 - {doc}`03_build_run_and_deployment`: what a host sends, and the code cache.
 - {doc}`14_testing_ci_and_release_process`: the suite served either way.
-- {doc}`38_decisions_testing_and_hosted_runners`: the build, the bundles and
+- {doc}`38_decisions_testing_and_hosted_runners/04_build_code_cache_and_tools`: the build, the bundles and
   the code cache.
 - {doc}`27_decisions_memory_model`: the measured memory of an isolated page.
 - {doc}`26_decisions_served_store_and_widgets`: the Python and R servers and

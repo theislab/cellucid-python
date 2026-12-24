@@ -94,7 +94,8 @@ Each filter row includes:
   - its tooltip reads `Turn this filter off` / `Turn this filter on`
 - a **text summary** (human-readable):
   - continuous range: `Field: min – max`, each bound to six significant
-    figures, so a typed or slider bound reads exactly as applied
+    figures, so a typed or slider bound reads exactly as applied; a bound at the
+    field's own lowest or highest is not said: `Field: from 50`, `Field: up to 12`
   - categorical hides: the smaller side named, `Field: hiding A, B, C, D` or,
     when fewer categories are shown than hidden, `Field: showing only A, B`
     (`Field: hiding every category` when none is) — at most four names, then ` +N more`;
@@ -109,8 +110,8 @@ Each filter row includes:
 
 :::{tip}
 **The row text is usually too long for the sidebar and is cut off with an
-ellipsis.** The full, untruncated text is the row's tooltip — hover the row to
-read it. This is also why a `(disabled)` suffix is often invisible; see below.
+ellipsis.** Point at the text to read it whole, or go to the row's checkbox with
+the keyboard ({ref}`names-shown-whole`). This is also why a `(disabled)` suffix is often invisible; see below.
 :::
 
 Disabled filters stay in the list. Internally their summary text gains a
@@ -155,6 +156,8 @@ When debugging, prefer **disable** first (safe and reversible). Use **remove** o
 Some filters show, in a column of their own at the row's right end (never
 cut off by a long description), the number of cells they keep, `12,345`;
 pointing at it says of how many: `12,345 of 56,789 cells pass this filter`.
+The number follows every move of a slider. Of how many is counted once the
+filters rest, a moment after the last move, when several of them are on.
 
 Interpretation:
 

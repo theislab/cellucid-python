@@ -71,7 +71,7 @@ A Compute action is an ordinary catalog action with `prepares: true`.
 - **`idle()` does not wait for a computation**; `whenPrepared()` does.
 - **A loaded history ends the work planned in the one it replaces**
   (`dispatcher.closePlanned`, a cancellation of kind `closed`), as closing
-  the dataset does; an undo, a redo, a jump and a tracker switched end
+  the dataset does; an undo, a redo, a jump and a history switched end
   nothing.
 - **What wave 1 added to the actions.** `compute.result` takes `top` and
   `component` and answers each element's `modality` and `axis`, a selection's
@@ -88,8 +88,8 @@ A Compute action is an ordinary catalog action with `prepares: true`.
   `raw.var` and `raw.varm`; an `x-array: 'var'` parameter names a column of the
   gene axis the step reads (`geneAxisSlot`: `raw.var` for a step on `raw.X`).
 - **`compute.result` says what its numbers are of** (`of: {fields, pages}`,
-  `methods/index.js` `resultGroups`): the obs fields its grouping inputs read (a
-  labeling, a cell's or a category's field), and the field or the highlight page
+  `candidates.js` `groupsNamedNow`), each by its name now: the obs fields its grouping
+  inputs read (a labeling, a cell's or a category's field), and the field or the highlight page
   its `cells` option named (the recipe keeps the scope's digest only, so the name
   comes from what was asked). A diagnostic's plot target carries the same `of`.
   The data guard reads it after the run (`app/agent/bridge/data-guard.js`
@@ -98,7 +98,14 @@ A Compute action is an ordinary catalog action with `prepares: true`.
   key, modality}`), the dataset's own without one, and a replay pairs a
   modality's arrays by slot and modality as a later step names them; it names
   the obs fields its groupings read (`labelings`), an Automatic one as it
-  resolved, which the data guard reads once the run ended. `shown: true` is
+  resolved, which the data guard reads once the run ended, and what each input
+  read by its role (`reads`: `{graph: {words: "obsp['connectivities']
+  (computed)", slot: 'obsp', key: 'connectivities', by: 'neighbors', of:
+  ['X_pca_harmony']}}`, `compute/describe.js` `recipeReads`: the words of its
+  recipe row, the element, the method that made it and the space that was
+  computed from, the nearest in its chain),
+  beside the data mapping's roles it followed (`followed`: "knn"), which name no
+  element and are what the step is compared by. `shown: true` is
   answered when the view in focus shows an embedding the result wrote after its
   landing (the first embedding computed on a file with none).
 - **What a step reads of `views`** is that the view it acted in is there
@@ -115,12 +122,15 @@ The results of computations a dataset is shown with are one state domain,
 Its value is plain JSON (`app/compute/computed-value.js`):
 
 ```js
-{ results: [{ id, method, asked: { type, v, params }, recipe,
-              elements: [{ slot, key, modality, role, structure, digest, about }], summary }],
+{ results: [{ id, code, method, asked: { type, v, params }, recipe,
+              elements: [{ slot, key, modality, role, structure, digest, about }], summary,
+              own?: { [input role]: { field, values, categories } } }],
   inputs:  { [id]: { method, recipe } } }
 ```
 
-A result is named by the hash of its recipe. It is listed with the elements
+A result is named by the hash of its recipe (`id`), and its values by the code
+behind them too (`code`: {ref}`compute-record-result-code`), so a step made after a
+method was mended holds another value than one made before. It is listed with the elements
 it still presents: another result made under one of its keys takes that key,
 and a result left with none is listed no more. `inputs` keeps the recipe of
 every result the listed ones were computed from that is listed no more, so
@@ -128,6 +138,65 @@ any of them can be made again. The value holds no array of values and
 nothing a machine decides (where the bytes are, whether they are in this
 browser), so two machines hold the same value, and the same hash, for the
 same state.
+
+**A result of a person's own field** (one made from highlight pages, merged,
+duplicated, or pushed from a notebook). The recipe names what it read by its
+digest, `from: {own: <digest>}` (`recipe.js` `INPUT_FORMS`): the SHA-256 of the
+field's codes on the run's cells and its category names, or of a numeric field's
+values there (`own-fields.js`). The recipe holds the field's name beside it, as
+it holds a column's, so the same labels on the same cells under the same name are
+one result, whichever field holds them. `own` notes, for each input that read such a
+field, the field's id (null where no field of the person's held the labels), the
+digest of its codes without the names, and what its categories were called. It is
+what the recipe cannot say: whether the field is still the one read, under
+another name, or another field. The plan reads the field from the page; making a result
+again takes the field of that digest, then a column of the file (a saved AnnData
+opened again), then the labels the History keeps for the step.
+
+**What a result was asked of, as it is called now** (`candidates.js` `askedNow`:
+**Run again**, and a result made anew because it is out of date). An option that
+names a field of the person's own is followed by the field's id in `own`, and its
+categories by their place. The cells a result was computed on are only a digest in
+its recipe, so where categories of a field named them the result notes that field
+and its categories too (`cellsBy`: a field of the person's own by its id, a column
+by its key). A root or a restriction in a column of the dataset is followed by the
+stored category, which the recipe holds. The data guard names a result's groups by
+the same rule (`groupsNamedNow`), so what it checks and says is a field the person
+can see.
+
+**What a person reads of a field** is what the page calls it (`candidates.js`
+`nameShown`, and `shown` of each candidate): the form's lists with what Automatic
+reads, its status line and (i), the cautions of two fields that split the cells
+alike or of samples that share a donor, and a refusal with the fields it offers.
+What a step and a recipe hold is the name a computation knows the field by
+(`fieldNames`): the dataset's key, so one recipe is one result whatever the column
+is called. An action takes either (`fieldNamed`). A result's details say what it
+read by the dataset's key, as its line of code does.
+
+What is drawn by such a result's groups follows one rule (`own-groups.js`
+`ownGroupsNow`: the PAGA graph on the plot, a diagnostic, a plot ordered by a
+dendrogram): the field noted, while its codes on the result's cells have the
+digest noted, else another field that says the same of them; category `k` of the
+run is its category `k`, under the name it has now. With neither, nothing is
+drawn by group and a line says so: the PAGA graph is left out, a diagnostic
+shows every cell together, a plot is ordered as without the dendrogram.
+
+**A column of numbered clusters follows the same rule**
+({ref}`below <compute-clusters-came-out-different>`). Another run may put its clusters
+under the key a result read, with as many numbers. So the result notes the digest
+of the clusters it read (`clusters`, by input; on `cellsBy` for what named its
+cells), and `clusters-read.js` `showsGroupsRead` says whether the column still
+shows them. While it does, each is called what the page calls it, its column read
+or not (`calledNow`). When others take the column, or it goes, the result keeps in
+that step what they were called last (`keptNames`), since the page forgets the
+names with the clusters. Every reader asks this: the cell types of an interaction,
+a diagnostic, the PAGA graph, the dendrogram of a plot and the names of
+`askedNow`. The result's reasons say that its groups were replaced, and it is not
+asked again on the others: **Run again** is off with the reason, in the list and at
+the step in the history (`stepAgain`), Carry over leaves it out, and a run that
+would make it first is refused (`rerun-clusters-changed`). A PAGA or a dendrogram
+that came with the file has no such note: it is of the file's own column, never of
+a computed one that stands in its place.
 
 `app/compute/computed-data.js` holds two sets: the state's (the value) and
 what the reader presents. They differ only while a history move is under
@@ -142,9 +211,13 @@ answered in one place (`make(id)`, the reader client's not-made handler),
 which has it made by the maker the run provides and mounts again, so no
 caller of the reader knows a result can be missing.
 
+An array leaves by one road (`present`): the data mapping and the views move
+off it, one mount presents the rest, the page follows. A landing that replaces
+a result, a removal and a settle all take it.
+
 What the page offers of it: `land(prepared, {show})` for any action that
-touches `computed`, `remove(ids)` (which moves the data mapping and the
-views off the arrays first), `statusOf(id)` (`{made, reason, bytes,
+touches `computed`, `remove(ids)`, `holders()` (every result that holds keys,
+those of runs under way among them: `expect(results)`), `statusOf(id)` (`{made, reason, bytes,
 digests}`, with `stored: true` for a result the open file holds), `value()`,
 `mounted()`, `subscribe(fn)`, and `provide({make, lands})`, the seam the run
 fills.
@@ -172,7 +245,11 @@ schema by `namesMapped`).
   read and what a comparison reads of it are the same arrays by construction. A
   run kept to the highly variable genes names the column the data mapping it
   read marks them with (`var/highly_variable_2`), so it goes out of date when
-  another selection is computed under that key. A domain a step neither read nor
+  another selection is computed under that key. A step that made a result reads
+  each field of the cells the result was computed from (`methods/index.js`
+  `fieldsReadBy`), an Automatic one as it resolved, and one of the person's own by
+  its id: cells that change category there put the step out of date, and a rename
+  does not (`state/domains/field-overlays.js`). A domain a step neither read nor
   changed is at hand to neither: an action whose names resolve in a domain
   declares it among its inputs (every catalog action that does reads or changes
   the mapping).
@@ -189,18 +266,33 @@ schema by `namesMapped`).
   | a gene selection left to Automatic with none computed | `highlyVariable`, `expression`, `modality` |
   | gene families, by the mapped gene names | `geneNames`, `expression`, `modality` |
   | a result read made first on the mapped modality | `modality` |
-  | the cells the view in focus shows | `params.js` `visibleCellsFollow` (below) |
 
   A plan that followed no role read none of the mapping. Before, a run on a named
   matrix followed nothing and was compared by the whole mapping (an embedding
   turned on marked it out of date), while a run left to Automatic followed
   `expression` alone and missed its modality, its log1p and the gene names its
   families were matched by.
-- **The visible cells are read by one rule** (`definitions/params.js`
-  `visibleCellsFollow`), for every action that takes them and for a
-  computation's plan, from the same values (the plan reads the view in focus's
-  filters as the `filters` domain captures them, `captureViewFilters`, in the
-  same ordered stage the step's reading is taken in). It answers the mapping's
+- **A result holds the cells it ran on** (2026-12-23, owner; {ref}`a-result-keeps-its-cells`).
+  `compute.<method>` and `analysis.run` capture which cells the view showed
+  (`captures: VIEW_SHOWN`: `filters`, `visibility`, `views`): recorded for a
+  replay, followed by nothing, so hiding cells makes no result out of date, applies
+  no step again and leaves what was made from it. A result of other cells than are
+  shown is a fact beside its state, never one of the states (`results.js`
+  `otherCells`, `cells-taken.js` `cellsApart`): it is told by the set's size first and
+  its digest only where that is the same, and by the cells the view showed
+  (`MountedResult.cellsShown`) where a modality measured only some of them. Before,
+  hiding a cluster to look at the rest put every step computed on the visible
+  cells out of date, and the next run made the whole chain again.
+- **A result says what it was made first for** (2026-12-23;
+  `MountedResult.neededBy`: `compute.umap`). A graph, a latent space or a diffusion
+  map is computed on the way by its structure (`role: 'intermediate'`), whether a
+  person ran it or another action required it, so a notebook's `pull()` named none
+  of them among what it leaves. It names those with no `neededBy`. A step applied
+  again keeps what its record says; a run that finds the result there records
+  nothing, so a graph made for a UMAP and asked for afterwards stays the UMAP's.
+- **The visible cells a step follows are read by one rule** (`definitions/params.js`
+  `visibleCellsFollow`), for every action whose result follows them (a highlight
+  of them, Show or hide every category). It answers the mapping's
   roles (`latent` while an outlier filter of the view in focus is on; `modality`,
   `geneNames`, `expression`, `log1p` while a gene's range filter is on), the
   latent array (`arraysOfVisibleCells`: the mapped latent space while an outlier
@@ -208,34 +300,29 @@ schema by `namesMapped`).
   the domains read: always the open cells, the filters, the cells hidden by hand
   and the views; the data mapping while a role is followed, the expression values
   while a gene's range hides cells, the fields and labels while a filter names a
-  field. `tookVisibleCells(found)` tells a step that took them,
-  `visibleCellsFound(found)` reads the rule from the state the step found. A step
+  field. `followsVisibleCells(of)` tells a step that took them and does not
+  capture them, `visibleCellsFound(found)` reads the rule from the state the step found. A step
   that made a result reads, beside its recipe's inputs and its own keys, what is
   under the keys of the arrays it names (`computed-value.js`
-  `computedPartRead`). The actions on the visible cells name what they read the
-  same way: an analysis run on them (`analysis.js` `arraysOfSettings`, through
-  `marker-options.js` `readsVisibleCells`, the one rule `form-based-analysis.js`
-  asks too), a highlight of categories or of a range, Show or hide every
-  category.
+  `computedPartRead`).
 - **What an analysis run follows of the mapping**: its genes' roles (modality,
-  gene names, matrix, log1p, highly variable genes) and, when its options read
-  the visible cells, what those follow by the one rule, taken as the run starts.
+  gene names, matrix, log1p, highly variable genes).
   It declared `latent` always before, so a latent space mapped since made every
   run out of date whatever its cells.
 - **What a step records it took.** An action whose steps take only some of what
   it declares says which (`reading(params, before)`, a key of the catalog, from
   its parameters and the state it found), and the history records those alone,
   as a prepared action's plan narrows its reads; it is checked to be among the
-  declared inputs. The analyses say it from their settings (`readsVisibleCells`):
+  declared inputs. The analyses say it from their settings (`tookTheVisible`):
   the view's filters, its cells hidden by hand and the view itself only for
-  options on "Visible cells"; never for opening an analysis, choosing its pages,
+  options on "Visible cells", or on Automatic while the view hides any; never for opening an analysis, choosing its pages,
   or Quick and Detailed. The answer is the step's record, so the history's tools,
   the session and the packages see what it read.
 - **A part a step reads through its cells is what decides them**, never a name,
   a color or an order:
   - *Fields and labels* (`field-overlays`): a step reads the fields its
     parameters or settings name (`of.arrays`, resolved by the name it found them
-    under) and, for a step that took the visible cells, each field and gene a
+    under) and, for a step that follows the visible cells, each field and gene a
     filter of the view hides cells by; of each it compares whether it is deleted
     (and for good) and, for a user field, its kind and values (codes, values, or
     the field a copy reads), never its name, its categories' labels, its palette
@@ -254,16 +341,20 @@ schema by `namesMapped`).
   - *Highlight pages*: the cells of the pages (each page by id, its groups
     switched on by id, their cells), never names, colors, labels, order or the
     page shown.
-  - *Expression values*: a computation reads the target, and the whole value
-    where a gene's range filter decides the visible cells it took (a switch
-    turned moves the cells the range keeps). A highlight of the visible cells
+  - *Expression values*: a computation reads the target. An analysis reads the part its
+    options read genes in, which it declares once for its form and its step
+    (`analysis-modes.js` `values`): the target for one that tests counts
+    normalized and log1p whatever is shown (Marker genes, Differential
+    expression, Dot plot, Gene signature), nothing for one that reads values as
+    stored or no gene (replicates, UCell, Enrichment, Composition), the whole
+    value for one that reads them as shown (Correlation of a gene). A highlight of the visible cells
     reads them only where a gene's values decide what it took.
   - *The data mapping*: a step that says nothing it followed and took the
     visible cells (a highlight of them) follows what those follow and what a gene
     it names is read through.
   - *The open cells* (`cells`): a computation reads `open` alone (its values are
     its source's), as does a highlight of the visible cells that no gene's values
-    decide; how many cells genes were read for decides only the genes' values as
+    decide, and an analysis that reads no gene; how many cells genes were read for decides only the genes' values as
     shown.
 
 ##### What a session file says is out of date
@@ -271,10 +362,10 @@ schema by `namesMapped`).
 A session file carries the history's own reading of what is out of date, so
 Python and R read it rather than compare values themselves.
 
-- **The manifest's `stale`** (the history model's `Session.stale`, model
-  version 4): every step stale at its tracker's head in the file, tracker by
-  tracker in the file's order, then in path order. Each is a `StaleStep`
-  `{tracker, step, cause, inputs}`, and each input a `StaleInput` `{input,
+- **The manifest's `stale`** (the history model's `Session.stale`):
+  every step stale at its history's head in the file, history by
+  history in the file's order, then in path order. Each is a `StaleStep`
+  `{history, step, cause, inputs}`, and each input a `StaleInput` `{input,
   cause, during, reason}`: the input that changed (a state domain, or `history`
   for the branch a kept view shows), the step since which it is not what the
   step read, whether it changed while the step's result was computed (its cause
@@ -283,16 +374,16 @@ Python and R read it rather than compare values themselves.
   is stale (`history-file.js` `staleOf`, as `computed`), so a file of a history
   no comparison makes stale, and every starting view the datasets publish, is
   byte for byte as before.
-- **One rule, one home.** `app/history/provenance.js` `staleSteps(tracker,
+- **One rule, one home.** `app/history/provenance.js` `staleSteps(history,
   headId, options)` turns `staleOnPath` into those records; `stalenessOptions`
   says once what staleness asks of a history (captures, prepares, the owners'
   parts, a kept view's branch), and the history's own actions use it. A writer
   is given the reading and never computes its own. A Save or a Share
-  (`share-scope.js` `writeSharedHistory`) asks `history.staleAt(tracker, head)`
-  at the head the file shows of each tracker (a tracker cut to some branches may
+  (`share-scope.js` `writeSharedHistory`) asks `staleAt(history, head)` of
+  `history.readWhole()`, read with the snapshot it writes, at the head the file shows of each history (a history cut to some branches may
   show another head than the history) and writes `sharedStale(shared,
   staleAt)`; a state shared alone holds none. It is read on the history's own
-  trackers and pool: a share stores some values under other hashes (results left
+  histories and pool: a share stores some values under other hashes (results left
   out, times mapped), which name the same parts, and only the history holds the
   parts' cache. A library export (a saved state of this browser written as a
   session chunk, with no history in memory) reads it by the same rule over the
@@ -301,8 +392,8 @@ Python and R read it rather than compare values themselves.
   `stale` with no default, so no writer says "nothing is stale" by omission.
 - **Checked whole, in three languages.** `validateSession` (`checkStale`),
   Python's `_history_rules._check_stale` and R's `.history_check_stale` refuse a
-  stale list that does not hold on the file's steps: a tracker it does not hold,
-  trackers or steps out of order or twice, a step off the path to its head or no
+  stale list that does not hold on the file's steps: a history it does not hold,
+  histories or steps out of order or twice, a step off the path to its head or no
   longer applied, no input, inputs out of order or twice, an input the step did
   not read, a cause off the path or the step itself, `during` that disagrees with
   where the cause is, `history` with a cause, a step cause that is not the
@@ -310,7 +401,7 @@ Python and R read it rather than compare values themselves.
   no stale step leaves it out). The web reader leaves unchecked
   an entry naming a domain this version lacks (another version's reading) and
   derives staleness itself.
-- **The packages read it.** Python's `tracker.stale()` answers `[{"step",
+- **The packages read it.** Python's `history.stale()` answers `[{"step",
   "cause", "inputs", "reasons"}]`, `step.stale` `{"cause", "inputs", "reasons"}`
   or `None`, the step table's `stale` column follows it, and `session.stale`
   holds the records; R's `cellucid_stale()` answers `list(step, cause, inputs,
@@ -328,11 +419,11 @@ into each state's canonical form (`history.js` `canonicalIds`).
 `foreignActions(stamps, catalog)`). For a step it answers the sentence when this
 catalogue cannot replay it as recorded (a type it lacks; a version newer than its
 own; the version it is at, which the file did not stamp or stamped with another
-parameters shape), else null. An import (`importTrackers`' `stamps`) keeps those
-steps in memory by tracker and step id (its Recently deleted too), counts them in
+parameters shape), else null. An import (`importHistories`' `stamps`) keeps those
+steps in memory by history and step id (its Recently deleted too), counts them in
 its notice ("2 steps: Recorded with another version (0.9.8): shown, not
 replayable."), and restores their values; a replay of the file
-(`readReplayPlan`'s `stamps`) or of the imported tracker, and a delete's
+(`readReplayPlan`'s `stamps`) or of the imported history, and a delete's
 re-apply, keep each one flagged with the sentence and never dispatch it.
 
 ### Decisions and why
@@ -348,25 +439,42 @@ reader of this page needs, in short (2026-11-15 unless the row says 2026-11-17):
 | Staleness by part of a keyed domain | With every result in one `computed` value, comparing whole values would show only the latest Compute step as out of date, and any later result would read as a change of every earlier step's input. The step record, the history model and the session file are unchanged: the owner answers from the step's own facts | A second record of what a step read |
 | A `prepares` action may declare a domain it also touches (`computed`, `mapping`, `filters`, `views`) | Such an input is compared with the value the step landed on and, from the value it left, with the head | A catalog rule that forbade what every method does |
 | What a step's parameters name is read from the parameter schema, by the one walk a replay maps names with | No action is listed anywhere: a coloring, a filter, a view's embedding, `mapping.set`, a method's inputs and `compute.remove` are found by it, and so is an action added later | A list of actions that name an array |
-| A replay's renamed arrays live in the mapping the replay applies while it runs, never in the mapping a tracker keeps | A pair holds only from the step that made the array; a kept list would be applied from the first step by the next replay, and would change the session's model in three repositories | `arrays` in the model's `Mapping` record |
+| A replay's renamed arrays live in the mapping the replay applies while it runs, never in the mapping a history keeps | A pair holds only from the step that made the array; a kept list would be applied from the first step by the next replay, and would change the session's model in three repositories | `arrays` in the model's `Mapping` record |
 | A loaded history ends the work planned in the one it replaces | A computation under way was planned on a state of a history that is gone; landing in the loaded one, it would be a step nobody asked for there, on inputs it never held, written into a saved state the load continues | Letting the result land in the loaded history flagged out of date |
 | A step applied again in place (a deleted step's dependant) never computes and adds no required step | A delete's walk rewrites records in place: a step before the one it rewrites has no place in it; and a delete must not turn into minutes of work | A re-apply that adds steps or runs kernels while it walks the tree |
 | (2026-11-17) The part of `views` a step read is that the view it acted in is there, not that view's entry | A computed UMAP that became the view (Show when done) marked the gene selection, PCA and neighbors computed on the visible cells out of date ("Views changed"), and the UMAP "input changed" | Comparing the view's whole entry |
 | (2026-11-17) A step of `compute.*` reads the `target` part of `expression`, recorded only when the plan's values normalise | Turning normalize or log1p on or off changes no Prepare result; another target does | The whole expression value as an input of every Compute step |
 | (2026-11-17) An outcome's arrays omit `modality` for the dataset's own element | Every recorded outcome and reader keeps its shape | `modality: null` everywhere |
-| (2026-11-17) `analysis.open` is at version 3; versions 1 and 2 upgrade unchanged | Its row names follow the families that have a method | A new action a family |
+| (2026-11-17) `analysis.open` is at version 3; versions 1 and 2 upgrade unchanged (superseded on 2026-12-20: a step of versions 1 and 2 is shown, never replayed; {doc}`../33_decisions_actions_domains_and_history`) | Its row names follow the families that have a method | A new action a family |
+| (2026-12-23) A list and a sentence name a field as the page does; a step keeps the dataset's key | A person who renamed `leiden` to "My clusters" found "My clusters" in every list of the panel but Compute's, and a refusal there named a field the page no longer shows | The new name in a recipe: a rename would make every result another one |
 
 #### The `computed` domain
 
-All of 2026-11-15.
+All of 2026-11-15, but where a line says another date.
 
+- **A result notes the person's own field it was computed from, beside its
+  recipe** (2026-12-22). A recipe that named the field by its id would make labels
+  pushed again a second result; one that names it by its labels cannot tell a
+  rename from another field, so what a result is by could not follow its field. With the
+  note, what is by group takes the names the field and its categories have now,
+  and stops where a cell has another category. The name at the run stays in the
+  recipe, so a run after a rename is a new result of the same numbers.
+- **A field's category names are in the digest** (2026-12-22): results hold them
+  (a graph's groups, a dendrogram's leaves), so one result cannot stand for two
+  namings.
 - **A move adds first and drops last.** The domains after `computed` name
   its arrays as the file's own, with no value of their own changed. Dropping
   at the restore would leave the data mapping naming an array that is gone
   until its own restore; adding at the settle would have it restore onto an
   array that is not there yet. A layout whose array is dropped is refused
   while it is enabled, a default or shown, and with this order that never
-  has to happen.
+  has to happen. A result one of whose keys the target's takes keeps its
+  others until the settle (`unionOf`, 2026-12-22): a mapping run again with
+  another embedding replaces the first under the labels' key, and undoing it
+  found the second one's embedding gone while it was still enabled.
+- **A landing withdraws as a removal does** (2026-12-22). A result replaced
+  under one key takes its others with it, which no key of the new one is
+  under: a layout or a mapped graph on one of them named what was gone.
 - **Nothing that reads is awaited inside a mount.** Mounts take turns. The
   page's side of one is synchronous; what must be read because of it (a view
   showing an embedding another array replaced, the mapped graph) follows
@@ -395,12 +503,54 @@ All of 2026-11-15.
   own domain, put back after `computed`, does (the move itself reads no
   column). Carrying a hidden category over by its label was weighed and
   dropped: cluster 3 of another run is not cluster 3.
+(compute-clusters-came-out-different)=
+- **What is said of numbered clusters is said of one run's.** A session that
+  holds recipes only, opened where a method's code differs, has its clusters
+  computed with other values. Its filter on cluster 3, that cluster's color and
+  the name "T cell" given to it would then stand on other cells, and nothing
+  would say so. So a value that names a numbered cluster names the digest of
+  the values it is of, and where the clusters here are others it is left out,
+  in one sentence: `The filter on "leiden" is left out: its clusters came out
+  different here.` A highlight keeps its cells and its label, which are what
+  the person marked, and names the cluster no more. Compared with the digest
+  the state's result names, a name given to the clusters computed here would
+  be dropped at the next opening, since the state goes on naming the values
+  it was saved with; the digest is therefore on what was said, not on the
+  result. A labeling of names (cell types carried over, predicted or spread)
+  applies by its names, whatever cells they are on now: "B cell" means the same
+  in any run. The method says which of the two it writes (`groups` on the
+  output), and a labeling that carries another's categories is of numbers
+  where that one is. Matching the clusters of one run to those of another by
+  the cells they share was dropped: a cluster that split in two has no one
+  match, and a filter moved by a guess is worse than one left out.
+- **What an option names of numbered clusters is one run's too**
+  (`app/analysis/options/named-groups.js`; {doc}`../37_decisions_analysis`,
+  {ref}`the analyses' <analysis-option-names-category-gone>`). A Compute form keeps
+  the digest beside its draft, and says that the clusters of a root or of a
+  refinement are others before it asks for a price. A recipe needs no digest of
+  its own: it names the result it read, whose element names the values. Once
+  another run has put other clusters in their place, it is made again on the
+  ones it read, computed first as they were
+  ({ref}`compute-record-remade-from-replaced`), never on the new ones; where they
+  come out different it is not made (`rerun-clusters-changed`), since the
+  pseudotime would start at other cells under the name of the old root. A
+  recipe that reads every cluster (PAGA) and whose clusters are the same
+  result's, come out different, is made again on them, and says that its input
+  changed. What a result says
+  of its own clusters, once others stand in their place, is above: it notes their
+  digest (`clusters`), as an option and a filter do.
 - **A result that was made is the same array.** The reader reports a key as
   replaced whenever what reads it changes, also when a result that stood in
   gets its values. The page treats a key as replaced only when another
-  result is under it or the same result holds other values than were
-  presented or than the state names. Otherwise the very load that had the
-  result made would be cancelled as superseded by it.
+  result is under it or the same result holds other values than the last
+  that were here, the only ones the page can have read. Otherwise the very
+  load that had the result made would be cancelled as superseded by it. The
+  values the state names do not count: a session or continued work whose
+  result other code makes differently was closed without a word, since its
+  coloring was that load. It opens with the values made here; the making's
+  card ends with "Different from the saved values", and the Computed list says that the
+  values changed. The column is read by the categories just made, which may
+  be others than the state's.
 - **A file's own fields never move.** A computed column is listed after the
   file's and before a person's own in every view's list, whatever its kind,
   in the order its result was mounted, on a mount and after the cells are
@@ -430,12 +580,14 @@ All of 2026-11-15.
   named nothing, and the `cells.open` step recorded the results as gone.
 - **A result the open file holds is the file's.** A copy saved with its
   computed results records them in `uns['cellucid']['computed']` (each id
-  with the keys written), which the reader reads at opening. A state that
-  names one of those results on that file (a session restored onto the copy)
+  with the code of its values and the keys written), which the reader reads at
+  opening. A state that names one of those results by the same code on that file
+  (a session restored onto the copy)
   is not mounted over the file's arrays: the elements the file holds are
   left out of the mount, the result counts as made (`statusOf` says
   `stored`), every reference by key reads the stored array, and when the
   state names the result no more the array stays, as any array of the file.
+  One that names it by other code shows its own values in the element's place.
   The value is unchanged, so the session's hashes are the same on the copy
   as on the original. Weighed against mounting under another key (two
   columns of the same values, and every step that names the key would name
@@ -492,7 +644,7 @@ All of 2026-11-15.
   `ANALYSIS_MODES`); the parameters of `analysis.quick.set` and
   `analysis.detailed.set` are built from it, and `analysis.open`,
   `analysis.pages.set` and `analysis.window.copy` name what such an analysis
-  reads when it is opened. A Quick or Detailed step on a computed column is
+  reads when it is opened in a window or given pages. A Quick or Detailed step on a computed column is
   out of date once the column is replaced, and both follow `field:changed`,
   so a column computed again under the same name is shown at once.
 - **A data change never rewrites what a person chose of the data**
@@ -510,6 +662,16 @@ All of 2026-11-15.
   settle it kept the ended `cells.open`'s heavy-work question and handed it
   to any result made later, and the reader went on presenting whatever
   stood beyond the carried set.
+- **The computed results are back before the names given to them**
+  (2026-12-23). A name, an order or a color of numbered clusters holds only
+  where the column is known to show those clusters
+  (`state/domains/fields.js` `adoptNumberedGroups`), and a reading lists the
+  dataset's fields anew, with nothing said of them. So the carry gives the
+  computed results, the fields and the highlights back first (`giveBack`), and a session,
+  which opens its cells and then puts back only the domains that differ from
+  what is shown, has what the reader presents mounted again in between
+  (`computed.readAgain`). Without it the names were dropped, and the notice
+  said that the clusters had come out different.
 - **References.** The tab refers to every result any step of the open
   history names, so undo, redo and a restore from Recently deleted find the
   bytes. A saved state keeps what a person asked for wherever a step names
@@ -524,7 +686,8 @@ All of 2026-11-15.
   `var/highly_variable_2`, and another selection under that key left it up to
   date. One function for both (`arraysOfStep`) makes them the same arrays.
 - **A computation's plan records what it read, the visible cells included, and
-  its roles as it reads them** (2026-11-20). `positionsOf('visible')` recorded
+  its roles as it reads them** (2026-11-20; since 2026-12-23 it records which
+  cells the view showed and follows none of what hid the others). `positionsOf('visible')` recorded
   the filters, the hidden cells and the views only, so a run on the visible cells
   stayed up to date when another latent space was computed under the mapped key
   with an outlier filter on. The roles are decided as the plan reads them, not
@@ -566,7 +729,7 @@ All of 2026-11-15.
   from the later step that changed its cells. Porting the owners' parts to
   two languages would make three homes of the rule and could not work on a
   session shared as its steps only, which holds no values to compare; a field on
-  the model's `Tracker` or `Step` would make every autosaved record carry
+  the model's `History` or `Step` would make every autosaved record carry
   derived state that a move makes wrong. The reading is taken at the head the
   file shows, on the history's own values, and each input carries the app's
   sentence, as a step carries its label, so the words have one home.
@@ -620,7 +783,7 @@ these.
 | What | Why it went |
 | --- | --- |
 | A progress callback into the dispatcher | It shows none and nothing would have read it: the work's owner reports progress where it is shown |
-| Array pairs kept in the tracker's mapping | Wrong for steps before the one that made the array, and a model change in three repositories |
+| Array pairs kept in the history's mapping | Wrong for steps before the one that made the array, and a model change in three repositories |
 | One function of a value and a step for a part (`readPart(value, views)` widened) | A comparison kept by step would be wrong after a step's record is rewritten in place; "which part" first and "that part of a value" second is kept by two hashes and a small key |
 | The cause of an out-of-date input as the first step that moved it away | For a result replaced and made again under its key it named a change that was undone; the cause is the step since which the input has not been what was read |
 | Telling the dataset by its adapter | Right until the cells were read again (Decisions) |
@@ -646,7 +809,7 @@ these.
   an action and not yet kept is not in it.
 - **Three kinds of history defect found only beyond the seeds the suite
   runs** (a 9,000-seed run of the property test, on the code before this
-  work too) are not fixed: a step in a turn its tracker does not hold; a
+  work too) are not fixed: a step in a turn its history does not hold; a
   group cutting a turn after `group.create`; a gesture's first value held in
   the pool until the next prune. Three that the widened test brought
   inside the suite's 2,100 seeds were fixed with it (a branch delete that
@@ -657,9 +820,9 @@ these.
 #### The `computed` domain
 
 - **A result the open file holds is taken on the file's word**
-  (`uns['cellucid']['computed']`: the id and the keys). A file edited since,
-  with the record kept and the column dropped, is not noticed; and a file
-  that stores a key under another result's id, or under none, keeps its own
+  (`uns['cellucid']['computed']`: the id, the code and the keys). A file edited
+  since, with the record kept and the column dropped, is not noticed; and a file
+  that stores a key its record does not name keeps its own
   array and refuses a computed one under that key (the state's `computed` is
   then not restored, and the load says so). Checking digests at opening
   would read every such array.
@@ -717,15 +880,19 @@ these.
 | A delete's re-apply | `app/history/delete-restore.js`, `app/history/history.js` (`reapplyMs`) | `history-v2-restore`, `compute-history-contract` |
 | What a step reads of the views and of the expression values | `app/state/domains/views.js` (`viewShownRead`), `app/state/domains/expression.js` | `history-stale-per-input` |
 | The value | `app/compute/computed-value.js` | `computed-domain-contract` |
+| A person's own field as an input | `app/compute/own-fields.js`, `app/compute/own-groups.js`, `app/compute/recipe.js` (`INPUT_FORMS`), `app/compute/resolve.js`, `app/compute/methods/index.js` (`fieldsReadBy`), `app/state/domains/field-overlays.js` | `compute-resolve-contract`, `compute-methods-contract` (every method that takes a field, run by a column and by a copy of it), `compute-history-contract`, browser `compute-own-fields.spec` |
+| Which numbered clusters a result read | `app/compute/clusters-read.js`, `app/compute/own-groups.js` (`keptNames`, `columnNow`), `app/compute/candidates.js` (`askedNow`, `clustersReplaced`, `columnsReplaced`), `app/analysis/shared/dendrogram-order.js` | `changed-clusters-contract`, `analysis-communication`, `dendrogram-order-contract`, browser `paga-overlay.spec`, `compute-rows.spec` |
+| The order the cells' values reach a run in | `app/compute/run-order.js`, `app/compute/obs-read.js`, `app/compute/chain.js` (`givenAt`) | `compute-cell-order-contract` (every method, on every order a page can hold the cells in), `kept-code-fingerprints-contract` |
 | The page's computed data | `app/compute/computed-data.js` | `computed-domain-contract` (a move, a re-read, a load over a real computation, a result the file holds), browser `computed-domain.spec` (on `compute.neighbors`, `compute.leiden`, `compute.umap`, `compute.remove`) |
 | The owner; the mapping by roles | `app/state/domains/computed.js`, `app/state/domains/mapping.js` (`MAPPING_ROLES`, `partRead`, `part`), `app/actions/domains.js` (`DERIVED_DOMAINS`) | `computed-domain-contract`, browser `state-domains-roundtrip.spec` |
+| What is said of clusters that came out different | `app/state/domains/fields.js` (`groupsRef`, `showsGroupsOf`, `adoptNumberedGroups`), `app/state/domains/left-out.js`, `app/compute/computed-data.js` (`numberedGroupsOf`), `app/history/history.js` (`restoreTo`, `showLoaded`), `app/compute/resolve.js` (`requireSameClusters`) | `changed-clusters-contract`, browser `computed-session.spec` |
 | Fields entering and leaving the lists | `app/state/managers/field/dataset-fields.js` (`adoptObsFields`) | `computed-domain-contract`, browser `compute-first-class.spec` |
 | References | `app/compute/refs.js`, `app/history/dataset-history.js`, `app/history/autosave.js` | `computed-domain-contract`, browser `compute-long-day.spec` |
 | The session fingerprint | `app/session/session-context.js` (`verifySessionFingerprint`) | `computed-travel-contract`, browser `computed-session.spec` |
-| What a session file says is out of date | `app/history/provenance.js` (`staleSteps`, `stalenessOptions`, `staleOfRecords`), `app/history/history.js` (`staleAt`), `app/history/model.js` (`StaleStep`, `StaleInput`, `checkStale`), `app/session/history-file.js` (`staleOf`), `app/session/share-scope.js` (`writeSharedHistory`, `sharedStale`), `app/library/library-file.js`; cellucid-python `history.py`, `_history_rules.py`; cellucid-r `R/history.R`, `R/history-rules.R` | `history-model-contract` (every refusal of `checkStale`), `computed-domain-contract` (the saved session's reading after renames and after a filtered column's values change), `session-history-file`; Python `test_sessions.py`, `test_history_model.py`; R `test-sessions.R`, `test-history-model.R` |
-| A delete's re-apply; steps of another version | `app/history/delete-restore.js`, `app/history/parts.js` (`partIn`), `app/history/history.js` (`canonicalIds`, `importTrackers`), `app/session/app-stamp.js` (`foreignActions`) | `computed-domain-contract` (a delete applies again only the steps whose part it changed), `session-history-file` (`foreignActions` a step), `history-replay-other-dataset` (a step of another shape flagged by a replay, counted on import, flagged by a delete's re-apply, never dispatched) |
+| What a session file says is out of date | `app/history/provenance.js` (`staleSteps`, `stalenessOptions`, `staleAmong`, `staleOfRecords`), `app/history/history.js` (`readWhole`), `app/history/model.js` (`StaleStep`, `StaleInput`, `checkStale`), `app/session/history-file.js` (`staleOf`), `app/session/share-scope.js` (`writeSharedHistory`, `sharedStale`), `app/library/library-file.js`; cellucid-python `history.py`, `_history_rules.py`; cellucid-r `R/history.R`, `R/history-rules.R` | `history-model-contract` (every refusal of `checkStale`), `computed-domain-contract` (the saved session's reading after renames and after a filtered column's values change), `session-history-file`; Python `test_sessions.py`, `test_history_model.py`; R `test-sessions.R`, `test-history-model.R` |
+| A delete's re-apply; steps of another version | `app/history/delete-restore.js`, `app/history/parts.js` (`partIn`), `app/history/history.js` (`canonicalIds`, `importHistories`), `app/session/app-stamp.js` (`foreignActions`) | `computed-domain-contract` (a delete applies again only the steps whose part it changed), `session-history-file` (`foreignActions` a step), `history-replay-other-dataset` (a step of another shape flagged by a replay, counted on import, flagged by a delete's re-apply, never dispatched) |
 | An analysis's option that names a column; a run's `names` and `followed` | `app/analysis/options/option-schema.js`, `*-options.js`, `app/actions/definitions/analysis.js`, `app/analysis/actions.js` | `analysis-options-schema-contract`, `computed-domain-contract` |
-| An analysis result is the groups it ran on | `app/analysis/shared/analysis-result-session.js`, `app/analysis/genes-panel/genes-panel-controller.js` (`markerGroupId`) | `analysis-session-results-contract`, browser `compute-first-class.spec` (`markers-kept`, `composition-kept`) |
-| The analyses' part of a run; what Quick and Detailed follow; settings kept over a data change | `app/state/domains/analysis.js` (`analysisPartMade`, `analysisPart`), `app/analysis/options/analysis-modes.js` (`follows`, `computed`), `app/analysis/shared/analysis-result-codec.js` (`writeOutResultRefs`), `app/analysis/ui/base-analysis-ui.js`, `app/analysis/ui/analysis-ui-manager.js` (`_dropUnselectablePages`) | `analysis-session-options-roundtrip`, `analysis-session-results-contract`, `computed-domain-contract`, `analysis-options-schema-contract`; browser `compute-first-class.spec`, `actions-settings-layout-analysis.spec` |
+| An analysis result is the groups it ran on | `app/analysis/shared/analysis-result-session.js`, `app/analysis/genes-panel/marker-groups.js` (`markerGroupId`) | `analysis-session-results-contract`, browser `compute-first-class.spec` (`markers-kept`, `composition-kept`) |
+| The analyses' part of a run; what Quick and Detailed follow; settings kept over a data change | `app/state/domains/analysis.js` (`analysisPartMade`, `analysisPart`), `app/analysis/options/analysis-modes.js` (`follows`, `computed`), `app/analysis/shared/analysis-result-codec.js` (`writeOutResultRefs`), `app/analysis/ui/base-analysis-ui.js`, `app/analysis/ui/analysis-ui-manager.js` (`followPages`) | `analysis-session-options-roundtrip`, `analysis-session-results-contract`, `computed-domain-contract`, `analysis-options-schema-contract`; browser `compute-first-class.spec`, `actions-settings-layout-analysis.spec` |
 | A carried view settles what it put back | `app/session/view-carry.js` | `computed-domain-contract` |
-| What a step read; the parts that decide its cells | `app/history/parts.js` (`arraysOfStep`, `foundBy`), `app/history/history.js` (`withNamedArrays`, `reading`), `app/actions/definitions/params.js` (`visibleCellsFollow`, `arraysOfVisibleCells`, `tookVisibleCells`, `visibleCellsFound`), `app/compute/resolve.js` (`planInto`), `app/compute/computed-value.js` (`computedPartRead`), `app/state/domains/` (the owners' `partRead`, `part`; `filtersPart`) | `computed-domain-contract` (a run kept to the highly variable genes; a run on the visible cells and a highlight of them; a computation on categories of a computed column; a latent space mapped with the outlier filter on and off), `compute-history-contract`, browser `compute-workflow-counts.spec` (a rename makes no result out of date), `compute-first-class.spec` |
+| What a step read; the parts that decide its cells | `app/history/parts.js` (`arraysOfStep`, `foundBy`), `app/history/history.js` (`withNamedArrays`, `reading`), `app/actions/definitions/params.js` (`VIEW_SHOWN`, `visibleCellsFollow`, `arraysOfVisibleCells`, `followsVisibleCells`, `visibleCellsFound`), `app/compute/resolve.js` (`planInto`), `app/compute/computed-value.js` (`computedPartRead`), `app/state/domains/` (the owners' `partRead`, `part`; `filtersPart`) | `computed-domain-contract` (a run kept to the highly variable genes; a highlight of the visible cells and a run on them; a computation on categories of a computed column), `compute-history-contract`, browser `compute-workflow-counts.spec` (a rename makes no result out of date), `compute-first-class.spec` |

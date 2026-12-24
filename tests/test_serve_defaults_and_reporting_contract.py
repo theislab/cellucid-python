@@ -190,6 +190,8 @@ def test_opening_an_object_reports_every_phase_of_the_build(capsys) -> None:
         "Format: a Zarr store in priority order, made as the browser reads it",
         "[2/4] Reading metadata",
         "obsm: X_umap",
+        # The one field the object has: the positions the server adds are none.
+        "obs fields: 1\n",
         "[3/4] Checking launch choices",
     ]:
         assert expected in printed, expected

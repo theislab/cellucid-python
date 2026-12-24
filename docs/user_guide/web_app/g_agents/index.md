@@ -30,9 +30,9 @@ and the same rules for what is sent:
 
 | Way in | What it is | Read |
 |---|---|---|
-| **The chat bar** (**Ask an agent**, at the foot of the plot) | Cellucid's own chat with Claude or OpenAI's models, with your own API key, inside the tab | {doc}`01_chat_bar` |
-| **The connector** (**Agents › Claude and ChatGPT**) | Claude or ChatGPT, in their own apps, reaching your open Cellucid tab through the Cellucid relay | {doc}`02_connect_claude_and_chatgpt` |
-| **A local agent app** (`cellucid mcp`, `cellucid_mcp()`) | Claude Code, Claude Desktop or Cursor on your computer, driving a viewer the Python or R package serves | {doc}`../../python_package/d_viewing_apis/18_local_agents_mcp`, {doc}`../../r_package/d_viewing_loading/09_local_agents_mcp` |
+| **The chat bar** (**Ask Claude** or **Ask ChatGPT**, at the foot of the plot) | Cellucid's own chat with Claude or OpenAI's models, with your own API key, inside the tab | {doc}`01_chat_bar` |
+| **Your AI app, in your tab** (the connector) | Claude or ChatGPT, in their own apps, reaching your open Cellucid tab through the Cellucid relay | {doc}`02_use_cellucid_in_your_ai_app` |
+| **Your AI app, on your files** (`cellucid mcp`, `cellucid_mcp()`) | Claude, ChatGPT, Claude Code, Codex and others on your computer, opening your files, or driving a viewer the Python or R package serves | {doc}`02_use_cellucid_in_your_ai_app`; more in {doc}`../../python_package/d_viewing_apis/18_local_agents_mcp`, {doc}`../../r_package/d_viewing_loading/09_local_agents_mcp` |
 
 Whichever way an agent came in, what you see and decide is the same
 ({doc}`03_permissions_and_what_agents_see`):
@@ -60,9 +60,9 @@ conversation. See {doc}`03_permissions_and_what_agents_see` and
 
 | You want to… | Do this |
 |---|---|
-| Ask a question about the dataset shown | **Ask an agent** (or press `/`), add your API key once in the settings, type |
-| Have Claude or ChatGPT work in Cellucid from their own app | **Agents › Claude and ChatGPT › Copy** the connector address and add it in the app as a custom connector |
-| Use Claude Code or Cursor on a notebook's viewer | `claude mcp add cellucid -- cellucid mcp` ({doc}`../../python_package/d_viewing_apis/18_local_agents_mcp`) |
+| Ask a question about the dataset shown | **Ask Claude** (or press `/`), add your API key once in the settings, type |
+| Use Cellucid from Claude, ChatGPT or another AI app, with no API key | **Agents › Your AI app**: choose it, press its button once, then "Using Cellucid, …" ({doc}`02_use_cellucid_in_your_ai_app`) |
+| Use Claude Code on a notebook's viewer | `claude mcp add cellucid -- cellucid mcp` ({doc}`../../python_package/d_viewing_apis/18_local_agents_mcp`) |
 | Take back what an agent did | **Undo turn**, under its turn in the chat, on its line, or in the history |
 | Stop an agent now | **Stop** on its line (or in the chat) |
 | Keep cell values and pictures of single cells from AI providers | Switch on **Agents see names and summaries only** (the notice, or **Permissions › Change…**) |
@@ -73,6 +73,6 @@ conversation. See {doc}`03_permissions_and_what_agents_see` and
 :hidden:
 
 01_chat_bar
-02_connect_claude_and_chatgpt
+02_use_cellucid_in_your_ai_app
 03_permissions_and_what_agents_see
 ```

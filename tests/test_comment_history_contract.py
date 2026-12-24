@@ -1,14 +1,16 @@
 """Comments, docstrings, test names and workflow comments hold no history: no finding, audit or plan id,
-no round or hunt story, no CI run address and no pointer into the private plans.
+no round or hunt story, no CI run address and no pointer into the private plans. The pages of the
+documentation, the decision records included, hold no id and no pointer of that kind either.
 
-The rule is "Comments say what the code does" in CONTRIBUTING.md; the patterns are the
-hard classes of the history survey (an id is an exact shape, so a hit is a defect).
+The rules are "Comments say what the code does" in CONTRIBUTING.md and, for the pages,
+docs/contributing/web_app.md; an id is an exact shape, so a hit is a defect.
 """
 
 from __future__ import annotations
 
 import ast
 import io
+import json
 import re
 import tokenize
 from pathlib import Path
@@ -33,10 +35,31 @@ PATTERNS: dict[str, re.Pattern[str]] = {
     "plan pointer": re.compile(r"History v2 ?§|cellucid-private"),
 }
 
+# A page is prose and tables, and a decision record names a public CI run by its number, so the
+# pages have patterns of their own. Each hits no ordinary sentence of the site: a function key, a
+# release tag in a file's name (`snapshot-r8-alpha`) and "a round of 16" are none.
+PAGE_PATTERNS: dict[str, re.Pattern[str]] = {
+    "finding id": re.compile(
+        r"(?<![\w+`-])F(?:1[3-9]|[2-9]\d|\d{3})\b(?!-)|\bL\d{1,2}-\d{1,2}\b"
+        r"|\bR\d{1,2}[A-Za-z]{0,2}-\d{1,3}\b|\bRC[A-Z]-\d{1,2}\b"
+        r"|\bCEL-(?:AUDIT-)?\d{2,4}\b|\bCEL-[A-Z]+-\d+\b"
+    ),
+    "bug hunt": re.compile(
+        r"\bround \d+ of\b|\bfix wave\b|\blive[- ]pass\b|\bbug hunt [A-Z]\d", re.IGNORECASE
+    ),
+    "plan id": re.compile(
+        r"\b(?:W\d{1,2}|[A-Z]{1,2})-Q\d{1,2}\b|\bQ-[A-Z]\d{1,2}\b|\bLD (?:\d|W\d|Q-)"
+        r"|\((?:owner|lead), D\d{1,2}\)|(?<![\w-])r\d-[a-z]{3,}\b"
+    ),
+    "plan pointer": re.compile(r"History v2 ?§|cellucid-private|\.cellucid-maintenance"),
+}
 
-def find_history(text: str) -> list[tuple[str, str]]:
-    """Return (class, matched text) for every history marker in one comment or docstring."""
-    return [(name, m.group(0)) for name, rx in PATTERNS.items() for m in rx.finditer(text)]
+
+def find_history(
+    text: str, patterns: dict[str, re.Pattern[str]] = PATTERNS
+) -> list[tuple[str, str]]:
+    """Return (class, matched text) for every history marker in one comment, docstring or line."""
+    return [(name, m.group(0)) for name, rx in patterns.items() for m in rx.finditer(text)]
 
 
 def _py_files() -> list[Path]:
@@ -165,6 +188,33 @@ def js_comments(source: str) -> list[tuple[int, str]]:
     return found
 
 
+def _page_files() -> list[Path]:
+    return sorted(
+        p
+        for suffix in ("md", "rst", "ipynb")
+        for p in (ROOT / "docs").rglob(f"*.{suffix}")
+        if "_build" not in p.parts and "node_modules" not in p.parts
+    )
+
+
+def page_lines(name: str, source: str) -> list[tuple[int, str]]:
+    """(line, text) of each line of a page; of a notebook, the lines its cells were written with,
+    numbered over the notebook, never what its cells printed or drew."""
+    if name.endswith(".ipynb"):
+        cells = json.loads(source)["cells"]
+        source = "\n".join("".join(cell["source"]) for cell in cells)
+    return list(enumerate(source.splitlines(), start=1))
+
+
+def scan_page(name: str, source: str) -> list[tuple[int, str, str]]:
+    """(line, class, text) for each marker in a page of the documentation."""
+    return [
+        (n, c, t)
+        for n, line in page_lines(name, source)
+        for c, t in find_history(line, PAGE_PATTERNS)
+    ]
+
+
 def scan_js(source: str) -> list[tuple[int, str, str]]:
     """(line, class, text) for each marker in the comments of a JavaScript file."""
     return [(n, c, t) for n, comment in js_comments(source) for c, t in find_history(comment)]
@@ -245,6 +295,47 @@ def test_checker_finds_history_in_javascript_comments_only() -> None:
         "const r = /https?:\\/\\/[/]F74/;\nconst d = a / b; // fine\n"
     )
     assert scan_js(code) == []
+
+
+def test_checker_finds_history_in_pages() -> None:
+    planted = [
+        ("| 2026-12-21 | Dots keep a size (R10V-15) |", "finding id"),
+        ("| 2026-11-02 | The cause is F74 |", "finding id"),
+        ("Found by round 10 of the hunt.", "bug hunt"),
+        ("(fix wave 2026-12-21)", "bug hunt"),
+        ("| 2026-12-07 | A uniform vote (LD 13) |", "plan id"),
+        ("| 2026-12-07 | One recipe (Q-A9) |", "plan id"),
+        ("| 2026-12-21 (owner, D63) | One word |", "plan id"),
+        ("(measured by r2-camera)", "plan id"),
+        ("See cellucid-private/plans/open-items.md.", "plan pointer"),
+        ("See .cellucid-maintenance/runs/.", "plan pointer"),
+    ]
+    for line, cls in planted:
+        assert [c for _, c, _ in scan_page("a.md", f"# A page\n\n{line}\n")] == [cls], line
+    notebook = {
+        "cells": [
+            {"cell_type": "markdown", "source": ["# A page\n", "The cause is F74."]},
+            {"cell_type": "code", "source": ["1"], "outputs": [{"data": {"image/png": "/F74/"}}]},
+        ]
+    }
+    assert scan_page("a.ipynb", json.dumps(notebook)) == [(2, "finding id", "F74")]
+    ordinary = [
+        "Press F11 for the full screen, F5 to load the page again.",
+        "The nightly run 29541234567 failed in Firefox.",
+        "`snapshot-r8-alpha` and the switch round 5 s later.",
+        "Each call makes a round of 16 columns; the owner decided on 2026-12-21 (owner).",
+    ]
+    for line in ordinary:
+        assert scan_page("a.md", line) == [], line
+
+
+def test_documentation_pages_hold_no_history_ids() -> None:
+    problems = []
+    for path in _page_files():
+        for line, cls, text in scan_page(path.name, path.read_text(encoding="utf-8")):
+            problems.append(f"{path.relative_to(ROOT)}:{line}: {cls}: {text!r}")
+    assert _page_files()
+    assert not problems, "history ids in the documentation:\n" + "\n".join(problems)
 
 
 def test_javascript_tooling_comments_hold_no_history() -> None:

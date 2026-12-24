@@ -26,7 +26,7 @@ the viewer only between cells.
 
 `viewer.load_session(path)` returns its request at once. Collect it --
 `request.result()`, in a notebook in a later cell -- and it raises
-`RuntimeError` with the viewer's reason when the viewer did not load the
+{class}`~cellucid.ViewerError` with the viewer's reason when the viewer did not load the
 file: a session saved on another dataset, a damaged file, or a viewer that
 shows a dataset this notebook did not open. A missing path raises
 `FileNotFoundError` before anything is sent.
@@ -35,7 +35,7 @@ shows a dataset this notebook did not open. A missing path raises
 
 `with viewer.turn(label):` needs a label (what the turn does, in a few
 words), and turns do not nest: opening one inside another raises
-`RuntimeError` naming the turn already open. Close the first, or put the
+{class}`~cellucid.ViewerError` naming the turn already open. Close the first, or put the
 actions in one turn.
 
 ## `viewer.history` says nothing yet
@@ -50,9 +50,10 @@ between cells. Read it in a later cell, or run code on each change with
 An action returns its request at once: `viewer.color_by(...)` does not wait
 for the viewer. Collect it -- `request.result()`, in a notebook in a later
 cell -- and it raises `ActionError` with the viewer's reason when the viewer
-refused it. A refusal also comes back as a `command_error` event, printed to
-`sys.stderr` and listed by
-`viewer.debug_connection()["recent_events"]["command_errors"]`. Handle it in
+refused it. A refusal you do not collect is printed to `sys.stderr`, in a
+notebook at the end of the next cell you run. Every one comes back as a
+`command_error` event, listed by
+`viewer.debug_connection()["recent_events"]["command_errors"]`: handle it in
 code with `@viewer.on_command_error`.
 
 ## Event payload rejected

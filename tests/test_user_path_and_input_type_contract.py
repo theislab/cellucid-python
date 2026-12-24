@@ -20,8 +20,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 
-import cellucid
 from cellucid import prepare
 
 N_CELLS = 3
@@ -131,29 +131,52 @@ def test_anndata_server_expands_the_home_directory(
     assert str(home / "never-prepared.h5ad") in message
 
 
-def test_every_user_supplied_path_entry_point_expands_the_home_directory() -> None:
-    """Guard the whole class: every site listed here must keep calling expanduser."""
-    package_root = Path(cellucid.__file__).resolve().parent
-    expected = {
-        "prepare_data/_prepare.py": [
-            "Path(out_path).expanduser()",
-        ],
-        "jupyter/_viewer.py": [
-            "Path(web_cache_dir).expanduser().resolve()",
-        ],
-        "anndata_server.py": [
-            "Path(web_cache_dir).expanduser().resolve()",
-        ],
-        "_anndata_files.py": [
-            "Path(path).expanduser().resolve()",
-        ],
-        "session.py": ["Path(path).expanduser().resolve()", "Path(dest).expanduser().resolve()"],
-        "web_cache.py": ["cache_dir.expanduser()"],
-    }
-    for filename, fragments in expected.items():
-        source = (package_root / filename).read_text(encoding="utf-8")
-        for fragment in fragments:
-            assert fragment in source, f"{filename} no longer expands: {fragment}"
+HISTORY_GOLDEN = Path(__file__).parent / "fixtures" / "history_golden" / "history_golden.cellucid-session"
+
+
+def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return home
+
+
+def test_every_other_user_supplied_path_expands_the_home_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The whole class: each entry point that takes a path finds ``~`` as the home directory."""
+    from _serverless_viewer import serverless_viewer
+
+    from cellucid import read_session
+    from cellucid._anndata_files import classify_anndata_path
+    from cellucid.anndata_server import AnnDataServer
+    from cellucid.web_cache import clear_web_cache
+
+    workdir = tmp_path / "workdir"
+    workdir.mkdir()
+    dataset = prepare(str(tmp_path / "dataset.zarr"), format="zarr", **_prepare_kwargs())
+    home = _home(tmp_path, monkeypatch)
+    with _working_directory(workdir):
+        # A web cache, for a notebook viewer, a data server and its removal.
+        assert serverless_viewer(web_cache_dir="~/web-cache").web_cache_dir == home / "web-cache"
+        server = AnnDataServer(
+            str(dataset), quiet=True, dataset_name="Path contract", dataset_id="path-contract", web_cache_dir="~/web-cache"
+        )
+        assert server.web_cache_dir == home / "web-cache"
+        assert clear_web_cache(cache_dir="~/web-cache") == home / "web-cache"
+        # A data file looked up, a session read and a session saved.
+        with pytest.raises(FileNotFoundError) as missing:
+            classify_anndata_path("~/never-prepared.h5ad")
+        assert str(home / "never-prepared.h5ad") in str(missing.value)
+        with pytest.raises(FileNotFoundError) as missing:
+            read_session("~/never-saved.cellucid-session")
+        assert str(home / "never-saved.cellucid-session") in str(missing.value)
+        saved = read_session(HISTORY_GOLDEN).save("~/sessions/copy.cellucid-session")
+        assert saved == home / "sessions" / "copy.cellucid-session"
+        assert saved.read_bytes() == HISTORY_GOLDEN.read_bytes()
+    assert not (workdir / "~").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +197,7 @@ def test_prepare_rejects_non_dataframe_obs_with_the_received_type(
     obs: object,
     type_name: str,
 ) -> None:
-    with pytest.raises(TypeError) as error:
+    with refused("argument-frame") as error:
         prepare(tmp_path / "generation.h5ad", format="h5ad", **_prepare_kwargs(obs=obs))
 
     assert str(error.value) == f"obs must be a pandas DataFrame, got {type_name}."
@@ -193,7 +216,7 @@ def test_prepare_rejects_non_dataframe_var_with_the_received_type(
     var: object,
     type_name: str,
 ) -> None:
-    with pytest.raises(TypeError) as error:
+    with refused("argument-frame") as error:
         prepare(
             tmp_path / "generation.h5ad",
             format="h5ad",

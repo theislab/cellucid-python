@@ -1,13 +1,13 @@
-"""Session format 4 in Python: the golden history read exactly, and applied.
+"""Session format 5 in Python: the golden history read exactly, and applied.
 
 The shared golden fixture (``tests/fixtures/history_golden``, written by the
 web repository's ``scripts/generate-history-golden.mjs`` with the history
 model's own constructors; its home is the web repository's
 ``tests/fixtures/``, and cellucid-python and cellucid-r each hold a copy the
-tests compare with it byte for byte) holds every kind of record the model has: trackers (a replay,
+tests compare with it byte for byte) holds every kind of record the model has: histories (a replay,
 one removed), branches (a nested fork, a locked and an archived one), turns
 (a notebook's, an agent's with its summary), notes, a bookmark, a paused
-tracker, squashed steps (a paused period; a squash in mid-branch carrying a
+history, squashed steps (a paused period; a squash in mid-branch carrying a
 note and a bookmark, with a fork after it), a deleted step and its journal
 entry, a flagged step, a stale result. ``history_golden.expected.json`` says what reading it must give, and
 the apply plans of a sequence of applies on one object: these tests compare
@@ -18,12 +18,17 @@ on its own.
 
 from __future__ import annotations
 
+import ast
 import base64
+import builtins
 import copy
+import dataclasses
+import errno
 import hashlib
 import json
 import math
 import re
+import shutil
 import struct
 import warnings
 from pathlib import Path
@@ -35,6 +40,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
+from _refusals import refused
 from _web_root import assert_shared_file, exported_by_web
 
 import cellucid
@@ -45,23 +51,34 @@ from cellucid import (
     apply_cellucid_session_to_anndata,
     read_session,
 )
+from cellucid.anndata_session import _apply
 from cellucid.anndata_session._analysis_codec import decode_analysis_result
 from cellucid.anndata_session._apply import (
     GENE_SET_PREFIX,
     GENE_SETS_UNS_ONLY_NOTE,
-    ORIGINAL_POSITION_MESSAGE,
     PRESENTATION_NOTE,
     cell_order_digest,
     cell_order_name_digest,
+    field_digest,
     gene_set_columns,
     history_applied,
     name_hashes,
 )
 from cellucid.anndata_session._colors import COLORS_NOTE
 from cellucid.anndata_session._groupings import RENAMED_COLUMN_NOTE
-from cellucid.history import NOTE_COLUMNS, STEP_COLUMNS, Diff
+from cellucid.anndata_session._labels import ORDER_NOTE
+from cellucid.anndata_session._viewer_names import write_viewer_names
+from cellucid.history import (
+    _BY_ID,
+    NOTE_COLUMNS,
+    STEP_COLUMNS,
+    Diff,
+    History,
+    _describe_field_overlays,
+)
 from cellucid.session import (
     SESSION_SIGNATURE,
+    SessionFileError,
     _hash_value,
     _js_number,
     _js_string,
@@ -73,14 +90,18 @@ from cellucid.session import (
 FIXTURES = Path(__file__).parent / "fixtures" / "history_golden"
 GOLDEN = FIXTURES / "history_golden.cellucid-session"
 EXPECTED_JSON = FIXTURES / "history_golden.expected.json"
-#: The golden's current state only, as the web app's Share › Current state only writes it.
+#: The golden's current state only, as the web app's Save… › Current state writes it.
 GOLDEN_STATE = FIXTURES / "history_golden_state.cellucid-session"
+#: Histories that rename the golden dataset's columns and categories in every way, and what applying one step after
+#: another of them leaves on one object.
+GOLDEN_NAMES = FIXTURES / "history_golden_names.cellucid-session"
+NAMES_EXPECTED = json.loads((FIXTURES / "history_golden_names.expected.json").read_text(encoding="utf-8"))
 #: The golden session's SHA-256, which names the file in a session, a plan and an apply record.
 GOLDEN_SHA256 = hashlib.sha256(GOLDEN.read_bytes()).hexdigest()
 #: The chunk kinds in the order the web app's writer puts them, as the golden holds them.
 GOLDEN_KIND_ORDER = files.kind_order(files.unframe(GOLDEN.read_bytes())[0])
 EXPECTED = json.loads(EXPECTED_JSON.read_text(encoding="utf-8"))
-T1, T2, T3 = (tracker["id"] for tracker in EXPECTED["trackers"])
+T1, T2, T3 = (history["id"] for history in EXPECTED["histories"])
 
 
 @pytest.fixture(scope="module")
@@ -153,21 +174,21 @@ def test_the_expected_reading_names_the_golden_session() -> None:
 
 
 def test_the_web_apps_current_state_only_reads_as_one_state(golden: CellucidSession) -> None:
-    """Share › Current state only: one tracker of the opening and one squashed step, nobody named, no time, no note."""
+    """Save… › Current state: one history of the opening and one squashed step, nobody named, no time, no note."""
     state = read_session(GOLDEN_STATE)
     assert (state.scope.content, state.scope.times, state.scope.notes, state.scope.chats) == ("state", "none", False, False)
     assert state.created_at == "1970-01-01T00:00:00.000Z"
-    (tracker,) = state.trackers
-    assert tracker.created_at is None
-    root, shared = tracker.step_records
+    (history,) = state.histories
+    assert history.created_at is None
+    root, shared = history.step_records
     assert (root.kind, root.by.origin, shared.kind, shared.squashed.cause, shared.by.origin) == (
         "root", "startup", "squashed", "share", "user"
     )
-    assert tracker.head_id == shared.id
+    assert history.head_id == shared.id
     # What the golden shows, value for value; a user field's creation time and an analysis result's time of
     # computing are left out, as every time is.
-    shown = tracker.step(shared.id).state()
-    was = golden.tracker().step(golden.tracker().head_id).state()
+    shown = history.step(shared.id).state()
+    was = golden.history().step(golden.history().head_id).state()
     assert set(shown) == set(was)
     for domain in shown:
         if domain == "field-overlays":
@@ -178,7 +199,7 @@ def test_the_web_apps_current_state_only_reads_as_one_state(golden: CellucidSess
             assert results[0]["stats"].pop("computedAt") is None and isinstance(results[1]["stats"].pop("computedAt"), int)
             assert _same_decoded(results[0], results[1])
             continue
-        assert tracker._hashes(shared.id)[domain] == golden.tracker()._hashes(golden.tracker().head_id)[domain], domain
+        assert history._hashes(shared.id)[domain] == golden.history()._hashes(golden.history().head_id)[domain], domain
 
 
 def _markers_payload(value: dict[str, Any]) -> Any:
@@ -206,9 +227,9 @@ def test_the_header_reads_as_written(golden: CellucidSession) -> None:
     assert [stamp.type for stamp in golden.actions] == session["actions"]
     assert all(re.fullmatch(r"[0-9a-f]{64}", stamp.params) for stamp in golden.actions)
     scope = session["scope"]
-    assert golden.scope.trackers == tuple(scope["trackers"])
-    assert [(entry.tracker, entry.branches) for entry in golden.scope.branches] == [
-        (entry["tracker"], tuple(entry["branches"])) for entry in scope["branches"]
+    assert golden.scope.histories == tuple(scope["histories"])
+    assert [(entry.history, entry.branches) for entry in golden.scope.branches] == [
+        (entry["history"], tuple(entry["branches"])) for entry in scope["branches"]
     ]
     for key in ("content", "results", "intermediates", "notes", "chats", "journal", "times", "source"):
         assert getattr(golden.scope, key) == scope[key]
@@ -217,7 +238,7 @@ def test_the_header_reads_as_written(golden: CellucidSession) -> None:
     assert golden.chrome == session["chrome"]
     golden.chrome["pressed"].clear()
     assert golden.chrome == session["chrome"]
-    assert golden.active_tracker == session["active_tracker"] == T1
+    assert golden.active_history == session["active_history"] == T1
     assert golden.sha256 == GOLDEN_SHA256
     assert len(golden._contents.values) == session["values"]
     assert golden.dataset_fingerprint["cellOrder"]["digest"] == EXPECTED["dataset"]["cell_order_digest"]
@@ -225,37 +246,47 @@ def test_the_header_reads_as_written(golden: CellucidSession) -> None:
     assert golden.cells is None and golden.genes is None
 
 
+def test_a_person_s_own_gene_set_file_reads_as_written(golden: CellucidSession) -> None:
+    # The web app's golden of categoricals carries one; a file that carries none has none, and says nothing of it.
+    session = read_session(FIXTURES / "history_golden_categoricals.cellucid-session")
+    expected = json.loads((FIXTURES / "history_golden_categoricals.expected.json").read_text(encoding="utf-8"))["session"]["library"]
+    assert [
+        {"sha256": digest, "kind": file.kind, "name": file.name, "text": file.content.decode("utf-8")} for digest, file in session.library.items()
+    ] == expected
+    assert (golden.library, golden.scope.library) == ({}, "include")
+
+
 @pytest.mark.core
 @pytest.mark.parametrize("index", [0, 1, 2], ids=["annotation", "replay", "removed"])
-def test_every_tracker_reads_as_expected(golden: CellucidSession, index: int) -> None:
-    expected = EXPECTED["trackers"][index]
-    tracker = golden.trackers[index]
-    assert (tracker.id, tracker.name, tracker.removed is not None, tracker.start.kind) == (
+def test_every_history_reads_as_expected(golden: CellucidSession, index: int) -> None:
+    expected = EXPECTED["histories"][index]
+    history = golden.histories[index]
+    assert (history.id, history.name, history.removed is not None, history.start.kind) == (
         expected["id"], expected["name"], expected["removed"], expected["start"]
     )
-    assert (tracker.head_id, tracker.active_branch, tracker.main_branch) == (
+    assert (history.head_id, history.active_branch, history.main_branch) == (
         expected["head"], expected["active_branch"], expected["main_branch"]
     )
-    paused = tracker.paused
+    paused = history.paused
     assert (None if paused is None else {"at": paused.at, "origins": [by.origin for by in paused.by], "draft": paused.draft}) == expected["paused"]
     assert [
         {"id": group.id, "name": group.name, "branch": group.branch, "first": group.first, "last": group.last,
          "steps": list(group.step_ids), "n_notes": len(group.notes)}
-        for group in tracker.groups
+        for group in history.groups
     ] == expected["groups"]
     assert [
         {"step": step.id, "cause": step.squashed.cause, "count": step.squashed.count,
          "origins": [by.origin for by in step.squashed.by], "touches": list(step.touches),
          "carried": {"notes": list(step.squashed.carried.notes), "bookmarks": list(step.squashed.carried.bookmarks)}}
-        for step in tracker.step_records if step.kind == "squashed"
+        for step in history.step_records if step.kind == "squashed"
     ] == expected["squashed"]
     assert [
         {"id": branch.id, "name": branch.name, "base": branch.base, "tip": branch.tip, "main": branch.main,
          "locked": branch.locked, "archived": branch.archived, "n_notes": len(branch.notes),
          "path": branch.steps["id"].tolist(), "own": branch.own_steps["id"].tolist()}
-        for branch in tracker.branches
+        for branch in history.branches
     ] == expected["branches"]
-    table = tracker.steps
+    table = history.steps
     assert list(table.columns) == list(STEP_COLUMNS) == expected["steps"]["columns"]
     rows = []
     for row in table.itertuples(index=False):
@@ -268,50 +299,50 @@ def test_every_tracker_reads_as_expected(golden: CellucidSession, index: int) ->
     assert [
         {"id": turn.id, "label": turn.label, "origin": turn.by.origin, "branch": turn.branch,
          "steps": table.loc[table["turn"] == turn.id, "id"].tolist(), "summary": turn.notes[0].text if turn.notes else None}
-        for turn in tracker.turns
+        for turn in history.turns
     ] == expected["turns"]
-    notes = tracker.notes_table()
+    notes = history.notes_table()
     assert list(notes.columns) == list(NOTE_COLUMNS)
     assert [
         {"id": row.id, "on": {row.on: row.target}, "text": row.text, "origin": row.origin}
         for row in notes.itertuples(index=False)
     ] == expected["notes"]
-    assert [{"id": entry.id, "op": entry.op, "label": entry.label, "purged": entry.purged} for entry in tracker.journal] == expected["journal"]
-    assert tracker.stale() == expected["stale"]
-    assert [entry["conversation"] for entry in golden.conversations(tracker)] == expected["conversations"]
+    assert [{"id": entry.id, "op": entry.op, "label": entry.label, "purged": entry.purged} for entry in history.journal] == expected["journal"]
+    assert history.stale() == expected["stale"]
+    assert [entry["conversation"] for entry in golden.conversations(history)] == expected["conversations"]
     # The figures' pictures the file carries, as the web app wrote them.
     assert [
         {"conversation": entry["conversation"], "figure": figure, "mime_type": mime_type, "bytes": len(data),
          "bytes_sha256": hashlib.sha256(data).hexdigest()}
-        for entry in golden.conversations(tracker) for figure, (mime_type, data) in entry["figures"].items()
+        for entry in golden.conversations(history) for figure, (mime_type, data) in entry["figures"].items()
     ] == expected["figures"]
 
 
 def test_a_step_is_out_of_date_as_the_web_app_read_it_when_it_wrote_the_file(golden: CellucidSession) -> None:
-    # The removed tracker: a column "gate" pushed, its "out" cells hidden, the T cells shown highlighted (s4),
+    # The removed history: a column "gate" pushed, its "out" cells hidden, the T cells shown highlighted (s4),
     # a category of cell_type renamed (s5), the gate's values pushed again (s6). Compared by what decides the
     # highlight's cells, the rename changes nothing; the gate's new values do, from s6.
-    tracker = golden.tracker(T3)
-    assert tracker.head_id == "s6"
+    history = golden.history(T3)
+    assert history.head_id == "s6"
     reasons = ['Fields and labels changed at step 6 ("Added column gate").']
-    assert tracker.stale() == [{"step": "s4", "cause": "s6", "inputs": ["field-overlays"], "reasons": reasons}]
-    assert tracker.step("s4").stale == {"cause": "s6", "inputs": ["field-overlays"], "reasons": reasons}
-    assert tracker.step("s5").type == "category.rename" and tracker.step("s5").stale is None
-    assert tracker.steps.set_index("id")["stale"].to_dict() == {f"s{n}": n == 4 for n in range(7)}
+    assert history.stale() == [{"step": "s4", "cause": "s6", "inputs": ["field-overlays"], "reasons": reasons}]
+    assert history.step("s4").stale == {"cause": "s6", "inputs": ["field-overlays"], "reasons": reasons}
+    assert history.step("s5").type == "category.rename" and history.step("s5").stale is None
+    assert history.steps.set_index("id")["stale"].to_dict() == {f"s{n}": n == 4 for n in range(7)}
     # The session holds it as the web app wrote it: each input with its own cause.
-    assert [(entry.tracker, entry.step, entry.cause, [(item.input, item.cause, item.during) for item in entry.inputs]) for entry in golden.stale] == [
+    assert [(entry.history, entry.step, entry.cause, [(item.input, item.cause, item.during) for item in entry.inputs]) for entry in golden.stale] == [
         (T3, "s4", "s6", [("field-overlays", "s6", False)]),
     ]
 
 
 def test_the_state_at_a_step_is_the_one_written(golden: CellucidSession) -> None:
     for state in EXPECTED["states"].values():
-        tracker = golden.tracker(state["tracker"])
-        assert tracker._hashes(state["step"]) == state["values"]
-        values = tracker.step(state["step"]).state()
+        history = golden.history(state["history"])
+        assert history._hashes(state["step"]) == state["values"]
+        values = history.step(state["step"]).state()
         assert set(values) == set(state["values"])
         assert all(_hash_value(golden._value(value_hash)) == value_hash for value_hash in state["values"].values())
-    head = golden.tracker().step("s13").state()
+    head = golden.history().step("s13").state()
     score = next(field for field in head["field-overlays"]["userFields"] if field["key"] == "score")
     assert score["values"]["cells"].tolist() == EXPECTED["values"]["score"]["cells"]
     assert score["values"]["values"].dtype == np.float32
@@ -329,111 +360,225 @@ def test_the_state_at_a_step_is_the_one_written(golden: CellucidSession) -> None
 
 def test_diffs_say_what_differs_domain_by_domain(golden: CellucidSession) -> None:
     for entry in EXPECTED["diffs"]:
-        a = golden.tracker(entry["a"]["tracker"]).step(entry["a"]["step"])
-        b = golden.tracker(entry["b"]["tracker"]).step(entry["b"]["step"])
+        a = golden.history(entry["a"]["history"]).step(entry["a"]["step"])
+        b = golden.history(entry["b"]["history"]).step(entry["b"]["step"])
         diff = a.diff(b)
         assert isinstance(diff, Diff)
         assert [{"domain": domain, "name": name, "line": line} for domain, name, line in diff.rows] == entry["rows"]
         assert list(diff.table.columns) == ["domain", "name", "line"]
-        if entry["a"]["tracker"] == entry["b"]["tracker"]:
+        if entry["a"]["history"] == entry["b"]["history"]:
             assert diff.common is not None
         else:
             assert diff.common is None
-    tracker = golden.tracker()
-    assert tracker.step("s5").diff("s13").common == "s5"
-    assert tracker.step("s13").diff("s9").common == "s2"
+    history = golden.history()
+    assert history.step("s5").diff("s13").common == "s5"
+    assert history.step("s13").diff("s9").common == "s2"
 
 
 def test_methods_and_pseudocode_are_the_web_apps_words(golden: CellucidSession) -> None:
     for entry in EXPECTED["methods"]:
-        assert golden.tracker(entry["tracker"]).methods(entry["branch"]) == entry["text"]
+        assert golden.history(entry["history"]).methods(entry["branch"]) == entry["text"]
     for entry in EXPECTED["pseudocode"]:
-        assert golden.tracker(entry["tracker"]).pseudocode(entry["branch"]) == entry["text"]
-    # Main when no branch is named.
-    assert golden.tracker().methods() == EXPECTED["methods"][0]["text"]
+        assert golden.history(entry["history"]).pseudocode(entry["branch"]) == entry["text"]
+    # With no branch named, what the history shows: here Main at its tip.
+    history = golden.history()
+    main = EXPECTED["methods"][0]["text"]
+    assert history.methods() == main
+    # After an undo, no undone step; a branch named, to its tip; on another branch, that branch.
+    undone = EXPECTED["undone"]
+    shown = _showing(golden.history(undone["history"]), undone["branch"], undone["head"])
+    assert (shown.methods(), shown.pseudocode()) == (undone["methods"], undone["pseudocode"])
+    assert shown.methods(undone["branch"]) == main
+    scratch = _showing(history, "b3", history.branch("b3").tip)
+    assert scratch.pseudocode() == history.pseudocode("b3") and scratch.methods() == history.methods("b3")
+    # A step whose result was computed while another was taken is told where it read its inputs.
+    told = EXPECTED["meanwhile"]
+    meanwhile = copy.copy(golden.history(told["history"]))
+    object.__setattr__(meanwhile, "step_records", tuple(
+        dataclasses.replace(step, read_at=told["read_at"]) if step.id == told["step"] else step for step in meanwhile.step_records
+    ))
+    object.__setattr__(meanwhile, _BY_ID, None)
+    assert (meanwhile.methods("b0"), meanwhile.pseudocode("b0")) == (told["methods"], told["pseudocode"])
+    assert meanwhile.pseudocode("b0") != history.pseudocode("b0")
+
+
+def _read_before_written(script: str) -> list[str]:
+    """The names a module reads before any line above gives them, those a function of it reads that nothing gives, and
+    the names of modules it writes over."""
+    def written(node: ast.AST) -> set[str]:
+        names = {part.id for part in ast.walk(node) if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store)}
+        names |= {(alias.asname or alias.name).split(".")[0] for part in ast.walk(node) if isinstance(part, (ast.Import, ast.ImportFrom)) for alias in part.names}
+        names |= {part.arg for part in ast.walk(node) if isinstance(part, ast.arg)}
+        return names | {part.name for part in ast.walk(node) if isinstance(part, ast.FunctionDef)}
+
+    def read(node: ast.AST) -> set[str]:
+        return {part.id for part in ast.walk(node) if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Load)}
+
+    module = ast.parse(script)
+    everything = written(module) | set(dir(builtins))
+    known = set(dir(builtins))
+    missing = []
+    imported: set[str] = set()
+    for statement in module.body:
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            imported |= written(statement)
+        elif not isinstance(statement, ast.FunctionDef):
+            missing += sorted(written(statement) & imported)
+        known |= written(statement)
+        missing += sorted(read(statement) - (everything if isinstance(statement, ast.FunctionDef) else known))
+    return missing
+
+
+def test_the_web_apps_script_of_a_branch_is_python_that_reads_nothing_it_has_not_made() -> None:
+    assert _read_before_written("import a as b\nx = 1\nprint(x, y)\ny = 2\nb = 3") == ["y", "b"]
+    for entry in EXPECTED["scripts"]:
+        assert _read_before_written(entry["text"]) == [], entry["branch"]
+
+
+def _helper_of_the_scripts(name: str) -> Any:
+    """A function the web app's scripts carry, as they carry it."""
+    text = next(entry["text"] for entry in EXPECTED["scripts"] if f"def {name}(" in entry["text"])
+    helper = next(node for node in ast.parse(text).body if getattr(node, "name", None) == name)
+    names: dict[str, Any] = {"np": np, "pd": pd, "sp": sp}
+    exec(ast.get_source_segment(text, helper), names)  # noqa: S102  (the web app's own text, from the fixture)
+    return names[name]
+
+
+def test_a_script_calls_the_groups_of_a_column_as_the_web_app_does() -> None:
+    as_shown = _helper_of_the_scripts("as_shown")
+    for held, shown in [
+        (pd.Categorical([1, 10, None, 2]), ["1", "10", None, "2"]),
+        (pd.Categorical([0.5, 1.0, 1e-7, 1e21]), [_js_number(number) for number in (0.5, 1.0, 1e-7, 1e21)]),
+        (np.array([True, False, True, True]), ["true", "false", "true", "true"]),
+        (pd.Categorical([True, None, False, True]), ["true", None, "false", "true"]),
+        (pd.Categorical(["B", "b", None, "1"]), ["B", "b", None, "1"]),
+    ]:
+        values = as_shown(pd.Series(held, index=list("wxyz")))
+        assert [None if pd.isna(name) else name for name in values] == shown
+        assert list(values.index) == list("wxyz")
+    # The order of the groups stays, and a column of numbers is no column of groups.
+    assert list(as_shown(pd.Series(pd.Categorical([10, 2, 1]))).cat.categories) == ["1", "2", "10"]
+    numbers = pd.Series([1.5, 2.5])
+    assert as_shown(numbers) is numbers
+
+
+def test_a_script_keeps_what_the_cells_hidden_since_were_given() -> None:
+    give_back = _helper_of_the_scripts("give_back")
+    whole = ad.AnnData(np.zeros((5, 2), dtype=np.float32), obs=pd.DataFrame(index=list("abcde")))
+    first = whole[:4].copy()
+    first.obs["group"] = pd.Categorical(["x", "x", "y", "y"])
+    first.obsm["X_map"] = np.arange(8, dtype=np.float32).reshape(4, 2)
+    first.obsp["graph"] = sp.csr_matrix(np.ones((4, 4), dtype=np.float32) - np.eye(4, dtype=np.float32))
+    give_back(first, whole)
+    # Fewer cells are shown, and one more thing is computed on them.
+    second = whole[:2].copy()
+    second.obsm["X_other"] = np.ones((2, 1), dtype=np.float32)
+    give_back(second, whole)
+    np.testing.assert_array_equal(whole.obsm["X_map"][:4], first.obsm["X_map"])
+    assert np.isnan(whole.obsm["X_map"][4]).all()
+    assert whole.obsp["graph"].nnz == 12
+    assert whole.obs["group"].astype(object).tolist()[:4] == ["x", "x", "y", "y"]
+    assert np.isfinite(whole.obsm["X_other"]).ravel().tolist() == [True, True, False, False, False]
+    # What is computed again on them replaces the values of all, as Cellucid's results do.
+    third = whole[:2].copy()
+    third.obsm["X_map"] = np.zeros((2, 2), dtype=np.float32)
+    give_back(third, whole)
+    assert np.isfinite(whole.obsm["X_map"][:, 0]).tolist() == [True, True, False, False, False]
+
+
+def _showing(history: History, branch: str, step: str) -> History:
+    """``history`` as a file holds it when the person left it at ``step`` of ``branch``."""
+    shown = copy.copy(history)
+    object.__setattr__(shown, "active_branch", branch)
+    object.__setattr__(shown, "head_id", step)
+    return shown
 
 
 def test_records_are_found_by_name_or_id_and_refused_naming_the_others(golden: CellucidSession) -> None:
-    # The removed tracker shares the active one's name: names are among the trackers not removed.
-    assert golden.tracker("Annotation").id == T1
-    assert golden.tracker(" annotation ").id == T1
-    assert golden.tracker(T3).removed is not None
-    with pytest.raises(ValueError) as refused:
-        golden.tracker("Nothing")
-    assert str(refused.value) == 'There is no tracker "Nothing"; the trackers are "Annotation" and "Annotation (replay)".'
-    tracker = golden.tracker()
-    assert tracker.branch("without SCORE").id == "b1"
-    assert tracker.branch("b2").name == "Clusters"
-    assert tracker.branch().id == tracker.active_branch
-    with pytest.raises(ValueError) as refused:
-        tracker.branch("Gone")
-    # Every branch named, in the tracker's order, as the expected reading lists them.
-    names = [f'"{branch["name"]}"' for branch in EXPECTED["trackers"][0]["branches"]]
-    assert str(refused.value) == f'There is no branch "Gone"; the branches are {", ".join(names[:-1])} and {names[-1]}.'
+    # The removed history shares the active one's name: names are among the histories not removed.
+    assert golden.history("Annotation").id == T1
+    assert golden.history(" annotation ").id == T1
+    assert golden.history(T3).removed is not None
+    with pytest.raises(SessionFileError) as refusal:
+        golden.history("Nothing")
+    assert refusal.value.code == "no-such-history"
+    assert str(refusal.value) == 'There is no history "Nothing"; the histories are "Annotation" and "Annotation (replay)".'
+    history = golden.history()
+    assert history.branch("without SCORE").id == "b1"
+    assert history.branch("b2").name == "Clusters"
+    assert history.branch().id == history.active_branch
+    with pytest.raises(SessionFileError) as refusal:
+        history.branch("Gone")
+    assert refusal.value.code == "no-such-branch"
+    # Every branch named, in the history's order, as the expected reading lists them.
+    names = [f'"{branch["name"]}"' for branch in EXPECTED["histories"][0]["branches"]]
+    assert str(refusal.value) == f'There is no branch "Gone"; the branches are {", ".join(names[:-1])} and {names[-1]}.'
     assert names[:2] == ['"Main"', '"Without score"']
-    with pytest.raises(ValueError) as refused:
-        tracker.step("s11")
+    with pytest.raises(SessionFileError) as refusal:
+        history.step("s11")
+    assert refusal.value.code == "no-such-step"
     # The reader names its own call, not the agents' history_get.
-    assert str(refused.value) == 'There is no step "s11" in the tracker "Annotation"; Tracker.steps lists its steps.'
+    assert str(refusal.value) == 'There is no step "s11" in the history "Annotation"; History.steps lists its steps.'
 
 
 @pytest.mark.core
 def test_steps_carry_every_field_of_the_model(golden: CellucidSession) -> None:
-    tracker = golden.tracker()
-    agent = tracker.step("s5")
+    history = golden.history()
+    agent = history.step("s5")
     assert (agent.by.origin, agent.by.agent, agent.by.model, agent.by.turn) == ("agent", "Claude", "claude-sonnet-4-6", "claude-1")
     assert agent.bookmark == "Markers saved" and [note.text for note in agent.notes] == ["Top hits match the paper."]
     assert (agent.kind, agent.v, agent.group, agent.squashed) == ("action", 1, None, None)
     assert not hasattr(agent, "picture") and not hasattr(agent, "picture_png"), "no step holds a picture"
-    root = tracker.step("s0")
+    root = history.step("s0")
     assert (root.kind, root.type, root.v) == ("root", None, None)
     # The notebook's whole turn, grouped.
-    qc = tracker.group("qc")
+    qc = history.group("qc")
     assert (qc.id, qc.name, qc.step_ids, qc.branch) == ("g0", "QC", ("s2", "s3"), "b0")
-    assert tracker.group("g0") is qc and [note.text for note in qc.notes] == ["Doublets marked and the score pushed from the notebook."]
-    assert tracker.step("s2").group == "g0" and qc.steps["id"].tolist() == ["s2", "s3"]
-    with pytest.raises(ValueError) as refused:
-        tracker.group("Clustering")
-    assert str(refused.value) == 'There is no group "Clustering"; the groups are "QC" and "Run an analysis".'
+    assert history.group("g0") is qc and [note.text for note in qc.notes] == ["Doublets marked and the score pushed from the notebook."]
+    assert history.step("s2").group == "g0" and qc.steps["id"].tolist() == ["s2", "s3"]
+    with pytest.raises(SessionFileError) as refusal:
+        history.group("Clustering")
+    assert refusal.value.code == "no-such-step-group"
+    assert str(refusal.value) == 'There is no group "Clustering"; the groups are "QC" and "Run an analysis".'
     # What changed while recording was paused: one squashed step with no action of its own.
-    paused = tracker.step("s14")
+    paused = history.step("s14")
     assert (paused.kind, paused.type, paused.params, paused.v, paused.code) == ("squashed", None, None, None, None)
     assert (paused.squashed.cause, paused.squashed.count, [by.origin for by in paused.squashed.by]) == ("paused", None, ["user", "host"])
     assert paused.label == "While paused: Colors, Settings" and paused.touches == ("colors", "settings")
     assert paused.state()["settings"]["controls"]["point-size"]["value"] == 5, "a squashed step restores exactly"
-    paused_tracker = golden.tracker(T2).paused
-    assert paused_tracker is not None and [by.origin for by in paused_tracker.by] == ["user"] and paused_tracker.draft is None
+    paused_history = golden.history(T2).paused
+    assert paused_history is not None and [by.origin for by in paused_history.by] == ["user"] and paused_history.draft is None
     # A squash in mid-branch keeps the last replaced step's id; what the replaced steps carried is kept.
-    tidied = tracker.step("s16")
+    tidied = history.step("s16")
     assert (tidied.kind, tidied.squashed.cause, tidied.squashed.count) == ("squashed", "steps", 2)
     assert list(tidied.squashed.carried.bookmarks) == ["Before tidying"] and len(tidied.squashed.carried.notes) == 1
-    assert tracker.step("s17").parent == "s16" and tracker.branch("Tidy fork").base == "s16"
-    with pytest.raises(ValueError):
-        tracker.step("s15")
-    analysis = tracker.step("s4")
+    assert history.step("s17").parent == "s16" and history.branch("Tidy fork").base == "s16"
+    with refused("no-such-step", SessionFileError):
+        history.step("s15")
+    analysis = history.step("s4")
     # Grouped by cell_type, whose merge (s13) made a column of its own: up to date, as the web app reads it.
     assert analysis.stale is None
-    assert set(analysis.reads) == {"cells", "mapping", "expression", "field-overlays", "views", "filters", "visibility", "highlights", "computed"}
-    camera = tracker.step("s10")
+    assert set(analysis.reads) == {"cells", "mapping", "expression", "field-overlays", "views", "filters", "visibility", "highlights", "computed", "analysis"}
+    camera = history.step("s10")
     assert (camera.merged, camera.until - camera.at, camera.ms, camera.coalesce_key) == (3, 2000, None, "camera:View 1")
-    flagged = tracker.step("s12")
+    flagged = history.step("s12")
     assert flagged.status == "unapplicable" and flagged.before == flagged.after
     assert flagged.reason == 'There is no highlight "Gate" on page "QC"; its highlights are "Doublets".'
-    pushed = tracker.step("s3")
+    pushed = history.step("s3")
     assert pushed.params["cells"].dtype == np.uint32 and pushed.params["values"].dtype == np.float32
-    replayed = golden.tracker(T2).step("s1")
-    assert (replayed.replay_of.tracker, replayed.replay_of.step) == (T1, "s1")
-    start = golden.tracker(T2).start
+    replayed = golden.history(T2).step("s1")
+    assert (replayed.replay_of.history, replayed.replay_of.step) == (T1, "s1")
+    start = golden.history(T2).start
     assert start.from_.branch.name == "Main" and [entry.outcome for entry in start.report] == ["applied", "applied", "unmatched"]
     assert start.mapping.genes[0].from_ == "Cd3e"
-    assert [entry.op for entry in tracker.journal] == [
+    assert [entry.op for entry in history.journal] == [
         "note.add", "bookmark.set", "group.create", "branch.lock", "branch.archive", "step.delete", "squash",
     ]
-    grouped = tracker.journal[2].after
+    grouped = history.journal[2].after
     # A group edit records which steps the group held (memberships), never the steps.
     assert [group.name for group in grouped.groups] == ["QC"] and grouped.steps == ()
     assert [(item.group, item.from_, item.to) for item in grouped.memberships] == [("g0", "s2", "s3")]
-    deleted = tracker.journal[5]
+    deleted = history.journal[5]
     assert deleted.op == "step.delete" and [step.id for step in deleted.before.steps] == ["s6", "s11", "s12"]
     # A step in a journal entry is a record of what was removed, not a step of the tree.
     assert type(deleted.before.steps[1]) is cellucid._history_model.Step
@@ -445,18 +590,39 @@ def test_steps_carry_every_field_of_the_model(golden: CellucidSession) -> None:
 
 
 @pytest.mark.core
+@pytest.mark.parametrize("chain", NAMES_EXPECTED["chains"], ids=[chain["name"] for chain in NAMES_EXPECTED["chains"]])
+def test_an_object_that_holds_an_earlier_applys_names_is_read_as_the_history_means_it(chain: dict[str, Any]) -> None:
+    session = read_session(GOLDEN_NAMES)
+    adata = golden_adata()
+    for index, entry in enumerate(chain["steps"], 1):
+        where = f"{chain['name']}, {index}: {entry['step']}"
+        plan = session.apply(adata, history=entry["history"], step=entry["step"])
+        assert [row for row in _rows(plan) if row["kind"] != "presentation"] == entry["rows"], where
+        assert plan.apply().applied is entry["applied"], where
+        for name, column in entry["obs"].items():
+            called = column["categories"]
+            assert adata.obs[name].cat.categories.tolist() == list(dict.fromkeys(called)), f"{where}: {name}"
+            assert adata.obs[name].tolist() == [called[code] for code in EXPECTED["dataset"]["obs"][column["was"]]["codes"]], f"{where}: the cells of {name}"
+        assert len(adata.obs.columns) == len(EXPECTED["dataset"]["obs"]), f"{where}: no column more"
+
+
+@pytest.mark.core
 def test_the_apply_sequence_gives_the_shared_plans(golden: CellucidSession) -> None:
     adata = golden_adata()
     assert cell_order_digest(adata.obsm["X_umap"]) == EXPECTED["dataset"]["cell_order_digest"]
     first = None
     for entry in EXPECTED["apply"]["sequence"]:
-        plan = golden.apply(adata, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"], overwrite=entry["overwrite"])
+        plan = golden.apply(adata, history=entry["history"], branch=entry["branch"], step=entry["step"], overwrite=entry["overwrite"])
         assert isinstance(plan, ApplyPlan)
-        assert (plan.tracker, plan.branch, plan.step) == (entry["expect"]["tracker"], entry["expect"]["branch"], entry["expect"]["step"])
+        assert (plan.history, plan.branch, plan.step) == (entry["expect"]["history"], entry["expect"]["branch"], entry["expect"]["step"])
         assert plan.session_sha256 == GOLDEN_SHA256
         assert {"obs": list(plan.requires.obs), "var": list(plan.requires.var)} == entry["requires"]
         assert _rows(plan) == entry["rows"], entry["name"]
         assert list(plan.table.columns) == ["kind", "domain", "name", "column", "from", "cells", "status", "note"]
+        # Printed, each row and its whole note, in the width of the screen.
+        printed = " ".join(str(plan).split())
+        assert all(f"{row.kind} {row.name}" in printed and (row.note or "") in printed for row in plan.rows)
+        assert all(len(line) <= 80 for line in str(plan).splitlines() if line.startswith("    "))
         frame = _gene_set_frame(adata, entry["var_axis"])
         before = {name: frame[name].tolist() for name in frame.columns}
         report = plan.apply()
@@ -498,14 +664,70 @@ def test_the_apply_sequence_gives_the_shared_plans(golden: CellucidSession) -> N
     assert cellucid.history_applied(adata) == records
 
 
+def test_a_cut_and_a_highlight_that_follow_a_gene_are_applied_with_the_cells_they_hold(golden: CellucidSession) -> None:
+    """The golden's "Ranges" branch: a gene cut into ranges, two of the cut's categories merged, a range of the gene and a
+    category of the cut highlighted, each with the number of cells the viewer had read the gene for."""
+    entry = EXPECTED["apply"]["ranges"]
+    adata = golden_adata()
+    plan = golden.apply(adata, history=entry["history"], branch=entry["branch"], step=entry["step"])
+    assert (plan.history, plan.branch, plan.step) == (entry["expect"]["history"], entry["expect"]["branch"], entry["expect"]["step"])
+    assert {"obs": list(plan.requires.obs), "var": list(plan.requires.var)} == entry["requires"]
+    assert _rows(plan) == entry["rows"]
+    assert plan.apply().applied is entry["applied"]
+    for name, column in entry["obs"].items():
+        assert adata.obs[name].cat.categories.tolist() == column["categories"]
+        assert adata.obs[name].cat.codes.tolist() == column["codes"]
+    for name, cells in entry["highlights"].items():
+        assert np.flatnonzero(adata.obs[name].to_numpy(dtype=bool)).tolist() == cells
+
+
+def _of_gene(operation: dict[str, Any], kind: str = "gene-expression") -> dict[str, Any]:
+    """``field-overlays`` of one column cut from a gene, or from another ``kind`` of source."""
+    field = files.user_category("user_cat_1", "cut", ["low", "high"], [0, 1, 0, 1, 0, 1])
+    return {"field-overlays": files.overlays(user_fields=[
+        {**field, "sourceField": {"kind": kind, "sourceKey": "count", "sourceIndex": 0}, "operation": operation}])}
+
+
+def _group_of(source: str, group_type: str = "range", **more: Any) -> dict[str, Any]:
+    of = {"range": {"min": 1, "max": 2}} if group_type == "range" else {"category": "a"}
+    group = files.group("highlight_1", "group", [1, 2], kind=group_type, field={"source": source, "key": {"obs": "count", "var": "G1"}[source]}, **of, **more)
+    return {"highlights": files.highlights(files.page("page_1", "Page", group))}
+
+
+@pytest.mark.parametrize(("state", "code"), [
+    (_of_gene({"type": "cut", "edges": [0], "known": 4}), None),
+    (_of_gene({"type": "cut", "edges": [0]}), "apply-value-whole-number"),
+    (_of_gene({"type": "cut", "edges": [0], "known": -1}), "apply-value-whole-number"),
+    (_of_gene({"type": "group-categories", "cut": {"edges": [0], "known": 6, "labels": [0, 1]}}), None),
+    (_of_gene({"type": "group-categories", "cut": {"edges": [0], "labels": [0, 1]}}), "apply-value-whole-number"),
+    (_of_gene({"type": "cut", "edges": [0]}, "continuous-obs"), None),
+    (_of_gene({"type": "cut", "edges": [0], "known": 6}, "continuous-obs"), "apply-value-keys"),
+    (_group_of("var", known=6), None),
+    (_group_of("var"), "apply-value-keys"),
+    (_group_of("var", known=1.5), "apply-value-whole-number"),
+    (_group_of("obs"), None),
+    (_group_of("obs", known=6), "apply-value-keys"),
+    (_group_of("obs", "category"), None),
+    (_group_of("obs", "category", known=6), None),
+    (_group_of("obs", "category", known=-1), "apply-value-whole-number"),
+])
+def test_what_follows_a_gene_says_for_how_many_cells_it_was_read(tmp_path: Path, state: dict[str, Any], code: str | None) -> None:
+    session = read_session(_write(tmp_path, {"set": state}))
+    if code is None:
+        assert [row.status for row in session.apply(_small()).rows] == ["write"]
+        return
+    with refused(code):
+        session.apply(_small())
+
+
 def test_a_step_that_reads_the_raw_matrix_marks_its_gene_sets_on_raw_var(golden: CellucidSession, tmp_path: Path) -> None:
     """The golden's "Raw genes" branch: its mapping reads ``raw.X`` while the session was saved reading ``X``, so the
     gene set's column is on raw's genes (``adata.raw.var``, a gene ``var`` lacks marked too), the shared plan's."""
     entry = EXPECTED["apply"]["raw"]
     adata = golden_adata_with_raw()
-    plan = golden.apply(adata, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"])
+    plan = golden.apply(adata, history=entry["history"], branch=entry["branch"], step=entry["step"])
     assert isinstance(plan, ApplyPlan)
-    assert (plan.tracker, plan.branch, plan.step) == (entry["expect"]["tracker"], entry["expect"]["branch"], entry["expect"]["step"])
+    assert (plan.history, plan.branch, plan.step) == (entry["expect"]["history"], entry["expect"]["branch"], entry["expect"]["step"])
     assert {"obs": list(plan.requires.obs), "var": list(plan.requires.var)} == entry["requires"]
     assert _rows(plan) == entry["rows"]
     with warnings.catch_warnings():
@@ -536,6 +758,58 @@ def test_a_step_that_reads_the_raw_matrix_marks_its_gene_sets_on_raw_var(golden:
     assert not any(name.startswith(GENE_SET_PREFIX) for name in plain.var.columns)
 
 
+def test_an_apply_that_fails_or_is_interrupted_leaves_the_object_as_it_was(
+    golden: CellucidSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def held(adata: ad.AnnData) -> dict[str, Any]:
+        """Every value the object holds, in order, by its slot and key."""
+        frames = {"obs": adata.obs, "var": adata.var, "raw.var": adata.raw.var}
+        mappings = {name: getattr(adata, name) for name in ("obsm", "varm", "obsp", "uns")} | {"raw.varm": adata.raw.varm}
+        return {name: [(key, frame[key].tolist(), frame[key].dtype) for key in frame] for name, frame in frames.items()} | {
+            name: copy.deepcopy(list(mapping.items())) for name, mapping in mappings.items()}
+
+    # Ctrl-C right after any of the writes: the computed elements, the columns, the records that name them, a gene set's column.
+    for writer in ("write_computed", "write_columns", "rename_groupings", "write_column"):
+        adata = golden_adata_with_raw()
+        before = held(adata)
+        plan = golden.apply(adata, branch=EXPECTED["apply"]["raw"]["branch"])
+        write = getattr(_apply, writer)
+
+        def interrupted(*args: Any, _write: Any = write, **kwargs: Any) -> None:
+            _write(*args, **kwargs)
+            raise KeyboardInterrupt
+
+        with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+            patch.setattr(_apply, writer, interrupted)
+            plan.apply()
+        np.testing.assert_equal(held(adata), before, err_msg=writer)
+        # Nothing of it is in the way of the same plan.
+        assert plan.apply().applied
+
+
+def test_an_apply_reads_the_names_a_pull_of_the_same_history_gave(golden: CellucidSession) -> None:
+    """The viewer's names pulled onto the object, then its session applied: each is there already."""
+    adata, other = golden_adata(), golden_adata()
+    plan = golden.apply(adata)
+    assert isinstance(plan, ApplyPlan)
+    overlays = golden.history(plan.history).step(plan.step).state()["field-overlays"]
+    names = {
+        "history": plan.history, "branch": plan.branch, "step": plan.step,
+        "columns": [{"key": entry["key"], "name": entry["name"]} for entry in overlays["renamedFields"] if entry["source"] == "obs"],
+        "categories": [{"column": entry["field"], "category": str(entry["category"]), "name": str(entry["name"])}
+                       for entry in overlays["renamedCategories"] if entry["source"] == "obs"],
+    }
+    assert names["categories"]
+    write_viewer_names(adata, names, take_back=True)
+    applied, plain = golden.apply(adata, dry_run=False), golden.apply(other, dry_run=False)
+    assert isinstance(applied, ApplyReport) and isinstance(plain, ApplyReport)
+    labels = {row.status for row in applied.plan.rows if row.kind in ("column-renamed", "categories-renamed", "categories-merged")}
+    assert labels == {"unchanged"}
+    pd.testing.assert_frame_equal(adata.obs, other.obs)
+    # And the other way: a pull after the apply renames nothing more.
+    assert write_viewer_names(adata, names, take_back=True).categories == {}
+
+
 def test_applying_again_is_a_no_op_and_dry_run_false_applies_at_once(golden: CellucidSession) -> None:
     adata = golden_adata()
     report = apply_cellucid_session_to_anndata(adata, GOLDEN, dry_run=False)
@@ -556,6 +830,31 @@ def test_applying_again_is_a_no_op_and_dry_run_false_applies_at_once(golden: Cel
         "score": "unchanged", "uns/rank_genes_groups": "unchanged"}
 
 
+@pytest.mark.parametrize(
+    ("key", "text"),
+    [
+        # Of another version, which said "tracker"; a list of anything else; no list; no JSON; no text.
+        ("history_applied", '[{"session_sha256": "a", "tracker": "t1"}]'),
+        ("history_applied", '["s1"]'),
+        ("history_applied", 7),
+        ("computed", '{"not": "a list"}'),
+        ("analyses", "not JSON"),
+    ],
+)
+def test_a_record_this_version_cannot_read_is_refused_and_can_be_deleted(golden: CellucidSession, key: str, text: Any) -> None:
+    adata = golden_adata()
+    adata.uns["cellucid"] = {key: text}
+    columns = list(adata.obs)
+    with refused("object-record", cellucid.RoundTripError) as refusal:
+        golden.apply(adata, dry_run=False)
+    assert list(adata.obs) == columns, "nothing was written"
+    # What the sentence says to do lets the apply through.
+    advice = f"del adata.uns['cellucid']['{key}']"
+    assert advice in str(refusal.value)
+    exec(advice, {"adata": adata})
+    assert golden.apply(adata, dry_run=False).applied
+
+
 def test_keep_session_keeps_the_file_to_rebuild_the_history(golden: CellucidSession, tmp_path: Path) -> None:
     adata = golden_adata()
     report = golden.apply(adata, dry_run=False, keep_session=True)
@@ -563,7 +862,7 @@ def test_keep_session_keeps_the_file_to_rebuild_the_history(golden: CellucidSess
     rebuilt = tmp_path / "rebuilt.cellucid-session"
     rebuilt.write_bytes(base64.b64decode(report.provenance.session))
     assert rebuilt.read_bytes() == GOLDEN.read_bytes()
-    assert read_session(rebuilt).tracker().steps["id"].tolist() == golden.tracker().steps["id"].tolist()
+    assert read_session(rebuilt).history().steps["id"].tolist() == golden.history().steps["id"].tolist()
     # The record is JSON text, which .h5ad and Zarr hold as it is.
     path = tmp_path / "applied.h5ad"
     adata.write_h5ad(path)
@@ -586,7 +885,7 @@ def test_keep_session_reads_the_file_when_the_plan_is_made(tmp_path: Path) -> No
     changed.write_bytes(GOLDEN.read_bytes())
     later = read_session(changed)
     changed.write_bytes(GOLDEN.read_bytes() + b"\x00")
-    with pytest.raises(ValueError, match="changed.cellucid-session changed since it was read"):
+    with refused("apply-session-changed"):
         later.apply(golden_adata(), keep_session=True)
     # Without keep_session the file is not needed at all.
     assert later.apply(golden_adata()).apply().applied
@@ -614,7 +913,7 @@ def test_an_earlier_applys_column_is_replaced_only_with_overwrite(tmp_path: Path
     two = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [2, 3, 4])))
     path = files.session_file(
         tmp_path / "gate.cellucid-session", fingerprint_record=_fingerprint(n),
-        trackers=[{"id": "t1", "name": "Tracker 1", "root": root, "steps": [{"set": {"highlights": one}}, {"set": {"highlights": two}}]}],
+        histories=[{"id": "t1", "name": "History 1", "root": root, "steps": [{"set": {"highlights": one}}, {"set": {"highlights": two}}]}],
     )
     session = read_session(path)
     session.apply(adata, step="s1", dry_run=False)
@@ -632,7 +931,7 @@ def test_a_plan_refuses_an_object_changed_since(golden: CellucidSession) -> None
     adata = golden_adata()
     plan = golden.apply(adata)
     adata.obs["score"] = 1.0
-    with pytest.raises(ValueError, match="The object changed since this plan was made"):
+    with refused("apply-object-changed"):
         plan.apply()
     assert "cellucid" not in adata.uns
 
@@ -641,13 +940,87 @@ def test_the_cells_must_be_the_sessions_in_its_order(golden: CellucidSession) ->
     adata = golden_adata()
     order = np.r_[1, 0, np.arange(2, adata.n_obs)]
     shuffled = adata[order].copy()
-    with pytest.raises(ValueError, match=r"This object's cells are not the cells the session was saved on, in the same order"):
+    with refused("apply-other-cell-order"):
         golden.apply(shuffled)
     # Other coordinates (an embedding computed again) are other cells too: the digest is over the stored values.
     moved = golden_adata()
     moved.obsm["X_umap"] = moved.obsm["X_umap"] + 1
-    with pytest.raises(ValueError, match="cell-order digest of obsm\\['X_umap'\\] \\(columns 0, 1\\)"):
+    with refused("apply-other-cell-order"):
         golden.apply(moved)
+
+
+def test_a_highlight_goes_to_the_cells_it_was_made_on_and_to_no_others(tmp_path: Path) -> None:
+    n = 6
+    gate = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
+    histories = [{"id": "t1", "name": "History 1", "root": files.state(), "steps": [{"set": {"highlights": gate}}]}]
+    session = read_session(files.session_file(tmp_path / "gate.cellucid-session", fingerprint_record=_fingerprint(n), histories=histories))
+    whole = _small(n)
+    assert session.apply(whole, dry_run=False).applied
+    assert whole.obs["cellucid_highlight__QC__Gate"].tolist() == [True, True, False, False, False, False]
+    moved, unmapped = _small(n), _small(n)
+    moved.obsm["X_umap"] = moved.obsm["X_umap"] * 2
+    del unmapped.obsm["X_umap"]
+    for other, code in (
+        (_small(n)[2:].copy(), "apply-other-cell-count"),
+        (_small(n)[[5, 1, 2, 3, 4, 0]].copy(), "apply-other-cell-order"),
+        (moved, "apply-other-cell-order"),
+        (unmapped, "apply-mapping-missing"),
+    ):
+        with refused(code):
+            session.apply(other)
+        assert "cellucid_highlight__QC__Gate" not in other.obs
+    # A session that shows another map tells its cells by the one it names: without that one they cannot be confirmed.
+    record = {**_fingerprint(n), "dataMapping": files.mapping(
+        embeddings={"enabled": [{"key": "X_tsne", "columns": [0, 1]}], "defaults": {"1d": None, "2d": {"key": "X_tsne", "columns": [0, 1]}, "3d": None}},
+    )}
+    shown = read_session(files.session_file(tmp_path / "tsne.cellucid-session", fingerprint_record=record, histories=histories))
+    whole.obsm["X_tsne"] = unmapped.obsm["X_tsne"] = np.zeros((n, 2), dtype=np.float32)
+    assert shown.apply(whole).rows
+    narrow = unmapped.copy()
+    narrow.obsm["X_umap"] = _small(n).obsm["X_umap"][:, :1]
+    for other in (unmapped, narrow):
+        with refused("apply-cell-order-missing"):
+            shown.apply(other)
+
+
+def test_an_object_whose_cells_carry_other_labels_is_applied_to_and_said(golden: CellucidSession) -> None:
+    adata = golden_adata()
+    labels = adata.obs["cell_type"].astype(object)
+    labels.iloc[:3] = "NK cell"
+    adata.obs["cell_type"] = pd.Categorical(labels)
+    with pytest.warns(UserWarning) as said:
+        plan = golden.apply(adata)
+    assert ['obs column "cell_type"' in str(warning.message) for warning in said] == [True]
+    assert plan.rows
+    # The same labels in another order of categories, one no cell carries among them, or as text, are the same values.
+    same = golden_adata()
+    column = same.obs["cell_type"]
+    same.obs["cell_type"] = column.cat.set_categories(["Unseen", *reversed(column.cat.categories)])
+    text = golden_adata()
+    text.obs["cell_type"] = text.obs["cell_type"].astype(object)
+    # A column of dates is none the viewer reads as the session's: nothing is said of it.
+    dates = golden_adata()
+    dates.obs["cell_type"] = pd.date_range("2026-01-01", periods=dates.n_obs)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for other in (same, text, dates):
+            golden.apply(other)
+        # Nor of categories an earlier apply gave the session's names.
+        applied = golden_adata()
+        assert golden.apply(applied, dry_run=False).applied
+        assert golden.apply(applied).rows
+
+
+def test_the_digest_of_a_column_is_the_web_apps() -> None:
+    labels, numbers = EXPECTED["dataset"]["field_values"]
+    positions = np.asarray(labels["positions"])
+    for column in (pd.Series(labels["labels"], dtype=object), pd.Series(pd.Categorical(labels["labels"]))):
+        assert field_digest(column, "category", positions) == labels["digest"]
+    assert field_digest(pd.Series(numbers["numbers"], dtype=float), "continuous", positions) == numbers["digest"]
+    # A file whose integers the viewer read as labels, and a column that is not of the kind it was.
+    whole = pd.Series([1, 2, 1])
+    assert field_digest(whole, "category") == field_digest(whole.astype(str), "category")
+    assert field_digest(pd.Series(["a", "b"]), "continuous") is None
 
 
 def test_the_cell_order_digest_over_the_obs_names_is_the_web_apps() -> None:
@@ -671,31 +1044,31 @@ def test_a_session_saved_on_no_stored_embedding_checks_the_cells_by_their_obs_na
         "cellOrder": {"embedding": None, "dimension": None, "digest": cell_order_name_digest(names)},
     }
     session = read_session(files.session_file(tmp_path / "names.cellucid-session", fingerprint_record=record,
-                                              trackers=[{"id": "t1", "name": "Tracker 1", "root": files.state(), "steps": [{"set": {"highlights": gate}}]}]))
+                                              histories=[{"id": "t1", "name": "History 1", "root": files.state(), "steps": [{"set": {"highlights": gate}}]}]))
     assert session.apply(_small(n), dry_run=False).applied
     # Its cells in another order, or renamed since the file was read (obs_names_make_unique), are other cells.
     reordered = _small(n)[[1, 0, 2, 3, 4, 5]].copy()
     renamed = _small(n)
     renamed.obs_names = [f"{name}-1" for name in names]
     for other in (reordered, renamed):
-        with pytest.raises(ValueError, match=r"the cell-order digest of its obs names is [0-9a-f]{16}, and the session's is "):
+        with refused("apply-other-cell-order"):
             session.apply(other)
 
 
 def test_the_dataset_must_be_the_sessions(golden: CellucidSession) -> None:
-    adata = golden_adata()
-    adata.uns["cellucid"] = {"id": "another"}
-    with pytest.raises(ValueError, match="saved on the dataset 'history_golden', and this object is 'another'"):
-        golden.apply(adata)
-    with pytest.raises(ValueError, match="saved on 600 cells, and this object has 599"):
+    with refused("apply-other-cell-count"):
         golden.apply(golden_adata()[:599].copy())
+    with refused("apply-other-gene-count"):
+        golden.apply(golden_adata()[:, :-1].copy())
+    with refused("apply-other-cell-order"):
+        golden.apply(golden_adata()[::-1].copy())
 
 
 def test_only_what_the_chosen_step_uses_is_required(golden: CellucidSession) -> None:
     adata = golden_adata()
     adata.obs = adata.obs.rename(columns={"cell_type": "kind"})
     # The bookmark colors by cell_type; the head colors by a gene.
-    with pytest.raises(ValueError, match="The state at step s5 uses the obs column 'cell_type'"):
+    with refused("apply-field-missing"):
         golden.apply(adata, step="s5")
     head = golden.apply(adata)
     assert [row.status for row in head.rows if row.kind == "categories-renamed"] == ["not-applied"]
@@ -703,7 +1076,7 @@ def test_only_what_the_chosen_step_uses_is_required(golden: CellucidSession) -> 
 
 
 def test_a_step_off_the_branch_named_is_refused(golden: CellucidSession) -> None:
-    with pytest.raises(ValueError, match=r'Step s13 is not on the branch "Clusters"'):
+    with refused("history-step-off-branch"):
         golden.apply(golden_adata(), branch="Clusters", step="s13")
     plan = golden.apply(golden_adata(), branch="Clusters", step="s2")
     assert (plan.branch, plan.step) == ("b2", "s2")
@@ -740,7 +1113,7 @@ def _write(tmp_path: Path, *steps: dict[str, Any], root: dict[str, Any] | None =
     return files.session_file(
         tmp_path / "small.cellucid-session",
         fingerprint_record=_fingerprint(n),
-        trackers=[{"id": "t1", "name": "Tracker 1", "root": root or files.state(), "steps": list(steps)}],
+        histories=[{"id": "t1", "name": "History 1", "root": root or files.state(), "steps": list(steps)}],
         **options,
     )
 
@@ -758,6 +1131,7 @@ def test_labels_rename_columns_and_categories_in_place(tmp_path: Path) -> None:
         ],
         deleted_fields=[{"source": "obs", "key": "label", "purged": False}],
     )
+    overlays["categoryOrders"] = [{"source": "obs", "field": "cell_type", "categories": ["NK", "T", "B"]}, {"source": "obs", "field": "count", "categories": [1, 2]}]
     adata = _small()
     plan = read_session(_write(tmp_path, {"set": {"field-overlays": overlays}})).apply(adata)
     assert [(row.kind, row.name, row.column, list(row.from_), row.status, row.note) for row in plan.rows] == [
@@ -770,6 +1144,8 @@ def test_labels_rename_columns_and_categories_in_place(tmp_path: Path) -> None:
         ("categories-renamed", "one", "count", ["1"], "not-applied", 'The obs column "count" holds numbers, not categories.'),
         # leiden holds "1" (text): the session's number 1 names it, a category being named by its label's text.
         ("categories-renamed", "One", "cluster", ["1"], "write", None),
+        ("categories-ordered", "cell_type", None, ["NK", "T", "B"], "not-applied", ORDER_NOTE),
+        ("categories-ordered", "count", None, ["1", "2"], "not-applied", ORDER_NOTE),
         ("field-deleted", "label", None, [], "not-applied", "A deletion is recorded, never applied to the object: the column stays."),
     ]
     assert [row.cells for row in plan.rows if row.kind.startswith("categories-") and row.status == "write"] == [2, 1, 3, 2]
@@ -779,6 +1155,29 @@ def test_labels_rename_columns_and_categories_in_place(tmp_path: Path) -> None:
     assert adata.obs["cell_type"].cat.categories.tolist() == ["B cell", "T"]
     assert adata.obs["cell_type"].tolist() == ["B cell", "T", "T", "T", "B cell", "T"]
     assert adata.obs["label"].tolist() == ["x0", "y", "x0", "y", "x0", "y"]
+
+
+def test_a_column_is_found_under_the_name_it_has_and_a_new_name_has_no_space_around_it(tmp_path: Path) -> None:
+    adata = _small()
+    adata.obs = adata.obs.rename(columns={"cell_type": "Cell type "})
+    overlays = files.overlays(
+        renamed_fields=[{"source": "obs", "key": "Cell type ", "name": "Cell type"}],
+        renamed_categories=[{"source": "obs", "field": "Cell type ", "category": "B", "name": "B cell"}],
+        deleted_fields=[{"source": "obs", "key": " absent", "purged": False}],
+    )
+    session = _write(tmp_path, {"set": {"field-overlays": overlays}}, requires={"obs": ["Cell type "], "var": [" G1"]})
+    plan = read_session(session).apply(adata)
+    assert [(row.kind, row.name, list(row.from_), row.status) for row in plan.rows] == [
+        ("column-renamed", "Cell type", ["Cell type "], "write"),
+        ("categories-renamed", "B cell", ["B"], "write"),
+        ("field-deleted", " absent", [], "not-applied"),
+    ]
+    plan.apply()
+    assert list(adata.obs.columns) == ["Cell type", "leiden", "label", "count"]
+    assert adata.obs["Cell type"].cat.categories.tolist() == ["B cell", "T", "NK"]
+    given = files.overlays(renamed_fields=[{"source": "obs", "key": "leiden", "name": "cluster "}])
+    with refused("apply-field-name-space", cellucid.RoundTripError):
+        read_session(_write(tmp_path, {"set": {"field-overlays": given}})).apply(_small())
 
 
 def test_labels_of_boolean_and_identifier_columns_are_the_viewers(tmp_path: Path) -> None:
@@ -827,9 +1226,15 @@ def test_user_fields_apply_by_kind(tmp_path: Path) -> None:
         files.user_copy("user_obs_value_2", "copy of count", "obs", "count", source_index=0),
         files.user_category("user_cat_2", "deleted one", ["c"], [0] * 6, deleted=True),
     ])
+    # The order its categories are listed in: said, and the column's own kept.
+    fields["userFields"][0]["order"] = ["b", "a"]
+    # Columns a person's table made say what it said of each category; they are written as any other.
+    for field, values in zip(fields["userFields"], ([["0", "a"], ["1", "b"]], [["0", 0.5], ["1", 2]]), strict=False):
+        field["operation"] = {"type": "table-column", "sources": [{"source": "obs", "key": "leiden"}], "from": "patients.csv, Patient", "values": values}
     adata = _small()
     plan = read_session(_write(tmp_path, {"set": {"field-overlays": fields}})).apply(adata)
     assert [(row.kind, row.name, row.cells, row.status, row.note) for row in plan.rows] == [
+        ("categories-ordered", "annotation", None, "not-applied", ORDER_NOTE),
         ("user-field", "annotation", 5, "write", None),
         ("user-field", "pushed", 2, "write", None),
         ("user-field", "copy of count", 6, "write", None),
@@ -837,6 +1242,14 @@ def test_user_fields_apply_by_kind(tmp_path: Path) -> None:
     ]
     plan.apply()
     assert adata.obs["annotation"].astype(object).where(adata.obs["annotation"].notna(), None).tolist() == ["a", "b", None, "a", "b", "a"]
+    assert adata.obs["annotation"].cat.categories.tolist() == ["a", "b"]
+    unordered = files.overlays(user_fields=[{key: value for key, value in fields["userFields"][0].items() if key != "order"}])
+    ordered = {**fields, "userFields": fields["userFields"][:1], "categoryOrders": [{"source": "obs", "field": "leiden", "categories": ["1", "0"]}]}
+    assert _describe_field_overlays(unordered, ordered) == ["leiden: order of the categories changed", "annotation: order of the categories changed"]
+    assert _describe_field_overlays(ordered, unordered) == ["leiden: categories in their default order", "annotation: categories in their default order"]
+    twice = {**ordered, "categoryOrders": [{"source": "obs", "field": "leiden", "categories": ["1", "1"]}]}
+    with refused("apply-value-twice"):
+        read_session(_write(tmp_path, {"set": {"field-overlays": twice}})).apply(_small())
     assert adata.obs["pushed"].dtype == np.float32
     assert np.isnan(adata.obs["pushed"].to_numpy()[[1, 2, 3, 5]]).all()
     assert adata.obs["copy of count"].tolist() == [0, 1, 2, 3, 4, 5]
@@ -865,7 +1278,7 @@ def test_an_obsm_column_is_a_field_of_the_object_and_a_copy_of_one_reads_it(tmp_
     # Nothing is written for the obsm columns themselves: no obs column duplicates one.
     assert "X_pca[2]" not in adata.obs and "fates[Beta]" not in adata.obs
     # An object without the column is refused, naming it.
-    with pytest.raises(ValueError, match=r"uses the obs column 'X_pca\[2\]', which this dataset does not have"):
+    with refused("apply-field-missing"):
         session.apply(with_obsm(_small(), width=2))
 
 
@@ -910,8 +1323,12 @@ def test_a_user_category_fields_palette_is_read_and_checked(tmp_path: Path) -> N
     assert [row.status for row in plan.rows] == ["write"]
     for palette in (["#dc2626"], ["#DC2626", "#16a34a"], ["red", "#16a34a"], "#dc2626"):
         bad = {**made, "palette": palette}
-        with pytest.raises(ValueError, match=r"palette must be null or one #rrggbb color a category"):
+        with refused("apply-value-color"):
             read_session(_write(tmp_path, {"set": {"field-overlays": files.overlays(user_fields=[bad])}})).apply(_small())
+    # The digests the viewer tells an out-of-date result by: one a category, and one of the cells of none.
+    for groups in (["0"], ["0", "1", 2], "012"):
+        with refused("apply-value-list"):
+            read_session(_write(tmp_path, {"set": {"field-overlays": files.overlays(user_fields=[{**made, "groups": groups}])}})).apply(_small())
 
 
 def test_a_field_of_the_intersections_of_41_pages_applies(tmp_path: Path) -> None:
@@ -1148,50 +1565,35 @@ def test_a_recolored_dataset_column_renamed_in_the_session_takes_its_colors_by_i
 def test_colors_the_session_holds_are_checked(tmp_path: Path) -> None:
     stage = files.user_category("user_cat_1", "stage", ["early"], [0] * 6)
     made = {"set": {"field-overlays": files.overlays(user_fields=[stage])}}
-    for value, views, message in (
-        ({"views": [[_recolor("user_cat_1", ("early", "#FFFFFF"))]]}, None, r"color must be one #rrggbb color"),
-        ({"views": [[{"field": {"source": "obs", "user": ""}}]]}, None, r"field.user must be a non-empty text"),
-        ({"views": [[]]}, _views(1, 2), r"colors value holds 1 view, and the view in focus is view 1"),
-        ({"views": [[]]}, {**_views(0, 1), "focus": -1}, r"focus must be a non-negative whole number"),
+    for value, views, code in (
+        ({"views": [[_recolor("user_cat_1", ("early", "#FFFFFF"))]]}, None, "copy-colors-value"),
+        ({"views": [[{"field": {"source": "obs", "user": ""}}]]}, None, "copy-colors-field-unnamed"),
+        ({"views": [[]]}, _views(1, 2), "copy-colors-focus-outside"),
+        ({"views": [[]]}, {**_views(0, 1), "focus": -1}, "copy-views-focus"),
     ):
         changes: dict[str, Any] = {"colors": value} if views is None else {"colors": value, "views": views}
         path = _write(tmp_path, made, {"set": changes}, root=files.state(colors={"views": [[]]}, views=_views(0, 1)))
-        with pytest.raises(ValueError, match=message):
+        with refused(code):
             read_session(path).apply(_small())
 
 
-def test_a_session_saved_under_the_id_an_object_was_shown_under_applies_when_named(tmp_path: Path) -> None:
-    """A viewer given dataset_id= serves the object under that id, and its
-    session is saved under it: naming it applies the session to the
-    object, which declares its own id; another id is refused."""
+def test_a_session_applies_to_its_dataset_whatever_id_it_was_saved_under(tmp_path: Path) -> None:
+    """A dataset has as many ids as ways to open it (dataset_id=, a file's
+    name, its address): the cells and genes say that it is the session's."""
     record = files.fingerprint(cell_count=6, var_count=2, dataset_id="pancreas-notebook",
                                digest=_fingerprint()["cellOrder"]["digest"])
     gate = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
     path = files.session_file(
         tmp_path / "shown.cellucid-session", fingerprint_record=record,
-        trackers=[{"id": "t1", "name": "Tracker 1", "root": files.state(), "steps": [{"set": {"highlights": gate}}]}],
+        histories=[{"id": "t1", "name": "History 1", "root": files.state(), "steps": [{"set": {"highlights": gate}}]}],
     )
     adata = _small()
     adata.uns["cellucid"] = {"id": "pancreas"}
-    with pytest.raises(ValueError, match=(r"saved on the dataset 'pancreas-notebook', and this object is 'pancreas' .*"
-                                          r"name that id: dataset_id='pancreas-notebook'")):
-        apply_cellucid_session_to_anndata(adata, path)
-    with pytest.raises(ValueError, match=r"saved on the dataset 'pancreas-notebook', and this object was shown as 'pancreas'"):
-        apply_cellucid_session_to_anndata(adata, path, dataset_id="pancreas")
-    with pytest.raises(ValueError, match="dataset_id"):
-        apply_cellucid_session_to_anndata(adata, path, dataset_id="no/slash")
-    report = read_session(path).apply(adata, dataset_id="pancreas-notebook", dry_run=False)
+    report = read_session(path).apply(adata, dry_run=False)
     assert report.applied and adata.obs["cellucid_highlight__QC__Gate"].tolist() == [True, True, False, False, False, False]
-    # A plan made so is applied so (the plan is made again first).
-    again = _small()
-    again.uns["cellucid"] = {"id": "pancreas"}
-    assert apply_cellucid_session_to_anndata(again, path, dataset_id="pancreas-notebook").apply().applied
-    # A pull of the session file takes the same id.
     pulled = _small()
     pulled.uns["cellucid"] = {"id": "pancreas"}
-    with pytest.raises(ValueError, match="this object is 'pancreas'"):
-        cellucid.pull(pulled, path)
-    assert list(cellucid.pull(pulled, path, dataset_id="pancreas-notebook").columns) == ["cellucid_highlight__QC__Gate"]
+    assert list(cellucid.pull(pulled, path).columns) == ["cellucid_highlight__QC__Gate"]
 
 
 def test_a_pull_of_a_session_file_writes_a_fields_palette_under_its_column(tmp_path: Path) -> None:
@@ -1237,7 +1639,7 @@ def test_a_subsample_knows_only_its_cells(tmp_path: Path) -> None:
     path = files.session_file(
         tmp_path / "subsample.cellucid-session",
         fingerprint_record=_fingerprint(n, kept=np.asarray(kept, dtype=np.int64)),
-        trackers=[{"id": "t1", "name": "Tracker 1", "root": files.state(), "steps": [{"set": {"highlights": groups}}]}],
+        histories=[{"id": "t1", "name": "History 1", "root": files.state(), "steps": [{"set": {"highlights": groups}}]}],
         cells_record=record,
     )
     adata = _small(n)
@@ -1248,7 +1650,7 @@ def test_a_subsample_knows_only_its_cells(tmp_path: Path) -> None:
     assert str(column.dtype) == "boolean"
     unknown = sorted(set(range(n)) - set(kept.tolist()))
     assert column.isna().to_numpy()[unknown].all() and not column.isna().to_numpy()[kept].any()
-    with pytest.raises(ValueError, match="saved on 4 of 6 cells, and this object has 5"):
+    with refused("apply-other-cell-count"):
         session.apply(_small(5))
 
 
@@ -1309,7 +1711,7 @@ def _gene_set_session(tmp_path: Path, genes: list[str], *, data_mapping: dict[st
     sets = {"sets": [{"name": "Markers", "description": "", "genes": genes}]}
     return files.session_file(
         tmp_path / "sets.cellucid-session", fingerprint_record=record,
-        trackers=[{"id": "t1", "name": "Tracker 1", "root": files.state(mapping=mapping), "steps": [{"set": {"gene-sets": sets}}]}],
+        histories=[{"id": "t1", "name": "History 1", "root": files.state(mapping=mapping), "steps": [{"set": {"gene-sets": sets}}]}],
     )
 
 
@@ -1380,6 +1782,13 @@ def test_a_gene_sets_column_reads_genes_as_the_data_mapping_names_them(tmp_path:
     path = _gene_set_session(tmp_path, ["LYZ"], data_mapping=files.mapping(geneNames="column:symbol"))
     read_session(path).apply(adata, dry_run=False)
     assert adata.var["cellucid_gene_set__Markers"].tolist() == [False, True]
+    # 10x symbols name some genes twice, and the second has no value in the column: the viewer names it by its index
+    # name made unique, as a prepared store holds it.
+    twice = _small()
+    twice.var = pd.DataFrame({"symbol": ["LYZ", ""]}, index=pd.Index(["G1", "G1"]))
+    path = _gene_set_session(tmp_path, ["G1-1"], data_mapping=files.mapping(geneNames="column:symbol"))
+    read_session(path).apply(twice, dry_run=False)
+    assert twice.var["cellucid_gene_set__Markers"].tolist() == [False, True]
 
 
 def test_gene_set_columns_are_named_over_every_set_of_the_step() -> None:
@@ -1412,7 +1821,7 @@ def test_a_gene_sets_var_column_reads_back_from_h5ad_and_zarr(golden: CellucidSe
 def test_an_apply_never_writes_or_renames_onto_the_priority_column(tmp_path: Path, overlays: dict[str, Any]) -> None:
     adata = _small()
     session = read_session(_write(tmp_path, {"set": {"field-overlays": overlays}}))
-    with pytest.raises(ValueError, match=re.escape(ORIGINAL_POSITION_MESSAGE)):
+    with refused("apply-original-position"):
         session.apply(adata)
     assert list(adata.obs.columns) == list(_small().obs.columns) and "cellucid" not in adata.uns
 
@@ -1426,7 +1835,7 @@ def test_an_apply_never_renames_or_relabels_the_priority_column(tmp_path: Path) 
         adata = _small()
         adata.obs["cellucid_original_position"] = pd.Categorical([f"p{i}" for i in range(adata.n_obs)])
         session = read_session(_write(tmp_path, {"set": {"field-overlays": overlays}}))
-        with pytest.raises(ValueError, match=re.escape(ORIGINAL_POSITION_MESSAGE)), pytest.warns(UserWarning, match="names no order"):
+        with refused("apply-original-position"), pytest.warns(UserWarning):
             session.apply(adata)
         assert adata.obs["cellucid_original_position"].tolist() == [f"p{i}" for i in range(adata.n_obs)]
 
@@ -1445,10 +1854,10 @@ def test_the_steps_expression_values_are_recorded_never_applied(tmp_path: Path) 
     """The step's expression values go into its apply's record (what the person
     looked at the genes in); X keeps its values, and the domain is a presentation row."""
     gate = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
-    as_stored = {"normalize": False, "log1p": False, "target": {"rule": "fixed", "sum": 10000, "cells": None}}
+    as_stored = {"normalize": False, "log1p": False, "target": {"rule": "fixed", "sum": 10000, "cells": None}, "proteins": "raw"}
     root = files.state(expression=as_stored)
     # Normalized to a median: the number used and the cells it was taken over travel as they were taken.
-    shown = {"normalize": True, "log1p": True, "target": {"rule": "median", "sum": 2471.5, "cells": 40000}}
+    shown = {"normalize": True, "log1p": True, "target": {"rule": "median", "sum": 2471.5, "cells": 40000}, "proteins": "clr"}
     path = _write(tmp_path, {"set": {"expression": shown}}, {"set": {"highlights": gate}}, root=root)
     adata = _small()
     stored = adata.X.copy()
@@ -1459,7 +1868,7 @@ def test_the_steps_expression_values_are_recorded_never_applied(tmp_path: Path) 
     ]
     model = cellucid._history_model
     assert report.provenance is not None and report.provenance.expression == model.ExpressionValues(
-        normalize=True, log1p=True, target=model.ExpressionTarget(rule="median", sum=2471.5, cells=40000),
+        normalize=True, log1p=True, target=model.ExpressionTarget(rule="median", sum=2471.5, cells=40000), proteins="clr",
     )
     assert [record["expression"] for record in history_applied(adata)] == [shown]
     assert np.array_equal(adata.X, stored)
@@ -1505,54 +1914,59 @@ def test_an_apply_that_writes_drops_the_record_of_saves_into_a_folder(tmp_path: 
 
 
 @pytest.mark.parametrize(
-    ("value", "message"),
+    ("value", "code"),
     [
-        ({"normalize": True}, r"expression value at step s1 has other fields than this version reads \(missing log1p, target\)"),
-        ({"normalize": True, "log1p": False}, r"expression value at step s1 has other fields than this version reads \(missing target\)"),
-        ({"normalize": True, "log1p": 1, "target": _FIXED}, r"expression value at step s1's log1p must be true or false"),
-        ({"normalize": True, "log1p": False, "target": {"rule": "fixed", "sum": 2471.5, "cells": None}},
-         r"expression value at step s1's target is fixed: a sum of 10,000 and no cells"),
-        ({"normalize": True, "log1p": False, "target": {"rule": "median", "sum": 0, "cells": 3}},
-         r"expression value at step s1's target's sum must be above 0"),
-        ({"normalize": True, "log1p": False, "target": {"rule": "median", "sum": 2.5, "cells": 0}},
-         r"expression value at step s1's target's cells must be a whole number from 1"),
-        ({"normalize": True, "log1p": False, "target": {"rule": "mean", "sum": 2.5, "cells": 1}},
-         r"expression value at step s1's target's rule must be \"fixed\" or \"median\""),
+        ({"normalize": True}, "apply-value-keys"),
+        ({"normalize": True, "log1p": False, "target": _FIXED, "proteins": "arcsinh"}, "apply-expression-proteins"),
+        ({"normalize": True, "log1p": 1, "target": _FIXED, "proteins": "raw"}, "apply-value-boolean"),
+        ({"normalize": True, "log1p": False, "target": {"rule": "fixed", "sum": 2471.5, "cells": None}, "proteins": "raw"}, "apply-expression-target"),
+        ({"normalize": True, "log1p": False, "target": {"rule": "median", "sum": 0, "cells": 3}, "proteins": "raw"}, "apply-expression-target"),
+        ({"normalize": True, "log1p": False, "target": {"rule": "median", "sum": 2.5, "cells": 0}, "proteins": "raw"}, "apply-expression-target"),
+        ({"normalize": True, "log1p": False, "target": {"rule": "mean", "sum": 2.5, "cells": 1}, "proteins": "raw"}, "apply-expression-target"),
     ],
 )
-def test_expression_values_of_another_shape_are_refused(tmp_path: Path, value: dict[str, Any], message: str) -> None:
+def test_expression_values_of_another_shape_are_refused(tmp_path: Path, value: dict[str, Any], code: str) -> None:
     gate = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
-    path = _write(tmp_path, {"set": {"expression": value, "highlights": gate}}, root=files.state(expression={"normalize": False, "log1p": False, "target": _FIXED}))
-    with pytest.raises(ValueError, match=message):
+    path = _write(tmp_path, {"set": {"expression": value, "highlights": gate}}, root=files.state(expression={"normalize": False, "log1p": False, "target": _FIXED, "proteins": "raw"}))
+    with refused(code):
         read_session(path).apply(_small())
+
+
+def test_expression_values_that_name_no_values_of_proteins_have_them_raw(tmp_path: Path) -> None:
+    gate = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
+    named = {"normalize": True, "log1p": False, "target": _FIXED}
+    path = _write(tmp_path, {"set": {"expression": named, "highlights": gate}}, root=files.state(expression={"normalize": False, "log1p": False, "target": _FIXED, "proteins": "raw"}))
+    adata = _small()
+    read_session(path).apply(adata, dry_run=False)
+    assert history_applied(adata)[0]["expression"] == {**named, "proteins": "raw"}
 
 
 def test_a_steps_only_file_reads_and_is_not_applied(tmp_path: Path) -> None:
     path = _write(tmp_path, {"set": {"camera": {"views": [{"zoom": 2.0, "ratio": 1.0}]}}}, content="steps")
     session = read_session(path)
     assert (session.scope.content, session.scope.results) == ("steps", "recompute")
-    assert session.tracker().steps["id"].tolist() == ["s0", "s1"]
-    with pytest.raises(ValueError, match="shared as its steps only"):
-        session.tracker().step("s1").state()
-    with pytest.raises(ValueError, match="shared as its steps only, without the values they leave behind, so it cannot be applied"):
+    assert session.history().steps["id"].tolist() == ["s0", "s1"]
+    with refused("session-steps-only-state", SessionFileError):
+        session.history().step("s1").state()
+    with refused("apply-steps-only"):
         session.apply(_small())
 
 
 def test_a_state_only_file_reads_and_applies_as_any_file(tmp_path: Path) -> None:
-    """Current state only: one tracker, the dataset as
+    """Current state: one history, the dataset as
     opened and one squashed step "Shared state" (no count, no author), with
     no note, turn, group or journal. It reads and applies as any file."""
     groups = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
     shared = {"set": {"highlights": groups}, "label": "Shared state", "squashed": {"cause": "share", "count": None, "by": []}}
     session = read_session(_write(tmp_path, shared, content="state", times="exact"))
     assert (session.scope.content, session.scope.notes, session.scope.chats, session.scope.journal) == ("state", False, False, False)
-    tracker = session.tracker()
-    assert tracker.steps[["id", "kind", "type", "label"]].to_dict("records") == [
+    history = session.history()
+    assert history.steps[["id", "kind", "type", "label"]].to_dict("records") == [
         {"id": "s0", "kind": "root", "type": None, "label": "Opened"},
         {"id": "s1", "kind": "squashed", "type": None, "label": "Shared state"},
     ]
-    assert str(tracker.steps["v"].dtype) == "Int64" and tracker.steps["v"].isna().all(), "no action, no parameters version"
-    assert (tracker.head_id, tracker.step("s1").squashed.cause, tracker.step("s1").squashed.by) == ("s1", "share", ())
+    assert str(history.steps["v"].dtype) == "Int64" and history.steps["v"].isna().all(), "no action, no parameters version"
+    assert (history.head_id, history.step("s1").squashed.cause, history.step("s1").squashed.by) == ("s1", "share", ())
     adata = _small()
     report = session.apply(adata, dry_run=False)
     assert report.applied and [(row.kind, row.name, row.cells) for row in report.plan.rows if row.kind == "highlight"] == [
@@ -1564,22 +1978,22 @@ def test_a_state_only_file_reads_and_applies_as_any_file(tmp_path: Path) -> None
 def test_a_state_file_holds_nothing_but_the_state(tmp_path: Path) -> None:
     groups = files.highlights(files.page("page_1", "QC", files.group("highlight_1", "Gate", [0, 1])))
     two_steps = [{"set": {"highlights": groups}}, {"set": {"camera": {"views": [{"zoom": 2.0, "ratio": 1.0}]}}}]
-    with pytest.raises(ValueError, match=r"session\.scope of a state holds the root and one squashed step \(cause share\), shown"):
+    with refused("history-state-steps", SessionFileError):
         read_session(_write(tmp_path, *two_steps, content="state"))
     # Privacy: a state shared without its history names nobody (no agent, model, notebook, person or turn).
     by_agent = {"set": {"highlights": groups}, "label": "Shared state", "agent": "Claude",
                 "squashed": {"cause": "share", "count": None, "by": []}}
-    with pytest.raises(ValueError, match=r"session\.scope of a state names nobody: every by is the person or the opening"):
+    with refused("history-state-by", SessionFileError):
         read_session(_write(tmp_path, by_agent, content="state"))
 
 
 def test_the_options_are_exact(golden: CellucidSession) -> None:
     for option in ("dry_run", "overwrite", "keep_session"):
-        with pytest.raises(TypeError, match=f"{option} must be exactly True or False"):
+        with refused("apply-option-type"):
             apply_cellucid_session_to_anndata(golden_adata(), golden, **{option: 1})
-    with pytest.raises(TypeError, match="step must be a string"):
+    with refused("apply-option-type"):
         apply_cellucid_session_to_anndata(golden_adata(), golden, step=3)
-    with pytest.raises(TypeError, match="session must be a CellucidSession"):
+    with refused("apply-session-type"):
         apply_cellucid_session_to_anndata(golden_adata(), 3)
 
 
@@ -1607,10 +2021,12 @@ def _edit_json_chunk(manifest: dict[str, Any], chunks: list[bytes], chunk_id: st
     manifest["chunks"][index], chunks[index] = files.store(entry, json.dumps(payload, separators=(",", ":")).encode("utf-8"), entry["codec"])
 
 
-def _flip_chunk_byte(manifest: dict[str, Any], chunks: list[bytes]) -> None:
+def _flip_checksum_byte(manifest: dict[str, Any], chunks: list[bytes]) -> None:
+    # Of the member's CRC-32, before its four size bytes: a byte of the compressed data breaks a rule that depends on
+    # which byte it is.
     index = _chunk_index(manifest, "values/eager/0")
     body = bytearray(chunks[index])
-    body[len(body) // 2] ^= 0xFF
+    body[-8] ^= 0xFF
     chunks[index] = bytes(body)
 
 
@@ -1676,109 +2092,159 @@ def _figure_of_another_figure(manifest: dict[str, Any], chunks: list[bytes]) -> 
 
 
 DAMAGES = [
-    pytest.param(_cut_gzip_stream, 'the chunk "values/eager/0" is a gzip stream that ends early.', id="cut-gzip"),
-    pytest.param(_flip_chunk_byte, 'the chunk "values/eager/0"', id="flipped-byte"),
-    pytest.param(_rename_page, "its eager values holds a value that does not match its hash.", id="wrong-hash"),
-    pytest.param(_extra_value, "it holds a value no step refers to.", id="unreferenced-value"),
-    pytest.param(_drop_value, "a step refers to a value the file does not hold.", id="missing-value"),
-    pytest.param(_extra_array, "it holds an array nothing refers to.", id="unreferenced-array"),
+    pytest.param(_cut_gzip_stream, "gzip-isize", id="cut-gzip"),
+    pytest.param(_flip_checksum_byte, "gzip-member", id="checksum"),
+    pytest.param(_rename_page, "session-value-hash", id="wrong-hash"),
+    pytest.param(_extra_value, "session-value-unused", id="unreferenced-value"),
+    pytest.param(_drop_value, "session-value-missing", id="missing-value"),
+    pytest.param(_extra_array, "session-array-unused", id="unreferenced-array"),
     pytest.param(lambda manifest, chunks: manifest["chunks"].append({**manifest["chunks"][-1], "kind": "picture", "hash": "a" * 64}),
-                 f"kind must be one of {', '.join(GOLDEN_KIND_ORDER)}.", id="picture-chunk"),
+                 "session-chunk-kind", id="picture-chunk"),
     pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("conversation", "conv-9"),
-                 'its chunk "figure/0/0/f1" is a figure of a conversation it does not hold.', id="figure-without-its-chat"),
-    pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("tracker", manifest["trackers"][1]["id"]),
-                 'its chunk "figure/0/0/f1" is a figure of a conversation it does not hold.', id="figure-of-another-tracker"),
-    pytest.param(_figure_of_another_figure, 'its chunk "figure/0/0/f1" is of figure f2, which its conversation does not keep.',
+                 "session-figure-no-conversation", id="figure-without-its-chat"),
+    pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("history", manifest["histories"][1]["id"]),
+                 "session-figure-no-conversation", id="figure-of-another-history"),
+    pytest.param(_figure_of_another_figure, "session-figure-not-kept",
                  id="figure-not-in-transcript"),
-    pytest.param(_second_figure_picture, "it holds the picture of figure f1 of a conversation twice.", id="figure-twice"),
+    pytest.param(_second_figure_picture, "session-figure-twice", id="figure-twice"),
     pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("figure", "figure-1"),
-                 "figure must be a figure id (f1, f2, …).", id="figure-id"),
+                 "session-figure-id", id="figure-id"),
     pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("mimeType", "image/png"),
-                 "mimeType must be one of image/jpeg.", id="figure-type"),
+                 "session-figure-type", id="figure-type"),
     pytest.param(lambda manifest, chunks: _figure_entry(manifest).__setitem__("priority", "eager"),
-                 ": a figure is read last.", id="figure-eager"),
-    pytest.param(_figure_not_an_image, 'its chunk "figure/0/0/f1" is not an image of type image/jpeg.', id="figure-not-an-image"),
-    pytest.param(_step_edit(lambda steps: _second_steps(steps).__setitem__("picture", None)), 'has an unknown field "picture"', id="picture-field"),
+                 "session-chunk-lazy", id="figure-eager"),
+    pytest.param(_figure_not_an_image, "session-figure-image", id="figure-not-an-image"),
+    pytest.param(_step_edit(lambda steps: _second_steps(steps).__setitem__("picture", None)), "history-unknown-field", id="picture-field"),
     pytest.param(_step_edit(lambda steps: _second_steps(steps).__setitem__("v", None)),
-                 "records the version of its action's parameters (v)", id="no-version"),
+                 "history-step-action-version", id="no-version"),
     pytest.param(_step_edit(lambda steps: next(step for step in steps if step["id"] == "s3").__setitem__("group", None)),
-                 'a group cuts the run of turn "py-1" between steps "s2" and "s3"; a group holds whole runs of a turn', id="split-turn"),
+                 "history-group-turn", id="split-turn"),
     pytest.param(_step_edit(lambda steps: next(step for step in steps if step["id"] == "s14").__setitem__("type", "color.by")),
-                 "is squashed and records no action of its own", id="squashed-action"),
-    pytest.param(lambda manifest, chunks: manifest["trackers"][1]["paused"].__setitem__("by", []),
-                 "tracker.paused names who paused it (by)", id="paused-by-nobody"),
+                 "history-step-squashed-action", id="squashed-action"),
+    pytest.param(lambda manifest, chunks: manifest["histories"][1]["paused"].__setitem__("by", []),
+                 "history-pause-by", id="paused-by-nobody"),
     pytest.param(lambda manifest, chunks: manifest["actions"].insert(0, manifest["actions"].pop(1)),
-                 "session.actions must be sorted by type then version, each pair once", id="stamps-out-of-order"),
-    pytest.param(lambda manifest, chunks: manifest["actions"][0].__setitem__("version", 2),
-                 "session.actions must stamp exactly each action and version its steps use", id="stamp-unused"),
-    pytest.param(lambda manifest, chunks: manifest["trackers"][1]["paused"].__setitem__("draft", {"camera": "a" * 64}),
-                 "keeps a paused draft; a file squashes it into a step first", id="paused-draft"),
+                 "history-session-actions-order", id="stamps-out-of-order"),
+    pytest.param(lambda manifest, chunks: manifest["actions"][0].__setitem__("version", manifest["actions"][0]["version"] + 1),
+                 "history-session-actions", id="stamp-unused"),
+    pytest.param(lambda manifest, chunks: manifest["histories"][1]["paused"].__setitem__("draft", {"camera": "a" * 64}),
+                 "history-session-paused-draft", id="paused-draft"),
     pytest.param(lambda manifest, chunks: manifest["scope"].__setitem__("content", "state"),
-                 "session.scope of a state holds one tracker of one branch", id="state-of-a-history"),
-    pytest.param(lambda manifest, chunks: manifest["trackers"][0].__setitem__("headId", "s8"),
-                 "head must be on its active branch's path.", id="head-off-branch"),
-    pytest.param(lambda manifest, chunks: manifest["trackers"][0]["branches"][1].__setitem__("name", "MAIN"),
-                 'branch "b0" and branch "b1" share the name "MAIN"', id="duplicate-branch-names"),
-    pytest.param(lambda manifest, chunks: manifest["trackers"][0]["branches"][1].__setitem__("name", "B7"),
-                 'A branch cannot be called "B7": that is the form of a branch id.', id="id-like-name"),
-    pytest.param(_step_edit(lambda steps: _second_steps(steps)["children"].append("s5")), "lists a child that is not its own", id="tree"),
+                 "history-state-shape", id="state-of-a-history"),
+    pytest.param(lambda manifest, chunks: manifest["histories"][0].__setitem__("headId", "s8"),
+                 "history-head-path", id="head-off-branch"),
+    pytest.param(lambda manifest, chunks: manifest["histories"][0]["branches"][1].__setitem__("name", "MAIN"),
+                 "history-name-shared", id="duplicate-branch-names"),
+    pytest.param(lambda manifest, chunks: manifest["histories"][0]["branches"][1].__setitem__("name", "B7"),
+                 "history-name-form", id="id-like-name"),
+    pytest.param(_step_edit(lambda steps: _second_steps(steps)["children"].append("s5")), "history-step-child-link", id="tree"),
     pytest.param(_step_edit(lambda steps: _second_steps(steps)["touches"].append("camera")),
-                 "must hold a value before and after for exactly the domains it touches", id="touches"),
+                 "history-step-touches-values", id="touches"),
     pytest.param(_step_edit(lambda steps: _second_steps(steps)["by"].__setitem__("origin", "robot")),
-                 'by.origin must be one of "user", "agent", "host", "session", "replay", "startup", "outside"', id="origin"),
-    pytest.param(_step_edit(lambda steps: _second_steps(steps).__setitem__("note", None)), 'has an unknown field "note"', id="old-step-key"),
+                 "history-value", id="origin"),
+    pytest.param(_step_edit(lambda steps: _second_steps(steps).__setitem__("note", None)), "history-unknown-field", id="old-step-key"),
     pytest.param(_step_edit(lambda steps: _second_steps(steps).__setitem__("branch", "b3")),
-                 "steps must form one line starting right after its fork step", id="branch-membership"),
-    pytest.param(lambda manifest, chunks: manifest.__setitem__("activeTracker", "t-0"), "its active tracker is not one it holds.", id="active"),
-    pytest.param(lambda manifest, chunks: manifest.__setitem__("extra", 1), "must contain exactly", id="manifest-key"),
+                 "history-branch-line", id="branch-membership"),
+    pytest.param(lambda manifest, chunks: manifest.__setitem__("activeHistory", "t-0"), "session-active-history", id="active"),
+    pytest.param(lambda manifest, chunks: manifest.__setitem__("extra", 1), "record-keys", id="manifest-key"),
     pytest.param(lambda manifest, chunks: manifest["scope"].__setitem__("notes", False),
-                 "holds notes or bookmarks its scope leaves out (notes).", id="notes-left-out"),
+                 "history-scope-notes", id="notes-left-out"),
     pytest.param(lambda manifest, chunks: manifest["scope"].__setitem__("times", "dates"),
-                 "holds a time of day at", id="dates-only"),
+                 "session-time-of-day", id="dates-only"),
     pytest.param(lambda manifest, chunks: manifest["scope"].__setitem__("source", "name"),
-                 "shared with the dataset's name only", id="source-name"),
-    pytest.param(lambda manifest, chunks: manifest["scope"]["trackers"].reverse(),
-                 "session.scope must name exactly the trackers it holds, in order", id="scope-trackers"),
+                 "session-source-left-out", id="source-name"),
+    pytest.param(lambda manifest, chunks: (manifest["scope"].__setitem__("source", "name"), manifest.__setitem__("source", None)),
+                 "session-source-left-out", id="citation-with-name-only"),
+    pytest.param(lambda manifest, chunks: manifest.__setitem__("citation", ""), "session-text-empty", id="citation-empty"),
+    pytest.param(lambda manifest, chunks: manifest["scope"]["histories"].reverse(),
+                 "history-scope-histories", id="scope-histories"),
     pytest.param(lambda manifest, chunks: manifest["chunks"][0].__setitem__("storedBytes", manifest["chunks"][0]["storedBytes"] + 1),
-                 "is framed as", id="stored-bytes"),
+                 "bundle-chunk-length", id="stored-bytes"),
     pytest.param(lambda manifest, chunks: manifest["chunks"].insert(0, manifest["chunks"].pop()),
-                 'its chunk "steps/0/0" is out of order (eager before lazy; steps, parts, array, values, journal, chat, figure).', id="order"),
-    pytest.param(lambda manifest, chunks: manifest["requires"].__setitem__("obs", ["z", "a"]), "must be sorted and without duplicates.", id="requires"),
-    pytest.param(lambda manifest, chunks: manifest.pop("chrome"), "missing: chrome", id="chrome-missing"),
-    pytest.param(lambda manifest, chunks: manifest.__setitem__("chrome", []), "its page chrome must be exactly {pressed}.", id="chrome-not-record"),
-    pytest.param(lambda manifest, chunks: manifest["chrome"].__setitem__("extra", 1), "its page chrome must be exactly {pressed}.", id="chrome-key"),
+                 "session-chunk-order", id="order"),
+    pytest.param(lambda manifest, chunks: manifest["requires"].__setitem__("obs", ["z", "a"]), "session-field-keys-order", id="requires"),
+    pytest.param(lambda manifest, chunks: manifest["fieldValues"][0].__setitem__("digest", "abc"), "session-digest", id="field-values-digest"),
+    pytest.param(lambda manifest, chunks: manifest["fieldValues"][0].__setitem__("kind", "text"), "session-field-values", id="field-values-kind"),
+    pytest.param(lambda manifest, chunks: manifest["fieldValues"].append(manifest["fieldValues"][0]), "session-field-keys-order", id="field-values-order"),
+    pytest.param(lambda manifest, chunks: manifest.pop("chrome"), "record-keys", id="chrome-missing"),
+    pytest.param(lambda manifest, chunks: manifest.__setitem__("chrome", []), "session-chrome-keys", id="chrome-not-record"),
+    pytest.param(lambda manifest, chunks: manifest["chrome"].__setitem__("extra", 1), "session-chrome-keys", id="chrome-key"),
     pytest.param(lambda manifest, chunks: manifest["chrome"].__setitem__("pressed", []),
-                 "its page chrome must map pressed-button groups to their pressed button.", id="chrome-pressed"),
+                 "session-chrome-pressed", id="chrome-pressed"),
     pytest.param(lambda manifest, chunks: manifest["chrome"]["pressed"].__setitem__("", "lasso"),
-                 'its page chrome must name the pressed button of the group "" by its id.', id="chrome-empty-group"),
+                 "session-chrome-button-id", id="chrome-empty-group"),
     pytest.param(lambda manifest, chunks: manifest["chrome"]["pressed"].__setitem__("highlight-mode", ""),
-                 'its page chrome must name the pressed button of the group "highlight-mode" by its id.', id="chrome-empty-button"),
+                 "session-chrome-button-id", id="chrome-empty-button"),
     pytest.param(lambda manifest, chunks: manifest["chrome"]["pressed"].__setitem__("highlight-mode", 3),
-                 'its page chrome must name the pressed button of the group "highlight-mode" by its id.', id="chrome-not-text"),
+                 "session-chrome-button-id", id="chrome-not-text"),
 ]
 
 
 @pytest.mark.core
-@pytest.mark.parametrize(("damage", "message"), DAMAGES)
-def test_a_damaged_file_is_refused_whole(tmp_path: Path, damage: Any, message: str) -> None:
+@pytest.mark.parametrize(("damage", "code"), DAMAGES)
+def test_a_damaged_file_is_refused_whole(tmp_path: Path, damage: Any, code: str) -> None:
     path = _rewrite(GOLDEN, damage, tmp_path / "damaged.cellucid-session")
-    with pytest.raises(ValueError) as refused:
+    with pytest.raises(SessionFileError) as refusal:
         read_session(path)
-    assert str(refused.value).startswith("This session file is damaged: ")
-    assert message in str(refused.value)
+    assert refusal.value.code == code
+
+
+@pytest.mark.core
+def test_the_damaged_sessions_every_reader_refuses_are_refused_by_the_code_of_the_rule_each_breaks(tmp_path: Path) -> None:
+    """The web app's corpus (``session-refusal-conformance.json``): each case
+    the golden session changed in one way, refused by the same code by the
+    web app, this package and cellucid-r."""
+    assert_shared_file("tests/fixtures/session_refusal_conformance.json", "tests/fixtures/session-refusal-conformance.json")
+    text = (Path(__file__).parent / "fixtures" / "session_refusal_conformance.json").read_text(encoding="utf-8")
+    data = GOLDEN.read_bytes()
+    manifest, chunks = files.unframe(data)
+    # The corpus names a chunk by its kind and its place among those of it, and a computed result by an element it
+    # writes: here, its position in the golden session.
+    placed: dict[str, dict[str, int]] = {"end": {"0": len(chunks)}, "result": {}}
+    for index, chunk in enumerate(manifest["chunks"]):
+        of_kind = placed.setdefault(chunk["kind"], {})
+        of_kind[str(len(of_kind))] = index
+    for index, result in enumerate(manifest["computed"]["results"]):
+        placed["result"].update({f"{element['slot']}/{element['key']}": index for element in result["elements"]})
+    corpus = json.loads(re.sub(r"\{([a-z]+)(?::([^{}]+))?\}", lambda named: str(placed[named[1]][named[2] or "0"]), text))
+    # The web app's name of the golden session, which this package's fixtures hold as history_golden.
+    assert corpus["session"] == "history-golden.cellucid-session"
+    signature = data[: len(SESSION_SIGNATURE)]
+    path = tmp_path / "damaged.cellucid-session"
+    names = set()
+    for case in corpus["cases"]:
+        assert case["name"] not in names
+        names.add(case["name"])
+        if "signature" in case:
+            damaged = case["signature"].encode("ascii") + data[len(signature) :]
+        elif "append" in case:
+            damaged = data + bytes(case["append"])
+        elif "truncate" in case:
+            damaged = data[: len(data) - case["truncate"]]
+        else:
+            text = case["manifestText"] if "manifestText" in case else json.dumps(
+                files.json_patch(manifest, case.get("manifest", [])), ensure_ascii=False, separators=(",", ":")
+            )
+            order = files.json_patch(list(range(len(chunks))), case.get("chunks", []))
+            damaged = files.framed(signature, text.encode("utf-8"), [chunks[index] for index in order])
+        path.write_bytes(damaged)
+        with pytest.raises(SessionFileError) as refusal:
+            read_session(path)
+        assert refusal.value.code == case["code"], case["name"]
 
 
 def test_a_file_from_a_newer_cellucid_is_newer_never_damaged(tmp_path: Path) -> None:
     def newer(manifest: dict[str, Any], chunks: list[bytes]) -> None:
         manifest["app"]["version"] = "99.0.0"
         # A field this package's model does not know (a newer web app's).
-        manifest["trackers"][0]["colour"] = "teal"
+        manifest["histories"][0]["colour"] = "teal"
 
     path = _rewrite(GOLDEN, newer, tmp_path / "newer.cellucid-session")
-    with pytest.raises(ValueError) as refused:
+    with pytest.raises(SessionFileError) as refusal:
         read_session(path)
-    assert str(refused.value) == newer_session_message("99.0.0", package_version())
-    assert str(refused.value) == (
+    assert refusal.value.code == "session-newer"
+    assert str(refusal.value) == newer_session_message("99.0.0", package_version())
+    assert str(refusal.value) == (
         f"This session was written by a newer Cellucid (99.0.0) than this package reads ({package_version()}); "
         "update the cellucid package to read it."
     )
@@ -1788,58 +2254,55 @@ def test_a_file_from_a_newer_cellucid_is_newer_never_damaged(tmp_path: Path) -> 
     # The same unknown field from this version or an older one is damage.
     def older(manifest: dict[str, Any], chunks: list[bytes]) -> None:
         manifest["app"]["version"] = "0.9.0"
-        manifest["trackers"][0]["colour"] = "teal"
+        manifest["histories"][0]["colour"] = "teal"
 
-    with pytest.raises(ValueError, match="^This session file is damaged: "):
+    with pytest.raises(SessionFileError) as refusal:
         read_session(_rewrite(GOLDEN, older, tmp_path / "older.cellucid-session"))
+    assert refusal.value.code == "record-keys"
 
 
 def test_trailing_and_missing_bytes_are_refused(tmp_path: Path) -> None:
     data = GOLDEN.read_bytes()
     path = tmp_path / "framing.cellucid-session"
-    path.write_bytes(data + b"\x00")
-    with pytest.raises(ValueError, match="This session file is damaged: it holds bytes after its last chunk."):
-        read_session(path)
-    path.write_bytes(data[:-10])
-    with pytest.raises(ValueError, match=r"This session file is damaged: the chunk .* only \d+ remain \(is the file truncated\?\)"):
-        read_session(path)
     length = struct.unpack("<I", data[len(SESSION_SIGNATURE) : len(SESSION_SIGNATURE) + 4])[0]
-    path.write_bytes(data[: len(SESSION_SIGNATURE) + 4 + length - 1])
-    with pytest.raises(ValueError, match=f"its manifest length of {length} bytes is more than the file holds"):
-        read_session(path)
+    for damaged, code in [
+        (data + b"\x00", "bundle-trailing-bytes"),
+        (data[:-10], "bundle-chunk-truncated"),
+        (data[: len(SESSION_SIGNATURE) + 4 + length - 1], "bundle-manifest-truncated"),
+        (data[: len(SESSION_SIGNATURE) + 2], "bundle-file-ended"),
+    ]:
+        path.write_bytes(damaged)
+        with pytest.raises(SessionFileError) as refusal:
+            read_session(path)
+        assert refusal.value.code == code
 
 
 #: The web app's own sentences (``bundle/format.js``), word for word.
-WEB_EARLIER_FORMAT_3 = (
-    "This session was saved by an earlier version of Cellucid (session format 3), which this version no "
-    "longer reads: a session file now holds the history of every step (session format 4). It was not opened. "
-    "Open it in the version of Cellucid that saved it, or re-create the session in this version."
+WEB_OTHER_FORMAT = (
+    "This is a Cellucid session file of format {}, and this version of Cellucid reads session format 5. "
+    "It was not opened. Open it in the version of Cellucid that saved it."
 )
-WEB_NEWER_FORMAT_5 = (
-    "This session was saved by a newer version of Cellucid (session format 5), which this version cannot "
-    "read. Open it in that version of Cellucid."
-)
-WEB_NOT_A_SESSION = "This file is not a Cellucid session file of format 4 (it does not start with CELLUCID_SESSION/4)."
+WEB_NOT_A_SESSION = "This file is not a Cellucid session file of format 5 (it does not start with CELLUCID_SESSION/5)."
 
 
 @pytest.mark.parametrize(
-    ("prefix", "message"),
+    ("prefix", "message", "code"),
     [
-        pytest.param(b"CELLUCID_SESSION/3\n", WEB_EARLIER_FORMAT_3, id="format-3"),
-        pytest.param(b"CELLUCID_SESSION/5\n", WEB_NEWER_FORMAT_5, id="format-5"),
-        pytest.param(b"CELLUCID_SESSION/0\n", WEB_NOT_A_SESSION, id="format-0"),
-        pytest.param(b"PK\x03\x04 not a session at all", WEB_NOT_A_SESSION, id="other"),
+        pytest.param(b"CELLUCID_SESSION/4\n", WEB_OTHER_FORMAT.format(4), "bundle-other-format", id="format-4"),
+        pytest.param(b"CELLUCID_SESSION/6\n", WEB_OTHER_FORMAT.format(6), "bundle-other-format", id="format-6"),
+        pytest.param(b"CELLUCID_SESSION/0\n", WEB_NOT_A_SESSION, "bundle-signature", id="format-0"),
+        pytest.param(b"PK\x03\x04 not a session at all", WEB_NOT_A_SESSION, "bundle-signature", id="other"),
     ],
 )
-def test_another_format_is_refused_with_the_web_apps_sentence(tmp_path: Path, prefix: bytes, message: str) -> None:
+def test_another_format_is_refused_with_the_web_apps_sentence(tmp_path: Path, prefix: bytes, message: str, code: str) -> None:
     path = tmp_path / "other.cellucid-session"
     path.write_bytes(prefix + b"\x10\x00\x00\x00{}" + b"\x00" * 64)
-    with pytest.raises(ValueError) as refused:
+    with pytest.raises(SessionFileError) as refusal:
         read_session(path)
-    assert str(refused.value) == message
-    with pytest.raises(ValueError) as refused:
+    assert (str(refusal.value), refusal.value.code) == (message, code)
+    with pytest.raises(SessionFileError) as refusal:
         apply_cellucid_session_to_anndata(golden_adata(), path)
-    assert str(refused.value) == message
+    assert (str(refusal.value), refusal.value.code) == (message, code)
 
 
 def test_a_missing_file_is_not_found(tmp_path: Path) -> None:
@@ -1847,10 +2310,22 @@ def test_a_missing_file_is_not_found(tmp_path: Path) -> None:
         read_session(tmp_path / "absent.cellucid-session")
 
 
-def test_save_copies_the_file_whole(golden: CellucidSession, tmp_path: Path) -> None:
+def test_save_copies_the_file_whole(golden: CellucidSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     out = golden.save(tmp_path / "copy.cellucid-session")
     assert out.read_bytes() == GOLDEN.read_bytes()
     assert golden.save(GOLDEN) == GOLDEN.resolve()
+    # A save that fails (a full disk) leaves the file that was there, and nothing beside it.
+    with monkeypatch.context() as patch:
+        def full(source: Path, target: Path) -> None:
+            Path(target).write_bytes(b"half")
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        patch.setattr(shutil, "copyfile", full)
+        with pytest.raises(OSError) as failed:
+            golden.save(out)
+    assert failed.value.errno == errno.ENOSPC
+    assert out.read_bytes() == GOLDEN.read_bytes()
+    assert list(tmp_path.iterdir()) == [out]
 
 
 # =============================================================================
@@ -1904,10 +2379,8 @@ def test_pull_of_a_session_file_writes_the_state_it_shows(golden: CellucidSessio
     assert (record["kind"], record["id"], record["pulled_from"]) == ("highlight", "highlight_1", GOLDEN.name)
     again = cellucid.pull(adata, GOLDEN)
     assert sorted(again.columns) == sorted(summary.columns)
-    other = golden_adata()
-    other.uns["cellucid"] = {"id": "another"}
-    with pytest.raises(ValueError, match="saved on the dataset 'history_golden'"):
-        cellucid.pull(other, GOLDEN)
+    with refused("apply-other-cell-order"):
+        cellucid.pull(golden_adata()[::-1].copy(), GOLDEN)
 
 
 # =============================================================================

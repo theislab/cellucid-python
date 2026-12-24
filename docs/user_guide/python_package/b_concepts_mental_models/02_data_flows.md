@@ -142,7 +142,7 @@ This mode is ideal for:
 
 ### Mode 3: Web app file picker (no Python server)
 
-This is primarily a **web app** workflow: you open the Cellucid web app and load a file or folder it reads (an `.h5ad`, a `.zarr.zip` or `.zarr` folder, an `.h5mu`, a `.loom`, a 10x `.h5` or `outs/` folder, a MatrixMarket folder, an `.rds`/`.rda`) with its **Open…** button (or by dropping it on the page).
+This is primarily a **web app** workflow: you open the Cellucid web app and load a file or folder it reads (an `.h5ad`, a `.zarr.zip` or `.zarr` folder, an `.h5mu`, a `.loom`, a 10x `.h5` or `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder, an `.rds`/`.rda`) with its **Open…** button (or by dropping it on the page).
 
 Key mental model:
 - files are read locally by the browser,
@@ -203,14 +203,15 @@ session = request.result()
 
 What happens:
 1) Python sends a `requestSessionBundle` command on the viewer channel.
-2) The web app writes the dataset's history (every tracker and step) as `.cellucid-session` bytes.
+2) The web app writes the dataset's history (every step) as `.cellucid-session` bytes.
 3) The web app sends those bytes back on the channel as one binary frame.
 4) Python streams the frame to a temporary file.
 5) `request.result()` returns a {class}`~cellucid.CellucidSession`, read and checked whole.
 6) `session.apply(adata)` plans what applying the step it shows would change,
    one row each; `plan.apply()` writes it into `adata`.
 
-This is covered in depth in: {doc}`05_sessions_to_anndata_bridge`.
+Which way to bring your work back: {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back`.
+This one in depth: {doc}`../e_jupyter_hooks/11_session_bundles_apply_session_to_anndata`.
 
 ---
 
@@ -227,8 +228,8 @@ uploaded.
 
 ### “Why does a browser tab show `127.0.0.1:8765` instead of `https://www.cellucid.com`?”
 
-To avoid cross-origin issues, a browser-tab server serves the exact verified
-viewer generation from the same origin as the dataset. A notebook widget shows
+To avoid cross-origin issues, a browser-tab server serves the web app from the
+same origin as the dataset. A notebook widget shows
 the app from `https://www.cellucid.com` and reaches the data through the widget.
 
 ### “Why do events contain indices instead of cell IDs?”

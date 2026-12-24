@@ -30,7 +30,8 @@ Without `data`, these five carry no default (with `data`, only `out_path` and
 
 ### Optional inputs
 
-- **`data`**: a Seurat, SingleCellExperiment or SummarizedExperiment object;
+- **`data`**: a Seurat, SingleCellExperiment or SummarizedExperiment object, or
+  a matrix whose rows are the genes and columns the cells, as they hold one;
   every input below then defaults to what it holds, and one you pass replaces
   that component
 - **`modalities`**: which assays (Seurat) or experiments (SingleCellExperiment)

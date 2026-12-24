@@ -9,10 +9,12 @@ so hook dispatch semantics can be exercised on their own.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from .._contracts import ArgumentError
 from ._wire import _AGENT_EVENT_TYPES, _INBOUND_EVENT_FIELDS
 
 # Type alias for hook callbacks
@@ -24,16 +26,24 @@ HookCallback = Callable[[dict[str, Any]], None]
 #: ``message``, which catches them all. cellucid-r's ``cellucid_on()`` takes the
 #: same names (``.hook_events``); both are pinned to the shared protocol fixture.
 HOOK_EVENTS: tuple[str, ...] = (
-    *sorted(set(_INBOUND_EVENT_FIELDS) - _AGENT_EVENT_TYPES),
+    *sorted(set(_INBOUND_EVENT_FIELDS) - _AGENT_EVENT_TYPES - {"action_file"}),
     "message",
 )
 
 
+#: The events a callback registered after them still hears: ``ready`` comes
+#: once per page load, usually before the cell that registers for it runs (a
+#: notebook widget loads only after the cell that showed it ends), so a
+#: ``ready`` callback registered once the viewer is ready is called at once
+#: with the event the viewer sent, as ``viewer.wait_for_ready()`` returns it.
+REPLAYED_HOOK_EVENTS: frozenset[str] = frozenset({"ready"})
+
+
 def require_hook_event(event: object) -> str:
     """``event`` when it is an event a hook can be registered for, else a
-    ``ValueError`` naming them (a misspelt event would otherwise never fire)."""
+    :class:`~cellucid.ArgumentError` naming them (a misspelt event would otherwise never fire)."""
     if not isinstance(event, str) or event not in HOOK_EVENTS:
-        raise ValueError(f"event must be one of {', '.join(map(repr, HOOK_EVENTS))}; got {event!r}.")
+        raise ArgumentError("argument-event", f"event must be one of {', '.join(map(repr, HOOK_EVENTS))}; got {event!r}.")
     return event
 
 
@@ -53,13 +63,15 @@ class HookRegistry:
         - command_error: A command sent from the notebook failed in the viewer
         - data_mapping: The viewer's data mapping was resolved or changed
         - history_changed: The viewer's history changed (a step, a move, an
-          edit, a tracker, a loaded session)
+          edit, another history, a loaded session)
         - every other event of the viewer channel (:data:`HOOK_EVENTS`:
           ``action_result``, ``color_by``, ``results``, ``session_loaded``, ...)
         - message: Raw message (catches all events)
 
-    Any other event name is refused (``ValueError``): a misspelt one would
-    never fire.
+    Any other event name is refused (:class:`~cellucid.ArgumentError`): a misspelt one would
+    never fire. A ``ready`` callback registered after the viewer was ready is
+    called at once, in the registering thread, with the ``ready`` event it
+    sent (``REPLAYED_HOOK_EVENTS``).
 
     Example:
         hooks = HookRegistry()
@@ -76,6 +88,11 @@ class HookRegistry:
     """
 
     _callbacks: dict[str, list[HookCallback]] = field(default_factory=dict)
+    #: The last payload of each event of :data:`REPLAYED_HOOK_EVENTS` triggered.
+    _replayed: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Registration and a trigger's choice of callbacks are one step each, so a
+    #: callback registered while an event is dispatched is called exactly once.
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def register(self, event: str, callback: HookCallback) -> HookCallback:
         """
@@ -87,14 +104,19 @@ class HookRegistry:
                 'history_changed', ..., and 'message'); any other name is
                 refused.
             callback: Function to call when event fires. Receives event dict.
+                Registered for ``ready`` after the viewer was ready, it is
+                called at once with that ``ready`` event; an exception it
+                raises then reaches the caller, and it stays registered.
 
         Returns:
             The callback (for decorator usage)
         """
         require_hook_event(event)
-        if event not in self._callbacks:
-            self._callbacks[event] = []
-        self._callbacks[event].append(callback)
+        with self._lock:
+            self._callbacks.setdefault(event, []).append(callback)
+            replay = self._replayed.get(event)
+        if replay is not None:
+            callback(replay)
         return callback
 
     def unregister(self, event: str, callback: HookCallback) -> bool:
@@ -109,13 +131,12 @@ class HookRegistry:
             True if callback was found and removed, False otherwise
         """
         require_hook_event(event)
-        if event in self._callbacks:
+        with self._lock:
             try:
-                self._callbacks[event].remove(callback)
-                return True
+                self._callbacks.get(event, []).remove(callback)
             except ValueError:
-                pass
-        return False
+                return False
+        return True
 
     def has_callbacks(self, event: str) -> bool:
         """
@@ -140,12 +161,13 @@ class HookRegistry:
         Args:
             event: Event name to clear, or None to clear all
         """
-        if event is None:
-            self._callbacks.clear()
-            return
-        require_hook_event(event)
-        if event in self._callbacks:
-            self._callbacks[event].clear()
+        if event is not None:
+            require_hook_event(event)
+        with self._lock:
+            if event is None:
+                self._callbacks.clear()
+            else:
+                self._callbacks.pop(event, None)
 
     def trigger(self, event: str, data: dict[str, Any]):
         """
@@ -162,11 +184,14 @@ class HookRegistry:
             data: Event data dict passed to callbacks
         """
         failures: list[Exception] = []
-        calls: list[tuple[HookCallback, dict[str, Any]]] = [
-            (callback, {"event": event, **data}) for callback in list(self._callbacks.get("message", ()))
-        ]
-        if event != "message":
-            calls.extend((callback, data) for callback in list(self._callbacks.get(event, ())))
+        with self._lock:
+            if event in REPLAYED_HOOK_EVENTS:
+                self._replayed[event] = data
+            calls: list[tuple[HookCallback, dict[str, Any]]] = [
+                (callback, {"event": event, **data}) for callback in self._callbacks.get("message", ())
+            ]
+            if event != "message":
+                calls.extend((callback, data) for callback in self._callbacks.get(event, ()))
         for callback, payload in calls:
             try:
                 callback(payload)
@@ -210,7 +235,7 @@ class ViewerState:
     click: dict[str, Any] | None = None
     command_error: dict[str, Any] | None = None
     data_mapping: dict[str, Any] | None = None
-    #: The latest ``history_changed``: ``{"kind", "tracker", "head", "step", "branch"}``.
+    #: The latest ``history_changed``: ``{"kind", "history", "head", "step", "branch"}``.
     history: dict[str, Any] | None = None
 
     last_event_type: str | None = None

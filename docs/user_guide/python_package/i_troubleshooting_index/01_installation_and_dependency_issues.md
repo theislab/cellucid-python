@@ -22,7 +22,8 @@ create an environment in that range if necessary.
 
 Run `python -m pip show cellucid`, then inspect the environment that owns
 `python`. A CLI installed in another environment will not be on the active
-environment's executable path.
+environment's executable path. Where the package is installed and only its
+command is not found, `python -m cellucid serve data.h5ad` runs it.
 
 For environment creation, editable installs, and the full verification sequence,
 see {doc}`../installation`.

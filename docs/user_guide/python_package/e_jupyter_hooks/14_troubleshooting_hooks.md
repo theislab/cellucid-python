@@ -96,7 +96,8 @@ while the cell that waits is running. They raise at once and name the alternativ
    is idle, and they all arrive once it is.
 2. You are interacting with a stale output (kernel restarted); it keeps its
    last view and says the notebook stopped it.
-3. A hook raised: the exception is in the log (`cellucid.viewer_channel`).
+3. A hook raised: its traceback is under the viewer, and in the log
+   (`cellucid.viewer_channel`).
    The event was still recorded (`viewer.state`), and the other hooks ran.
 4. The selection was not confirmed: moving a lasso without confirming it
    sends no selection event.
@@ -107,7 +108,7 @@ while the cell that waits is running. They raise at once and name the alternativ
 ### How to confirm
 - `viewer.debug_connection()`: `channel_connected` must be `True`, and
   `recent_events["by_type"]` counts what arrived.
-- Register a raw logger:
+- Register a raw logger; it prints every event under the viewer:
   ```python
   @viewer.on_message
   def _log(event):
@@ -158,7 +159,8 @@ If `max >= adata.n_obs`, you are definitely mismatched.
 ### How to confirm
 - The action's request says it: `request.result()` (in a later cell) raises
   `ActionError` with the viewer's reason.
-- A refused action also prints to `sys.stderr` as soon as the viewer reports it:
+- A refusal you do not collect is printed to `sys.stderr` instead (in a
+  notebook, at the end of the next cell you run):
   ```text
   [cellucid] viewer.color_by(...) did not take effect in the viewer: ...
   ```
@@ -218,32 +220,29 @@ If `max >= adata.n_obs`, you are definitely mismatched.
 
 ## Browser-tab viewers only
 
-### Symptom: the viewer UI cannot be established or served
+### Symptom: the web app cannot be served
 
-`AnnDataViewer(...)` / `serve_anndata(...)` raises while establishing the
-viewer's web build, `viewer.display()` raises while verifying it, or a page
-that was already open reloads to the plain text “Internal server error”.
+`AnnDataViewer(...)` / `serve_anndata(...)` raises that the web app could not be
+downloaded, or a page shows a text that a file of the web app is not on this
+computer.
 
 **Likely causes (ordered)**
-1. No outbound network access to the configured web source (every server
-   start establishes the build again).
-2. The source inventory or one declared asset failed exact validation.
-3. The selected generation directory is not writable.
-4. The generation was removed after the viewer started (for example
-   `viewer.clear_web_cache()`).
+1. The configured web source cannot be reached, and no copy of the app is kept
+   yet.
+2. What answers is not the app (a proxy's own page).
 
 **How to confirm**
-- In the debug report: `report["web_ui"]["cache"]` and
-  `report["viewer_index_probe_error"]`.
-- Open `<viewer.server_url>/index.html` in a browser.
+- The error says why the source gave no app, and what is wrong with the copy
+  kept here.
+- In the debug report of a viewer that runs: `report["web_ui"]` (its
+  `kept_because` says why the copy kept here is served, `not_kept_because` why
+  the folder did not take a new one) and `report["viewer_index_probe_error"]`.
 
 **Fix**
-- Ensure the Python runtime can reach the configured `web_source_url`.
-- Correct the exact inventory, object, MIME, length, hash, or build error shown.
-- Pass a writable `web_cache_dir` when the default temporary location is not
-  suitable.
-- Before a shared session, exercise the source with
-  `viewer.ensure_web_ui_cached(force=True)`.
+- Ensure the Python runtime can reach the configured `web_source_url` once.
+- Or pass a `web_cache_dir` that holds a whole copy.
+- Before a shared session, fetch the app with
+  `cellucid.web_cache.ensure_web_ui_cached()`.
 
 ### Symptom: the browser cannot reach the server (remote kernel, HTTPS page)
 
@@ -268,7 +267,7 @@ that was already open reloads to the plain text “Internal server error”.
   Drive files open only on 8765). A port you pass is used or refused, never
   replaced.
 - Stop viewers when done (`viewer.stop()`, or
-  `cellucid.jupyter.cleanup_all()`), and choose a fixed port for tunnels:
+  `cellucid.stop_all()`), and choose a fixed port for tunnels:
   ```python
   from cellucid import AnnDataViewer
 

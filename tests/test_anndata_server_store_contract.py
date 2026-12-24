@@ -20,6 +20,7 @@ order (``test_served_priority_store.py``).
 
 from __future__ import annotations
 
+import errno
 import http.client
 import json
 import os
@@ -35,16 +36,21 @@ import h5py
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 from _web_root import assert_shared_file
 from scipy import sparse
 
 from cellucid._anndata_files import (
+    AnnDataStore,
     browser_undecodable,
     classify_anndata_path,
+    open_hdf5,
     read_anndata_contents,
+    read_into_memory,
 )
 from cellucid._file_versions import open_shared, path_version
-from cellucid.anndata_server import AnnDataServer
+from cellucid._served_store import PriorityStore
+from cellucid.anndata_server import NO_DATASET, AnnDataServer
 from cellucid.prepare_data._priority import ORIGINAL_POSITION_COLUMN, CellPriority, prefix_levels
 
 #: Files in the layouts older anndata releases, h5sparse and SeuratDisk wrote,
@@ -98,9 +104,7 @@ def _serving(data: object, **choices: object) -> Iterator[tuple[AnnDataServer, s
         port=0,
         quiet=True,
         serve_web_ui=False,
-        dataset_name="Store contract",
-        dataset_id="store-contract",
-        **choices,
+        **{"dataset_name": "Store contract", "dataset_id": "store-contract", **choices},
     )
     server.start_background()
     assert server._server is not None
@@ -140,10 +144,22 @@ def _json(host: str, port: int, path: str) -> dict:
 
 
 @pytest.mark.core
+def test_a_server_of_the_page_alone_names_no_dataset_and_none_given_by_mistake_is_refused() -> None:
+    with _serving(NO_DATASET, dataset_id=None, dataset_name=None) as (server, host, port):
+        assert _json(host, port, "/_cellucid/datasets") == {"datasets": []}
+        health, info = _json(host, port, "/_cellucid/health"), _json(host, port, "/_cellucid/info")
+        assert [document[key] for document in (health, info) for key in ("format", "n_cells", "n_genes")] == [None] * 6
+        assert _request(host, port, "GET", "/_cellucid/anndata/")[0] == 404
+        assert server.obs_names is None
+    with refused("argument-data-type", ValueError):
+        AnnDataServer(None, quiet=True)  # type: ignore[arg-type]
+
+
+@pytest.mark.core
 def test_the_catalog_names_the_dataset_its_store_and_nothing_private(tmp_path: Path) -> None:
     private = tmp_path / "private-name-of-a-local-file.h5ad"
     _adata().write_h5ad(private)
-    with _serving(private) as (_server, host, port):
+    with _serving(private) as (server, host, port):
         catalog = _json(host, port, "/_cellucid/datasets")
         health = _json(host, port, "/_cellucid/health")
         info = _json(host, port, "/_cellucid/info")
@@ -158,6 +174,7 @@ def test_the_catalog_names_the_dataset_its_store_and_nothing_private(tmp_path: P
                         "url": "_cellucid/anndata/store-contract.zarr/",
                         "kind": "zarr",
                         "layout": "folder",
+                        "version": server._served.priority.version,
                     },
                     # Nothing was chosen at launch: the viewer takes the
                     # store's own uns['cellucid'] defaults, else its rules.
@@ -223,37 +240,37 @@ def test_each_expression_source_has_one_viewer_spelling(expression: str, publish
 
 
 @pytest.mark.parametrize(
-    ("choices", "message"),
+    ("choices", "code"),
     [
-        ({"knn_key": "distances"}, r"knn_key names obsp\['distances'\]"),
-        ({"embedding_defaults": {"2d": "X_tsne"}}, r"obsm\['X_tsne'\], which this store does not have"),
-        ({"embedding_defaults": {"3d": "X_umap"}}, "needs at least 3 columns"),
-        ({"embedding_defaults": {"2d": ("X_pca", [0, 0])}}, "different column"),
-        ({"embedding_defaults": {"2d": ("X_pca", [0, 9])}}, "does not exist"),
-        ({"embedding_defaults": {"4d": "X_pca"}}, "'1d', '2d', or '3d'"),
-        ({"expression_source": "layer:log1p"}, "names a layer this store does not have"),
-        ({"expression_source": "raw.X"}, "expression_source must be"),
+        ({"knn_key": "distances"}, "argument-graph-unknown"),
+        ({"embedding_defaults": {"2d": "X_tsne"}}, "argument-embedding-unknown"),
+        ({"embedding_defaults": {"3d": "X_umap"}}, "argument-embedding-defaults-columns"),
+        ({"embedding_defaults": {"2d": ("X_pca", [0, 0])}}, "argument-embedding-defaults-columns"),
+        ({"embedding_defaults": {"2d": ("X_pca", [0, 9])}}, "argument-embedding-defaults-columns"),
+        ({"embedding_defaults": {"4d": "X_pca"}}, "argument-embedding-defaults"),
+        ({"expression_source": "layer:log1p"}, "argument-expression-unknown"),
+        ({"expression_source": "raw.X"}, "argument-expression-source"),
         # The web app's layers/<name> names one group: a "/" in it is refused here,
         # as cellucid-r's .served_expression() and the browser refuse it.
-        ({"expression_source": "layer:a/b"}, r"expression_source must be .* \(a layer's name, without '/'\)"),
-        ({"expression_source": "layer:"}, "expression_source must be"),
-        ({"var_gene_id_column": "gene_symbols"}, r"var\['gene_symbols'\]"),
-        ({"latent_key": "X_scVI"}, r"latent_key names obsm\['X_scVI'\]"),
-        ({"vector_field_default": "velocity_umap"}, "does not declare"),
-        ({"vector_field_default": "drift"}, "does not declare"),
-        ({"obs_keys": ["missing"]}, r"obs_keys names obs\['missing'\]"),
-        ({"obs_keys": ["score", "score"]}, "more than once"),
-        ({"obs_keys": []}, "at least one obs column"),
-        ({"obs_keys": "score"}, "sequence of obs column names"),
-        ({"centroid_min_points": 0}, "centroid_min_points"),
-        ({"normalize_embeddings": 1}, "normalize_embeddings"),
+        ({"expression_source": "layer:a/b"}, "argument-expression-source"),
+        ({"expression_source": "layer:"}, "argument-expression-source"),
+        ({"var_gene_id_column": "gene_symbols"}, "argument-gene-column"),
+        ({"latent_key": "X_scVI"}, "argument-embedding-unknown"),
+        ({"vector_field_default": "velocity_umap"}, "argument-vector-field-default"),
+        ({"vector_field_default": "drift"}, "argument-vector-field-default"),
+        ({"obs_keys": ["missing"]}, "argument-obs-key-unknown"),
+        ({"obs_keys": ["score", "score"]}, "argument-obs-key-twice"),
+        ({"obs_keys": []}, "argument-obs-keys-none"),
+        ({"obs_keys": "score"}, "argument-obs-keys"),
+        ({"centroid_min_points": 0}, "argument-positive-integer"),
+        ({"normalize_embeddings": 1}, "argument-flag"),
     ],
 )
 def test_a_launch_choice_the_store_cannot_honour_is_refused_before_binding(
     choices: dict[str, object],
-    message: str,
+    code: str,
 ) -> None:
-    with pytest.raises((ValueError, TypeError), match=message):
+    with refused(code):
         AnnDataServer(
             _adata(),
             port=0,
@@ -283,7 +300,7 @@ def test_a_default_vector_field_must_be_drawn_on_an_embedding_shown_at_open() ->
     # drift is drawn on X_tsne, a narrow array shown beside the default UMAP.
     assert defaults(vector_field_default="drift")["vectorFieldDefault"] == "drift"
     # With X_tsne as the latent space, drift's only shown basis is gone.
-    with pytest.raises(ValueError, match="the viewer does not show"):
+    with refused("argument-vector-field-default-undrawn"):
         AnnDataServer(
             adata,
             port=0,
@@ -307,14 +324,27 @@ def test_a_gene_id_column_is_looked_up_on_the_axis_of_the_chosen_matrix() -> Non
     adata = _adata()
     adata.raw = ad.AnnData(
         X=adata.X.copy(),
-        var=pd.DataFrame({"raw_symbol": list("abcde")}, index=adata.var_names),
+        var=pd.DataFrame({"raw_symbol": list("abcde"), "score": np.linspace(0, 1, 5)}, index=adata.var_names),
     )
-    with pytest.raises(ValueError, match=r"raw.var\['symbol'\]"):
+    with refused("argument-gene-column-unusable"):
+        AnnDataServer(adata, port=0, quiet=True, serve_web_ui=False, dataset_name="x",
+                      dataset_id="x", expression_source="raw", var_gene_id_column="score")
+    with refused("argument-gene-column"):
         AnnDataServer(adata, port=0, quiet=True, serve_web_ui=False, dataset_name="x",
                       dataset_id="x", expression_source="raw", var_gene_id_column="symbol")
     with _serving(adata, expression_source="raw", var_gene_id_column="raw_symbol") as (_s, host, port):
         defaults = _json(host, port, "/_cellucid/datasets")["datasets"][0]["anndata"]["defaults"]
     assert defaults["geneIdColumn"] == "raw_symbol"
+
+    # A MuData's is a column of the modality it opens on.
+    import mudata
+
+    proteins, genes = _adata(), _adata()
+    proteins.var_names = [f"p{i}" for i in range(5)]
+    genes.var["score"] = np.linspace(0, 1, 5)
+    with refused("argument-gene-column-unusable"):
+        AnnDataServer(mudata.MuData({"prot": proteins, "rna": genes}), port=0, quiet=True, serve_web_ui=False,
+                      dataset_name="x", dataset_id="x", var_gene_id_column="score")
 
 
 def _described(adata: ad.AnnData) -> ad.AnnData:
@@ -361,8 +391,8 @@ def test_a_store_without_identity_is_named_as_cellucid_r_names_it(
     server = AnnDataServer(source, port=0, serve_web_ui=False)
     try:
         assert (server.dataset_id, server.dataset_name) == ("anonymous", "anonymous.h5ad")
-        # The id it was given is said, with how to set it: sessions are kept under it.
-        assert "anonymous (sessions are kept under it; name it with dataset_id=" in capsys.readouterr().out
+        # The id it was given is said, with how to set it: community annotations go by it.
+        assert "anonymous (community annotations go by it; name it with dataset_id=" in capsys.readouterr().out
     finally:
         server.stop()
     # An object: what it is and how many cells, and an id from that.
@@ -374,7 +404,7 @@ def test_a_store_without_identity_is_named_as_cellucid_r_names_it(
         server.stop()
     adata = _adata()
     adata.uns["cellucid"] = {"schema": 1, "id": "bad/id", "name": "Name"}
-    with pytest.raises(ValueError, match=r"uns\['cellucid'\]\['id'\]"):
+    with refused("argument-identifier"):
         AnnDataServer(adata, port=0, quiet=True, serve_web_ui=False)
 
 
@@ -653,6 +683,51 @@ def test_a_zarr_folder_is_read_key_by_key_with_404_for_an_absent_key(tmp_path: P
         assert _request(host, port, "GET", route)[0] == 404
 
 
+@pytest.mark.parametrize("consolidated", [True, False], ids=["its-own-metadata", "metadata-built-in-memory"])
+def test_only_a_chunk_of_a_folder_that_is_there_is_answered_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, consolidated: bool
+) -> None:
+    """A Zarr reader takes a ``404`` as an unwritten chunk, its fill value: a
+    chunk the system does not let be read, and any key of a folder that was
+    moved, are refused with their reason instead, over HTTP and to a widget."""
+    folder = _zarr_folder(tmp_path, consolidated=consolidated)
+    route = "_cellucid/anndata/store-contract.zarr"
+    key = next(
+        path.relative_to(folder).as_posix() for path in (folder / "X" / "data").iterdir() if not path.name.startswith(".")
+    )
+    with _serving(folder) as (server, host, port):
+
+        def answers(name: str) -> tuple[int, str | None, bytes]:
+            status, headers, body = _request(host, port, "GET", f"/{route}/{name}")
+            refusal = headers.get("Cellucid-Refusal")
+            to_a_widget = server.answer_request("GET", f"{route}/{name}", None)
+            assert (to_a_widget[0], to_a_widget[1].get("Cellucid-Refusal"), to_a_widget[2]) == (status, refusal, body)
+            head = _request(host, port, "HEAD", f"/{route}/{name}")
+            assert (head[0], head[1].get("Cellucid-Refusal")) == (status, refusal)
+            return status, refusal, body
+
+        assert answers(key) == (200, None, (folder / key).read_bytes())
+        # Absent is no refusal: a reader takes it as the fill value.
+        assert answers("X/data/99")[:2] == (404, None)
+        assert answers("X/data/" + "9" * 5000)[:2] == (404, None)
+
+        def unreadable(path: object) -> object:
+            raise OSError(errno.EIO, "Input/output error", str(path))
+
+        with monkeypatch.context() as patched:
+            patched.setattr("cellucid.anndata_server.open_shared", unreadable)
+            assert answers(key) == (500, "viewer-file-unreadable", b"0 could not be read: Input/output error")
+        with monkeypatch.context() as patched:
+            patched.setattr(Path, "resolve", lambda self, strict=False: unreadable(self))
+            assert answers(key) == (500, "viewer-file-unreadable", b"0 could not be read: Input/output error")
+
+        folder.rename(tmp_path / "moved.zarr")
+        for name in (key, "X/data/99"):
+            status, refusal, body = answers(name)
+            assert (status, refusal) == (409, "viewer-file-changed"), name
+            assert body.startswith(b"local.zarr is gone from disk"), body
+
+
 def test_a_zarr_v2_folder_without_consolidated_metadata_gets_it_built(tmp_path: Path) -> None:
     folder = _zarr_folder(tmp_path, consolidated=False)
     with _serving(folder) as (_server, host, port):
@@ -706,7 +781,7 @@ def test_a_zip_that_holds_no_zarr_store_is_refused(tmp_path: Path) -> None:
     archive = tmp_path / "notes.zip"
     with zipfile.ZipFile(archive, "w") as file:
         file.writestr("notes.json", "{}")
-    with pytest.raises(ValueError, match="holds no Zarr store"):
+    with refused("argument-file-archive-store"):
         classify_anndata_path(archive)
 
 
@@ -717,7 +792,7 @@ def test_a_compressed_copy_is_refused_with_how_to_serve_it(tmp_path: Path) -> No
 
     copy = tmp_path / "GSE1_cite.h5ad.gz"
     copy.write_bytes(gzip.compress(b"\x89HDF\r\n\x1a\n" + bytes(64)))
-    with pytest.raises(ValueError, match=r"gzip-compressed copy of AnnData \(\.h5ad\).*gunzip GSE1_cite\.h5ad\.gz"):
+    with refused("argument-file-compressed"):
         classify_anndata_path(copy)
     # A format read as one stream names its compressed endings itself.
     rds = tmp_path / "object.rds.gz"
@@ -749,7 +824,7 @@ def test_an_hdf5_filter_the_browser_cannot_undo_is_decoded_on_the_kernel(tmp_pat
     with _serving(source) as (server, host, port):
         assert server._served.priority is not None
         assert _json(host, port, "/_cellucid/datasets")["datasets"][0]["anndata"]["file"] == {
-            "url": "_cellucid/anndata/store-contract.zarr/", "kind": "zarr", "layout": "folder",
+            "url": "_cellucid/anndata/store-contract.zarr/", "kind": "zarr", "layout": "folder", "version": server._served.priority.version,
         }
         metadata = json.loads(_request(host, port, "GET", "/_cellucid/anndata/store-contract.zarr/obsm/X_pca/.zarray")[2])
         assert (metadata["compressor"], metadata["filters"]) == (None, None)
@@ -792,10 +867,68 @@ def test_a_browser_decodable_store_needs_no_copy(tmp_path: Path) -> None:
     assert browser_undecodable(classify_anndata_path(folder)) == []
 
 
+@pytest.mark.parametrize("ending", [".h5ad", ".loom"])
+@pytest.mark.parametrize("points", ["external link", "external storage", "virtual dataset", "link to a link"])
+def test_an_hdf5_file_that_keeps_data_in_another_file_is_refused_before_any_of_it_is_read(points: str, ending: str, tmp_path: Path) -> None:
+    """HDF5 follows each by itself, so a downloaded file could bring any file of this computer into the viewer."""
+    secret = tmp_path / "secret.txt"
+    secret.write_bytes(b"made-up-tok3")
+    private = tmp_path / "private.h5"
+    with h5py.File(private, "w") as file:
+        file["weights"] = np.arange(12.0)
+    path = tmp_path / f"downloaded{ending}"
+    _adata().write_h5ad(path)
+    # The file as it was opens, however its parts are linked within it.
+    with h5py.File(path, "r+") as file:
+        file["uns/again"] = h5py.SoftLink("/obs/score")
+        file["uns/hard"] = file["obs/score"]
+        within = h5py.VirtualLayout(shape=(12,), dtype="f4")
+        within[:] = h5py.VirtualSource(".", "obs/score", shape=(12,))
+        file.create_virtual_dataset("uns/within", within)
+    with open_hdf5(path) as file:
+        assert file["uns/within"][3] == file["obs/score"][3]
+    with h5py.File(path, "r+") as file:
+        if points == "external link":
+            file["obs/weight"] = h5py.ExternalLink(str(private), "/weights")
+        elif points == "external storage":
+            file.create_dataset("obs/weight", shape=(12,), dtype="u1", external=[(str(secret), 0, 12)])
+        elif points == "virtual dataset":
+            layout = h5py.VirtualLayout(shape=(12,), dtype="f8")
+            layout[:] = h5py.VirtualSource(str(private), "weights", shape=(12,))
+            file.create_virtual_dataset("obs/weight", layout)
+        else:
+            file["uns/elsewhere"] = h5py.ExternalLink(str(private), "/")
+            file["obs/weight"] = h5py.SoftLink("/uns/elsewhere/weights")
+    store = AnnDataStore(path=path, kind="h5ad", layout="file")
+    for read in (
+        lambda: classify_anndata_path(path),
+        lambda: AnnDataServer(path, port=0, quiet=True, serve_web_ui=False),
+        lambda: read_anndata_contents(store),
+        lambda: browser_undecodable(store),
+        lambda: read_into_memory(store),
+        lambda: PriorityStore.of_file(store),
+    ):
+        with refused("file-hdf5-outside"):
+            read()
+
+
 def test_hdf5plugin_filters_the_browser_decodes_need_no_copy(tmp_path: Path) -> None:
     """hdf5plugin's Blosc, LZ4, Zstandard and bitshuffle are undone in the
     browser (formats/hdf5/filters.js, the WebAssembly decoders)."""
     hdf5plugin = pytest.importorskip("hdf5plugin")
+    # Blosc learns the element size only from its set_local callback. HDF5
+    # before 2.1 skips that callback for variable-length data yet still runs
+    # the filter, so writing the strings would divide by a zero element size
+    # and kill the process on x86-64. Creating a dataset writes no chunk.
+    with h5py.File(tmp_path / "set-local.h5", "w") as file:
+        strings = file.create_dataset(
+            "strings", shape=(1,), dtype=h5py.string_dtype(), chunks=(1,), **hdf5plugin.Blosc()
+        )
+        element_size = strings.id.get_create_plist().get_filter(0)[2][2]
+    assert element_size, (
+        f"HDF5 {h5py.version.hdf5_version} skips set_local for strings: "
+        "use an h5py linked to HDF5 2.1 or later"
+    )
     adata = _adata()
     for name, compression in {
         "blosc": hdf5plugin.Blosc(cname="lz4"),

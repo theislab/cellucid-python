@@ -51,7 +51,11 @@ The R kernel hands the viewer's messages to R between cells, on R's one
 thread. So:
 
 - the viewer loads once the cell that showed it finishes, and while a later
-  cell runs it waits for data it has not read yet;
+  cell runs it waits for data it has not read yet. A page exported from the
+  notebook (`jupyter nbconvert --to html`) has no kernel, so the viewer never
+  opens in it: write a picture ({doc}`06_hooks_selection_and_sessions`) and show
+  it with `IRdisplay::display_png(file = "umap.png")` for those who read the
+  export;
 - hooks registered with `cellucid_on()` run, and `cellucid_selection()` is
   current, whenever the kernel is idle — which is when you are using the
   viewer;
@@ -75,11 +79,16 @@ cellucid_on(viewer, "selection", function(event) {
 })
 ```
 
+The message appears under the viewer, as everything a handler prints does.
+
 ```r
 # a later cell, after selecting in the viewer
 sel <- cellucid_selection(viewer)
 seu$picked <- colnames(seu) %in% sel$cell_names
 ```
+
+The output is 600 pixels high; `cellucid_view(seu, height = 800)` makes it
+taller.
 
 ## A cell run again
 
@@ -87,7 +96,7 @@ A cell run again replaces its output, so the viewer it showed before is
 stopped: the object's matrices it held, its memoized arrays and its chunk
 cache are let go (an object reassigned after `NormalizeData()` would
 otherwise stay in memory beside the new one), as cellucid-python stops the
-widget a re-run cell replaced. A viewer that another cell shows too stays.
+viewer a re-run cell replaced. A viewer that another cell shows too stays.
 The cell is known by the id JupyterLab, Notebook 7 and VS Code send with each
 run; where none is sent, viewing a dataset again stops the earlier viewer of
 the same dataset id, and says so.
@@ -104,7 +113,7 @@ output is not either, whatever the host of the app sends:
   each worker a copy. The results are the same; it costs memory and time,
   more with the size of the dataset. What shares memory is Compute
   ({doc}`../../web_app/h_analysis/14_compute_methods`): on the largest
-  sample dataset (561,947 cells) on a 16 GB laptop, neighbors, a UMAP and
+  sample dataset (about 560,000 cells) on a 16 GB laptop, neighbors, a UMAP and
   Leiden clusters took 45 to 62 s together in a tab that shares memory and
   65 to 106 s where memory is not shared, as in a notebook's output. For the
   largest datasets, a viewer in a browser tab from an R console has the

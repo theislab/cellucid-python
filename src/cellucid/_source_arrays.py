@@ -21,11 +21,13 @@ import itertools
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from scipy import sparse
 
+from ._contracts import ViewerError
 from ._scratch import Scratch
 
 __all__ = [
@@ -36,7 +38,9 @@ __all__ = [
     "is_group",
     "is_lazy_sparse",
     "is_sparse_group",
+    "placement_map",
     "range_index",
+    "source_path",
     "sparse_source",
     "stored_element",
 ]
@@ -57,6 +61,14 @@ def stored_element(node: Any) -> Any | None:
     return None if node is None or encoding_of(node) == "null" else node
 
 
+def placement_map(values: Any) -> np.ndarray:
+    """A MuData's ``obsmap`` or ``varmap`` of one modality, one number per
+    global cell or gene: mudata 0.3 before 0.3.9 holds and writes it as an
+    array of one column."""
+    placed = np.asarray(values)
+    return placed[:, 0] if placed.ndim == 2 and placed.shape[1] == 1 else placed
+
+
 def is_group(node: Any) -> bool:
     """An h5py or Zarr group (a stored element), never an in-memory table."""
     return hasattr(node, "keys") and hasattr(node, "attrs") and not hasattr(node, "dtype") and not hasattr(node, "iloc")
@@ -65,6 +77,20 @@ def is_group(node: Any) -> bool:
 def is_sparse_group(node: Any) -> bool:
     """A stored CSR or CSC matrix (a group of ``data``, ``indices``, ``indptr``)."""
     return is_group(node) and encoding_of(node) in ("csr_matrix", "csc_matrix")
+
+
+def source_path(values: Any) -> Path | None:
+    """The file or the Zarr store on this computer ``values`` is read from as it
+    is used (an h5py or Zarr array or group, anndata's backed sparse dataset),
+    or None for values in memory or elsewhere."""
+    node = getattr(values, "group", values)
+    store = getattr(node, "store", None)
+    where = (
+        getattr(getattr(node, "file", None), "filename", None)
+        or getattr(store, "root", None)
+        or getattr(store, "path", None)
+    )
+    return Path(where) if isinstance(where, str | Path) else None
 
 
 def range_index(starts: np.ndarray, ends: np.ndarray) -> np.ndarray:
@@ -110,10 +136,10 @@ class Rows:
     memory-mapped file in ``scratch`` each source chunk is decoded into when a
     read first needs it (the chunks a read needs found with numpy, under one
     lock), never a step per row or range. The decoded copy costs the disk
-    space of the array as decoded, and is removed with the scratch folder. A
-    mapped view (in place, or the decoded copy) is let go by :meth:`release`
-    (the scratch folder closing): Windows neither removes nor lets another
-    program replace a file that is mapped.
+    space of the array as decoded, until :meth:`drop_copy` or the scratch
+    folder's end removes it. A mapped view (in place, or the decoded copy) is
+    let go by :meth:`release` (the scratch folder closing): Windows neither
+    removes nor lets another program replace a file that is mapped.
     """
 
     def __init__(self, array: Any, scratch: Scratch | None) -> None:
@@ -134,9 +160,21 @@ class Rows:
         if scratch is not None and isinstance(self._view, np.memmap):
             scratch.keep(self)
 
+    @property
+    def at_hand(self) -> bool:
+        """Whether every row is there at memory speed: held, mapped in place, or decoded."""
+        return self._view is not None and (self._ready is None or self._complete)
+
+    @property
+    def decoded(self) -> float:
+        """The share of the source's chunks decoded so far."""
+        ready = self._ready
+        return float(self.at_hand) if ready is None else float(ready.mean())
+
     def _whole(self, rows: np.ndarray) -> np.ndarray:
         """The view of the whole array, every source chunk ``rows`` lie in decoded into it."""
-        if self._view is not None and (self._ready is None or self._complete):
+        if self.at_hand:
+            assert self._view is not None
             return self._view
         needed = np.unique(rows // self.chunk) if len(rows) else np.zeros(0, dtype=np.int64)
         return self._decoded(needed)
@@ -145,12 +183,10 @@ class Rows:
         with self._lock:
             if self._view is None:
                 if self.array is None:
-                    raise RuntimeError("The served store is closed.")
+                    raise ViewerError("viewer-store-closed", "The served store is closed.")
                 if self._scratch is None:
                     raise RuntimeError("A chunked source array is read without a scratch folder.")
-                self._view = np.lib.format.open_memmap(
-                    self._scratch.path() / f"source-{next(_SOURCE_NAMES)}.npy", mode="w+", dtype=self.dtype, shape=self.shape
-                )
+                self._view = self._scratch.array(f"source-{next(_SOURCE_NAMES)}", self.dtype, self.shape)
                 self._ready = np.zeros(-(-self.length // self.chunk), dtype=bool)
                 self._scratch.keep(self)
             assert self._ready is not None
@@ -160,6 +196,22 @@ class Rows:
                 self._ready[index] = True
             self._complete = bool(self._ready.all())
             return self._view
+
+    def drop_copy(self) -> None:
+        """Let the decoded copy go, and its disk space with it: whoever read
+        this array has what it needs (its matrix is laid out). A row asked
+        after all is decoded again. Never while a read is under way: what it
+        holds of the copy would keep the space."""
+        with self._lock:
+            if self._ready is None:
+                return  # In memory, or mapped where it lies: nothing was copied.
+            view, self._view = self._view, None
+            self._ready = None
+            self._complete = False
+        assert isinstance(view, np.memmap) and self._scratch is not None
+        path = Path(str(view.filename))
+        del view  # The last to map the file, which can be removed then.
+        self._scratch.remove(path)
 
     def release(self) -> None:
         """Let the mapped view go, the file it maps closed (its scratch folder
@@ -183,7 +235,7 @@ class Rows:
         """Rows ``[start, end)``, one slice of the view (a pass in stored order)."""
         if end <= start:
             return np.zeros((0, *self.shape[1:]), dtype=self.dtype)
-        if self._view is None or not (self._ready is None or self._complete):
+        if not self.at_hand:
             first, last = start // self.chunk, (end - 1) // self.chunk
             self._decoded(np.arange(first, last + 1, dtype=np.int64))
         assert self._view is not None
@@ -206,13 +258,14 @@ class Vector(Rows):
 class SparseSource:
     """A compressed sparse matrix of a source: its form, shape and three arrays.
 
+    ``indptr`` reads the pointers, up to one of them where it is given.
     ``matrix`` is the scipy matrix itself when it is held in memory: its lines
     are then gathered by scipy (one pass in compiled code, no index array).
     """
 
     form: str
     shape: tuple[int, int]
-    indptr: Callable[[], np.ndarray]
+    indptr: Callable[..., np.ndarray]
     indices: Vector
     data: Vector
     matrix: Any = None
@@ -246,6 +299,13 @@ class SparseSource:
             picked = self.matrix[lines] if self.form == "csr" else self.matrix[:, lines]
             return lengths, np.asarray(picked.indices), np.asarray(picked.data)
         return lengths, self.indices.ranges(starts, ends), self.data.ranges(starts, ends)
+
+
+def columns_shape(shape: tuple[int, ...]) -> tuple[int, ...]:
+    """The shape of a per-cell array read as its columns: an axis of one entry
+    after the second (``n x k x 1``, as coordinates stacked from column vectors
+    are stored) holds nothing of its own."""
+    return tuple(shape[:2]) if len(shape) > 2 and all(extent == 1 for extent in shape[2:]) else tuple(shape)
 
 
 def is_lazy_sparse(value: object) -> bool:
@@ -285,7 +345,7 @@ def _decoded_lazy(value: Any, scratch: Scratch | None) -> SparseSource:
     return SparseSource(
         form="csr",
         shape=(n_rows, n_columns),
-        indptr=lambda: indptr,
+        indptr=lambda end=None: indptr[:end],
         indices=Vector(mapped(paths[0], index_dtype), scratch),
         data=Vector(mapped(paths[1], data_dtype), scratch),
     )
@@ -306,7 +366,7 @@ def sparse_source(value: Any, scratch: Scratch | None) -> SparseSource:
         return SparseSource(
             form=matrix.format,
             shape=(int(matrix.shape[0]), int(matrix.shape[1])),
-            indptr=lambda: np.asarray(matrix.indptr),
+            indptr=lambda end=None: np.asarray(matrix.indptr[:end]),
             indices=Vector(np.asarray(matrix.indices), None),
             data=Vector(np.asarray(matrix.data), None),
             matrix=matrix,
@@ -319,7 +379,7 @@ def sparse_source(value: Any, scratch: Scratch | None) -> SparseSource:
     return SparseSource(
         form=form,
         shape=(shape[0], shape[1]),
-        indptr=lambda: np.asarray(pointers[...]),
+        indptr=lambda end=None: np.asarray(pointers[:end]),
         indices=Vector(value["indices"], scratch),
         data=Vector(value["data"], scratch),
     )

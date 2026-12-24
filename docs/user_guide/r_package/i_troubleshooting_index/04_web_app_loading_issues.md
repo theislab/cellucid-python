@@ -48,6 +48,22 @@ will not open it, or opens it wrongly. The web app's own guides start at
 - Align every input to one cell order and write the store again; see
   {doc}`../c_data_preparation_api/02_input_requirements_global`.
 
+## Symptom: “The viewer did not open: its page is newer than the cellucid package”
+
+The page `cellucid_view()` opens comes from `https://www.cellucid.com`, which
+always serves the current app, and the package from your R library. After a
+change of the messages between them, a page and a package of different releases
+do not open a viewer. The page says which one is older, and a call that waits
+for the viewer stops with the code `host-other-release`.
+
+**Fix**
+- The package is older: update it ({doc}`../installation`), restart R and open
+  the viewer again.
+- The page is older: it is an earlier copy, because `https://www.cellucid.com`
+  was not reached (by R for a browser tab, by the browser for a notebook
+  widget), or because a copy of the app at `web_source_url` was not updated.
+  Reach the site, or update that copy, and open the viewer again.
+
 ## Symptom: “the vector field overlay is not offered”
 
 The viewer binds `obsm['<field>_<basis>']` to the embedding `X_<basis>` it is
@@ -55,7 +71,7 @@ named for (scVelo's convention: `velocity_umap` to `X_umap`) when both have the
 same number of columns, and draws it only while a view shows that embedding.
 Show that embedding, or bind the field under **Session › Data mapping › Vector
 fields**. An `obsm[['velocity_umap_2d']]` beside a bare `X_umap` (no
-`X_umap_2d`) no longer binds: name it `velocity_umap`, or write it with
+`X_umap_2d`) does not bind: name it `velocity_umap`, or write it with
 `vector_fields = list(velocity = list(X_umap = v))`. See
 {doc}`../c_data_preparation_api/08_vector_fields_velocity_displacement`.
 
@@ -81,21 +97,24 @@ taken. Everything works there except opening Google Drive files, which Google
 accepts only on `localhost:8765`. Stop the other viewers with
 `cellucid_stop_all()` and view again.
 
-## Symptom: “The Cellucid web app could not be downloaded … and no copy of it is cached …” (or “… the copy cached in … does not check out …”)
+## Symptom: “The Cellucid web app could not be downloaded … and … holds no copy of it” (or “… holds 35 of its 239 files so far”, “… the copy in … cannot be served …”)
 
-The first viewer downloads the web app from www.cellucid.com; later ones use
-the cached build when the site cannot be reached, saying *Could not reach … ;
-serving the cached web app (build …)*. With no cache, or a cache whose files no
-longer match their checksums (the message names the file), connect once, or
-copy a cache folder from another machine and pass `web_cache_dir =` with
-`web_source_url = NULL`. cellucid-python says the same words.
+The first viewer downloads the web app from www.cellucid.com; later ones serve
+the copy kept on the computer when the site cannot be reached, saying *Could not
+get the web app from … (…); serving the one kept here (build …).* With no copy,
+or one that lost files (the message names one), connect once, or copy the
+folder from another machine and pass `web_cache_dir =` with
+`web_source_url = NULL`. When the message says how many files are here, the
+line stood still or was cut: view again, and the download goes on from there.
+cellucid-python says the same words.
 
-## Symptom: the viewer pane or browser answers “Host header does not name this server” (421)
+## Symptom: the viewer pane or browser answers “This server does not answer to the name it was opened by” (421)
 
 (Not in a Jupyter notebook: there `cellucid_view()` uses no server.)
 
 A proxy (RStudio Server, Posit Workbench) forwards under its own name. Declare
-it: `cellucid_view(seu, allowed_hosts = "rstudio.example.org")`.
+it: `cellucid_view(seu, allowed_hosts = "rstudio.example.org")`. An SSH tunnel
+needs nothing: `localhost` and `127.0.0.1` are answered on any port.
 
 ## Next steps
 

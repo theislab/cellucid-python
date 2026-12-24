@@ -1,13 +1,12 @@
 """Contract for the directories the web cache refuses to claim as ``cache_dir``.
 
-``clear_web_cache`` removes the selected directory outright, and
-``ensure_web_ui_cached(force=True)`` renames the whole existing directory aside
-and then removes it, so both destroy every file the named directory holds. A
-directory nobody set aside for the web build -- the filesystem root, the
+``clear_web_cache`` removes the selected directory outright, with every file it
+holds. A directory nobody set aside for the web app -- the filesystem root, the
 current working directory, the home directory, or the directory holding every
-home -- must therefore be refused before any path is inspected, fetched,
-staged, renamed, or removed, whether it is named directly, through ``~``, or
-through a symbolic link anywhere in the path.
+home -- must therefore be refused before any path is looked at, fetched,
+written or removed, whether it is named directly, through ``~``, or through a
+symbolic link anywhere in the path; and no app is ever kept where clearing it
+would take a person's own files.
 
 The guard sits in ``_require_dedicated_cache_dir``, which
 ``_require_cache_dir`` -- the one function every entry point that takes a
@@ -17,22 +16,20 @@ The guard sits in ``_require_dedicated_cache_dir``, which
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from _refusals import refused
+from _web_site import WebSite, web_site
 
 from cellucid import web_cache
 
 USER_FILE_NAME = "USER_FILE.txt"
 USER_FILE_TEXT = "work the user never set aside for a web cache\n"
-SOURCE_URL = "https://viewer.example"
 BUILD_ID = "protected-cache-build"
-REFUSAL = "cache_dir must name a dedicated web cache directory"
 
 
 @contextmanager
@@ -76,82 +73,28 @@ def _make_directory_symlink(link: Path, target: Path) -> None:
         pytest.skip(f"Directory symlinks are unavailable on this platform: {error}")
 
 
-def _published_build() -> dict[str, tuple[bytes, str]]:
-    """One complete, verifiable web build served without touching the network."""
-    index = (
-        "<!doctype html><html><head>"
-        f'<meta name="cellucid-web-build-id" content="{BUILD_ID}">'
-        "</head><body></body></html>"
-    ).encode()
-    inventory = json.dumps(
-        {
-            "version": 1,
-            "build_id": BUILD_ID,
-            "pages_without_isolation_headers": [],
-            "assets": [
-                {
-                    "path": "index.html",
-                    "sha256": hashlib.sha256(index).hexdigest(),
-                    "bytes": len(index),
-                    "content_type": "text/html; charset=utf-8",
-                }
-            ],
-        },
-        separators=(",", ":"),
-    ).encode()
-    return {
-        web_cache.WEB_ASSET_INVENTORY_FILENAME: (
-            inventory,
-            "application/json; charset=utf-8",
-        ),
-        "index.html": (index, "text/html; charset=utf-8"),
-    }
-
-
 @pytest.fixture
-def source(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Serve a real build offline and record every asset the code asks for."""
-    responses = _published_build()
-    calls: list[str] = []
-
-    def fetch(
-        *,
-        source_url: str,
-        asset_path: str,
-        timeout: float,
-    ) -> web_cache.FetchedWebResponse:
-        assert source_url == SOURCE_URL
-        calls.append(asset_path)
-        payload, content_type = responses[asset_path]
-        return web_cache.FetchedWebResponse(
-            data=payload,
-            content_type=content_type,
-            content_length=len(payload),
-        )
-
-    monkeypatch.setattr(web_cache, "_fetch_web_response", fetch)
-    return calls
+def site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[WebSite]:
+    """The address of a web app; ``asked`` says what was asked of it."""
+    with web_site(tmp_path_factory.mktemp("site")) as published:
+        published.publish({"index.html": f"<title>{BUILD_ID}</title>"}, build_id=BUILD_ID, offline=[])
+        yield published
 
 
-def _clear(cache_dir: object) -> object:
+def _clear(cache_dir: object, site: WebSite) -> object:
     return web_cache.clear_web_cache(cache_dir=cache_dir)  # type: ignore[arg-type]
 
 
-def _force_refresh(cache_dir: object) -> object:
-    return web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,  # type: ignore[arg-type]
-        source_url=SOURCE_URL,
-        force=True,
-        show_progress=False,
-    )
+def _start(cache_dir: object, site: WebSite) -> web_cache.WebBuild:
+    return web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url=site.url, show_progress=False)  # type: ignore[arg-type]
 
 
-Sink = Callable[[object], object]
+Sink = Callable[[object, WebSite], object]
 
-destructive_sink = pytest.mark.parametrize(
+either_way = pytest.mark.parametrize(
     "sink",
-    [_clear, _force_refresh],
-    ids=["clear_web_cache", "ensure_web_ui_cached(force=True)"],
+    [_clear, _start],
+    ids=["clear_web_cache", "ensure_web_ui_cached"],
 )
 
 
@@ -160,32 +103,31 @@ destructive_sink = pytest.mark.parametrize(
 # ---------------------------------------------------------------------------
 
 
-@destructive_sink
+@either_way
 def test_the_working_directory_named_by_absolute_path_is_refused(
     tmp_path: Path,
     sink: Sink,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     """The reported data loss: ``cache_dir=os.getcwd()`` erased the user's files."""
     workdir = tmp_path / "workdir"
     _populate(workdir)
     before = _tree(workdir)
 
-    with _working_directory(workdir), pytest.raises(ValueError) as error:
-        sink(os.getcwd())
+    with _working_directory(workdir), refused("argument-cache-dir"):
+        sink(os.getcwd(), site)
 
-    assert REFUSAL in str(error.value)
     assert _tree(workdir) == before
     assert (workdir / USER_FILE_NAME).read_text(encoding="utf-8") == USER_FILE_TEXT
-    assert source == []
+    assert site.asked == []
 
 
-@destructive_sink
+@either_way
 def test_the_home_directory_named_by_tilde_is_refused(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sink: Sink,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     """``~`` has a non-empty leaf, so a guard of the root alone lets it through."""
     home = _fake_home(tmp_path, monkeypatch)
@@ -194,21 +136,20 @@ def test_the_home_directory_named_by_tilde_is_refused(
     workdir = tmp_path / "workdir"
     workdir.mkdir()
 
-    with _working_directory(workdir), pytest.raises(ValueError) as error:
-        sink("~")
+    with _working_directory(workdir), refused("argument-cache-dir"):
+        sink("~", site)
 
-    assert REFUSAL in str(error.value)
     assert _tree(home) == before
     assert (home / USER_FILE_NAME).read_text(encoding="utf-8") == USER_FILE_TEXT
-    assert source == []
+    assert site.asked == []
 
 
-@destructive_sink
+@either_way
 def test_the_home_directory_named_by_absolute_path_is_refused(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sink: Sink,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     home = _fake_home(tmp_path, monkeypatch)
     _populate(home)
@@ -216,20 +157,19 @@ def test_the_home_directory_named_by_absolute_path_is_refused(
     workdir = tmp_path / "workdir"
     workdir.mkdir()
 
-    with _working_directory(workdir), pytest.raises(ValueError) as error:
-        sink(home)
+    with _working_directory(workdir), refused("argument-cache-dir"):
+        sink(home, site)
 
-    assert REFUSAL in str(error.value)
     assert _tree(home) == before
-    assert source == []
+    assert site.asked == []
 
 
-@destructive_sink
+@either_way
 def test_the_directory_that_holds_every_home_is_refused(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sink: Sink,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     """Replacing ``/Users`` or ``/home`` would remove every user's home."""
     home = _fake_home(tmp_path, monkeypatch)
@@ -239,37 +179,35 @@ def test_the_directory_that_holds_every_home_is_refused(
     workdir = tmp_path / "workdir"
     workdir.mkdir()
 
-    with _working_directory(workdir), pytest.raises(ValueError) as error:
-        sink(home_parent)
+    with _working_directory(workdir), refused("argument-cache-dir"):
+        sink(home_parent, site)
 
-    assert REFUSAL in str(error.value)
     assert _tree(home_parent) == before
-    assert source == []
+    assert site.asked == []
 
 
-@destructive_sink
+@either_way
 def test_the_filesystem_root_is_refused(
     tmp_path: Path,
     sink: Sink,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     workdir = tmp_path / "workdir"
     workdir.mkdir()
 
-    with _working_directory(workdir), pytest.raises(ValueError) as error:
-        sink(Path(Path.cwd().anchor))
+    with _working_directory(workdir), refused("argument-cache-dir"):
+        sink(Path(Path.cwd().anchor), site)
 
-    assert REFUSAL in str(error.value)
-    assert source == []
+    assert site.asked == []
 
 
-@destructive_sink
+@either_way
 @pytest.mark.parametrize("relative", [".", "./", "..", "../"])
 def test_relative_names_for_a_protected_directory_are_refused(
     tmp_path: Path,
     relative: str,
     sink: Sink,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     """``.`` is the working directory and ``..`` is the directory holding it."""
     parent = tmp_path / "parent"
@@ -278,20 +216,19 @@ def test_relative_names_for_a_protected_directory_are_refused(
     _populate(parent)
     before_parent = _tree(parent)
 
-    with _working_directory(workdir), pytest.raises(ValueError) as error:
-        sink(relative)
+    with _working_directory(workdir), refused("argument-cache-dir"):
+        sink(relative, site)
 
-    assert REFUSAL in str(error.value)
     assert _tree(parent) == before_parent
-    assert source == []
+    assert site.asked == []
 
 
-@destructive_sink
+@either_way
 def test_a_symbolic_link_to_the_home_directory_is_refused_as_the_home_directory(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sink: Sink,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     """A protected directory reached through an alias is the same directory.
 
@@ -307,23 +244,22 @@ def test_a_symbolic_link_to_the_home_directory_is_refused_as_the_home_directory(
     link = workdir / "home_link"
     _make_directory_symlink(link, home)
 
-    with _working_directory(workdir), pytest.raises(ValueError) as error:
-        sink(link)
+    with _working_directory(workdir), refused("argument-cache-dir") as error:
+        sink(link, site)
 
-    assert REFUSAL in str(error.value)
     assert str(home.resolve()) in str(error.value)
     assert link.is_symlink()
     assert _tree(home) == before
     assert (home / USER_FILE_NAME).read_text(encoding="utf-8") == USER_FILE_TEXT
-    assert source == []
+    assert site.asked == []
 
 
-@destructive_sink
+@either_way
 def test_a_symbolic_link_in_the_parent_chain_is_refused(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sink: Sink,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     """The abspath-versus-resolve hole: a check of the leaf alone misses a link above it.
 
@@ -341,18 +277,17 @@ def test_a_symbolic_link_in_the_parent_chain_is_refused(
     through_alias = alias / home.name
     assert not through_alias.is_symlink()
 
-    with _working_directory(workdir), pytest.raises(ValueError) as error:
-        sink(through_alias)
+    with _working_directory(workdir), refused("argument-cache-dir"):
+        sink(through_alias, site)
 
-    assert REFUSAL in str(error.value)
     assert _tree(home) == before
     assert (home / USER_FILE_NAME).read_text(encoding="utf-8") == USER_FILE_TEXT
-    assert source == []
+    assert site.asked == []
 
 
 def test_every_cache_dir_entry_point_refuses_the_same_directory(
     tmp_path: Path,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     """One guard in ``_require_cache_dir`` covers every route to the sinks."""
     workdir = tmp_path / "workdir"
@@ -363,27 +298,14 @@ def test_every_cache_dir_entry_point_refuses_the_same_directory(
         selected = os.getcwd()
         for call in (
             lambda: web_cache.clear_web_cache(cache_dir=selected),
-            lambda: web_cache.ensure_web_ui_cached(
-                cache_dir=selected,
-                source_url=SOURCE_URL,
-                force=True,
-                show_progress=False,
-            ),
-            lambda: web_cache.ensure_web_ui_cached(
-                cache_dir=selected,
-                source_url=SOURCE_URL,
-                force=False,
-                show_progress=False,
-            ),
-            lambda: web_cache.verify_web_ui_cache(selected),
-            lambda: web_cache.read_cached_web_asset(selected, "index.html"),
+            lambda: web_cache.ensure_web_ui_cached(cache_dir=selected, source_url=site.url, show_progress=False),
+            lambda: web_cache.ensure_web_ui_cached(cache_dir=selected, source_url=site.url, force=False, show_progress=False),
         ):
-            with pytest.raises(ValueError) as error:
+            with refused("argument-cache-dir"):
                 call()
-            assert REFUSAL in str(error.value)
 
     assert _tree(workdir) == before
-    assert source == []
+    assert site.asked == []
 
 
 # ---------------------------------------------------------------------------
@@ -397,7 +319,7 @@ def test_refusal_names_the_argument_the_offending_path_and_the_fix(
     workdir = tmp_path / "workdir"
     workdir.mkdir()
 
-    with _working_directory(workdir), pytest.raises(ValueError) as error:
+    with _working_directory(workdir), refused("argument-cache-dir") as error:
         web_cache.clear_web_cache(cache_dir=os.getcwd())
 
     message = str(error.value)
@@ -407,13 +329,13 @@ def test_refusal_names_the_argument_the_offending_path_and_the_fix(
     assert "./cellucid-web-cache" in message
 
 
-@destructive_sink
+@either_way
 def test_refusal_creates_and_removes_nothing_beside_the_refused_directory(
     tmp_path: Path,
     sink: Sink,
-    source: list[str],
+    site: WebSite,
 ) -> None:
-    """The guard must precede the staging directory and the rename-aside backup."""
+    """Nothing is written before the guard."""
     parent = tmp_path / "parent"
     workdir = parent / "workdir"
     _populate(workdir)
@@ -421,24 +343,20 @@ def test_refusal_creates_and_removes_nothing_beside_the_refused_directory(
     before_parent = _tree(parent)
     before_workdir = _tree(workdir)
 
-    with _working_directory(workdir), pytest.raises(ValueError):
-        sink(os.getcwd())
+    with _working_directory(workdir), refused("argument-cache-dir"):
+        sink(os.getcwd(), site)
 
     assert _tree(parent) == before_parent
     assert _tree(workdir) == before_workdir
-    assert list(parent.glob(".workdir.staging-*")) == []
-    assert list(parent.glob(".workdir.previous-*")) == []
-    assert source == []
+    assert site.asked == []
 
 
 def test_a_cache_dir_that_is_not_a_path_is_reported_as_such(tmp_path: Path) -> None:
     workdir = tmp_path / "workdir"
     workdir.mkdir()
 
-    with _working_directory(workdir), pytest.raises(TypeError) as error:
+    with _working_directory(workdir), refused("argument-path"):
         web_cache.clear_web_cache(cache_dir=1)  # type: ignore[arg-type]
-
-    assert str(error.value) == "cache_dir must be a native string or os.PathLike path."
 
 
 # ---------------------------------------------------------------------------
@@ -446,10 +364,10 @@ def test_a_cache_dir_that_is_not_a_path_is_reported_as_such(tmp_path: Path) -> N
 # ---------------------------------------------------------------------------
 
 
-def test_a_dedicated_cache_directory_still_publishes_verifies_reads_and_clears(
+def test_a_dedicated_cache_directory_still_keeps_the_app_and_is_cleared(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     """The guard must not cost the ordinary cache lifecycle."""
     home = _fake_home(tmp_path, monkeypatch)
@@ -462,19 +380,10 @@ def test_a_dedicated_cache_directory_still_publishes_verifies_reads_and_clears(
             "./relative-cache",
             "~/tilde-cache",
         ):
-            summary = web_cache.ensure_web_ui_cached(
-                cache_dir=selected,
-                source_url=SOURCE_URL,
-                force=True,
-                show_progress=False,
-            )
-            assert summary.build_id == BUILD_ID
-            assert summary.downloaded_files == 1
-
-            assert web_cache.verify_web_ui_cache(selected).build_id == BUILD_ID
-            read = web_cache.read_cached_web_asset(selected, "index.html")
-            assert read is not None
-            assert BUILD_ID.encode() in read[0]
+            assert _start(selected, site).downloaded_files == 3
+            kept = web_cache.ensure_web_ui_cached(cache_dir=selected, source_url=site.url, force=False)
+            page = kept.file("index.html")
+            assert page is not None and BUILD_ID.encode() in page.plain()
 
             cleared = web_cache.clear_web_cache(cache_dir=selected)
             assert not cleared.exists()
@@ -486,7 +395,7 @@ def test_a_dedicated_cache_directory_still_publishes_verifies_reads_and_clears(
 def test_cache_dir_none_still_resolves_to_the_default_location(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    source: list[str],
+    site: WebSite,
 ) -> None:
     """Omitting ``cache_dir`` must still select this user's default."""
     workdir = tmp_path / "workdir"
@@ -502,13 +411,8 @@ def test_cache_dir_none_still_resolves_to_the_default_location(
         monkeypatch.setattr(web_cache, "_web_cache_dir", lambda: default)
         assert web_cache.get_web_cache_dir() == default
 
-        summary = web_cache.ensure_web_ui_cached(
-            source_url=SOURCE_URL,
-            force=True,
-            show_progress=False,
-        )
-        assert summary.cache_dir == default
-        assert (default / "index.html").is_file()
+        assert _start(None, site).cache_dir == default
+        assert (default / "build.json").is_file()
 
         assert web_cache.clear_web_cache() == default
         assert not default.exists()

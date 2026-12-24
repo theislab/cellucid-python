@@ -287,7 +287,6 @@ Fix:
 - let the running cell finish, and confirm the selection
 - check `channel_connected` in the report; see
   {doc}`../e_jupyter_hooks/14_troubleshooting_hooks`
-- verify server health endpoint is reachable
 - for robust patterns, see {doc}`23_programmatic_highlighting_and_selection_callbacks`
 
 ### Symptom: “DE results are dominated by mitochondrial/ribosomal genes”

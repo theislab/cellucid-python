@@ -65,10 +65,8 @@ invisible whenever the filter is active.
 
 :::{important}
 A file written by `prepare()` or `cellucid_prepare()` stores a missing value
-in a continuous obs column as `NaN`, so this is ordinary data: those cells are
-the ones the column does not measure. Gene expression cannot hold `NaN` in
-such a file — both writers refuse it, counting the offending values and
-naming the first affected cells.
+of a continuous obs column or of a gene as `NaN`, so this is ordinary data:
+those cells are the ones the column does not measure.
 :::
 
 ### What to do
@@ -195,6 +193,8 @@ filters.
 ### What to do
 
 - To see every cell again, remove or disable the filter under **Filters**.
+- To compute on every cell without showing them, set **Cells** to *All open
+  cells* in the form ({ref}`which-cells-a-run-takes`).
 - To change a gene's range, color by that gene again; to change an outlier
   threshold, color by the field it was set on.
 
@@ -228,9 +228,9 @@ that one row, and unchecking it takes you straight to `Showing 0 of N cells`.
 There is no separate “all cells are in one group” state to recognize — it is
 the ordinary zero-visible case from section 1 above, reached in one click.
 
-### A continuous field where every cell has the same value
+### A numeric field where every cell has the same value
 
-A constant continuous field is legitimate: the writers publish it with
+A constant numeric field is legitimate: the writers publish it with
 equal bounds rather than rejecting it, so you will meet one eventually (a gene
 detected in no written cell is the common case).
 
@@ -246,47 +246,18 @@ filter on this field upstream, before you write the file, where a constant colum
 to spot.
 :::
 
-### A dataset with no continuous obs fields at all
+### A dataset with no numeric fields at all
 
-The **Continuous obs** dropdown shows `(no continuous obs fields)` and holds
-nothing to select. There is no failure and no warning: the numeric-range filter
-type simply does not exist for that dataset, and the only filters available are
-category visibility, outliers, and gene ranges.
+The **Numeric fields** dropdown shows **None to choose** and holds nothing to
+select. There is no failure and no warning: the numeric-range filter type simply
+does not exist for that dataset, and the only filters available are category
+visibility, outliers, and gene ranges.
 
-The categorical dropdown behaves the same way in the mirror case, showing
-`(no categorical obs fields)`.
-
----
-
-## 9) An older screenshot shows fewer cells than the app does now
-
-### What you see
-
-- A figure you exported earlier, or a screenshot in an old report, shows fewer
-  visible cells than the same filter state produces today.
-
-### Why it happens
-
-Hidden points used to be drawn at the driver's minimum point size instead of
-being rejected outright. In the **Ultra-light (square points)** shader quality
-the fragment shader does not discard, so those hidden points wrote depth and
-could occlude visible points sitting behind them. The filtered view was
-silently missing real cells.
-
-Hidden points are now rejected in clip space, so nothing they used to cover is
-hidden any more. The fix reveals **more** cells, never fewer, and only in
-Ultra-light quality — the other modes rendered identically before and
-after.
-
-### What to do
-
-- Re-export any figure captured in Ultra-light quality with a filter active.
-- If you are comparing an old figure with a new one, expect the new one to show
-  the same or more cells at the same settings.
+The categorical dropdown says the same in the mirror case.
 
 ---
 
-## 10) Slider resolution
+## 9) Slider resolution
 
 ### What you see
 

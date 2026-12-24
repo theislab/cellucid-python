@@ -37,10 +37,12 @@ Every change you make to the dataset shown becomes one step of its history:
   move) brought back to where it began is no step at all;
 - the figure export settings, and the camera path (its keyframes, holds,
   durations, loop and playback);
-- the layout: docking or floating a panel, an analysis window's size and
-  place, opening or closing a sidebar section, the theme;
-- an analysis: opening its window, its options, its view and plot, running
-  it, closing it;
+- the layout, once **Panels and theme** is switched on in **History settings**
+  (it is off by default, {ref}`history-settings`): docking or floating a panel,
+  an analysis window's size and place, opening or closing a sidebar section, a
+  row of **Analysis** or its options, the theme;
+- an analysis: its options, its pages, its view and plot, running it, and
+  opening or closing a window of it;
 - **Cells to open** in **Session**: reading the dataset again on another share
   of the cells ({doc}`../b_data_loading/21_subsampled_loading`). Undoing it
   reads the dataset again on the cells open before.
@@ -77,12 +79,14 @@ to it; it is not computed again.
 **State › History** draws the history of the dataset shown as a graph, one row
 per step, from the opening at the top to the newest step at the bottom. The
 line down the left is the path to the step shown; the steps of other branches
-hang off it ({doc}`02_branches_trackers_and_comparing`).
+hang off it ({doc}`02_branches_histories_and_comparing`).
 
 Each step's row has a mark on the line, a short label saying what the step
 did, one line of the row ("Color: cell_type", "Hid 2 categories", "Kept 500
 of Beta"), and a badge naming who took it when it was not you (an agent's name
-and model such as **Claude · Sonnet 4.6**, **Python**, **R**). Hover a row
+and model such as **Claude · Sonnet 5.6**, **Python**, **R**). The label has
+the row's whole width: the row's buttons (`›` for its details) show over its
+end while the pointer is on the row, or once you select it. Hover a row
 for when the step was taken; its details say it too, and say the step in full
 (**In full**: "Hid Ductal and Alpha of cell_type", "Kept 500 cells of Beta in
 cell_type"), as the methods text does. Nothing is cut short: a name you typed
@@ -105,14 +109,16 @@ longer than the row wraps.
 moves, panels, open sections, colors that do not change what is colored by
 or filtered) fold into one row that says what they did, as their own rows do:
 one change by its label, with how many times (`Moved the camera ×6`), several
-counted (`3 steps folded`, each change named in its details). Folding is for
-reading only: undo still goes step by step, and expanding the row shows each
-step. A step with a note, a bookmark, a branch starting from it or a stale
+counted (`3 display steps`, each change named in its details). A run holding
+the step shown says where it is among its steps (`at 3 of 3`), as a group does.
+Folding is for reading only: undo still goes step by step, and expanding the
+row shows each step. A step with a note, a bookmark, a branch starting from it or a stale
 result never folds.
 
-**Numbers.** Steps are numbered in the order they were made, and named by
-their number everywhere: in the details, the menus, Compare, the branch
-picker and the search ("at step 12"). The opening is not counted.
+**Numbers.** Steps are numbered in the order they were made; the opening is
+not counted. A step's details say its number, and a sentence that names a step
+says its number and its label (`step 12 (“Hid Alpha”)`), so that it can be
+found in the graph, whose rows show the labels.
 
 **The status line** under the header says where you are:
 
@@ -123,17 +129,18 @@ picker and the search ("at step 12"). The opening is not counted.
 | `8 of 214 steps` | a search shows 8 of the steps |
 | `⏸ Paused  Main ▾  since 10:42` | recording has been paused since 10:42 |
 | `⚠ 2 stale` | two steps' results no longer match their inputs (click it to see them) |
+| `⚠ Not kept` | this browser does not keep the history now, for lack of room or another failure (click it to see why); {doc}`03_saved_states_and_autosave` |
 | `⚠ 1.2 GB` | the history holds more memory than this device has room for now (click it to see where it goes) |
 
 With no step yet it says *Every change you make appears here. Undo with
 Ctrl+Z.* (`⌘Z` on a Mac). **Recording** is the recording switch, and **Main ▾**
-opens the branch picker ({doc}`02_branches_trackers_and_comparing`).
+opens the branch picker ({doc}`02_branches_histories_and_comparing`).
 
 **Memory.** The history keeps every value of every step in memory, and
 never drops one by itself. Once what Cellucid draws (the open cells, the
 history included) is more than this device has room for, the status line
 shows how much the history holds (`⚠ 1.2 GB`) and says once which parts take
-the most (*Largest: Highlights at step 31: 8 MB; …*). The chip opens
+the most (*Largest: Highlights at step 31 (“Highlighted T cells”): 8 MB; …*). The chip opens
 **History memory**: every part that holds memory, largest first (a step's
 values, what Recently deleted keeps, changes made while paused), each step's
 with **Show**, and **Recently deleted…** to empty what it keeps
@@ -142,7 +149,7 @@ working.
 
 The graph draws only the rows in view, so a history of ten thousand steps
 opens and scrolls like a short one. When the step shown is scrolled out of
-sight, a pill such as **Shown: step 12 ↑** brings it back.
+sight, **Step shown ↑** brings it back.
 
 ---
 
@@ -154,14 +161,14 @@ The rows follow one rule, in the sidebar, in the branch map and on a phone:
 |---|---|
 | Select a row | Click it (`Shift`+click selects every step between) |
 | Show the step | Double-click it (double-tap on a phone), or select it and press `Enter` |
-| Open its details | `›` at the end of the row, or `Space` |
+| Open its details | `›` at the end of the row (shown under the pointer, or once the row is selected), or `Space` |
 | Expand a branch, turn, group or run | `▸`, or `→` |
 | Open the row's menu | Right-click it (the menu opens at the pointer), `Shift+F10`, or **More…** in its details |
 
 Showing a step puts back the dataset as it was right after that step. Nothing
 is lost: every later step stays in the graph, faded, to show again, and redo
 walks back to them one by one. If you act from there, a new branch starts
-({doc}`02_branches_trackers_and_comparing`).
+({doc}`02_branches_histories_and_comparing`).
 
 **A step's details** say:
 
@@ -209,6 +216,11 @@ table as the in-app Keyboard shortcuts panel and the **i** button of
 | Undo the step shown | **Undo** (curved arrow left) in the **History** header | `Ctrl+Z`, or `⌘Z` on a Mac |
 | Redo the next step | **Redo** (curved arrow right) | `Ctrl+Shift+Z` (`⇧⌘Z` on a Mac), or `Ctrl+Y` on Windows and Linux |
 
+Where one press made several steps (**Hide the flagged cells** of a result with
+two flags, **Carry over…**), one Undo takes the press back and one Redo brings
+it again. Its steps stand in the graph as a group (`▣`): expand it to show the
+state after any one of them.
+
 Hover a button to see which step it undoes or redoes ("Undo “Hid Ductal”
 (Ctrl+Z)"). A screen reader hears "Undid “…”" or "Redid “…”" once
 the history has moved.
@@ -227,30 +239,37 @@ changes, going back first asks whether to keep them
 
 **Acting after an undo starts a branch.** The steps you undid are not thrown
 away: they stay on a branch of their own, which you can show again from the
-graph or the branch picker. See {doc}`02_branches_trackers_and_comparing`.
+graph or the branch picker. See {doc}`02_branches_histories_and_comparing`.
 
 ---
 
 ## Stale results
 
-A step's result is kept with the inputs it read: an analysis's cells,
-filters and genes, the cells a highlight of a category or a range took from
+A step's result is kept with the inputs it read: an analysis's pages
+and genes, the cells a highlight of a category or a range took from
 the view, the values a copied field or a kept view was made from. When a
 later step changes one of them, the result is **stale**: the status line
 shows `⚠ 1 stale`, and the step's details name each input that changed with
 the step that changed it
 (`⚠ Stale: Filters changed at step 7 (“Hid Alpha in View 1”). Highlights changed at step 9 (“Highlighted T cells”).`).
-Renaming a category or a field never makes a result stale, nor does
-focusing another view. A result follows the view it was made in: keeping
+Renaming a category or a field, or putting its categories in another order, never
+makes a result stale, nor does focusing another view. What makes an analysis's
+result so is in {ref}`what-puts-a-result-out-of-date`, and the history says it of
+the same ones. A result follows the view it was made in: keeping
 another view, or changing another view's filters or hidden cells, leaves it
 current, since none of the cells it used changed. A result is stale only when
 what decides its cells changed: recoloring or renaming a highlight page,
-turning an embedding on, or adding a field no filter names leaves it current;
+making or changing a page it did not take, turning an embedding on, or adding
+a field no filter names leaves it current;
 changing the values of a field a filter hides cells by, merging or deleting a
-category in it, or deleting the field makes a result on the visible cells
+category in it, or deleting the field makes a highlight of the visible cells
 stale, as does changing the expression values while a gene's range filter
-hides cells. An analysis on every cell reads no filter of the view, so a filter
-changed since leaves it current; one on **Visible cells** reads them. Click
+hides cells. A computation and an analysis keep the cells they ran on: a filter
+changed since leaves them current, and their lines say they are of other cells
+than are shown ({ref}`a-result-keeps-its-cells`). Turning **Normalize to library size** or **Log transform (log1p)** on or off leaves Marker
+genes, Differential expression, Dot plot and Gene signature current: they read
+counts normalized and log1p whatever is shown, so only another target changes
+them. Click
 `⚠ 1 stale` to see every stale step.
 
 With several views open, a step that changed some of them, not all, names
@@ -276,6 +295,16 @@ you want it up to date. A camera path keyframe is never stale: it is the camera
 it was saved at, so moving the camera afterwards, as building a path does,
 changes nothing it holds.
 
+(history-long-runs)=
+### A step taken while a run goes
+
+A computation or an analysis that takes minutes is the step at which its result
+came, after whatever you did meanwhile, so undo takes back what came last. The
+methods text, the pseudocode, the report, a replay, **Verify** and a branch without a
+step take it where it read its inputs: before those of your changes it did not see.
+If one of them changed what it read, the run is stale from the start, and the reason
+names your step.
+
 ---
 
 ## Delete one step
@@ -295,7 +324,8 @@ Only the later steps that changed or read what the deleted step changed are
 applied again, in order, each on what is now before it. If one cannot be (for
 example, it hid a category the deleted step had created), it is not dropped:
 it stays in the graph, marked **No longer applies:** with the reason, and its
-details open. A notification says what happened, with **Undo**
+details open. An analysis whose settings step no longer applies is not run on
+other settings: its run is marked too. A notification says what happened, with **Undo**
 (`Deleted “Hid Ductal”; 1 step no longer applies`).
 
 The opening cannot be deleted. **Undo** in the notification, or **Restore** in
@@ -372,7 +402,7 @@ A history you load from a session file keeps who took each step.
   It is kept in this browser while **Autosave in this browser** is on, and
   reopening the dataset offers to continue it
   ({doc}`03_saved_states_and_autosave`). While its steps are not kept
-  (Autosave off, no storage, no room) and not saved, opening another dataset
+  (Autosave off, no storage, no room, a write that failed) and not saved, opening another dataset
   or leaving the page asks first.
 - **The same dataset on other cells.** Changing **Cells to open** keeps the
   history: it is a step of it.
@@ -381,9 +411,9 @@ A history you load from a session file keeps who took each step.
 
 ## Next
 
-- {doc}`02_branches_trackers_and_comparing`: branches, the branch map,
-  comparing, trackers.
-- {doc}`03_saved_states_and_autosave`: what this browser keeps, Load…, and
+- {doc}`02_branches_histories_and_comparing`: branches, the branch map,
+  comparing, histories.
+- {doc}`03_saved_states_and_autosave`: what this browser keeps, Open…, and
   Continue.
 - {doc}`05_recording_groups_notes_and_cleanup`: the recording switch, History
   settings, groups, notes, search and Recently deleted.

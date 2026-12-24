@@ -44,7 +44,7 @@
      they use.
 
 2) Do you need to *share* what you did?
-   - Yes → use **Share…** under **State › Session** to download a `.cellucid-session` file, then send it.
+   - Yes → use **Save…** under **State › Session** to download a `.cellucid-session` file, then send it.
    - If you need many people to vote on labels → use **Community annotation** instead (it’s designed for that).
 
 3) Does the dataset feel too big / slow?
@@ -97,7 +97,7 @@ Then decide on sharing:
 | Explore your own data locally | Web app: Open… → File… (`.h5ad`, `.zarr.zip`) or Folder… | No server needed | Files not written gene-major read more bytes per gene |
 | Share a dataset with collaborators | Host the AnnData file (HTTP) and share its `?data=` link ({doc}`../b_data_loading/14_open_from_link`) | Everyone opens the same dataset URL | CORS / hosting config |
 | Work in notebooks | `cellucid-python` or `cellucid-r` (a notebook widget + hooks + pull) | Tight Python/R ↔ UI loop, no port or proxy | Viewer messages reach the kernel between cells; output frames may restrict fullscreen/pointer lock |
-| View or prepare a dataset from R | `cellucid-r` (`cellucid_view()`, `cellucid_prepare()`) | A Seurat or SingleCellExperiment object as it is; the same Cellucid-ready AnnData, read by the same viewer | Arguments are named differently from `prepare()` |
+| View or prepare a dataset from R | `cellucid-r` (`cellucid_view()`, `cellucid_prepare()`) | A Seurat or SingleCellExperiment object as it is; the same Cellucid-ready AnnData, read by the same viewer | R writes a `.zarr` folder or a `.zarr.zip`, not an `.h5ad` |
 | Compare multiple hypotheses | Multiview snapshots (“Keep view”) | Side-by-side views | Smoke mode is disabled when snapshots exist |
 | Run a multi-user labeling round | Community Annotation | Conflict-free collaboration | Requires GitHub repo + app installation |
 

@@ -101,11 +101,14 @@ def _ready(ev):
     print("Viewer ready:", ev)
 ```
 
+What a hook prints appears under the viewer. One registered once the viewer is
+ready, as here, runs at once, and its line appears under its own cell.
+
 ### Step 5 (optional): Programmatic control
 
 ```python
-viewer.color_by(field={"source": "obs", "key": "cluster"})
-viewer.highlight_cells(cells=[0, 2], color="#00cc66")
+viewer.color_by("cluster")
+viewer.highlight_cells([0, 2], label="Two cells")
 ```
 
 ### What this does (mental model)
@@ -124,30 +127,28 @@ viewer.highlight_cells(cells=[0, 2], color="#00cc66")
 
 - An embedded viewer appears in the notebook output cell.
 - You see points (cells) in the embedding.
-- Coloring by `cluster` changes point colors.
+- The points are colored by `cluster` (a dataset opens colored by its cell type
+  or cluster column), and the two cells of Step 5 are highlighted.
 
 ### Common pitfalls (Level 1)
 
 - **Not in a notebook**: `show_anndata(...)` raises and names the browser-tab
   alternatives (`AnnDataViewer`, `serve_anndata`, `cellucid serve`).
-- **No embedding yet**: the viewer opens data with no drawable `obsm` array to
+- **No map yet**: the viewer opens data with no drawable `obsm` array to
   an empty view, listing every `obsm` entry and why it was not used; press
-  **Compute one** (or `viewer.compute_umap()`), compute an embedding in Python,
+  **Make a UMAP** (or `viewer.compute_umap()`), compute an embedding in Python,
   or name one with `embedding_defaults`.
 - **The viewer appears only after the cell ends**: the kernel handles the
-  widget's messages between cells, so put commands and hooks in later cells
-  (commands sent earlier are delivered once it connects).
+  widget's messages between cells. A command in that cell is carried out once
+  the viewer shows the dataset; what reads its answer belongs in a later cell.
 - **Which notebooks**: see {doc}`03_compatibility_matrix_must_be_explicit`.
 - **Viewer source unavailable**: viewer-serving startup stops; see
   {doc}`../installation`.
-- **A gene that will not color**: `show_anndata(...)` starts fine on an object
-  whose `adata.X` holds infinities, because nothing reads a gene column until
-  you select one. Selecting it shows a notification titled
-  `Gene cannot be shown` that names the gene, counts the offending values, and
-  lists the first offending cells (`NaN` is drawn, as the neutral gray for "no
-  value here"). Everything else in the session keeps working. Repair the
-  matrix and reload — see
-  {doc}`../d_viewing_apis/15_troubleshooting_viewing`.
+- **NaN or an infinity in `adata.X`**: `NaN` is drawn as the neutral gray for
+  "no value here". An object in memory holding an infinity is refused as it is
+  shown, with the count and the first positions; a file or store shown by its
+  path opens, and only a gene holding one is refused, when you select it (`Gene
+  cannot be shown`). See {doc}`../d_viewing_apis/15_troubleshooting_viewing`.
 
 ---
 
@@ -307,15 +308,18 @@ def _on_selection(ev):
     print("selected:", len(cells), "cells")
 ```
 
+Select cells in the viewer: the line appears under it, as every line a hook
+prints does ({ref}`where-a-hook-prints`).
+
 ### Step 3: Send commands (Python → frontend)
 
 ```python
-# highlight first 10 selected cells in green
+# highlight the first 10 selected cells
 @viewer.on_selection
 def _highlight(ev):
     cells = (ev.get("cells") or [])[:10]
     if cells:
-        viewer.highlight_cells(cells=cells, color="#00cc66")
+        viewer.highlight_cells(cells=cells, label="First ten")
 ```
 
 ### Step 4: Make callbacks robust (recommended patterns)
@@ -358,8 +362,8 @@ viewer.stop()
 If you created multiple viewers:
 
 ```python
-from cellucid.jupyter import cleanup_all
-cleanup_all()
+import cellucid
+cellucid.stop_all()
 ```
 
 ### What success looks like
@@ -374,19 +378,19 @@ cleanup_all()
 - **Huge datasets**: the viewer transfers only what a view needs; for a dataset
   you will share or host, write it once with `prepare()` so every gene is one
   small read.
-- **Missing embeddings**: no embedding → no viewer; compute one first.
-- **NaN/Inf values**: `prepare(...)` refuses an expression matrix or graph
-  holding NaN or an infinity before writing anything, with a count of what it
-  found and the first affected positions (`obs` columns may hold NaN, as a
-  missing value, but not infinities). A row of NaN in an embedding or vector
+- **Missing embeddings**: the viewer opens with nothing drawn and offers to
+  compute one.
+- **NaN/Inf values**: NaN is a missing value in the expression matrix and in
+  `obs`; `prepare(...)` refuses an infinity in either, and anything not finite
+  in a graph, before writing anything, with a count of what it found and the
+  first affected positions. A row of NaN in an embedding or vector
   field is a cell that array does not place: written as given, left out of
   that embedding's views (counted and named in a short notice), kept
-  everywhere else. The viewer reads the
-  values itself and refuses one field at a time instead: a gene or continuous
-  column holding an infinity is refused with a counted diagnosis, and the rest
-  of the session keeps working. In the viewer `NaN` and infinity are not alike
-  — `NaN` is drawable and renders as the neutral gray meaning "not measured
-  here", an infinity has no position on a color scale.
+  everywhere else. An object shown from memory is held to the same rule. A file
+  or store shown by its path is read as it is, one field at a time: `NaN` is
+  drawn as the neutral gray meaning "not measured here", and a gene or
+  continuous column holding an infinity, which has no position on a color
+  scale, is refused with a counted diagnosis while the rest keeps working.
 - **Category explosions**: categorical fields with very high cardinality can become unusable in the UI; consider grouping or filtering.
 - **Remote kernels**: nothing to forward for a notebook widget; a browser-tab
   viewer needs an SSH tunnel or proxy (see

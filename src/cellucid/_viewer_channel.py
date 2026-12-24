@@ -46,11 +46,12 @@ import ipaddress
 import json
 import logging
 import math
+import re
 import tempfile
 import threading
 import time
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
@@ -58,7 +59,9 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+from ._contracts import ArgumentError, ViewerError
 from ._plural import plural
+from ._protocol_error import ViewerProtocolError
 from ._server_base import CellucidThreadingHTTPServer
 from ._websocket import (
     CLOSE_GOING_AWAY,
@@ -98,6 +101,9 @@ MAX_EVENT_TEXT_BYTES = 1024 * 1024
 #: server, however many of them a program on this machine opens.
 HELLO_SECONDS = 60.0
 
+#: A file's name on the wire: text on one line, without a folder.
+_FILE_NAME = re.compile(r"[^\\/\x00-\x1f\x7f\s](?:[^\\/\x00-\x1f\x7f]*[^\\/\x00-\x1f\x7f\s])?")
+
 CLOSE_UNAUTHORIZED = 4401
 CLOSE_REPLACED = 4409
 
@@ -106,12 +112,20 @@ BINARY_EVENT_HEADER_FIELDS: dict[str, frozenset[str]] = {
     "selection": frozenset({"type", "source"}),
     "session_bundle": frozenset({"type", "requestId"}),
     "result": frozenset({"type", "epoch", "revision", "kind", "id", "nObs", "meta", "cells", "values"}),
-    "action_result": frozenset({"type", "requestId", "step", "unrecorded"}),
+    "action_result": frozenset({"type", "requestId", "step", "unrecorded", "said"}),
+    "action_file": frozenset({"type", "requestId", "name"}),
     "agent_tools": frozenset({"type", "requestId"}),
     "agent_result": frozenset({"type", "requestId"}),
 }
 
-_HELLO_FIELDS = frozenset({"type", "viewerId", "viewerToken"})
+#: The number of the viewer protocol this package speaks: the web app's
+#: ``VIEWER_PROTOCOL_SCHEMA`` (``data/viewer-protocol.js``), whose comment says
+#: when it moves. ``GET /_cellucid/protocol`` says it, and a viewer says its own
+#: in ``hello``: two that differ are of different releases, and the channel
+#: ends there (:func:`_other_release`).
+PROTOCOL_SCHEMA = 6
+
+_HELLO_FIELDS = frozenset({"type", "viewerId", "viewerToken", "schema"})
 _WELCOME = json.dumps({"type": "welcome"}, separators=(",", ":"))
 
 # Read size for a session bundle streamed to disk.
@@ -125,7 +139,7 @@ class ChannelMessage(Protocol):
     done: bool
 
     def readinto(self, buffer: memoryview) -> int: ...
-    def read_exact(self, size: int) -> bytearray: ...
+    def read_up_to(self, size: int) -> bytearray: ...
     def read_rest(self, limit: int | None) -> bytearray: ...
     def drain(self) -> None: ...
 
@@ -164,14 +178,6 @@ class _SessionBundleRequestNotFoundError(LookupError):
     """The supplied session request is absent or expired."""
 
 
-class ViewerProtocolError(ValueError):
-    """A viewer broke the channel's rules; its socket is closed with 1008.
-
-    A delivery callback raises it (from a field check) to tell the channel the
-    event itself was wrong, as opposed to a notebook hook that failed.
-    """
-
-
 def _require_routing_string(value: object, *, label: str) -> str:
     if not isinstance(value, str):
         raise TypeError(f"{label} must be a string")
@@ -191,6 +197,8 @@ class _Registration:
         "cell_count",
         "channel_lock",
         "delivery_lock",
+        "on_action_file",
+        "on_other_release",
         "on_page_gone",
         "outbox",
         "socket",
@@ -203,6 +211,8 @@ class _Registration:
         callback: Callable[[dict], None],
         on_page_gone: Callable[[], None] | None = None,
         cell_count: Callable[[], int | None] | None = None,
+        on_other_release: Callable[[str | None], None] | None = None,
+        on_action_file: Callable[[str, str, Iterator[memoryview]], None] | None = None,
     ) -> None:
         self.viewer_token = viewer_token
         self.callback = callback
@@ -212,6 +222,12 @@ class _Registration:
         # Told when the page that held the channel lets it go (closed,
         # reloaded, its link dropped, replaced by a newer connection).
         self.on_page_gone = on_page_gone
+        # Told why no page of this viewer can talk to this package (the page is
+        # of another release), and None once one that can has connected.
+        self.on_other_release = on_other_release
+        # Given each file an action wrote for this package (`take_files`): its
+        # request, its name and its bytes as they arrive.
+        self.on_action_file = on_action_file
         self.delivery_lock = threading.RLock()
         # Guards `socket` and `outbox` together, so a command is either sent
         # on the open socket or queued, and a new socket is handed every
@@ -249,24 +265,35 @@ def register_event_callback(
     *,
     on_page_gone: Callable[[], None] | None = None,
     cell_count: Callable[[], int | None] | None = None,
+    on_other_release: Callable[[str | None], None] | None = None,
+    on_action_file: Callable[[str, str, Iterator[memoryview]], None] | None = None,
 ) -> None:
     """Register one token-authenticated viewer and the callback its events
     reach; ``on_page_gone`` hears the page holding the channel let it go
     (closed, reloaded, replaced), on the channel's thread; ``cell_count``
     says how many cells the dataset it shows has (None while unknown), the
-    bound of every cell index and binary body its events carry."""
+    bound of every cell index and binary body its events carry;
+    ``on_other_release`` hears the sentence that says why a page of another
+    release was refused, and None when a page that fits connects;
+    ``on_action_file`` is given each file an action wrote for this package --
+    its request, its name and its bytes, read as they arrive -- on the
+    channel's thread, before the action's answer is delivered."""
     _require_routing_string(viewer_id, label="viewer_id")
     _require_routing_string(viewer_token, label="viewer_token")
     if not callable(callback):
-        raise TypeError("callback must be callable")
+        raise ArgumentError("argument-function", "callback must be callable")
     if on_page_gone is not None and not callable(on_page_gone):
-        raise TypeError("on_page_gone must be callable")
+        raise ArgumentError("argument-function", "on_page_gone must be callable")
     if cell_count is not None and not callable(cell_count):
-        raise TypeError("cell_count must be callable")
-    registration = _Registration(viewer_token, callback, on_page_gone, cell_count)
+        raise ArgumentError("argument-function", "cell_count must be callable")
+    if on_other_release is not None and not callable(on_other_release):
+        raise ArgumentError("argument-function", "on_other_release must be callable")
+    if on_action_file is not None and not callable(on_action_file):
+        raise ArgumentError("argument-function", "on_action_file must be callable")
+    registration = _Registration(viewer_token, callback, on_page_gone, cell_count, on_other_release, on_action_file)
     with _event_callbacks_lock:
         if viewer_id in _event_callbacks:
-            raise RuntimeError("An event callback is already registered for this viewer_id")
+            raise ViewerError("viewer-registered", "An event callback is already registered for this viewer_id")
         _event_callbacks[viewer_id] = registration
 
 
@@ -403,9 +430,9 @@ def register_session_bundle_request(
     _require_routing_string(request_id, label="request_id")
     if ttl_seconds is not None:
         if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int | float):
-            raise TypeError("ttl_seconds must be a number or None")
+            raise ArgumentError("argument-timeout", "ttl_seconds must be a number or None")
         if not math.isfinite(ttl_seconds) or ttl_seconds <= 0:
-            raise ValueError("ttl_seconds must be finite and greater than zero")
+            raise ArgumentError("argument-timeout", "ttl_seconds must be finite and greater than zero")
 
     now = time.monotonic()
     expires_at = math.inf if ttl_seconds is None else now + ttl_seconds
@@ -421,7 +448,8 @@ def register_session_bundle_request(
             for pending_key in expired:
                 del _pending_session_bundle_requests[pending_key]
             if key in _pending_session_bundle_requests:
-                raise RuntimeError(
+                raise ViewerError(
+                    "viewer-request-pending",
                     "A session bundle request with this viewer_id and request_id is already pending"
                 )
             _pending_session_bundle_requests[key] = _PendingSessionBundleRequest(
@@ -681,25 +709,60 @@ def _authenticate(websocket: ChannelSocket) -> tuple[str, str, _Registration | N
         # Refused from its header, never read: a socket that has not said who
         # it is sends nothing the server reads to its end (the close's bounded
         # drain discards what it still sends).
-        raise ViewerProtocolError("The first frame must be the text frame 'hello'")
+        raise ViewerProtocolError("protocol-hello", "The first frame must be the text frame 'hello'")
     hello = _json_object(message, label="hello")
-    if set(hello) != _HELLO_FIELDS or hello["type"] != "hello":
-        raise ViewerProtocolError("The first frame must be exactly {type: 'hello', viewerId, viewerToken}")
-    viewer_id = hello["viewerId"]
-    viewer_token = hello["viewerToken"]
+    schema = hello.get("schema")
+    if type(schema) is not int:
+        schema = None
+    # The hello of another release may hold other fields: only what says whose
+    # it is and which number it speaks is read of it.
+    if hello.get("type") != "hello" or (schema == PROTOCOL_SCHEMA and set(hello) != _HELLO_FIELDS):
+        raise ViewerProtocolError("protocol-hello", "The first frame must be exactly {type: 'hello', viewerId, viewerToken, schema}")
     try:
-        _require_routing_string(viewer_id, label="viewerId")
-        _require_routing_string(viewer_token, label="viewerToken")
+        viewer_id = _require_routing_string(hello.get("viewerId"), label="viewerId")
+        viewer_token = _require_routing_string(hello.get("viewerToken"), label="viewerToken")
         registration = _require_registration(viewer_id, viewer_token)
     except (TypeError, ValueError, _ViewerNotRegisteredError, _ViewerAuthenticationError):
         logger.warning("Refused a viewer channel with unknown viewer credentials")
         websocket.close(CLOSE_UNAUTHORIZED, "Unknown viewer, or a wrong viewer token")
         return "", "", None
+    if schema != PROTOCOL_SCHEMA:
+        refusal = _other_release(schema)
+        with registration.channel_lock:
+            unheard = registration.socket is None or registration.socket.closed
+        if unheard:
+            _tell_other_release(registration, refusal)
+        raise ViewerProtocolError("host-other-release", refusal)
     return viewer_id, viewer_token, registration
+
+
+def _other_release(schema: int | None) -> str:
+    """Why a page that speaks protocol ``schema`` (None: it says none) cannot
+    talk to this package, and what to do: the page says the same."""
+    if schema is not None and schema > PROTOCOL_SCHEMA:
+        return (
+            "The viewer did not open: its page, from www.cellucid.com, is newer than this cellucid package. "
+            "Update the package (https://docs.cellucid.com/en/latest/user_guide/python_package/installation.html), "
+            "restart what uses it (the notebook's kernel, Python or the cellucid command) and open the viewer again."
+        )
+    return (
+        "The viewer did not open: its page is older than this cellucid package. The current page comes from "
+        "www.cellucid.com: check that it can be reached, and open the viewer again."
+    )
+
+
+def _tell_other_release(registration: _Registration, refusal: str | None) -> None:
+    if registration.on_other_release is None:
+        return
+    try:
+        registration.on_other_release(refusal)
+    except Exception:
+        logger.exception("A viewer channel other-release listener failed")
 
 
 def _attach(registration: _Registration, websocket: ChannelSocket) -> None:
     """Make ``websocket`` the viewer's, flush its outbox, retire the old socket."""
+    _tell_other_release(registration, None)
     with registration.channel_lock:
         previous = registration.socket
         registration.socket = websocket
@@ -732,17 +795,24 @@ def _keep_alive(websocket: ChannelSocket) -> None:
             return
 
 
+def reject_json_constant(name: str) -> Any:
+    """``NaN`` and the infinities are not JSON, though Python's reader takes them."""
+    raise json.JSONDecodeError(f"{name} is not a JSON value", name, 0)
+
+
 def _json_object(text: str, *, label: str) -> dict[str, Any]:
+    """A text frame's JSON object: what a hello and every text event are
+    (rules only the packages hold: the web app reads no events)."""
     try:
-        value = json.loads(text)
+        value = json.loads(text, parse_constant=reject_json_constant)
     except json.JSONDecodeError as error:
-        raise ViewerProtocolError(f"The {label} frame is not JSON") from error
+        raise ViewerProtocolError("protocol-text-frame", f"The {label} frame is not JSON") from error
     except RecursionError as error:
         # Python's own limit, not the frame's size: JSON nested deeper than
         # the interpreter follows (`[[[[...` within the text frame limit).
-        raise ViewerProtocolError(f"The {label} frame is nested more deeply than this package reads") from error
-    if type(value) is not dict or type(value.get("type")) is not str:
-        raise ViewerProtocolError(f"The {label} frame must be a JSON object with a type")
+        raise ViewerProtocolError("protocol-json-depth", f"The {label} frame is nested more deeply than this package reads") from error
+    if type(value) is not dict:
+        raise ViewerProtocolError("protocol-text-frame", f"The {label} frame must be one JSON object")
     return value
 
 
@@ -761,7 +831,7 @@ def _check_event_cells(event: dict[str, Any], cell_count: int | None) -> dict[st
         return event
     cell = event.get("cell")
     if type(cell) is int and not 0 <= cell < cell_count:
-        raise ViewerProtocolError(f"A {event['type']} names cell {cell}, and the dataset has {cell_count}")
+        raise ViewerProtocolError("protocol-cells-range", f"A {event['type']} names cell {cell}, and the dataset has {cell_count}")
     return event
 
 
@@ -779,22 +849,47 @@ def _result_body_limit(header: dict[str, Any], cell_count: int | None) -> int:
     known. Nothing is allocated from it; the body is read as it arrives."""
     n_obs = header["nObs"]
     if type(n_obs) is not int or n_obs < 0:
-        raise ViewerProtocolError("A result's nObs must be a cell count")
+        raise ViewerProtocolError("protocol-result-n-obs", "A result's nObs must be a cell count")
     if cell_count is not None and n_obs != cell_count:
         raise ViewerProtocolError(
-            f"A result names a dataset of {n_obs:,} {plural(n_obs, 'cell')}, and this one has {cell_count:,}"
+            "protocol-result-dataset-size", f"A result names a dataset of {n_obs:,} {plural(n_obs, 'cell')}, and this one has {cell_count:,}"
         )
     cells = header["cells"]
     if cells is not None and (type(cells) is not int or not 0 <= cells <= n_obs):
-        raise ViewerProtocolError("A result's cells must be a count of at most its nObs, or null")
+        raise ViewerProtocolError("protocol-result-cells", "A result's cells must be a count of at most its nObs, or null")
     return (_CELL_INDEX_BYTES + _WIDEST_VALUE_BYTES) * (n_obs if cells is None else cells)
 
 
 def _parse_text_event(text: str) -> dict[str, Any]:
     event = _json_object(text, label="event")
+    if type(event.get("type")) is not str:
+        raise ViewerProtocolError("host-event-type", "An event must say its type")
     if event["type"] in BINARY_EVENT_HEADER_FIELDS:
-        raise ViewerProtocolError(f"A {event['type']} event is sent as a binary frame")
+        raise ViewerProtocolError("protocol-binary-event-as-text", f"A {event['type']} event is sent as a binary frame")
     return event
+
+
+def _binary_event_header(message: ChannelMessage) -> dict[str, Any]:
+    """The JSON header of one binary event: its uint32 little-endian length,
+    then that many bytes of UTF-8 JSON, refused by the web app's frame rules
+    and codes (``readFrameHeader`` in ``data/viewer-protocol.js``)."""
+    length_bytes = message.read_up_to(4)
+    if len(length_bytes) < 4:
+        raise ViewerProtocolError("protocol-frame-short", "A binary event is shorter than its header length")
+    header_length = int.from_bytes(length_bytes, "little")
+    header_bytes = message.read_up_to(header_length)
+    if header_length < 2 or len(header_bytes) < header_length:
+        raise ViewerProtocolError("protocol-frame-header-length", "A binary event's header length is outside the frame")
+    try:
+        header = json.loads(header_bytes.decode("utf-8"), parse_constant=reject_json_constant)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ViewerProtocolError("protocol-frame-header-json", "A binary event header must be one UTF-8 JSON object") from error
+    except RecursionError as error:
+        # Python's own limit (see `_json_object`), a rule the web app does not hold.
+        raise ViewerProtocolError("protocol-json-depth", "The binary event header is nested more deeply than this package reads") from error
+    if type(header) is not dict:
+        raise ViewerProtocolError("protocol-frame-header-json", "A binary event header must be one UTF-8 JSON object")
+    return header
 
 
 def _receive_binary_event(
@@ -809,18 +904,15 @@ def _receive_binary_event(
     bodies (an action's outcome, an agent's tools or result) have no bound
     the dataset gives; they hold what the page sends.
     """
-    header_length = int.from_bytes(message.read_exact(4), "little")
-    try:
-        header_text = message.read_exact(header_length).decode("utf-8")
-    except UnicodeDecodeError as error:
-        raise ViewerProtocolError("A binary event header is not UTF-8") from error
-    header = _json_object(header_text, label="binary event header")
-    expected = BINARY_EVENT_HEADER_FIELDS.get(header["type"])
+    header = _binary_event_header(message)
+    expected = BINARY_EVENT_HEADER_FIELDS.get(header["type"]) if type(header.get("type")) is str else None
     if expected is None or set(header) != expected:
         raise ViewerProtocolError(
+            "protocol-result-header" if header.get("type") == "result" else "protocol-event-header",
             "A binary event header must be exactly {type: 'selection', source}, "
-            "{type: 'session_bundle', requestId}, {type: 'action_result', requestId, step, unrecorded}, "
-            "{type: 'agent_tools' or 'agent_result', requestId} or a result's header"
+            "{type: 'session_bundle', requestId}, {type: 'action_result', requestId, step, unrecorded, said}, "
+            "{type: 'action_file', requestId, name}, "
+            "{type: 'agent_tools' or 'agent_result', requestId} or a result's header",
         )
     if header["type"] == "result":
         # Its cells and values, read whole: `_wire` checks them exactly.
@@ -835,9 +927,37 @@ def _receive_binary_event(
         if cell_count is not None and len(cells) % _CELL_INDEX_BYTES == 0 and len(cells) > 0:
             last = int(np.frombuffer(cells, dtype="<u4").max())
             if last >= cell_count:
-                raise ViewerProtocolError(f"A selection names cell {last}, and the dataset has {cell_count}")
+                raise ViewerProtocolError("protocol-cells-range", f"A selection names cell {last}, and the dataset has {cell_count}")
         return {"type": "selection", "cells": cells, "source": header["source"]}
+    if header["type"] == "action_file":
+        _receive_action_file(message, viewer_id, viewer_token, header["requestId"], header["name"])
+        return None
     return _receive_session_bundle(message, viewer_id, viewer_token, header["requestId"])
+
+
+def _parts_of(message: ChannelMessage) -> Iterator[memoryview]:
+    """What is left of a message, part by part, each good until the next."""
+    buffer = memoryview(bytearray(_BUNDLE_CHUNK_BYTES))
+    while count := message.readinto(buffer):
+        yield buffer[:count]
+
+
+def _receive_action_file(message: ChannelMessage, viewer_id: str, viewer_token: str, request_id: object, name: object) -> None:
+    """Hand one action's file to its viewer as it arrives; what the viewer
+    does not take (nobody waits for it any more, or it could not be written)
+    is read and dropped, and the channel stays open."""
+    if type(request_id) is not str:
+        raise ViewerProtocolError("host-text", "An action file's requestId must be text")
+    if type(name) is not str or not _FILE_NAME.fullmatch(name) or name in {".", ".."}:
+        raise ViewerProtocolError("host-action-file", "An action's file is named by its name, without a folder")
+    try:
+        take = _require_registration(viewer_id, viewer_token).on_action_file
+    except (_ViewerNotRegisteredError, _ViewerAuthenticationError):
+        take = None
+    if take is not None:
+        take(request_id, name, _parts_of(message))
+    if not message.done:
+        message.drain()
 
 
 def _receive_session_bundle(
@@ -845,7 +965,7 @@ def _receive_session_bundle(
 ) -> dict[str, Any] | None:
     """Stream one session bundle to a temporary file and return its event."""
     if type(request_id) is not str:
-        raise ViewerProtocolError("A session bundle requestId must be text")
+        raise ViewerProtocolError("host-text", "A session bundle requestId must be text")
     try:
         _session_bundle_request(viewer_id, viewer_token, request_id, consume=False)
     except (_SessionBundleRequestNotFoundError, _ViewerAuthenticationError):
@@ -858,9 +978,9 @@ def _receive_session_bundle(
     tmp_path: Path | None = None
     written = 0
     try:
-        magic = message.read_exact(len(SESSION_SIGNATURE))
+        magic = message.read_up_to(len(SESSION_SIGNATURE))
         if magic != SESSION_SIGNATURE:
-            raise ValueError(session_signature_refusal(magic))
+            raise session_signature_refusal(magic)
         with tempfile.NamedTemporaryFile(
             delete=False, prefix="cellucid-session-", suffix=".cellucid-session"
         ) as tmp:
@@ -874,7 +994,8 @@ def _receive_session_bundle(
         from .session import CellucidSession
 
         # Read and checked whole (every chunk, array and value) before the
-        # request is answered: a damaged file is refused here, by name.
+        # request is answered: a damaged file is refused here, by name and by
+        # the code of the rule it breaks (SessionFileError).
         CellucidSession(tmp_path)
         _session_bundle_request(viewer_id, viewer_token, request_id, consume=True)
     except WebSocketClosed:
@@ -891,13 +1012,19 @@ def _receive_session_bundle(
         if isinstance(error, _SessionBundleRequestNotFoundError):
             logger.warning("Dropped a session bundle nobody is waiting for (request %s)", request_id)
             return None
+        from .session import SessionFileError
+
         reason = f"The viewer sent an invalid session bundle: {error}"
+        code = error.code if isinstance(error, SessionFileError) else None
         if isinstance(error, OSError):
             logger.exception("Failed to receive a session bundle")
             reason = f"The session bundle could not be saved: {error}"
         # Python is waiting for this request: tell it now, in the form its
         # wait already accepts, instead of letting it time out.
-        return {"type": "command_error", "command": "requestSessionBundle", "requestId": request_id, "reason": reason[:4000]}
+        return {
+            "type": "command_error", "command": "requestSessionBundle", "requestId": request_id, "reason": reason[:4000],
+            "code": code, "kind": None,
+        }
     except BaseException:
         # Whatever else ends the read (a defect, an interrupt): the part
         # written holds the person's session and is nobody's now.

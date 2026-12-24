@@ -102,10 +102,10 @@ Then open the Viewer URL the banner printed:
 http://127.0.0.1:9000/?viewer=true&viewerId=…&viewerToken=…&anndata=true
 ```
 
-Forward the same port number on both ends. A server bound to loopback answers
-only a `Host` naming loopback on its own bound port, so
-`ssh -L 9999:127.0.0.1:9000` (browser on `:9999`, server on `:9000`) is
-refused with `421 Misdirected Request`.
+The port on your own computer may be another one, when that number is taken
+there: with `ssh -N -L 9999:127.0.0.1:9000 you@remote-host`, open the printed
+address with `:9999` in place of `:9000`. The same number on both ends saves the
+edit, and opening Google Drive files needs `localhost:8765`.
 
 Pin the port explicitly whenever you tunnel. `--port 0` asks the operating
 system for any free port, which is useful on a shared machine but leaves you

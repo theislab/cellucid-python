@@ -241,7 +241,7 @@ Cellucid uses a CSS design system:
 
 Rules of the road:
 - no inline styles in `index.html`
-- use utilities + semantic tokens
+- use semantic tokens
 - avoid raw hex outside token files
 - build buttons with `createButton` / `createIconButton`
   (`app/ui/components/controls.js`), and make them quieter the deeper they
@@ -313,7 +313,7 @@ Before shipping, write down the top failure modes:
 
 Add at least:
 - a console warning when required DOM elements are missing
-- a clear user-facing notification when an action fails (use NotificationCenter)
+- a clear user-facing notification when an action fails (through `notices`, `cellucid/assets/js/utils/notices.js`)
 
 ---
 

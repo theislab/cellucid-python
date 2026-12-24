@@ -262,7 +262,7 @@ connectivities. Each iteration reads one snapshot of the positions and writes
 the other:
 
 1. the space tree of the snapshot (`programs/space-tree.js`'s calls);
-2. `repel`: the Barnes–Hut sum at each placed vertex, θ on the side of the
+2. `repel`: the Barnes-Hut sum at each placed vertex, θ on the side of the
    least cell a node's points share;
 3. `force`: each vertex's force, in the order repulsion (Eq. 2, times
    `k_r (deg + 1)`), gravity to the origin (Eq. 4), attraction `w·d` along its
@@ -347,8 +347,8 @@ neighbors first, as UMAP does.
   movement and its note answer, and the movement falls smoothly, so the plot of
   every tenth reads as the plot of each. The diagnostic **Movement by
   iteration** draws that list with t-SNE's `by-iteration` builder, one bar a
-  kept iteration, on a log scale since the list is positive and spans more than a
-  power of ten. A note says a layout still moving more than 1% of its size in
+  kept iteration, on a log scale since the list is positive and spans more than
+  two powers of ten. A note says a layout still moving more than 1% of its size in
   its last iteration: settled layouts on Pancreas end at 0.6–1.2·10⁻³, so the
   note is about ten times what a settled layout moves.
 - **The lines** (`code`): `sc.tl.draw_graph(adata, layout="fa", init_pos=…,
@@ -389,7 +389,8 @@ and the methods contract resolves every method's recipes at an embedding of 2
 and of 3 dimensions. It reads any dense obsm array of 2 or 3 columns (the input kind
 `embedding`, option kind `embedding`; Automatic, `candidates.js`
 `automaticEmbedding`: the embedding the view in focus shows, else the data
-mapping's first enabled one, else the first), over every cell or within each
+mapping's default in 2 or 3 dimensions, else its first enabled one, else the
+first; a reference, which no view shows, is read by its default), over every cell or within each
 category of a labeling (`groupby`, Automatic: none). It writes
 `obs['<basis>_density[_<groupby>]']` (float32) and scanpy's record
 `uns['<basis>_density[_<groupby>]_params'] = {covariate, components}`
@@ -461,8 +462,8 @@ every cell there is one scale and no plot.
   (`sizedPlan`), once it made that result. Where a run makes something first and
   what its method is sized by is here already, the method is also sized before
   anything is made (`run.js` `requires`, `sizedPlan` with `here: true`) and its
-  chain laid out at once (`refuseSized`), so a refusal its sizes decide (a sample
-  of two conditions, one batch, no samples) is said first; it is sized again at its
+  chain laid out at once (`refuseSized`), so a refusal its sizes decide (too few
+  pairs, one batch, no samples) is said first; it is sized again at its
   turn, since a field may change meanwhile. Measured from the frames runs make,
   a group's whitened half-width is 1.6–2.4 standard deviations over every cell
   (Pancreas `X_umap`, `X_umap_3d`; Suo 2D and 3D), and by group a median of
@@ -497,9 +498,52 @@ every cell there is one scale and no plot.
   holding the group before's), `bin` (one unit, the cells in their order),
   `convolve` once per axis (the last axis first; 64 units, a unit writing whole
   lines; batches of 32 lines, an all-zero batch passed over), `read` (64 units
-  over the group's cells, the least and largest merged), `extent`; then `scale`
-  over row units. Every sum in one order: one result on any gang, transport and
-  engine.
+  over the group's cells, the least and largest merged, which the plan keeps);
+  then `scale` over row units, handed every group's least and largest as its
+  call's arguments (a call a group that wrote them into state was a call's
+  messages a group on handed-over buffers, {doc}`05_engine_and_worker_gang`),
+  each unit copying them into scratch before its cells. Every sum in one order:
+  one result on any gang, transport and engine.
+
+#### The sections side by side
+
+`arrange-sections` (`app/compute/methods/arrange-sections.js`,
+`kernels/arrange-sections.js`, `numerics/programs/section-grid.js`) moves the
+sections of a spatial dataset, which a file often keeps each at an origin of
+its own, into one grid. It is a method and not a setting of the view because
+its result is coordinates: a figure, a session, Python, R and a graph of the
+places read the same ones.
+
+- **The person names the field.** Which field holds the sections is not
+  guessed from boxes that overlap: replicates laid out by hand do not overlap,
+  and cell types on one section do. `section_key` is required, and
+  `within_key` counts repeated names within a donor.
+- **In the order the field lists its categories**, the one order a person sets
+  (its legend). It is read when the run is planned and written into the step
+  and the recipe as the categories that come first (`section_order`,
+  `within_order`: `{field, categories}`, the shortest list that says it, the
+  others following as the file stores them; an option of kind `order`). An
+  order read again at every repeat would give another grid from the same step.
+  The form shows no control of it, because the legend is the one place to set
+  it. A renamed category keeps its place: the recipe holds the stored names.
+- **One field for every section**, as wide as the widest and as tall as the
+  tallest, 5 % of the longer side apart, in the grid of the smallest longer
+  side (`gridColumns`). Rows of their own height would pack closer and lose
+  the columns.
+- **A shift a section, summed as float64** and kept in the record: an image of
+  a section follows its cells by it. Nothing is turned or scaled.
+- **The result is what its coordinates are** (`data/tissue.js`
+  `tissueArray`): a tissue the same way up, its unit as long, until the person
+  says otherwise of it.
+- **Laid out again, from the same places.** After a run the view shows the
+  result, so Automatic would move sections that are laid already. Its option
+  says `automatic: { beforeSections: true }`: the embedding they are of, by the
+  key (`sectionsOf`), as a correction run again reads what it read before.
+- **The stated rates** are of 3,000,000 cells in Node on an EPYC 9745 node, a
+  gang of 8, the median of nine runs, the engine's own part taken out. Of 31
+  sections: `boxes` 26 (shared) and 32 (handed) ns a cell, `move` 35 and 46;
+  `lay` costs less than its call there, so its 10 ns are of 1,000 sections.
+  The whole takes 24 and 34 ms.
 
 #### A layout of more dimensions than its latent has columns
 
@@ -613,7 +657,7 @@ cells' principal-component boxes, of width 0 along it, and left it flat too.
   (t-SNE's momentum and gains; ForceAtlas2's swinging against the iteration
   before). Each t-SNE iteration convolves openTSNE's grid of at least 50 boxes an
   axis, about 10 ms whatever the cells, and each ForceAtlas2 iteration walks a
-  Barnes–Hut tree: at 50 + 100 and 500 iterations the golden's build took 3.3 s
+  Barnes-Hut tree: at 50 + 100 and 500 iterations the golden's build took 3.3 s
   against 0.8 s before the branch, in each core file that builds it; at two
   iterations a phase it takes about 1.2 s and the file 431 KB. The divergence
   estimate every 50 iterations is held by the program's examples, not the golden.
@@ -686,7 +730,11 @@ to the runs' own `visits`), which follow the layout's size: `142 θ^−1.7` (2D)
 `251 θ^−2.1` (3D) on a large layout, `rows / (rows + 2,900)` (2D) and
 `rows / (rows + 7,740)` (3D) of it on a smaller one, times a visit's time in 2D
 visits (`VISIT_TIME`: 1 in 2D, 1.1 in 3D). A run is measured at the visits its
-walks made, so one rate (`repel`, 5.5 ns shared and 5.6 handed over) holds both layouts. The visits level off
+walks made, so one rate (`repel`, 5.5 ns shared and 7.4 handed over) holds both layouts. Handed over, the
+rates of the layout and of its tree are from fourteen workers, whose memory they are then waiting for: a first
+layout took 1.2 to 1.4 times what the rates of eight said on four datasets of 71,650 to 560,646 cells, and takes
+0.95 to 1.08 of what these say (0.67 on the PBMC, where the engine's part a call is most of it; 2D, an EPYC 9745 at
+load 50 to 100). Shared memory was within 0.99 to 1.15 and keeps its own. The visits level off
 with the layout (2D at θ 0.7: 131 at Pancreas,
 167 at 15,000 cells, 221 at 50,000, 267 at 150,000, 262 at Suo); counted as
 Suo's at every size, Pancreas's walk was priced 2 to 3 times its time. The
@@ -735,7 +783,7 @@ as a black box (`--forceatlas2`) in Palantir's (`scripts/palantir-reference.lock
 | --- | --- | --- | --- |
 | 2026-12-03 | t-SNE's neighbours are a neighbors step of their own (`tsne_neighbors`, ⌊3·perplexity⌋ + 1), made first by `makes.sets` and reused by recipe identity | At Suo the neighbour step costs more than the layout; kept, it is paid once while only the layout's options change. The key is not `tsne`, scanpy's t-SNE record | A search inside the t-SNE program; reading the newest neighbors result, as Palantir's maps are found (it would read neighbors of another perplexity) |
 | 2026-12-03 | t-SNE's perplexity is lowered to `k / 3` only where it is more than `k = min(cells − 1, ⌊3·perplexity⌋)`, said in the summary, a note and the label | openTSNE's own rule (`check_perplexity`), checked on every dataset of the references (25 cells 8, 40 cells 30). A third of the other cells lowered it on every scope under 91 cells, which openTSNE does not (40 cells: 13 against 30) | A third of the other cells |
-| 2026-12-03 | A file's `tsne_neighbors` is read only where its record says it was made as the run would make it; otherwise the run is refused in words | The normal save-and-reopen case would read a graph of another size, latent or scope. A key the dataset holds is never replaced, so the file's key cannot be made again | Making it again under the same key; a numbered name (a second naming rule) |
+| 2026-12-03 | A file's `tsne_neighbors` is read only where its record says it was made as the run would make it; otherwise the run is refused in words | The normal save-and-reopen case would read a graph of another size, latent or scope. A key the dataset holds is never replaced, so the file's key cannot be made again | Making it again under the same key; a numbered name (a second naming rule; on a part of the file's cells it takes one, {doc}`11_run_queue_and_price`) |
 | 2026-12-03 | The perplexity's misses are counted by cause (`cells_few_neighbors`, `cells_tied_nearest`) | One count with one note said the wrong cause at 3–4 cells or many copies | One count |
 | 2026-12-03 | t-SNE takes openTSNE's learning rate (`n / exaggeration` in each phase) and momentum (0.8 in both phases) | What openTSNE runs, and what its KL and kept share are measured at | scanpy's 1,000 at 1,000; n/12 throughout; momentum 0.5 then 0.8 |
 | 2026-12-03 | The grid's room is a rule of the cells and the iterations with a margin, in no recipe; a `tsne-grid` refusal remakes the layout at twice the boxes needed until it fits | A program's buffers are fixed before its first call and the grid follows the layout's span; no byte depends on the room, and each refusal comes at a later iteration, so the run ends. None was needed at any size measured | One remake only (a planted set at a learning rate of 20,000 is refused again after the first); widening boxes past a unit (degrades by size) |
@@ -869,7 +917,7 @@ is 1.4·10⁻⁴ (a pairwise sum in index order: 7·10⁻⁶).
 
 **The bar and θ** (Pancreas, 500 iterations). `fa2_modified` with the exact
 repulsion from five jittered starts: 0.25987, 0.25913, 0.25960, 0.25940,
-0.25952; mean 0.25950, sd 0.00027; bar 0.25896. Its own Barnes–Hut at θ 1.2:
+0.25952; mean 0.25950, sd 0.00027; bar 0.25896. Its own Barnes-Hut at θ 1.2:
 0.2612 ± 0.0002. The program from the references' start and from 20 jittered starts:
 
 | θ | From the references' start | Median of 21 | Runs at 0.249–0.251 |
@@ -1072,7 +1120,7 @@ two steps together 357 ms (the old parts sum to about 539 ms). Memory at that si
   the 15 nearest of the neighbours read: a named graph of fewer than 16 gives a
   share of fewer.
 - Small t-SNE layouts pay for the grid (at least 50 boxes, 150 nodes an axis), as
-  openTSNE's FFT path does where openTSNE switches to Barnes–Hut under 10,000
+  openTSNE's FFT path does where openTSNE switches to Barnes-Hut under 10,000
   cells: at Pancreas the grid is three quarters of the time. One method for every
   size.
 - openTSNE leaves three cells of Pancreas off its entropy's target; the
@@ -1115,8 +1163,9 @@ two steps together 357 ms (the old parts sum to about 539 ms). Memory at that si
 
 #### The embedding references
 
-- The references are byte for byte on the platform their locks were resolved
-  on. `fa2_modified` is run in 2D, as scanpy calls it, so 3D ForceAtlas2 has no
+- The references are byte for byte on the references' platform only, an EPYC
+  9745 node with one thread ({ref}`compute-record-prepare`, Decisions,
+  2026-12-20). `fa2_modified` is run in 2D, as scanpy calls it, so 3D ForceAtlas2 has no
   outside reference; scanpy's density takes 2 components, and the 3D one
   follows its rule. ForceAtlas2's exact run is repeated from five jittered
   starts through the same generator, which set its bar
@@ -1132,6 +1181,7 @@ two steps together 357 ms (the old parts sum to about 539 ms). Memory at that si
 | The ForceAtlas2 layout | `numerics/programs/forceatlas2.js`, `numerics/programs/space-tree.js`, `utils/radix-order.js` (`sortRangeCarried`) | `numerics-forceatlas2`, `numerics-space-tree`, `round-trip-analyses-contract` (the radix sort's digit counts) |
 | ForceAtlas2, the method; the shared start | `app/compute/methods/draw-graph.js`, `kernels/draw-graph.js`; `kernels/layout-start.js`, `methods/layout-start.js`; `numerics/force-layout.js` (`layoutConnectivity`) | `compute-validation-draw-graph`, `numerics-umap`, `compute-method-lines-contract` |
 | The density | `app/compute/methods/embedding-density.js`, `kernels/embedding-density.js`, `numerics/programs/embedding-density.js`; `candidates.js` (`embeddingCandidates`, `automaticEmbedding`), `resolve.js` (`embeddingNamed`, `sizedOf`, `sizedPlan`) | `compute-validation-embedding-density`, `numerics-programs` |
+| The sections side by side | `app/compute/methods/arrange-sections.js`, `kernels/arrange-sections.js`, `numerics/programs/section-grid.js`; `data/tissue.js` (`tissueArray`: the result is the tissue its coordinates are) | `compute-validation-arrange-sections`, `tissue-contract`, `numerics-programs` |
 | The diagnostic of a layout by iteration | `app/compute/diagnostics.js` (`by-iteration`) | `compute-diagnostics-contract` |
 | References | `scripts/generate-embedding-reference.py` (`--forceatlas2`) | the fixtures `tests/fixtures/compute/embedding-reference/` |
 | A start wider than the latent, or than its cells spread along | `numerics/programs/latent-start.js` (`latent-too-narrow`, `latent-rank`), `spectral-start.js`, `numerics/float32-rounding.js`; `app/compute/methods/layout-start.js` (`START_REFUSALS`) | `numerics-umap` (the rank against float64 eigenvalues; the spectral start at every rank), `compute-layout-start` (planted (x, y, 0) and (x, 0, y, 0) far from the origin), `compute-validation-umap` |

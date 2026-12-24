@@ -6,6 +6,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 
 from cellucid.vector_fields import (
     add_transition_drift_to_obsm,
@@ -46,7 +47,7 @@ def test_transition_helper_reads_the_basis_it_is_given() -> None:
     )
     assert written == "T_fwd_umap_2d"
 
-    with pytest.raises(ValueError, match=r"obsm\['X_umap'\]"):
+    with refused("argument-embedding-unknown"):
         add_transition_drift_to_obsm(
             _adata(explicit=False, generic=False),
             np.eye(3, dtype=np.float32),
@@ -60,10 +61,11 @@ def test_transition_row_normalization_is_an_explicit_required_choice() -> None:
         assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
         assert parameter.default is inspect.Parameter.empty
 
-    with pytest.raises(TypeError, match="normalize_rows"):
+    # Left out, the call itself is Python's to refuse.
+    with pytest.raises(TypeError):
         compute_transition_drift(np.eye(3, dtype=np.float32), _embedding())
 
-    with pytest.raises(TypeError, match="normalize_rows"):
+    with pytest.raises(TypeError):
         add_transition_drift_to_obsm(
             _adata(explicit=True, generic=False),
             np.eye(3, dtype=np.float32),

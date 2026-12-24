@@ -1,10 +1,13 @@
-"""Host-header contract: the server answers only its own loopback authority.
+"""Host-header contract: the server answers only to this machine's loopback names.
 
 A page on any origin can publish a short-lived DNS record that re-resolves its
 own hostname to ``127.0.0.1``. The browser then treats the local Cellucid data
 server as same-origin, so no CORS check applies and the response body is handed
 to the attacker's page. The bind address stops remote clients but not rebinding;
-only ``Host`` validation does.
+only ``Host`` validation does. What gives such a page away is its name: the
+browser writes the authority the page opened, on whatever port, and no page can
+set it. So the names are what is checked, and a loopback name is served on any
+port (an SSH tunnel whose local port is not the server's).
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from _r_package import evaluated_by_r
+from _refusals import refused
 from anndata import AnnData
 
 from cellucid._server_base import (
@@ -165,8 +169,20 @@ def test_rebound_dns_name_never_reaches_a_route_on_the_prepared_server(
     assert status == 421
     # The private payload was never routed, let alone written.
     assert HDF5_SIGNATURE not in raw
-    # The attacker-supplied authority is never reflected back.
+    # The attacker-supplied authority is never reflected back; what a person behind a tunnel or a proxy does, is.
     assert REBOUND_HOST.encode("ascii") not in raw
+    # A person behind a proxy is told the way in.
+    assert b"allowed_hosts" in raw and b"--allowed-host" in raw
+
+
+@pytest.mark.parametrize("name", [REBOUND_HOST, "127.0.0.1.nip.example", "127-0-0-1.example", "localhost.evil.example", "x.localhost", "localhost."])
+def test_a_name_that_only_resolves_to_loopback_is_refused_on_every_port(tmp_path: Path, name: str) -> None:
+    """The attacker chooses the port as freely as the name, so no port makes a foreign name this server's."""
+    with _prepared_server(tmp_path) as (_server, port):
+        answers = [_exchange(port, _request(STORE_ROUTE, [f"{name}{suffix}"])) for suffix in ("", f":{port}", ":80", ":8765", ":9000")]
+
+    assert [status for status, _raw in answers] == [421] * len(answers)
+    assert not any(HDF5_SIGNATURE in raw for _status, raw in answers)
 
 
 def test_rebound_dns_name_never_reaches_a_route_on_the_anndata_server() -> None:
@@ -228,9 +244,8 @@ def test_a_preflight_advertises_only_the_methods_the_server_answers() -> None:
         pytest.param([], id="missing"),
         pytest.param([""], id="empty"),
         pytest.param(["127.0.0.1", "127.0.0.1"], id="duplicated"),
-        pytest.param(["127.0.0.1"], id="loopback-with-nondefault-port-elided"),
-        pytest.param(["127.0.0.1:1"], id="wrong-port"),
-        pytest.param(["localhost:1"], id="wrong-port-by-name"),
+        pytest.param(["127.0.0.1:0"], id="port-zero"),
+        pytest.param(["127.0.0.1:65536"], id="port-past-the-last"),
         pytest.param(["::1"], id="unbracketed-ipv6"),
         pytest.param(["evil@127.0.0.1"], id="userinfo"),
         pytest.param(["127.0.0.1/evil"], id="path"),
@@ -289,7 +304,13 @@ def test_a_duplicated_correct_host_is_still_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "template",
-    ["127.0.0.1:{port}", "localhost:{port}", "[::1]:{port}", "LOCALHOST:{port}"],
+    [
+        "127.0.0.1:{port}", "localhost:{port}", "[::1]:{port}", "LOCALHOST:{port}",
+        # `ssh -L 9000:127.0.0.1:<port>`: the browser names the tunnel's own end.
+        "127.0.0.1:9000", "localhost:9000", "[::1]:9000",
+        # A forward from port 80, which a browser leaves out.
+        "localhost",
+    ],
 )
 def test_loopback_authorities_are_served(tmp_path: Path, template: str) -> None:
     with _prepared_server(tmp_path) as (_server, port):
@@ -336,18 +357,15 @@ def test_the_anndata_serving_path_still_works_end_to_end() -> None:
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        ("127.0.0.1:8765", ("127.0.0.1", 8765)),
-        ("localhost:8765", ("localhost", 8765)),
-        ("localhost", ("localhost", None)),
-        ("[::1]:8765", ("::1", 8765)),
-        ("[::1]", ("::1", None)),
-        ("[0:0:0:0:0:0:0:1]:8765", ("0:0:0:0:0:0:0:1", 8765)),
+        ("127.0.0.1:8765", "127.0.0.1"),
+        ("localhost:8765", "localhost"),
+        ("localhost", "localhost"),
+        ("[::1]:8765", "::1"),
+        ("[::1]", "::1"),
+        ("[0:0:0:0:0:0:0:1]:8765", "0:0:0:0:0:0:0:1"),
     ],
 )
-def test_host_authorities_are_parsed_without_naive_colon_splitting(
-    value: str,
-    expected: tuple[str, int | None],
-) -> None:
+def test_host_authorities_are_parsed_without_naive_colon_splitting(value: str, expected: str) -> None:
     assert _parse_host_authority(value) == expected
 
 
@@ -428,21 +446,6 @@ def test_only_loopback_literals_and_localhost_are_authorized(host: str, expected
 )
 def test_enforcement_follows_the_actual_bound_address(bound_host: object, expected: bool) -> None:
     assert _requires_loopback_host_header(bound_host) is expected
-
-
-def test_enforcement_uses_the_os_assigned_port_not_the_requested_one(
-    tmp_path: Path,
-) -> None:
-    """Port 0 is a request for an assigned port; the check must follow it."""
-    with _prepared_server(tmp_path) as (server, port):
-        assert server._server is not None
-        assert server._server.server_port == port
-        assert port != 0
-        accepted, _raw = _exchange(port, _request("/_cellucid/info", [f"127.0.0.1:{port}"]))
-        refused, _raw = _exchange(port, _request("/_cellucid/info", ["127.0.0.1:8765"]))
-
-    assert accepted == 200
-    assert refused == 421
 
 
 # ---------------------------------------------------------------------------
@@ -552,14 +555,13 @@ def test_the_local_loopback_authority_still_works_beside_a_declared_name(
     tmp_path: Path,
 ) -> None:
     """Declaring a proxy name must not cost the operator their own `curl`."""
-    with _prepared_server(tmp_path, allowed_hosts=[PROXY_HOST]) as (server, port):
-        with urllib.request.urlopen(f"{server.url}{STORE_ROUTE}", timeout=5) as response:
-            points = response.read()
-        wrong_port, _raw = _exchange(port, _request("/_cellucid/info", ["127.0.0.1:8765"]))
+    with (
+        _prepared_server(tmp_path, allowed_hosts=[PROXY_HOST]) as (server, port),
+        urllib.request.urlopen(f"{server.url}{STORE_ROUTE}", timeout=5) as response,
+    ):
+        points = response.read()
 
     assert points == _store_bytes(tmp_path)
-    # The loopback branch still pins the bound port; only declared names do not.
-    assert wrong_port == 421
 
 
 def test_a_declaration_does_not_relax_the_single_host_header_rule(tmp_path: Path) -> None:
@@ -632,7 +634,7 @@ def _authorization(
         ("192.168.1.5", REBOUND_HOST, [PROXY_HOST], False),
         # The operator's own loopback access survives an exposed bind too.
         ("0.0.0.0", "127.0.0.1:8765", [PROXY_HOST], True),
-        ("0.0.0.0", "127.0.0.1:1", [PROXY_HOST], False),
+        ("0.0.0.0", "127.0.0.1:9000", [PROXY_HOST], True),
         # Loopback binds behave the same with and without a declaration.
         ("127.0.0.1", "localhost:8765", None, True),
         ("127.0.0.1", "localhost:8765", [PROXY_HOST], True),
@@ -711,62 +713,60 @@ def test_a_declaration_is_reduced_to_exact_comparison_form(
 
 
 @pytest.mark.parametrize(
-    ("entry", "message"),
+    "entry",
     [
-        ("", "is empty"),
-        (" ", "contains whitespace"),
-        ("hub.example.org ", "contains whitespace"),
-        ("a b.example", "contains whitespace"),
-        ("hub.example.org\n", "contains whitespace"),
-        ("*", "wildcard"),
-        ("*.example.org", "wildcard"),
-        ("hub.*.org", "wildcard"),
-        ("http://hub.example.org", "URL"),
-        ("hub.example.org/path", "URL"),
-        ("user@hub.example.org", "credentials"),
-        ("[::1]", "bracketed"),
-        ("[::1]:8000", "bracketed"),
-        ("fe80::1%eth0", "zone identifier"),
-        ("hub.example.org:8000", "carries a port"),
-        ("127.0.0.1:8765", "carries a port"),
-        ("hub.example.org.", "ends with a dot"),
-        ("localhost.", "ends with a dot"),
-        ("-hub.example.org", "is not a host name"),
-        ("hub-.example.org", "is not a host name"),
-        ("hub..example.org", "is not a host name"),
-        (".hub.example.org", "is not a host name"),
-        ("hub_example.org", "is not a host name"),
-        ("a" * 64 + ".example", "is not a host name"),
-        ("a" * 250 + ".example", "is not a host name"),
-        ("hüb.example.org", "not ASCII"),
-        ("hub.example.org\x00", "control character"),
-        ("hub.example.org\x7f", "control character"),
+        "",
+        " ",
+        "hub.example.org ",
+        "a b.example",
+        "hub.example.org\n",
+        "*",
+        "*.example.org",
+        "hub.*.org",
+        "http://hub.example.org",
+        "hub.example.org/path",
+        "user@hub.example.org",
+        "[::1]",
+        "[::1]:8000",
+        "fe80::1%eth0",
+        "hub.example.org:8000",
+        "127.0.0.1:8765",
+        "hub.example.org.",
+        "localhost.",
+        "-hub.example.org",
+        "hub-.example.org",
+        "hub..example.org",
+        ".hub.example.org",
+        "hub_example.org",
+        "a" * 64 + ".example",
+        "a" * 250 + ".example",
+        "hüb.example.org",
+        "hub.example.org\x00",
+        "hub.example.org\x7f",
     ],
 )
-def test_every_unsupported_declaration_entry_is_refused_by_name(
-    entry: str,
-    message: str,
-) -> None:
+def test_every_unsupported_declaration_entry_is_refused_by_name(entry: str) -> None:
     """A silently dropped or silently widened entry is the hole with a UI."""
-    with pytest.raises(ValueError, match=message):
+    with refused("argument-allowed-hosts-name") as refusal:
         require_allowed_hosts([entry])
+    assert repr(entry) in str(refusal.value)
 
 
 @pytest.mark.parametrize(
-    ("value", "message"),
+    "value",
     [
-        (PROXY_HOST, "not one string"),
-        (b"hub.example.org", "not one string"),
-        (5, "list or tuple"),
-        ({PROXY_HOST: True}, "list or tuple"),
-        ({PROXY_HOST}, "list or tuple"),
-        ([5], "entries must be strings"),
-        ([None], "entries must be strings"),
-        ([b"hub.example.org"], "entries must be strings"),
+        PROXY_HOST,
+        b"hub.example.org",
+        5,
+        {PROXY_HOST: True},
+        {PROXY_HOST},
+        [5],
+        [None],
+        [b"hub.example.org"],
     ],
 )
-def test_a_declaration_of_the_wrong_shape_is_refused(value: object, message: str) -> None:
-    with pytest.raises(TypeError, match=message):
+def test_a_declaration_of_the_wrong_shape_is_refused(value: object) -> None:
+    with refused("argument-allowed-hosts"):
         require_allowed_hosts(value)
 
 
@@ -779,7 +779,7 @@ def test_a_bad_declaration_is_refused_at_construction_not_first_request(
     entry: str,
 ) -> None:
     """A typo must fail where the operator can see it, before anything binds."""
-    with pytest.raises(ValueError, match="allowed_hosts entry"):
+    with refused("argument-allowed-hosts-name"):
         AnnDataServer(
             _anndata(),
             dataset_name="Host contract",
@@ -794,7 +794,7 @@ def test_a_bad_declaration_is_refused_at_construction_not_first_request(
 
 def test_the_declaration_is_validated_before_the_dataset_is_read(tmp_path: Path) -> None:
     """Ordering proof: a missing directory is never reached for a bad entry."""
-    with pytest.raises(ValueError, match="allowed_hosts entry"):
+    with refused("argument-allowed-hosts-name"):
         AnnDataServer(
             tmp_path / "does-not-exist",
             host="127.0.0.1",

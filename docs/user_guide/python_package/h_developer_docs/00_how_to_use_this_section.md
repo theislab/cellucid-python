@@ -50,17 +50,16 @@ Start reading: {doc}`07_prepare_writer_architecture` →
 - You point Cellucid at an in-memory AnnData or MuData, or at any file or
   folder of the input format registry (`src/cellucid/input_formats.json`):
   `.h5ad`, AnnData or MuData Zarr (folder or `.zip`), `.h5mu`, `.loom`, a 10x
-  `.h5` file or `outs/` folder, a MatrixMarket folder, or an R
-  object (`.rds`, `.rda`/`.RData`, gzipped or not).
-- The Python server computes nothing: it names the dataset, serves the store's
+  `.h5` file or `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder,
+  or an R object (`.rds`, `.rda`/`.RData`, gzipped or not).
+- The Python server names the dataset, serves the store's
   bytes under `/_cellucid/anndata/<dataset_id>…` with exact HTTP range
   answers, and states the launch choices in `/_cellucid/datasets`.
 - The web app's own readers read the data in place (with range requests where
   the format allows it, once from the start for an R object or a MatrixMarket
-  folder). An in-memory AnnData, and an AnnData file not in priority order,
+  folder). An in-memory AnnData or MuData, and a file not in priority order,
   are served as a store in priority order made as the viewer reads it
-  (`_served_store.py`); an in-memory MuData is first written to a temporary
-  `.h5mu`.
+  (`_served_store.py`).
 
 Start reading: {doc}`09_server_mode_architecture_endpoints_and_security` → {doc}`01_codebase_architecture`
 

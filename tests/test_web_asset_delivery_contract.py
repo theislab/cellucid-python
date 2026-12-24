@@ -1,15 +1,35 @@
+"""The web app on this computer: what a start fetches of it and keeps, and how a server sends it.
+
+The address it comes from is a real one on this computer (``_web_site.py``,
+which cellucid-r's tests use too), so what is asked, how often and over how
+many connections is what is asserted.
+"""
+
 from __future__ import annotations
 
+import errno
+import gzip
 import hashlib
 import http.client
-import io
+import itertools
 import json
+import os
 import socket
+import sys
+import threading
+import time
+from collections.abc import Iterator
 from pathlib import Path
 from unittest import mock
 
 import pytest
+from _refusals import refused
 from _web_root import assert_shared_file
+from _web_site import LIST, OFFLINE, WebSite, web_site
+
+import cellucid
+from cellucid import web_cache
+from cellucid._viewer_channel import PROTOCOL_SCHEMA
 
 #: Which answers carry the isolation headers, shared byte for byte with
 #: cellucid-r, whose server answers the same requests the same way.
@@ -17,115 +37,40 @@ ISOLATION_CONFORMANCE = json.loads(
     (Path(__file__).parent / "fixtures" / "isolation_headers_conformance.json").read_text(encoding="utf-8")
 )
 
-
-def _asset_payloads(build_id: str) -> dict[str, tuple[bytes, str]]:
-    return {
-        "assets/css/main.css": (
-            b"body { color: #123456; }\n",
-            "text/css; charset=utf-8",
-        ),
-        "assets/js/app.js": (
-            # Changed by every build, as a real build changes some files.
-            f"export const build = {build_id!r};\n".encode(),
-            "application/javascript; charset=utf-8",
-        ),
-        "index.html": (
-            (
-                "<!doctype html><html><head>"
-                f'<meta name="cellucid-web-build-id" content="{build_id}">'
-                "</head><body></body></html>"
-            ).encode(),
-            "text/html; charset=utf-8",
-        ),
-    }
+#: A build: what the app needs with no network, and what only a page asks for.
+BUILD = {
+    "index.html": "<!doctype html><title>Cellucid</title>",
+    "assets/app.0123.js": "export const build = 1;\n" * 50,
+    "assets/app.0123.js.map": '{"version":3}',
+    "assets/logo.png": b"\x89PNG as it is",
+    "assets/main.css": "body { color: #123456; }\n",
+}
+NEEDED = ["assets/app.0123.js", "assets/logo.png", "assets/main.css"]
 
 
-def _inventory_payload(
-    build_id: str,
-    assets: dict[str, tuple[bytes, str]],
-    pages_without_isolation_headers: tuple[str, ...] = (),
-) -> bytes:
-    return json.dumps(
-        {
-            "version": 1,
-            "build_id": build_id,
-            "pages_without_isolation_headers": sorted(pages_without_isolation_headers),
-            "assets": [
-                {
-                    "path": path,
-                    "sha256": hashlib.sha256(payload).hexdigest(),
-                    "bytes": len(payload),
-                    "content_type": content_type,
-                }
-                for path, (payload, content_type) in sorted(assets.items())
-            ],
-        },
-        separators=(",", ":"),
-    ).encode()
+@pytest.fixture
+def site(tmp_path: Path) -> Iterator[WebSite]:
+    with web_site(tmp_path / "site") as published:
+        published.publish(BUILD, offline=NEEDED)
+        yield published
 
 
-def _install_fetch_fixture(
-    monkeypatch,
-    *,
-    build_id: str,
-    assets: dict[str, tuple[bytes, str]],
-    corrupt_path: str | None = None,
-    served_content_types: dict[str, str] | None = None,
-    pages_without_isolation_headers: tuple[str, ...] = (),
-) -> list[str]:
-    from cellucid import web_cache
-
-    inventory = _inventory_payload(build_id, assets, pages_without_isolation_headers)
-    calls: list[str] = []
-
-    def fetch(
-        *,
-        source_url: str,
-        asset_path: str,
-        timeout: float,
-    ):
-        assert source_url == "https://viewer.example"
-        assert timeout > 0
-        calls.append(asset_path)
-        if asset_path == web_cache.WEB_ASSET_INVENTORY_FILENAME:
-            return web_cache.FetchedWebResponse(
-                data=inventory,
-                content_type="application/json; charset=utf-8",
-                content_length=len(inventory),
-            )
-        payload, content_type = assets[asset_path]
-        if asset_path == corrupt_path:
-            payload += b"corrupt"
-        if served_content_types is not None:
-            # Let a test model a source whose header differs from the header the
-            # inventory declares, which is what a real host does.
-            content_type = served_content_types.get(asset_path, content_type)
-        return web_cache.FetchedWebResponse(
-            data=payload,
-            content_type=content_type,
-            content_length=len(payload),
-        )
-
-    monkeypatch.setattr(web_cache, "_fetch_web_response", fetch)
-    return calls
+def _start(site: WebSite, folder: Path, *, force: bool = True) -> web_cache.WebBuild:
+    """What a start does, with what it asked in ``site.asked``."""
+    site.asked.clear()
+    return web_cache.ensure_web_ui_cached(cache_dir=folder, source_url=site.url, force=force, show_progress=False)
 
 
-def _established(kwargs: dict, unreachable: str | None = None):
-    """What ensure_web_ui_cached returns, for a stub of it."""
-    from cellucid import web_cache
-
-    return web_cache.WebCachePrefetchSummary(
-        cache_dir=Path(kwargs["cache_dir"]), source_url=kwargs["source_url"], build_id="build-1",
-        downloaded_files=0, downloaded_bytes=0, skipped_files=3, unreachable=unreachable,
-    )
+def _digest(content: str | bytes) -> str:
+    return hashlib.sha256(content if isinstance(content, bytes) else content.encode()).hexdigest()
 
 
-def _cache_snapshot(cache_dir: Path) -> dict[str, bytes]:
-    return {
-        path.relative_to(cache_dir).as_posix(): path.read_bytes()
-        for path in cache_dir.rglob("*")
-        if path.is_file()
-    }
+def _names(folder: Path) -> set[str]:
+    return {place.name for place in (folder / "files").iterdir()}
+
+
+def _record(folder: Path) -> dict[str, object]:
+    return json.loads((folder / "build.json").read_text(encoding="utf-8"))
 
 
 def _anndata_server(**kwargs: object):
@@ -150,704 +95,563 @@ def _anndata_server(**kwargs: object):
     )
 
 
-@pytest.mark.parametrize(
-    "payload",
-    [
-        b"<!doctype html><html><head></head></html>",
-        (
-            b'<meta name="cellucid-web-build-id" content="one">'
-            b'<meta name="cellucid-web-build-id" content="two">'
-        ),
-        b'<!-- <meta name="cellucid-web-build-id" content="commented"> -->',
-    ],
-)
-def test_index_requires_one_real_build_meta_element(payload: bytes) -> None:
-    from cellucid._server_base import _extract_web_build_id
-
-    with pytest.raises(ValueError, match="exactly one"):
-        _extract_web_build_id(payload)
+# =============================================================================
+# What a start fetches and keeps
+# =============================================================================
 
 
-def _with_page(value: dict, **page: object) -> dict:
-    """``value`` with one more HTML asset, ``assets/page.html`` unless ``page`` says otherwise."""
-    asset = {**value["assets"][0], "path": "assets/page.html", "content_type": "text/html; charset=utf-8", **page}
-    return {**value, "assets": sorted([*value["assets"], asset], key=lambda entry: entry["path"])}
+def _a_day_older(folder: Path) -> None:
+    """Every file of the folder as a start of two days ago wrote it."""
+    for place in (folder / "files").iterdir():
+        os.utime(place, (time.time() - 2 * 24 * 3600,) * 2)
 
 
-@pytest.mark.parametrize(
-    "mutate",
-    [
-        lambda value: {**value, "unexpected": True},
-        lambda value: {key: item for key, item in value.items() if key != "version"},
-        # The pages served without the isolation headers: a sorted array of
-        # the inventory's own HTML pages, and nothing else.
-        lambda value: {key: item for key, item in value.items() if key != "pages_without_isolation_headers"},
-        lambda value: {**value, "pages_without_isolation_headers": None},
-        lambda value: {**value, "pages_without_isolation_headers": "index.html"},
-        lambda value: {**value, "pages_without_isolation_headers": {"index.html": True}},
-        lambda value: {**value, "pages_without_isolation_headers": [7]},
-        lambda value: {**value, "pages_without_isolation_headers": ["/index.html"]},
-        lambda value: {**value, "pages_without_isolation_headers": ["assets/auth/google.html"]},
-        lambda value: {**value, "pages_without_isolation_headers": ["assets/js/app.js"]},
-        lambda value: {**_with_page(value, path="assets/page.js"), "pages_without_isolation_headers": ["assets/page.js"]},
-        lambda value: {
-            **_with_page(value, content_type="text/javascript; charset=utf-8"),
-            "pages_without_isolation_headers": ["assets/page.html"],
-        },
-        lambda value: {**_with_page(value), "pages_without_isolation_headers": ["index.html", "assets/page.html"]},
-        lambda value: {**value, "pages_without_isolation_headers": ["index.html", "index.html"]},
-        lambda value: {**value, "version": True},
-        lambda value: {**value, "build_id": ""},
-        lambda value: {**value, "assets": list(reversed(value["assets"]))},
-        lambda value: {
-            **value,
-            "assets": [*value["assets"], dict(value["assets"][0])],
-        },
-        lambda value: {
-            **value,
-            "assets": [
-                {**value["assets"][0], "path": "/assets/css/main.css"},
-                *value["assets"][1:],
-            ],
-        },
-        lambda value: {
-            **value,
-            "assets": [
-                {**value["assets"][0], "path": "assets/../main.css"},
-                *value["assets"][1:],
-            ],
-        },
-        lambda value: {
-            **value,
-            "assets": [
-                {**value["assets"][0], "sha256": "A" * 64},
-                *value["assets"][1:],
-            ],
-        },
-        lambda value: {
-            **value,
-            "assets": [
-                {**value["assets"][0], "bytes": -1},
-                *value["assets"][1:],
-            ],
-        },
-        lambda value: {
-            **value,
-            "assets": [
-                {**value["assets"][0], "content_type": "TEXT/CSS"},
-                *value["assets"][1:],
-            ],
-        },
-        lambda value: {
-            **value,
-            "assets": [
-                asset for asset in value["assets"] if asset["path"] != "index.html"
-            ],
-        },
-        lambda value: {
-            **value,
-            "assets": [
-                {
-                    **value["assets"][0],
-                    "path": "cellucid-web-assets.json",
-                },
-                *value["assets"][1:],
-            ],
-        },
-        lambda value: {
-            **value,
-            "assets": [
-                {**value["assets"][0], "path": "assets/css/CON.css"},
-                *value["assets"][1:],
-            ],
-        },
-        lambda value: {
-            **value,
-            "assets": [
-                {**value["assets"][0], "path": "assets/css/main:dark.css"},
-                *value["assets"][1:],
-            ],
-        },
-    ],
-)
-def test_inventory_parser_rejects_every_noncanonical_shape(mutate) -> None:
-    from cellucid.web_cache import parse_web_asset_inventory
-
-    assets = _asset_payloads("build-1")
-    canonical = json.loads(_inventory_payload("build-1", assets))
-    invalid = mutate(canonical)
-
-    with pytest.raises((TypeError, ValueError)):
-        parse_web_asset_inventory(
-            json.dumps(invalid, separators=(",", ":")).encode(),
-        )
+@pytest.mark.core
+def test_a_first_start_fetches_what_the_app_needs_with_no_network_compressed_and_over_kept_connections(site: WebSite, tmp_path: Path) -> None:
+    build = _start(site, tmp_path / "web")
+    # The list of files first, then what it names; no source map, which no page asked for.
+    assert site.asked[:2] == [(LIST, 200), (OFFLINE, 200)]
+    assert sorted(site.asked[2:]) == [(path, 200) for path in sorted([*NEEDED, "index.html"])]
+    assert site.connections < len(site.asked), "a connection carries more than one file"
+    assert (build.build_id, build.unreachable, build.downloaded_files) == ("build-1", None, 6)
+    files, _ = site.files()
+    assert build.downloaded_bytes < sum(len(files[path]) for path in [LIST, OFFLINE, "index.html", *NEEDED])
+    # Kept under the digest of the content, as it came: compressed, but for the picture.
+    assert _names(tmp_path / "web") == {
+        _digest(files[LIST]), f"{_digest(files[OFFLINE])}.gz", _digest(BUILD["assets/logo.png"]),
+        *(f"{_digest(BUILD[path])}.gz" for path in ("index.html", "assets/app.0123.js", "assets/main.css")),
+    }
+    for path in ("index.html", *NEEDED):
+        file = build.file(path)
+        assert file is not None and file.plain() == files[path], path
+    assert build.file("assets/none.js") is None
 
 
-def test_the_inventory_names_the_pages_served_without_the_isolation_headers() -> None:
-    from cellucid.web_cache import parse_web_asset_inventory
-
-    assets = _asset_payloads("build-1")
-    assert parse_web_asset_inventory(_inventory_payload("build-1", assets)).pages_without_isolation_headers == ()
-    assets["assets/auth/google.html"] = (b"<!doctype html>", "text/html; charset=utf-8")
-    inventory = parse_web_asset_inventory(
-        _inventory_payload("build-1", assets, ("index.html", "assets/auth/google.html"))
-    )
-    assert inventory.pages_without_isolation_headers == ("assets/auth/google.html", "index.html")
+@pytest.mark.core
+def test_a_later_start_asks_one_question_and_fetches_nothing(site: WebSite, tmp_path: Path) -> None:
+    _start(site, tmp_path / "web")
+    again = _start(site, tmp_path / "web")
+    assert site.asked == [(LIST, 304)]
+    assert (again.build_id, again.unreachable, again.downloaded_files) == ("build-1", None, 0)
 
 
-def test_force_refresh_downloads_one_complete_verified_generation(
-    monkeypatch,
-    tmp_path: Path,
+def test_a_new_build_fetches_what_changed_and_the_build_before_stays_until_the_next(site: WebSite, tmp_path: Path) -> None:
+    folder = tmp_path / "web"
+    _start(site, folder)
+    first = _names(folder)
+    site.publish({**BUILD, "assets/main.css": "body { color: red; }\n"}, build_id="build-2", offline=NEEDED)
+    assert _start(site, folder).build_id == "build-2"
+    assert sorted(path for path, _ in site.asked) == sorted([LIST, OFFLINE, "assets/main.css"])
+    assert first < _names(folder), "a server that still runs may serve the build before"
+    site.publish({**BUILD, "assets/main.css": "body { color: blue; }\n"}, build_id="build-3", offline=NEEDED)
+    # What a download cut short left behind goes as well, once it is a day old; a file of a person never does.
+    cut, running, own = (folder / "files" / name for name in (".0a1.part", ".0a2.part", "thesis.zip.part"))
+    other = folder / "files" / f"{_digest('fetched by another start, which has not said so yet')}.gz"
+    for place in (cut, own):
+        place.write_bytes(b"half")
+    _a_day_older(folder)
+    for place in (running, other):
+        place.write_bytes(b"half")
+    _start(site, folder)
+    left = _names(folder)
+    assert f"{_digest(BUILD['assets/main.css'])}.gz" not in left and cut.name not in left
+    assert {f"{_digest('body { color: red; }' + chr(10))}.gz", running.name, other.name, own.name} <= left
+
+
+def test_two_starts_that_were_given_different_builds_each_leave_a_whole_one(site: WebSite, tmp_path: Path) -> None:
+    folder = tmp_path / "web"
+    _start(site, folder)
+    _a_day_older(folder)
+    missing = web_cache.WebBuild.missing
+
+    def slowly(build: web_cache.WebBuild) -> list[web_cache.WebAsset]:
+        """Between one start's first file and its last, another is given a newer build, and ends."""
+        if build.build_id == "build-2" and not site.asked.count((LIST, 304)):
+            site.publish({**BUILD, "assets/main.css": "body { color: blue; }"}, build_id="build-3", offline=NEEDED, missing=[])
+            assert _start(site, folder).build_id == "build-3"
+            site.publish(newer, build_id="build-2", offline=NEEDED)
+            site.asked.append((LIST, 304))
+        return missing(build)
+
+    newer = {**BUILD, "index.html": "<title>2</title>"}
+    site.publish(newer, build_id="build-2", offline=NEEDED)
+    with mock.patch.object(web_cache.WebBuild, "missing", slowly):
+        assert _start(site, folder).build_id == "build-2"
+    assert _start(site, folder, force=False).build_id == "build-2"
+
+
+def test_a_file_the_app_can_do_without_is_fetched_when_a_page_asks_for_it_and_kept(site: WebSite, tmp_path: Path) -> None:
+    build = _start(site, tmp_path / "web")
+    site.asked.clear()
+    path = "assets/app.0123.js.map"
+    for _ in range(2):
+        file = build.file(path)
+        assert file is not None and file.plain().decode() == BUILD[path]
+    assert site.asked == [(path, 200)]
+    again = _start(site, tmp_path / "web")
+    assert again.file(path) is not None
+    assert site.asked == [(LIST, 304)]
+
+
+def test_a_running_server_keeps_its_build_whatever_a_later_start_brings_or_a_person_clears(site: WebSite, tmp_path: Path) -> None:
+    build = _start(site, tmp_path / "web")
+    site.publish({"index.html": "new", "assets/app.0123.js.map": "{}", "assets/logo.png": b"new"}, build_id="build-2", offline=[])
+    _start(site, tmp_path / "web")
+    web_cache.clear_web_cache(cache_dir=tmp_path / "web")
+    for path in ("index.html", *NEEDED):
+        file = build.file(path)
+        assert file is not None and _digest(file.plain()) == _digest(BUILD[path]), path
+    # What it never had, the address no longer has: said, never another build's file.
+    with refused("web-file-missing"):
+        build.file("assets/app.0123.js.map")
+
+
+def test_whatever_goes_wrong_at_the_address_the_build_kept_from_it_is_served_and_the_reason_said(site: WebSite, tmp_path: Path) -> None:
+    folder = tmp_path / "web"
+    _start(site, folder)
+    before = {place.name: place.read_bytes() for place in folder.rglob("*") if place.is_file()}
+    newer = {**BUILD, "assets/main.css": "body {}"}
+    for wrong in ({"wrong": ["assets/main.css"]}, {"missing": ["assets/main.css"]}, {"missing": [LIST]}):
+        site.publish(newer, build_id="build-2", offline=NEEDED, **wrong)
+        served = _start(site, folder)
+        assert served.build_id == "build-1" and served.unreachable, wrong
+        assert before.items() <= {place.name: place.read_bytes() for place in folder.rglob("*") if place.is_file()}.items()
+    # With nothing kept there is nothing to serve; what came whole is not fetched again.
+    site.publish(newer, build_id="build-2", offline=NEEDED, wrong=["assets/main.css"])
+    with refused("web-app-not-published"):
+        _start(site, tmp_path / "other")
+    site.publish(newer, build_id="build-2", offline=NEEDED)
+    assert _start(site, tmp_path / "other").build_id == "build-2"
+    assert "assets/main.css" in dict(site.asked) and len(site.asked) < 6
+
+
+#: The site in the minutes of a release: with the app of the release before it,
+#: whose list says neither which protocol it speaks nor what it needs, with one
+#: whose page speaks the protocol before this package's, and half replaced.
+SITES_OF_A_RELEASE = {
+    "the app of before 0.9.9": {"viewer_protocol": None, "missing": [OFFLINE]},
+    "the app of a release before": {"viewer_protocol": PROTOCOL_SCHEMA - 1, "offline": NEEDED},
+    "its new list beside old files": {"offline": NEEDED, "missing": [OFFLINE]},
+    "a file that is still the old one": {"offline": NEEDED, "wrong": ["assets/main.css"]},
+}
+
+
+@pytest.mark.parametrize("before", SITES_OF_A_RELEASE.values(), ids=SITES_OF_A_RELEASE)
+def test_a_package_that_is_out_before_its_web_app_says_so_and_the_next_start_works(
+    site: WebSite, tmp_path: Path, before: dict[str, object]
 ) -> None:
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    calls = _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-    )
-
-    summary = web_cache.ensure_web_ui_cached(
-        cache_dir=tmp_path / "cache",
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-
-    # The inventory comes first; the files it declares are then downloaded
-    # several at once, so each is fetched exactly once in no stated order.
-    assert calls[0] == "cellucid-web-assets.json"
-    assert sorted(calls[1:]) == [
-        "assets/css/main.css",
-        "assets/js/app.js",
-        "index.html",
-    ]
-    assert summary.build_id == "build-1"
-    assert summary.downloaded_files == 3
-    assert summary.downloaded_bytes == sum(len(payload) for payload, _ in assets.values())
-    assert summary.skipped_files == 0
-    assert not hasattr(summary, "errors")
-    verified = web_cache.verify_web_ui_cache(
-        tmp_path / "cache",
-        expected_source_url="https://viewer.example",
-    )
-    assert verified.build_id == "build-1"
-    for path, (payload, _content_type) in assets.items():
-        assert (tmp_path / "cache" / path).read_bytes() == payload
-
-
-def test_prefetch_accepts_a_source_that_omits_the_charset_parameter(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    """A host may format its own Content-Type differently than we serve it.
-
-    GitHub Pages serves ``.xml`` as ``application/xml`` while the inventory
-    declares ``application/xml; charset=utf-8`` -- the header this package sends
-    when it later serves the asset. Requiring the two to be equal made every
-    viewer-startup path fail against the real deployment.
-    """
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    assets["browserconfig.xml"] = (
-        b"<?xml version='1.0'?><browserconfig/>\n",
-        "application/xml; charset=utf-8",
-    )
-    served = {"browserconfig.xml": "application/xml"}
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-        served_content_types=served,
-    )
-
-    web_cache.ensure_web_ui_cached(
-        cache_dir=tmp_path / "cache",
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-
-    payload, declared = assets["browserconfig.xml"]
-    assert (tmp_path / "cache" / "browserconfig.xml").read_bytes() == payload
-    # The asset is still served with the inventory's own header, not the
-    # source's, so relaxing the fetch check does not change delivery.
-    _data, content_type = web_cache.read_cached_web_asset(
-        tmp_path / "cache",
-        "browserconfig.xml",
-    )
-    assert content_type == declared
-
-
-def test_prefetch_accepts_javascript_by_any_of_its_names(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    """A host may name JavaScript ``text/javascript`` (RFC 9239) while the
-    inventory says ``application/javascript``, as Node's and Python's own
-    servers do; both are the same kind of file."""
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    scripts = [path for path, (_payload, kind) in assets.items() if kind.startswith("application/javascript")]
-    assert scripts
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-        served_content_types={path: "text/javascript; charset=utf-8" for path in scripts},
-    )
-
-    web_cache.ensure_web_ui_cached(
-        cache_dir=tmp_path / "cache",
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-    for path in scripts:
-        assert (tmp_path / "cache" / path).read_bytes() == assets[path][0]
-
-
-def test_prefetch_still_rejects_a_genuinely_different_media_type(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    assets["browserconfig.xml"] = (
-        b"<?xml version='1.0'?><browserconfig/>\n",
-        "application/xml; charset=utf-8",
-    )
-    # A captive portal or error page served with HTTP 200 in place of the asset.
-    served = {"browserconfig.xml": "text/html; charset=utf-8"}
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-        served_content_types=served,
-    )
-
-    with pytest.raises(ValueError, match="response media type"):
-        web_cache.ensure_web_ui_cached(
-            cache_dir=tmp_path / "cache",
-            source_url="https://viewer.example",
-            force=True,
-            show_progress=False,
-        )
-
-
-def test_prefetch_rejects_internally_inconsistent_inventory_http_metadata(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    inventory = _inventory_payload("build-1", assets)
-
-    monkeypatch.setattr(
-        web_cache,
-        "_fetch_web_response",
-        mock.Mock(
-            return_value=web_cache.FetchedWebResponse(
-                data=inventory,
-                content_type="application/json; charset=utf-8",
-                content_length=len(inventory) + 1,
-            )
-        ),
-    )
-
-    # A source that answers inconsistently cannot be read: with nothing cached
-    # the error names both, and how to get the app.
-    with pytest.raises(RuntimeError, match="could not be downloaded from .*(body length|Content-Length).*no copy of it is cached"):
-        web_cache.ensure_web_ui_cached(
-            cache_dir=tmp_path / "cache",
-            source_url="https://viewer.example",
-            force=True,
-            show_progress=False,
-        )
-    assert not (tmp_path / "cache").exists()
-
-
-def test_complete_source_bound_cache_is_verified_without_network(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-    )
-    cache_dir = tmp_path / "cache"
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-
-    fetch = mock.Mock(side_effect=AssertionError("cache-only mode used the network"))
-    monkeypatch.setattr(
-        web_cache,
-        "_fetch_web_response",
-        fetch,
-    )
-    summary = web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=False,
-        show_progress=False,
-    )
-
-    fetch.assert_not_called()
-    assert summary.build_id == "build-1"
-    assert summary.downloaded_files == 0
-    assert summary.downloaded_bytes == 0
-    assert summary.skipped_files == 3
-
-
-@pytest.mark.parametrize("cache_state", ["missing", "empty"])
-def test_cache_only_mode_rejects_missing_or_empty_cache_without_network(
-    monkeypatch,
-    tmp_path: Path,
-    cache_state: str,
-) -> None:
-    from cellucid import web_cache
-
-    cache_dir = tmp_path / "cache"
-    if cache_state == "empty":
-        cache_dir.mkdir()
-    fetch = mock.Mock(side_effect=AssertionError("cache-only mode used the network"))
-    monkeypatch.setattr(web_cache, "_fetch_web_response", fetch)
-
-    with pytest.raises(ValueError, match="does not exist|source control is missing"):
-        web_cache.ensure_web_ui_cached(
-            cache_dir=cache_dir,
-            source_url="https://viewer.example",
-            force=False,
-            show_progress=False,
-        )
-
-    fetch.assert_not_called()
-    if cache_state == "missing":
-        assert not cache_dir.exists()
-    else:
-        assert list(cache_dir.iterdir()) == []
-
-
-def test_cache_only_mode_rejects_corrupt_cache_without_network_or_mutation(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-    )
-    cache_dir = tmp_path / "cache"
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-    (cache_dir / "assets" / "js" / "app.js").write_bytes(b"corrupt")
-    before = _cache_snapshot(cache_dir)
-    fetch = mock.Mock(side_effect=AssertionError("cache-only mode used the network"))
-    monkeypatch.setattr(web_cache, "_fetch_web_response", fetch)
-
-    with pytest.raises(ValueError, match="sha256|byte length"):
-        web_cache.ensure_web_ui_cached(
-            cache_dir=cache_dir,
-            source_url="https://viewer.example",
-            force=False,
-            show_progress=False,
-        )
-
-    fetch.assert_not_called()
-    assert _cache_snapshot(cache_dir) == before
-
-
-def test_cache_only_mode_rejects_source_mismatch_without_network_or_mutation(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-    )
-    cache_dir = tmp_path / "cache"
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-    before = _cache_snapshot(cache_dir)
-    fetch = mock.Mock(side_effect=AssertionError("cache-only mode used the network"))
-    monkeypatch.setattr(web_cache, "_fetch_web_response", fetch)
-
-    with pytest.raises(ValueError, match="Web cache source.*expected"):
-        web_cache.ensure_web_ui_cached(
-            cache_dir=cache_dir,
-            source_url="https://other-viewer.example",
-            force=False,
-            show_progress=False,
-        )
-
-    fetch.assert_not_called()
-    assert _cache_snapshot(cache_dir) == before
-
-
-def test_failed_generation_never_replaces_the_last_complete_cache(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    from cellucid import web_cache
-
-    cache_dir = tmp_path / "cache"
-    old_assets = _asset_payloads("build-1")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=old_assets,
-    )
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-    before = _cache_snapshot(cache_dir)
-
-    new_assets = _asset_payloads("build-2")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-2",
-        assets=new_assets,
-        corrupt_path="assets/js/app.js",
-    )
-    with pytest.raises(ValueError, match="sha256|byte length"):
-        web_cache.ensure_web_ui_cached(
-            cache_dir=cache_dir,
-            source_url="https://viewer.example",
-            force=True,
-            show_progress=False,
-        )
-
-    assert _cache_snapshot(cache_dir) == before
-    assert web_cache.verify_web_ui_cache(cache_dir).build_id == "build-1"
-
-
-@pytest.mark.parametrize(
-    ("failure_asset", "expected_attempts"),
-    [
-        (
-            "cellucid-web-assets.json",
-            ["cellucid-web-assets.json"],
-        ),
-        (
-            # The unchanged stylesheet is copied from the cache, never asked for.
-            "assets/js/app.js",
-            ["cellucid-web-assets.json", "assets/js/app.js"],
-        ),
-    ],
-)
-def test_force_refresh_network_failure_keeps_the_prior_generation(
-    monkeypatch,
-    tmp_path: Path,
-    failure_asset: str,
-    expected_attempts: list[str],
-) -> None:
-    from cellucid import web_cache
-
-    cache_dir = tmp_path / "cache"
-    old_assets = _asset_payloads("build-1")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=old_assets,
-    )
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-    before = _cache_snapshot(cache_dir)
-
-    new_assets = _asset_payloads("build-2")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-2",
-        assets=new_assets,
-    )
-    successful_fetch = web_cache._fetch_web_response
-    attempts: list[str] = []
-
-    def fail_selected_request(
-        *,
-        source_url: str,
-        asset_path: str,
-        timeout: float,
-    ):
-        attempts.append(asset_path)
-        if asset_path == failure_asset:
-            raise ConnectionError("refresh network failure")
-        return successful_fetch(
-            source_url=source_url,
-            asset_path=asset_path,
-            timeout=timeout,
-        )
-
-    monkeypatch.setattr(web_cache, "_fetch_web_response", fail_selected_request)
-
-    if failure_asset == web_cache.WEB_ASSET_INVENTORY_FILENAME:
-        # The source cannot be read at all: the verified cache is that build
-        # exactly and is served offline, as the R package serves it.
-        summary = web_cache.ensure_web_ui_cached(
-            cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False
-        )
-        assert (summary.build_id, summary.downloaded_files, summary.unreachable) == ("build-1", 0, "refresh network failure")
-    else:
-        # A download that fails part way stops the start; the cache stays whole.
-        with pytest.raises(ConnectionError, match="refresh network failure"):
-            web_cache.ensure_web_ui_cached(
-                cache_dir=cache_dir,
-                source_url="https://viewer.example",
-                force=True,
-                show_progress=False,
-            )
-
-    # Downloads run several at once: index.html may or may not have been asked
-    # for before the failure stopped the rest.
-    assert [path for path in attempts if path != "index.html"] == expected_attempts
-    assert _cache_snapshot(cache_dir) == before
-    assert web_cache.verify_web_ui_cache(cache_dir).build_id == "build-1"
-    assert list(tmp_path.glob(".cache.staging-*")) == []
-
-
-def test_cached_corruption_is_rejected_and_never_fetched_on_request(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    from cellucid import web_cache
-    from cellucid._server_base import CORSMixin
-
-    assets = _asset_payloads("build-1")
-    # The WebAssembly decoders: compileStreaming needs exactly this type.
-    assets["assets/wasm/codecs.wasm"] = (b"\x00asm\x01\x00\x00\x00", "application/wasm")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-    )
-    cache_dir = tmp_path / "cache"
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-
-    class Handler(CORSMixin):
-        def __init__(self) -> None:
-            self.serve_web_ui = True
-            self.web_cache_dir = cache_dir
-            self.status: int | None = None
-            self.headers: dict[str, str] = {}
-            self.writer = io.BytesIO()
-
-        def send_response(self, code, message=None) -> None:
-            del message
-            self.status = int(code)
-
-        def send_header(self, keyword: str, value: object) -> None:
-            self.headers[keyword] = str(value)
-
-        def end_headers(self) -> None:
-            return None
-
-        def _response_writer(self):
-            return self.writer
-
-    with mock.patch(
-        "urllib.request.urlopen",
-        side_effect=AssertionError("request-time network access"),
-    ):
-        handler = Handler()
-        assert handler.handle_web_asset_get("/assets/js/app.js") is True
-        assert handler.status == 200
-        assert handler.headers["Content-Type"] == "application/javascript; charset=utf-8"
-        assert handler.writer.getvalue() == assets["assets/js/app.js"][0]
-
-        wasm = Handler()
-        assert wasm.handle_web_asset_get("/assets/wasm/codecs.wasm") is True
-        assert wasm.headers["Content-Type"] == "application/wasm"
-        assert wasm.writer.getvalue() == assets["assets/wasm/codecs.wasm"][0]
-
-        (cache_dir / "assets" / "js" / "app.js").write_bytes(b"changed")
-        with pytest.raises(ValueError, match="sha256|byte length"):
-            Handler().handle_web_asset_get("/assets/js/app.js")
-
-        assert Handler().handle_web_asset_get("/cellucid-web-assets.json") is False
-
-
-def test_cache_verification_rejects_symlinked_asset(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-    )
-    cache_dir = tmp_path / "cache"
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-
-    asset_path = cache_dir / "assets" / "js" / "app.js"
-    outside = tmp_path / "outside.js"
-    outside.write_bytes(asset_path.read_bytes())
-    asset_path.unlink()
+    folder = tmp_path / "web"
+    site.publish(BUILD, build_id="build-0", **before)
+    server = _anndata_server(quiet=True, web_source_url=site.url, web_cache_dir=folder)
+    with refused("web-app-not-published") as refusal:
+        server.start_background()
+    reason = str(refusal.value.__cause__)
+    assert str(refusal.value) == web_cache.WEB_APP_NOT_PUBLISHED.format(version=cellucid.__version__, source=site.url, reason=reason)
+    assert server.is_running() is False
+    assert not (folder / "build.json").exists()
+    site.publish(BUILD, build_id="build-1", offline=NEEDED, viewer_protocol=PROTOCOL_SCHEMA)
+    build = _start(site, folder)
+    assert (build.build_id, build.unreachable, build.unkept) == ("build-1", None, None)
+    assert _start(site, folder, force=False).build_id == "build-1"
+
+
+def test_a_kept_app_older_than_the_package_is_not_served_and_a_new_one_takes_its_place(site: WebSite, tmp_path: Path) -> None:
+    folder = tmp_path / "web"
+    with mock.patch("cellucid._viewer_channel.PROTOCOL_SCHEMA", PROTOCOL_SCHEMA - 1):
+        site.publish(BUILD, build_id="build-0", offline=NEEDED, viewer_protocol=PROTOCOL_SCHEMA - 1)
+        assert _start(site, folder).build_id == "build-0"
+    with refused("web-inventory-older"):
+        _start(site, folder, force=False)
+    # The site has not moved yet; the package of the release before, which may share the folder, still finds its app there.
+    with refused("web-app-not-published"):
+        _start(site, folder)
+    with mock.patch("cellucid._viewer_channel.PROTOCOL_SCHEMA", PROTOCOL_SCHEMA - 1):
+        assert _start(site, folder, force=False).build_id == "build-0"
+    site.publish({**BUILD, "index.html": "<title>1</title>"}, offline=NEEDED, viewer_protocol=PROTOCOL_SCHEMA)
+    build = _start(site, folder)
+    assert (build.build_id, build.unreachable) == ("build-1", None)
+
+
+def test_with_no_network_the_kept_build_is_served_and_anything_less_says_what_is_missing(site: WebSite, tmp_path: Path) -> None:
+    folder = tmp_path / "web"
+    _start(site, folder)
+    nowhere = "http://127.0.0.1:9"
+    record = _record(folder)
+    (folder / "build.json").write_text(json.dumps({**record, "source_url": nowhere}), encoding="utf-8")
+
+    def offline(cache_dir: Path) -> web_cache.WebBuild:
+        return web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url=nowhere, show_progress=False)
+
+    served = offline(folder)
+    assert served.build_id == "build-1" and served.unreachable
+    # What is not kept is not asked for either: a page gets its answer at once.
+    with refused("web-file-missing"), mock.patch.object(web_cache, "_Source", side_effect=AssertionError("asked")):
+        served.file("assets/app.0123.js.map")
+
+    with refused("web-app-unavailable") as refusal:
+        offline(tmp_path / "none")
+    assert web_cache.WEB_APP_NOT_KEPT.format(cache_dir=tmp_path / "none") in str(refusal.value)
+    assert str(refusal.value).endswith(web_cache.WEB_APP_CONNECT)
+    # A file changed on the disk is another file.
+    changed = "assets/main.css"
+    (folder / "files" / f"{_digest(BUILD[changed])}.gz").write_bytes(gzip.compress(b"body { color: black }"))
+    with refused("web-app-unavailable") as refusal:
+        offline(folder)
+    assert changed in str(refusal.value)
+
+
+def test_an_address_that_forwards_is_refused_with_where_it_leads(site: WebSite, tmp_path: Path) -> None:
+    there = "https://viewer.example"
+    site.publish(BUILD, offline=NEEDED, moved=there)
+    with refused("web-app-unavailable") as refusal:
+        _start(site, tmp_path / "web")
+    assert there in str(refusal.value)
+
+
+@pytest.mark.skipif(sys.platform == "win32" or getattr(os, "geteuid", lambda: 1)() == 0, reason="Windows and root write into a folder without the right to")
+def test_a_folder_that_cannot_be_written_to_or_read_stops_no_start(site: WebSite, tmp_path: Path) -> None:
+    folder = tmp_path / "web"
+    _start(site, folder)
+    places = [folder, folder / "files"]
+    # The build that is kept is served as ever, whatever tag its list has now.
+    record = {**_record(folder), "etag": '"other"'}
+    (folder / "build.json").write_text(json.dumps(record), encoding="utf-8")
+    newer = {**BUILD, "assets/main.css": "body {}"}
     try:
-        asset_path.symlink_to(outside)
-    except OSError as error:
-        pytest.skip(f"Symlinks are unavailable on this platform: {error}")
+        for place in places:
+            place.chmod(0o500)
+        same = _start(site, folder)
+        assert (same.build_id, same.unreachable, same.unkept, same.downloaded_files) == ("build-1", None, None, 0)
+        site.publish(newer, build_id="build-2", offline=NEEDED)
+        build = _start(site, folder)
+        # It is not the address that failed, so what a page asks for beside is fetched.
+        assert (build.build_id, build.unreachable, build.unkept) == ("build-2", None, "Permission denied")
+        for path in (*NEEDED, "assets/app.0123.js.map"):
+            assert build.file(path) is not None, path
+        empty = tmp_path / "empty"
+        empty.mkdir(mode=0o500)
+        assert _start(site, empty).unkept == "Permission denied"
+    finally:
+        for place in places:
+            place.chmod(0o700)
+    assert _start(site, folder, force=False).build_id == "build-1", "the record names a build the folder holds whole"
+    # A file this account may not read is fetched like one that is not there.
+    (folder / "files" / f"{_digest(BUILD['index.html'])}.gz").chmod(0)
+    build = _start(site, folder)
+    assert (build.build_id, build.unreachable, build.unkept) == ("build-2", None, None)
+    assert "index.html" in dict(site.asked)
 
-    with pytest.raises(ValueError, match="symbolic link"):
-        web_cache.verify_web_ui_cache(cache_dir)
+
+def test_a_disk_that_is_full_stops_no_start_and_the_next_one_goes_on(site: WebSite, tmp_path: Path) -> None:
+    writing = web_cache._write_whole
+    # Which files find no room is said by name: they are written side by side, so a count of those there differs from run to run.
+    no_room = {"assets/app.0123.js", "assets/main.css"}
+    refused_names = {_digest(BUILD[path]) for path in no_room}
+
+    def full(target: Path, data: bytes) -> bool:
+        if target.stem in refused_names:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(target))
+        return writing(target, data)
+
+    with mock.patch.object(web_cache, "_write_whole", full):
+        build = _start(site, tmp_path / "web")
+    assert (build.build_id, build.unreachable, build.unkept) == ("build-1", None, os.strerror(errno.ENOSPC))
+    assert not (tmp_path / "web" / "build.json").exists()
+    for path in ("index.html", *NEEDED):
+        assert build.file(path) is not None, path
+    again = _start(site, tmp_path / "web")
+    assert again.unkept is None and again.downloaded_files == 1 + len(no_room) < build.downloaded_files
+    assert {path for path, _status in site.asked} == {LIST, *no_room}
+    assert (tmp_path / "web" / "build.json").exists()
 
 
-def test_source_url_must_already_be_canonical(tmp_path: Path) -> None:
-    from cellucid.web_cache import ensure_web_ui_cached
+def test_a_folder_with_another_programs_build_record_is_refused_and_left_as_it_is(site: WebSite, tmp_path: Path) -> None:
+    (tmp_path / "build.json").write_text('{"name": "thesis"}', encoding="utf-8")
+    for use in (lambda: _start(site, tmp_path), lambda: web_cache.clear_web_cache(cache_dir=tmp_path)):
+        with refused("argument-cache-dir"):
+            use()
+    assert (tmp_path / "build.json").read_text(encoding="utf-8") == '{"name": "thesis"}' and site.asked == []
 
-    with pytest.raises(ValueError, match="source_url"):
-        ensure_web_ui_cached(
-            cache_dir=tmp_path / "cache",
-            source_url="https://viewer.example/",
-            show_progress=False,
-        )
+
+def test_a_damaged_file_is_fetched_again(site: WebSite, tmp_path: Path) -> None:
+    folder = tmp_path / "web"
+    _start(site, folder)
+    place = folder / "files" / f"{_digest(BUILD['assets/main.css'])}.gz"
+    whole = place.read_bytes()
+    for damaged in (whole[:-5], whole + b"more", b"", gzip.compress(b"x" * 10_000_000)):
+        place.write_bytes(damaged)
+        build = _start(site, folder)
+        assert build.unreachable is None and place.read_bytes() == whole
+        assert site.asked == [(LIST, 200), ("assets/main.css", 200)]
+
+
+@pytest.mark.parametrize(
+    ("code", "change"),
+    [
+        ("web-cache-missing", lambda folder, record: (folder / "build.json").unlink()),
+        ("web-cache-files", lambda folder, record: (folder / "files" / record["inventory"]).unlink()),
+        ("web-cache-files", lambda folder, record: (folder / "files" / f"{_digest(BUILD['index.html'])}.gz").unlink()),
+        ("web-cache-record", lambda folder, record: (folder / "build.json").write_text("{")),
+        ("web-cache-record", lambda folder, record: (folder / "build.json").write_text(json.dumps({**record, "version": 2}))),
+        ("web-cache-record", lambda folder, record: (folder / "build.json").write_text(json.dumps({**record, "inventory": "../x"}))),
+        ("web-cache-source-other", lambda folder, record: (folder / "build.json").write_text(json.dumps({**record, "source_url": "https://viewer.example"}))),
+    ],
+)
+def test_asked_for_what_is_kept_a_start_says_what_is_wrong_with_it_and_asks_the_address_nothing(
+    site: WebSite, tmp_path: Path, code: str, change
+) -> None:
+    folder = tmp_path / "web"
+    _start(site, folder)
+    assert _start(site, folder, force=False).build_id == "build-1"
+    change(folder, _record(folder))
+    with refused(code):
+        _start(site, folder, force=False)
+    assert site.asked == []
+    # A start that may ask mends it.
+    assert _start(site, folder).unreachable is None
+    assert _start(site, folder, force=False).build_id == "build-1"
+
+
+def test_two_starts_at_once_leave_one_whole_copy(site: WebSite, tmp_path: Path) -> None:
+    built: list[web_cache.WebBuild] = []
+    starts = [
+        threading.Thread(target=lambda: built.append(web_cache.ensure_web_ui_cached(cache_dir=tmp_path / "web", source_url=site.url, show_progress=False)))
+        for _ in range(4)
+    ]
+    for start in starts:
+        start.start()
+    for start in starts:
+        start.join()
+    assert [build.unreachable for build in built] == [None] * 4
+    assert _start(site, tmp_path / "web", force=False).build_id == "build-1"
+    assert not [name for name in _names(tmp_path / "web") if name.endswith(".part")]
+
+
+def test_a_file_another_start_reads_is_neither_replaced_nor_removed_and_no_start_fails_for_it(site: WebSite, tmp_path: Path) -> None:
+    """Windows moves no file over one that is open, and removes none."""
+    folder = tmp_path / "web"
+    _start(site, folder)
+    replace, unlink = os.replace, os.unlink
+
+    def as_windows(source: Path, target: Path) -> None:
+        if Path(target).exists():
+            raise PermissionError(13, "The process cannot access the file because it is being used by another process", str(target))
+        replace(source, target)
+
+    def held(path: str) -> None:
+        if not str(path).endswith(".part"):
+            raise PermissionError(13, "used by another process", str(path))
+        unlink(path)
+
+    for number in (2, 3):
+        site.publish({**BUILD, "index.html": f"<title>{number}</title>"}, build_id=f"build-{number}", offline=NEEDED)
+        with mock.patch.object(web_cache.os, "replace", as_windows), mock.patch.object(web_cache.os, "unlink", held):
+            build = _start(site, folder)
+        assert (build.build_id, build.unreachable) == (f"build-{number}", None)
+    assert _start(site, folder).build_id == "build-3"
+    assert _start(site, folder, force=False).build_id == "build-3"
+
+
+def test_a_connection_the_host_closed_is_opened_again(site: WebSite, tmp_path: Path) -> None:
+    site.publish(BUILD, offline=NEEDED, requests_a_connection=2)
+    assert _start(site, tmp_path / "web").unreachable is None
+    assert site.connections >= 3
+
+
+def test_a_source_that_compresses_nothing_is_kept_as_it_comes(site: WebSite, tmp_path: Path) -> None:
+    site.publish(BUILD, offline=NEEDED, gzip=False)
+    build = _start(site, tmp_path / "web")
+    assert not [name for name in _names(tmp_path / "web") if name.endswith(".gz")]
+    file = build.file("index.html")
+    assert file is not None and not file.gzipped and file.data == file.plain()
+
+
+# What the line brings before it stands still or is cut: the two lists, and one file of the four that follow.
+@pytest.mark.parametrize("shown", [True, False])
+def test_a_line_that_stands_still_and_comes_back_is_used(
+    site: WebSite, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, shown: bool
+) -> None:
+    site.publish(BUILD, offline=NEEDED, still=3, back=True)
+    # What comes is written among what is told, each whole: a busy computer may make a standstill of its own.
+    came, tell, one_at_a_time = web_cache._Source._came, web_cache._Source._tell, threading.Lock()
+
+    def written(source: web_cache._Source, path: str, size: int) -> None:
+        with one_at_a_time:
+            came(source, path, size)
+            print("came")
+
+    def told(source: web_cache._Source) -> None:
+        with one_at_a_time:
+            tell(source)
+
+    monkeypatch.setattr(web_cache._Source, "_came", written)
+    monkeypatch.setattr(web_cache._Source, "_tell", told)
+    build = web_cache.ensure_web_ui_cached(cache_dir=tmp_path / "web", source_url=site.url, show_progress=shown, timeout=0.6)
+    assert (build.build_id, build.unreachable, build.downloaded_files) == ("build-1", None, 6)
+    # What had stopped was asked for again, and what was here was not.
+    times = [sum(path == asked for asked, _ in site.asked) for path in (LIST, OFFLINE, "index.html", *NEEDED)]
+    assert times[:2] == [1, 1] and 2 in times[2:]
+    # The person is told once of a standstill that it waits, not again before something came; a quiet start says nothing.
+    said = [line.strip() for line in capsys.readouterr().out.splitlines()]
+    waiting = web_cache.WEB_APP_WAITING.format(source=site.url, seconds="0.2")
+    assert (waiting in said) == shown
+    assert (waiting, waiting) not in itertools.pairwise(line for line in said if line in ("came", waiting))
+    assert shown or set(said) == {"came"}
+
+
+@pytest.mark.parametrize(
+    "line", [{"still": 3}, {"cut": {"assets/app.0123.js": 20}}], ids=["silent for good", "always cut at one place"]
+)
+def test_a_line_that_brings_nothing_more_ends_the_start_and_the_next_one_goes_on(
+    site: WebSite, tmp_path: Path, line: dict[str, object]
+) -> None:
+    folder = tmp_path / "web"
+    site.publish(BUILD, offline=NEEDED, **line)
+    began = time.monotonic()
+    with refused("web-app-unavailable") as refusal:
+        web_cache.ensure_web_ui_cached(cache_dir=folder, source_url=site.url, show_progress=False, timeout=0.6)
+    assert time.monotonic() - began < 6
+    # Said as it is: what is here, and that a start goes on from it. The computer is connected.
+    here = sum((folder / "files" / f"{_digest(site.files()[0][path])}{end}").exists() for path in (OFFLINE, "index.html", *NEEDED) for end in ("", ".gz"))
+    assert 0 < here < 5
+    said = str(refusal.value)
+    assert web_cache.WEB_APP_PART_KEPT.format(cache_dir=folder, files=here, all=5) in said
+    assert said.endswith(web_cache.WEB_APP_GO_ON)
+    with refused("web-app-unavailable") as refusal:
+        web_cache.ensure_web_ui_cached(cache_dir=folder, source_url="http://127.0.0.1:9", show_progress=False)
+    assert web_cache.WEB_APP_SOME_KEPT.format(cache_dir=folder) in str(refusal.value)
+    assert str(refusal.value).endswith(web_cache.WEB_APP_CONNECT)
+    site.publish(BUILD, offline=NEEDED)
+    assert _start(site, folder).downloaded_files == 1 + 5 - here
+    # A source that answers, and has no app: no word of a connection.
+    site.publish(BUILD, offline=NEEDED, missing=[LIST])
+    with refused("web-app-unavailable") as refusal:
+        _start(site, tmp_path / "other")
+    assert str(refusal.value).endswith(web_cache.WEB_APP_TRY_AGAIN)
+
+
+def test_an_address_elsewhere_is_asked_through_the_proxy_the_environment_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[bytes] = []
+    with socket.create_server(("127.0.0.1", 0)) as proxy:
+
+        def answer() -> None:
+            connection, _ = proxy.accept()
+            with connection:
+                asked.append(connection.recv(4096))
+                connection.sendall(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
+
+        waiting = threading.Thread(target=answer, daemon=True)
+        waiting.start()
+        monkeypatch.setenv("https_proxy", f"http://ann:s%20t@127.0.0.1:{proxy.getsockname()[1]}")
+        monkeypatch.delenv("no_proxy", raising=False)
+        monkeypatch.delenv("NO_PROXY", raising=False)
+        with refused("web-app-unavailable"):
+            web_cache.ensure_web_ui_cached(cache_dir=tmp_path / "web", source_url="https://viewer.example", show_progress=False)
+        waiting.join(10)
+    assert asked[0].startswith(b"CONNECT viewer.example:443 ")
+    assert b"Proxy-Authorization: Basic YW5uOnMgdA==\r\n" in asked[0]
+
+
+# =============================================================================
+# The list of a build's files
+# =============================================================================
+
+
+@pytest.mark.parametrize(
+    ("code", "change"),
+    [
+        ("web-inventory-record", lambda value: value.pop("version")),
+        ("web-inventory-version", lambda value: value.update(version=2)),
+        ("web-inventory-record", lambda value: value.update(version=True)),
+        ("web-inventory-record", lambda value: value.update(build_id="")),
+        ("web-inventory-record", lambda value: value.pop("pages_without_isolation_headers")),
+        ("web-inventory-record", lambda value: value.update(assets={})),
+        ("web-inventory-record", lambda value: value["assets"][0].update(sha256="A" * 64)),
+        ("web-inventory-record", lambda value: value["assets"][0].update(bytes=-1)),
+        ("web-inventory-record", lambda value: value["assets"][0].update(content_type="text/css\r\nX: y")),
+        ("web-inventory-path", lambda value: value["assets"][0].update(path="/assets/main.css")),
+        ("web-inventory-path", lambda value: value["assets"][0].update(path="assets/../main.css")),
+        ("web-inventory-path", lambda value: value["assets"][0].update(path="assets/a b.css")),
+        ("web-inventory-path", lambda value: value["assets"].append(value["assets"][0])),
+        ("web-inventory-path", lambda value: value["assets"].append("index.html")),
+        ("web-inventory-needs", lambda value: value.update(assets=[each for each in value["assets"] if each["path"] != "index.html"])),
+        ("web-inventory-needs", lambda value: value.update(assets=[each for each in value["assets"] if each["path"] != OFFLINE])),
+        ("web-inventory-pages", lambda value: value.update(pages_without_isolation_headers=["assets/none.html"])),
+        ("web-inventory-pages", lambda value: value.update(pages_without_isolation_headers=["assets/main.css"])),
+        ("web-inventory-pages", lambda value: value.update(pages_without_isolation_headers=[7])),
+    ],
+)
+def test_a_list_of_files_that_is_none_is_refused(site: WebSite, code: str, change) -> None:
+    listed = json.loads(site.files()[0][LIST])
+    change(listed)
+    with refused(code):
+        web_cache._served_inventory(json.dumps(listed).encode())
+
+
+def test_a_list_of_files_may_say_more_than_this_package_knows(site: WebSite) -> None:
+    listed = json.loads(site.files()[0][LIST])
+    known = web_cache.parse_web_inventory(json.dumps(listed).encode())
+    listed["later"] = {"new": True}
+    listed["assets"][0]["later"] = 1
+    assert web_cache.parse_web_inventory(json.dumps(listed).encode()) == known
+    for no_list in (b"<!doctype html>", b"[" * 200_000):
+        with refused("web-inventory-json"):
+            web_cache.parse_web_inventory(no_list)
+
+
+@pytest.mark.parametrize("offline", ["{}", '["assets/none.js"]', "[7]", "no json"])
+def test_the_files_needed_with_no_network_are_files_of_the_build(site: WebSite, offline: str) -> None:
+    listed = web_cache.parse_web_inventory(site.files()[0][LIST])
+    if offline == "{}":
+        assert {asset.path for asset in web_cache._needed(listed, b"{}")} == {"index.html", OFFLINE}
+        return
+    with refused("web-inventory-needs"):
+        web_cache._needed(listed, offline.encode())
+
+
+@pytest.mark.core
+def test_cellucid_r_keeps_the_same_folder_and_is_tested_against_the_same_site(site: WebSite, tmp_path: Path) -> None:
+    """Each package reads what the other wrote: the names in the folder and the
+    record are the fixture's, which cellucid-r's tests hold its own folder to."""
+    assert_shared_file("tests/_web_site.py", "tests/testthat/python/web_site.py", repository="cellucid-r")
+    assert_shared_file("tests/fixtures/web_app_kept.json", "tests/testthat/fixtures/web_app_kept.json", repository="cellucid-r")
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "web_app_kept.json").read_text(encoding="utf-8"))
+    for number, build in enumerate(fixture["builds"]):
+        site.publish(build["files"], **build["site"])
+        if number:
+            _a_day_older(tmp_path / "web")
+        _start(site, tmp_path / "web")
+        record = _record(tmp_path / "web")
+        assert record.pop("source_url") == site.url, number
+        assert record == build["record"], number
+        assert _names(tmp_path / "web") == set(build["kept"]), number
+    # A folder written by the other package.
+    given = tmp_path / "given"
+    (given / "files").mkdir(parents=True)
+    contents = {**build["files"], **{path: site.files()[0][path] for path in (LIST, OFFLINE)}}
+    for content in contents.values():
+        data = content if isinstance(content, bytes) else content.encode()
+        name = _digest(data)
+        zipped = f"{name}.gz" in build["kept"]
+        if zipped or name in build["kept"]:
+            (given / "files" / (f"{name}.gz" if zipped else name)).write_bytes(gzip.compress(data) if zipped else data)
+    (given / "build.json").write_text(json.dumps({**build["record"], "source_url": site.url}), encoding="utf-8")
+    assert _start(site, given, force=False).build_id == build["site"]["build_id"]
+
+
+# =============================================================================
+# The address
+# =============================================================================
+
+
+def test_a_slash_at_the_end_of_the_source_url_changes_nothing() -> None:
+    from cellucid.web_cache import _require_source_url
+
+    assert _require_source_url("https://viewer.example/") == "https://viewer.example"
+    assert _require_source_url("https://viewer.example/app//") == "https://viewer.example/app"
+    for nothing in ("https://", "/", ""):
+        with refused("argument-web-source-url"):
+            _require_source_url(nothing)
 
 
 @pytest.mark.parametrize(
@@ -878,7 +682,7 @@ def test_plaintext_http_web_source_is_refused_for_non_loopback_hosts(
     """
     from cellucid.web_cache import ensure_web_ui_cached
 
-    with pytest.raises(ValueError, match="must use https"):
+    with refused("argument-web-source-url-plain-http"):
         ensure_web_ui_cached(
             cache_dir=tmp_path / "cache",
             source_url=source_url,
@@ -912,192 +716,21 @@ def test_loopback_http_and_any_https_web_source_stay_accepted(source_url: str) -
     assert _require_source_url(source_url) == source_url
 
 
-def test_a_cache_recorded_against_a_plaintext_http_source_is_refused(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    """The scheme rule also guards the cached source-control file on read."""
-    import json as _json
-
-    from cellucid import web_cache
-
-    _install_fetch_fixture(monkeypatch, build_id="build-1", assets=_asset_payloads("build-1"))
-    cache_dir = tmp_path / "cache"
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-
-    (cache_dir / ".cellucid-web-source.json").write_text(
-        _json.dumps({"version": 1, "source_url": "http://viewer.example"}, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="must use https"):
-        web_cache.verify_web_ui_cache(cache_dir)
+# =============================================================================
+# The server
+# =============================================================================
 
 
-def test_cache_establishment_is_the_exact_current_default() -> None:
-    import inspect
-
-    from cellucid.jupyter import AnnDataViewer
-    from cellucid.web_cache import ensure_web_ui_cached
-
-    assert inspect.signature(ensure_web_ui_cached).parameters["force"].default is True
-    assert (
-        inspect.signature(AnnDataViewer.ensure_web_ui_cached)
-        .parameters["force"]
-        .default
-        is True
-    )
-
-
-def test_server_start_propagates_cache_initialization_failure(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    def fail(**kwargs):
-        assert kwargs["force"] is True
-        raise OSError("cache directory is read-only")
-
-    monkeypatch.setattr("cellucid.web_cache.ensure_web_ui_cached", fail)
-    server = _anndata_server(
-        quiet=True,
-        serve_web_ui=True,
-        web_source_url="https://viewer.example",
-        web_cache_dir=tmp_path / "web-cache",
-    )
-
-    with pytest.raises(OSError, match="read-only"):
-        server.start_background()
-    assert server._server is None
-    assert server.is_running() is False
-
-
-def test_the_server_reports_exact_viewer_generation_establishment(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    detail_calls: list[tuple[str, str]] = []
-    success_calls: list[str] = []
-    cache_calls: list[dict[str, object]] = []
-
-    monkeypatch.setattr(
-        "cellucid.anndata_server.print_detail",
-        lambda label, value: detail_calls.append((label, value)),
-    )
-    monkeypatch.setattr(
-        "cellucid.anndata_server.print_success",
-        lambda message: success_calls.append(message),
-    )
-    monkeypatch.setattr(
-        "cellucid.web_cache.ensure_web_ui_cached",
-        lambda **kwargs: cache_calls.append(kwargs) or _established(kwargs),
-    )
-    server = _anndata_server(
-        host="127.0.0.1",
-        quiet=False,
-        serve_web_ui=True,
-        web_source_url="https://viewer.example",
-        web_cache_dir=tmp_path / "web-cache",
-    )
-
-    server.start_background()
-    try:
-        assert (
-            "Viewer UI generation",
-            "establishing exact configured source",
-        ) in detail_calls
-        assert "Viewer UI generation established" in success_calls
-        assert len(cache_calls) == 1
-        assert cache_calls[0]["force"] is True
-        assert cache_calls[0]["source_url"] == "https://viewer.example"
-    finally:
-        server.stop()
-
-
-def test_the_server_reserves_inventory_and_unlisted_asset_paths(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    _install_fetch_fixture(
-        monkeypatch,
-        build_id="build-1",
-        assets=assets,
-    )
-    cache_dir = tmp_path / "cache"
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir,
-        source_url="https://viewer.example",
-        force=True,
-        show_progress=False,
-    )
-
-    server = _anndata_server(
-        host="127.0.0.1",
-        quiet=True,
-        serve_web_ui=True,
-        web_source_url="https://viewer.example",
-        web_cache_dir=cache_dir,
-    )
-    server.start_background()
-    assert server._server is not None
-    host, port = server._server.server_address
-    try:
-        connection = http.client.HTTPConnection(host, port, timeout=5)
-        try:
-            connection.request(
-                "GET",
-                "/?viewer=true&viewerId=viewer-1&viewerToken=secret-1",
-            )
-            response = connection.getresponse()
-            assert response.status == 200
-            assert response.read() == assets["index.html"][0]
-        finally:
-            connection.close()
-
-        for path in ("/assets/not-listed.js", "/cellucid-web-assets.json"):
-            connection = http.client.HTTPConnection(host, port, timeout=5)
-            try:
-                connection.request("GET", path)
-                response = connection.getresponse()
-                assert response.status == 404
-                response.read()
-            finally:
-                connection.close()
-    finally:
-        server.stop()
-
-
-def _conformance_build() -> tuple[dict[str, tuple[bytes, str]], tuple[str, ...]]:
-    """The web build the isolation conformance describes: its files, and the
-    pages its inventory lists as served without the isolation headers."""
+def _conformance_site(site: WebSite) -> None:
+    """The web build the isolation conformance describes."""
     build = ISOLATION_CONFORMANCE["build"]
-    index = _asset_payloads("build-1")["index.html"][0]
-    assets = {
-        path: (index if path == "index.html" else f"{path}\n".encode(), content_type)
-        for path, content_type in build["files"].items()
-    }
-    return assets, tuple(build["pagesWithoutIsolationHeaders"])
+    site.publish({path: f"{path}\n" for path in build["files"]}, pages=build["pagesWithoutIsolationHeaders"], offline=list(build["files"]))
 
 
-def _serving_the_conformance_build(monkeypatch, tmp_path: Path):
+def _serving_the_conformance_build(site: WebSite, tmp_path: Path):
     """A server of one small dataset beside the conformance's web build (not started)."""
-    assets, unisolated = _conformance_build()
-    _install_fetch_fixture(
-        monkeypatch, build_id="build-1", assets=assets, pages_without_isolation_headers=unisolated
-    )
-    return _anndata_server(
-        host="127.0.0.1",
-        quiet=True,
-        serve_web_ui=True,
-        web_source_url="https://viewer.example",
-        web_cache_dir=tmp_path / "cache",
-    )
+    _conformance_site(site)
+    return _anndata_server(host="127.0.0.1", quiet=True, web_source_url=site.url, web_cache_dir=tmp_path / "web")
 
 
 def _answer(server, method: str, path: str, headers: dict[str, str] | None = None):
@@ -1140,17 +773,14 @@ def test_the_isolation_headers_are_the_ones_the_server_sends() -> None:
 
 
 @pytest.mark.core
-def test_every_answer_of_the_web_app_carries_the_isolation_headers_and_no_other_does(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
+def test_every_answer_of_the_web_app_carries_the_isolation_headers_and_no_other_does(site: WebSite, tmp_path: Path) -> None:
     """The shared table, case by case: every kind of answer to a path of the
     web app (the page, a script, any other file, a ``HEAD``, an error) carries
     the three headers, the page the inventory lists none, and the server's own
     routes none, read by whichever origin CORS allows."""
     expected_headers = {name: [value] for name, value in ISOLATION_CONFORMANCE["isolationHeaders"].items()}
     servers = {
-        True: _serving_the_conformance_build(monkeypatch, tmp_path),
+        True: _serving_the_conformance_build(site, tmp_path),
         False: _anndata_server(host="127.0.0.1", quiet=True, serve_web_ui=False),
     }
     differences: list[str] = []
@@ -1184,13 +814,10 @@ def test_every_answer_of_the_web_app_carries_the_isolation_headers_and_no_other_
     assert not differences, "\n".join(differences)
 
 
-def test_the_channel_upgrade_and_a_widgets_answers_carry_no_isolation_headers(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
+def test_the_channel_upgrade_and_a_widgets_answers_carry_no_isolation_headers(site: WebSite, tmp_path: Path) -> None:
     """No embedder policy checks a WebSocket, and a widget's page reads the
     dataset through the kernel: neither answer is the web app's."""
-    server = _serving_the_conformance_build(monkeypatch, tmp_path)
+    server = _serving_the_conformance_build(site, tmp_path)
     server.start_background()
     try:
         host, port = server._server.server_address
@@ -1222,247 +849,103 @@ def test_the_channel_upgrade_and_a_widgets_answers_carry_no_isolation_headers(
         server.stop()
 
 
-def test_a_running_server_answers_by_the_build_its_cache_holds_now(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    """The list of pages served without the headers is the cached build's: a
-    build replaced under a running server is served by its own list, and a
-    cache that can no longer be read still answers, with an error."""
-    from cellucid import web_cache
+def test_a_file_goes_to_the_browser_as_it_came_under_the_tag_of_its_content(site: WebSite, tmp_path: Path) -> None:
+    server = _anndata_server(host="127.0.0.1", quiet=True, web_source_url=site.url, web_cache_dir=tmp_path / "web")
+    server.start_background()
+    try:
+        host, port = server._server.server_address
 
-    assets, unisolated = _conformance_build()
-    server = _serving_the_conformance_build(monkeypatch, tmp_path)
+        def ask(path: str, method: str = "GET", **headers: str) -> tuple[int, dict[str, str], bytes]:
+            connection = http.client.HTTPConnection(host, port, timeout=10)
+            try:
+                connection.request(method, path, headers={name.replace("_", "-"): value for name, value in headers.items()})
+                response = connection.getresponse()
+                return response.status, dict(response.getheaders()), response.read()
+            finally:
+                connection.close()
+
+        content = str(BUILD["assets/app.0123.js"]).encode()
+        status, zipped, body = ask("/assets/app.0123.js", Accept_Encoding="gzip, deflate, br")
+        assert (status, zipped["Content-Encoding"], gzip.decompress(body)) == (200, "gzip", content)
+        assert int(zipped["Content-Length"]) == len(body) < len(content) and zipped["Content-Type"] == "text/javascript; charset=utf-8"
+        # A client that takes no gzip gets the file as it reads, under another tag.
+        status, plain, body = ask("/assets/app.0123.js", Accept_Encoding="identity")
+        assert (status, plain.get("Content-Encoding"), body) == (200, None, content)
+        assert plain["ETag"] != zipped["ETag"]
+        # A page loaded again is sent nothing it holds, and a HEAD nothing at all.
+        for headers in ({"Accept_Encoding": "gzip", "If_None_Match": zipped["ETag"]}, {"Accept_Encoding": "identity", "If_None_Match": plain["ETag"]}):
+            status, answered, body = ask("/assets/app.0123.js", **headers)
+            assert (status, body, answered["Vary"]) == (304, b"", "Accept-Encoding") and "Content-Encoding" not in answered
+        for taken, answered in (("br, gzip;q=0.5", True), ("gzip;q=0, identity", False), ("gzip; q=0.00", False), ("GZIP", True)):
+            assert ("Content-Encoding" in ask("/assets/app.0123.js", Accept_Encoding=taken)[1]) is answered, taken
+        status, answered, body = ask("/assets/app.0123.js", "HEAD", Accept_Encoding="gzip")
+        assert (status, answered["Content-Length"], body) == (200, zipped["Content-Length"], b"")
+        assert ask("/assets/logo.png", Accept_Encoding="gzip")[2] == BUILD["assets/logo.png"]
+        # The page at both its addresses, whatever its query says.
+        for path in ("/", "/index.html", "/?viewer=true&viewerId=viewer-1&viewerToken=secret-1"):
+            assert ask(path)[2].decode() == BUILD["index.html"], path
+        for path in ("/assets/none.js", f"/{LIST}"):
+            assert ask(path)[0] == 404, path
+        # A file that can no longer be had is an answer that says so.
+        site.publish({**BUILD, "assets/app.0123.js.map": "{}"}, build_id="build-2", offline=NEEDED)
+        status, _, body = ask("/assets/app.0123.js.map")
+        assert status == 503 and b"Start the viewer again" in body
+    finally:
+        server.stop()
+
+
+def test_a_running_server_answers_by_the_build_it_started_with(site: WebSite, tmp_path: Path) -> None:
+    server = _serving_the_conformance_build(site, tmp_path)
     server.start_background()
     isolated = {name: [value] for name, value in ISOLATION_CONFORMANCE["isolationHeaders"].items()}
+    listed, other = "/assets/auth/google.html", "/assets/auth/callback.html"
     try:
-        listed = "/" + unisolated[0]
-        other = "/assets/auth/callback.html"
+        site.publish({**site.files()[0], other[1:]: "new"}, build_id="build-2", pages=[other[1:], "index.html"], offline=[])
+        web_cache.ensure_web_ui_cached(cache_dir=tmp_path / "web", source_url=site.url, show_progress=False)
         assert _isolation_headers_sent(_answer(server, "GET", listed)[1]) == {}
         for path in (other, "/"):
             assert _isolation_headers_sent(_answer(server, "GET", path)[1]) == isolated, path
-
-        # The source publishes another build, whose inventory lists the other
-        # page and the app's own: a listed page is left out at every address
-        # that serves it, the root among them.
-        _install_fetch_fixture(
-            monkeypatch, build_id="build-1", assets=assets, pages_without_isolation_headers=(other[1:], "index.html")
-        )
-        web_cache.ensure_web_ui_cached(
-            cache_dir=tmp_path / "cache", source_url="https://viewer.example", force=True, show_progress=False
-        )
-        assert _isolation_headers_sent(_answer(server, "GET", listed)[1]) == isolated
-        for path in (other, "/", "/index.html", "/?viewer=true"):
-            assert _isolation_headers_sent(_answer(server, "HEAD", path)[1]) == {}, path
-
-        (tmp_path / "cache" / "cellucid-web-assets.json").unlink()
-        status, headers = _answer(server, "GET", "/")
-        assert status == 500
-        assert _isolation_headers_sent(headers) == isolated
     finally:
         server.stop()
 
 
-def test_cache_cleanup_failure_is_propagated(monkeypatch, tmp_path: Path) -> None:
-    from cellucid.web_cache import clear_web_cache
-
-    cache_dir = tmp_path / "cache"
-    cache_dir.mkdir()
-    (cache_dir / "index.html").write_text("old", encoding="utf-8")
-
-    monkeypatch.setattr(
-        "cellucid.web_cache._remove_web_cache_dir",
-        mock.Mock(side_effect=OSError("cannot remove cache")),
-    )
-    with pytest.raises(OSError, match="cannot remove cache"):
-        clear_web_cache(cache_dir=cache_dir)
+def test_a_start_that_cannot_have_the_app_leaves_no_server(tmp_path: Path) -> None:
+    server = _anndata_server(quiet=True, web_source_url="http://127.0.0.1:9", web_cache_dir=tmp_path / "web")
+    with refused("web-app-unavailable"):
+        server.start_background()
+    assert server._server is None
+    assert server.is_running() is False
 
 
-def test_an_asset_is_verified_once_per_version_not_on_every_request(monkeypatch, tmp_path: Path) -> None:
-    """Hashing every asset on every request would put seconds before a first
-    frame (measured: 26_decisions_served_store_and_widgets.md)."""
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    _install_fetch_fixture(monkeypatch, build_id="build-1", assets=assets)
-    cache_dir = tmp_path / "cache"
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False
-    )
-    hashed: list[str] = []
-    loaded: list[Path] = []
-    verify, load = web_cache._verify_asset_bytes, web_cache._load_cached_inventory
-    monkeypatch.setattr(web_cache, "_verify_asset_bytes", lambda asset, data: (hashed.append(asset.path), verify(asset, data)))
-    monkeypatch.setattr(web_cache, "_load_cached_inventory", lambda path, **kw: (loaded.append(path), load(path, **kw))[1])
-    for _ in range(5):
-        assert web_cache.read_cached_web_asset(cache_dir, "assets/js/app.js")[0] == assets["assets/js/app.js"][0]
-    assert hashed == ["assets/js/app.js"]
-    assert len(loaded) == 1
-    # A replaced file is a new version: checked again, and refused when wrong.
-    target = cache_dir / "assets" / "js" / "app.js"
-    target.unlink()
-    target.write_bytes(b"x" * len(assets["assets/js/app.js"][0]))
-    with pytest.raises(ValueError, match="sha256"):
-        web_cache.read_cached_web_asset(cache_dir, "assets/js/app.js")
-
-
-def test_an_asset_rewritten_in_place_with_its_time_put_back_is_checked_again(
-    monkeypatch, tmp_path: Path
+def test_a_server_says_which_copy_it_serves_and_a_kept_one_even_when_quiet(
+    site: WebSite, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Size, modification time and inode survive a rewrite in place whose time
-    is restored; the status-change time does not, so the asset is checked again."""
-    import os
-
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    _install_fetch_fixture(monkeypatch, build_id="build-1", assets=assets)
-    cache_dir = tmp_path / "cache"
-    web_cache.ensure_web_ui_cached(
-        cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False
-    )
-    good = assets["assets/js/app.js"][0]
-    assert web_cache.read_cached_web_asset(cache_dir, "assets/js/app.js")[0] == good
-    target = cache_dir / "assets" / "js" / "app.js"
-    before = target.stat()
-    with target.open("r+b") as file:
-        file.write(b"x" * len(good))
-    os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
-    after = target.stat()
-    assert (after.st_size, after.st_mtime_ns, after.st_ino) == (before.st_size, before.st_mtime_ns, before.st_ino)
-    with pytest.raises(ValueError, match="sha256"):
-        web_cache.read_cached_web_asset(cache_dir, "assets/js/app.js")
-
-
-def test_a_cache_of_the_published_build_is_used_without_downloading_it_again(monkeypatch, tmp_path: Path) -> None:
-    """Every server start reads the source's inventory; when the cache holds that
-    very build, verified file by file, nothing else is downloaded."""
-    from cellucid import web_cache
-
-    cache_dir = tmp_path / "cache"
-    calls = _install_fetch_fixture(monkeypatch, build_id="build-1", assets=_asset_payloads("build-1"))
-    web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False)
-    before = _cache_snapshot(cache_dir)
-    calls.clear()
-    summary = web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False)
-    assert calls == ["cellucid-web-assets.json"]
-    assert (summary.downloaded_files, summary.downloaded_bytes, summary.skipped_files) == (0, 0, 3)
-    assert _cache_snapshot(cache_dir) == before
-
-    # A cached file that no longer verifies is not trusted: the build is staged
-    # again, the damaged file downloaded and the intact ones copied.
-    (cache_dir / "assets/css/main.css").write_bytes(b"damaged")
-    calls.clear()
-    summary = web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False)
-    assert calls == ["cellucid-web-assets.json", "assets/css/main.css"]
-    assert (summary.downloaded_files, summary.skipped_files) == (1, 2)
-    assert _cache_snapshot(cache_dir) == before
-
-
-def test_a_new_build_downloads_only_the_files_it_changed(monkeypatch, tmp_path: Path) -> None:
-    from cellucid import web_cache
-
-    cache_dir = tmp_path / "cache"
-    _install_fetch_fixture(monkeypatch, build_id="build-1", assets=_asset_payloads("build-1"))
-    web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False)
-    new_assets = _asset_payloads("build-2")
-    calls = _install_fetch_fixture(monkeypatch, build_id="build-2", assets=new_assets)
-    summary = web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False)
-    assert calls[0] == "cellucid-web-assets.json"
-    assert sorted(calls[1:]) == ["assets/js/app.js", "index.html"]
-    changed = sum(len(new_assets[path][0]) for path in ("assets/js/app.js", "index.html"))
-    assert (summary.build_id, summary.downloaded_files, summary.downloaded_bytes, summary.skipped_files) == ("build-2", 2, changed, 1)
-    assert web_cache.verify_web_ui_cache(cache_dir, expected_source_url="https://viewer.example").build_id == "build-2"
-    for path, (payload, _content_type) in new_assets.items():
-        assert (cache_dir / path).read_bytes() == payload
-
-
-def test_a_build_is_downloaded_several_files_at_once(monkeypatch, tmp_path: Path) -> None:
-    """Fetched one after the other, a build of over a thousand files takes
-    minutes (measured: 26_decisions_served_store_and_widgets.md). Here every
-    download waits until another is in flight with it, which one at a time
-    never is."""
-    import threading
-
-    from cellucid import web_cache
-
-    assets = _asset_payloads("build-1")
-    _install_fetch_fixture(monkeypatch, build_id="build-1", assets=assets)
-    fetch = web_cache._fetch_web_response
-    together = threading.Barrier(2, timeout=10)
-    in_flight = {"now": 0, "most": 0}
-    lock = threading.Lock()
-
-    def overlapping(*, source_url: str, asset_path: str, timeout: float):
-        if asset_path == web_cache.WEB_ASSET_INVENTORY_FILENAME:
-            return fetch(source_url=source_url, asset_path=asset_path, timeout=timeout)
-        with lock:
-            in_flight["now"] += 1
-            in_flight["most"] = max(in_flight["most"], in_flight["now"])
-        if asset_path != "index.html":
-            together.wait()
-        with lock:
-            in_flight["now"] -= 1
-        return fetch(source_url=source_url, asset_path=asset_path, timeout=timeout)
-
-    monkeypatch.setattr(web_cache, "_fetch_web_response", overlapping)
-    web_cache.ensure_web_ui_cached(cache_dir=tmp_path / "cache", source_url="https://viewer.example", force=True, show_progress=False)
-    assert in_flight["most"] >= 2
-
-
-def test_offline_a_verified_cache_is_served_and_anything_else_says_what_is_missing(monkeypatch, tmp_path: Path) -> None:
-    """Offline start parity with the R package: the source cannot be
-    read; a cache whose every file matches its inventory is served, an
-    unverified one or none is refused with the shared words."""
-    from cellucid import web_cache
-
-    cache_dir = tmp_path / "cache"
-    _install_fetch_fixture(monkeypatch, build_id="build-1", assets=_asset_payloads("build-1"))
-    web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False)
-
-    def offline(*, source_url: str, asset_path: str, timeout: float):
-        raise OSError("Network is unreachable")
-
-    monkeypatch.setattr(web_cache, "_fetch_web_response", offline)
-    summary = web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False)
-    assert (summary.build_id, summary.unreachable, summary.downloaded_files) == ("build-1", "Network is unreachable", 0)
-    assert web_cache.WEB_APP_OFFLINE_NOTICE.format(source=summary.source_url, build_id=summary.build_id) == (
-        "Could not reach https://viewer.example; serving the cached web app (build build-1)."
-    )
-
-    (cache_dir / "assets/js/app.js").write_bytes(b"changed")
-    with pytest.raises(RuntimeError) as unverified:
-        web_cache.ensure_web_ui_cached(cache_dir=cache_dir, source_url="https://viewer.example", force=True, show_progress=False)
-    assert str(unverified.value).startswith(
-        "The Cellucid web app could not be downloaded from https://viewer.example (Network is unreachable), "
-        f"and the copy cached in {cache_dir} does not check out ("
-    )
-    assert "assets/js/app.js" in str(unverified.value)
-    assert str(unverified.value).endswith(
-        "Connect to the internet once, or set web_cache_dir to a folder that holds a verified build."
-    )
-
-    with pytest.raises(RuntimeError) as missing:
-        web_cache.ensure_web_ui_cached(cache_dir=tmp_path / "none", source_url="https://viewer.example", force=True, show_progress=False)
-    assert str(missing.value) == (
-        "The Cellucid web app could not be downloaded from https://viewer.example (Network is unreachable), "
-        f"and no copy of it is cached in {tmp_path / 'none'}. "
-        "Connect to the internet once, or set web_cache_dir to a folder that holds a verified build."
-    )
-
-
-def test_a_server_started_offline_says_it_serves_the_cached_build_even_when_quiet(monkeypatch, tmp_path: Path) -> None:
     printed: list[str] = []
-    monkeypatch.setattr("cellucid.anndata_server.console_print", lambda *values, **_: printed.append(" ".join(map(str, values))))
-    monkeypatch.setattr(
-        "cellucid.web_cache.ensure_web_ui_cached",
-        lambda **kwargs: _established(kwargs, unreachable="Network is unreachable"),
-    )
-    server = _anndata_server(quiet=True, serve_web_ui=True, web_source_url="https://viewer.example", web_cache_dir=tmp_path / "web-cache")
-    server.start_background()
-    try:
-        assert any(
-            "Could not reach https://viewer.example; serving the cached web app (build build-1)." in line for line in printed
-        )
-    finally:
+    for name in ("cellucid.anndata_server.console_print", "cellucid._server_base.console_print"):
+        monkeypatch.setattr(name, lambda *values, **_: printed.append(" ".join(map(str, values))))
+
+    def said(**options: object) -> str:
+        printed.clear()
+        server = _anndata_server(host="127.0.0.1", web_source_url=site.url, web_cache_dir=tmp_path / "web", **options)
+        server.start_background()
         server.stop()
+        return "\n".join(printed)
+
+    told = said(quiet=False)
+    assert f"checking the copy of {site.url}" in told and "Web app ready" in told
+    assert said(quiet=True) == ""
+    site.publish(BUILD, build_id="build-2", offline=NEEDED, missing=[LIST])
+    reason = f"{site.url}/{LIST} answered HTTP 404 Not Found"
+    assert web_cache.WEB_APP_KEPT_NOTICE.format(source=site.url, reason=reason, build_id="build-1") in said(quiet=True)
+    site.publish(BUILD, build_id="build-3", offline=NEEDED)
+    monkeypatch.setattr(web_cache, "_write_whole", mock.Mock(side_effect=OSError("no room")))
+    assert web_cache.WEB_APP_UNKEPT_NOTICE.format(cache_dir=tmp_path / "web", reason="no room") in said(quiet=True)
+
+
+def test_cache_cleanup_failure_is_propagated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "web").mkdir()
+    failure = OSError("cannot remove cache")
+    monkeypatch.setattr("cellucid.web_cache._remove_web_cache_dir", mock.Mock(side_effect=failure))
+    with pytest.raises(OSError) as raised:
+        web_cache.clear_web_cache(cache_dir=tmp_path / "web")
+    assert raised.value is failure

@@ -1,24 +1,97 @@
-# Connect Claude or ChatGPT
+# Use Cellucid in your AI app
 
-**Audience:** everyone who uses Claude or ChatGPT
-**Time:** 5 minutes, once
+**Audience:** everyone who uses Claude, ChatGPT or another AI app
+**Time:** two minutes, once
 **What you'll learn:**
-- How to add Cellucid as a connector in Claude or ChatGPT
-- How to approve, list and remove connections
+- How your app gets Cellucid, and what to ask it then
+- How to approve, list and remove what works in your tab
 - What the relay carries, and what it keeps
 
 ---
 
-## What it is
+(your-ai-app)=
+## Your app
 
-Claude and ChatGPT (on the web, on the desktop and on a phone) can work in
-the Cellucid tab you have open, in this browser: read the open dataset,
-color, filter, highlight, run analyses and explain what they find. They
-reach the tab through the **Cellucid relay**, a small service that passes
-their requests to your tab and the answers back. No account, no key and no
-extra software are needed.
+In Cellucid, open **Agents** in the sidebar (below **State**). Under **Your AI
+app**, choose the one you have, press its button once, and ask it what stands
+below. You need no API key.
 
-The address to add is the **connector address**:
+| Your app | Once | What it needs |
+|---|---|---|
+| **Works in the Cellucid tab you have open** | | |
+| Claude (web, phone) | **Add to Claude**: press **Add** there, then [**Allow**](#approve-it-once) here | Any Claude plan; Free takes one connector of your own. On Team and Enterprise an owner adds it first |
+| ChatGPT (web, phone) | **Copy the address** and add it in ChatGPT as a connector, then [**Allow**](#approve-it-once) here | A ChatGPT plan that lets you add a connector of your own |
+| **Works on the files of your computer** | | |
+| Claude on this computer | **Get the extension**, open the file, **Install** ([below](#claude-on-this-computer)) | Claude Desktop. An organization can switch extensions off |
+| ChatGPT on this computer | **Open ChatGPT**, and send [the request](#every-other-app) that is written there | The ChatGPT desktop app |
+| Claude Code | **Open Claude Code**, and send the request | A paid Claude plan, or an Anthropic Console account |
+| Codex | **Copy request**, and send it | A ChatGPT account, or an OpenAI API key |
+| VS Code | **Copy request**, and send it in the chat | GitHub Copilot in VS Code |
+| Grok Build (formerly Cursor) | **Open Grok Build**, and send the request | A Grok Build account |
+| Another app | **Copy request**, and send it | An app that can run commands on this computer |
+
+Then ask, in a new chat. An app that works on your files takes the name of one,
+wherever you keep it:
+
+> Using Cellucid, analyze pbmc.h5ad.
+
+An app that works in your tab sees what you see:
+
+> What do you see in Cellucid?
+
+Claude and ChatGPT can have both: the connector for the tab, and Cellucid on your
+computer for files.
+
+What an app reads of your data goes to its AI provider
+({doc}`03_permissions_and_what_agents_see`). Do not let an AI app work on data that name a patient.
+
+---
+
+## On your files
+
+The app opens the file with Cellucid on your computer, without a window unless you
+ask for one, and puts figures, tables, a methods text and the session into a folder
+`cellucid-results`. The files stay on your computer.
+
+(claude-desktop-extension)=
+### Claude on this computer
+
+1. Download [cellucid.mcpb](https://www.cellucid.com/cellucid.mcpb) and open it.
+2. Choose the folders with your data (Documents and Downloads, unless you change
+   them) and press **Install**.
+3. Ask: "Using Cellucid, analyze pbmc.h5ad."
+
+The results go into the first of the folders. The first start fetches Cellucid, some
+400 MB; every start takes the newest release it can reach. To change the folders
+later: **Settings › Extensions › Cellucid**, then quit Claude and open it again.
+
+(agent-plugin)=
+### Every other app
+
+An app that can run commands sets Cellucid up itself. This is the request the button
+writes or copies:
+
+> Set up Cellucid in this app: it analyzes single-cell data on my computer. Follow https://www.cellucid.com/setup.md. It installs uv (from Astral) and the Cellucid plugin (from the Theis lab, on GitHub), and fetches about 400 MB. Ask me before each.
+
+The app asks you before each installation, and says when to quit it and open it again.
+You need not say where a file is: Cellucid looks for its name in your downloads, your
+documents, on your desktop and in your home folder, on your computer only, and asks you
+before it opens the file.
+Where a button opens nothing, **Copy request** and send it in a new chat.
+
+Which folders it may use, how to watch it in a window, its options and how to set it up
+by hand: {doc}`../../python_package/d_viewing_apis/18_local_agents_mcp`. For an R
+session's own viewer: {doc}`../../r_package/d_viewing_loading/09_local_agents_mcp`.
+
+---
+
+## In your tab
+
+Claude and ChatGPT, on the web, in their desktop apps and on a phone, can work in the
+Cellucid tab you have open in this browser: read the open dataset, color, filter,
+highlight, run analyses and explain what they find. They reach the tab through the
+**Cellucid relay**, a small service that passes their requests to your tab and the
+answers back, at the **connector address**:
 
 ```text
 https://mcp.cellucid.com
@@ -27,31 +100,20 @@ https://mcp.cellucid.com
 Every Cellucid tab of this browser shares the connection; a request goes to
 the tab you used last.
 
----
+### Approve it once
 
-## Set it up
-
-The **Agents** section of the sidebar (below **State**) holds **Claude and
-ChatGPT**:
-
-- a status line that follows the link: *Not connected yet*, *Ready · no
-  agent yet*, *Claude connected*, *Offline · retrying in …* (it reconnects by
-  itself when the network is back), or *Reload the page to reconnect.* (the
-  page and the relay were updated separately);
-- **Connector address** with **Copy**;
-- **Connect code** with **Connect**;
-- **Permissions** with **Change…** ({doc}`03_permissions_and_what_agents_see`);
-- **Manage…**.
-
-1. **Copy** the connector address and add it as a custom connector: in
-   Claude, **Customize › Connectors › Add custom connector**; in ChatGPT, as
-   a custom connector.
-2. Claude or ChatGPT opens a page with a **code** and **Open Cellucid to
+1. Claude or ChatGPT opens a page with a **code** and **Open Cellucid to
    approve**, in your browser. That link opens Cellucid in the same browser
-   (straight to the question, without the welcome screen) and asks
+   (straight to the question, without the start window) and asks
    **Connect Claude?**.
-3. Check that the code matches the one on the page that asked, and **Allow**.
+2. Check that the code matches the one on the page that asked, and **Allow**.
    **Deny**, or closing the dialog, sends the request away.
+
+While Claude or ChatGPT on the web or a phone is chosen under **Your AI app**, the
+panel also has a line that follows the link (*Not connected yet*, *Ready · no agent
+yet*, *Claude connected*, *Offline · retrying in …*; it reconnects by itself when the
+network is back), **Connect code** and **Manage…**. **Permissions** are there for every
+app ({doc}`03_permissions_and_what_agents_see`).
 
 **Only the browser that shows the waiting page can approve it.** The page
 leaves a short-lived cookie for the relay in that browser, and Cellucid's
@@ -91,7 +153,7 @@ asked for goes on running or reaches it.
 
 ## What the agent can do, and what you see
 
-The connector's tools are Cellucid's actions, the same as the chat bar's:
+In your tab, the connector's tools are Cellucid's actions, the same as the chat bar's:
 read the dataset (fields, categories, genes, summaries, the history), color,
 filter, highlight, make fields, run analyses, move the camera, take a picture
 of the view, move through and edit the history, list and open datasets.
@@ -113,6 +175,10 @@ of the view, move through and edit the history, list and open datasets.
   bar's agent is with your next message ({doc}`01_chat_bar`): steps by their
   labels, another history by its name. The tab keeps what each connection
   last saw, so a reload keeps it too.
+- **The tab you used last answers.** With several Cellucid tabs open, an agent's
+  next call goes to the one you used last. Its first answer from that tab names
+  the dataset and says that it is another tab than before, so the agent can ask
+  you which one you mean.
 - **The switch applies.** A dataset set to **Agents see names and summaries
   only** is guarded for connected agents exactly as for the chat; the notice
   of what agents send appears the first time a connected agent acts on a
@@ -134,7 +200,7 @@ of the view, move through and edit the history, list and open datasets.
   you give: a built-in sample, one of **My datasets**, a link, an accession
   (GSE123456, a DOI) or a Cellucid server. The open dataset's history stays
   kept. A link, accession or server you have not seen in this tab (typed or
-  pasted into the address bar or the chat, open now, or in **My datasets**)
+  pasted into the address bar or the chat, opened in this tab, or in **My datasets**)
   is asked about first, before anything of it is requested: an agent misled
   by text it read could otherwise make your tab send what it read to any
   host ({ref}`agents-unseen-links`). It also asks before downloading a whole
@@ -147,8 +213,8 @@ of the view, move through and edit the history, list and open datasets.
 
 **The view card.** Where the app shows MCP Apps (Claude on the web and
 desktop, ChatGPT), every picture an agent takes, of your view
-(`view_picture`) or of a plot (`analysis_picture`: an analysis's plot or a
-computed result's plot), and a dataset opened (`dataset_open`) come with a
+(`view_picture`; of your figure page with `source: "page"`) or of a plot
+(`analysis_picture`: an analysis's plot or a computed result's plot), and a dataset opened (`dataset_open`) come with a
 card (`ui://cellucid/view`): the picture, headed by the plot's title or the
 dataset's name, the step it was taken after, named as the chat's figure cards
 name it (under names and summaries only, without the numbers the switch
@@ -204,5 +270,5 @@ The full list of what is kept where is in
 
 - {doc}`03_permissions_and_what_agents_see`
 - {doc}`01_chat_bar`: the same agents inside the tab, with your own key
-- Claude Code, Claude Desktop or Cursor with a notebook's viewer, no relay:
+- A notebook's viewer, or a script's, driven by an app on your computer:
   {doc}`../../python_package/d_viewing_apis/18_local_agents_mcp`

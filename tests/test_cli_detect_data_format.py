@@ -212,14 +212,13 @@ def test_cli_does_not_reclassify_import_error_by_message_text(
             "cli-fixture",
         ]
     )
+    unrelated = ImportError("pip install zarr is unrelated text")
     with (
-        mock.patch(
-            "cellucid.anndata_server._serve_viewer",
-            side_effect=ImportError("pip install zarr is unrelated text"),
-        ),
-        pytest.raises(ImportError, match="unrelated text"),
+        mock.patch("cellucid.anndata_server._serve_viewer", side_effect=unrelated),
+        pytest.raises(ImportError) as raised,
     ):
         _run_serve(args)
+    assert raised.value is unrelated
 
 
 def test_cli_forwards_every_repeated_allowed_host_to_the_anndata_server(

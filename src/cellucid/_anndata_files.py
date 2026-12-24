@@ -10,7 +10,8 @@ what it is, and serves its bytes:
 - an ``.h5ad`` file, or a Zarr store packed into one ``.zip``, is one file read
   with ``Range`` requests;
 - a Zarr store folder is read key by key; a key that does not exist is a 404,
-  which a Zarr reader takes as "absent" (an unwritten chunk is its fill value).
+  which a Zarr reader takes as "absent" (an unwritten chunk is its fill value,
+  unless its array says every chunk is stored: then it is missing).
   A browser cannot list a folder, so the store must carry consolidated
   metadata; when it does not, the server builds it in memory from the store's
   own metadata files and answers it in place of the missing document.
@@ -24,21 +25,35 @@ elements -- metadata only, never an array), finds arrays stored with a codec
 the browser's reader does not decode, and builds missing consolidated
 metadata. (An AnnData or MuData object, and a file not in priority order, are
 served by :mod:`cellucid._served_store`.)
+
+An HDF5 file is opened here alone (:func:`open_hdf5`). HDF5 lets a file name
+other files as the place of its data, which its library opens unasked, and a
+downloaded file could so bring what else is on this computer into the viewer
+and to an agent: a file that does is refused, as the browser's reader refuses
+such an element.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import zipfile
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, lru_cache
 from importlib import resources
+from itertools import product
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import quote, urlparse
+
+from ._addresses import CELLUCID_WEB_URL
+from ._contracts import ArgumentError
+from ._file_versions import path_version
+from ._plural import plural
 
 if TYPE_CHECKING:
     import anndata
@@ -47,17 +62,6 @@ AnnDataLayout = Literal["file", "zip", "folder"]
 
 #: The version of ``input_formats.json`` this module reads.
 INPUT_FORMATS_SCHEMA = 1
-
-
-class RefusedFormatError(ValueError):
-    """A file of a format the registry recognizes but Cellucid never opens.
-
-    Its message is the registry's ``refusal`` (the route that converts the
-    file), or, for one of Cellucid's own files (a ``.cellucid-session`` or
-    ``.cellucid-library`` file, the registry's ``cellucidFiles``), its
-    ``said`` sentence: what it is and where it goes. The words are the ones
-    the web app and cellucid-r use for the same file.
-    """
 
 
 @cache
@@ -108,6 +112,18 @@ def _format_of_name(name: str, layouts: tuple[str, ...]) -> tuple[dict[str, Any]
     return None if best is None else (best[0], best[1])
 
 
+def name_without_ending(name: str, *, folder: bool) -> str | None:
+    """A dataset's name without the ending of its format (``pbmc`` of
+    ``pbmc.zarr.zip``), or None where the name says no format."""
+    named = _format_of_name(name, ("folder",) if folder else ("file", "zip"))
+    return None if named is None else name[: -len(_name_ending(name, *named))]
+
+
+def ends_as_a_dataset(name: str) -> bool:
+    """Whether a name ends as a dataset's file, archive or folder does."""
+    return _format_of_name(name, ("file", "zip", "folder")) is not None
+
+
 def _layout_of_head(head: bytes) -> tuple[str, str] | None:
     """The layout and container a file's first bytes carry the signature of."""
     for signature in input_formats()["signatures"]:
@@ -139,7 +155,7 @@ def openable_files_text() -> str:
     file, a .loom file, ... or a .zarr.zip archive" -- the web app's
     ``openableNamesText({layouts: ['file', 'zip']})`` (``data/input-formats.js``),
     one phrase per format and layout by its usual name endings (each that
-    stands alone, shortest first, joined by ``/``: ``.rda/.rdata``; ``.rds``,
+    stands alone, shortest first, joined by ``/``: ``.rda/.robj/.rdata``; ``.rds``,
     never the compressed copy's ``.rds.gz``; ``.zip`` left out beside
     ``.zarr.zip``, which ends with it), a format recognized only to be
     refused (h5Seurat) left out. cellucid-r's
@@ -179,8 +195,8 @@ class AnnDataStore:
         The resolved file or folder.
     kind
         The input format id (``input_formats.json``): ``"h5ad"``, ``"zarr"``,
-        ``"h5mu"``, ``"mudata-zarr"``, ``"loom"``, ``"tenx-h5"``,
-        ``"tenx-outs"``, ``"rds"``, ``"rda"``, ``"mtx"``, ...
+        ``"h5mu"``, ``"mudata-zarr"``, ``"spatialdata"``, ``"loom"``, ``"tenx-h5"``,
+        ``"tenx-outs"``, ``"xenium-outs"``, ``"rds"``, ``"rda"``, ``"mtx"``, ...
     layout
         ``"file"`` (one file read as it is), ``"zip"`` (a zipped Zarr store)
         or ``"folder"`` (a Zarr store folder, or a folder of files such as a
@@ -236,7 +252,9 @@ def _zip_store_root(path: Path) -> str | None:
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
     except (OSError, zipfile.BadZipFile) as error:
-        raise ValueError(f"{path.name} is not a readable ZIP archive: {error}") from error
+        if isinstance(error, OSError) and error.filename is not None:
+            raise  # The operating system did not open it: that says nothing of the archive.
+        raise ArgumentError("file-store-damaged", f"{path.name} is not a readable ZIP archive: {error}") from error
     roots: list[PurePosixPath] = []
     for name in names:
         member = PurePosixPath(name)
@@ -255,8 +273,8 @@ def _root_encoding(attributes: Mapping[str, Any]) -> str | None:
     return None if text is None else text.lower()
 
 
-def _zarr_root_encoding(read: Any) -> str | None:
-    """The root group's ``encoding-type`` of a Zarr store, from its metadata.
+def _zarr_root_attributes(read: Callable[[str], bytes | None]) -> dict[str, Any]:
+    """The root group's attributes of a Zarr store, from its metadata; none where it cannot be read.
 
     ``read(key)`` returns the bytes of one store key, or None.
     """
@@ -267,15 +285,88 @@ def _zarr_root_encoding(read: Any) -> str | None:
         try:
             document = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
+            return {}
+        attributes = document.get("attributes", {}) if key == _ZARR_V3_METADATA_FILE and isinstance(document, dict) else document
+        return attributes if isinstance(attributes, dict) else {}
+    return {}
+
+
+def _zarr_kind(read: Callable[[str], bytes | None]) -> str:
+    """``mudata-zarr`` for a MuData root, ``spatialdata`` for a SpatialData one, else the AnnData Zarr format.
+
+    A SpatialData root says so (``spatialdata_attrs``), or it keeps tables and
+    is no AnnData: the web app's rule (``views/spatialdata.js``). ``read(key)``
+    returns the bytes of one store key, or None.
+    """
+    attributes = _zarr_root_attributes(read)
+    if _root_encoding(attributes) == "mudata":
+        return "mudata-zarr"
+
+    def holds(name: str) -> bool:
+        return any(read(f"{name}/{document}") is not None for document in (_ZARR_V3_METADATA_FILE, ".zgroup", ".zarray"))
+
+    if "spatialdata_attrs" in attributes or (holds("tables") and not any(map(holds, ("obs", "var", "X")))):
+        return "spatialdata"
+    return str(_format_of_container("zarr", "folder")["id"])
+
+
+def _outside_hdf5(file: Any) -> str | None:
+    """The first element of an open HDF5 file whose data is in another file,
+    in the web reader's words (``formats/hdf5/nodes.js``, ``read-plan.js``),
+    or None. Every link is looked at and none followed, and no value is read."""
+    import h5py
+
+    def look(name: bytes, link: Any) -> str | None:
+        path = f"/{name.decode('utf-8', 'surrogateescape')}"
+        if link.type == h5py.h5l.TYPE_SOFT:
+            return None  # A path in this file.
+        if link.type == h5py.h5l.TYPE_EXTERNAL:
+            elsewhere, inner = (part.decode("utf-8", "surrogateescape") for part in file.id.links.get_val(name))
+            return f"{path} is an external link to '{inner}' in the file '{elsewhere}'; this reader reads one file at a time"
+        if link.type != h5py.h5l.TYPE_HARD:
+            return f"{path} is a user-defined link (type {link.type}), which this reader cannot follow"
+        node = h5py.h5o.open(file.id, name)
+        if not isinstance(node, h5py.h5d.DatasetID):
             return None
-        attributes = document.get("attributes", {}) if key == _ZARR_V3_METADATA_FILE else document
-        return _root_encoding(attributes) if isinstance(attributes, dict) else None
-    return None
+        made = node.get_create_plist()
+        if made.get_external_count() > 0:
+            return f"{path} keeps its data in separate external files, which this reader does not read"
+        # "." is the file itself.
+        if made.get_layout() == h5py.h5d.VIRTUAL and any(made.get_virtual_filename(at) != "." for at in range(made.get_virtual_count())):
+            return f"{path} is a virtual dataset (its data is mapped from other datasets), which this reader does not read"
+        return None
+
+    said: str | None = file.id.links.visit(look, info=True)
+    return said
 
 
-def _zarr_kind(encoding: str | None) -> str:
-    """``mudata-zarr`` for a MuData root, else the AnnData Zarr format."""
-    return "mudata-zarr" if encoding == "mudata" else _format_of_container("zarr", "folder")["id"]
+@lru_cache(maxsize=64)
+def _outside_hdf5_of(path: Path, version: tuple[int, str]) -> str | None:
+    """:func:`_outside_hdf5` of one version of a file, looked through once."""
+    import h5py
+
+    with h5py.File(path, "r") as file:
+        try:
+            return _outside_hdf5(file)
+        except (KeyError, RuntimeError, ValueError) as error:
+            # A link or an object of it that cannot be looked at: the file is damaged, as one that does not open is.
+            raise OSError(str(error)) from error
+
+
+def require_one_file(path: Path) -> None:
+    """Refuse an HDF5 file that keeps an element's data in another file
+    (``file-hdf5-outside``), before a library that follows it reads it."""
+    said = _outside_hdf5_of(path, path_version(path))
+    if said is not None:
+        raise ArgumentError("file-hdf5-outside", f"{path.name} is not read: {said}. Write it again with all its data in the one file.")
+
+
+def open_hdf5(path: Path, **options: Any) -> Any:
+    """An HDF5 file open for reading, all of whose data is in it (:func:`require_one_file`)."""
+    import h5py
+
+    require_one_file(path)
+    return h5py.File(path, "r", **options)
 
 
 def _hdf5_kind(path: Path, named: dict[str, Any]) -> str:
@@ -285,10 +376,8 @@ def _hdf5_kind(path: Path, named: dict[str, Any]) -> str:
     and h5Seurat files do not, so for those the name decides (the browser
     then checks the layout itself).
     """
-    import h5py
-
     try:
-        with h5py.File(path, "r") as file:
+        with open_hdf5(path) as file:
             encoding = _root_encoding(file.attrs)
     except OSError:
         # Not readable as HDF5 here: the browser, which reads it, says why.
@@ -373,25 +462,34 @@ def classify_anndata_path(path: str | Path) -> AnnDataStore:
     Raises
     ------
     FileNotFoundError
-        When nothing exists at ``path``.
-    RefusedFormatError
-        When ``path`` is a format Cellucid recognizes but never opens (an
-        h5Seurat file): the message says how to convert it; or one of
-        Cellucid's own files (a ``.cellucid-session`` or ``.cellucid-library``
-        file): the message says what it is and where it goes.
-    ValueError
-        When ``path`` is none of the formats Cellucid reads.
+        When nothing exists at ``path``, or it is an address
+        (``https://``, ``s3://``): the message holds the web app's link to it.
+    ArgumentError
+        When ``path`` is none of the formats Cellucid reads
+        (``argument-file-format``), one it recognizes but never opens (an
+        h5Seurat file, ``argument-file-refused``: the message, the registry's
+        ``refusal``, says how to convert it), or one of Cellucid's own files
+        (a ``.cellucid-session`` or ``.cellucid-library`` file,
+        ``argument-file-own``: its ``said`` sentence, what it is and where it
+        goes). The words are the ones the web app and cellucid-r use for the
+        same file.
     """
     resolved = Path(path).expanduser().resolve()
     if not resolved.exists():
+        address = str(path)
+        if urlparse(address).scheme in ("http", "https", "s3", "gs"):
+            raise FileNotFoundError(
+                f"{address} is an address, and a file or folder of this computer is opened here. Download it first, "
+                f"or open it in the web app: {CELLUCID_WEB_URL}/?data={quote(address, safe='')}"
+            )
         raise FileNotFoundError(f"Nothing exists at {resolved}.")
     own = cellucid_file_of_name(resolved.name)
     if own is not None:
-        raise RefusedFormatError(f"{resolved.name}: {own['said']}")
+        raise ArgumentError("argument-file-own", f"{resolved.name}: {own['said']}")
     if resolved.is_file():
         return _classify_file(resolved)
     if not resolved.is_dir():
-        raise ValueError(f"A path Cellucid opens must be a file or a folder: {resolved}")
+        raise ArgumentError("argument-file-kind", f"A path Cellucid opens must be a file or a folder: {resolved}")
     if (resolved / _ZARR_V3_METADATA_FILE).is_file() or (resolved / ".zgroup").is_file():
         zarr_format = 3 if (resolved / _ZARR_V3_METADATA_FILE).is_file() else 2
 
@@ -400,12 +498,13 @@ def classify_anndata_path(path: str | Path) -> AnnDataStore:
             return candidate.read_bytes() if candidate.is_file() else None
 
         return AnnDataStore(
-            resolved, _zarr_kind(_zarr_root_encoding(read)), "folder", zarr_format=zarr_format
+            resolved, _zarr_kind(read), "folder", zarr_format=zarr_format
         )
     files = _folder_files(resolved)
     kind = folder_format_of_paths([f"{resolved.name}/{file}" for file in files])
     if kind is None or _format_entry(kind)["container"] == "zarr":
-        raise ValueError(
+        raise ArgumentError(
+            "argument-folder-format",
             f"{resolved} is not a folder Cellucid reads: it is not a Zarr store (no "
             f"zarr.json or .zgroup at its root), and holds no file that makes it "
             f"{_folders_named()} (such as matrix.mtx.gz with barcodes.tsv.gz and "
@@ -432,14 +531,15 @@ def _classify_file(resolved: Path) -> AnnDataStore:
     compressed = _compressed_copy_of(resolved.name) if named is None else None
     if compressed is not None:
         # The browser reads a served file in parts; a gzip stream has none.
-        raise ValueError(
+        raise ArgumentError(
+            "argument-file-compressed",
             f"{resolved.name} is a gzip-compressed copy of {compressed['label']}: it cannot be "
             f"read in parts. Decompress it (gunzip {resolved.name}) and serve the "
             "decompressed file. The web app opens the compressed copy itself, from a "
             "link or from this computer, reading it whole once."
         )
     if named is None:
-        raise ValueError(f"{resolved} is not a file Cellucid opens ({openable_files_text()}).")
+        raise ArgumentError("argument-file-format", f"{resolved} is not a file Cellucid opens ({openable_files_text()}).")
     entry, layout = named
     ending = _name_ending(resolved.name, entry, layout)
     width = max(
@@ -454,7 +554,8 @@ def _classify_file(resolved: Path) -> AnnDataStore:
     if layout == "zip":
         root = _zip_store_root(resolved)
         if root is None:
-            raise ValueError(
+            raise ArgumentError(
+                "argument-file-archive-store",
                 f"{resolved.name} holds no Zarr store (no .zgroup, .zmetadata or "
                 "zarr.json). A zipped AnnData store is the store folder "
                 "written by adata.write_zarr, zipped."
@@ -467,7 +568,7 @@ def _classify_file(resolved: Path) -> AnnDataStore:
                 name = f"{prefix}{key}"
                 return archive.read(name) if name in members else None
 
-            kind = _zarr_kind(_zarr_root_encoding(read))
+            kind = _zarr_kind(read)
         return AnnDataStore(resolved, kind, "zip", zip_root=root, ending=".zarr.zip")
     kind = _hdf5_kind(resolved, entry) if entry["container"] == "hdf5" else str(entry["id"])
     refusal = _format_entry(kind).get("refusal")
@@ -475,7 +576,7 @@ def _classify_file(resolved: Path) -> AnnDataStore:
         # A format the registry recognizes but Cellucid never opens (h5Seurat):
         # refused here, in the registry's words, rather than served for the
         # browser to refuse.
-        raise RefusedFormatError(f"{resolved.name}: {refusal}")
+        raise ArgumentError("argument-file-refused", f"{resolved.name}: {refusal}")
     if entry["container"] == "hdf5":
         return AnnDataStore(resolved, kind, "file", ending=_route_ending(resolved, kind, ending))
     return AnnDataStore(resolved, kind, "file", ending=ending)
@@ -557,17 +658,26 @@ def _dataframe(node: Any, label: str) -> tuple[int, frozenset[str]]:
     are its columns.
     """
     if node is None:
-        raise ValueError(f"The AnnData store has no {label} table.")
+        raise ArgumentError("file-breaks-format", f"The AnnData store has no {label} table.")
     if not _is_group(node):
         names = tuple(getattr(node.dtype, "names", None) or ())
         return int(node.shape[0]), frozenset(name for name in names if name != "index")
     index_key = _text(node.attrs.get("_index", "_index"))
     index = _child(node, index_key)
     if index is None or not hasattr(index, "shape"):
-        raise ValueError(f"The AnnData store's {label} table has no index array {index_key!r}.")
+        raise ArgumentError("file-breaks-format", f"The AnnData store's {label} table has no index array {index_key!r}.")
     columns = set(_text_list(node.attrs.get("column-order")))
     columns.update(key for key in node if key not in (index_key, "__categories"))
     return int(index.shape[0]), frozenset(columns)
+
+
+def _obs_fields(root: Any) -> tuple[int, frozenset[str]]:
+    """The cell count and the columns of ``obs`` that are fields, as the viewer lists them: the cells' original
+    positions, which a file in priority order holds beside them, are none."""
+    from .prepare_data._priority import ORIGINAL_POSITION_COLUMN
+
+    n_obs, columns = _dataframe(_child(root, "obs"), "obs")
+    return n_obs, columns - {ORIGINAL_POSITION_COLUMN}
 
 
 def _obsm_widths(node: Any) -> dict[str, int | None]:
@@ -597,7 +707,7 @@ def _group_keys(node: Any) -> frozenset[str]:
 def _contents_of_root(root: Any) -> AnnDataContents:
     from ._source_arrays import stored_element
 
-    n_obs, obs_columns = _dataframe(_child(root, "obs"), "obs")
+    n_obs, obs_columns = _obs_fields(root)
     n_vars, var_columns = _dataframe(_child(root, "var"), "var")
     raw = _child(root, "raw")
     raw_var = _child(raw, "var") if raw is not None and _is_group(raw) else _child(root, "raw.var")
@@ -616,28 +726,171 @@ def _contents_of_root(root: Any) -> AnnDataContents:
     )
 
 
+#: What writes a store of each format a person writes themselves.
+_WRITTEN_BY = {
+    "h5ad": " with anndata (adata.write_h5ad(...))",
+    "zarr": " with anndata (adata.write_zarr(...))",
+    "h5mu": " with mudata (mdata.write(...))",
+    "mudata-zarr": " with mudata (mdata.write_zarr(...))",
+    "spatialdata": " with spatialdata (sdata.write(...))",
+}
+
+
+def _damaged(store: AnnDataStore, problem: str) -> ArgumentError:
+    """The refusal of a store that cannot be read as its format: ``problem``, and what to do."""
+    hdf5 = _container_of(store) == "hdf5"
+    return ArgumentError(
+        "file-hdf5-damaged" if hdf5 else "file-store-damaged",
+        f"{store.path.name} cannot be read as {_format_entry(store.kind)['label']}: "
+        f"{(_hdf5_problem(store.path) if hdf5 and store.path.is_file() else None) or problem}. "
+        f"Copy it again, or write it again{_WRITTEN_BY.get(store.kind, '')}.",
+    )
+
+
+@contextmanager
+def refusing_damage(store: AnnDataStore) -> Iterator[None]:
+    """Reading ``store`` inside: an element its format needs and it lacks, or
+    metadata that is not JSON, is the store's damage and refused as such.
+
+    A missing element is a ``KeyError`` of h5py or zarr. One raised anywhere
+    else is a defect of Cellucid, and stays one."""
+    try:
+        yield
+    except json.JSONDecodeError as error:
+        raise _damaged(store, f"its metadata is not valid JSON ({error})") from error
+    except KeyError as error:
+        raised = error.__traceback__
+        while raised is not None and raised.tb_next is not None:
+            raised = raised.tb_next
+        if raised is None or str(raised.tb_frame.f_globals.get("__name__")).partition(".")[0] not in ("h5py", "zarr"):
+            raise
+        # h5py says a sentence that quotes the name; zarr gives the name.
+        quoted = re.search(r"'([^']+)'", str(error))
+        raise _damaged(store, f"its element {quoted.group(1) if quoted else error} is missing") from error
+
+
 @contextmanager
 def _open_root(store: AnnDataStore) -> Iterator[Any]:
     """The store's root group, open for reading metadata."""
     try:
-        if _container_of(store) == "hdf5":
-            import h5py
+        with refusing_damage(store):
+            if _container_of(store) == "hdf5":
+                with open_hdf5(store.path) as file:
+                    yield file
+                return
+            import zarr
 
-            with h5py.File(store.path, "r") as file:
-                yield file
-            return
-        import zarr
+            if store.layout == "zip":
+                zip_store = zarr.storage.ZipStore(store.path, mode="r")
+                try:
+                    yield zarr.open_group(zip_store, path=store.zip_root, mode="r")
+                finally:
+                    zip_store.close()
+                return
+            yield zarr.open_group(str(store.path), mode="r")
+    except BlockingIOError as error:
+        raise ArgumentError(
+            "argument-file-locked",
+            f"{store.path.name} is open for writing in another program, which keeps it locked: a script or a "
+            "notebook that wrote it, for example. Close it there, then open it here again.",
+        ) from error
+    except OSError as error:
+        if error.errno is None:
+            raise _damaged(store, f"{error}. It may be corrupted or truncated") from error
+        # The operating system refused it (a permission, a failing disk):
+        # that says nothing of what the store holds.
+        if error.filename is not None:
+            raise
+        raise OSError(error.errno, os.strerror(error.errno), str(store.path)) from error
 
+
+def require_every_chunk(store: AnnDataStore, root: Any) -> Any:
+    """``root``, the group of a Zarr store about to be read by zarr-python,
+    refused where an array lacks a chunk its writer stored.
+
+    zarr-python reads a chunk that is not there as the fill value. Every
+    array a Cellucid writer makes says that all its chunks are stored
+    (:data:`~cellucid.prepare_data._store.EVERY_CHUNK_STORED`), so one that is
+    not there was lost, by a copy cut short or by another program that wrote
+    into the store and left it out, and the values the server would make of it
+    are wrong. (A store served as it is needs no such look: the browser's
+    reader refuses the chunk.)"""
+    import zarr
+
+    from .prepare_data._store import EVERY_CHUNK_STORED
+
+    in_archive: set[str] = set()
+    if store.layout == "zip":
+        with zipfile.ZipFile(store.path) as archive:
+            in_archive.update(archive.namelist())
+    for path, node in root.members(max_depth=None):
+        if not isinstance(node, zarr.Array) or node.attrs.get(EVERY_CHUNK_STORED) is not True:
+            continue
         if store.layout == "zip":
-            zip_store = zarr.storage.ZipStore(store.path, mode="r")
-            try:
-                yield zarr.open_group(zip_store, path=store.zip_root, mode="r")
-            finally:
-                zip_store.close()
-            return
-        yield zarr.open_group(str(store.path), mode="r")
-    except (OSError, KeyError) as error:
-        raise ValueError(f"{store.path.name} cannot be read as AnnData: {error}") from error
+            held, prefix = in_archive, f"{store.zip_root}/{path}/" if store.zip_root else f"{path}/"
+        else:
+            folder = store.path / path
+            held, prefix = {Path(at, name).relative_to(folder).as_posix() for at, _, names in os.walk(folder) for name in names}, ""
+        grid = (range(math.ceil(extent / size)) for extent, size in zip(node.shape, node.shards or node.chunks, strict=True))
+        for position in product(*grid):
+            key = node.metadata.encode_chunk_key(position)
+            if f"{prefix}{key}" not in held:
+                raise ArgumentError(
+                    "file-store-incomplete",
+                    f"{store.path.name} is not whole: '{path}/{key}' is not in it, which every copy of it holds (a copy or "
+                    "a download that was cut short, or another program that changed the store and left it out). "
+                    f"Copy it again, or write it again{_WRITTEN_BY.get(store.kind, '')}.",
+                )
+    return root
+
+
+#: HDF5's format signature, at offset 0 or a power of two from 512 (a user block).
+_HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
+
+
+def _hdf5_problem(path: Path) -> str | None:
+    """Why the library refused an HDF5 file, when its first bytes and its size
+    say so: "it is empty", "it is not an HDF5 file", or "it is truncated" with
+    the length its superblock states against its size (the web app's words,
+    ``formats/hdf5/superblock.js``; cellucid-r's ``.hdf5_problem()``); None
+    when they do not. Read only after a failed open."""
+    size = path.stat().st_size
+    if size == 0:
+        return "it is empty (0 bytes)"
+    with path.open("rb") as file:
+        offset = 0
+        while offset + 8 <= size:
+            file.seek(offset)
+            if file.read(8) == _HDF5_SIGNATURE:
+                break
+            offset = 512 if offset == 0 else offset * 2
+        else:
+            return "it is not an HDF5 file (it holds no HDF5 signature)"
+        head = file.read(64)
+    if not head:
+        return None
+    version = head[0]
+    # The end-of-file address: superblock versions 0 and 1 hold it after the
+    # base and free-space addresses, at byte 16 (version 1: 20) of the
+    # superblock's fields; versions 2 and 3 after the base and extension
+    # addresses, at byte 4. Every address is `offsets` bytes, little-endian.
+    if version in (0, 1):
+        offsets, start = (head[5] if len(head) > 5 else 0), 16 + (4 if version == 1 else 0)
+        start += 2 * offsets
+    elif version in (2, 3):
+        offsets = head[1] if len(head) > 1 else 0
+        start = 4 + 2 * offsets
+    else:
+        return None
+    if offsets not in (2, 4, 8) or len(head) < start + offsets:
+        return None
+    end = int.from_bytes(head[start : start + offsets], "little")
+    if end <= size:
+        return None
+    return (
+        f"it is truncated: its superblock says it is {end:,} {plural(end, 'byte')} long, "
+        f"but it is {size:,} {plural(size, 'byte')}"
+    )
 
 
 def _modality_names(mod: Any) -> list[str]:
@@ -656,36 +909,37 @@ def _mudata_contents(root: Any) -> AnnDataContents:
     as ``<modality>:measured`` columns, and the default modality's features
     (``data_mapping.default_modality``) at the root when it measured every cell.
     """
-    from .data_mapping import default_modality
+    from .data_mapping import default_modality, shown_name
 
     axis = root.attrs.get("axis", 0)
     if int(axis) != 0:
-        raise ValueError(
+        raise ArgumentError(
+            "argument-mudata-axis",
             f"This MuData shares features, not cells (axis {int(axis)}); Cellucid shows "
             "cells. Write it with shared cells (axis=0)."
         )
-    n_obs, obs_columns = _dataframe(_child(root, "obs"), "obs")
+    n_obs, obs_columns = _obs_fields(root)
     mod = _child(root, "mod")
     if mod is None or not _is_group(mod):
-        raise ValueError("The MuData store has no mod group of modalities.")
+        raise ArgumentError("file-breaks-format", "The MuData store has no mod group of modalities.")
     names = _modality_names(mod)
     if not names:
-        raise ValueError("The MuData store holds no modality.")
+        raise ArgumentError("argument-mudata-empty", "The MuData store holds no modality.")
     modalities = {name: _contents_of_root(mod[name]) for name in names}
     columns = set(obs_columns)
     obsm: dict[str, int | None] = {}
     for key, width in _obsm_widths(_child(root, "obsm")).items():
         if key in modalities:
-            columns.add(f"{key}:measured")
+            columns.add(shown_name("measured", key))
         else:
             obsm[key] = width
     obsp = set(_group_keys(_child(root, "obsp")))
     for name, contents in modalities.items():
         columns.update(
-            f"{name}:{column}" for column in contents.obs_columns if column not in obs_columns
+            shown_name(column, name) for column in contents.obs_columns if column not in obs_columns
         )
-        obsm.update({f"{name}:{key}": width for key, width in contents.obsm.items()})
-        obsp.update(f"{name}:{key}" for key in contents.obsp)
+        obsm.update({shown_name(key, name): width for key, width in contents.obsm.items()})
+        obsp.update(shown_name(key, name) for key in contents.obsp)
     chosen = modalities[str(default_modality(names))]
     at_root = chosen.n_obs == n_obs
     return AnnDataContents(
@@ -735,7 +989,7 @@ def read_cellucid_identity(
     and name are read here: they name the route and key sessions.
 
     An absent field declares nothing. A present one that cannot be read is a
-    damaged store, refused with a ``ValueError`` rather than passed over for
+    damaged store, refused (``argument-file-identity``) rather than passed over for
     the file's name, unless the caller names that field itself: ``named``
     holds ``"id"`` when ``dataset_id`` is given and ``"name"`` when
     ``dataset_name`` is, and such a field is ``None`` when it cannot be read
@@ -757,7 +1011,8 @@ def read_cellucid_identity(
             except Exception as error:
                 if name in named:
                     return None
-                raise ValueError(
+                raise ArgumentError(
+                    "argument-file-identity",
                     f"The store {store.path.name} holds uns/cellucid/{name} and it cannot be "
                     f"read ({error}). Write the store again, or give dataset_{name}= yourself."
                 ) from error
@@ -802,8 +1057,8 @@ def _metadata_files(root: Path, names: frozenset[str]) -> Iterator[tuple[str, Pa
 def _read_json(path: Path) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
-        raise ValueError(f"Zarr metadata {path} is not readable UTF-8 JSON: {error}") from error
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise ArgumentError("file-store-damaged", f"Zarr metadata {path} is not readable UTF-8 JSON: {error}") from error
 
 
 def consolidated_zarr_metadata(store: AnnDataStore) -> tuple[str, bytes] | None:
@@ -820,7 +1075,7 @@ def consolidated_zarr_metadata(store: AnnDataStore) -> tuple[str, bytes] | None:
     if store.zarr_format == 3:
         document = _read_json(root / _ZARR_V3_METADATA_FILE)
         if not isinstance(document, dict):
-            raise ValueError(f"{root / _ZARR_V3_METADATA_FILE} is not a JSON object.")
+            raise ArgumentError("file-store-damaged", f"{root / _ZARR_V3_METADATA_FILE} is not a JSON object.")
         if isinstance(document.get("consolidated_metadata"), dict):
             return None
         nodes: dict[str, Any] = {}
@@ -901,7 +1156,7 @@ def _hdf5_undecodable(path: Path) -> list[str]:
                 label = _HDF5_FILTER_NAMES.get(filter_id, f"filter {filter_id}")
                 found.append(f"{name} ({label})")
 
-    with h5py.File(path, "r") as file:
+    with open_hdf5(path) as file:
         file.visititems(visit)
     return found
 
@@ -981,17 +1236,19 @@ def read_into_memory(store: AnnDataStore) -> anndata.AnnData:
     """Read a whole store into memory with anndata (and its codec plugins)."""
     import anndata as ad
 
-    if _container_of(store) == "hdf5":
-        return ad.read_h5ad(store.path)
-    if store.layout == "zip":
+    with refusing_damage(store):
+        if _container_of(store) == "hdf5":
+            require_one_file(store.path)
+            return ad.read_h5ad(store.path)
         import zarr
 
-        zip_store = zarr.storage.ZipStore(store.path, mode="r")
-        try:
-            return ad.read_zarr(zarr.open_group(zip_store, path=store.zip_root, mode="r"))
-        finally:
-            zip_store.close()
-    return ad.read_zarr(store.path)
+        if store.layout == "zip":
+            zip_store = zarr.storage.ZipStore(store.path, mode="r")
+            try:
+                return ad.read_zarr(require_every_chunk(store, zarr.open_group(zip_store, path=store.zip_root, mode="r")))
+            finally:
+                zip_store.close()
+        return ad.read_zarr(require_every_chunk(store, zarr.open_group(str(store.path), mode="r")))
 
 
 # =============================================================================

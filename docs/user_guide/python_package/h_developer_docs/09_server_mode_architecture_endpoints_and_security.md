@@ -21,25 +21,30 @@ it, with nothing converted, for any format of the input format registry
 | `zarr` | AnnData Zarr (v2 or v3) | a folder key by key, or one `.zarr.zip` |
 | `h5mu` | MuData `.h5mu` | one file |
 | `mudata-zarr` | MuData Zarr | a folder key by key, or one `.zarr.zip` |
+| `spatialdata` | SpatialData Zarr | a folder key by key, its shapes' Parquet files too, or one `.zarr.zip` |
 | `loom` | `.loom` | one file |
 | `tenx-h5` | 10x Cell Ranger `.h5` | one file |
 | `tenx-outs` | a Cell Ranger `outs/` folder | a folder of files, listed |
+| `xenium-outs` | a Xenium output folder | a folder of files, listed |
 | `mtx` | a MatrixMarket folder (a `.mtx[.gz]` file of any name: `matrix.mtx.gz`, GEO's `GSM…_matrix.mtx.gz`) | a folder of files, listed |
 | `rds`, `rda` | R objects `.rds`, `.rda`/`.RData`, gzipped or not | one file |
 
 A file is taken by its name and is then what its first bytes and HDF5 root
 say (an HDF5 root marked `anndata` is an `h5ad`, one marked `mudata` an
 `h5mu`); a folder is a Zarr store by its root metadata (a MuData by its
-root's `encoding-type`), else what its files make it. An AnnData file not in
-priority order, and an in-memory `AnnData`, are served as a Zarr store in
-priority order made as the browser reads it (`_served_store.PriorityStore`),
-and so is a `MuData` object (as a MuData store). An expression matrix held in
-memory, and a cell-major `X` of a file, are laid out gene-major by the store's
+root's `encoding-type`, a SpatialData store by its `spatialdata_attrs` or by `tables` with no
+`obs`, `var` or `X`), else what its files make it. An AnnData, MuData, Loom or 10x file not in
+priority order, and an in-memory `AnnData` or `MuData`, are served as a Zarr store (a MuData Zarr
+store for a MuData) in priority order, made as the browser reads it
+(`_served_store.PriorityStore`), so the last column is of a file served as it is. An expression
+matrix held in memory, and a cell-major `X` of a file, are laid out gene-major by the store's
 background worker (`prepare_data/_gene_major.py`); a key of one not laid out
-yet is made at once from the source as it will be laid out
+yet is made from the source as it will be laid out
 (`GeneMajorLayout.entries_now`, `count_prefixes`, a dense strip taken from its
-rows), and only a key of a file's matrix not counted yet is answered `503`
-with `Retry-After` and how far it is; every other key at once.
+rows). What takes longer than 0.75 s to make (a pass over a large
+matrix, an array the file stores in chunks), and a key of a file's matrix not
+counted yet, is answered `503` with `Retry-After: 1` and how far it is, while
+it is made once for every request that asks (`_Makings`).
 
 Implementation:
 - `cellucid-python/src/cellucid/anndata_server.py` (routes, launch choices)
@@ -55,7 +60,7 @@ the browser reads one file with many range requests.
 
 Its shared building blocks:
 - CORS rules
-- exact web-generation establishment and delivery
+- the isolation headers of the web app's answers
 - the `Host` check and request draining
 
 Shared code:
@@ -69,7 +74,7 @@ These endpoints are always served:
 
 ### `GET /`
 
-Serves the exact verified Cellucid web generation.
+Serves the web app's page ({ref}`server-web-app`).
 
 ### `GET /_cellucid/health`
 
@@ -99,20 +104,23 @@ curl -s http://127.0.0.1:8765/_cellucid/protocol | python -m json.tool
 
 ```json
 {
+  "schema": 6,
   "channel": "_cellucid/ws",
   "commands": ["action", "agent_answer", "agent_call", "agent_cancel", "agent_list",
-               "debug_snapshot", "freeze", "load_session", "ping", "requestSessionBundle"],
-  "binaryCommands": ["action", "load_session"],
-  "events": ["action_result", "agent_answered", "agent_asking", "agent_result", "agent_tools",
+               "debug_snapshot", "freeze", "load_session", "ping", "requestSessionBundle",
+               "take_files"],
+  "events": ["action_file", "action_result", "agent_answered", "agent_asking", "agent_progress", "agent_result", "agent_tools",
              "click", "color_by", "command_error", "data_mapping", "debug_snapshot",
              "history_changed", "hover", "pong", "ready", "result", "result_removed",
              "results", "selection", "session_bundle", "session_loaded"]
 }
 ```
 
+- `schema` — the number of the viewer protocol. A page of another number opens
+  no viewer and says which side to update
+  ({ref}`why there is a number <viewer-protocol-number>`).
 - `channel` — where the viewer opens its WebSocket, relative to the server's
-  base address. A viewer refuses a server without it and asks for an upgrade
-  of the package.
+  base address.
 - `events` — every event type `_require_inbound_jupyter_event` accepts on the
   channel. A viewer sends only the types named here.
 - `commands` — every command this installation may send to the viewer, which
@@ -121,14 +129,9 @@ curl -s http://127.0.0.1:8765/_cellucid/protocol | python -m json.tool
   (`cellucid mcp`, {doc}`../../web_app/p_developer_docs/31_local_agent_connection`);
   their answers are the `agent_*` events, delivered to the viewer's agent
   port and never to the notebook's hooks.
-- `binaryCommands` — the commands it may send as binary frames (an `action`
-  whose parameters hold arrays: cells, a column's values; `load_session`, a
-  session file pushed into the viewer). A viewer refuses a
-  server without it and asks for an upgrade.
 
-The lists grow; there is deliberately no version number to compare against,
-so a viewer tests for the capability it needs rather than inferring it from a
-release number. Read
+Under one number the lists may still grow, so a viewer tests for the
+capability it needs rather than inferring it from a release number. Read
 {doc}`11_hooks_events_protocol_and_schema` for why the route exists at all.
 
 The body is a constant of the installed package — no viewer id, no token, no
@@ -155,7 +158,8 @@ and the viewer's events back
   flushed in order;
 - events are JSON text frames (at most 1 MiB) and binary frames for
   `selection` (uint32 cell indices, read in place), `result` (a result's
-  cells and values), `action_result` (an action's outcome as UTF-8 JSON) and
+  cells and values), `action_result` (an action's outcome as UTF-8 JSON),
+  `action_file` (streamed to where the action's `save_to` says) and
   `session_bundle` (streamed to a temporary file). A binary body is read as
   its bytes arrive, never into a buffer the size a frame or header names; a
   selection longer than the dataset's cells, a cell (a selection's, a
@@ -196,16 +200,14 @@ fourth:
 
 1. `[1/4] Detecting format` — classify the path (the table above) and resolve
    the dataset identity: `dataset_name`/`dataset_id` as given, else
-   `uns['cellucid']['name']`/`['id']` of an AnnData or MuData; data with
-   neither is refused (an R object, a Loom, 10x or MatrixMarket dataset always
-   needs both named). An in-memory AnnData, and an AnnData file not in
-   priority order (or in it, but holding an array whose codec the browser
-   cannot decode), is planned as a Zarr store in priority order: `obs`, `var`,
-   `uns`, `varm`, `varp` written in memory, every per-cell array's chunks made
-   on request, uncompressed; an in-memory MuData is written to a temporary
-   Cellucid-ready `.h5mu`. Each is released when the server stops or Python
-   exits. Another format holding an array the browser cannot decode is
-   refused, naming the arrays.
+   `uns['cellucid']['name']`/`['id']` of an AnnData or MuData, else the file's
+   name or the object's label (`_resolve_identity`, which prints an id it
+   made). An in-memory AnnData or MuData, and an AnnData, MuData, Loom or 10x
+   file not in priority order (or in it, but holding an array whose codec the
+   browser cannot decode), is planned as a Zarr store in priority order:
+   `obs`, `var`, `uns`, `varm`, `varp` written in memory, every per-cell
+   array's chunks made on request, uncompressed. It is released when the
+   server stops or Python exits.
 2. `[2/4] Reading metadata` — for an AnnData or MuData, cell and gene counts
    and the names of the stored elements (a MuData's shared cells, its
    modalities, and the default modality's genes); no array is read. Other
@@ -218,7 +220,7 @@ fourth:
    for a MuData); for the other formats the viewer checks them when it opens
    the data. For a Zarr folder without consolidated metadata, the server
    builds it in memory here.
-4. `[4/4] Starting server` — establish the viewer generation and bind.
+4. `[4/4] Starting server` — have the web app, and bind.
 
 ### `GET /_cellucid/datasets`
 
@@ -268,22 +270,35 @@ One dataset, its store, and the launch choices that were set:
 `{"status": "ok", "type": "anndata", "version", "format", "n_cells", "n_genes"}`,
 with `format` the registry's format id. `n_cells` and `n_genes` are `null` for
 a format Python does not read (an R object, a Loom, 10x or MatrixMarket
-dataset): the browser learns them when it opens the data. `/_cellucid/info`
+dataset): the browser learns them when it opens the data. All three are `null`,
+and `/_cellucid/datasets` lists nothing, where the server serves the page alone
+(`cellucid mcp`, when a sample or a link is asked for first). `/_cellucid/info`
 carries the same `version`, `type`, `format`, `n_cells` and `n_genes`, plus
 `host` and `port`, and `runtime`: what opened the viewer -- `"jupyter"` (a
 notebook kernel: `show_anndata()`, `cellucid.Widget`, an `AnnDataViewer` or
 `serve_anndata()` there), `"python"` (a script or session outside a notebook),
-`"cellucid-serve"` (`cellucid serve`), `"cellucid-mcp"` (`cellucid mcp
---open`); the R package's viewer says `"r"` (`cellucid_view()`,
+`"cellucid-serve"` (`cellucid serve`), `"cellucid-replay"` (`cellucid replay`,
+`cellucid.replay()`), `"cellucid-mcp"` (`cellucid mcp --open`); the R package's viewer says `"r"` (`cellucid_view()`,
 `cellucid_serve()`) or `"r-mcp"` (`cellucid_mcp(open = …)`). The shared
 protocol file declares them with each one's label and language
 (`viewer-protocol.json`, `runtimes`); the web app's one table of them
 (`VIEWER_HOST_RUNTIMES`, `assets/js/data/viewer-protocol.js`) gives what the
 person reads: the Dataset box's label ("Jupyter", "cellucid serve", "R"),
 the words every viewer sentence names the host by ("the notebook", "the
-cellucid serve command", "the agent app's cellucid mcp server"; "the program
-serving this viewer" before the host said), how to open the viewer again, and
-the language its history steps are labeled with (`python` or `r`).
+cellucid serve command", "the AI app's Cellucid"; "the program serving this
+viewer" before the host said), how an older package becomes the newest one, how
+to open the viewer again, and the language its history steps are labeled with
+(`python` or `r`).
+
+### `GET /_cellucid/dataset?name=<path>` (only of `cellucid mcp`'s viewer)
+
+Another dataset of this computer by its path, for the viewer's own page: a
+reference to map cells onto. It needs the viewer's token (`Authorization:
+Bearer …`; `403` without it) and answers `{"name", "url"}`, the file's place in
+the folder the person allows and the address of a server of that file alone, or
+`{"refused"}`, a sentence for the reader. Which files it answers is the person's
+word ({doc}`../d_viewing_apis/18_local_agents_mcp`). Every other server answers
+`404`: `AnnDataServer.dataset_at` is None.
 
 ### The store: `/_cellucid/anndata/<dataset_id>…`
 
@@ -295,7 +310,13 @@ published:
 - `/_cellucid/anndata/<dataset_id>.zarr.zip` — a zipped Zarr store;
 - `/_cellucid/anndata/<dataset_id>.zarr/<key>` — a Zarr store folder, key by
   key. An absent key answers `404`, which a Zarr reader takes as "absent" (an
-  unwritten chunk is its fill value); a key may not leave the store;
+  unwritten chunk is its fill value, unless its array says
+  {ref}`every chunk is stored <every-chunk-stored>`: then the viewer refuses it as
+  lost, and so does the server where it lays the store out anew,
+  `file-store-incomplete`); a key may not leave the store. So nothing
+  else is a `404`: a file that is there but cannot be read answers `500` with
+  the system's reason, and every key of a folder that was moved or removed
+  `409` (`<name> is gone from disk since the server opened it …`);
 - `/_cellucid/anndata/<dataset_id>/<path>` — one file of a folder of files;
   an absent or escaping path answers `404`.
 
@@ -339,44 +360,139 @@ Implementation:
 
 ---
 
-## Verified web generation (why the UI loads from the server)
+(server-web-app)=
+## The web app a server serves
 
-The server establishes the configured exact source generation:
+A server serves the web app from its own origin, from a copy kept on the
+computer (`web_cache.py`; cellucid-r's `R/web-cache.R` does the same and
+keeps the same folder). The web app's address publishes, beside the app,
+`cellucid-web-assets.json`: every file of the build with its SHA-256, length
+and media type.
 
-- at every `start()`, before it binds, the Python server reads the inventory
-  `cellucid-web-assets.json` from the web source (`https://www.cellucid.com`
-  by default); when the cache holds that very inventory and every file
-  verifies, it is served as it is; when the source cannot be read, a cache
-  that verifies is served offline (`web_cache._serve_cached_offline`, the
-  shared `WEB_APP_*` messages, word for word as `cellucid-r/R/web-cache.R`),
-- otherwise it stages a new generation (the files the cache holds with the
-  declared bytes copied, every other one downloaded six at once,
-  `web_cache._CONCURRENT_DOWNLOADS`), byte-verifies it and publishes it
-  atomically in the web cache directory,
-- and then serves `/index.html` and `/assets/...` from that verified
-  generation, from the same origin as the dataset routes (an object the
-  inventory does not declare is a `404`).
+**At every `start()`**, before it binds, the server asks for that list. If it
+is the one kept (the tag the source gave it says so), nothing else is asked.
+Else it fetches what the app needs with no network and the folder does not
+hold: `index.html`, `assets/offline-files.json` (the build's own list of
+those files, which its service worker reads too) and what that names,
+compressed, twelve at once over connections that are kept. Every other file
+of the build (source maps, the app's sources, the sign-in pages) is fetched
+when a page asks for it, and kept then.
+
+**The folder** holds `files/<sha256>`, or `files/<sha256>.gz` where the source
+sent it compressed, and `build.json`:
+
+| Field | What it says |
+|---|---|
+| `version` | 1 |
+| `source_url` | where the build came from: another source's copy is not served for this one |
+| `inventory` | the SHA-256 of the list of the build served, which is kept as a file too |
+| `etag` | the tag the source gave that list |
+| `previous` | the list of the build before, whose files stay for a server that still runs |
+
+A file is written whole and moved into place under the digest of its content,
+`build.json` last: a download that is cut short leaves the build that was
+there, and the next start fetches the rest. A new build removes what neither
+it nor the one before it names, once that is a day old: a younger file may be
+of another start, which was given another build and has not written its record
+yet.
+
+**A line that stands still is waited for, by one rule in both packages.** A
+file whose connection is cut, or sends nothing for 15 seconds, is given up;
+when no connection sends anything for that long, every file is. A round that
+ends with files given up is followed by another, over new connections, as long
+as it brought something: a file, or more of one than the rounds before. So a
+line that comes back is used, however often it stands still. A dead one ends
+the start after a round that brought nothing, and so does one that is always
+cut at the same place, which would otherwise be asked without an end. What the
+source refuses (a status, other bytes than declared) is not asked for again.
+After 5 seconds of silence one message says that the start waits, unless it is
+quiet. When a start ends, its error says how many of the files are here, and
+that the next start goes on from there; it says to connect to the internet
+only where the source never sent anything. (The 15 seconds are `timeout`, and
+the 5 a third of them.)
+
+**A server reads the needed files once**, checks each against its digest and
+holds them in memory (7 MB), so it serves the build it started with to its
+end, whatever a later start or `clear_web_cache()` does to the folder. A file
+goes to the browser as it came, `Content-Encoding: gzip`, under an `ETag` that
+is its digest; a client that takes no gzip gets it unpacked, under another.
+
+**Whatever goes wrong at the source** (no network, a build that is being
+published, a file with other bytes than the list declares), the build kept
+from that source is served, and the start says why. With none, the start stops.
+A file that is not kept and cannot be fetched when a page asks for it is a
+`503` that says so. An object the list does not name is a `404`.
+
+**A package may be out some minutes before its web app**: a release puts the
+packages on PyPI first ({doc}`../../../contributing/releasing`). The list says
+which number of the viewer protocol the build's page speaks
+(`viewer_protocol`). A build that speaks a lower number than the package, or
+says none, is not served, neither from the source nor from the folder. A build
+whose list names files the source does not have, or has with other bytes, is
+one that is being put up. In each case the start stops at once, writes no
+`build.json`, and says in one sentence that the web app of this version is not
+published yet and to try again in a few minutes (code
+`web-app-not-published`). A build that speaks a higher number is served: its
+page says that the package is the older one and how to update it.
+
+**A folder that cannot be written to stops no start.** What was fetched is in
+memory, and is served from there; the start says that the next one fetches it
+again. A file the folder keeps from this account is fetched like one that is
+not there. `build.json` is written only when the folder holds every needed
+file. A folder whose `build.json` is another program's is refused, by a start
+and by `clear_web_cache()`. The words of all of this are
+`web_cache.WEB_APP_*`, the same in both packages.
 
 Why this exists:
 - the page and the data share one origin, so a browser tab needs no CORS and
   meets no mixed content (a notebook widget does not use it: its page is the
   app at `web_source_url`, and its reads go through the widget).
+- the page is the published build's, byte for byte, so it starts the way a
+  deployed site does: the page bundle and the workers' bundles, and the code
+  cache registered at the viewer's origin. A page runs the app's source
+  modules only where a server of the web app's working tree marked it as its
+  own origin's ({doc}`../../web_app/p_developer_docs/03_build_run_and_deployment`); a
+  copy fetched from such a server (`--web-source-url
+  http://127.0.0.1:<port>`) carries that server's mark, which names another
+  origin, and runs the bundle too.
 
-Generation-directory configuration:
-- `--web-cache-dir` or `web_cache_dir=` (see
-  {doc}`06_configuration_env_vars_and_logging`)
+The folder is `--web-cache-dir` or `web_cache_dir=` (see
+{doc}`06_configuration_env_vars_and_logging`).
 
-If source download, verification, or atomic publication fails, server startup
-raises and does not bind. It never serves a different cached generation.
+The list of files is read by its `version` alone
+(`web_cache.parse_web_inventory`; cellucid-r's `.parse_web_inventory()`): a
+field a package does not know is left alone, because the web app is published
+more often than a package is updated. What a package needs of it is held to:
+paths from the site's root, each once; a digest, a length and a media type for
+each; `index.html` and `assets/offline-files.json` among them; and in
+`pages_without_isolation_headers` only pages of the build.
 
-The inventory is exactly `{version: 1, build_id,
-pages_without_isolation_headers, assets}`
-(`web_cache.parse_web_asset_inventory`; cellucid-r's `.parse_web_inventory()`
-accepts the same). `pages_without_isolation_headers` is a sorted array of
-asset paths, each an HTML page the inventory declares (a path ending in
-`.html` whose content type is `text/html`); a listed path that is anything
-else is refused with the whole inventory, as the web app's generator refuses
-to write it.
+(server-refusals)=
+### What a refusal carries
+
+An answer by which the server refuses a request for a reason of its own is one
+sentence, written for the person (`text/plain`), and the header
+`Cellucid-Refusal` with the code of the rule. The page says that sentence as it
+is, in place of the general one for a host that fails, wherever the request came from:
+a chunk of a store, a range of a file, a document, a notebook's widget. The
+header is listed in `Access-Control-Expose-Headers`, so the hosted app reads it too.
+
+| Status | Code | When |
+|---|---|---|
+| `500` | the error's own, for example `viewer-layout-failed` | A `ViewerError` in Python, `.viewer_refused()` in R: the message says what failed and what to do |
+| `500`, `404` | `viewer-file-unreadable` | A file that is there cannot be read, or the served file is gone |
+| `409` | `viewer-file-changed` | The file or folder changed or moved since the server opened it |
+| `410` | `viewer-stopped` | A widget asks for a viewer that was stopped |
+| `500` | `viewer-fault` | Any other error. Its words may name files of the computer, so they go to the log (in R, the console), and the sentence says where to look |
+
+Three kinds of answer carry no code, since they refuse nothing a person asked for: an absent
+key of a store (`404`), a chunk that is not made yet (`503` with `Retry-After`), and a
+request the page never makes (`400`, `403`, `405`, `416`, `421`, `426`).
+
+In the code: `_refusal_answer` and `_failure_answer` in `anndata_server.py`;
+`.text_response(refusal = )` and `.failed_response()` in `R/viewer-server.R`;
+`ownFaultOf` in the web app's `formats/io/byte-source.js`. The codes are listed with every
+other refusal's in `tests/fixtures/refusal_codes.json`.
 
 (server-isolation-headers)=
 ### The isolation headers: which answers carry them
@@ -394,17 +510,15 @@ called from the handler's `end_headers()`; cellucid-r's
 | Answer | Headers | Why |
 |---|---|---|
 | Any path that is not under `/_cellucid`, from a server that serves the web app: the page (`/`, `/index.html`), a script, any other asset, their `HEAD`, a `404` (an undeclared asset, the inventory's own path, a path of nothing), `405`, `204` (a preflight), `421` (a refused `Host`), `500`, a request whose path could not be read | all three | The opener and embedder policies isolate the tab. A page under the embedder policy starts a worker only from a script answered with the policy, and any script may be a worker's. The page reads its own policy from a `HEAD` of its address (`assets/js/utils/embedder-policy.js`). The resource policy lets a page of another site that is itself isolated frame the app. Errors carry them as a proxy's rule would add them: nothing is half of it |
-| A page the cached build's inventory lists in `pages_without_isolation_headers`, and its `HEAD` | none | The page must stay outside the policies to do its work (the window Google's sign-in runs in) |
-| `/_cellucid/health`, `info`, `datasets`, `protocol`; the store's bytes under `/_cellucid/anndata/…` (`200`, `206`, `304`, `416`, `404`, `409`, `503`); every error, preflight and refused `Host` on a path under `/_cellucid` | none (CORS as before) | They are read with `fetch`, from the server's own origin or across origins under CORS, which no embedder policy checks. The resource policy `cross-origin` would declare a private dataset's bytes loadable, unread, into any isolated page's process; the CORS allow-list is the one statement of who reads them |
+| A page the build's list of files names in `pages_without_isolation_headers`, and its `HEAD` | none | The page must stay outside the policies to do its work (the window Google's sign-in runs in) |
+| `/_cellucid/health`, `info`, `datasets`, `dataset`, `protocol`; the store's bytes under `/_cellucid/anndata/…` (`200`, `206`, `304`, `416`, `404`, `409`, `500`, `503`); every error, preflight and refused `Host` on a path under `/_cellucid` | none (CORS as before) | They are read with `fetch`, from the server's own origin or across origins under CORS, which no embedder policy checks. The resource policy `cross-origin` would declare a private dataset's bytes loadable, unread, into any isolated page's process; the CORS allow-list is the one statement of who reads them |
 | `/_cellucid/ws`: the `101` of the upgrade and its refusals (`426`, `400`, `403`) | none | No embedder policy checks a WebSocket; the channel has its own `Origin` check and token |
 | The agents' endpoint (`/_cellucid/agent/…`: a server of its own in Python, a route of the same server in R) | none | It refuses every request that carries an `Origin`: no page reads it |
 | Any answer of a server started with `serve_web_ui=False` | none | It serves no page |
 | What a notebook widget's page reads (`AnnDataServer.answer_request`) | none | The answers travel through the kernel, not HTTP, and only the `/_cellucid` routes are answered there |
 
-The list of pages is the cached build's own: Python reads it with the
-inventory, once per version of its files (`web_cache._cached_build`), so a
-build replaced under a running server is served by its own list; R reads it
-with the build it verified at start. What is compared is the asset the
+The list of pages is that of the build the server started with, in Python as
+in R. What is compared is the asset the
 request's decoded path names, found as the router finds it
 (`web_asset_path`, `.web_asset_path()`: the page for `/`), so a listed page
 is left out at every address that serves it, with a query or a
@@ -442,8 +556,9 @@ The bind address alone is not the boundary: a page in another tab can re-point
 its own DNS name at `127.0.0.1` (DNS rebinding) and the browser then treats this
 server as same-origin. Cellucid therefore validates the `Host` header on every
 request ahead of routing, accepting only one well-formed authority that names
-`localhost` or a loopback IP literal on the bound port, and answering anything
-else with `421 Misdirected Request`.
+`localhost` or a loopback IP literal (on any port: a page cannot set `Host`, and
+what gives a rebinding page away is its name), and answering anything else with
+`421 Misdirected Request` and a sentence that names `allowed_hosts`.
 
 Behind a reverse proxy (a hub's proxy route) the forwarded `Host` is
 the proxy's own, which is byte-for-byte what a rebound page sends, so the proxy

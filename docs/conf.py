@@ -22,7 +22,7 @@ try:
 
     release = version = __version__
 except Exception:
-    release = version = "0.9.8"  # CELLUCID_VERSION
+    release = version = "0.9.9"  # CELLUCID_VERSION
 
 # -- General configuration ---------------------------------------------------
 extensions = [
@@ -42,6 +42,7 @@ extensions = [
 
 # -- MyST configuration ------------------------------------------------------
 myst_enable_extensions = [
+    "attrs_inline",
     "colon_fence",
     "deflist",
     "fieldlist",
@@ -109,8 +110,6 @@ html_logo = "_static/cellucid-logo.svg"
 html_favicon = "_static/favicon.svg"
 
 html_theme_options = {
-    # Note: analytics config removed due to pydata-sphinx-theme bug causing duplicate scripts
-    # Using custom template in _templates/layout.html instead
     # The wordmark already says "Cellucid"; no text beside it.
     "logo": {
         "alt_text": "Cellucid",
@@ -151,6 +150,10 @@ html_static_path = ["_static"]
 # `_extra/robots.txt` of the `latest` build is the one crawlers see.
 html_extra_path = ["_extra"]
 html_css_files = ["custom.css", "home.css"]
+# Google Analytics, on docs.cellucid.com alone: a copy of the web app's own
+# bootstrap (its scripts/shared-files.mjs). The theme's `analytics` option would
+# load Google's tag in every copy of the documentation, without its limits.
+html_js_files = ["ga-init.js"]
 
 # Sidebar: section navigation on every page but the home page.
 html_sidebars = {
@@ -200,7 +203,7 @@ TITLE_SUFFIXES = (
     ("user_guide/python_package/", " — Cellucid Python package"),
     ("user_guide/r_package/", " — Cellucid R package"),
 )
-HOME_TITLE_SUFFIX = " documentation: interactive single-cell data visualization"
+HOME_TITLE_SUFFIX = " documentation: explore and analyze single-cell data in your browser"
 
 
 def _title_suffix(app, pagename, templatename, context, doctree):
@@ -223,11 +226,11 @@ def _title_suffix(app, pagename, templatename, context, doctree):
 # llms.txt and structured data carry.
 llms_txt_title = "Cellucid documentation"
 llms_txt_summary = (
-    "Cellucid is a free, open-source web app for interactive single-cell data "
-    "visualization. It renders millions of cells on the GPU in the browser, in "
-    "1D, 2D and 3D embeddings such as UMAP, colored by gene expression or cell "
-    "metadata, and reads AnnData, MuData, Loom, 10x Cell Ranger, MatrixMarket "
-    "and Seurat or SingleCellExperiment files in place, without uploading them. "
+    "Cellucid is a free, open-source web app for single-cell data. Open a count "
+    "matrix or an annotated file, find cell types, compare conditions and "
+    "samples, and make figures. It reads AnnData, MuData, Loom, 10x Cell Ranger, "
+    "MatrixMarket and Seurat or SingleCellExperiment files in the browser, "
+    "without uploading them. "
     "The cellucid Python package (Scanpy/AnnData, Jupyter) and R package "
     "(Seurat, SingleCellExperiment) prepare data for it and show data in it. "
     "The app runs at https://www.cellucid.com/."

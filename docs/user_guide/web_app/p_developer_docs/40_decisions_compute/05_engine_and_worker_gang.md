@@ -15,7 +15,10 @@
   page is isolated (2026-11-12). A unit declares what it writes and a guard holds it to that; one arena a chain,
   laid out before the first step; a price is the plan the run follows (2026-11-15). Handed over, two snapshots are a
   pair and a graph read by rows is held by rows (2026-12-09); a chain is planned in the room less what the reader
-  holds beside it (2026-12-10).
+  holds beside it (2026-12-10); each member holds its own parts of owned state, and no more than two blocks of a
+  stream are on their way at once (2026-12-20). Handed over, a call is about two messages a member, through the first
+  (2026-12-20); rows a later step reads as they were written stay where they are, a result lies whole on the first
+  member alone, and a member's arena is as long as the steps it runs in (2026-12-23).
 - **Numbers now.** Measurements is a dated log, each entry measured on the code of its day: the neighbor search of
   the 561,947-cell dataset first (3.2 to 3.8 s on 8 shared workers in each engine), what a handed gang holds last (label
   propagation there 3.86 GiB on 8 workers, 6.51 before).
@@ -49,10 +52,14 @@ other member over a port of its own that the page makes and hands both ends
 of (`gang.js`, `holders`; `member.js` `homeOf`); members take units from a
 shared counter and meet at a barrier after each phase call (`control.js`).
 On any other page (a notebook frame can never be isolated) each member makes
-and holds an arena of its own on buffers handed over: after a call each
-member sends the bytes of the ranges it wrote round the gang once, in pieces
-of at most 1 MiB (`handoff.js` `PASSED_PIECE_BYTES`), each in a buffer of
-exactly its length, and an output's ranges go to the first member only. What
+and holds an arena of its own on buffers handed over. After a call each peer
+sends the first member one message: the bytes of the ranges it wrote and its
+units' partials. The first member merges the partials and answers every peer
+with what they merge to and the bytes of them all, in pieces of at most 1 MiB
+(`handoff.js` `PASSED_PIECE_BYTES`), each in a buffer of exactly its length;
+a piece of half that or more goes round the gang from its writer instead, and
+an output's ranges go to the first member only (`member.js` `Mesh`). So a
+call is about two messages a member, whatever it sends. What
 one member posts for another goes to the page as an event of the run, and
 the page passes it on at once to the other member's worker with the same
 buffers transferred again (`KERNEL_PASS`, `member.js` `deliverToMember`).
@@ -81,6 +88,12 @@ only a row longer than a piece is cut within it). An output leaves the first
 member over a port (`sendArray`). A piece a thread is through with is
 detached at once (`releasePiece`), which frees it without waiting for an idle
 thread's collector. The page holds no array on either transport.
+
+**An output's NaN.** Each piece of an output the first member hands out,
+and of an output stream it hands on, is a copy whose every NaN is the quiet
+NaN (`handoff.js` `outputPiece`), and `runInline` returns its outputs so:
+one NaN in every engine, whatever bits a file or an operation gave it
+({ref}`compute-record-numerics`, a NaN in an output).
 
 **How long an output is handed out.** A step's output is handed out (its
 first member sends it over its port as its reader asks) for as long as the
@@ -151,35 +164,42 @@ memory the page may use, and the page's own frames
 its thread free, and with nothing of its own being drawn, is counted: what
 held the page's thread is taken off each frame, and a frame that closes
 behind the viewer's own drawing is not judged
-({ref}`compute-record-frames`). A chain whose runs had such a wait longer
-than 50 ms lowers the count for the next chain, to the workers it ran on
-scaled by 50 ms over its longest wait (one worker fewer at least), unless
-the page waited as long just before it; two chains in a row without
-one raise it by one; a raise the next chain takes back doubles the chains
-the next raise waits for. The count is kept across visits under the browser
-and its cores. A result is the same at any count.
+({ref}`compute-record-frames`). A chain is judged by the typical second of
+its runs, never by its worst frame: where the page waited longer than 50 ms
+for a frame in most seconds, the next chain takes half the workers. Every
+change of the count is a trial: fewer workers that do not shorten the wait
+are given back, two chains in a row in time double a lowered count again,
+and a raise that makes the page late is taken back; a trial that failed
+makes the next of its kind wait twice as many chains. A chain under three
+seconds judges nothing. The count is kept in the page's memory alone, so
+each visit starts with every worker. A result is the same at any count.
 
-**A share is planned with the choices of every cell** (`kernel-run.js` `planFor`). The plan makes three choices against
+**A share is planned with the choices of every cell** (`kernel-run.js` `planFor`). The plan makes its choices against
 the room (what the memory model's allowance leaves, less what the reader holds beside the chain, below): the most
 workers whose plan fits, then each output stream it would
-spill held instead, then each stream it reads on more than one traversal held resident, each where the room holds all
-of it. Each buys time with memory, and on handed-over buffers a worker holds nearly the whole arena (all but a pair's
-partner and what is held by rows, below), so a plan on W workers
+spill held instead where the room holds all of it, then what it reads of the matrix more than once held between its
+readings. Where that leaves something to be spilled or read again, it plans the same on one worker fewer, and one
+fewer again until nothing is, and takes the plan that is over soonest (`roomPlan`, below). That last is a ladder of two rungs: the reader holds each such pass packed, whole or its first blocks
+({ref}`compute-record-held-pass`), and a stream read on more than one traversal is held resident in the gang's own
+slots where the room holds that as well. The resident stream saves the packing, the unpacking and the posting, at
+about three times the packed bytes, so it comes second; a pass that then has one reading left is not packed. Each buys time with memory, and on handed-over buffers a worker holds nearly the whole arena (all but a pair's
+partner, the other workers' parts of owned state, what is held by rows and what the first alone holds, below), so a plan on W workers
 holds about W times what one holds. Made share by share, the choices fall as the share grows, and the bytes fall with
 them: t-SNE at 400,000 cells handed over priced 25% on 4 workers at 4.11 GB and 50% on 1 at 1.80 GB. So a chain of a
 share of the cells is planned with the choices of the same chain on every cell of the dataset (`price.js`
-`wholeChainOf`: the run's plans at `scope.datasetCells`, every size scaled, every rule asked again, `plansAt`): on the
+`wholeOf`: the run's plans at `scope.datasetCells`, every size scaled, every rule asked again, `plansAt`): on the
 workers that chain's plan takes, at most, and holding only the streams it holds (`heldKeysOf`, a stream named by its
 step, its program and its name). Under one set of choices every count of a plan grows with the cells, so a share never
 costs more time, memory or download than a larger share, and every cell is planned as it would be alone. The price and
-the run ask the same whole (`priceChain(steps, {whole})`, `openChain(steps, {whole})`; a method's second part by
-`secondPartSteps`), so the run holds what its price said. No byte of a result changes: a result is the same at any
+the run ask the same whole (`priceChainSteps(steps, {whole})`, `openChain(steps, {whole})`; a method's second part by
+`secondPartOf`), so the run holds what its price said. No byte of a result changes: a result is the same at any
 number of workers and whether a stream is held or read again.
 
 **Except where every cell fits on no number of workers.** Where the plan of every cell holds more than the room on any
 number of workers (a dataset too large to run whole in that browser), there is no plan of every cell to bound a share
 by, and each share is planned as it is alone (`planFor`: the most workers, and streams held, its own memory allows).
-Its time and download still never exceed a larger share's (more workers and a stream held only ever save time); its
+Its time and download still never exceed a larger share's (of the plans its room holds it takes the one over soonest,
+and a larger share's choices are among them); its
 memory may: on shared memory by a worker's own parts, on handed-over buffers by up to an arena a worker. The check
 (`compute-methods-contract`) states this one exception, and holds there that each share's plan is its plan alone.
 A method in two parts decides it for each of its chains: a part whose every-cell plan fits is bounded by it.
@@ -190,7 +210,7 @@ most it holds in one step. Those fills follow the plan: a plan on fewer workers 
 plan tried is judged with the fills of that plan itself (`price.js` `fillsBeside`): a worker more, an output stream kept
 and a stream held resident are taken only where that plan and its own fills fit the room, and a room between the chain
 with a stream held and that plus the fills reads the stream on every traversal and fits. The run opens its chain with
-the same judgement (`run.js`, `price.js` `besideBytesOf`). The plan of every cell that bounds a share's is chosen beside
+the same judgement (`run.js`, `price.js` `fillsOf`). The plan of every cell that bounds a share's is chosen beside
 every cell's own fills, as a run of every cell would choose it, so a share is never bounded by a plan its whole would not
 take. Planning is a sequence of steps the page runs in slices of about 12 ms (`finishStepsInSlices`), so a price that
 tries many plans holds no frame.
@@ -213,10 +233,14 @@ start fails at once, on any machine, instead of only when the machine is slow en
 **Time is priced from the runs nearest a shape, by worker count.** A
 program's `work` states, for every phase, its count and how many times its
 plan calls it at most (`calls`); work done inside another phase's calls makes
-none of its own. A run keeps, for each phase on the number of workers it ran
+none of its own. A step that reads what an earlier step of its chain makes is
+laid out for all that can hold, and its work is counted by what it is expected
+to hold (`expected` of the output it reads, `numerics/program.js`; the step's
+`expectedS`, `engine/chain.js`): a graph of neighbours has room for two entries
+a neighbour listed and holds about three quarters of them. A run keeps, for each phase on the number of workers it ran
 on, its latest runs (`kernelRuns`, `'<program>.<phase>@<workers>'`, each
 `[calls, count, ms]`, sixteen at most, kept across visits under
-`cellucid:kernel-runs:v1`; `noteKernelRuns`). A phase's stated time is the
+`cellucid:kernel-runs:v2`; `noteKernelRuns`). A phase's stated time is the
 engine's part a run (`STATED_PHASE_NS.run`: once in a run that calls the
 phase, its code made ready on workers each chain starts anew and its first
 call's way through it), a part a call (`.call`) and a part more for each
@@ -236,7 +260,7 @@ median of its times, the shapes in the order of their stated times, each no
 less than one stated cheaper (a running maximum); a shape between two is
 priced on the line between their times, by its stated time; one below or above
 them all at the nearest one's time scaled by the stated times. The rule is one
-function, `kernel-run.js` `nearestMeasuredMs`, which a run's own parts are
+function, `utils/measured-times.js` `nearestMeasuredMs`, which a run's own parts are
 priced by as well (`price.js` `sizedMs`, {doc}`11_run_queue_and_price`). So a
 shape the page ran is priced at what it took,
 and the price never falls as the stated time grows: a share never costs more
@@ -315,10 +339,21 @@ A program may also keep **owned state**: a state buffer cut into parts, part
 such a call posts nothing of the buffer, and its unit `u` may read part `u`.
 The parts are read where they live: by a call that owns the buffer, by a fold
 through the units that own it (below), or on the first member after the plan
-step `['gather', name]`, which posts each member's parts to it for a
-scattered call (`numerics/program.js` `EXCHANGES`, the one exchange). Nothing
+step `['gather', name]`, which posts each member's parts to it for a call that
+runs there (`numerics/program.js` `EXCHANGES`, the one exchange; `runsOnFirst`). Nothing
 makes the parts visible to every member. On shared memory a gather costs
 nothing (every call ends at a barrier).
+
+Handed over, a member holds its own parts of owned state and no others; the
+first member holds the buffer whole in a step whose plan gathers it
+(`program.js` `gatheredOf`). The parts lie in the arena's tail, beside a pair's
+(below), and units index them at `i − c.from[name]`. So nothing but an owning
+call may write the buffer, and the guard and the gang refuse any other write
+(`owned-write-not-owning`). A pass declares its cells' totals owned by genes,
+where a row unit writes them; by cells the grains write them, and they are plain
+state. A step on one member lays owned state out as plain state, where space
+is free: nothing differs between arenas there. A WebAssembly program keeps no
+owned state, for its kernels take whole buffers, and no buffer lies over it.
 
 Blocks reach the gang by one protocol on both transports. The filler (the
 reader worker, or `fillStream` from blocks a thread holds) posts each block in
@@ -343,7 +378,11 @@ its share, handed over), and the writer counts what it posted and has not landed
 (`inFlightBytes`), which the reader's working set counts. A block the gang freed
 has landed in every member (each passed every call naming it), so the writer
 stops counting it on the release as well as on its landing, whichever word
-comes first: what is under way is then at most the stream's slots. A pass reads one block ahead (`READ_AHEAD` = 2, `numerics/engine/handoff.js`;
+comes first. It posts a block only while fewer than two are under way
+(`STREAM_WINDOW`), however many slots are free: a stream held resident, whose
+slots are all free from the start, is posted as one read block after block is,
+and the gang never waits for what this holds back, since a block that has landed
+makes way for the next whether or not the gang has read it. A pass reads one block ahead (`READ_AHEAD` = 2, `numerics/engine/handoff.js`;
 `reader/matrix-pass.js` `streamMatrix`): two blocks are read at once, each into a
 block of its own, so the next block's requests go out while this one is decoded,
 cut to its pass rows, cut into shares, waits for its slot and is posted. The
@@ -379,11 +418,32 @@ of them (the share rule above), each stream a step reads on more than one traver
 traversal of slots if the chain, every copy of the stream counted where it is
 held (the one copy in the shared arena; every member's shares handed over,
 `chain.js` `streamBytes`), still fits the room (the memory model's allowance
-less the rest of the working set) **on the same workers and in the same memory
-kind**; the stream that saves the most re-read blocks is tried first. The room
-is the one bound (the owner's "only when it fits"). The price says which way the
-run goes (`residentBytes`, already in `peakBytes`; each step's `reads`). Nothing
+less the rest of the working set) **in the same memory kind**; the stream that
+saves the most re-read blocks is tried first. The room is the one bound (the
+owner's "only when it fits"). Which number of workers it is asked for is a
+question of time: see *Fewer workers, where that is sooner*, below. The price
+says which way the run goes (`residentBytes`, already in `peakBytes`; each step's `reads`). Nothing
 of a held stream reaches the computed store.
+
+**Fewer workers, where that is sooner.** On handed-over buffers each worker holds
+an arena of its own, so the most workers that fit often leave no room to hold
+what is read again, and fewer would. `roomPlan` starts at the most workers whose
+plan fits, and times it by the rates the price uses (`timesOf`). It also times
+what the same workers would take with everything held, whatever the room
+(`leastMs`): the least time they can take. That is a sketch of a plan, its steps
+and their layout alone, so it costs a small part of one: most of a plan's work is
+the shares of the streams' blocks, which no time asks for. Where the plan takes
+its least time, which is nearly every run, it is the plan. Where it does not,
+fewer workers are tried in the order of the least time each can take in the room
+their arenas alone leave, a sketch again, and the plan over soonest is kept, the
+more workers on a tie. The search ends at the first whose least time is no less
+than the soonest plan's: no other can be sooner. So less room never makes a run
+sooner, which the contract walks (`compute-run-contract`). A program that states no rate has no
+time, and runs on the most workers. The search answers which plan is over
+soonest, and nothing else: a run that fits its room is not given fewer workers to
+take less memory. Where only whether a run fits is asked, the first plan that
+fits answers (`fitOnly`): the most cells a run that does not fit would fit at are
+found so (`app/compute/price.js` `smallerOf`), and priced in full once found.
 
 **A value made once a run, in place.** A program whose stream is held resident
 may make what every later traversal reads of an entry once, in place over the
@@ -416,6 +476,34 @@ traversal makes each value where it reads it, as does a run of Pearson
 residuals (a float64 value, which `val` cannot hold without doubling every
 stream) or of stored values.
 
+**A stream's entries kept.** A program may keep the entries of its stream in a
+form of its own while its first traversal goes by, and read them there from
+then on (`numerics/program.js` `keptOf`, `engine/keep.js`; PCA by genes,
+{ref}`compute-record-prepare`). It says how many bytes they take at the most and
+about how many it expects. The plan gives room for the most, or what is left of
+the memory where that is less, before a pass is held packed or a stream resident
+(`kernel-run.js` `keptPlan`): kept, nothing is unpacked, posted or waited for
+again. The plan steps past the blocks kept (`['kept', stream, blocks]`), the
+reader is told and reads them no more, and what found no room is read on every
+traversal. No byte of a result follows any of it: the comparison runs every
+example with room for all, for a part and for none.
+
+The room is for the most and not for what is expected because a guess that falls
+short by a tenth costs a tenth of the matrix read again on each of 22 traversals,
+and because a buffer that is made and not written takes no memory: 2 GiB made
+zeroed and left alone added 0 to 36 MB to the page in Chromium, WebKit and Firefox
+(Linux, both kinds of buffer).
+
+**Kernels on a memory of the worker's own.** A WebAssembly program runs with its
+whole arena in the kernels' memory, so it can neither own state nor read a
+stream, and an arena past 4 GiB needs 64-bit memory. A program that says
+`tileKernels` runs on JavaScript's buffers as any other and calls the kernels on
+a small memory each worker holds for its life (`engine/scratch.js`
+`kernelScratchHere`): its scratch declared `forKernels` lies there, and a unit
+copies a tile of its rows in and out. One way for the three engines, on both
+transports. The memory is a shared one because the module imports one; nothing
+shares it.
+
 **Every core during a pass.** A step that reads a stream runs on the same gang
 as any other step (every worker the pool, the frames and the memory allow), and
 the reader decodes the pass's chunks (Zarr's and HDF5's alike) on every decode
@@ -437,8 +525,8 @@ assignment every member and the filler compute, so before a block is read it
 is known what each member's units will read: its **share** of the block, the
 union over the phases that read the stream (`streamSharesOf`), of those the run
 calls: a phase whose work states no calls for the run's shape and parameters
-(`workOf`, `calls: 0`) reads nothing (`streamReadersOf`), and one the work does
-not state is still counted (`SharesMade` keeps its cuts by those readers). The filler cuts
+(`workOf`: `calls: 0`, or no entry) reads nothing (`streamReadersOf`;
+`SharesMade` keeps its cuts by those readers). The filler cuts
 each block into the members' shares (`cutShare`: every major of the block
 kept, each with the entries of it the share holds, ascending by minor as in the
 block) and posts each to its member alone, through the page. A member holds
@@ -450,6 +538,17 @@ whose phases say nothing of their reads goes whole to every member. The write
 guard of `runInline` hands each unit only what it says it reads, so a unit that
 reads more gives other bytes in the comparison of every example.
 
+A block of whole rows (one part beside the head: an output stream such as
+Palantir's `D`, a row a waypoint and an element a cell) is cut the same way:
+its rows are its majors and a row's elements its minors, so a unit that reads a
+range of every row's elements (`into.minors`) is delivered, of every row, the
+elements from the first its member's units read to the last (`cutShare`,
+`pointAtShare`), and finds element `i` of row `r` at
+`(r − head[0]) · c.row.D + i − c.from.D`. No phase overwrites such a block. Before,
+such a stream went whole to every member and every member held it whole, so the
+planner cut the gang by memory: Palantir's order and fates ran on 13 handed-over
+workers in Chromium (6 in Firefox) where shared memory ran 88.
+
 The plan counts a stream's shares apart from the arenas (`chain.js`
 `streamBytes`, `share.js` `shareHeldBytes`): of one way the phases split a
 block among the members, an entry is in as many shares as members cover one
@@ -460,7 +559,9 @@ once it starts block `c`, the slowest member holds blocks `c − slots … c −
 and the fastest up to `c + slots − 1`, so where the slots take block after block
 the gang holds parts of `2 × slots` blocks; the count is that bound, capped at
 every member holding its blocks whole (unchanged for a stream held resident). A
-member makes a slot's head with that slot's first block.
+member makes a slot's head with that slot's first block. What is on its way to
+those slots is counted apart, where the stream is filled (`postedBytes`: two
+blocks' shares at most), and a plan is judged with it ({doc}`11_run_queue_and_price`).
 
 #### What a phase uses, said by the phase
 
@@ -475,16 +576,17 @@ Every phase of every kernel program makes two declarations
 - `sends(S, bytes)`: the most bytes one call's units write that cross to other
   workers where no memory is shared, from the call's `writes` of state,
   outputs and consumed inputs. It leaves out an owned buffer's parts in a call
-  that owns it, which stay with their writer, and is 0 for a phase whose units
-  write scattered elements (said of the phase, `writes: 'scattered'`) and for
-  one that overwrites its block.
+  that owns it, which stay with their writer, and the outputs of a phase whose
+  calls run on the first member (said of the phase, `first: true`), and is 0
+  for a phase whose units write scattered elements (`writes: 'scattered'`) and
+  for one that overwrites its block.
 
 Which members can run a unit of a phase is known before the run
 (`numerics/engine/scratch.js`): on shared memory a call of `U` units is taken by
 the first `min(U, members)` members, so a one-unit phase (a decomposition, an
 eigen problem) runs on member 0 in every call; on handed-over buffers a
-scattered call runs on member 0, a call that overwrites its block on every
-member, a weighed phase anywhere, any other phase on the same members in every
+scattered call and one of a phase that says `first` run on member 0, a call that
+overwrites its block on every member, a weighed phase anywhere, any other phase on the same members in every
 call. A member makes a JavaScript program's scratch buffer only when it runs a
 unit of a phase that names it, and gives it back when the run ends; a
 WebAssembly program's scratch lies in the arena, on shared memory only in the
@@ -566,7 +668,7 @@ rule, so a member makes none, and holds what the plan counts in every engine:
 - On handed-over buffers what the units of a call write is gathered in two lists
   the member keeps for its run (`layout.js` `unitWritesInto`, `RangeList`,
   `WrittenRanges`), which join their ranges in place and, full, send what they
-  hold on before the call is through (`Mesh` `sendRing`, `sendKeep`), so a list
+  hold on before the call is through (`Mesh` `sendRound`, `sendKept`), so a list
   never holds more than its 16 ranges. A piece sent early is written by its
   peers as any ring piece is (the units of a call read nothing another unit of
   it writes), and the call's partials come round the ring after it, so no peer
@@ -643,7 +745,7 @@ says it, with that reason, and names this page.
   heapsort past `2·log2(n)`, insertion below 16) that makes nothing.
 - **The programs.** PCA's Pearson census of distinct totals sorts in place and
   lays each group's cells by a counting sort (no comparator closure);
-  hvg-pass's census sorts each slot's run in place; seurat_v3's order is
+  hvg-pass's `distinct` sorts each slot's run in place; seurat_v3's order is
   `orderByKey`; hvg-select's order by the flavour's keys is passes of
   `orderByKey` over its key table (no comparator, no key objects); QC's `place`
   writes each family's numbers and, by cells, each share straight to its
@@ -686,7 +788,7 @@ is read by a call that owns it, by a fold, or on member 0 after a gather.
 On handed-over buffers a tile is its message and nothing more: an array of the
 folded buffer's type, copied to and from the arena element by element, with no
 range arrays, views or promise made for it unless a member waits for it
-(`member.js` `foldHanded`, `Mesh` `tileOf`; `numerics/program.js` `foldTileOf` answers
+(`member.js` `foldHanded`, `Mesh` `groupOf`; `numerics/program.js` `foldTileOf` answers
 the program's checked range). The last member gathers the finished tiles in the
 range list it keeps for the run, and only it posts at a fold call's end: its
 finished tiles come round once every member has passed every tile, so they say
@@ -747,10 +849,11 @@ writes either; the guard and the gang refuse any other range (`layout.js`
 
 On handed-over buffers each member holds the one written last whole and only its
 own parts of the other. The layout puts the pair's second buffer past every other
-buffer of the chain (the arena's tail, `chainLayout`), so the members' arenas
-differ by their tails alone (`layout.arenas`) and every other buffer lies at the
-same bytes in each. A call that writes one is handed this member's parts of it to
-write and the other whole (`member.js` `PairsHeld`); once its units are through,
+buffer its step holds (the arena's tail, `chainLayout`; owned state lies there
+too; a step on one member has no tail), so the members' arenas differ by their tails alone (`layout.arenas`) and
+every other buffer lies at the same bytes in each. A call that writes one is
+handed this member's parts of it to write and the other whole (`member.js`
+`TailHeld`); once its units are through,
 the parts are copied into the whole buffer, which no unit needs any more, and
 from then on the whole buffer is the one written. A peer's piece that comes
 before then waits at the member, unwritten and not passed on, with every piece
@@ -785,25 +888,66 @@ For a step on more than one member the plan decides what is held by rows
 | --- | --- |
 | An input fed over a port | Member 0 takes it whole outside its arena (a graph's entries come before its last row pointer), then sends each member the entries of its rows and gives the whole back |
 | An input linked to an output whole in member 0's arena | Member 0 sends each member its rows from there |
-| An output that exactly one later step reads, on as many members, by rows of the pointers its writer made | Each member keeps the hull of what its units wrote; as the reader starts, the members send each other what each wrote of the others' rows |
+| An output that exactly one later step reads, on as many members, by rows of the pointers its writer made, each member's rows being the ones it wrote, and the run's caller does not read (kept) | It has them: its window is the one it wrote, and nothing crosses |
+| Such an output whose reader cuts the rows apart from its writer (exchanged) | Each member keeps the hull of what its units wrote; as the reader starts, the members send each other what each wrote of the others' rows |
+| An output no later step reads | The first member holds it whole, in its arena's tail. Every other holds the hull of what its units write to the end of the step, since a later call may read it or write in it again, and sends the first what each call wrote |
 
-Four programs declare it: `label-spreading` and `tsne-layout` read their graph so
-(`programs/graph-input.js` `graphByRows`), `ordered-graph` writes its output so, and
-`neighbor-graph-weights` reads the stored neighbors so. A graph any unit reads
+Eight programs declare it: `label-spreading` and `tsne-layout` read their graph so
+(`programs/graph-input.js` `graphByRows`), `ordered-graph` writes its output so,
+`neighbor-weights` and `neighbor-graph-weights` write the graph they make so and the second
+reads the stored neighbors so, `tissue-neighbors` writes its graph so where it is counted
+first, and `cell-rows` writes the cells' rows that `nmf` reads, both by one cut
+(`cell-rows.js` `cellRunsOf`). A graph any unit reads
 anywhere (`graph-order`, `ordered-graph`'s input, `kept-share`, and every other
 program's) stays whole in every arena. The windows lie outside the
 arenas, and the plan counts them beside them (`held.js` `heldBytesOf`: a fed input
-twice, member 0's whole and the windows; a linked or exchanged one once; an
-output's windows from the step that writes it to the step that reads it). On
+twice, member 0's whole and the windows; a linked, kept or exchanged one once; an
+output's windows from the step that writes it to the step that reads it, that one
+too where the rows are exchanged, so they are held twice in it). On
 shared memory and in one thread the graph lies whole in the arena. Guarded in one
 thread, each unit is handed its own rows' entries alone, so a program that
 indexes from entry 0 fails the comparison (`toy-graph-sum-whole`).
+
+**What only the first member needs.** Handed over, only the first member hands a result out, so
+no other holds one it need not write in place. An output written by rows and read by no later
+step is collected (the table above). Where the rows of a result are made apart from where they
+are put (the lists of the tree's order against the graph's rows), the lists are owned state,
+gathered, and put by a phase that says `first: true`: its calls run whole on the first member,
+which is cheaper than sending every list to every member, and on shared memory every member
+takes its units. An output only such calls write says `first: true` too and lies on the first
+member alone; the guard and the gang refuse another call's write (`first-output-write`). The
+chain says which outputs its caller reads (`StepRequest.wanted`, of `app/compute/chain.js`
+`outputsWanted`), so one that a later step reads by rows as well stays whole.
+
+**A member's arena is as long as the steps it runs in** (`chainLayout`): a step one member runs
+makes no other's longer. A chain is laid out twice, its buffers in the order they are declared
+and those a later step reads first, so lowest, and the shorter is taken: what outlives its step
+then lies under what the step alone needs, and a member of the next step holds no more than that
+step's top.
 
 **Pieces between members are counted, and no more are under way than counted.**
 Member 0 sends an input down the gang (fed, or linked to an earlier step's
 output), and each sender a window of a buffer held by rows, with no more than
 `PASSED_WINDOW` (4) pieces of at most `PASSED_PIECE_BYTES` (1 MiB) under way: the
 member a piece ends at says it has it (`member.js` `Credit`).
+
+#### The kernels' warm-up
+
+V8 runs a WebAssembly function first in code it compiles at once (Liftoff), and compiles it again, optimised
+(TurboFan), once it has run a number of its instructions; a call runs to its end in the code it started in. A gang's
+first long calls ran in the first code, the more slowly the more members ran them: in Chromium on shared memory, a
+neighbor search's first unit of recall took 1.1 to 1.5 s on 34 workers against 12 ms for the next, and a page's first
+search of 200,000 cells 3.3 s against 0.7 s for the next (Measurements). So the last member of a gang of two or more,
+the first time its worker meets the kernels' module for a memory width, instantiates it on 256 KiB of its own and runs
+each C file's warm-up, `warm_neighbors` and `warm_paths` (`scripts/wasm-numerics/`, `member.js` `warmKernels`):
+every kernel on a problem of its own (256 cells of 16 dimensions and 64 queries past them; a ring of 256 vertices),
+four rounds, a kernel whose loops do little a call called more often. V8 has then optimised every kernel whose time
+is in its loops, and every instance of the module, every member's, runs that code. Each export is compiled
+`noinline`, so the warm-up calls the kernel a run calls. The warm-up takes about 7 ms in Node, in a worker, never on
+the page; on shared memory the last member runs it while it waits for the first to be fed. Firefox and WebKit run it
+too, and are no slower. A warm-up that an engine stops ends no run: it is said on the console, and the run goes on with
+the kernels as they are. A browser test whose pages said so fails (`tests/browser/helpers/what-pages-said.mjs`
+`expectNoFailedWarmUp`).
 
 ### Decisions and why
 
@@ -822,8 +966,8 @@ member a piece ends at says it has it (`member.js` `Credit`).
 | 2026-11-15 | A port is closed only after its end was answered | Firefox loses a message posted on a port closed before it is joined to its other end: an empty input's end, sent and closed in one task, never arrived (the one hang of the first browser run). Ports in use are also held from module-level sets, so no engine collects one whose only holder is its own handler | A sender that closes after its last piece |
 | 2026-11-15 | A chain on handed-over buffers is closed by ending its workers (on both transports since 2026-11-18, below) | It is the one sure way to give their arenas back; it costs 60 to 240 ms | A release message that leaves the memory to each worker's collector |
 | 2026-11-15 | A held worker is never replaced or retired; a cancelled task on one comes back at the next checkpoint | On a page that shares no memory it holds its part of the run | The pool's idle rule applied to a member |
-| 2026-11-15 | The worker count follows the page's frames, by the frame budget over the longest wait for a frame | Frames grew about as the workers did (Firefox on handed-over buffers over ports: 142 to 175 ms at 6 workers, 92 at 5, 108 to 117 at 4, 33 to 43 at 2 or 3). Lowering by one worker a chain from the pool's size did nothing while the search's own cap of 6 was under it, and needed four chains to settle | A worker count by engine name; one worker fewer a chain |
-| 2026-11-15 | A raise that the next chain takes back doubles the wait before the next raise | A machine that holds only so many workers is asked for one more ever more rarely | A probe every other chain for ever |
+| 2026-11-15 | The worker count follows the page's frames, by the frame budget over the longest wait for a frame (replaced on 2026-12-20: by the typical second of a run, in halves, each change a trial, {ref}`compute-record-frames`) | Frames grew about as the workers did (Firefox on handed-over buffers over ports: 142 to 175 ms at 6 workers, 92 at 5, 108 to 117 at 4, 33 to 43 at 2 or 3). Lowering by one worker a chain from the pool's size did nothing while the search's own cap of 6 was under it, and needed four chains to settle | A worker count by engine name; one worker fewer a chain |
+| 2026-11-15 | A raise that the next chain takes back doubles the wait before the next raise | A machine that holds only so many workers is asked for more ever more rarely | A probe every other chain for ever |
 | 2026-11-15 | Rates are stated by a program until a machine has run it, for each transport (`rates: {shared, handed}`, `numerics/program.js` `TRANSPORTS`; one code path reads them, `kernel-run.js` `stepTime`), as the middle of the three engines (what a stated rate is: the row of 2026-11-19 below) | A first run needs a price. The first build stated one number a phase, the slowest engine's shared-memory figure: it priced a first UMAP step on shared memory at 2.1 to 2.7 times its time (70.7 s said, 26.4 to 33.3 s taken in Chromium and WebKit) and neighbors on handed-over buffers at about half. A single UMAP price within a factor of 2 of every record would have to lie between 41.8 and 52.8 s, with no margin at either end, so each transport has its own. Restated from 32 records, every first price is 0.59 to 1.44 of the time taken ({ref}`compute-record-run`). The machine's own rates replace them from its first run | No price before the first run; one number for both transports; the slowest engine's shared figure for both |
 | 2026-11-15 | Measured rates are kept by worker count | The frame rule changes the workers between runs, and a phase does not scale linearly on every transport. Kept as worker-time and divided by the next count, a UMAP after a run that lowered the gang from 8 to 3 was priced at 8/3 of what was measured (176.5 s said in Firefox, 115.5 s in WebKit, against steps of 83.6 s and 55.6 s on 8 workers). A count that never ran now says it is an estimate | One rate a phase as worker-time; a scaling curve stated in code (a number of one machine and transport) |
 | 2026-11-15 | On handed-over buffers a gang's bytes go through the page, in every engine | Firefox routes a message between two workers of one page through its parent process, on the thread that also sends the page its frame ticks: over ports six workers exchanging 5.6 GB took 2,733 to 2,882 ms with frames of 100 to 116 ms; passed on by the page 788 to 856 ms with frames of 18 to 36 ms. Chromium and WebKit are equal or faster by the page ({ref}`compute-record-frames`). One path for all engines | Ports between members; a path by engine; a hub worker with the members as its children (the pool's workers are the page's) |
@@ -837,7 +981,8 @@ member a piece ends at says it has it (`member.js` `Credit`).
 | 2026-11-17 | The slot count is the run's, not the program's | It changes no float, the comparison varies it, and a resident stream is then a choice of the plan | A `slots` field in a program |
 | 2026-11-17 | Handed-over runs by cells keep every member (no cap at 2) | With PCA's real kernels two members is the slowest choice in every engine (1.9 times six members in Chromium); the exchange of per-row state is 2 to 23 % of a run, not a quarter of a step as a stand-in had suggested | A lowering `workers` hook for cell-major programs |
 | 2026-11-17 | No core budget during a pass: the gang keeps its size (cores − 2) and the decoders theirs | Over six (engine, source) cells of a PCA prototype, every worker and every decoder had the smallest worst case against each cell's best (+17 %), the rule's default of 6 workers and 2 decoders the largest (+80 %, Firefox on the 10x `.h5`); oversubscribing cost no frames in Chromium and Firefox (17 to 25 ms longest) | `W + D ≤ cores − 2`; a decode lease |
-| 2026-11-17 | A stream read on more than one traversal is held resident only when it fits: the room the plan has on the same workers and memory kind holds one traversal (owner, 2026-11-17: "only when it fits") | Re-reading is 40 to 75 % of PCA's time on most sources and engines; holding the selected entries costs about 8 bytes an entry for the run's length | A stream always held; a threshold constant; trading workers for residency |
+| 2026-11-17 | A stream read on more than one traversal is held resident only when it fits: the room the plan has in the same memory kind holds one traversal (owner, 2026-11-17: "only when it fits") | Re-reading is 40 to 75 % of PCA's time on most sources and engines; holding the selected entries costs about 8 bytes an entry for the run's length | A stream always held; a threshold constant |
+| 2026-12-23 | Of the numbers of workers a run fits on, the plan takes the one that is over soonest where the most would spill or read again for want of room | On handed-over buffers each worker holds an arena of its own, so the most workers leave the least room for the matrix. PCA on a page that says 8 GB: a million cells × 2,000 genes took 1,250 s on 6 workers that read them 23 times and 290 on 2; two million × 1,000, 1,362 on 2 and 380 on 1. Of 2,400 plans (every method that reads a matrix, on four datasets in 2 to 8 GB) 16 change, each foretold 1.25 to 2.5 times sooner | The most workers always, whatever they then read again; the fewest that hold everything; a setting |
 | 2026-11-17 | No program declaration for residency | Residency changes no float, so every stream read more than once may be held; a declaration would restate `traversals`, and a program that forgot it would re-read silently | A per-program flag |
 | 2026-11-17 | The arena of a chain that held a stream is not kept after the run (since 2026-11-18 no chain keeps its arena, below) | The kept arena saves the next chain a wait for the collector; keeping one grown to hold a matrix would keep that memory after the run | Keeping every arena |
 | 2026-11-17 | A latent the run makes is read by a copy step where a search permutes it (`latent-columns`), listed in the kernels of neighbors and UMAP | A later step reading the same latent cannot be linked to an output a search overwrites; listed in the kernels, a change of the copy remakes their kept results | A copy step inserted by the chain (in no kernel's code fingerprint) |
@@ -888,12 +1033,24 @@ member a piece ends at says it has it (`member.js` `Credit`).
 | 2026-12-09 | One rule prices a size from the measurements nearest it, for a kernel's phases and for a run's own parts (`nearestMeasuredMs`): on the line between two measured sizes, in place of the geometric interpolation of 2026-12-03 | The two copies differed between two measured sizes (a phase by the geometric ratio, a part by the line). Replayed on the records of the price by runs, the line's worst error was 5.46, 2.95 and 4.46 times against the geometric 5.46, 3.12 and 4.48: never worse, better in two of three. The line rises with the stated time as well, so a share still never costs more than a larger one | One copy each, kept in step by hand; the geometric rule for both (it priced a landing at 73.6 ms where the line and the measured median give 128) |
 | 2026-12-09 | A pair of snapshots on handed-over buffers: each member holds the one written last whole and its own parts of the other, in its arena's tail; the parts it writes are copied into the whole buffer once its units are through, and its peers' pieces wait at it until then | Handed over, every member held the whole arena, so a plan's bytes grew by an arena a worker: label propagation at Suo (69 classes, two float64 snapshots of 310 MB) held 6.51 GiB on 8 workers, over the 5 GiB bar. The same bytes come out, and the shared-memory path is untouched | A member's arena of the whole layout; the snapshots' block bounded by the gang (every block but the first runs twice); a halo of the neighbours' rows (it covers most of a nearest-neighbour graph in file order) |
 | 2026-12-09 | A graph's entries held by rows on handed-over buffers, for inputs fed and linked and for an output read by one later step by rows; a buffer read anywhere stays whole. The pieces between members go under a credit of four, which the plan counts | t-SNE's peak is `neighbor-graph-weights`, whose graph read by rows is fed, so holding only the link from `ordered-graph` to `tsne-layout` by rows moves no worker. Holding fed and linked inputs too moves t-SNE reading a graph of n × 90 entries from 3 workers to 4, and label propagation's graph from the whole on every member to its rows. A linked input went down the gang all at once and the plan counted none of it | Every buffer but a pair's partner whole on every member; a layout of each member's own (outputs on member 0 only, steps that read anywhere on member 0 alone: a larger change of the transport, left open) |
-| 2026-12-09 | A phase whose work states no calls for a run reads nothing of a stream, so a handed member's share leaves it out | `matrix-totals` declares reads for its per-gene phases; a run that sums no gene calls neither, yet each member was handed the whole block for them. That a phase is called no more often than its work states is a fact the engine already holds a program to (a guarded run refuses one more call), so the share can rest on it | A declaration of its own; counting as readers only the phases stated with calls above zero (toy programs call phases their work does not state, and their members were not handed what those read) |
+| 2026-12-09 | A phase whose work states no calls for a run reads nothing of a stream, so a handed member's share leaves it out | `matrix-totals` declares reads for its per-gene phases; a run that sums no gene calls neither, yet each member was handed the whole block for them. That a phase is called no more often than its work states is a fact the engine already holds a program to (a guarded run refuses one more call), so the share can rest on it | A declaration of its own |
+| 2026-12-23 | A phase of a stream that the work does not name is one it states no calls of: it reads nothing, and a guarded run refuses the plan that calls it | `hvg-pass` states the totals of a model of them only for the flavours that have one. Counted as a reader all the same, that phase had every other flavour hold each entry twice, once for the member that reads its gene and once for the one that would read its row: gene selection on Suo's sample held 5.0 GB of the matrix for 2.5 | Counting a phase the work does not name as a reader (it was, for toy programs that called phases they did not state; they state them now) |
 | 2026-12-09 | The stated handed-over rates of `graph-eigen`'s phases divided over the gang grow with the gang (`{alone, perOther}`), from the page on 2 and 8 workers | Node's rates at 8 members priced a gang of 2 at up to 3 times its time ({doc}`04_neighbor_search` has the other rates stated again with them) | One number a phase |
 | 2026-12-10 | Each plan tried is judged with the reader's fills of that plan, and planning yields between plans, in slices of about 12 ms of the page's thread (in place of the synchronous planning of 2026-12-05) | The room was left for the fills of an earlier plan while the plan then chosen held the matrix on fewer workers, whose fills are larger: handed doublets at Suo went over their room though a plan that fits exists, and 116 plans were tried on the page's thread to find fewer cells (3.6 s in Firefox). Now about 17 ms of planning in slices | Moving the planner to a worker (the plans are small once the first that fits is found); a cap on the plans tried |
 | 2026-12-10 | A chain is planned in the room less what the reader holds beside it (`planFor` `besideBytes`), by the price and the run alike; the plan of every cell bounding a share is chosen beside every cell's fills | A run fits where the peak its price says does ({doc}`11_run_queue_and_price`), so a room holding the chain with a stream resident but not the fills beside it said "may not fit" where reading on every traversal fits: PCA at the least room it reads again in priced its peak at 96 MB in an 80 MB room. Planned beside the fills, that room reads again and fits | The fills left outside the room (a run the engine can do priced "may not fit"); the fills reserved and the whole bounded by a plan chosen without them (a share of 2,000 cells took 3 workers in a room whose every-cell run takes 2) |
 | 2026-12-14 | In the tests' gang of Node threads, a member's thread says a piece of an input has landed before it posts what its member said as it took the piece (`tests/helpers/node-gang-passes.mjs`); the credit of four stays as it is | The member a piece ends at says it has it (`took`) as it copies it, and the gang's thread, which passes that to the sender, counted the piece landed only on the thread's next message. A thread the machine ran late let the sender's next piece be counted beside the one already copied: 5.0 MiB under way where the plan counts 4.0, on one run of the contract suite on a 4-core runner. Members that stall 20 ms after each piece did so on every run (5 of 5), and none with the order changed (5 of 5). The credit itself never lets a fifth piece go: a piece is sent only on a credit taken, and given back only once it is copied | A tolerance of one piece; counting a piece landed when its `took` passes through the gang's thread (a member's `took`s do not come in the order its pieces were passed when a window's pieces wait for its row pointers, so the bytes counted off would be another piece's) |
 | 2026-12-14 | The tests' gang starts each member thread by importing its module's URL, query and all (`tests/helpers/node-gang.mjs` `startNodeGang`) | Node runs a thread started from a file URL from the file's path alone, so the module's own URL has no query: `?clock=still` never reached the watched member of the held-memory contract (its members read Node's clock), and a test could not start members that stall | Options through `workerData` (one more way for a member module to be told how to run, beside the query the pool's toy workers already read) |
+| 2026-12-20 | On handed-over buffers a member holds its own parts of owned state, in its arena's tail; the first member holds the buffer whole where its step gathers it. Only an owning call writes it, in every executor | A browser that reports no device memory (Firefox, WebKit) plans in 3.95 GiB, and six whole copies of the doublets' second part left no room for Suo's matrix, so it was read on 27 passes, not 4. No member ever read another's parts: they were memory for nothing. The tail is each step's own, past what that step holds, not past the whole chain: past the chain, t-SNE's arenas grew where their peak is another step's. A step on one member has no tail: there it put owned state past the step's top, where it had shared free space, and t-SNE's layout on one worker held 34.5 MiB more | Fewer workers in that room (slower, and the copies stay); holding part of the matrix (a second way to read a stream); a higher allowance where the browser reports none (a guess about the machine) |
+| 2026-12-20 | A stream's writer posts no more than two blocks that have not landed (`STREAM_WINDOW`), however many slots are free, and a plan counts those two (`postedBytes`) in place of every slot | A stream held resident has all its slots free from the start, so a whole traversal could wait in the members' messages beside the slots it goes into, and a plan had to count the matrix twice (704 MiB more at Suo on six members): it refused to hold a matrix that fits. Two is what the slots of a stream read block after block already allow | Counting less than could be under way (the plan would no longer bound what is held); pieces on credit, as inputs have (a second protocol for what landings already say) |
+| 2026-12-20 | A phase whose units are cut for the largest call it is given and whose calls can cover less weighs each unit by its part of the call, 0 past it: graph-eigen's phases over a segment's rows, abundance-test's `profiles` and `fits`, palantir-fates' `neighbors` and `chain`, the grid convolution's passes and copies (which t-SNE runs), neighborhoods' `refine` and `kth`, neighbor-search's passes over finite rows, its trees and its recall sample, pca-krylov's `foldP`, shortest-paths' last block of sources, nhood-counts' `count` (`tests/numerics-handed-shares.test.mjs`). A count only an input buffer holds is read by an earlier phase's unit, answered to the plan and handed on as the call's argument: nhood-counts' `totals` says how many neighbourhoods there are | Handed over, a call's units are dealt before it runs, by count where no weight is given: the units past the call went to the last members and its work to the first. HEAD's programs against the weighed ones on 8 workers, in the page, medians of 6 runs, Chromium / Firefox / WebKit: a diffusion map's eigen solve on a graph of four parts (200,000 vertices) 8.6 / 13.9 / 9.3 s to 5.7 / 9.1 / 6.6 s; the convolution at t-SNE's grids for 561,947 cells (150 to 648 points a side in a room of 972) 1.87 / 2.19 / 1.73 s to 1.59 / 1.89 / 1.69 s; abundance-test and palantir-fates unchanged (within 5 %: their unbalanced phases are short). On shared memory units come from a counter and no weight is read. No result changed: the determinism records of every engine on both transports are the same | A weight that reads a buffer (every member deals the units before the call, and one member alone may hold what it would read); grids far below t-SNE's smallest (20 to 216 points a side), where spreading a call costs as many messages as it saves work (WebKit 13 % slower) |
+| 2026-12-20 | On handed-over buffers a call is about two messages a member: each peer sends the first member what its units wrote with their partials, and the first member answers each with what they merge to and the bytes of them all, sending a piece on as soon as what has come fills one. A piece of half of `PASSED_PIECE_BYTES` or more (`ROUND_PIECE_BYTES`) goes round the gang from its writer as before; the first member's copies of shorter pieces, sent to several members at once, are at most `COPIED_DOWN_BYTES` (8 MiB) together, which the plan counts (`meshBytesOf`, and the first member's list of ranges in `callBytesOf`); two members send each other their part. While its units write a pair, the first member's shorter pieces go round too: what goes down the gang is read from the whole buffer, which takes the parts written only once the units are through. Both choose the way bytes take, never whether they are sent | Every call that sent a byte was a ring from every writer and each member's partials to every peer: `members × (members − 1)` messages, which the page passes on one at a time, however few bytes they carry (1,122 a call on 34 members, 7,656 on 88). The gate's timed lane at Suo measured the waypoints' `pick` 196 s in Chromium and 304 s in Firefox handed over against 0.6 to 1.5 s shared, the density's `clear` and `read` 25 to 29 s against 0.1 to 0.2 s, ForceAtlas2's tree phases 18 to 36 s. On 34 members a density call that clears its slots went from 14.3 to 1.5 ms (Measurements, "A call's messages") | Each member's bytes to each peer; whole pieces alone round the gang (measures level with half a piece), or every piece (up to 12 times slower); copies down the gang without a bound (a plan then counts them all, and takes fewer workers), or none (a chain, up to 2.4 times slower). The sweep is in Measurements, "The first member's two thresholds" |
+| 2026-12-20 | A stream's block of whole rows (one part beside the head) is delivered by share, as a sparse block is: of every row, the elements the member's units read (`c.row`, `c.from`) | Palantir's `D` (a row a waypoint) went whole to every member and every member held it whole, so the planner cut the gang by memory: at Suo, Chromium handed over ran `palantir-order`'s `scan` and `update` and `palantir-fates`' `project` on 13 workers (20.4, 20.6 and 20.2 s) against 88 shared (0.26, 0.35 and 0.37 s), Firefox on 6. Each of those units reads a range of cells of every row | A program's own copy of its rows by cells (a second layout of `D`); whole rows refused on a phase that says its reads |
+| 2026-12-20 | A unit that reads a call's arguments once a cell or more copies them first, into scratch or locals | A call's arguments are a frozen array (`numerics/program.js`), which JavaScriptCore reads far slower than a typed array: the density's `scale`, reading two a cell, took 18 to 21 ms on 34 WebKit workers at Suo where reading them from state took 4 to 6; Chromium and Firefox were level | Unfrozen arguments (a unit could change what the next unit reads); the extents in state, written by a call a group (handed over, a call is messages) |
+| 2026-12-21 | The last member of a gang of two or more warms the WebAssembly kernels once a worker and memory width, before its units (`member.js` `warmKernels`, the C files' `warm_neighbors` and `warm_paths`) | V8 runs a call to its end in the code it started in, and a gang's first long calls ran unoptimised: a page's first neighbor search on 34 workers in Chromium took 3.3 s, warmed 1.2 s, the next 0.7 s; a first search of 6,000 cells 755 ms, warmed 612. A run that starts at once pays nothing: the warm-up runs in a worker while the first member is fed (Measurements) | A warm-up from the page (a module fetched and compiled for every page, never knowing when the optimised code is in); V8's flags (not the page's to set); shorter calls (a search's calls are 128 rows already, and the optimised code still came late under 34 members); every member warming (each would run the same problems unoptimised at once) |
+| 2026-12-24 | What stops the kernels' warm-up ends no run (`member.js` `warmKernels`): it is said on the console, once a worker and memory width, and a browser test whose pages said it fails | The warm-up computes nothing a run needs, and its trap ended the computation. WebKit's build 2388 on macOS (arm64) once stopped `warm_paths` with "access to a null reference". No code of the kernels can earn that: it is what the engine calls an access below the lowest address a process may use (4 GiB on macOS), so the memory's base was lost, not an index. An access past the memory reads "Out of bounds memory access". Nor does the warm-up go past what it is given: it needs 15,488 bytes of 262,080, writes none outside them and gives the same bytes whatever lies around | No warm-up in WebKit (a path for one engine, and the engine may stop any kernel). Trying it again in the same worker. A quiet failure: the engine's fault would be hidden |
+| 2026-12-23 | An output held by rows whose reader's rows are its writer's, member by member, is kept: the window a member wrote is the one it reads, with nothing sent and nothing copied (`held.js` `sameRows`). `cell-rows` and `nmf` cut the cells by one rule | Exchanged, every window was copied onto itself and held twice while it was. The rows of 1,000,000 cells over 2,000 genes are 7.2 GB, so in a room of 8.7 GB no plan on two workers fitted and the factorization ran on one ({doc}`28_gene_programs`) | Windows sent and given back a piece at a time (an array cannot be given back in parts); rows of 16-bit genes, which hold a quarter less and would not have fitted either |
+| 2026-12-23 | A phase that reads every block of a stream alike is asked what its units read once, not once a block (`share.js` `streamSharesOf`): its call's arguments say whether it asked which block it is | A matrix kept by genes is read by units of its cells beside units of its genes, so at 1,000,000 cells each plan on handed-over buffers asked 15,625 units of cells about each of 1,099 blocks, and two steps read so: a frame of 780 ms a plan on the page, tens of them while a run was priced. Asked once, 40 ms, and the shares are the same ranges (compared over every plan and run of the numerics tests) | A phase that declares it (a second statement of what `reads` already says, which could be wrong); larger units of cells (fewer to share among many workers); planning in a worker (a price would wait for one) |
+| 2026-12-23 | Handed over, a result lies whole on the first member alone: an output written by rows that no later step reads is collected there, the lists it is made of are gathered and put in place by a phase that says `first: true`, and a member's arena is as long as the steps it runs in | A graph over a tissue of 1.14 million cells counted 6.6 GB on 14 workers against 0.6 GB shared: each of the 13 others held the lists, the graph and the search's tree whole and read its own part of them (Measurements) | Fewer workers without shared memory (slower, and each holds as much); the result in pieces on the page (assembled there it is held twice, and the page waits); every buffer of a chain laid out by when it is last read (some chains grew: the shorter of the two orders is taken) |
 
 ### Measurements that justify it
 
@@ -980,8 +1137,9 @@ change are in {ref}`compute-record-frames`.
   ms. The price before the run, from the stated rates, was 277 s.
 - **Prices.** A price made from a run's own rates repeats that run within
   3% on the same workers.
-- **The frame rule over five chains in one page** (Firefox, handed over,
-  over ports, before the raise's damping): 6 workers (142 ms) → 3 (43 ms,
+- **The frame rule as it was first built, over five chains in one page**
+  (Firefox, handed over, over ports; the count then followed the longest
+  wait, {ref}`compute-record-frames` has today's rule): 6 workers (142 ms) → 3 (43 ms,
   40 ms) → 4 (108 ms) → 2 (41 ms). The cost is time: 7.3 s at 6 workers,
   9.0 s at 3, 11.5 s at 2.
 
@@ -1591,6 +1749,131 @@ outputs of the neighbor weights, the eigen solver's blocks. On one member `order
 member 0's arena beside the graph it reads, where on three it is held by rows. The window helps where a call's outputs
 are the most it sends (t-SNE's weights), and costs its own pieces elsewhere.
 
+**A call's messages** (2026-12-20; each program alone on planted inputs of Suo's size, 561,947 cells, through the page's
+pool; gangs of 34, ForceAtlas2's 20 in Firefox and WebKit; two runs a side, the sides in turn on one node). Seconds of a
+run handed over, before and after a call became two messages a member (with the waypoints' rounds and `D`'s shares,
+{doc}`16_trajectory_methods`, and the density's scale, {doc}`18_embeddings`); every output is the same bytes:
+
+| Program | Messages | EPYC 9745: Chromium | Firefox | WebKit | Xeon 6248R: Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| waypoints, 1,200 | 1,352,496 → 10,319 | 17.97 → 0.38 | 23.93 → 0.58 | 15.80 → 0.52 | 24.56 → 0.67 | 37.94 → 0.92 | 30.75 → 1.16 |
+| density in 2D, 30 groups | 204,707 → 10,502 | 2.59 → 0.40 | 3.81 → 0.57 | 2.16 → 0.77 | 3.55 → 0.62 | 5.60 → 0.80 | 5.25 → 1.94 |
+| density in 3D, 12 groups | 104,587 → 62,281 | 2.38 → 2.22 | 3.06 → 2.91 | 3.12 → 3.05 | 3.30 → 2.91 | 4.66 → 3.85 | 6.09 → 5.68 |
+| ForceAtlas2, 12 rounds | 146,557 → 37,486 | 2.47 → 1.59 | 2.14 → 1.75 | 1.58 → 1.48 | 4.04 → 2.71 | 3.17 → 2.63 | 3.42 → 3.37 |
+| UMAP, 11 epochs | 16,108 → 5,020 | 1.64 → 1.63 | 1.85 → 2.00 | 1.62 → 1.47 | 2.21 → 2.05 | 2.38 → 2.23 | 3.37 → 3.04 |
+| Palantir's refinement | 35,596 → 3,461 | 3.50 → 0.26 | 4.21 → 0.33 | 1.77 → 0.64 | 9.54 → 0.42 | 9.94 → 0.43 | 5.05 → 1.40 |
+
+On shared memory the same runs took 0.85 to 1.12 of their time before. The 2D density's `clear` went from
+14.3 to 1.5 ms a call in Chromium on the EPYC. What stays is bytes: the 3D density's fields, ForceAtlas2's `treeSort` and
+`repel`, an epoch's positions.
+
+Whole methods on Suo in Chromium, handed over, one run a side on one node, seconds:
+
+| Method | EPYC 9745, 34 workers | Xeon 6248R, 88 workers |
+| --- | --- | --- |
+| Palantir | 91.8 → 54.3 | 344.3 → 86.7 |
+| Gene trends | 3.9 → 4.2 | 189.5 → 23.2 |
+| Density of each cell type, 2D | 5.8 → 1.0 | 65.5 → 4.0 |
+| Density of each cell type, 3D | 9.6 → 6.0 | 84.2 → 16.9 |
+| ForceAtlas2, 2D | 119.8 → 72.2 | 169.7 → 108.4 |
+| ForceAtlas2, 3D | 148.1 → 119.4 | 186.7 → 148.8 |
+| UMAP with its neighbors | 59.0 → 61.8 | 61.2 → 63.7 |
+| Leiden | 8.7 → 9.1 | 12.6 → 12.3 |
+
+**The first member at 88 members** (2026-12-20; the same programs in Chromium, two runs, each member's time timed in its
+worker). The first member waits for its peers for 0.38 to 0.77 of a run (UMAP's epochs 0.13 to 0.26, where its messages
+take 0.05), so it does not set the pace. What it sends down is most in the 2D density, 0.22 of 0.76 s on the EPYC and
+0.41 of 1.32 s on the Xeon; a chain in its place is slower (below). The largest thread of a method on Suo holds what it
+held before: 89 MiB in Palantir (88 before, its peers 49), 266 MiB in ForceAtlas2, 315 MiB in Leiden. What the gang holds
+for its calls is what its plan counts, to the byte (`numerics-engine-contract`).
+
+**The first member's two thresholds** (2026-12-20; the same programs, handed over, in pools of 8, 34 and 88 workers;
+Chromium, Firefox and WebKit, an EPYC 9745 and a Xeon 6248R; the sides in turn on one node, four runs a side; in
+WebKit on 88 Xeon workers the 2 MiB, 32 MiB and unbounded sides have fewer). Each ratio is a side's median run over that of the values kept, in the same
+job, over 108 cases; where a threshold changes no message of a case the ratio was 0.94 to 1.13, the measurement's own
+spread. Every output of every side has the same bytes:
+
+| What goes round the gang from its writer | Ratio | Where it is most |
+| --- | --- | --- |
+| every piece | 0.90–12.2 | the 2D density on 88 members: 27,674 → 683,393 messages, 0.73 → 8.1 s in Chromium on the EPYC |
+| a quarter of a piece or more | 0.90–2.03 | the 3D density on 65 members: 85,450 → 221,514 messages, 5.0 → 10.1 s in Firefox on the Xeon |
+| half a piece or more (`ROUND_PIECE_BYTES`) | 1 | |
+| whole pieces alone | 0.86–1.14, median 1.00 | level, with up to 30 % fewer messages (the 3D density on 34 members: 62,281 → 43,834) |
+
+WebKit on 8 workers of the EPYC first measured whole pieces alone at 1.37 (UMAP) and 1.46 (waypoints), with every other
+side above 1 in those two cases too; ten runs a side, in turn, measured 0.97 and 0.95.
+
+| Copied by the first member at most (`COPIED_DOWN_BYTES`) | Ratio | Where it is most |
+| --- | --- | --- |
+| nothing (a chain) | 0.86–2.40, median 1.00 | the 2D density on 88 members: 1.2 → 3.0 s in Chromium on the Xeon |
+| 2 MiB | median 0.99 | 0.83 to 1.09 in pools of 34 and 88 |
+| 8 MiB | 1 | |
+| 32 MiB | median 1.00 | 1.15 on 88 members, the 2D density in Chromium on the Xeon |
+| no bound | median 1.00 | 1.14 there; a plan counts every copy, so the 3D density runs on 49 members, not 65 |
+
+#### Owned state held by parts, and two blocks on their way
+
+Suo (561,947 cells, 5,103 genes, 43.7 million entries), 8 CPUs, on an EPYC 9745 and a Xeon 6248R, one tree without
+the change and with it. Every result element has the same digest in every run of both sides.
+
+Doublets by `sample_ID` on handed-over buffers, medians of three runs a side (two before for Firefox on the EPYC: one
+browser did not start), both sides on one node at the same time:
+
+| Engine, node | Before | After | Reads of the matrix | Counted at the peak |
+| --- | --- | --- | --- | --- |
+| Firefox, EPYC | 981 s | 608 s | 27 → 4 | 3,513 → 3,373 MiB |
+| Firefox, Xeon | 1,711 s | 1,035 s | 27 → 4 | 3,513 → 3,373 MiB |
+| WebKit, EPYC | 707 s | 444 s | 27 → 4 | 3,513 → 3,373 MiB |
+| WebKit, Xeon | 1,499 s | 962 s | 27 → 4 | 3,513 → 3,373 MiB |
+| Chromium, EPYC | 513 s | 511 s | 4 | 4,091 → 3,402 MiB |
+| Chromium, Xeon | 672 s | 697 s | 4 | 4,091 → 3,373 MiB |
+| Chromium, Xeon, one after the other in one job | 761 s | 702 s | 4 | 4,091 → 3,373 MiB |
+
+On shared memory every engine's time is level on both nodes (−1.2 to +1.4 %). WebKit on the EPYC ran at two speeds,
+about 400 and 500 s, on either side: four pairs, each on the same cores, measured 499 s before and after.
+
+In the whole workflow (`compute-workflow-refine.spec.mjs`), Firefox on a Xeon with handed-over buffers took 1,382, 1,444
+and 1,527 s for the doublet step before, and 1,117 s after (one run, on a busier node, a call's two messages a member in
+the tree too) of the 1,800 s the step is given. The price before a run is still a ceiling of time; of the matrix's reads it says
+"4 to 27 times", the fewest a run makes to the most, and this run made 4.
+
+The other methods on handed-over buffers, the ratio of the two sides running at once on halves of one job's cores, each
+method started on both together, the halves then changed over (medians of six pairs; three for Firefox on the Xeon):
+
+| Method | Firefox | WebKit | Chromium | Counted at the peak |
+| --- | --- | --- | --- | --- |
+| PCA | −81 to −84 % | −80 to −82 % | level | 3,173 → 2,642 MiB; Chromium 3,717 → 2,642 |
+| gene scores | −35 to −55 % | −27 to −54 % | module and UCell level; the others, under half a second, −12 to +5 % | UCell 1,487 → 755 MiB |
+| QC metrics, t-SNE | level | −2 to 0 % | level | QC 1,059 → 781 MiB; t-SNE the same |
+| gene selection | level | −6 % on the EPYC, +1 % on the Xeon | −2 to 0 % | the same |
+| totals without the highly expressed genes | +1 % | −5 % on the EPYC, +3 % on the Xeon | −1 to −2 % | 1,051 → 1,020 MiB |
+| Palantir | −1 to −2 % | refused before and after | level | the same |
+
+PCA and the scores gain because the matrix, read again on every pass before, now stays in memory. WebKit gives
+Palantir no room for the 2.5 GB it keeps aside at this size.
+
+Run at once without starting each method together, the same comparison misled: the changed side ended PCA minutes
+sooner, so its Palantir ran beside the other side's reads and measured 10 % slower.
+
+#### A result on the first member alone, and arenas as long as their steps
+
+1,136,754 cells of 93 sections (the aging mouse brain, MERFISH), Chromium, 14 workers of an EPYC 9745, 2026-12-23, one
+tree without the change and with it, in turn, twice each; the least time, and the bytes the chain counts:
+
+| Method | Shared: time | Counted | Handed over: time | Counted |
+| --- | --- | --- | --- | --- |
+| Tissue neighbors, the 6 nearest | 0.92 → 0.84 s | 595 → 353 MB | 1.42 → 1.23 s | 6,618 → 1,670 MB |
+| the 30 nearest | 1.91 → 1.50 s | 1,468 → 1,008 MB | 2.72 → 2.25 s | 6,712 → 2,958 MB |
+| within 100 units, 49.6 million edges | 1.81 → 1.80 s | 999 → 803 MB | 2.62 → 2.40 s | 6,990 → 3,160 MB |
+| Co-occurrence at its own distance | 1.45 → 1.44 s | 592 → 378 MB | 2.02 → 1.90 s | 6,098 → 1,785 MB |
+| up to 200 units | 0.99 → 0.96 s | 574 → 369 MB | 1.46 → 1.40 s | 5,961 → 1,732 MB |
+| Niches | 4.24 → 4.24 s | 493 → 282 MB | 5.35 → 5.22 s | 5,571 → 2,298 MB |
+
+At 6.7 GB and more the room had cut the gang; it cuts none of these now. On a gang of 14 threads in Node every output of
+these programs, and of the neighbor weights and ForceAtlas2, has the same bytes with and without the change; handed
+over, the weights hold 7.9 → 4.4 GB and ForceAtlas2 6.1 → 4.9 GB at the times they took. The neighbors in 50 dimensions
+are planned at 15.8 → 9.4 GB there: what is left is what each of the search's workers reads anywhere.
+
 #### Prices compared in one state of the pool
 
 What was seen: the check failed once in a full `npm test` under load ("handed, the stream: share 1 against 2, ms:
@@ -1598,6 +1881,24 @@ What was seen: the check failed once in a full `npm test` under load ("handed, t
 the new workers started: the start left fell by about 2.5 ms between two shares' prices at a load of 14 (40.0, 37.4,
 34.7, 32.3 ms over the four), against 6 ms between the two shares' own times; under more load the fall passed the gap.
 A probe that slowed each price (a stack read in `poolStartMs`) made it fail on every run.
+
+#### The kernels' warm-up
+
+A neighbor search (30 dimensions, k = 15, 8 trees, clustered cells) in a fresh page, the gang's size held, on an EPYC
+9745, shared memory: the first run, which compiles the module and starts at once, and the next in the same page, ms,
+the kernels warmed or not, interleaved by round (Chromium 3 rounds, Firefox 3, WebKit 9; medians):
+
+| Engine, members | 200,000 cells: first / next, not warmed | warmed | 6,000 cells: first / next, not warmed | warmed |
+| --- | --- | --- | --- | --- |
+| Chromium, 34 | 3,252 / 715 | 1,247 / 695 | 755 / 65 | 612 / 69 |
+| Firefox, 26 | 1,524 / 846 | 1,382 / 825 | 773 / 110 | 634 / 104 |
+| WebKit, 13 | 1,296 / 1,034 | 1,269 / 1,022 | 346 / 60 | 311 / 61 |
+
+Not warmed, WebKit's first run of 200,000 cells took over 3.2 s in 2 of 9 rounds; warmed, in none. In Node, on
+threads sharing one module (`exact_rows`, 600 queries over 20,000 rows each): a first call 1.7 s on 8 threads against
+83 ms optimised, the same work in calls of 16 queries 131 to 150 ms, and after a warm-up of 2.3 ms on another
+thread 83 ms. Chromium with `--no-wasm-dynamic-tiering` took 1.9 s for the first search on 34 workers, and
+`--no-liftoff` 2.0 s.
 
 ### Tried and reverted
 
@@ -1646,10 +1947,17 @@ times are compared, and the start left at the moment of a price is what a person
   times the mean on the density's convolution); a shape beyond every run is
   priced at the nearest run's ratio of time to stated time.
 - **On handed-over buffers a call that writes many ranges** (the space tree's
-  scatter, t-SNE's scatter: 512 ranges, each posted to every member) costs more
-  than the parts say on 8 members (2.4 ms a call at Pancreas): ForceAtlas2 on 8
-  handed workers at Pancreas is priced 0.7 to 0.9 of its time. The ranges a call
-  writes are known only from its arguments.
+  scatter, t-SNE's scatter: 512 ranges, which the first member gathers and
+  sends to every member) costs more than the parts say: measured on 8 members
+  before a call became two messages a member (2.4 ms a call at Pancreas),
+  ForceAtlas2 on 8 handed workers at Pancreas was priced 0.7 to 0.9 of its
+  time. The ranges a call writes are known only from its arguments.
+- **The engine's stated part a member on handed-over buffers**
+  (`STATED_PHASE_NS.handed.member`, 65 µs) was fitted on 2, 4 and 8 members
+  when a call was `members × (members − 1)` messages; a call is now about two
+  a member, so on a page that has not run a phase its first price of a handed
+  call on a large gang is too high (the per-call time a member measured on 34
+  members is near 30 µs). A machine's own runs replace it.
 - **The stated parts are fitted at Pancreas on this machine, the rates at
   Suo**; a first run's own times take their place. `SPACE_TREE`'s own walk and
   `GRID_CONVOLUTION`'s 3D passes run in no method: their rates are the tree's
@@ -1660,10 +1968,10 @@ times are compared, and the start left at the moment of a price is what a person
   `components`) are stated again from the page. Earlier ({doc}`ledger`): a first
   computation was priced at 0.42 to 0.56 of its time, a diffusion map on 2
   handed-over workers at 3.06 times.
-- **A count cut far comes back slowly**: one raise for two clean chains,
-  fewer after a raise was taken back; a count cut from 8 to 2 by one wait of
-  200 ms takes twelve chains to come back. The count is kept across visits;
-  the patience of the raise is not.
+- **A page kept from its frames is seen only after three seconds of a run**,
+  and answered by the next one: a chain never changes its workers while it
+  runs. Each visit starts with every worker, so on a machine that is always
+  short of cores the first long run of a visit is late.
 - **A phase with `'scattered'` writes runs on one member on handed-over
   buffers** but is rated as parallel. It is about 1% of the search.
 - **A browser without 64-bit memories**: a chain whose whole arena passes
@@ -1701,18 +2009,16 @@ times are compared, and the start left at the moment of a price is what a person
   adjacent**: a plan that never puts a program's largest share and its largest
   call together is still counted as if it did. A call's partials are not
   counted (one per unit, small).
-- **Handed over, a member still holds whole every buffer but a pair's partner and a
-  graph held by rows**: the inputs it reads anywhere, owned state, and the outputs
-  (member 0 gathers them, every member lays them out). The neighbor search's pair of
+- **Handed over, a member still holds whole every buffer but a pair's partner, its
+  own parts of owned state, a graph held by rows and what the first member alone holds**: the
+  inputs it reads anywhere, and an output of rows of one width (a value a cell, a column a type)
+  that its units write in place. The neighbor search's pair of
   lists is not declared a pair: its WebAssembly kernels take whole buffers, and a
-  pair there needs shifted pointers. A member's own layout (outputs in the other
-  members' arenas through their own step only, the steps that read a graph anywhere
-  on member 0 alone, the outputs' pieces under a credit window) was planned before it
-  was built and is not built: at Suo it would take 0.02 to 0.27 GB off a row
-  (Measurements, "A member's own layout, planned"), since every member already holds
-  a writer's outputs while the writer runs and the peak is the writer's step, and the
-  graph's ordering on member 0 alone holds t-SNE's laid-out graph whole there (0.41 GB
-  more).
+  pair there needs shifted pointers. Holding every output of a member through its own step
+  only, the steps that read a graph anywhere on member 0 alone, was planned and is not built:
+  at Suo it would take 0.02 to 0.27 GB off a row (Measurements, "A member's own layout,
+  planned"), and the graph's ordering on member 0 alone holds t-SNE's laid-out graph whole
+  there (0.41 GB more).
 - **Batch mixing handed over at k = 91 is over the 5 GiB bar by design** (7.48 GiB
   counted on 8 workers, 7.53 priced): its neighbor search on 6 members holds the lists
   a round reads, the latent and the reverse lists whole (about 425 MB a member), and the
@@ -1724,11 +2030,10 @@ times are compared, and the start left at the moment of a price is what a person
   times the cells times the block's columns in float64), and t-SNE with its neighbors made first,
   whose count is the neighbors' own chain on the most workers the room holds (4: 7.92 GB by the
   plan). The graph the eigen solve held twice it now holds once ({doc}`16_trajectory_methods`).
-- **The memory model counts each member's whole arena** (its own, where a pair makes
-  the members' arenas differ). A member on
-  handed-over buffers never touches the other members' parts of owned state
-  (Ỹ: 7/8 of 259 MiB at Suo) nor the outputs (member 0 holds them), so the
-  browser's resident memory is below the count by up to that. A gather of all
+- **The memory model counts each member's whole arena** (its own, where a pair or
+  owned state makes the members' arenas differ). A member on
+  handed-over buffers touches of an output of rows of one width only what its own
+  units write, so the browser's resident memory is below the count by up to the rest. A gather of all
   of Ỹ to member 0 remains once, for the scores (259 MiB at Suo), and a fold
   call passes its tiles through the page: a message a tile a hop for a call
   alone, `4 × (members − 1)` groups a hop where calls flow on.
@@ -1795,18 +2100,19 @@ times are compared, and the start left at the moment of a price is what a person
 | --- | --- | --- |
 | What a program is, and its checks | `numerics/program.js`, `numerics/rng.js` | `numerics-engine-contract` (toy programs: a malformed program refused by name, the write guard, the reversed order, a stop, a unit that throws, both transports, progress, the random numbers) |
 | The executors, the layout, the chain, the handoff | `numerics/engine/inline.js`, `member.js`, `gang.js`, `control.js`, `layout.js`, `chain.js`, `handoff.js` | `numerics-engine-contract` (a chain's layout and each output's `heldUntil`, an array over a port within the receiver's credit, a sender stopped mid-array, messages passed while a run lasts and to nobody once it is over or while its workers end), `kernel-run-contract` (an output read after a step between, after the step that consumes it, and after its workers ended), `numerics-programs` |
+| The kernels' warm-up | `numerics/engine/member.js` (`warmKernels`); `scripts/wasm-numerics/neighbors.c` (`warm_neighbors`), `shortest-paths.c` (`warm_paths`), built by `scripts/build-wasm-numerics.mjs` | `numerics-neighbors` (after the member's warm-up, V8 has optimised every kernel whose time is in its loops, in both builds; a warm-up that traps ends no run) |
 | The pool and its gangs | `app/worker-pool/worker-pool.js`, `pool-worker.js`, `task-types.js`; `app/analysis/operations/worker-tasks.js` | `kernel-run-contract` (runs, chains, prices, stops and tasks during a gang, on real threads, on both transports), `worker-pool-dispatch-pacing`, `worker-idle-retirement-contract` |
-| Prices, chains, runs by worker count | `app/worker-pool/kernel-run.js` (`priceOfRuns`, `shapedMs`, `nearestMeasuredMs`, `STATED_PHASE_NS`, `noteKernelRuns`); `utils/machine.js` (`kernelRuns`) | `kernel-run-contract`; browser `compute-scale.spec` |
+| Prices, chains, runs by worker count | `app/worker-pool/kernel-run.js` (`priceOfRuns`, `shapedMs`, `STATED_PHASE_NS`, `noteKernelRuns`); `utils/measured-times.js` (`nearestMeasuredMs`); `utils/machine.js` (`kernelRuns`) | `kernel-run-contract`; browser `compute-scale.spec` |
 | The frame rule | `app/worker-pool/frame-watch.js`; `utils/machine.js` (`gangWorkers`) | `kernel-run-contract` |
 | Memory: the `'compute'` part, the hold on the browser's measurement, 64-bit memories | `data/memory-budget.js` (`holdMeasuredSamples`), `utils/large-arrays.js` (`makeMemory`, `wideMemoryAvailable`) | `memory-budget-contract`, `large-arrays-contract` |
 | One result in every engine | `scripts/compare-determinism.mjs`, `tests/browser/helpers/compute-determinism.mjs` | browser `compute-determinism-*.spec` |
-| Streams, owned state, residency | `numerics/program.js` (`checkedStreams`, `isResident`, `heldBlockOf`, `overwrites`, `Fold`), `numerics/engine/control.js`, `member.js`, `handoff.js` (`openStreamWriter`, `fillStream`, `READ_AHEAD`), `share.js` (`unitRunsOf`, `cutShare`, `shareHeldBytes`); `app/worker-pool/kernel-run.js` (`residentPlan`) | `numerics-engine-contract` (a stream's order, its integer counters, its slots and writer, a stop while waiting for a block, a fill that fails, a plan that ends early, owned state read too early on handed-over buffers, a resident stream, a block overwritten in place, a fold summed in unit order on every executor, a plan that keeps an answer past its next call), `numerics-programs` (every cut, row unit, slot count, gang and transport, resident and read again), `kernel-run-contract` |
+| Streams, owned state, residency | `numerics/program.js` (`checkedStreams`, `isResident`, `heldBlockOf`, `overwrites`, `Fold`, `gatheredOf`), `numerics/engine/control.js`, `layout.js` (`chainLayout`, `WrittenRanges`), `member.js` (`TailHeld`), `chain.js` (`postedBytes`), `handoff.js` (`openStreamWriter`, `fillStream`, `READ_AHEAD`, `STREAM_WINDOW`), `share.js` (`unitRunsOf`, `cutShare`, `shareHeldBytes`, `pointAtShare`: a block of whole rows by share), `numerics/program.js` (`streamFormOf`, `rowLengthsOf`); `app/worker-pool/kernel-run.js` (`residentPlan`) | `numerics-engine-contract` (a stream's order, its integer counters, its slots and writer, a stop while waiting for a block, a fill that fails, a plan that ends early, owned state read too early on handed-over buffers, owned state held as a member's own parts and written by an owning call alone, calls that run on the first member and the output it alone holds, a writer that posts two blocks at most though every slot is free, a resident stream, a block overwritten in place, a fold summed in unit order on every executor, a plan that keeps an answer past its next call), `numerics-programs` (every cut, row unit, slot count, gang and transport, resident and read again), `kernel-run-contract` |
 | What a phase uses and what a gang holds | `numerics/program.js` (`scratch`, `sends`, `writes: 'scattered'`), `numerics/engine/scratch.js` (`scratchHeldBytes`), `chain.js` (`meshBytesOf`, `streamBytes`, `feedBytesOf`, `callBytesOf`), `inline.js` (`CallBuffers`) | `numerics-held-memory-contract` (what each member holds, measured, against its plan; nothing a member made kept past its run), `numerics-programs-sweep` (no phase makes an array), `numerics-programs` (no executor makes one a call; `tests/helpers/arrays-made.mjs`) |
 | The handed gang's lending and collect | `numerics/engine/member.js` (`LEND_EVERY_MS`, `Mesh.collect`) | `numerics-gang-scheduling-contract` (member threads on a virtual clock: a unit past the lending interval yields; a collect whose parts have all come; a fold call whose tiles outlast the lending interval lends its worker after each tile, `toy-fold-lends`) |
-| The gang's garbage; a fold's messages; a call that sends nothing | `numerics/engine/member.js` (`runUnit`, `foldHanded`, `foldWaitsFor`, `FOLD_GROUPS_A_MEMBER`, `groupTilesOf`, `Mesh` `sendRing`, `sendKeep`, `tileOf`, `answer`), `control.js` (`arrive`, `awaitBlock`), `layout.js` (`unitWritesInto`, `RangeList`, `WrittenRanges`, `FoldTiles`), `numerics/program.js` (`unitReadOf`, `foldTileOf`), `numerics/pass/grain.js` (`rowUnitFirst`, `rowUnitEnd`), `numerics/pass/stream.js` (`geneUnitFirst`, `geneUnitEnd`) | `numerics-held-memory-contract` (a member makes nothing for each unit it runs: `toy-units`), `numerics-engine-contract` (a fold call passes its tiles down the gang and its finished tiles round it, and no other message: `node-gang.mjs` `takePassedKinds`), browser `compute-scale.spec` (`settledFootprint`) |
+| The gang's garbage; a fold's messages; a call's messages | `numerics/engine/member.js` (`runUnit`, `foldHanded`, `foldWaitsFor`, `FOLD_GROUPS_A_MEMBER`, `groupTilesOf`, `Mesh` `post`, `sendState`, `sendOutput`, `gather`, `answer`, `waits`, `groupOf`), `handoff.js` (`ROUND_PIECE_BYTES`, `COPIED_DOWN_BYTES`), `control.js` (`arrive`, `awaitBlock`), `layout.js` (`unitWritesInto`, `RangeList`, `WrittenRanges`, `FoldTiles`), `numerics/program.js` (`unitReadOf`, `foldTileOf`), `numerics/pass/grain.js` (`rowUnitFirst`, `rowUnitEnd`), `numerics/pass/stream.js` (`geneUnitFirst`, `geneUnitEnd`) | `numerics-held-memory-contract` (a member makes nothing for each unit it runs: `toy-units`), `numerics-engine-contract` (a fold call passes its tiles down the gang and its finished tiles round it, and no other message: `node-gang.mjs` `takePassedKinds`), browser `tests/browser/compute-scale.spec.mjs` (`settledFootprint`) |
 | A unit makes nothing: ranges as numbers, declarations told to sinks, long units in steps, solvers and sorts in their caller's arrays | `numerics/program.js` (`UnitRead`, `FoldTile`, `AGAIN`, `unitStep`, `unitReadOf`, `foldTileOf`), `numerics/engine/layout.js` (`WrittenRanges`), `member.js` (`stepUnit`), `inline.js` (`runInline`), `numerics/pass/grain.js`, `numerics/pass/stream.js`, `numerics/linalg/householder-qr.js`, `sym-eigen.js`, `numerics/loess.js` (`loessFit`), `numerics/order-stats.js` (`sortInPlace`, `orderByKey`) | `numerics-programs-sweep` (every unit, declaration and helper of every program and toy under every cut, watched by `tests/helpers/arrays-made.mjs` `madeWhile`), `numerics-engine-contract` (a stepped unit; a generator unit and an answered iterator refused), `numerics-order-stats` |
-| A pair; a graph held by rows; the pieces between members | `numerics/program.js` (`pairOf`, `heldOf`, `pairWrittenBy`), `numerics/engine/held.js` (`heldOfChain`, `heldBytesOf`), `layout.js` (`chainLayout`, `WrittenRanges.requirePart`), `member.js` (`PairsHeld`, `Mesh.passed`, `Credit`), `chain.js` (`feedBytesOf`, `meshBytesOf`), `handoff.js` (`PASSED_WINDOW`); `numerics/programs/label-spreading.js`, `graph-input.js` (`graphByRows`) | `numerics-engine-contract` (a pair read after its other was written gives other bytes; a member holds the partner as its own parts only; a graph held by rows, fed, from the arena or from the members that wrote it; no more pieces under way than the plan counts; `toy-pair`, `toy-graph-sum`), `numerics-held-memory-contract` |
-| The room less the reader's fills; planning in slices; the pool's start | `app/compute/price.js` (`fillsBeside`, `pricePlans`), `app/analysis/shared/concurrency-utils.js` (the slices), `app/worker-pool/kernel-run.js` (`planFor`, `STATED_WORKER_START_MS`), `worker-pool.js` (`startWaitMs`, `startOf`, `workerStartMs`, `workersStartMs`); `app/compute/price.js` (`besideBytesOf`) | `kernel-run-contract`, `compute-run-contract` |
+| A pair; a graph held by rows; the pieces between members | `numerics/program.js` (`pairOf`, `heldOf`, `pairWrittenBy`), `numerics/engine/held.js` (`heldOfChain`, `heldBytesOf`), `layout.js` (`chainLayout`, `WrittenRanges.requirePart`), `member.js` (`TailHeld`, `Mesh.passed`, `Credit`), `chain.js` (`feedBytesOf`, `meshBytesOf`), `handoff.js` (`PASSED_WINDOW`); `numerics/programs/label-spreading.js`, `graph-input.js` (`graphByRows`) | `numerics-engine-contract` (a pair read after its other was written gives other bytes; a member holds the partner as its own parts only; a graph held by rows, fed, from the arena or from the members that wrote it; no more pieces under way than the plan counts; `toy-pair`, `toy-graph-sum`), `numerics-held-memory-contract` |
+| The room less the reader's fills; planning in slices; the pool's start | `app/compute/price.js` (`fillsBeside`, `pricePlans`), `app/analysis/shared/concurrency-utils.js` (the slices), `app/worker-pool/kernel-run.js` (`planFor`, `STATED_WORKER_START_MS`), `worker-pool.js` (`startWaitMs`, `startOf`, `workerStartMs`, `workersStartMs`); `app/compute/price.js` (`fillsOf`) | `kernel-run-contract`, `compute-run-contract` |
 | What a worker loads | `app/worker-pool/pool-worker.js`, `numerics/programs/index.js` (`loadProgram`, `loadPrograms`) | `kernel-run-contract`, browser `compute-determinism-*.spec` |
 | A latent copied for a step that cannot read it as it lies | `numerics/programs/latent-columns.js`; `app/compute/kernels/neighbors.js`, `umap.js` | `compute-run-contract`, `numerics-programs` |
 

@@ -18,21 +18,43 @@ Public API definition:
 | Data preparation | {func}`~cellucid.prepare` | function | {doc}`api/prepare` |
 | Data preparation | {func}`~cellucid.restore_original_order` | function | {doc}`api/prepare` |
 | Jupyter | {func}`~cellucid.show_anndata` | function | {doc}`api/jupyter` |
+| Jupyter | {class}`~cellucid.jupyter.Widget` (`cellucid.Widget`) | class | {doc}`api/viewers` |
 | Jupyter | {class}`~cellucid.AnnDataViewer` | class | {doc}`api/viewers` |
+| Jupyter | {func}`~cellucid.viewers` | function | {doc}`api/viewers` |
+| Jupyter | {func}`~cellucid.stop_all` | function | {doc}`api/viewers` |
+| Jupyter | {func}`~cellucid.library_file` | function | {doc}`api/viewers` |
 | Server | {func}`~cellucid.serve_anndata` | function | {doc}`api/server` |
 | Server | {class}`~cellucid.AnnDataServer` | class | {doc}`api/server` |
 | Web cache | {func}`~cellucid.get_web_cache_dir` | function | {doc}`api/server` |
 | Web cache | {func}`~cellucid.clear_web_cache` | function | {doc}`api/server` |
 | Sessions | {func}`~cellucid.read_session` | function | {doc}`api/sessions` |
 | Sessions | {class}`~cellucid.CellucidSession` | class | {doc}`api/sessions` |
+| Sessions | {func}`~cellucid.replay` | function | {doc}`api/sessions` |
+| Sessions | {class}`~cellucid.Replay` | class | {doc}`api/sessions` |
 | Sessions | {func}`~cellucid.apply_cellucid_session_to_anndata` | function | {doc}`api/sessions` |
 | Sessions | {class}`~cellucid.ApplyPlan` | class | {doc}`api/sessions` |
 | Sessions | {class}`~cellucid.ApplyReport` | class | {doc}`api/sessions` |
 | Sessions | {func}`~cellucid.history_applied` | function | {doc}`api/sessions` |
 | Sessions | {func}`~cellucid.computed_applied` | function | {doc}`api/sessions` |
+| Sessions | {func}`~cellucid.analyses_applied` | function | {doc}`api/sessions` |
+| Round trip | {func}`~cellucid.pull` | function | {doc}`api/round_trip` |
+| Round trip | {class}`~cellucid.PullSummary` | class | {doc}`api/round_trip` |
+| Round trip | {class}`~cellucid.Selection` | class | {doc}`api/round_trip` |
+| Round trip | {class}`~cellucid.ViewerResult` | class | {doc}`api/round_trip` |
+| Round trip | {func}`~cellucid.write_gmt` | function | {doc}`api/round_trip` |
+| Round trip | {func}`~cellucid.read_gmt` | function | {doc}`api/round_trip` |
 | Subsampling | {func}`~cellucid.subsample_cells` | function | {doc}`api/subsample` |
 | Vector fields | {func}`~cellucid.compute_transition_drift` | function | {doc}`api/vector_fields` |
 | Vector fields | {func}`~cellucid.add_transition_drift_to_obsm` | function | {doc}`api/vector_fields` |
+| Refusals | {exc}`~cellucid.ArgumentError` | exception | {doc}`api/prepare` |
+| Refusals | {exc}`~cellucid.WriteError` | exception | {doc}`api/prepare` |
+| Refusals | {exc}`~cellucid.ViewerError` | exception | {doc}`api/server` |
+| Refusals | {exc}`~cellucid.ServerBindError` | exception | {doc}`api/server` |
+| Refusals | {exc}`~cellucid.WebCacheError` | exception | {doc}`api/server` |
+| Refusals | {class}`~cellucid.SessionFileError` | exception | {doc}`api/sessions` |
+| Refusals | {exc}`~cellucid.RoundTripError` | exception | {doc}`api/round_trip` |
+| Refusals | {exc}`~cellucid.DataMappingError` | exception | {doc}`api/round_trip` |
+| Refusals | {class}`~cellucid.SubsampleError` | exception | {doc}`api/subsample` |
 | Version | `cellucid.__version__` | str | {doc}`api/index` |
 
 CLI surface:
@@ -42,7 +64,7 @@ Records a script reads:
 
 | Category | Logger | Record attributes | Primary docs page |
 |---|---|---|---|
-| Data preparation | `cellucid.prepare`: each note {func}`~cellucid.prepare` says of `data` (the twin of cellucid-r's `cellucid_note` condition) | `component`, `reason`, `elements`, `text` | {doc}`api/prepare` |
+| Data preparation | `cellucid.prepare`: each note {func}`~cellucid.prepare` says of `data`, or a viewer of an object it shows (the twin of cellucid-r's `cellucid_note` condition) | `component`, `reason`, `elements`, `text` | {doc}`api/prepare` |
 
 ---
 

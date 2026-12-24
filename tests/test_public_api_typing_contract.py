@@ -174,8 +174,9 @@ def test_each_export_still_resolves_at_runtime_through_getattr(name: str) -> Non
 
 
 def test_an_unknown_attribute_still_raises_attribute_error() -> None:
-    with pytest.raises(AttributeError, match="has no attribute 'nonexistent_export'"):
+    with pytest.raises(AttributeError) as unknown:
         cellucid.nonexistent_export  # noqa: B018
+    assert unknown.value.name == "nonexistent_export"
 
 
 def test_the_typed_marker_that_these_promises_rest_on_is_shipped() -> None:

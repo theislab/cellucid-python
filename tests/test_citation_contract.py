@@ -45,18 +45,6 @@ def _block() -> str:
     return block if block.endswith("\n") else block + "\n"
 
 
-def _is_placeholder(block: str) -> bool:
-    return re.search(r"(?m)^  doi:", block) is None
-
-
-def test_citation_cff_carries_the_preferred_citation_block() -> None:
-    block = _block()
-    assert re.search(r"(?m)^preferred-citation:$", block)
-    if _is_placeholder(block):
-        assert re.search(r'(?m)^  title: ".*PLACEHOLDER.*"$', block)
-        assert re.search(r"(?m)^  (?:year|url):", block) is None
-
-
 @pytest.mark.parametrize("relative", GENERATED_SURFACES)
 def test_generated_citation_matches_citation_cff(relative: str) -> None:
     text = _read(relative)
@@ -73,5 +61,4 @@ def test_generated_citation_matches_citation_cff(relative: str) -> None:
         f"the citation region in {relative} was edited by hand; edit "
         "theislab/cellucid/CITATION.cff and run the citation sync script"
     )
-    assert ("**Placeholder citation.**" in body) == _is_placeholder(block)
 

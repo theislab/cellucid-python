@@ -5,8 +5,8 @@
 It:
 - detects your input format (any file or folder Cellucid reads: `.h5ad`, an
   AnnData Zarr folder or `.zip`, `.h5mu` or MuData Zarr, `.loom`, a 10x `.h5`
-  file or Cell Ranger `outs/` folder, a MatrixMarket folder, an `.rds`/`.rda`/
-  `.RData`, gzipped or not),
+  file or Cell Ranger `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket
+  folder, an `.rds`/`.rda`/`.RData`, gzipped or not),
 - starts a small local HTTP server,
 - prints a **Viewer URL** you open in your browser,
 - and keeps serving data until you stop it.
@@ -24,7 +24,8 @@ It:
 **Prerequisites**
 - `pip install cellucid`
 - One of: `.h5ad`, a Zarr store (folder or `.zip`), `.h5mu`, `.loom`, a 10x
-  `.h5` or `outs/` folder, a MatrixMarket folder, an `.rds`/`.rda`/`.RData`
+  `.h5` or `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder, an
+  `.rds`/`.rda`/`.RData`
 
 ## Step-by-step (fast path)
 
@@ -70,7 +71,7 @@ Viewer URL: http://127.0.0.1:8765/?viewer=true&viewerId=…&viewerToken=…&annd
 
 Copy the printed **Viewer URL** exactly; the bare Local URL is the server
 origin for diagnostics, not the launch URL. Its `viewerId` and `viewerToken`
-open the page's viewer channel, through which an agent app on this computer
+open the page's viewer channel, through which an AI app on this computer
 can work in it (`cellucid mcp`, {doc}`18_local_agents_mcp`); the address without
 them (`http://127.0.0.1:8765/?anndata=true`) opens the same dataset with no
 channel.
@@ -80,9 +81,8 @@ channel.
 Copy the **Viewer URL** into your browser address bar.
 
 ```{note}
-You do not need to open `cellucid.com` manually. Before binding, the Python
-server establishes its exact published web generation and then serves it from
-the dataset-server origin.
+You do not need to open `cellucid.com` manually: the Python server serves the
+web app itself.
 ```
 
 ### Step 3 — Keep the terminal running
@@ -101,6 +101,7 @@ Startup runs **four numbered steps**.
 [1/4] Detecting format...
       Path: /path/to/pbmc_demo.h5ad
       Format: AnnData (.h5ad)
+      Serving: a Zarr store in priority order, made as the browser reads it
       ✓ Format detected
 
 [2/4] Reading metadata...
@@ -116,14 +117,13 @@ Startup runs **four numbered steps**.
       ✓ Launch choices checked
 
 [4/4] Starting server...
-      Viewer UI generation: establishing exact configured source
-      ✓ Viewer UI generation established
+      Web app: checking the copy of https://www.cellucid.com
+      ✓ Web app ready
       ✓ Server ready
 ```
 
 The first start on a computer downloads the web app into this user's cache
-(about 1,200 files, 40 MB, with a progress bar: under a minute on a typical
-connection); later starts read only its inventory and reuse the cache, and a
+folder (about 7 MB); later starts ask whether it is still the newest, and a
 new release downloads only the files it changed.
 
 Step 2 lists what the store holds, from its metadata; no array is read. Step 3
@@ -207,13 +207,12 @@ to an IPv6 literal is bracketed as a URL requires, so `--host ::` prints
   `latentKey` is used, else none: the filter then waits for one chosen in
   **Data mapping** ({doc}`../../web_app/e_filtering/02_outlier_filtering_per_active_field`)
 - `--dataset-name NAME`: exact display name; defaults to the store's
-  `uns['cellucid']['name']`, required when it has none
+  `uns['cellucid']['name']`, else the file's name
 - `--dataset-id ID`: exact stable identifier; defaults to the store's
-  `uns['cellucid']['id']`, required when it has none
+  `uns['cellucid']['id']`, else the file's name without its extension
 - `--obs-key KEY`: show only this `adata.obs` column; repeat once per column, in
   order. The columns Cellucid writes into the data later (an apply, a pull) are
-  shown after them. Every column is shown when it is omitted. Use it to leave
-  out a column Cellucid cannot show, such as a `datetime64` collection date
+  shown after them. Every column is shown when it is omitted
 - `--vector-field-default FIELD_ID`: exact vector field id the overlay opens on
 - `--modality NAME`: the modality a multimodal dataset (a MuData) opens on;
   when omitted, the first gene-expression modality (`rna`, `gex`, …), else the first
@@ -315,9 +314,9 @@ If something looks wrong, open these in a browser (replace `<port>`):
   naming `obsp['connectivities']` instead of serving a dataset with no edges.
 - **No `uns['cellucid']` identity and no `--dataset-name`/`--dataset-id`**:
   startup fails asking for both.
-- **Viewer source blocked**: a start serves the verified cached build and
-  says so; with none (or one that does not check out) it stops and says how to
-  get the app; see {doc}`15_troubleshooting_viewing`.
+- **www.cellucid.com blocked**: a start serves the web app kept on this
+  computer and says so; with none it stops and says how to get it; see
+  {doc}`15_troubleshooting_viewing`.
 
 ## Troubleshooting
 

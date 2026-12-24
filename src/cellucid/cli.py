@@ -4,14 +4,17 @@ Cellucid CLI - Unified Command Line Interface
 This module provides a single entry point for all cellucid command-line operations:
 - serve: Serve a dataset file or folder the viewer reads (AnnData and MuData
   files and Zarr stores, Loom, 10x Cell Ranger ``.h5`` files and ``outs/``
-  folders, MatrixMarket folders, R objects; ``input_formats.json``) to the
-  viewer, which reads it itself
-- mcp: A local MCP server over stdio for an agent app on this computer
+  folders, Xenium output folders, SpatialData Zarr stores, MatrixMarket folders, R objects;
+  ``input_formats.json``) to the viewer, which reads it itself
+- mcp: A local MCP server over stdio for an AI app on this computer
   (Claude Code, Claude Desktop, Cursor) to work in a viewer (:mod:`cellucid.mcp`)
+- replay: Apply the steps of a saved session again on another dataset, without a
+  window, its results in a folder (:func:`cellucid.replay`)
 
 Usage:
     cellucid serve /path/to/data.h5ad --dataset-name Example --dataset-id example
     cellucid serve /path/to/my_dataset.zarr  # written by cellucid.prepare()
+    cellucid replay analysis.cellucid-session other.h5ad --out results
     cellucid --version
 """
 
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import logging
 import platform
 import sys
@@ -26,9 +30,13 @@ import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
+from ._addresses import CELLUCID_WEB_URL, DEFAULT_HOST, DEFAULT_PORT
+
 # Import shared configuration from _server_base
+from ._agent_files import RESULTS_NAME
 from ._console import _text_for_console_stream, console_print
-from ._server_base import CELLUCID_WEB_URL, DEFAULT_HOST, DEFAULT_PORT
+from ._contracts import ArgumentError
+from ._refusal import CodedError
 
 if TYPE_CHECKING:
     from _typeshed import SupportsWrite
@@ -43,7 +51,7 @@ ISSUE_TRACKER_URL = "https://github.com/theislab/cellucid-python/issues"
 # not parse, a port another program already holds, an optional package that is
 # not installed. Cellucid raises the first group deliberately through the
 # exception taxonomy its documentation defines -- ``ValueError``, ``TypeError``,
-# ``KeyError``, ``RuntimeError`` -- and the operating system reports its own as
+# ``RuntimeError`` -- and the operating system reports its own as
 # ``OSError``, of which ``socket.gaierror`` and ``urllib``'s ``URLError`` are
 # subclasses. None of them is a defect, and the person reading the terminal is
 # usually a biologist, so each is reported as one named line saying what failed
@@ -56,7 +64,6 @@ ISSUE_TRACKER_URL = "https://github.com/theislab/cellucid-python/issues"
 _OPERATOR_ERROR_TYPES: Final = (
     ValueError,
     TypeError,
-    KeyError,
     RuntimeError,
     OSError,
     ImportError,
@@ -133,7 +140,7 @@ def _create_common_server_parser() -> argparse.ArgumentParser:
         help=(
             "Bytes a store served in priority order keeps of what it makes "
             "(renumbered genes), least recently used first out; 0 keeps nothing "
-            "(default: a 64th of the machine's memory)"
+            "(default: a 64th of the memory this process may use)"
         ),
     )
     parser.add_argument(
@@ -157,20 +164,20 @@ def _create_common_server_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-web-ui",
         action="store_true",
-        help="Serve scientific data endpoints without establishing the web application",
+        help="Serve scientific data endpoints without the web application",
     )
     parser.add_argument(
         "--web-source-url",
         default=CELLUCID_WEB_URL,
         metavar="URL",
-        help="Exact origin publishing cellucid-web-assets.json",
+        help="Address the web app is downloaded from",
     )
     parser.add_argument(
         "--web-cache-dir",
         type=Path,
         default=None,
         metavar="PATH",
-        help="Directory for the active verified web build",
+        help="Folder the web app is kept in",
     )
 
     return parser
@@ -183,8 +190,8 @@ def _detect_data_format(path: Path) -> str:
 
     Returns:
         The input format id of the registry (``'h5ad'``, ``'zarr'``,
-        ``'h5mu'``, ``'mudata-zarr'``, ``'loom'``, ``'tenx-h5'``,
-        ``'tenx-outs'``, ``'rds'``, ``'rda'``, ``'mtx'``); ``'unknown'``
+        ``'h5mu'``, ``'mudata-zarr'``, ``'spatialdata'``, ``'loom'``, ``'tenx-h5'``,
+        ``'tenx-outs'``, ``'xenium-outs'``, ``'rds'``, ``'rda'``, ``'mtx'``); ``'unknown'``
         when the path is none of them, or a format Cellucid recognizes but
         never opens (an h5Seurat file) or one of Cellucid's own files (a
         ``.cellucid-session`` or ``.cellucid-library`` file)
@@ -211,7 +218,9 @@ def _add_serve_subparser(subparsers, common_parser: argparse.ArgumentParser) -> 
 Formats (detected, by the input format registry the web app reads):
     - .h5ad files; AnnData Zarr store folders (v2 or v3) and zipped stores (.zip)
     - .h5mu files and MuData Zarr stores
+    - SpatialData Zarr stores (the browser asks which table opens)
     - .loom files; 10x Cell Ranger .h5 files and outs/ folders
+    - Xenium output folders (experiment.xenium, cell_feature_matrix.h5, cells.csv.gz)
     - MatrixMarket folders (a .mtx[.gz] file of any name, such as GEO's GSM..._matrix.mtx.gz)
     - R objects: .rds, .rda, .RData, gzipped or not (.rds.gz from GEO)
     The browser reads every one itself; the server serves the bytes. An
@@ -269,9 +278,9 @@ Examples:
         "data_path",
         type=str,
         help=(
-            "Path to a file or folder Cellucid reads: .h5ad, AnnData or MuData Zarr "
-            "(folder or .zip), .h5mu, .loom, a 10x .h5 or outs/ folder, a MatrixMarket "
-            "folder, or an R object (.rds, .rda, .RData, gzipped or not)"
+            "Path to a file or folder Cellucid reads: .h5ad, AnnData, MuData or SpatialData Zarr "
+            "(folder or .zip), .h5mu, .loom, a 10x .h5 or outs/ folder, a Xenium output "
+            "folder, a MatrixMarket folder, or an R object (.rds, .rda, .RData, gzipped or not)"
         ),
     )
     serve_parser.add_argument(
@@ -400,22 +409,26 @@ def _add_mcp_subparser(subparsers) -> None:
     """Add the 'mcp' subcommand: the local MCP server (cellucid.mcp)."""
     parser = subparsers.add_parser(
         "mcp",
-        help="Let an agent app on this computer (Claude Code, Claude Desktop, Cursor) work in a viewer",
+        help="Let an AI app on this computer (Claude Code, Claude Desktop, Codex and others) work in a viewer",
         description=(
-            "A local MCP server over stdio: an agent app on this computer works in a Cellucid viewer "
+            "A local MCP server over stdio: an AI app on this computer works in a Cellucid viewer "
             "with the web app's tools, under the permissions set in the viewer. It drives the viewer "
             "it opens (--open) or one already open on this computer (a notebook's, a script's, R's)."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
-Needs the MCP SDK: pip install 'cellucid[mcp]'. An app starts it itself; add it once:
+An app starts it itself. Each app gets it by one button or one sentence:
+https://docs.cellucid.com/en/latest/user_guide/web_app/g_agents/02_use_cellucid_in_your_ai_app.html
+By hand:
     claude mcp add cellucid -- cellucid mcp                      # Claude Code
     {"mcpServers": {"cellucid": {"command": "cellucid", "args": ["mcp"]}}}
-        # Claude Desktop (claude_desktop_config.json), Cursor (.cursor/mcp.json)
+        # an app that keeps its servers in a file
 
 Examples:
     cellucid mcp                          # drive a viewer already open on this computer
     cellucid mcp --open data.h5ad         # open data.h5ad in a viewer and drive it
+    cellucid mcp --headless               # no window: the agent opens the files you name in the folder it works in
+    cellucid mcp --headless --folder ~/results ~/data   # ... or in these, however deep; results go into the first
     cellucid mcp --viewer pbmc3k          # drive the open viewer of dataset pbmc3k
 
 stdout carries the MCP messages; everything else is said on stderr.
@@ -434,9 +447,38 @@ stdout carries the MCP messages; everything else is said on stderr.
         help="Drive the viewer open on this computer with this viewer id, dataset id or dataset name (default: the newest open one)",
     )
     parser.add_argument("--port", "-p", type=int, default=None, help="Port of the viewer --open starts (default: 8765, or the next free one)")
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="Open no window: hold the viewer's page in an unseen Chrome, Edge or Chromium of this computer (no screen or GPU needed). "
+        "With none of them, a computer with a screen shows it in your browser",
+    )
+    parser.add_argument(
+        "--folder",
+        action="extend",
+        nargs="+",
+        type=Path,
+        metavar="PATH",
+        help="Folders the agent may open datasets from, by path or by name alone, and write results into (results go into cellucid-results in the first). "
+        "Default: the folder the AI app works in; a file you name is looked for in your downloads, documents and desktop too. "
+        "What is elsewhere is asked of you, or refused",
+    )
+    parser.add_argument(
+        "--summaries-only",
+        action="store_true",
+        help="Agents see names and summaries only of the datasets they work on, no values of single cells, in a window as without one "
+        "(files they write for you still hold every value)",
+    )
+    parser.add_argument(
+        "--tools",
+        choices=("all", "short"),
+        default=None,
+        help="The tools the app is told of: all, or a short list with two that find and call the rest. "
+        "Default: all for an app that searches its tools (Claude Code), short for any other",
+    )
     parser.add_argument("--no-browser", action="store_true", help="Print the --open viewer's address on stderr instead of opening a browser")
-    parser.add_argument("--web-source-url", default=None, metavar="URL", help="Where the viewer's page is loaded from")
-    parser.add_argument("--web-cache-dir", type=Path, default=None, metavar="PATH", help="Where the viewer keeps its copy of the page")
+    parser.add_argument("--web-source-url", default=None, metavar="URL", help="Address the web app is downloaded from")
+    parser.add_argument("--web-cache-dir", type=Path, default=None, metavar="PATH", help="Folder the web app is kept in")
     parser.add_argument("--verbose", "-v", action="store_true", help="Log the server's work on stderr")
     parser.set_defaults(func=_run_mcp, quiet=False)
 
@@ -454,10 +496,89 @@ def _run_mcp(args: argparse.Namespace) -> None:
         args.open,
         viewer=args.viewer,
         port=args.port,
+        headless=args.headless,
+        folders=args.folder,
+        summaries_only=args.summaries_only,
+        tools=args.tools,
         open_browser=not args.no_browser,
         web_source_url=args.web_source_url,
         web_cache_dir=args.web_cache_dir,
     )
+
+
+#: What ``cellucid replay`` returns when its results are written and a step did not match.
+STEPS_UNMATCHED = 3
+
+
+def _add_replay_subparser(subparsers) -> None:
+    """Add the 'replay' subcommand: a saved history on another dataset (cellucid.replay)."""
+    parser = subparsers.add_parser(
+        "replay",
+        help="Apply the steps of a saved session again on another dataset, without a window",
+        description=(
+            "Apply the steps of a saved session (.cellucid-session) again on another dataset, each by name, and write "
+            "the results into a folder: the new session, the methods text, every analysis's table and plot, the figure "
+            "of the view, and a table of what became of every step."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=f"""
+Examples:
+    cellucid replay pbmc.cellucid-session new_donor.h5ad
+    cellucid replay pbmc.cellucid-session new_donor.h5ad --out results --mapping names.json
+
+names.json gives other names for what the dataset calls differently (each list may be left out):
+    {{"fields": [{{"from": "cell_type", "to": "celltype"}}],
+      "categories": [{{"field": "cell_type", "from": "T cell", "to": "T cells"}}],
+      "genes": [{{"from": "CD3E", "to": "Cd3e"}}]}}
+
+It needs Chrome, Edge or Chromium on this computer, and no screen. It returns 0 when every step found
+what it names, {STEPS_UNMATCHED} when the results are written and a step did not, 1 when nothing could be replayed.
+""",
+    )
+    parser.add_argument("session", type=Path, metavar="SESSION", help="The .cellucid-session file whose steps are applied")
+    parser.add_argument("data", type=Path, metavar="DATA", help="The dataset to apply them on (any format 'cellucid serve' reads)")
+    parser.add_argument("--out", "-o", type=Path, default=Path(RESULTS_NAME), metavar="FOLDER", help="The results folder (default: %(default)s)")
+    parser.add_argument("--history", default=None, metavar="NAME", help="The session's history to replay (default: the one it shows)")
+    parser.add_argument("--branch", default=None, metavar="NAME", help="The history's branch to replay (default: its main branch)")
+    parser.add_argument("--mapping", type=Path, default=None, metavar="FILE", help="A JSON file of names to use in place of recorded ones (below)")
+    parser.add_argument(
+        "--folder", type=Path, action="append", default=[], metavar="PATH",
+        help="A folder with files the steps name, such as a reference (DATA's own folder is looked in first; repeat it for more)",
+    )
+    parser.add_argument("--web-source-url", default=CELLUCID_WEB_URL, metavar="URL", help="Address the web app is downloaded from")
+    parser.add_argument("--web-cache-dir", type=Path, default=None, metavar="PATH", help="Folder the web app is kept in")
+    parser.add_argument("--quiet", "-q", action="store_true", help="Print the summary only, not each step")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Say more on stderr")
+    parser.set_defaults(func=_run_replay)
+
+
+def _run_replay(args: argparse.Namespace) -> int:
+    """Execute the 'replay' subcommand."""
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.WARNING,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        stream=sys.stderr,
+    )
+    from ._replay import replay
+
+    mapping = None
+    if args.mapping is not None:
+        try:
+            # With or without the mark some editors of Windows begin a text with.
+            mapping = json.loads(args.mapping.read_text(encoding="utf-8-sig"))
+        except ValueError as error:
+            raise ArgumentError("argument-mapping", f"{args.mapping} is not JSON: {error}.") from None
+        if not isinstance(mapping, dict):
+            raise ArgumentError("argument-mapping", f"{args.mapping} must hold an object with fields, categories and genes.")
+    if not args.quiet:
+        console_print(f"Opening {args.data} to replay {args.session.name} on it.", file=sys.stderr)
+    made = replay(
+        args.session, args.data, args.out, history=args.history, branch=args.branch, mapping=mapping, folders=args.folder,
+        on_step=None if args.quiet else lambda done, total: console_print(f"Step {done} of {total}", file=sys.stderr),
+        web_source_url=args.web_source_url, web_cache_dir=args.web_cache_dir,
+    )
+    console_print(made)
+    return 0 if made.matched else STEPS_UNMATCHED
 
 
 def _positive_int(value: str) -> int:
@@ -478,7 +599,7 @@ def _parse_embedding_flag(value: str, *, flag: str) -> str | tuple[str, list[int
     unless what follows its last ``:`` is a comma-separated list of integers.
     """
     if not value:
-        raise ValueError(f"{flag} needs an obsm key, for example {flag} X_tsne.")
+        raise ArgumentError("argument-text", f"{flag} needs an obsm key, for example {flag} X_tsne.")
     key, separator, columns = value.rpartition(":")
     if separator and key and columns and all(part.isdigit() for part in columns.split(",")):
         return key, [int(part) for part in columns.split(",")]
@@ -500,14 +621,13 @@ def _run_serve(args: argparse.Namespace) -> None:
     data_format = _detect_data_format(data_path)
 
     if data_format == "unknown":
-        if not data_path.exists():
-            raise FileNotFoundError(f"Nothing exists at {data_path}.")
         from ._anndata_files import classify_anndata_path
 
-        # The registry's own explanation of why the path is none of its
-        # formats (naming the path and what Cellucid opens), or of how to
-        # convert one it recognizes but never opens: said as it is.
-        classify_anndata_path(data_path)
+        # That nothing exists there, or the registry's own explanation of why
+        # the path is none of its formats (naming the path and what Cellucid
+        # opens), or of how to convert one it recognizes but never opens: said
+        # as it is, of the path as it was typed (a Path folds an address's //).
+        classify_anndata_path(args.data_path)
 
     # The viewer reads the store; the server names it, as given here or as
     # its uns['cellucid'] declares.
@@ -567,13 +687,17 @@ def _operating_system_message(error: OSError, args: argparse.Namespace) -> str:
     """Name the operating-system condition and the flag that resolves it:
     a bind in the API's sentence (``anndata_server.bind_refusal``) with the
     command line's spelling of each setting."""
-    from .anndata_server import bind_refusal
+    from .anndata_server import ServerBindError, bind_refusal
 
     host = getattr(args, "host", DEFAULT_HOST)
     port = getattr(args, "port", DEFAULT_PORT)
-    said = bind_refusal(error, host, port, spelled=lambda name, value: f"--{name} {value}")
-    if said is not None:
-        return said
+    # The server says a bind that failed with its arguments; what the operating
+    # system said is its cause.
+    cause = error.__cause__ if isinstance(error, ServerBindError) else None
+    refused = cause if isinstance(cause, OSError) else error
+    refusal = bind_refusal(refused, host, port, spelled=lambda name, value: f"{_ARGUMENT_FLAGS[name]} {value}")
+    if refusal is not None:
+        return refusal[1]
     if error.filename is not None:
         detail = error.strerror or "could not be read"
         return (
@@ -651,16 +775,41 @@ def _import_error_message(error: ImportError) -> str:
     )
 
 
+#: The flag that sets each argument, by the name a refusal gives it
+#: (:class:`~cellucid._contracts.Argument`): on the command line a refusal
+#: names the flag the person typed.
+_ARGUMENT_FLAGS: Final = {
+    "port": "--port",
+    "host": "--host",
+    "allowed_hosts": "--allowed-host",
+    "cache_bytes": "--cache-bytes",
+    "web_source_url": "--web-source-url",
+    "web_cache_dir": "--web-cache-dir",
+    "dataset_id": "--dataset-id",
+    "dataset_name": "--dataset-name",
+    "modality": "--modality",
+    "embedding_defaults": "--embedding-1d, --embedding-2d or --embedding-3d",
+    **{f"embedding_defaults[{f'{dimension}d'!r}]": f"--embedding-{dimension}d" for dimension in (1, 2, 3)},
+    "knn_key": "--knn",
+    "expression_source": "--expression",
+    "var_gene_id_column": "--var-gene-id-column",
+    "latent_key": "--latent-key",
+    "vector_field_default": "--vector-field-default",
+    "obs_keys": "--obs-key",
+    "normalize_embeddings": "--normalize-embeddings",
+    "centroid_min_points": "--centroid-min-points",
+}
+
+
 def _operator_error_message(error: Exception, args: argparse.Namespace) -> str:
     """Return one exact line naming a condition the operator can correct."""
     if isinstance(error, ImportError):
         message = _import_error_message(error)
     elif isinstance(error, OSError):
         message = _operating_system_message(error, args)
-    elif type(error) is KeyError and len(error.args) == 1 and type(error.args[0]) is str:
-        # ``str(KeyError("no such column"))`` is ``"'no such column'"``. The
-        # quotes make a written instruction read like a dumped value.
-        message = error.args[0]
+    elif isinstance(error, CodedError):
+        # A name that is no flag is said as it is (``uns['cellucid']['id']``).
+        message = error.said(lambda name: _ARGUMENT_FLAGS.get(name, name))
     else:
         message = str(error)
     # The documented CLI contract is one actionable line, so that the advice
@@ -697,7 +846,7 @@ def create_parser() -> argparse.ArgumentParser:
 
     parser = _ConsoleArgumentParser(
         prog="cellucid",
-        description="Cellucid - Interactive Single-Cell Data Visualization",
+        description="Cellucid: explore and analyze single-cell data in your browser",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 For more information, see:
@@ -713,7 +862,7 @@ Quick start:
     cellucid serve /path/to/object.rds --dataset-name PBMC --dataset-id pbmc
     cellucid serve /path/to/outs/ --dataset-name Sample --dataset-id sample
 
-    # Let an agent app on this computer work in a viewer (pip install 'cellucid[mcp]')
+    # Let an agent app on this computer work in a viewer
     cellucid mcp --open /path/to/data.h5ad
 
 Use 'cellucid serve --help' and 'cellucid mcp --help' for more options.
@@ -742,6 +891,7 @@ Use 'cellucid serve --help' and 'cellucid mcp --help' for more options.
     # Add subcommands
     _add_serve_subparser(subparsers, common_parser)
     _add_mcp_subparser(subparsers)
+    _add_replay_subparser(subparsers)
 
     return parser
 
@@ -782,8 +932,7 @@ def main(args: list[str] | None = None) -> int:
 
     try:
         # Execute the command
-        parsed_args.func(parsed_args)
-        return 0
+        return parsed_args.func(parsed_args) or 0
     except KeyboardInterrupt:
         console_print("\nInterrupted by user", file=sys.stderr)
         return 130
@@ -807,6 +956,3 @@ def main(args: list[str] | None = None) -> int:
         )
         return 1
 
-
-if __name__ == "__main__":
-    sys.exit(main())

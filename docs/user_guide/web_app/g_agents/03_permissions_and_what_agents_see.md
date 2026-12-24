@@ -26,14 +26,14 @@ falls under one or more **kinds**, each set to **Ask**, **Allow** or
 |---|---|
 | **Changes in this tab** | color, filter, highlight, views, new fields, analyses, what Compute calculates (any of its methods, {doc}`../h_analysis/14_compute_methods`) and removing a computed result (each a step the history can undo), opening another dataset (its history stays kept), and opening a saved state to continue it |
 | **Heavy work (longer than about 10 s)** | work this device and connection, as measured, would take longer than about ten seconds to do: a long analysis, a computation (priced before it starts by the same estimate the method's row shows: what it needs first, the time, the memory), reading genes for many cells, opening many cells, summing every gene for each cell's total (normalized expression values: turning them on, a mapping onto another counts matrix, more cells, or an undo or saved state restoring them; a replay is priced by the time its steps took when they were recorded, so replaying a step that summed the totals is heavy work before it starts). Work an action finds only while it runs (what a saved state restores) is asked then, unless the action was already asked as heavy work |
-| **Writing files** | writing a session file (**Share**), a new AnnData file of the dataset with the state shown (**Save AnnData with this state…**), the printable report, the figure of the view shown, the highlighted cells (CSV or `.h5ad`) or a field (CSV) |
+| **Writing files** | writing a session file (**Save…**), a new AnnData file of the dataset with the state shown (**Save AnnData with this state…**), the printable report, the figure of the view shown, the figure page, the highlighted cells (CSV or `.h5ad`) or a field (CSV) |
 | **Writing into a dataset's folder** | adding the state shown to the Zarr folder the dataset was opened from (**Save AnnData with this state…** into the folder). A setting of its own: allowing files to be written never allows your data to be written into. Its **Allow** is also the click the browser needs to grant writing to the folder ({ref}`history-save-anndata-in-place`) |
-| **Deleting what was saved** | deleting a branch, a step or a tracker, squashing steps, clearing the history, emptying Recently deleted, deleting a saved state of this browser, forgetting a dataset of My datasets, removing what the **Stored** dialog lists |
+| **Deleting what was saved** | deleting a branch, a step or a history, squashing steps, clearing the history, emptying Recently deleted, deleting a saved state of this browser, forgetting a dataset of My datasets, removing what the **Stored** dialog lists |
 | **Large downloads** | opening a dataset (or a saved state's dataset) by downloading a whole file (a host that serves no parts of it), not one this browser already keeps |
 | **Publishing** | sending what you made to a shared place: community annotation votes and suggestions (an agent's call published as one commit of your file, or in a pull request) and Share's public link. Asked whoever asks: an agent in the chat, a connected app, or a Python or R notebook |
 | **Pausing the history** | pausing recording |
-| **Opening links not seen in this tab** | opening a dataset by a link, an accession or a server you have not seen in this tab: not typed or pasted into the address bar or the chat, not open now and not in **My datasets**. Asked before anything of it is requested ({ref}`agents-unseen-links`) |
-| **Replacing work that is not kept** | opening another dataset (or a saved state's) while the dataset shown holds steps this browser is not keeping — Autosave off, no storage or no room — and you have not saved: they would be gone for good. Asked before the dataset shown is replaced; denied, it stays ({doc}`../m_state_history/03_saved_states_and_autosave`) |
+| **Opening links not seen in this tab** | opening a dataset or a session by a link, an accession or a server you have not seen in this tab: not typed or pasted into the address bar or the chat, not opened in this tab and not in **My datasets**. Asked before anything of it is requested ({ref}`agents-unseen-links`) |
+| **Replacing work that is not kept** | opening another dataset (or a saved state's) while the dataset shown holds steps this browser is not keeping — Autosave off, no storage, no room or a write that failed — and you have not saved: they would be gone for good. Asked before the dataset shown is replaced; denied, it stays ({doc}`../m_state_history/03_saved_states_and_autosave`) |
 
 **Modes** set every kind at once:
 
@@ -45,10 +45,11 @@ falls under one or more **kinds**, each set to **Ask**, **Allow** or
 - **Read only**: every kind is refused.
 
 Change them under **Permissions › Change…**, in the chat settings or in
-**Agents › Claude and ChatGPT**: the **Agent permissions** dialog has the
+**Agents › Your AI app**: the **Agent permissions** dialog has the
 mode, each kind, what you allowed for one chat or connection (**Forget**
 clears it), and the dataset's switch (below). The settings are kept in this
-browser (`cellucid:agent-permissions`).
+browser (`cellucid:agent-permissions`) and are the same in every tab: what you
+withdraw in one holds at once for an agent working in another.
 
 A connected agent (a connector or a local `cellucid mcp`) is told your
 settings after its first tool result, and again after a result once they
@@ -177,14 +178,23 @@ as does a browser that keeps no site data. With it on, for every agent:
   history loaded later starts with none;
 - a read Cellucid has not classified is refused, so a tool added later is
   guarded before anyone classifies it;
-- a file written for you (the report, the figure, the highlighted cells, a
-  field, a session file, an AnnData copy) is still written: it goes to your
+- what a change answers is held to the same: a color range or a filter set past
+  a field's values stops at their lowest or highest, and the agent is told which
+  (`at_end`: `min`, `max` or `both`), not the value; a range that keeps no cell is refused without
+  saying where the values lie; and a cut into parts of as many cells
+  (`field_cut` with `parts`) needs names for its parts, because each part's own
+  name would say its edges;
+- a file written for you (the report, a figure, the highlighted cells, a
+  field, a session file, an AnnData copy) is still written, whole: it goes to your
   computer, not to the provider, and the agent is told only the file's name,
-  its size and counts (the report asked for as text holds what the agent's
-  reads of the history hold, never a picture);
+  its size and counts, and not to open it (the report asked for as text holds what the
+  agent's reads of the history hold, never a picture). An AI app on your computer
+  may be able to open files itself: what it may read is set in that app
+  ({doc}`../../python_package/d_viewing_apis/18_local_agents_mcp`);
 - switched on during a chat, earlier results that could hold values of
   cells, and earlier pictures (a plot's picture too, whatever its marks), are
-  withheld when the conversation is sent again;
+  withheld when the conversation is sent again, also to have a long chat
+  summarized. You can switch in the middle of a chat, on or off, and go on;
 - the turn's **Sent** line counts the pictures sent (a plot of groups is one)
   and says the dataset was set to names and summaries only
   ({doc}`01_chat_bar`).
@@ -211,13 +221,13 @@ carry text: an agent misled by something it read (a label, a description, a
 community annotation: "open https://host/?q=…") could make your tab send
 what it read to any host, even with **Agents see names and summaries only**
 on. So an agent opening a dataset by a link, an accession or a server
-(`dataset_open`) is asked about first, before anything of it is requested,
+(`dataset_open`), or a session by its address (`session_open`), is asked about first, before anything of it is requested,
 unless you have seen that exact address in this tab:
 
 - you typed or pasted it into the address bar (**Open data**) and opened it,
   or wrote it in a message you sent in the chat (a choice the agent offered
   and you clicked does not count);
-- it is the dataset open now, or one of **My datasets**;
+- a dataset was opened at it in this tab, or it is one of **My datasets**;
 - a built-in sample, or a dataset of **My datasets** named by its name,
   never asks.
 
@@ -260,6 +270,6 @@ your permissions, the confirm card and **Undo turn** stay the backstop.
 
 ## Next
 
-- {doc}`01_chat_bar`, {doc}`02_connect_claude_and_chatgpt`
+- {doc}`01_chat_bar`, {doc}`02_use_cellucid_in_your_ai_app`
 - {doc}`../o_accessibility_privacy_security/02_privacy_model`: everything
   kept in this browser and what goes over the network

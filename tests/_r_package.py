@@ -12,14 +12,24 @@ and its library must hold pkgload and cellucid-r's imports. Where there is
 none the test is skipped, unless ``CELLUCID_REQUIRE_R`` is 1: then it fails.
 This repository's CI installs R in one cell of its test matrix and sets it
 there; the other cells skip, and cellucid-r's own checks hold its side.
+
+``pkgload::load_all`` compiles the checkout's ``src/`` in place when its
+library is older than its sources, so two R processes loading it at once
+(pytest-xdist's workers, each asking R) would write the same object files.
+Each process of the suite loads it once under a lock of this machine's
+first, so every later load finds it compiled.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
 import subprocess
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -27,6 +37,10 @@ from typing import Any
 import pytest
 from _repository_source import CHILD_PROCESS_FENCE
 from _web_root import sibling_root
+
+#: Where the lock of a checkout's compile is: the system's temporary folder,
+#: as the suite started, which every process of the run shares.
+_LOCKS = Path(tempfile.gettempdir())
 
 #: Loads the checkout named by its first argument and evaluates its second in
 #: cellucid's namespace (so an internal value reads as the package reads it),
@@ -70,6 +84,56 @@ def _rscript() -> tuple[str, dict[str, str]] | None:
     return None
 
 
+@contextmanager
+def _machine_lock(name: str) -> Iterator[None]:
+    """Hold the lock ``name`` against every other process of this machine."""
+    with open(_LOCKS / name, "a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+
+            # LK_LOCK tries for ten seconds, then raises: a compile can take longer.
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    continue
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+#: Loads the checkout named by its argument, as ``_EVALUATE`` does.
+_LOAD = "suppressMessages(pkgload::load_all(commandArgs(TRUE)[[1L]], export_all = FALSE, helpers = FALSE, quiet = TRUE))"
+
+
+@cache
+def _compiled(root: str) -> None:
+    """The checkout at ``root`` loaded once, under its lock, so that its
+    ``src/`` is compiled before this process loads it again without one."""
+    found = _rscript()
+    assert found is not None
+    rscript, environment = found
+    lock = f"cellucid-r-load-{hashlib.sha256(root.encode()).hexdigest()[:16]}.lock"
+    with _machine_lock(lock):
+        completed = subprocess.run(
+            [rscript, "-e", _LOAD, root],
+            capture_output=True, text=True, encoding="utf-8", env=environment, check=False, timeout=CHILD_PROCESS_FENCE,
+        )
+    if completed.returncode != 0:
+        pytest.fail(f"R could not load cellucid-r from {root}: {completed.stderr}")
+
+
 @cache
 def evaluated_by_r(expression: str) -> Any:
     """The value of the R ``expression``, evaluated in the namespace of
@@ -86,6 +150,7 @@ def evaluated_by_r(expression: str) -> Any:
     if root is None:
         pytest.skip("cellucid-r is not checked out beside this repository (set CELLUCID_R_ROOT to name its checkout).")
     rscript, environment = found
+    _compiled(str(root))
     completed = subprocess.run(
         [rscript, "-e", _EVALUATE, str(root), expression],
         capture_output=True, text=True, encoding="utf-8", env=environment, check=False, timeout=CHILD_PROCESS_FENCE,

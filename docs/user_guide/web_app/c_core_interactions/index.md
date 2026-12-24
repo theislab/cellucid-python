@@ -1,6 +1,6 @@
 # Core Interactions (Viewer Basics)
 
-These pages explain how to *drive the viewer* confidently: navigation, camera, render modes, multiview, switching embeddings, camera paths, and the PAGA graph drawn over the cells.
+These pages explain how to *drive the viewer* confidently: navigation, camera, render modes, multiview, switching embeddings, camera paths, the PAGA graph drawn over the cells, and tissue sections.
 
 **Audience:** everyone (novices get click-by-click; power users get exact controls + edge cases)  
 **Time:** 15–30 minutes for full coverage
@@ -16,6 +16,7 @@ These pages explain how to *drive the viewer* confidently: navigation, camera, r
 7) {doc}`08_camera_path` (keyframes played as a film)
 8) {doc}`07_screenshots` (every control on this page, photographed)
 9) {doc}`09_paga_graph_overlay` (a graph of the clusters drawn over the cells, when the dataset has a PAGA)
+10) {doc}`10_tissue_sections` (the way up of a section, and its scale bar, when the dataset is spatial)
 
 ## Where these controls live
 
@@ -81,6 +82,13 @@ Save positions as keyframes and play them as one smooth film: holds, timing, eas
 :link-type: doc
 
 A PAGA result drawn over the cells of every view: the threshold, the tree, transitions, hollow nodes, and figures.
+:::
+
+:::{grid-item-card} {octicon}`location;1.5em;sd-mr-1` Tissue sections
+:link: 10_tissue_sections
+:link-type: doc
+
+Spatial positions shown the way up of their image, the length of a unit, and the scale bar.
 :::
 
 :::{grid-item-card} {octicon}`bug;1.5em;sd-mr-1` Troubleshooting

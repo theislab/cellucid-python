@@ -28,13 +28,14 @@ This is the “no excuses” workflow that works for most people.
 
 3) **Open** the **Figure export** panel (left sidebar).
 
-4) **Choose the figure's width**
+4) **Choose the figure's size**
    - Pick the journal column it will be printed in — **Single column · 89 mm**, **1.5 column · 120 mm**, **Double column · 183 mm** *(default)* — or type a width in millimetres.
-   - The figure is exactly that wide at every resolution; its height follows from the view's shape, and its text keeps its point size (see below).
+   - The figure is exactly that wide at every resolution; its height follows from the view's shape unless you give one, and its text keeps its point size (see below).
 
 5) **Choose download format**
    - **PNG** at **300** DPI (the DPI it starts at) is a strong default for slides and manuscripts.
    - **SVG** is the right choice if you want to edit labels/legend layout in Illustrator/Inkscape.
+   - **PDF** is the same figure with its fonts inside, for a manuscript or a journal's upload.
 
 6) **(Optional) Crop without changing camera**
    - Enable **Show preview** → enable **Frame export** → drag the frame → click **Confirm** to apply.
@@ -67,12 +68,19 @@ expecting to see them side by side.
 - By default, Cellucid exports the **active view**:
   - the live view, or
   - the snapshot view you currently have focused/selected.
-- In multiview **grid compare**, click inside the panel you want to export first (focus matters).
+- In multiview (**Grid compare**), click inside the panel you want to export first (focus matters).
 - If you enable **Export all views (split-view)** and you are in grid compare mode, Cellucid exports a **multi-panel grid** (live + snapshots).
+
+**Which button does what?**
+
+- **Export** writes the view as a file of its own.
+- **Add to figure** puts it on the **figure page**, beside other views and
+  plots, in the same style; **Figure page** opens that page
+  ({doc}`10_figure_page`).
 
 **Are export settings saved?**
 
-- Yes: every setting in this panel (size, frame, background, fonts, labels, legend, preview, format, DPI, SVG strategy, **Export all views**) is a step of the history: undo takes it back, and a session file keeps it and puts it back when loaded.
+- Yes: every setting in this panel (size, frame, background, fonts, labels, legend, preview, format, DPI, vector point strategy, **Export all views**) is a step of the history: undo takes it back, and a session file keeps it and puts it back when loaded.
 - The exported artifact also embeds metadata (see {doc}`05_metadata_and_provenance`).
 
 ---
@@ -83,25 +91,22 @@ expecting to see them side by side.
 
 - It is meant to help you confirm **layout and framing** (especially cropping).
 - It is intentionally **downsampled and debounced** so the UI stays responsive on large datasets, and it rests while the camera moves.
-- It is drawn at your screen's own pixels, and it follows the view: a PAGA graph or a vector field turned on, off or recolored is drawn again. So that a small picture still shows it, a PAGA graph's lines are never thinner than one pixel there; the file keeps the exact widths.
+- It is drawn at your screen's own pixels, and it follows the view: a PAGA graph, a vector field or the connectivity edges turned on, off or restyled are drawn again. So that a small picture still shows them, a PAGA graph's lines and the edges are never thinner than one pixel there (the edges sketched, each at its mean opacity); the file keeps the exact widths and opacities.
+- If a part of it cannot be drawn (the background, the edges), a line under it says which, and hovering that line says why; **Refresh** tries again.
 - It supports **colorblindness simulation** (Normal / Deuteranopia / Protanopia / Tritanopia) to help you catch problematic palettes.
 
 **Export** is the real thing:
 
 - It renders from the current view buffers and camera matrices.
-- It applies your chosen format and strategy (SVG full/optimized/hybrid or PNG).
-- An SVG is **Full vector** until you choose **Optimized vector** or
+- It applies your chosen format and strategy (SVG or PDF full/optimized/hybrid, or PNG).
+- An SVG or a PDF is **Full vector** until you choose **Optimized vector** or
   **Hybrid**; Cellucid never changes your choice.
 - **Export blocked** lists an exact missing requirement, such as WebGL2/camera
-  matrices for PNG or Hybrid, a visible connectivity layer that the current
-  exporter does not include, the `Density ink` shader quality in an SVG of
-  vector circles (choose **Hybrid** or PNG), or a render mode other than
-  **Points** (figure
-  export draws the point layer only, so a volumetric smoke view would export as
-  a different image, not a degraded one). When the only blocker is the
-  connectivity edges, the dialog unblocks it in one step: **Turn off edges and
-  export** turns them off, as their switch would, and exports. The velocity
-  overlay does not block: the figure draws its field as arrows on a grid.
+  matrices for PNG or Hybrid, or the volumetric smoke cloud or the
+  `Density ink` shader quality in a file of vector circles (choose **Hybrid**
+  or PNG). The data overlays do not block: the
+  figure draws the connectivity edges and the PAGA graph as on screen, and the
+  vector field as arrows on a grid ({doc}`06_edge_cases`).
 
 :::{tip}
 If your preview looks wrong, click **Refresh** in the preview controls (especially after changing views, fields, or filters).
@@ -111,10 +116,11 @@ If your preview looks wrong, click **Refresh** in the preview controls (especial
 
 ## Setting the figure's size
 
-A figure is sized as it will be printed: you give its **width**, and the
-figure fills it exactly, at the height its plots make it; its text is set in
-**points** and keeps that size at any width and resolution. In the UI you'll
-see, under **Figure width**:
+A figure is sized as it will be printed: you give its **width**, and its
+**height** too where it stands beside others; the figure fills them exactly,
+and without a height is as high as its plots make it. Its text is set in
+**points** and keeps that size at any size and resolution. In the UI you'll
+see, under **Figure size**:
 
 - A width preset — the column widths journals print figures at (Nature's;
   Cell, Science and PLOS print within a few millimetres of them):
@@ -123,10 +129,14 @@ see, under **Figure width**:
   - **Double column · 183 mm** *(default)*
   - **Custom width** — any other width, typed in the **W** box (millimetres; a
     point or a comma, at least 10). Typing a preset's width selects the preset.
+- **H**, the figure's height in millimetres (at least 10). Empty (*Auto*), its
+  plots make it.
 - One line under it with the figure's printed size and, when Export writes a
   PNG, its pixels at the chosen DPI: `183 × 130 mm · 2163 × 1541 px` (its pointer says the DPI). It reads the preview's layout; with the preview off, or with
   **Export all views**, it says the width and that the plots (or the panels)
-  make the height.
+  make the height. Where a title, a legend or a plot's least readable size
+  needs more than you gave, it says `larger than asked`, and so does the message
+  when the file is saved.
 
 ```{figure} ../../../_static/screenshots/figure_export/framing.png
 :alt: The Framing group open: Figure width on its default, Double column · 183 mm, with its W box at 183 mm and the printed size under it (183 mm wide · height from its plot), and Preview with its Show preview checkbox, above the Export button.
@@ -136,9 +146,10 @@ The **Framing** group. The preset writes its width into the **W** box you can
 type into; the line under it says the figure's printed size.
 ```
 
-An agent, a notebook or a replay sets the same two settings with
-`figure-export.set` (`size_preset`, `width` in millimetres, `font_sizes` in
-points): "180 mm wide" is `width: 180`, never a conversion to pixels.
+An agent, a notebook or a replay sets the same settings with
+`figure-export.set` (`size_preset`, `width` and `height` in millimetres,
+`font_sizes` in points): "180 mm wide" is `width: 180`, never a conversion to
+pixels, and `height: null` is *Auto*.
 
 ### The figure's height
 
@@ -146,11 +157,17 @@ points): "180 mm wide" is `width: 180`, never a conversion to pixels.
   height, or the frame's when **Frame export** is on — and the figure is as wide
   as asked, so its height follows: a 16:10 pane in a double column gives a
   plot about 130 × 81 mm. The view fills its plot exactly, with the screen's
-  own projection: there is no blank band inside or beside the plot, no cell
+  own projection, from the sidebar's edge: there is no blank band inside or beside the plot, no cell
   the screen shows is cut off, and points keep the size they have relative to
   the view. To change the figure's shape, frame it (**Frame export**; **Lock
   aspect** keeps the frame's shape while you resize it) or use **Fit the
   cells**, which frames the cells.
+- **With a height in H**, the figure is exactly that high, for a row of panels
+  of one height. A plot is never stretched: it keeps its shape, is as large as
+  fits, and what is left free is at the figure's right and foot. The
+  categories of a legend fill the figure's height beside it, or its width below
+  it. Frame the view to the shape you need and the plot fills it. With
+  **Export all views**, the height is the whole grid's.
 - Axes, title and legend stand **inside** the width: the plot is as wide as the
   width leaves it, never shrunk below a readable 80 figure pixels (21 mm).
 - The legend is as large as its entries need. Beside the plot (**Legend:
@@ -180,8 +197,8 @@ points): "180 mm wide" is `width: 180`, never a conversion to pixels.
   offers **Fit the cells** (below), which frames the cells so each plot takes
   their shape.
 
-A width below 10 mm is refused by its box before the export starts, with
-`Figure width (mm) must be at least 10.`; a text size is a whole or half point
+A width or height below 10 mm is refused by its box before the export starts,
+with `Figure width (mm) must be at least 10.`; a text size is a whole or half point
 from 1 to 375.
 
 ### How big the file actually comes out
@@ -219,9 +236,15 @@ size. For drafts and slides, 150 DPI halves each side; 600 DPI doubles it.
 
 By default, **Auto text** is on: the text is set at the sizes journals print
 figure text at — 7 pt (panel titles, legend, axis labels), ticks and centroid
-labels 6 pt, the figure's title 8 pt — at any width. Turn it off to set your
+labels 6 pt, the figure's title 8 pt — at any width. The centroid labels are
+larger or smaller than 6 pt as the legend's **Label size** is than 11 px, so a
+figure keeps the size you gave them on the plot. Turn it off to set your
 own sizes, in points (whole or half points). Points keep their printed size:
 the same 7 pt is 7 pt in a single column and in a double one, at 150 or 600 DPI.
+
+A small figure may have no room for every label. The preview says how many it is
+drawn without ("Drawn without 3 names."): the categories with the fewest cells.
+A larger figure, or a smaller size for **Centroids**, names them.
 
 ---
 
@@ -232,7 +255,7 @@ the same 7 pt is 7 pt in a single column and in a double one, at 150 or 600 DPI.
 - The **Title** field auto-fills with your dataset name and active field, and, when you have hidden some of its categories, which ones (as the Filters list says it). For one view it then names the filters on other fields as the view's label does ("Developing human lung (He) • LVL2 • LVL0: showing only Epithelial"): the legend lists no category those filters leave without cells. In a grid, each panel's label names its own filters.
 - A view you have named (double-click its row in **Compare views**) is titled by its name instead: "Developing human lung (He) • Early epithelium" (see {doc}`../c_core_interactions/04_view_layout_live_snapshots_small_multiples`).
 - If you type your own title, auto-fill turns off.
-- To return to auto-fill behavior, clear the title field completely.
+- Clear the field, and the figure has no title.
 
 ### Legend
 
@@ -242,8 +265,10 @@ the same 7 pt is 7 pt in a single column and in a double one, at 150 or 600 DPI.
   - **Legend: Bottom**
 
 Legend contents are sourced from the same legend model as the viewer, so categorical colors and continuous colormaps should match what you see.
+The cell types a model predicted ({ref}`compute-celltypist`) are titled as such, `Predicted · Immune_All_Low`, the line
+the on-screen legend shows too, until you rename or merge a label.
 
-Two things the exported legend spells out that the on-screen legend does not
+A few things the exported legend spells out that the on-screen legend does not
 have to, because a figure travels without the app around it:
 
 - **Categories you hid keep their entry and are marked `(hidden)`**, with a
@@ -254,11 +279,17 @@ have to, because a figure travels without the app around it:
   disabled, "No cells available in this category after other filters") is
   not listed at all, ticked or not: the figure has none of its cells, and the
   title (a grid panel's label) names that filter ("LVL2 • LVL0: showing only
-  Epithelial").
+  Epithelial"). With the field's own filter turned off in the Filters list, the
+  cells of an unticked category are drawn again, in gray: it is listed by its name
+  with that gray, and the title calls nothing hidden.
 - **A logarithmic colorbar is labeled `Log10 color scale`** together with its
   true midpoint (the geometric mean of the two endpoints), so a reader cannot
   interpolate the endpoint labels linearly and quote a value that is wrong by
   orders of magnitude.
+- **Cells without a value get an entry**, `Missing`, with a swatch of the gray they
+  are drawn in: one more row under the categories or the color bar, while the
+  figure draws such a cell (hide them, and it goes). Panels share one legend though
+  only some of them draw one.
 - **Highlighted cells get an entry.** The figure draws the cells of the
   highlight page you are on over the coloring in the highlight's color (cyan),
   each dot inside a black ring, as the screen does (in every format: PNG,
@@ -269,7 +300,8 @@ have to, because a figure travels without the app around it:
   one more row under the categories or the color bar, and the legend is laid
   out with it; a view colored by no field gets a legend of the entry alone. It
   appears only where highlighted cells are drawn: a panel whose filters hide
-  them all has none, and with **Legend** off there is none. In a multi-panel
+  them all, or whose map was computed without them, has none, and with
+  **Legend** off there is none. In a multi-panel
   export the shared legend carries it once, or each panel's own legend where
   that panel draws highlighted cells. To leave the highlight out of a figure,
   clear the page or switch to an empty one before exporting.
@@ -278,13 +310,13 @@ have to, because a figure travels without the app around it:
 ### Axes
 
 - **Axes** is enabled by default, and draws axes only where they are
-  rulers: on a 1-D or 2-D view seen flat (planar navigation, the default for
-  1-D and 2-D). A 3-D view, or a flat view tilted by orbiting, has no axes
+  rulers: on a 1D or 2D view seen flat (planar navigation, the default for
+  1D and 2D). A 3D view, or a flat view tilted by orbiting, has no axes
   and no axis margins, whatever the checkbox says (its tooltip says so): a
   perspective picture shows cells at many depths, so one length on the plot
   is a different distance at every depth, and ticks would invite reading
   coordinates the picture does not have. Keep **3D orientation** on to show
-  a 3-D view's directions.
+  a 3D view's directions.
 - The axes are **rulers of the plot**: their ends are the coordinates the plot's
   edges show (the view's, or the frame's), so a tick sits over the cells at its
   value and the axes frame exactly what is drawn. Only the round values that
@@ -300,21 +332,30 @@ have to, because a figure travels without the app around it:
   end. The PNG and the SVG place every tick and label at the same place: both
   draw one layout of the axes.
 - A plot with no visible cell shows "No visible cells" instead of axes.
-- Axis labels default to **X** and **Y**.
-  - Clear X and/or Y to hide axis labels entirely.
+- Axis labels start empty: each panel's axes are then titled by the components
+  its view shows, as scanpy names them (**UMAP 1** and **UMAP 2**, **PC 1** and
+  **PC 3** for a view of PCA's components 1 and 3), so the panels of a grid of
+  different embeddings each name their own. A 1-D view has one
+  axis, the horizontal one: its cells have no second coordinate to read.
+  - What you type in X or Y titles that axis of every panel.
 
-How to interpret axes: they are embedding coordinates, measured on the
-embedding's plane, which the camera looks straight down at; every cell lies on
-it, so a tick sits over the cells at its value.
+How to interpret axes: they are embedding coordinates, the values the file
+(or the computation) holds in `obsm`, not the centred and scaled ones the
+viewer draws; measured on the embedding's plane, which the camera looks
+straight down at. Every cell lies on it, so a tick sits over the cells at its
+value.
 
 ### Reference grid
 
-- **Reference grid** is enabled by default and exports the reference layer the
+- **Reference grid** exports the reference layer the
   viewer background draws: the matplotlib-style grid box of **Grid (light)**
   and **Grid (dark)**, or the floor and dot surface of **Studio (light)** and
   **Studio (dark)**. A painted look (**Atelier**, **Nebula**, **Abyss**,
-  **Aurora**) is redrawn as an image under the points when the figure's
-  background is **Match viewer**.
+  **Aurora**) is redrawn as an image under the points.
+- It is part of the viewer's background: **Background: Match viewer** checks it,
+  and another background unchecks it, so a figure on white has nothing behind
+  its cells. Check it to draw a grid or floor on white, transparent or a color
+  of your own.
 - It follows the viewer: a light-grid view exports a light grid, a dark-studio
   view exports a dark floor. Nothing is hard-coded.
 - In SVG the layer arrives as ordinary vector elements — `<line>` rules (the
@@ -322,21 +363,26 @@ it, so a tick sits over the cells at its value.
   so you can recolor, thin, or delete it in Illustrator or Inkscape. PNG
   carries the identical geometry.
 - The checkbox is disabled when the viewer background (**White** or **Black**)
-  draws no reference layer.
+  draws no reference layer, and for a painted look, which needs its own paper,
+  until the figure's background is **Match viewer**.
 
 ### 3D orientation + depth sort
 
-- **3D orientation** adds a small orientation widget in 3D orbit mode. It
-  takes the same share of the plot as it would of the on-screen view: its size
-  is scaled by the plot's pixels over the view's, as the points are, so a small
-  grid panel is not covered by it (its angle text shrinks with it).
-- **Depth sort** is enabled by default and helps 3D point clouds export with the correct near/far ordering.
+- **3D orientation** adds a small orientation widget in 3D orbit mode: the
+  embedding's own X, Y and Z axes, the embedding it shows (**UMAP**; a 3D
+  figure has no axis titles to name it) and the camera's angles. A long
+  embedding name widens it rather than being cut. It
+  is written at the figure's text size; in a small grid panel it takes at most
+  a quarter of the panel's shorter side, its text shrinking with it.
+- **Depth sort** is enabled by default: the vector strategies write the cells and the highlights from the farthest to the nearest, so each covers what it covers on screen, and cut a centroid where a nearer cell lies over it.
   - Turning it off can be faster, but may reduce fidelity in dense 3D views.
 
 ### Style controls that affect export readability
 
 In the **Style** section you can choose:
-- Background: **Match viewer**, **White**, **Transparent**, **Custom…**
+- Background: **White** (until you choose another), **Match viewer** (what is
+  behind the cells on screen: its color, and its grid, floor or look),
+  **Transparent**, **Custom…**
   - Annotation ink follows the background you choose: a dark figure gets light
     titles, ticks, axis labels, and frame instead of near-black ones.
 - Font family: Arial / Helvetica / Times (safe cross-platform defaults)
@@ -352,17 +398,27 @@ If you plan to edit the SVG in Illustrator/Inkscape, choose a common font (Arial
 
 ## Selection emphasis (optional)
 
+Without it, a figure draws a highlight as its view does: with **Tint the
+other cells** on (the Highlighting panel), the other cells of a panel that
+shows a highlighted cell are drawn in their own colors mixed three quarters
+of the way toward the figure's paper
+({doc}`../f_highlighting_selection/01_highlight_mental_model`).
+
 If you have an active selection/highlight and want the exported figure to communicate it clearly, enable:
 
 - **Emphasize selection**
 
-This makes non-selected points:
+This makes non-selected points (in place of the tint):
 - turn gray, and
 - drop in opacity (controlled by the **α** input; default ~0.15).
 
 It also stamps an **`n = 1,234 selected`** badge in the top-left corner of the
-plot area, so the count travels with the figure. In a multi-panel export **every
-panel carries its own badge**, counted from the cells that panel actually draws:
+plot area, so the count travels with the figure. Its legend lists what it
+draws: **Other cells** in their gray and the highlighted cells, which every
+look draws under the highlight's disc; the coloring's colors stay in it only
+with **Density ink**, whose haze still shows the selected cells' colors. In
+a multi-panel export **every panel carries its own badge**, counted from the
+cells that panel actually draws:
 panels carry their own filters, so one number could not be true for all of them.
 
 Practical use cases:
@@ -378,10 +434,10 @@ Emphasize selection does nothing if there are no highlighted/selected cells.
 ## Download options and large dataset strategies
 
 ```{figure} ../../../_static/screenshots/figure_export/download.png
-:alt: The Download group open with the format set to SVG: the SVG point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
+:alt: The Download group open with the format set to SVG: the vector point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
 :width: 532px
 
-The **Download** group. The SVG point strategy opens on **Full vector**
+The **Download** group. The point strategy opens on **Full vector**
 (every point an editable circle); choose **Optimized vector** or **Hybrid** for
 a large dataset. Cellucid never changes the strategy you chose.
 ```
@@ -391,10 +447,11 @@ a large dataset. Cellucid never changes the strategy you chose.
 In the **Download** section you can choose:
 
 - **SVG**: one SVG export.
+- **PDF**: one PDF export, its page the figure's size, its text as text ({ref}`figure-pdf-file`).
 - **PNG**: one PNG export at the selected DPI.
 - **SVG + PNG**: one ZIP containing both native files.
 - **PNG (150/300/600)**: one ZIP containing three PNGs at the named DPIs.
-- **All**: one ZIP containing the SVG plus PNGs at 150/300/600.
+- **All**: one ZIP containing the SVG, the PDF and PNGs at 150/300/600.
 
 Cellucid renders and validates every batch member before creating the ZIP or
 starting the single browser download. If any member fails, no archive is
@@ -409,15 +466,16 @@ Higher DPI means:
 - more pixels (larger files, more time),
 - but better raster fidelity for printing and zooming.
 
-### Explicit SVG point strategy
+### Explicit vector point strategy
 
-SVG export can become impractical when you have tens/hundreds of thousands of visible points.
-When the selected download includes SVG, one strategy draws its points:
+A vector file can become impractical when you have hundreds of thousands of visible points:
+the line under the choices says how large the SVG and the PDF will be at most, from 5 MB on.
+When the selected download includes one, one strategy draws its points:
 **Full vector** until you choose another (an agent's `svg_strategy` is the
 same setting):
 
 - **Full vector**  
-  Exports every point as an SVG circle (maximum editability; can be huge/slow).
+  Exports every point as a circle (maximum editability; can be huge/slow).
 - **Optimized vector**  
   Uses deterministic density-preserving reduction with the explicit **Keep**
   target (initially 100,000; if fewer points are visible, all visible points
@@ -427,7 +485,7 @@ same setting):
   Rasterizes points (WYSIWYG, including 3D shading) but keeps annotations vector.
 
 :::{note}
-Full and Optimized vector deliberately encode points as SVG circles. Hybrid
+Full and Optimized vector deliberately encode points as circles. Hybrid
 deliberately embeds the shader-rendered point pass. Cellucid executes the
 strategy you selected and never substitutes another strategy or format.
 :::
@@ -473,14 +531,16 @@ scaled the rest of the way.
 Useful actions:
 - **Fit the cells** (beside **Frame export**) frames every cell the figure
   draws, with a small margin (3% of their extent, and a point's radius): the
-  plot takes the cells' shape instead of the pane's, so a narrow pane — the
-  chat open, a grid of views — no longer gives a narrow plot with empty bands
+  plot takes the cells' shape instead of the pane's, so a narrow pane (the
+  chat open, a grid of views) does not give a narrow plot with empty bands
   above and below a wide embedding. It turns the preview and **Frame export**
   on, leaves **Lock aspect** off, and never widens the view (only cells the
   pane shows count). With **Export all views**, one frame holds every panel's
   cells. When a plot is far (1.5 times or more) from the shape of the cells
   it draws, the preview says so in one line under the picture, with the same
-  button. An agent does the same with `figure_export_set` and
+  button. So it does (`Cells cut off:`) when the frame was fitted to other cells
+  than those drawn now: another view is in focus, or the filter, the embedding or
+  the camera changed. An agent does the same with `figure_export_set` and
   `frame: "cells"`; `figure_export_get` reads back the frame it made.
 - **Reset** resets the crop to the full frame.
 - Double-clicking the preview resets the crop.
@@ -499,10 +559,9 @@ As long as **Frame export** is enabled, the current frame is used for export; us
 
 ### Exporting a single view (default)
 
-By default, export produces a **single-panel figure** from the **active view**:
-
-- **Live view**: export the current working view.
-- **Snapshot view**: export the currently focused snapshot.
+By default, export produces a **single-panel figure** from the **active view**: the
+one selected in **Compare views** (*View 1*, *View 2*, …), whether it is the live view
+or one you kept.
 
 In multiview workflows:
 - In **Grid compare**, click inside the view panel you intend to export first.
@@ -534,9 +593,11 @@ What to expect:
 #### Legends in a multi-panel export
 
 Cellucid draws **one shared legend beside the grid** only when every panel
-really says the same thing: the same color-by field *and* a legend model equal
-in every respect, **including which categories are hidden**. Two panels colored
-by `cell_type` with different categories filtered out do not qualify — a single
+really says the same thing: the same color-by field, categories and colors,
+**and the same categories hidden**. How many cells a panel shows does not matter:
+the panels of a view split by condition ({ref}`one-view-for-each-condition`) share
+one legend, which lists every category that any of them shows. Two panels colored
+by `cell_type` with different categories unticked do not qualify — a single
 legend would tell the reader both panels draw the same set of categories, which
 is exactly the claim the `(hidden)` marking exists to prevent.
 
@@ -545,7 +606,10 @@ inside its cell**. A panel legend never covers the plot, the axes, or the
 `A. Live` panel label, and it never shortens a name.
 
 Each panel is titled by its letter and its view's name (`B. Sox9 (ductal)`;
-a view without a name by its field and filters). The letters come from the
+a view without a name by its field and filters). When the panels show
+different embeddings, each title names its own first, as the screen's pane
+labels do (`C. PCA 1,2 2D · Pyy`); panels of one embedding leave it to the axes'
+titles. The letters come from the
 figure, in panel order, so a view's name needs no letter of its own. A title
 wider than its column widens that column, and the plots shrink to keep the
 figure to its width: a title is never cut off.
@@ -577,6 +641,10 @@ How a grid is sized:
   two wide views with long legends in a narrow figure get their legends below
   their plots rather than plots shrunk to strips beside many-columned
   legends. With **Legend: Bottom**, every panel legend stands below its plot.
+- **With a height in H**, the grid keeps to it as long as its plots are
+  readable. Its legends' categories fill what the plots leave of the figure:
+  side by side across the free width, or down the free height; of the
+  arrangements above, the one with the largest plots is drawn.
 - **The plots line up.** The plots of a row start at one height and those of
   a column at one x; a column has axis margins only when one of its panels
   draws axes. A legend's frame is the box its entries need.
@@ -600,6 +668,6 @@ Preview exposes the current framing and visual state before a file is written.
 
 ## Next steps
 
-- {doc}`03_export_formats_and_renderers` (what each SVG/PNG mode means)
+- {doc}`03_export_formats_and_renderers` (what each format and mode means)
 - {doc}`04_quality_knobs_and_best_practices` (publication-grade settings)
 - {doc}`07_troubleshooting_figure_export` (export button does nothing, huge SVG, etc.)

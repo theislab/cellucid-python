@@ -7,7 +7,7 @@ from __future__ import annotations
 import functools
 import os
 import warnings
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal, ParamSpec, TypeVar
 
@@ -16,43 +16,62 @@ import pandas as pd
 from scipy import sparse
 
 from .._anndata_files import AnnDataContents, is_mudata
+from .._cell_names import axis_names
 from .._contracts import (
+    ArgumentError,
     _require_dataset_id,
     _require_dataset_name,
     _require_native_boolean,
     _require_prose_text,
 )
-from .._launch_defaults import launch_defaults
+from .._launch_defaults import launch_defaults, named_genes
 from .._plural import plural
-from ..data_mapping import EmbeddingKeySpec, column_gene_names, default_modality
+from .._source_arrays import placement_map, source_path
+from .._whole_file import may_write_in
+from ..data_mapping import (
+    EMBEDDING_KEY_PREFIX,
+    EmbeddingKeySpec,
+    default_graph,
+    default_modality,
+    own_name,
+    shown_name,
+    vector_field_keys,
+)
 from ..subsample import _require_uint32
 from ._data import (
+    COLUMN_NAMES_COMPONENT,
+    COMPUTED_TABLES_COMPONENT,
     NEIGHBORS_RECORD,
     X_VAR_COMPONENT,
     Note,
     anndata_components,
-    cellucid_record,
+    computed_tables,
     default_expression_of,
     entries_not_read,
     graph_record_components,
     graphs_not_read,
+    held_names,
     is_anndata,
     is_cell_array,
     matrices_not_read,
     matrix_chosen_note,
     neighbors_record,
+    places_a_cell,
     readable_obsm,
     say_note,
     split_obsm,
     storable_columns_noted,
+    written_names,
 )
 from ._inputs import (
     Cells,
     ObsColors,
     cells_of,
+    folded_key,
     frame_cells,
     held_obs_colors,
     linked_text,
+    portable_names,
     require_obs_colors,
     resolve_connectivities,
     resolve_embeddings,
@@ -62,7 +81,16 @@ from ._inputs import (
     resolve_vector_fields,
     storable_columns,
     stored_expression,
+    with_cell_names,
     written_obs_colors,
+)
+from ._layers import (
+    held_layers,
+    layer_label,
+    layer_names,
+    layers_by_modality,
+    require_layer_genes,
+    resolve_layers,
 )
 from ._mudata import (
     Modality,
@@ -76,8 +104,16 @@ from ._mudata import (
     resolve_modality,
 )
 from ._outliers import DEFAULT_MIN_POINTS, stored_outlier_quantiles
-from ._priority import CellPriority, prefix_levels, stored_order_of, without_positions
+from ._priority import (
+    ORIGINAL_POSITION_COLUMN,
+    CellPriority,
+    prefix_levels,
+    stored_order_of,
+    without_positions,
+)
+from ._record import RecordedNames, mudata_record
 from ._store import DEFAULT_ZARR_FORMAT, Elements, ObsmTable, OutputTarget, write_store
+from ._tissue import TissueImages, held_tissue, require_fullres, written_tissue
 from ._totals import (
     OVER_ALL_GENES,
     require_counts,
@@ -133,7 +169,7 @@ def _requires_format(function: Callable[_P, _R]) -> Callable[_P, _R]:
     @functools.wraps(function)
     def checked(*args: _P.args, **kwargs: _P.kwargs) -> _R:
         if "format" not in kwargs:
-            raise TypeError(f"prepare() needs format=, the kind of output to write. {_FORMAT_CHOICES}")
+            raise ArgumentError("argument-format", f"prepare() needs format=, the kind of output to write. {_FORMAT_CHOICES}")
         return function(*args, **kwargs)
 
     return checked
@@ -151,25 +187,45 @@ def _known_suffix(name: str) -> str | None:
     return None
 
 
+def _sources_of(data: Any, matrix: Any, layers: Iterable[Any] = ()) -> list[Path]:
+    """The files and stores the call reads as it writes: what ``data`` (each of
+    its modalities) is backed by, and what holds a matrix or a layer not in memory."""
+    parts = [] if data is None else [data, *(data.mod.values() if is_mudata(data) else ())]
+    backed = [part.filename for part in parts if part.filename is not None]
+    # A view's X is a copy made by asking for it, and it is of its parent's file.
+    own = [part for part in parts if part.filename is None and not is_mudata(part) and not part.is_view]
+    held = [matrix, *layers, *(part.X for part in own), *(layer for part in own for layer in part.layers.values())]
+    return [*map(Path, backed), *(path for path in map(source_path, held) if path is not None)]
+
+
+def _holds(path: Path, source: Path) -> bool:
+    """Whether ``source`` is ``path``, or lies in the store that ``path`` is."""
+    return any(place.exists() and path.samefile(place) for place in (source, *source.parents))
+
+
 def _resolve_target(
-    out_path: object, *, output_format: object, zarr_format: object, force: bool, mudata: bool
+    out_path: object, *, output_format: object, zarr_format: object, force: bool, mudata: bool,
+    sources: Collection[Path] = (),
 ) -> OutputTarget:
-    """What ``format`` writes, checked against ``out_path``, and whether it may go there."""
+    """What ``format`` writes, checked against ``out_path``, and whether it may go
+    there: never over one of ``sources``, which the call still reads."""
     if not (isinstance(output_format, str) and output_format in _FORMATS):
-        raise ValueError(f"{_FORMAT_CHOICES}\nGot {output_format!r}.")
+        raise ArgumentError("argument-format", f"{_FORMAT_CHOICES}\nGot {output_format!r}.")
     if output_format == "h5mu" and not mudata:
-        raise ValueError(
+        raise ArgumentError(
+            "argument-format-data",
             'format="h5mu" writes a MuData: pass the MuData as data= (read one with '
             'mudata.read_h5mu; pip install "cellucid[mudata]"). An AnnData is written as '
             'format="h5ad", "zarr" or "zarr.zip".'
         )
     if output_format == "h5ad" and mudata:
-        raise ValueError(
+        raise ArgumentError(
+            "argument-format-data",
             'A MuData is written as format="h5mu", "zarr" or "zarr.zip"; an .h5ad holds one '
             "AnnData. To write one modality alone, pass data=mdata.mod['<name>']."
         )
     if not isinstance(out_path, str | os.PathLike):
-        raise TypeError("out_path must be a string or os.PathLike path.")
+        raise ArgumentError("argument-out-path", "out_path must be a string or os.PathLike path.")
     suffix, what = _FORMATS[output_format]
     given = Path(out_path).expanduser()
     name = given.name
@@ -183,7 +239,8 @@ def _resolve_target(
             problem = "is only the suffix"
         else:
             problem = f'ends in {present}, which format="{_FORMAT_OF_SUFFIX[present]}" writes'
-        raise ValueError(
+        raise ArgumentError(
+            "argument-out-path-suffix",
             f'format="{output_format}" writes {what}, and out_path {str(out_path)!r} '
             f"{problem}: write {instead} instead."
         )
@@ -194,7 +251,8 @@ def _resolve_target(
     resolved_format: Literal[2, 3] | None
     if kind != "zarr":
         if zarr_format is not None:
-            raise ValueError(
+            raise ArgumentError(
+                "argument-zarr-format-unused",
                 f'zarr_format applies to format="zarr" or "zarr.zip", not format="{output_format}".'
             )
         resolved_format = None
@@ -205,24 +263,43 @@ def _resolve_target(
     elif zarr_format == 3 and type(zarr_format) is int:
         resolved_format = 3
     else:
-        raise ValueError(f"zarr_format must be 2 or 3, got {zarr_format!r}.")
+        raise ArgumentError("argument-zarr-format", f"zarr_format must be 2 or 3, got {zarr_format!r}.")
     path = given.parent.resolve() / name
     if path.exists() or path.is_symlink():
         if not force:
-            raise FileExistsError(f"{path} already exists; pass force=True to replace it.")
+            raise FileExistsError(
+                f"{path} already exists. force=True replaces it with the Cellucid-ready copy, which "
+                "keeps one expression matrix (gene-major, the cells in priority order) and the layers named, and leaves "
+                "out the other layers, raw, every graph but obsp['connectivities'] and the rest of uns: if it is the "
+                "file your data came from, write to another path."
+            )
+        if path.exists() and any(_holds(path, source) for source in sources):
+            raise ArgumentError(
+                "argument-out-path-source",
+                f"{path} is what your data is read from, and force=True would replace it with the "
+                "Cellucid-ready copy, which leaves out raw, layers not named and most of uns. Write to another path."
+            )
         if path.is_symlink():
-            raise ValueError(f"{path} is a symbolic link; remove it yourself if it should go.")
+            raise ArgumentError("argument-out-path-link", f"{path} is a symbolic link; remove it yourself if it should go.")
         if kind == "zarr" and not zipped:
             if not (path.is_dir() and ((path / ".zgroup").is_file() or (path / "zarr.json").is_file())):
-                raise ValueError(
+                raise ArgumentError(
+                    "argument-out-path-not-store",
                     f"{path} exists and is not a Zarr store, so force=True does not replace "
                     "it; remove it yourself if it should go."
                 )
         elif not path.is_file():
-            raise ValueError(
+            raise ArgumentError(
+                "argument-out-path-folder",
                 f"{path} is a folder, and format=\"{output_format}\" writes a file; remove it "
                 "yourself if it should go."
             )
+    folder = next(parent for parent in path.parents if parent.exists())
+    if not may_write_in(folder):
+        raise ArgumentError(
+            "argument-out-path-unwritable",
+            f"You may not write in {folder}, where out_path puts the file. Write to a folder of your own."
+        )
     return OutputTarget(path=path, kind=kind, zipped=zipped, zarr_format=resolved_format)
 
 
@@ -250,8 +327,11 @@ def prepare(
     obs_colors: Mapping[str, Sequence[str]] | None = None,
     var: pd.DataFrame | None = None,
     gene_expression: np.ndarray | sparse.spmatrix | sparse.sparray | None = None,
+    layers: Sequence[str] | Mapping[str, Any] | None = None,
     connectivities: np.ndarray | sparse.spmatrix | sparse.sparray | None = None,
     neighbors: Mapping[str, Any] | None = None,
+    spatial: Mapping[str, Any] | None = None,
+    fullres_images: bool = False,
     vector_fields: Mapping[str, Mapping[str, Any]] | None = None,
     modalities: Sequence[str] | None = None,
     gene_identifiers: Sequence[str] | None = None,
@@ -351,14 +431,21 @@ def prepare(
           ``var``; without ``X``, ``raw``, else a layer (a note says
           which, and why). A ``gene_expression=`` given in its place goes
           with ``var``; every numeric ``obsm`` array as an embedding
-          under its own key, except a ``<field>_<basis>`` array as wide as
+          under its own key, with the names ``uns`` keeps for its columns
+          (``<key>_columns``, totalVI's ``protein_names``), except a
+          ``<field>_<basis>`` array as wide as
           ``X_<basis>``, which is that vector field, and every ``obsm`` data
           frame of numbers (a table, by the ``embeddings`` rule below);
           ``obsp['connectivities']`` with Scanpy's record of it (as ``neighbors``);
           and from ``uns['cellucid']`` the identity (``id``, ``name``,
-          ``description``, ``citation``, ``source``) and the launch defaults.
-          The other matrices (layers, ``raw`` or ``X``), other ``obsp`` matrices, ``obsm`` entries that are
-          neither numeric arrays nor data frames of numbers, and ``obs``/``var`` columns of no AnnData
+          ``description``, ``citation``, ``source``) and the launch defaults;
+          one that names what the file does not hold (an array removed, a
+          column renamed) is left out, and a note says so.
+          Its column of the cells' totals (``total_counts``) is left out the
+          same way where the matrix written holds no counts (``X`` normalized since).
+          The other matrices (layers not named in ``layers``, ``raw`` or ``X``), other ``obsp`` matrices, ``obsm`` entries that are
+          neither numeric arrays nor data frames of numbers or have no cell
+          with a value in every column, and ``obs``/``var`` columns of no AnnData
           encoding Cellucid writes (a date, a time span) are not written, and
           a note names each one, as cellucid-r names them (the same column
           given as ``obs=`` is refused, saying how to convert it). To leave
@@ -372,10 +459,13 @@ def prepare(
           scaled, the root ``var`` and ``varmap`` then following ``raw``'s
           genes), ``obs``, numeric ``obsm`` arrays and
           ``obsp['connectivities']`` with its record (in the modality's ``uns``) -- as ``mod/<name>``. Scanpy's colors go with the columns they color:
-          the root's in ``mdata.uns``, a modality's own in its ``uns``. Columns and arrays mudata copies to the root
+          the root's in ``mdata.uns``, a modality's own in its ``uns``. A file has
+          one ``uns['cellucid']``: of a modality's own only the column of its
+          cells' totals is taken, where ``mdata.uns`` names none, and a note names
+          the rest, with its launch defaults as arguments. Columns and arrays mudata copies to the root
           from a modality (``<name>:<column>``) are not written twice: the
           viewer shows every modality's own under that name. A modality's
-          other layers, ``raw``, other graphs and ``obsm`` entries that are no
+          layers not named in ``layers``, ``raw``, other graphs and ``obsm`` entries that are no
           numeric array, and the root's graphs but ``connectivities``, are
           not written, and a note names each one. The genes are
           each modality's own, so ``gene_expression``, ``var`` and
@@ -403,16 +493,21 @@ def prepare(
         (``palantir_fate_probabilities[Beta]``), never shown by default, the
         latent space or a vector field's embedding; its column names are
         checked as obs column names are. ``data=`` passes an ``obsm`` data
-        frame of numbers by the same rule.
+        frame of numbers by the same rule, but for one its record of computed
+        results says is a table (:func:`~cellucid.computed_applied`): that one
+        is written as a table whatever its columns are named (the fates of
+        clusters ``1, 2``).
     dataset_id
         The dataset's stable id: 1 to 180 ASCII letters, digits, ``.``, ``_``
         or ``-``, starting with a letter or digit and not ending with ``.``.
-        Sessions and community annotations are keyed by it.
+        Community annotations and dataset catalogs are keyed by it.
     dataset_name
         The name shown for the dataset, also stored as ``uns['title']``.
     obs
-        Cell metadata, one row per cell. Its index names the cells (pandas'
-        default ``0 .. n-1`` index names them ``"0"`` to ``"n - 1"``);
+        Cell metadata, one row per cell. Its index names the cells, and every
+        other input that names its rows (``data``, a data frame) must name
+        the same cells in the same order. With pandas' default ``0 .. n-1``
+        index they take those names, else ``"0"`` to ``"n - 1"``;
         repeated names are made unique, as anndata does. Text columns become
         categoricals when a value repeats or is missing (anndata's rule);
         numbers, booleans, categoricals and pandas nullable integers and
@@ -432,15 +527,34 @@ def prepare(
         ``"#rrggbbaa"``, the forms the viewer reads; Scanpy writes hex) a
         category, or it is refused; ``{}`` writes none.
     var
-        Gene metadata, one row per column of ``gene_expression``. Its index
-        names the genes; with pandas' default index, ``var_gene_id_column``
-        names them. Every column is stored.
+        Gene metadata, one row per column of ``gene_expression``, in its
+        order: an index that names other genes there than ``data`` or a
+        ``gene_expression`` data frame is refused. Its index names the genes;
+        with pandas' default index those names do, else
+        ``var_gene_id_column``. Every column is stored. Repeated names are made unique,
+        and ``var['cellucid_original_name']`` then keeps each as it was given:
+        the viewer matches no gene by a name that two of them have.
     gene_expression
         ``(n_cells, n_genes)``, sparse (any scipy format) or dense. Stored as
         ``X``: CSC when sparse, dense otherwise, in float32 -- or float64 when
         the genes it keeps (after ``gene_identifiers``) hold integer counts
-        above 2^24, which float32 cannot hold exactly. Values must be finite.
-        A stored zero is dropped.
+        above 2^24, which float32 cannot hold exactly. NaN is a missing
+        value (a gene not measured in a cell), stored and drawn neutral gray;
+        an infinity is refused. A stored zero is dropped.
+    layers
+        The matrices written beside ``X``, on its cells and genes, each as
+        ``layers[name]`` and stored as ``X`` is: the names of layers of
+        ``data`` (``["spliced", "unspliced"]``, the two RNA velocity is
+        computed from; a layer has the genes of ``adata.X``, so where
+        ``raw.X`` is what is written, ``gene_expression=adata.X,
+        var=adata.var`` goes with it), or a mapping of each layer's name to
+        its ``(n_cells, n_genes)`` matrix, a column per column of
+        ``gene_expression`` (``gene_identifiers`` then keeps the same genes of
+        each). With a MuData, a mapping of a modality to the names of its
+        layers (``{"rna": ["spliced", "unspliced"]}``). When None, none: a
+        note names the layers of ``data`` left out. The viewer opens on
+        ``X``; Data mapping and the methods of Compute read a layer by its
+        name.
     connectivities
         ``(n_cells, n_cells)`` neighbor graph, stored as
         ``obsp['connectivities']`` (CSR float32). Exactly symmetric, finite,
@@ -465,6 +579,23 @@ def prepare(
         graph). From ``data``: the record whose ``connectivities_key`` names
         the graph written (``uns['neighbors']`` first); without one, no
         record is written, since nothing then says how the graph was made.
+    spatial
+        The images of tissue sections, as Scanpy and squidpy keep them in
+        ``adata.uns['spatial']``: ``{section: {"images": {name: pixels},
+        "scalefactors": {...}}}``, written there. The viewer draws them under
+        the cells of ``obsm['spatial']`` (or ``X_spatial``), which must be
+        among the embeddings. ``pixels`` is rows by columns by one, three or
+        four colors, bytes or fractions from 0 to 1, stored as bytes with no
+        opacity; ``scalefactors["tissue_<name>_scalef"]`` is the pixels of
+        that image a unit of the coordinates is long. From ``data``: its
+        ``uns['spatial']``, and with a MuData each modality's too. Of a
+        section only its images and scale factors are written.
+    fullres_images
+        Also write the images named ``fullres``, whose pixels the coordinates
+        are, each with halved copies of itself down to one of at most 2,048
+        pixels (``fullres_2``, ``fullres_4``, ...), so that the viewer reads
+        only what a view shows. False leaves them out and says so: one can
+        be larger than the rest of the file.
     vector_fields
         ``{field: {embedding key: (n_cells, k) array}}``, one column per
         column of the embedding. Each array is stored as
@@ -478,11 +609,18 @@ def prepare(
         Several are written as a Cellucid-ready MuData of those modalities
         (the root ``var`` and ``varmap`` hold theirs alone). One is written as
         a plain Cellucid-ready AnnData (``format="h5ad"``, ``"zarr"`` or
-        ``"zarr.zip"``): the cells' ``obs``, embeddings, graph and
-        ``uns['cellucid']`` from the root, and that modality's ``X``, ``var``
-        and ``obsm`` arrays, its rows in the MuData's cell order -- so it must
+        ``"zarr.zip"``): the cells' ``obs``, embeddings, graph (without one,
+        the modality's own) and ``uns['cellucid']`` (without one, the
+        modality's own; what it names, by the names written) from the root, and that
+        modality's ``X``, ``var``, ``obs`` columns with their colors, and
+        ``obsm`` arrays, its rows in the MuData's cell order -- so it must
         have measured every cell -- with ``gene_expression``, ``var`` and
-        ``gene_identifiers`` then applying to it. cellucid-r's
+        ``gene_identifiers`` then applying to it. Each of its ``obs`` columns
+        keeps its name (``leiden``); one whose name the root's ``obs`` has
+        too is ``rna_leiden`` (what the viewer shows as ``rna:leiden``, with
+        no ``:``, which a folder's name on Windows cannot have;
+        ``rna_leiden_2`` where that is taken), and a note says so; an
+        ``obsm`` array ``X_umap`` the root has too is ``X_rna_umap``. cellucid-r's
         ``cellucid_prepare(modalities = )`` takes the same names.
     gene_identifiers
         Keep only these genes, in this order, matched against the names the
@@ -496,16 +634,19 @@ def prepare(
         one column, instead of reading every gene once to sum them, and the
         totals are of the whole cell where the file stores a gene panel.
         Recorded as ``uns['cellucid']['totalCounts'] = {"field": <column>,
-        "over": "all genes"}``; refused unless ``X`` holds counts (every
-        value a whole number of at least 0) and every cell's total is finite
-        and at least the sum of its stored genes. With a MuData, a mapping
+        "over": "all genes"}``; refused unless ``X`` holds counts (whole
+        numbers of at least 0, or counts a program such as RSEM or Salmon
+        estimated: their totals may hold fractions as they do) and every
+        cell's total is finite and at least the sum of its stored genes. With a MuData, a mapping
         of modality to column: ``{"rna": "total_counts"}`` (a column of the
         MuData's ``obs``) or ``{"rna": "rna:total_counts"}`` (one of
-        ``mdata.mod['rna'].obs``). When None and ``X`` holds counts, each
+        ``mdata.mod['rna'].obs``). When None and ``X`` holds whole counts, each
         cell's sum over the genes stored is written as
         ``obs['total_counts']``, recorded ``"over": "stored genes"`` -- unless
         ``obs`` already has a column of that name, which is kept as given
-        (and recorded only when it is exactly those sums).
+        (and recorded only when it is exactly those sums). Where a cell has a
+        missing value no sum is written, for its stored genes are not its
+        library: name the column.
     total_counts_over
         What the column ``total_counts`` names covers: ``"all genes"`` (when
         None), every gene measured; or ``"source panel"``, every gene of the
@@ -574,7 +715,9 @@ def prepare(
         Refused with ``format="h5ad"`` and ``"h5mu"``.
     force
         Replace an existing output of the same kind. A folder that is not a
-        Zarr store is never replaced.
+        Zarr store, and a symbolic link, are never replaced, nor the file or
+        store ``data`` or ``gene_expression`` is still read from
+        (``backed="r"``).
 
     The launch defaults (``embedding_defaults`` to ``modality``)
     are written to ``uns['cellucid']['defaults']`` only when given; a choice
@@ -593,21 +736,29 @@ def prepare(
 
     Raises
     ------
-    TypeError
+    ArgumentError
+        A ``ValueError`` whose ``code`` names the rule broken
+        (``"argument-embedding-rows"``), raised before anything is written.
         A required input is missing (``dataset_id`` or ``dataset_name`` that
         ``data`` does not name; nothing that names the cells: ``data``,
-        ``obs``, ``gene_expression`` or ``embeddings``) or an input has the
-        wrong type.
-    ValueError
-        An input is invalid or the inputs do not fit together (``out_path``
+        ``obs``, ``gene_expression`` or ``embeddings``), an input has the
+        wrong type, or the inputs do not fit together (``out_path``
         not ending in the suffix of ``format``, a MuData of several
         modalities with ``format="h5ad"``, an AnnData with ``format="h5mu"``,
         ``zarr_format`` with ``"h5ad"`` or ``"h5mu"``, ``latent_key`` or
         ``embedding_defaults`` with no embedding, ...).
+    SubsampleError
+        ``priority_seed`` is not a whole number from 0 to 4294967295 (a
+        ``ValueError`` with a ``code`` too).
     FileExistsError
         ``out_path`` exists and ``force`` is False.
+    WriteError
+        ``out_path`` cannot be written (an ``OSError`` whose ``code`` names the
+        reason: ``"write-cut"`` for a full disk or quota); what was there
+        before stays.
     """
     force = _require_native_boolean(force, label="force")
+    fullres_images = _require_native_boolean(fullres_images, label="fullres_images")
     if priority_seed is not None:
         priority_seed = _require_uint32(priority_seed, "priority_seed")
     explicit = {
@@ -618,8 +769,10 @@ def prepare(
         "obs_colors": None if obs_colors is None else require_obs_colors(obs_colors),
         "var": var,
         "gene_expression": gene_expression,
+        "layers": layers,
         "connectivities": connectivities,
         "neighbors": neighbors,
+        "spatial": None if spatial is None else TissueImages(spatial, "spatial", explicit=True),
         "vector_fields": vector_fields,
         "gene_identifiers": gene_identifiers,
         "total_counts": total_counts,
@@ -648,9 +801,14 @@ def prepare(
         # how its own graph was made does not describe it.
         given["neighbors"] = None
     if data is not None and not is_mudata(data) and not is_anndata(data):
-        raise TypeError(
+        raise ArgumentError(
+            "argument-data-type",
             f"data must be an anndata.AnnData or a mudata.MuData, got {type(data).__name__}. "
-            "Pass arrays and data frames as embeddings=, obs=, gene_expression= and the rest."
+            + (
+                "Read the file first, for example data=anndata.read_h5ad(path)."
+                if isinstance(data, str | os.PathLike) else
+                "Pass arrays and data frames as embeddings=, obs=, gene_expression= and the rest."
+            )
         )
     positions: np.ndarray | None = None
     if data is not None:
@@ -668,12 +826,14 @@ def prepare(
     notes: list[Note] = []
     multimodal = data is not None and is_mudata(data) and (selected is None or len(selected) > 1)
     target = _resolve_target(
-        out_path, output_format=format, zarr_format=zarr_format, force=force, mudata=multimodal
+        out_path, output_format=format, zarr_format=zarr_format, force=force, mudata=multimodal,
+        sources=_sources_of(data, gene_expression, layers.values() if isinstance(layers, Mapping) else ()),
     )
     if multimodal:
         refused = [key for key in ("gene_expression", "var", "gene_identifiers") if key in given]
         if refused:
-            raise ValueError(
+            raise ArgumentError(
+                "argument-genes-several-modalities",
                 f"{refused[0]} describes the genes of one matrix, and a MuData's genes are each "
                 "modality's own. Change the modality before prepare, for example "
                 "mdata.mod['rna'] = mdata.mod['rna'][:, genes].copy(); mdata.update(), or "
@@ -681,31 +841,47 @@ def prepare(
             )
         names = check_mudata(data, selected)
         every = [str(name) for name in data.mod]
-        arguments = {**_mudata_root_components(data, every, notes), **given, "priority_seed": priority_seed}
+        components = _mudata_root_components(data, every, notes)
+        components.update(mudata_record(data, names, notes, opened=modality))
+        for name in names:
+            columns = list(data.mod[name].obs.columns)
+            _add_modality_colors(components, data.mod[name], columns, [shown_name(str(column), name) for column in columns])
+        arguments = {**components, **given, "priority_seed": priority_seed, "fullres_images": fullres_images}
         _say_not_written(notes, given)
         _require_identity(arguments, data_given=True)
-        layout = _mudata_layout(data, names, arguments, positions)
+        layout = _mudata_layout(data, names, arguments, positions, recorded=RecordedNames(arguments, given))
         write_store(target, layout)
         if not layout.obsm and not any(modality.obsm for modality in layout.modalities):
             say_note(_NO_EMBEDDING)
     else:
+        # Named layers are parts of the data; matrices replace no part of it.
+        named = layer_names(given.pop("layers")) if data is not None and "layers" in given and not isinstance(layers, Mapping) else ()
         if selected is not None:
             if "modality" in given:
-                raise ValueError(
+                raise ArgumentError(
+                    "argument-modality-one-space",
                     "modality names the modality the viewer opens on, and modalities= writes "
                     "one, which is stored as an AnnData with no modalities."
                 )
-            components = _single_modality_components(data, selected[0], notes)
+            components = _single_modality_components(data, selected[0], notes, named)
         else:
-            components = anndata_components(data, notes) if data is not None else {}
+            components = anndata_components(data, notes, named) if data is not None else {}
+        if named:
+            source = data if selected is None else data.mod[selected[0]]
+            where = "adata" if selected is None else f"mdata.mod[{selected[0]!r}]"
+            require_layer_genes(source, None if "gene_expression" in given else components.get("var"), where=where)
         x_var = components.pop(X_VAR_COMPONENT, None)
         if x_var is not None and "gene_expression" in given and "var" not in given:
             # An explicit matrix replaces the one chosen (raw) and goes with X's genes.
             components["var"] = x_var
-        arguments = {**components, **given, "priority_seed": priority_seed}
+        arguments = {**components, **given, "priority_seed": priority_seed, "fullres_images": fullres_images}
         _say_not_written(notes, given)
         _require_identity(arguments, data_given=data is not None)
-        elements = _anndata_elements(arguments, positions, n_obs=None if data is None else int(data.n_obs))
+        held = {key: axis_names(components.get(key)) for key in ("obs", "var")}
+        elements = _anndata_elements(
+            arguments, positions, recorded=RecordedNames(arguments, given), n_obs=None if data is None else int(data.n_obs),
+            object_names=(held["obs"], None if "gene_expression" in given else held["var"]),
+        )
         write_store(target, elements)
         if not elements.obsm:
             say_note(_NO_EMBEDDING)
@@ -732,7 +908,7 @@ def _require_no_embedding_named(arguments: Mapping[str, Any], keys: Sequence[str
     for name in ("latent_key", "embedding_defaults"):
         value = arguments.get(name)
         if value is not None and (name == "latent_key" or len(value) > 0):
-            raise ValueError(f"{name} names an embedding, and there is none.")
+            raise ArgumentError("argument-embedding-none", f"{name} names an embedding, and there is none.")
 
 
 def _say_not_written(notes: Sequence[Note], given: Collection[str] = ()) -> None:
@@ -751,7 +927,7 @@ def _require_identity(arguments: dict[str, Any], *, data_given: bool) -> None:
                 if data_given
                 else f"pass {key}="
             )
-            raise TypeError(f"prepare() needs {key}: {where}.")
+            raise ArgumentError("argument-identity-missing", f"prepare() needs {key}: {where}.")
 
 
 def _cellucid_identity(arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -839,26 +1015,52 @@ def _with_defaults(
 def _require_vector_field_default(field: object, fields: Sequence[str]) -> None:
     if field is not None and field not in fields:
         if not fields:
-            raise ValueError("vector_field_default names a field, and no vector_fields were supplied.")
-        raise ValueError(
+            raise ArgumentError("argument-vector-field-default-none", "vector_field_default names a field, and no vector_fields were supplied.")
+        raise ArgumentError(
+            "argument-vector-field-default",
             f"vector_field_default must name one of vector_fields: {list(fields)}; got {field!r}."
         )
 
 
+def _rows_given(arguments: Mapping[str, Any], object_names: pd.Index | None) -> dict[str, object]:
+    """The inputs beside ``obs`` with a row per cell, ``data``'s cells among
+    them, by what a refusal calls each (:func:`._inputs.with_cell_names`)."""
+    connectivities = arguments.get("connectivities")
+    return {
+        "data": object_names,
+        "gene_expression": arguments.get("gene_expression"),
+        **{f"embedding {key!r}": value for key, value in (arguments.get("embeddings") or {}).items()},
+        **{
+            f"vector field {field!r} on {key!r}": value
+            for field, bindings in (arguments.get("vector_fields") or {}).items()
+            for key, value in bindings.items()
+        },
+        "connectivities": connectivities,
+        "the columns of connectivities": connectivities.columns if isinstance(connectivities, pd.DataFrame) else None,
+    }
+
+
 def _anndata_elements(
-    arguments: Mapping[str, Any], given: np.ndarray | None = None, *, n_obs: int | None = None
+    arguments: Mapping[str, Any],
+    given: np.ndarray | None = None,
+    *,
+    recorded: RecordedNames,
+    n_obs: int | None = None,
+    object_names: tuple[pd.Index | None, pd.Index | None] = (None, None),
 ) -> Elements:
     """One Cellucid-ready AnnData's elements, every component checked.
 
     ``given`` is each row's original position when the components are an
     object's in a verified stored order (:func:`prepare`), None when each row
-    is its own. ``n_obs`` is the cells of ``data`` (None without it). The
+    is its own. ``recorded`` holds what the object's record names to the
+    file, taking out of ``arguments`` what it does not hold. ``n_obs`` is the cells of ``data`` (None without it), and
+    ``object_names`` its cells' names and the genes' of its matrix, where that is the one written. The
     cells are counted from the first of the embeddings, ``obs``,
     ``gene_expression`` and ``data`` (:func:`._inputs.cells_of`): a dataset
     needs no embedding.
     """
     cellucid = _cellucid_identity(arguments)
-    obsm, embedded, tables = resolve_embeddings(arguments.get("embeddings"))
+    obsm, embedded, tables = resolve_embeddings(arguments.get("embeddings"), arguments.get(COMPUTED_TABLES_COMPONENT, ()))
     # A table (fates) is a field per column: never an embedding the file opens on, its latent space or a field's.
     drawn = [key for key in obsm if key not in tables]
     obs = arguments.get("obs")
@@ -873,31 +1075,38 @@ def _anndata_elements(
         ]
     )
     n_cells = cells.count
-    _require_no_embedding_named(arguments, drawn)
+    _require_no_embedding_named(recorded.of_the_caller(), drawn)
     vectors, fields = resolve_vector_fields(arguments.get("vector_fields"), {key: obsm[key] for key in drawn}, n_cells)
+    obs = with_cell_names(obs, _rows_given(arguments, object_names[0]), n_cells)
     obs_index, obs_columns = resolve_obs(obs, cells)
     obs_columns = without_positions(obs_columns, "obs", verified=given is not None)
 
+    recorded.fit("modality", ())
+    recorded.fit("var_gene_id_column", () if expression is None else list(getattr(arguments.get("var"), "columns", ())))
     var_gene_id_column = arguments.get("var_gene_id_column")
     if expression is None:
         supplied = [
-            name for name in ("var", "gene_identifiers", "var_gene_id_column") if arguments.get(name) is not None
+            name for name in ("layers", "var", "gene_identifiers", "var_gene_id_column") if arguments.get(name) is not None
         ]
         if supplied:
-            raise ValueError(
+            raise ArgumentError(
+                "argument-genes-without-expression",
                 f"{supplied[0]} describes the genes of gene_expression, and no "
                 "gene_expression was supplied."
             )
         genes = None
         var_index = np.asarray([], dtype=object)
         var_columns: dict[str, Any] = {}
+        layers: dict[str, Any] = {}
     else:
         genes, var_index, var_columns = resolve_genes(
             int(expression.shape[1]),
             arguments.get("var"),
             var_gene_id_column,
             arguments.get("gene_identifiers"),
+            axis_names(gene_expression if object_names[1] is None else object_names[1], 1),
         )
+        layers = {} if arguments.get("layers") is None else resolve_layers(arguments["layers"], expression.shape)
 
     connectivities = arguments.get("connectivities")
     obsp = {} if connectivities is None else {
@@ -920,38 +1129,46 @@ def _anndata_elements(
             levels = prefix_levels(n_cells)
     order, new_row = (None, None) if priority is None else priority.rows_moved
     # Gene-major in the file's order, in one pass (:mod:`._gene_major`).
-    x = None if expression is None else stored_expression(expression, genes=genes, order=order, new_row=new_row, levels=levels)
-    del expression
-    # Each cell's total count, of the rows as written (:mod:`._totals`).
-    obs_columns, totals = with_total_counts(
-        obs_columns,
-        stored_row_totals(x, n_cells),
-        total_counts_column(arguments.get("total_counts")),
-        cell_names=obs_index,
-        has_matrix=x is not None,
-        over=total_counts_over(arguments.get("total_counts_over"), named=arguments.get("total_counts") is not None),
+    x, x_says = (
+        (None, {}) if expression is None else stored_expression(expression, genes=genes, order=order, new_row=new_row, levels=levels)
     )
+    del expression
+    # Each layer as X, in the same cells and genes: no prefix counts, which a subsample opens X by.
+    layers = {
+        name: stored_expression(matrix, genes=genes, order=order, new_row=new_row, levels=None, label=layer_label(name))
+        for name, matrix in layers.items()
+    }
+    # Each cell's total count, of the rows as written (:mod:`._totals`).
+    recorded.fit_totals(lambda modality, column: modality is None and column in obs_columns)
+    over = total_counts_over(arguments.get("total_counts_over"), named=arguments.get("total_counts") is not None)
+    obs_columns, totals = recorded.totals_of(total_counts_column(arguments.get("total_counts")), None, lambda column: with_total_counts(
+        obs_columns,
+        stored_row_totals(x, n_cells, estimates=column is not None),
+        column,
+        cell_names=obs_index,
+        n_genes=None if x is None else x.shape[1],
+        over=over,
+    ))
 
-    _require_vector_field_default(arguments.get("vector_field_default"), fields)
     all_obsm = {**obsm, **vectors}
+    contents = AnnDataContents(
+        n_obs=n_cells,
+        n_vars=len(var_index),
+        obs_columns=frozenset(obs_columns),
+        var_columns=frozenset(var_columns),
+        # A table has no width the launch defaults read, as a file read back says of one.
+        obsm={key: None if key in tables else int(values.shape[1]) for key, values in all_obsm.items()},
+        obsp=frozenset(obsp),
+        layers=frozenset(layers),
+        has_x=x is not None,
+        raw_var_columns=None,
+    )
+    recorded.fit_defaults(contents, drawn)
+    _require_vector_field_default(arguments.get("vector_field_default"), fields)
     latent_key = arguments.get("latent_key")
     if latent_key is not None and latent_key not in drawn:
-        raise ValueError(f"latent_key must name one of the embeddings: {drawn}; got {latent_key!r}.")
-    defaults = _checked_defaults(
-        AnnDataContents(
-            n_obs=n_cells,
-            n_vars=len(var_index),
-            obs_columns=frozenset(obs_columns),
-            var_columns=frozenset(var_columns),
-            # A table has no width the launch defaults read, as a file read back says of one.
-            obsm={key: None if key in tables else int(values.shape[1]) for key, values in all_obsm.items()},
-            obsp=frozenset(obsp),
-            layers=frozenset(),
-            has_x=x is not None,
-            raw_var_columns=None,
-        ),
-        arguments,
-    )
+        raise ArgumentError("argument-latent-key", f"latent_key must name one of the embeddings: {drawn}; got {latent_key!r}.")
+    defaults = _checked_defaults(contents, arguments)
     cellucid = _with_defaults(
         cellucid,
         defaults,
@@ -962,15 +1179,20 @@ def _anndata_elements(
     )
     colors, _, left = written_obs_colors(arguments.get("obs_colors"), obs_columns)
     _say_not_written(left)
+    tissue, left = written_tissue(arguments.get("spatial"), keys=all_obsm, fullres=arguments["fullres_images"])
+    require_fullres([tissue], asked=arguments["fullres_images"])
+    _say_not_written(left)
     return Elements(
         x=x,
+        x_says=x_says,
         obs_index=obs_index,
         obs=obs_columns,
         var_index=var_index,
         var=var_columns,
         obsm=_with_tables(all_obsm, tables),
         obsp=obsp,
-        uns={"title": cellucid["name"], "cellucid": cellucid, **neighbors, **colors},
+        uns={"title": cellucid["name"], "cellucid": cellucid, **neighbors, **tissue, **colors, **written_names(arguments.get(COLUMN_NAMES_COMPONENT, {}), obsm)},
+        layers=layers,
     )
 
 
@@ -982,7 +1204,8 @@ def _graph_record(arguments: Mapping[str, Any], *, has_graph: bool) -> dict[str,
     if record is None:
         return {}
     if not has_graph:
-        raise ValueError(
+        raise ArgumentError(
+            "argument-neighbors-without-graph",
             "neighbors is the record of how connectivities was made, and no connectivities was supplied."
         )
     written, _ = neighbors_record(record, label="neighbors", explicit=True)
@@ -994,43 +1217,49 @@ def _selected_modalities(data: Any, modalities: object) -> list[str] | None:
     if modalities is None:
         return None
     if data is None:
-        raise ValueError("modalities chooses among the modalities of data, and no data was supplied.")
+        raise ArgumentError("argument-modalities-without-data", "modalities chooses among the modalities of data, and no data was supplied.")
     if not is_mudata(data):
-        raise ValueError(
+        raise ArgumentError(
+            "argument-modality-one-space",
             "modalities chooses among a MuData's modalities, and data is an AnnData, which has "
             "one feature space."
         )
     if isinstance(modalities, str | bytes) or not isinstance(modalities, Sequence):
-        raise TypeError("modalities must be a sequence of modality names, such as ['rna', 'prot'].")
+        raise ArgumentError("argument-modalities", "modalities must be a sequence of modality names, such as ['rna', 'prot'].")
     chosen = list(modalities)
     if not all(isinstance(name, str) for name in chosen):
-        raise TypeError("modalities must hold modality names (strings).")
+        raise ArgumentError("argument-modalities", "modalities must hold modality names (strings).")
     if not chosen or len(set(chosen)) != len(chosen):
-        raise ValueError("modalities must name at least one modality of data, each once.")
+        raise ArgumentError("argument-modalities-each-once", "modalities must name at least one modality of data, each once.")
     available = [str(name) for name in data.mod]
     unknown = [name for name in chosen if name not in available]
     if unknown:
-        raise ValueError(
+        raise ArgumentError(
+            "argument-modality-unknown",
             f"modalities names {unknown}, which data does not hold. Its modalities: {available}."
         )
     return chosen
 
 
-def _single_modality_components(mdata: Any, name: str, notes: list[Note] | None = None) -> dict[str, Any]:
-    """One modality of a MuData as an AnnData's components (``modalities=[name]``).
+def _single_modality_components(
+    mdata: Any, name: str, notes: list[Note] | None = None, layers: Sequence[str] = ()
+) -> dict[str, Any]:
+    """One modality of a MuData as an AnnData's components (``modalities=[name]``), with its ``layers`` named.
 
     The root's cells, obs, embeddings, vector fields, graph and identity, and
-    the modality's matrix, genes and ``obsm`` arrays, its rows placed in the
-    MuData's cell order. A modality that did not measure every cell is
-    refused: an AnnData has a row for every cell.
+    the modality's own ``obs`` columns with their colors (:func:`_names_beside`),
+    matrix, genes and ``obsm`` arrays, its rows placed in the MuData's cell
+    order, and its tissue images, else the root's. A modality that did not
+    measure every cell is refused: an AnnData has a row for every cell.
     """
     every = [str(item) for item in mdata.mod]
     check_mudata(mdata, [name])
     modality = mdata.mod[name]
-    obsmap = np.asarray(mdata.obsmap[name])
+    obsmap = placement_map(mdata.obsmap[name])
     measured = int(np.count_nonzero(obsmap))
     if measured != int(mdata.n_obs):
-        raise ValueError(
+        raise ArgumentError(
+            "argument-modality-cells",
             f"Modality {name!r} measured {measured:,} of the {int(mdata.n_obs):,} {plural(int(mdata.n_obs), 'cell')}, and one "
             "modality is written as an AnnData, which has a value for every cell. Write it with "
             f"another modality as a MuData (modalities=[..., {name!r}]), or subset the MuData to "
@@ -1044,20 +1273,38 @@ def _single_modality_components(mdata: Any, name: str, notes: list[Note] | None 
 
     components = _mudata_root_components(mdata, every, notes)
     where = f"mdata.mod[{name!r}]"
-    own = {key: placed(value) for key, value in modality.obsm.items() if is_cell_array(value)}
-    clash = sorted(set(own) & set(components["embeddings"]))
-    if clash:
-        raise ValueError(
-            f"Modality {name!r} and the MuData's root both hold obsm {clash}; an AnnData has one "
-            "obsm. Rename one of them first."
-        )
-    embeddings, fields = split_obsm({**components["embeddings"], **own})
+    root = components["obs"]
+    columns, note = storable_columns_noted(modality.obs, f"{where}.obs", "obs")
+    if note is not None and notes is not None:
+        notes.append(note)
+    if ORIGINAL_POSITION_COLUMN in root:
+        # A row's original position is one: the root's says where its cell was, the modality's where its row in the modality was.
+        columns = columns.drop(columns=ORIGINAL_POSITION_COLUMN, errors="ignore")
+    called = _names_beside(root.columns, columns.columns, name)
+    called_obs = {str(column): str(to) for column, to in zip(columns.columns, called, strict=True)}
+    _add_modality_colors(components, modality, list(columns.columns), called)
+    columns = (columns if in_order else columns.iloc[rows]).set_axis(root.index, axis=0).set_axis(called, axis=1)
+    components["obs"] = pd.concat([root, columns], axis=1)
+    own = {key: placed(value) for key, value in modality.obsm.items() if is_cell_array(value) and places_a_cell(value)}
+    called_obsm = _obsm_beside(components, own, name)
+    embeddings, fields = split_obsm({**components["embeddings"], **{called_obsm[key]: value for key, value in own.items()}})
     components["embeddings"] = embeddings
     if fields:
         merged = {**components.get("vector_fields", {})}
         for field, arrays in fields.items():
             merged.setdefault(field, {}).update(arrays)
         components["vector_fields"] = merged
+    components[COLUMN_NAMES_COMPONENT].update({called_obsm[key]: named for key, named in held_names(own, modality.uns).items()})
+    if notes is not None:
+        for component, part, names in (("obs", "obs columns", called_obs), ("embeddings", "obsm arrays", called_obsm)):
+            slot = part.split()[0]
+            renamed = {key: to for key, to in names.items() if to != key}
+            if renamed:
+                notes.append(Note(
+                    component, "names-made-unique", tuple(f"{where}.{slot}[{key!r}]" for key in renamed),
+                    f"{where}.{part} written under another name, as mdata.{slot} has one of theirs: {renamed}.",
+                ))
+    components.update(mudata_record(mdata, [name], notes, alone=(called_obs, called_obsm)))
     # The matrix the viewer opens the modality with (default_expression_of):
     # raw when it holds more genes than X or X is scaled, else X.
     expression, chosen, genes, chosen_note = default_expression_of(modality, where=where)
@@ -1068,37 +1315,83 @@ def _single_modality_components(mdata: Any, name: str, notes: list[Note] | None 
         if note is not None and notes is not None:
             notes.append(note)
         if expression not in ("X", None) and modality.X is not None:
-            components[X_VAR_COMPONENT], _ = storable_columns(modality.var, f"{where}.var")
+            components[X_VAR_COMPONENT], _ = storable_columns(modality.var)
+    if layers:
+        components["layers"] = {key: placed(value) for key, value in held_layers(modality, layers, where=where).items()}
     if chosen_note is not None and notes is not None:
         notes.append(matrix_chosen_note(expression, chosen_note, where=where))
-    # The root's graph, else the modality's obsp['connectivities'], is written
-    # as obsp['connectivities'].
+    # The root's graph, else the modality's own (default_graph, as in a
+    # MuData), is written as obsp['connectivities'].
     from_root = "connectivities" in components
-    read = None if from_root or "connectivities" not in modality.obsp else "connectivities"
+    read = None if from_root else default_graph(modality.obsp.keys(), modality=name)
     if read is not None:
         graph = modality.obsp[read]
         components["connectivities"] = graph if in_order else graph[rows][:, rows]
     # Each record of the modality's graphs not written is named, as the
     # modality's other parts not read are.
     components.update(graph_record_components(modality.uns, read, where=f"{where}.uns", notes=notes))
+    components.update(held_tissue(modality.uns, where=f"{where}.uns"))
     if notes is not None:
         notes.extend(modality_entries_not_read(modality, where))
-        notes.extend(matrices_not_read(modality, expression, where=where))
+        notes.extend(matrices_not_read(modality, expression, where=where, layers=layers))
         written = "mdata.obsp['connectivities']" if from_root else None if read is None else f"{where}.obsp[{read!r}]"
         note = graphs_not_read(
             modality.obsp.keys(), read, where=where,
             why=f"prepare() writes one graph, {written}, as obsp['connectivities']" if written is not None else
-            f"no graph named connectivities: prepare() writes mdata.obsp['connectivities'], else {where}.obsp['connectivities']",
+            f"no undirected neighbor graph: prepare() writes mdata.obsp['connectivities'], else {where}.obsp['connectivities'] "
+            "or its Seurat '<assay>_snn' graph",
         )
         if note is not None:
             notes.append(note)
     return components
 
 
+def _names_beside(root: Sequence[Any], columns: Sequence[Any], modality: str, shown_name: Callable[[str, str], str] = shown_name) -> list[Any]:
+    """The names a modality's ``obs`` columns are written under beside the
+    root's, in the one table of an AnnData: each its own, or, where the root
+    has a column of that name (:func:`._inputs.folded_key`), the one the
+    viewer shows it by from the MuData (:func:`..data_mapping.shown_name`),
+    as a store holds it (:func:`._inputs.portable_names`: ``rna:leiden`` is
+    ``rna_leiden``, for ``:`` stands in no file name on Windows, and
+    ``rna_leiden_2`` where a column of either is named so)."""
+    held = {folded_key(str(column)) for column in root}
+    shared = [folded_key(str(column)) in held for column in columns]
+    taken = [str(column) for column in root] + [str(column) for column, twice in zip(columns, shared, strict=True) if not twice]
+    shown = [shown_name(str(column), modality) for column, twice in zip(columns, shared, strict=True) if twice]
+    written = iter(portable_names([*taken, *shown])[len(taken):])
+    return [next(written) if twice else column for column, twice in zip(columns, shared, strict=True)]
+
+
+def _obsm_beside(root: Mapping[str, Any], own: Mapping[str, Any], modality: str) -> dict[str, str]:
+    """The key each of a modality's ``obsm`` arrays (``own``) is written under
+    beside the root's (``root``, its components), by the rule of its columns
+    (:func:`_names_beside`): ``X_umap``, or ``X_rna_umap`` where the root has
+    an ``X_umap``, for an embedding's key starts with ``X_``. A vector field
+    is named for its embedding, and stays on it: ``velocity_rna_umap``."""
+    prefix = EMBEDDING_KEY_PREFIX
+
+    def shown(key: str, modality: str) -> str:
+        return prefix + shown_name(key[len(prefix):], modality) if key.startswith(prefix) else shown_name(key, modality)
+
+    drawn = [f"{field}_{key.removeprefix(prefix)}" for field, arrays in root.get("vector_fields", {}).items() for key in arrays]
+    called = dict(zip(own, _names_beside([*root["embeddings"], *drawn], list(own), modality, shown), strict=True))
+    for key, field in vector_field_keys(own).items():
+        if called[field.embedding_key] != field.embedding_key:
+            called[key] = f"{field.field}_{called[field.embedding_key].removeprefix(prefix)}"
+    return called
+
+
+def _add_modality_colors(components: dict[str, Any], modality: Any, columns: Sequence[Any], called: Sequence[Any]) -> None:
+    """Add Scanpy's colors of a modality's own ``obs`` ``columns``, which
+    Scanpy run on the modality keeps in its ``uns``, to the ``obs_colors`` of
+    the root's, each by the name ``obs_colors=`` calls it (``called``)."""
+    colors = {**components["obs_colors"].colors, **held_obs_colors(modality.uns, columns, called)}
+    components["obs_colors"] = ObsColors(colors=colors, explicit=False)
+
+
 def _copied_from_modality(key: str, names: Sequence[str], keys_of: Callable[[str], Any]) -> bool:
     """Whether ``key`` is mudata's root copy ``<modality>:<key>`` of a modality's own entry."""
-    name, separator, inner = key.partition(":")
-    return bool(separator) and name in names and inner in keys_of(name)
+    return any((inner := own_name(key, name)) is not None and inner in keys_of(name) for name in names)
 
 
 def _mudata_root_components(mdata: Any, names: Sequence[str], notes: list[Note] | None = None) -> dict[str, Any]:
@@ -1126,18 +1419,16 @@ def _mudata_root_components(mdata: Any, names: Sequence[str], notes: list[Note] 
         notes.append(note)
     if notes is not None:
         notes.extend(entries_not_read(root_obsm, read=readable_obsm(root_obsm), where="mdata"))
-    # Scanpy's colors of the root's columns, and of each modality's own (as
-    # `<modality>:<column>`), where Scanpy run on the modality keeps them.
-    colors = held_obs_colors(mdata.uns, list(stored_obs.columns))
-    for name in names:
-        colors.update(held_obs_colors(mdata.mod[name].uns, list(mdata.mod[name].obs.columns), prefix=f"{name}:"))
     components: dict[str, Any] = {
         "obs": stored_obs,
-        "obs_colors": ObsColors(colors=colors, explicit=False),
+        # Scanpy's colors of the root's columns; a modality's own are in its uns (_add_modality_colors).
+        "obs_colors": ObsColors(colors=held_obs_colors(mdata.uns, list(stored_obs.columns)), explicit=False),
         "embeddings": embeddings,
+        COMPUTED_TABLES_COMPONENT: computed_tables(mdata.uns),
     }
     if fields:
         components["vector_fields"] = fields
+    components[COLUMN_NAMES_COMPONENT] = held_names(embeddings, mdata.uns)
     graph = "connectivities" if "connectivities" in mdata.obsp else None
     if graph is not None:
         components["connectivities"] = mdata.obsp[graph]
@@ -1150,7 +1441,7 @@ def _mudata_root_components(mdata: Any, names: Sequence[str], notes: list[Note] 
     if note is not None and notes is not None:
         notes.append(note)
     components.update(graph_record_components(mdata.uns, graph, where="mdata.uns", notes=notes))
-    components.update(cellucid_record(mdata.uns, what="data"))
+    components.update(held_tissue(mdata.uns, where="mdata.uns"))
     return components
 
 
@@ -1163,7 +1454,7 @@ def _modality_contents(modality: Modality) -> AnnDataContents:
         var_columns=frozenset(modality.var),
         obsm={key: int(values.shape[1]) for key, values in modality.obsm.items()},
         obsp=frozenset(modality.obsp),
-        layers=frozenset(),
+        layers=frozenset(modality.layers),
         has_x=modality.matrix is not None,
         raw_var_columns=None,
     )
@@ -1211,33 +1502,34 @@ def _modality_totals(
     n_rows = len(modality.obs_index)
     matrix = None if modality.matrix is None else modality.matrix()
     try:
-        sums = stored_row_totals(matrix, n_rows)
+        sums = stored_row_totals(matrix, n_rows, estimates=named is not None)
+        n_genes = None if matrix is None else int(matrix.shape[1])
         del matrix
-        own = f"{modality.name}:"
-        if named is not None and not named.startswith(own):
+        column = None if named is None else own_name(named, modality.name)
+        if named is not None and column is None:
             if named not in root_obs:
-                raise ValueError(
+                raise ArgumentError(
+                    "argument-total-counts-column",
                     f"total_counts names column {named!r}, which neither the MuData's obs nor "
-                    f"mdata.mod[{modality.name!r}].obs ({own}<column>) holds."
+                    f"mdata.mod[{modality.name!r}].obs ({shown_name('<column>', modality.name)}) holds."
                 )
-            counts = require_counts(sums, has_matrix=modality.matrix is not None)
+            counts = require_counts(sums, has_matrix=n_genes is not None)
             # The root column at each of the modality's rows (obsmap is 1-based).
             rows = np.empty(n_rows, dtype=np.int64)
             placed = np.flatnonzero(modality.obsmap)
             rows[modality.obsmap[placed].astype(np.int64) - 1] = placed
             values = root_obs[named]
             if not isinstance(values, np.ndarray):
-                raise ValueError(f"total_counts names obs column {named!r}, which is not a column of numbers.")
-            require_totals_column(values[rows], named, counts, modality.obs_index)
+                raise ArgumentError("argument-total-counts-not-numbers", f"total_counts names obs column {named!r}, which is not a column of numbers.")
+            require_totals_column(values[rows], named, counts, modality.obs_index, n_genes=n_genes or 0)
             return modality, {"field": named, "over": over}
-        column = None if named is None else named[len(own) :]
         obs, record = with_total_counts(
             modality.obs,
             sums,
             column,
             cell_names=modality.obs_index,
-            field_name=lambda name: f"{own}{name}",
-            has_matrix=modality.matrix is not None,
+            field_name=lambda name: shown_name(name, modality.name),
+            n_genes=n_genes,
             over=over,
         )
     except (TypeError, ValueError) as error:
@@ -1245,29 +1537,46 @@ def _modality_totals(
     return replace(modality, obs=obs), record
 
 
-def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any], given: np.ndarray | None = None) -> MuDataLayout:
+def _mudata_layout(
+    mdata: Any, names: Sequence[str], arguments: Mapping[str, Any], given: np.ndarray | None = None, *, recorded: RecordedNames
+) -> MuDataLayout:
     """One Cellucid-ready MuData, every component but the modalities' matrices checked.
 
     ``given`` is each cell's original position when the MuData is in a
     verified stored order (:func:`prepare`), None when each row is its own.
+    ``recorded`` holds what the MuData's record names to the file, taking out
+    of ``arguments`` what it does not hold.
     """
     cellucid = _cellucid_identity(arguments)
+    recorded.fit("modality", names)
     n_cells = int(mdata.n_obs)
-    obsm, embedded, tables = resolve_embeddings(arguments.get("embeddings"))
+    obsm, embedded, tables = resolve_embeddings(arguments.get("embeddings"), arguments.get(COMPUTED_TABLES_COMPONENT, ()))
     drawn = [key for key in obsm if key not in tables]
     if embedded is not None and embedded.count != n_cells:
-        raise ValueError(
+        raise ArgumentError(
+            "argument-embedding-rows",
             f"{embedded.source[0].upper()}{embedded.source[1:]} has {embedded.count:,} {plural(embedded.count, 'row')}, "
             f"and the MuData has {n_cells:,} {plural(n_cells, 'cell')} (mdata.n_obs): a root embedding has one row "
             "per cell of the MuData."
         )
     vectors, fields = resolve_vector_fields(arguments.get("vector_fields"), {key: obsm[key] for key in drawn}, n_cells)
+    # Whatever the case: a folder of a file system that ignores it holds one of the two.
+    lowered = {name.lower() for name in names}
+    taken = [key for key in (*obsm, *vectors) if key.lower() in lowered]
+    if taken:
+        raise ArgumentError(
+            "argument-embedding-modality-name",
+            f"The obsm key {taken[0]!r} is also a modality's name, under which MuData keeps the modality's mask of "
+            "measured cells. Rename the embedding."
+        )
     given_obs = arguments.get("obs")
     if given_obs is not None and len(given_obs) != n_cells:
-        raise ValueError(
+        raise ArgumentError(
+            "argument-frame-rows",
             f"obs has {len(given_obs):,} {plural(len(given_obs), 'row')}, and the MuData has {n_cells:,} {plural(n_cells, 'cell')} (mdata.n_obs): "
             "obs has one row per cell of the MuData."
         )
+    given_obs = with_cell_names(given_obs, _rows_given(arguments, mdata.obs_names), n_cells)
     obs_index, obs_columns = resolve_obs(given_obs, Cells(n_cells, "the MuData (mdata.n_obs)"))
     obs_columns = without_positions(obs_columns, "obs", verified=given is not None)
     connectivities = arguments.get("connectivities")
@@ -1280,16 +1589,25 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
         for name in names
         if name in mdata.obsm and np.asarray(mdata.obsm[name]).dtype == bool
     }
-    modalities = {name: resolve_modality(mdata, name, stored=given is not None) for name in names}
+    fullres = arguments["fullres_images"]
+    layers = layers_by_modality(arguments.get("layers"), names)
+    modalities = {
+        name: resolve_modality(mdata, name, stored=given is not None, fullres_images=fullres, layers=layers.get(name, ()))
+        for name in names
+    }
+    recorded.fit_totals(
+        lambda name, column: name in modalities
+        and (column in obs_columns or own_name(column, name) in modalities[name].obs)
+    )
     named = total_counts_columns(arguments.get("total_counts"))
     over = total_counts_over_by_modality(arguments.get("total_counts_over"), named)
     unknown = sorted(set(named) - set(names))
     if unknown:
-        raise ValueError(f"total_counts names {unknown}, which are not modalities written: {list(names)}.")
+        raise ArgumentError("argument-total-counts-modality", f"total_counts names {unknown}, which are not modalities written: {list(names)}.")
     totals: dict[str, dict[str, str]] = {}
     for name in names:
-        modalities[name], record = _modality_totals(
-            modalities[name], named.get(name), obs_columns, over.get(name, OVER_ALL_GENES)
+        modalities[name], record = recorded.totals_of(
+            named.get(name), name, functools.partial(_modality_totals, modalities[name], root_obs=obs_columns, over=over.get(name, OVER_ALL_GENES))
         )
         if record is not None:
             totals[name] = record
@@ -1311,9 +1629,36 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
         if priority.recorded:
             levels = prefix_levels(n_cells)
         modalities = {name: priority.modality(item, levels) for name, item in modalities.items()}
-    _require_vector_field_default(arguments.get("vector_field_default"), fields)
     all_obsm = {**obsm, **vectors}
     placed_widths = modality_obsm_widths(modalities)
+    chosen = arguments.get("modality")
+    opened = modalities.get(chosen) if isinstance(chosen, str) else None
+    if opened is None:
+        opened = modalities[default_modality(names) or names[0]]
+    opened_var = mdata.mod[opened.name].var
+    recorded.fit("var_gene_id_column", list(opened_var.columns))
+    contents = AnnDataContents(
+        n_obs=n_cells,
+        n_vars=len(opened.var_index),
+        obs_columns=frozenset(
+            [
+                *obs_columns,
+                *(shown_name(column, name) for name, item in modalities.items() for column in item.obs),
+                *(shown_name("measured", name) for name in masks),
+            ]
+        ),
+        var_columns=frozenset(opened.var),
+        obsm={**{key: None if key in tables else int(values.shape[1]) for key, values in all_obsm.items()}, **placed_widths},
+        obsp=frozenset(
+            [*obsp, *(shown_name(key, name) for name, item in modalities.items() for key in item.obsp)]
+        ),
+        layers=frozenset(),
+        has_x=True,
+        raw_var_columns=None,
+        modalities={name: _modality_contents(item) for name, item in modalities.items()},
+    )
+    recorded.fit_defaults(contents, [*drawn, *placed_widths])
+    _require_vector_field_default(arguments.get("vector_field_default"), fields)
     _require_no_embedding_named(arguments, [*drawn, *placed_widths])
     latent_key = arguments.get("latent_key")
     latent: np.ndarray | None = None
@@ -1327,46 +1672,20 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
             modality = modalities[name]
             latent = placed_rows(modality.obsm[key], modality.obsmap)
         else:
-            raise ValueError(
+            raise ArgumentError(
+                "argument-latent-key",
                 f"latent_key must name one of the embeddings: {[*drawn, *placed_widths]}; got {latent_key!r}."
             )
-    chosen = arguments.get("modality")
-    opened = modalities.get(chosen) if isinstance(chosen, str) else None
-    if opened is None:
-        opened = modalities[default_modality(names) or names[0]]
     gene_column = arguments.get("var_gene_id_column")
-    opened_var = mdata.mod[opened.name].var
     if gene_column is not None and gene_column in opened_var.columns:
         # The column names the genes of the modality the viewer opens on, by
         # the rule an AnnData's var_gene_id_column is checked with (an absent
         # one is named by the launch-default check below).
         try:
-            column_gene_names(opened_var, gene_column)
-        except ValueError as error:
-            raise _modality_error(opened.name, ValueError(f"var_gene_id_column: {error}")) from error
-    defaults = _checked_defaults(
-        AnnDataContents(
-            n_obs=n_cells,
-            n_vars=len(opened.var_index),
-            obs_columns=frozenset(
-                [
-                    *obs_columns,
-                    *(f"{name}:{column}" for name, item in modalities.items() for column in item.obs),
-                    *(f"{name}:measured" for name in masks),
-                ]
-            ),
-            var_columns=frozenset(opened.var),
-            obsm={**{key: None if key in tables else int(values.shape[1]) for key, values in all_obsm.items()}, **placed_widths},
-            obsp=frozenset(
-                [*obsp, *(f"{name}:{key}" for name, item in modalities.items() for key in item.obsp)]
-            ),
-            layers=frozenset(),
-            has_x=True,
-            raw_var_columns=None,
-            modalities={name: _modality_contents(item) for name, item in modalities.items()},
-        ),
-        arguments,
-    )
+            named_genes(opened_var, gene_column)
+        except ArgumentError as error:
+            raise _modality_error(opened.name, error) from error
+    defaults = _checked_defaults(contents, arguments)
     cellucid = _with_defaults(
         cellucid,
         defaults,
@@ -1381,6 +1700,11 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
         arguments.get("obs_colors"), obs_columns, {name: item.obs for name, item in modalities.items()}
     )
     _say_not_written(left)
+    # The root's images lie under the modalities' own coordinates too, where a modality has no image of its own.
+    keys = {*all_obsm, *(key for item in modalities.values() for key in item.obsm)}
+    tissue, left = written_tissue(arguments.get("spatial"), keys=keys, fullres=fullres)
+    require_fullres([tissue, *(item.tissue for item in modalities.values())], asked=fullres)
+    _say_not_written(left)
     modalities = {name: replace(item, colors=modality_colors[name]) for name, item in modalities.items()}
     return MuDataLayout(
         obs_index=obs_index,
@@ -1388,7 +1712,7 @@ def _mudata_layout(mdata: Any, names: Sequence[str], arguments: Mapping[str, Any
         obsm=_with_tables(all_obsm, tables),
         masks=masks,
         obsp=obsp,
-        uns={"title": cellucid["name"], "cellucid": cellucid, **neighbors, **colors},
+        uns={"title": cellucid["name"], "cellucid": cellucid, **neighbors, **tissue, **colors, **written_names(arguments.get(COLUMN_NAMES_COMPONENT, {}), obsm)},
         var_index=var_index,
         modalities=tuple(modalities.values()),
     )

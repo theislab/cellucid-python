@@ -26,6 +26,9 @@ accessible description that names its movement keys — so a screen-reader user
 reaches the plot first and is told how to drive it, rather than landing on an
 unnamed graphic.
 
+A small button of the sidebar takes a press of the mouse within 24 px, though it
+is drawn smaller, and on a touch screen within a fingertip.
+
 So the goal is not “screen reader can read every point”, but:
 
 - readers can **distinguish** what you mean (color/contrast choices),
@@ -61,11 +64,11 @@ If you don’t want to read the full page, do this checklist before exporting a 
 
 ## Color accessibility (the biggest win)
 
-### Continuous fields (gene expression, QC, scores)
+### Numeric fields (gene expression, QC, scores)
 
 **Recommended defaults**
 - Colormap: **Viridis** (default in Cellucid) or **Cividis**
-- Log scale: use only if you can explain it in a caption/methods
+- Log scale: a gene shown as raw counts opens on one; say so in a caption or the methods, or turn it off
 - Handle missing values deliberately: Cellucid uses a neutral gray “None” for missing/invalid values
 
 Why this matters:
@@ -75,7 +78,7 @@ Why this matters:
 Related: {doc}`../d_fields_coloring_legends/03_color_by_behavior` (exact behavior of log scale, “None” gray, and rescaling).
 
 **Edge cases to watch**
-- **All zeros + log scale**: if you turn on log scale for a gene that is zero in most cells, many points can become “None” gray (log undefined at 0). That can look like “missing data”.
+- **A gene that is zero in most cells**: its zeros are gray (**Gray for zero**, on by default), which can look like “missing data”. The legend's switch shows it, and an exported figure says **Gray: 0** under its color bar.
 - **Very narrow numeric range**: if everything looks the same color, use “Rescale to range” so small differences are visible.
 
 ---
@@ -156,10 +159,10 @@ Cellucid lets you adjust:
   lightness range of the category palettes, and with the system's *reduce
   motion* setting a look appears without its fade.
 
-Until you pick a background, it follows the theme: switching to dark gives the
-dark twin of the current background (Studio (light) becomes Studio (dark),
-Atelier becomes Nebula), and back. A background you pick stays when the theme
-changes.
+Until you pick a background, it follows the theme: Studio (light) in the light
+theme, Studio (dark) in the dark one. A background you pick stays when the theme
+changes, and so does one a session or the agent sets; while you have
+picked none, sessions and the history call it "Automatic".
 
 Practical guidance:
 
@@ -170,6 +173,15 @@ Common failure mode:
 - A “pretty” palette on a dark background can become unreadable on white, especially for lighter categories.
 
 ---
+
+### Contrast themes (forced colors)
+
+In a contrast theme of the operating system (Windows' *Contrast themes*) the
+interface takes the theme's colors. The colors that are data stay as they are:
+the legend's swatches, a gene's color scale and the palettes to choose from. What
+is chosen, a pressed tool, a checked switch, the current page, wears the theme's
+highlight color. An icon (the × of a card, the arrows of a vote) is drawn in the
+theme's text color, as the words beside it.
 
 ## Keyboard accessibility (what works today)
 
@@ -218,7 +230,7 @@ Who a key belongs to:
 - A key is the page's unless what has focus uses it itself: a text field types
   it (and keeps its own undo), a dropdown jumps to the option a typed letter
   starts, and a menu, a list or a dialog keeps the keys pressed in it (the
-  welcome card included: `Escape` closes it).
+  start window included: `Escape` closes it).
 - A slider, a checkbox or a button leaves the letters to the page: after moving
   **Keyboard speed** or ticking a box, {kbd}`W` moves the camera at once. Undo
   and redo work from them too, since they have no undo of their own.
@@ -227,9 +239,9 @@ Who a key belongs to:
 :alt: The Keyboard shortcuts panel open in the Cellucid sidebar, listing its groups, each with its (i): General (R, F, H, 1 2 3, O P G, ?, /, Ctrl+Z to undo the last step, Shift+Ctrl+Z or Ctrl+Y to redo), Navigation (W A S D and Shift), Zoom (= ] and - [), Free-fly (E Q and Esc), Selection (Alt+click, Alt+drag, Shift+Alt+click, Ctrl+Alt+click, Esc to cancel a selection, Esc to leave Select mode, and X to clear highlights), History list and Moving by keys.
 :width: 532px
 
-Press `?` to open this panel in the app. It shows **seven** groups:
+Press `?` to open this panel in the app. It shows **eight** groups:
 **General**, **Navigation**, **Zoom**, **Free-fly**, **Selection**, **History
-list** and **Moving by keys**, the same rows as
+list**, **Categories, groups and genes** and **Moving by keys**, the same rows as
 {doc}`03_keyboard_shortcuts`, both made from one table.
 ```
 
@@ -237,8 +249,11 @@ list** and **Moving by keys**, the same rows as
 
 The genuine gap is **selection**, not navigation:
 
-- **Lasso and area selection require a pointer.** There is no keyboard equivalent
-  for dragging a region over the plot. The pointer does not need a held key,
+- **Box is the one selection keys can draw.** With **Box** chosen and the plot
+  focused, `Enter` starts a box at the centre of the focused view, the arrow
+  keys size it and `Enter` selects ({doc}`03_keyboard_shortcuts`, Selection).
+  Lasso and the tools that start at a cell require a pointer: there is no
+  keyboard equivalent for drawing a free outline or picking a cell. The pointer does not need a held key,
   though: with **Select mode** on (Highlighting panel or the selection bar on
   the plot), a plain click, tap, or drag runs the active tool, and its
   **Intersect / Add / Subtract** buttons replace `Shift` and `Ctrl`. That serves touch screens and anyone who cannot
@@ -250,7 +265,7 @@ The genuine gap is **selection**, not navigation:
 
 If you need a keyboard-only workflow:
 
-- navigation, switching embeddings (the **View N shows** picker and keys
+- navigation, switching embeddings (the line **Map** and keys
   `1`/`2`/`3`), selecting a view (each row in **Compare views** is a button),
   field selection, filtering, page/highlight
   management, docking and the analysis panels are all operable from the
@@ -265,6 +280,30 @@ are safe to rely on:
 
 - The canvas has an accessible name and a description naming its movement keys,
   and is the first `Tab` stop.
+- The plot is the page's main landmark and the sidebar a region of its own;
+  each section of the sidebar is a heading, so a screen reader's keys for
+  landmarks and headings go from section to section.
+- A slider says the value its row shows ("1.4 px", "48³"; the camera path's
+  timeline its time), not the position of its thumb.
+- A held `Enter` or `Space` presses once, and a question that takes something
+  away opens on **Cancel**, so the key that asked never answers.
+- The keyboard keeps its place: a button that turns itself off while it works
+  (**Undo**, **Run**) has the focus again when it comes on, and a rename ended
+  with `Enter` or `Escape` returns to what it was opened from. A button that goes
+  with its press (**Publish**, a card's **Show** or its ×) hands the focus to
+  what is beside it. The last card to go gives it back to what had it before
+  the card, or to the plot where that is gone too. A window over the plot (a copy of an analysis, the figure
+  page) gives it back to what you opened it with, or, where that went too, to
+  what had opened that.
+- What you press with the pointer has the focus in every browser, Safari
+  included: after dragging a slider the arrow keys fine-tune it, and `Enter`
+  after a click on **Undo** undoes once more.
+- The legend's categories, an analysis's list of groups, the genes of a marker
+  list and those of a gene set are one `Tab` stop each: `Tab` goes through the row last used and leaves the list, the arrows
+  go from row to row.
+- On the heading of a sidebar panel, {kbd}`↑` and {kbd}`↓` go to the heading
+  above or below, {kbd}`Home` and {kbd}`End` to the first and the last, so
+  reaching a panel does not take a `Tab` for every control before it.
 - Every icon-only button resolves to exactly one accessible name; the sidebar
   toggle's name and its expanded state change together.
 - While the sidebar is hidden it is `inert`: none of its controls can take
@@ -319,6 +358,10 @@ are safe to rely on:
   says in words what is drawn (`12 groups · 14 of 41 edges`) and why a graph
   is not drawn, and a hidden group is drawn as a ring, not told apart by color
   alone.
+- A name longer than its place shows whole where the pointer rests, where a
+  finger taps and where the keyboard has the focus ({ref}`names-shown-whole`).
+  A screen reader always reads the whole name; a mark beside a select
+  ("voting", "renamed", "missing") is read as its description.
 - A control that holds a value its choices no longer offer (an analysis set
   to a field that left the dataset) is marked invalid and described ("The
   value held is no longer among the choices. Choose another."), and the line
@@ -327,7 +370,7 @@ are safe to rely on:
   so **Show** reached with `Tab` is heard as "Show, UMAP computed". When
   **Forget** removes a request-spacing line, the focus goes on to the next
   control (**Details** in the Dataset box, **Cancel** while a dataset opens).
-- Every dialog (the welcome, the license, a confirmation, Cite, Share, the
+- Every dialog (the start window, the license, a confirmation, Cite, Share, the
   history's dialogs, the community annotation dialogs) is the browser's own
   modal dialog: it takes focus, the page behind it is out of reach for the
   mouse, the keyboard and a screen reader, and the keys pressed in it never
@@ -337,7 +380,8 @@ are safe to rely on:
   past the last, to the browser's own controls and back in.
 - Every menu (**Open…**, **My datasets**, the History panel's ⋯, a history
   row's or branch's menu, the history search's **Filter**, a highlight page's
-  **Combine**) moves with the arrow keys, `Home` and `End`; `Escape` closes it
+  **Combine**, a field's **New field from this one**) moves with the arrow keys, `Home` and `End`, and to the item
+  that begins with what is typed; `Escape` closes it
   and returns to its button, and `Tab` closes it and moves on from its button
   (`Shift+Tab`, back from it). A menu button states whether its menu is open.
   A menu opens on its first item that can be used, and an item that cannot be
@@ -353,11 +397,16 @@ are safe to rely on:
   below). A change of the setting applies at once.
 - Text contrast meets WCAG AA (4.5:1) in both themes: every text color token
   is measured against every text surface (`theme-contrast-contract`), and
-  every line of sidebar copy, the open colormap menu included, the welcome
-  card, the dialogs and the license, is measured as rendered against the
+  every line of sidebar copy, the open colormap menu included, the start
+  window, the dialogs and the license, is measured as rendered against the
   surface it sits on, in light and in dark.
 - Opening a dataset announces its progress: the opening step is a polite
   status region, and notifications are announced the same way.
+- A job's card ({ref}`job-cards`) announces its title as it appears, then, with
+  the job's name, each new step, each quarter of the way and how it ended; the
+  line that counts up beside the bar is not read out at every change. The bar
+  is a progress bar named after the job, and the **(i)** (`Tab`, then `Enter`
+  or `Space`; `Escape` closes it) holds what the line leaves out.
 
 What is **not** verified, and should not be assumed:
 
@@ -456,7 +505,7 @@ Related:
 ### Symptom: “Keyboard shortcuts don’t work”
 
 **Likely causes (ordered):**
-1) The welcome dialog is still up. The keys pressed in a dialog stay in it;
+1) The start window is still up. The keys pressed in a dialog stay in it;
    `Escape` closes it.
 2) Keyboard focus is inside a text field or a dropdown (a dropdown's letters
    choose its options). A slider, a checkbox or a button does not hold the keys.

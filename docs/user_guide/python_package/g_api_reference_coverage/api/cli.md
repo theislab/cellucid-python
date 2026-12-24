@@ -4,8 +4,10 @@ The `cellucid` command-line interface is a **single entry point** for common wor
 
 Its commands:
 - `serve`, which serves any file or folder Cellucid reads
-- `mcp`, a local MCP server that lets an agent app on this computer (Claude
-  Code, Claude Desktop, Cursor) work in a viewer ({doc}`mcp`)
+- `replay`, which applies a saved history again on another file and writes the
+  results into a folder
+- `mcp`, a local MCP server that lets an AI app on this computer (Claude
+  Code, Claude Desktop, Codex and others) work in a viewer ({doc}`mcp`)
 
 If you prefer Python APIs, see {doc}`server` and {doc}`jupyter`.
 
@@ -38,16 +40,18 @@ cellucid serve <data_path> [--port 8765] [--host 127.0.0.1] [--no-browser] [--qu
 
 `<data_path>` can be:
 - `.h5ad` file
-- Zarr store folder (Zarr v2 with `.zgroup`, or v3 with `zarr.json`), AnnData
-  or MuData
+- Zarr store folder (Zarr v2 with `.zgroup`, or v3 with `zarr.json`), AnnData,
+  MuData or SpatialData
 - zipped Zarr store (`.zip`, for example `data.zarr.zip`)
 - `.h5mu` file
 - `.loom` file
 - 10x Cell Ranger `.h5` file, or a Cell Ranger `outs/` folder
+- Xenium output folder (`experiment.xenium` with `cell_feature_matrix.h5` and
+  `cells.csv.gz`)
 - MatrixMarket folder (a `.mtx[.gz]` file, whatever its name: `matrix.mtx.gz`,
   GEO's `GSM4567_matrix.mtx.gz` or `GSE158055_covid19_counts.mtx.gz`, with its
   `barcodes` and `features` or `genes` lists)
-- R object: `.rds`, `.rda`, `.RData`, gzipped or not (`.rds.gz`)
+- R object: `.rds`, `.rda`, `.RData`, `.Robj`, gzipped or not (`.rds.gz`)
 
 Cellucid's own files are not datasets, and are refused before anything is
 served with the sentence the web app says for them (the registry's
@@ -83,13 +87,13 @@ once from the start.
 | `--port, -p` | Port to bind | Use a different port if 8765 is busy; `--port 0` takes any free port |
 | `--host, -H` | Host to bind to | Default `127.0.0.1`, which no other machine can reach. `0.0.0.0` accepts connections on every interface, which is what a compute node needs when a tunnel terminates on a different machine such as a cluster login node. A non-loopback bind has no authentication: every user who can reach the port reads the dataset |
 | `--allowed-host HOST` | Extra exact `Host` name this server answers to, and accepts notebook viewer pages from; repeat per name | Needed only behind a reverse proxy; one bare DNS name or IP address, no port, scheme, or wildcard |
-| `--cache-bytes BYTES` | Bytes a store served in priority order keeps of what it makes (renumbered genes), least recently used first out | Default a 64th of the machine's memory; `0` keeps nothing; `serve_anndata(cache_bytes=)` and cellucid-r's `cache_bytes` alike |
+| `--cache-bytes BYTES` | Bytes a store served in priority order keeps of what it makes (renumbered genes), least recently used first out | Default a 64th of the memory this process may use; `0` keeps nothing; `serve_anndata(cache_bytes=)` and cellucid-r's `cache_bytes` alike |
 | `--no-browser` | Don’t auto-open a browser tab | Helpful on remote servers |
 | `--quiet, -q` | Minimal output | Mutually exclusive with `--verbose` |
 | `--verbose, -v` | Debug logging | Useful for troubleshooting; also prints the traceback for any failure |
-| `--no-web-ui` | Serve the data endpoints without establishing the web application | For machines with no outbound network access |
-| `--web-source-url URL` | Exact origin publishing `cellucid-web-assets.json` | |
-| `--web-cache-dir PATH` | Directory for the active verified web build | |
+| `--no-web-ui` | Serve the data endpoints without the web app | For machines with no outbound network access |
+| `--web-source-url URL` | Where the web app is downloaded from | without it `https://www.cellucid.com` |
+| `--web-cache-dir PATH` | The folder the web app is kept in | without it this user's cache folder |
 | `--latent-key KEY` | The `obsm` latent space (scVI, PCA) the outlier filter measures in | never a 2D/3D layout; without it the file's own `latentKey`, else none (the filter waits for one in Data mapping) |
 | `--centroid-min-points N` | The fewest cells a category needs for the outlier filter to measure it | without it the file's own `centroidMinPoints`, else 10; stored quantiles written for another number are computed again in the browser |
 | `--dataset-name NAME` | Set the display name | Defaults to the store's `uns['cellucid']['name']`, else the file's name |
@@ -117,18 +121,50 @@ only; the file is not changed.
 
 ---
 
+### `cellucid replay`
+
+```bash
+cellucid replay <session> <data_path> [--out FOLDER] [--history NAME] [--branch NAME] [--mapping FILE] [--folder PATH] [--web-source-url URL] [--web-cache-dir PATH] [--quiet] [--verbose]
+```
+
+Applies the steps of a `.cellucid-session` file again, by name, on another file
+or folder, without a window, and writes the new session, its methods text, every
+analysis's table and plot, the figure and `replay report.csv` into `FOLDER`
+(`cellucid-results`): {ref}`what a replay does and writes <history-replay-code>`.
+It needs a Chrome, Edge or Chromium on this computer (`CELLUCID_BROWSER` names one),
+and is {func}`~cellucid.replay` in Python.
+
+- `--history`, `--branch`: which history of the file and which of its branches,
+  by name or id (the history it shows, its main branch);
+- `--mapping FILE`: a JSON file of the names this dataset has in place of recorded ones;
+- `--folder PATH`: where a file is that a step names by its path, such as the
+  reference cells were mapped onto (repeat it for more). The dataset's own folder is
+  looked in first, and no other file is read.
+
+The summary goes to stdout. The exit status is 0 when every step matched, 3 when
+the results were written but a step did not match, and 1 when nothing could be
+replayed. So over many samples:
+
+```bash
+for sample in donors/*.h5ad; do
+  cellucid replay workflow.cellucid-session "$sample" --out "results/$(basename "$sample" .h5ad)" || echo "$sample: look at its replay report"
+done
+```
+
+---
+
 ### `cellucid mcp`
 
 ```bash
-cellucid mcp [--open PATH | --viewer NAME] [--port N] [--no-browser] [--web-source-url URL] [--web-cache-dir PATH] [--verbose]
+cellucid mcp [--open PATH | --viewer NAME] [--headless] [--summaries-only] [--folder PATH ...] [--tools all|short] [--port N] [--no-browser] [--web-source-url URL] [--web-cache-dir PATH] [--verbose]
 ```
 
-A local MCP server over stdio for an agent app on this computer (Claude
-Code, Claude Desktop, Cursor); the app starts it ({doc}`mcp`,
-{doc}`../../d_viewing_apis/18_local_agents_mcp`). It needs
-`pip install 'cellucid[mcp]'`. Its start turns agent access on: it makes the
-agents folder in your user cache, into which viewers then publish themselves;
-before it has run, no viewer writes anything for agents.
+A local MCP server over stdio for an AI app on this computer (Claude
+Code, Claude Desktop, Codex and others); the app starts it ({doc}`mcp`,
+{doc}`../../d_viewing_apis/18_local_agents_mcp`). Its start turns agent
+access on: it makes the agents folder in your user cache, into which viewers
+then publish themselves; before it has run, no viewer writes anything for
+agents.
 
 - no option: drive the newest viewer open on this computer (`cellucid serve`,
   a notebook's `show_anndata`, a script's `AnnDataViewer`, R's
@@ -138,7 +174,26 @@ before it has run, no viewer writes anything for agents.
   viewer id;
 - `--open PATH`: serve this file or folder in a viewer of its own and open
   it in the browser (`--no-browser`: print its address on stderr; `--port`:
-  its port); the viewer stops with the server.
+  its port, and for a file opened beside it the next free one); the viewer
+  stops with the server;
+- `--headless`: open no window: show the viewer's page in an unseen
+  Chrome, Edge or Chromium of this computer, which needs no screen or GPU and
+  ends with the server ({ref}`without-a-window`). `CELLUCID_BROWSER` names the
+  browser to use; a computer with a screen and none of them shows the page in
+  your browser;
+- `--folder PATH ...`: the folders the agent may open datasets from, by path or
+  by name alone, and write results into, the results into `cellucid-results` in the first
+  ({ref}`folders-an-agent-may-use`); without it, the folder the AI app works in,
+  and a file you name is looked for in your downloads, documents and desktop too;
+- `--summaries-only`: agents see names and summaries only of every dataset they
+  work on, from the first call, until you turn it off for one in its window. A file
+  written for you still holds every value ({doc}`../../d_viewing_apis/18_local_agents_mcp`);
+- `--tools all` or `--tools short`: the tools the app is told of. Without it, all
+  for an app that says it searches its tools (Claude Code), and for any other a
+  short list with two tools that find and call the rest.
+
+The agent opens any other file itself, by the path you name (`cellucid_open`), and
+so a sample by its name, a link or an accession.
 
 stdout is the MCP channel; everything the command says goes to stderr.
 
@@ -291,7 +346,7 @@ Fix:
   - a file whose name a format names (`.h5ad`, `.zip`, `.h5mu`, `.loom`, `.h5`,
     `.rds[.gz]`, `.rda[.gz]`, `.RData[.gz]`), or
   - a Zarr store folder (with `.zgroup` or `zarr.json` at its root), or
-  - a Cell Ranger `outs/` or MatrixMarket folder.
+  - a Cell Ranger `outs/`, Xenium or MatrixMarket folder.
 
 ### Symptom: “This is an h5Seurat file (SeuratDisk), which Cellucid does not open”
 Fix:
@@ -308,7 +363,7 @@ Fix:
 Fix:
 - Ensure the package is installed in the current environment: `pip install cellucid`
 - If you’re inside a virtualenv/conda env, activate it before running `cellucid`.
-- The equivalent module invocation is `python -m cellucid.cli --version`.
+- `python -m cellucid` is the same command (`python -m cellucid serve data.h5ad`), for an environment whose commands are not on the path.
 
 ---
 

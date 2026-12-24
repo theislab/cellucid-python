@@ -36,7 +36,7 @@ small = adata[kept].copy()
   `adata[kept]` holds the cells the viewer opens. An object read from a
   Cellucid-ready file in priority order (`anndata.read_zarr` of `prepare()`'s
   output, any sample dataset) holds them in its stored order: it is refused
-  with a `ValueError` until {func}`~cellucid.restore_original_order` puts the
+  with a {class}`~cellucid.RoundTripError` until {func}`~cellucid.restore_original_order` puts the
   cells back, as `viewer.pull()`, `viewer.subset()` and applying a session
   refuse it. (Its first `k` rows are the `uniform` subsample of `k` cells
   under the file's seed, `uns['cellucid']['priority']['seed']`.)
@@ -50,6 +50,9 @@ kept = cellucid.subsample_cells(adata, fraction=0.1, seed=0)
 
 ```{eval-rst}
 .. autofunction:: subsample_cells
+
+.. autoclass:: SubsampleError
+   :show-inheritance:
 ```
 
 ## See also

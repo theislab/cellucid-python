@@ -80,7 +80,7 @@ again.
 | `Exposure` | 0.10–2.00 | 0.50 | Global brightness of the overlay’s HDR composite. | Medium | If everything is too dark, raise exposure slightly before raising opacity. |
 | `Bloom strength` | 0.00–0.50 | 0.08 | How strong the glow spill is around bright particles/trails. | High | For scientific use, keep low (0–0.10). |
 | `Bloom threshold` | 0.10–1.00 | 0.75 | How bright something must be before bloom applies. | Medium | Increase threshold to keep bloom only on the brightest pixels. |
-| `Anamorphic ratio` | 1.0–3.0 | 1.2 | Makes bloom stretched horizontally (“cinematic streaks”). | Medium | Keep at exactly `1.0` for scientific figures — that also skips two half-resolution passes. Free when bloom is off. |
+| `Anamorphic ratio` | 1.0–3.0 | 1.2 | Makes bloom stretched horizontally (“cinematic streaks”). | Medium | Keep at exactly `1.0` for scientific figures — that also skips one of the glow's four passes. Free when bloom is off. |
 
 :::{note}
 **`Bloom strength` of `0.00` is a real performance lever, not only a visual one.**

@@ -25,9 +25,9 @@ Most “analysis is broken” reports reduce to one of these.
 4) **Is gene expression actually available?**  
    - If DE/signature/marker genes look empty, confirm gene search returns genes and expression loads.
 5) **Is this a mode that ignores pages?**  
-   - Marker Genes (Genes Panel) groups by a categorical obs field, not by highlight pages.
+   - Marker genes (Genes Panel) groups by a categorical field, not by highlight pages.
 6) **Is Run disabled, or the result marked Out of date?**  
-   - The line above Run says why it cannot run; **Out of date** on the result's line means the form, or the open cells (a share applied in place, a progressive opening growing), changed since the result was computed. A stale result is not saved, exported or sent to a notebook until it is run again.
+   - The line above Run says why it cannot run; **Out of date** on the result's line means the form, the open cells (a share applied in place, a progressive opening growing) or the groups it read changed since the result was computed ({ref}`what-puts-a-result-out-of-date`). A result out of date is not exported or sent to a notebook until it is run again; one {ref}`another version of Cellucid made <analysis-other-version>` is exported and says so.
 
 If any of these fail, fix them first; most downstream symptoms disappear.
 
@@ -41,24 +41,64 @@ decided, one row each. None of them is an error.
 
 | You see | Meaning | What to do |
 | --- | --- | --- |
-| A line above Run (`Choose two pages`, `Add genes to a set`, …) | The form cannot run yet | Do what it says; each mode’s page lists every reason |
-| **Out of date** on the result's line | The options, pages or page contents, or the open cells (its **(i)** gives the counts then and now), changed after this result | Press **Run**, or change the form back |
+| A line above Run (`Choose two pages`, `Too few samples`, …) | The form cannot run yet | Its **(i)** says what is missing and what to do; each mode’s page lists every reason |
+| **Failed: No genes left to test.**, or another few words, on the run's card | These data cannot give this result: no gene, cell, sample or variance is left to compute from | The card's **(i)** says why and which option to change |
+| **Out of date** on the result's line | The options, pages or page contents, the open cells (its **(i)** gives the counts then and now), or the groups or values it read changed after it was started ({ref}`what-puts-a-result-out-of-date`); or {ref}`another version of Cellucid made it <analysis-other-version>`, as the **(i)** says | Press **Run**, or put it back (**Undo**) |
 | **N of M groups tested** (Marker genes), its **(i)**'s **Not tested** row | Groups under **Min cells per group** were not tested and stayed in the rest | The row names them; choose **Pool into one group** or **Test anyway, flagged** under Small groups |
 | **Pooled** (Marker genes) | Small groups were tested together as one | — |
 | **Few cells** (Marker genes), **Low n** (Differential expression) | A group was tested with fewer cells than the minimum | Read its p-values with care |
 | **n not found** (Gene signature, Dot plot) | Gene names the dataset does not have were left out | The row names them; fix the names or **Remove not found** |
 | **n constant** (Gene signature, Mean z-score) | Genes the same in every cell were left out | — |
 | **From memory** (Marker genes) | The same run was answered from memory | **Recompute**, in the **(i)**, runs it again |
+| **Open Marker genes** above Run (Enrichment) | The result it reads was never made, and its groups are your choice | Open it, look at its groups, come back and press **Run** |
+| **Open Gene programs** above Run (Enrichment) | There are no gene programs yet, and they take minutes: a run of Enrichment does not start them | Open them, read their time before **Run**, run them, come back |
+
+---
+
+## Symptom: “Enrichment finds few of my genes, or no set”
+
+### Likely causes (ordered)
+
+1) **The sets are of another organism.** Human sets on mouse genes match only the
+   names both use. The result line says how many genes were found.
+2) **The matrix holds only the variable genes.** Most sets then keep fewer than
+   **Min genes in a set** of theirs, and are left out.
+3) **The genes are named in a way the sets are not** (probe names, a prefix or a
+   version added to each).
+4) **The gene list is short or empty** (method Gene list): the source's filters let
+   few genes through.
+
+### How to confirm
+
+- Open the result line's **(i)**: the genes found, by which name, and the sets left
+  out as too small or too large.
+- Search for a gene you know in the sidebar's gene box and compare its name with the
+  one in the file.
+
+### Fix
+
+- Choose the sets of the data's organism under **Gene sets**.
+- Run Marker genes or Differential expression on a matrix with all genes
+  (**More options › Expression matrix**), then Enrichment again.
+- Open the gene names under **Data mapping** and choose the column that holds
+  symbols or Ensembl identifiers.
+- For a small panel, lower **Min genes in a set**; for a short list, use **Ranked**,
+  which needs no cutoff.
+
+### Prevention
+
+- Keep the full matrix in the file you prepare, and choose the variable genes in the
+  viewer or as a column of `var`.
 
 ---
 
 ## Symptom: “Analysis is empty / shows no results”
 
 ```{figure} ../../../_static/screenshots/analysis/analysis-empty-no-pages.png
-:alt: The Quick panel before any cells were confirmed into a page: it reports Page 1 with 0 cells and has no composition or statistics to show.
+:alt: The Quick panel before any cells were confirmed into a page: one line says to highlight cells first, in Highlighting.
 :width: 488px
 
-What this looks like. The heading `Page 1: 0 cells` is the whole diagnosis: a page
+What this looks like. “Highlight cells first” is the whole diagnosis: a page
 exists, and nothing has been confirmed into it. Selecting cells is not enough —
 press **Confirm** in the Highlighting panel. See {doc}`11_screenshots` step 1.
 ```
@@ -82,7 +122,7 @@ press **Confirm** in the Highlighting panel. See {doc}`11_screenshots` step 1.
    - Do you see at least one page with a non-zero cell count?
 2) Open Filters
    - Do you have “0 visible cells” (or a very small number) due to stacked filters?
-3) For DE / Gene Signature / Marker Genes
+3) For DE / Gene signature / Marker genes
    - Try searching for a well-known gene in the gene selector.
    - If no genes appear, gene expression is likely unavailable for this dataset/loading method.
 4) If using multiple snapshots/views
@@ -99,9 +139,7 @@ Safe fixes first:
    - Re-fill it by saving a selection into it again.
 3) If all cells are filtered out
    - Disable filters (temporarily) to confirm the diagnosis.
-   - Then decide whether you want analysis on:
-     - the *full page membership*, or
-     - only currently visible cells (in which case: build a new page from the visible subset).
+   - An analysis takes the visible cells of a page ({ref}`which-cells-a-run-takes`), so with none shown there is nothing to run on. To run on every cell without showing them, set **Cells** / **Within** to **All open cells**.
 4) If gene expression is missing
    - Open a dataset that includes expression (`X`, a layer or `raw.X`; see {doc}`../b_data_loading/index`).
    - Re-load the dataset.
@@ -133,7 +171,7 @@ the workers and sizes itself (see
 
 ### How to confirm
 
-- Read the running box under Run: whether it is reading (how much is read and how fast) or `Applying multiple testing correction`. A run you do not want to wait for can be stopped with **Cancel**, and run again later.
+- Read the line above Run and its **(i)**: whether it is reading (how much is read) or `Applying multiple testing correction`. A run you do not want to wait for can be stopped with **Cancel**, and run again later.
 - If the whole app slows down, suspect memory pressure.
 
 ### Fix
@@ -165,7 +203,7 @@ of these, and neither is a bug:
 :alt: A volcano plot at a log2 fold-change threshold of 0.5, with broad red and blue clouds of colored points either side of a narrow gray band, and a legend below the axis title counting each color.
 :width: 1192px
 
-`|log₂FC| ≥ 0.5` — 1,588 genes called.
+`|log₂FC| ≥ 0.5` — 914 genes called.
 ```
 :::
 
@@ -174,7 +212,7 @@ of these, and neither is a bug:
 :alt: The same volcano plot at a log2 fold-change threshold of 3, with the threshold lines pushed far apart and almost every point now gray, and a legend below the axis title counting each color.
 :width: 1192px
 
-`|log₂FC| ≥ 3` — 190 genes called, from the identical run.
+`|log₂FC| ≥ 3` — 197 genes called, from the identical run.
 ```
 :::
 ::::
@@ -183,7 +221,8 @@ of these, and neither is a bug:
 
 1) **Filters hide most genes**
    - The volcano colors and lists the genes passing **Max adjusted p**,
-     **Min |log2FC|** and **Min % expressing**; **Labeled genes** names the top ones.
+     **Min |log2FC|** and **Min % expressing**; **Strongest genes to name** names the top
+     ones, **Always name** any other.
 2) **Weak signal after correction**
    - The volcano always uses adjusted p-values; with weak signal few genes pass.
 3) **Non-finite values**
@@ -207,6 +246,7 @@ of these, and neither is a bug:
 ### Fix
 
 - Relax the filters to inspect overall behavior, then tighten them for reporting.
+- For a small group, or genes that few cells express, choose **Exact** under **More options → Test → Wilcoxon p-values**: the default's p-values are far too large there ({doc}`06_analysis_mode_differential_expression_de`).
 - Use the adjusted p-values for “call significant” claims; the CSV also has the raw ones for ranking.
 - If you see NaN-heavy behavior:
   - try the other method (Wilcoxon vs t-test),
@@ -219,21 +259,21 @@ of these, and neither is a bug:
 
 ---
 
-## Symptom: “Correlation reports r = 0, or refuses to run”
+## Symptom: “Correlation reports Undefined, or refuses to run”
 
 Correlation has exactly two disappointing outcomes, and they mean different
-things. It does not produce `NaN` from the UI.
+things.
 
 ### Likely causes (ordered)
 
-1) **The run failed with `requires at least 3 paired values`**
+1) **The run failed with `Too few cells`**
    - Correlation counts only cells where both X and Y are finite. A page that
-     drops below 3 such cells stops the whole run, and the error names the page
-     and the count it found.
-2) **A clean `r = 0` with `p = 1`**
+     drops below 3 such cells stops the whole run, and the card's **(i)** names the
+     page and the count it found.
+2) **`r` reads `Undefined`**
    - One variable is constant inside that page (an all-zero gene is the usual
-     case). The correlation denominator is zero, so `r` is defined as exactly
-     `0` and the p-value follows as `1`. This is an answer, not a failure.
+     case). The correlation's denominator is zero, so there is no `r` and no
+     p-value; the table names the variable. It is not evidence of `r = 0`.
 3) **Severe missingness / sparse expression**
    - For genes, many values can be 0 or NaN depending on how expression is encoded/loaded.
 4) **You expected filtering to change the analyzed set**
@@ -271,7 +311,7 @@ things. It does not produce `NaN` from the UI.
 1) **You expected Quick or Detailed results to be saved**
    - Those two recompute from their settings; the other modes restore their shown results.
 2) **Dataset identity mismatch**
-   - Sessions apply to a specific dataset identity; if you loaded a different dataset (or a differently-written version), restoration may be partial.
+   - A session goes back on the cells and genes it was saved on, however the file is opened; on a different dataset it is refused.
 3) **Local browser storage cleared / blocked**
    - Some persistence relies on browser storage; private browsing / strict policies can interfere.
 4) **You’re in a different view/snapshot**
@@ -303,14 +343,14 @@ things. It does not produce `NaN` from the UI.
 
 ---
 
-## Symptom: “Marker Genes skipped a group”
+## Symptom: “Marker genes skipped a group”
 
 ### Likely causes (ordered)
 
 1) **The group is smaller than Min cells per group** (10 by default)
    - Under the default **Small groups → Skip and list**, it is not tested, stays in the rest, and the result's line says **N of M groups tested**.
 2) **Cells narrows the groups**
-   - With **Cells** set to visible cells or a page, groups are counted inside those cells only.
+   - With **Cells** set to visible cells or a page, groups are counted inside those cells only; while the view hides cells, a page is its visible cells.
 
 ### How to confirm
 
@@ -329,7 +369,7 @@ things. It does not produce `NaN` from the UI.
 
 ---
 
-## Symptom: “Gene Signature returns nothing / looks wrong”
+## Symptom: “Gene signature returns nothing / looks wrong”
 
 ### Likely causes (ordered)
 
@@ -370,11 +410,12 @@ things. It does not produce `NaN` from the UI.
 ### How to confirm
 
 - Check {doc}`01_analysis_mental_model` and confirm which modes require clicking Run.
-- Create a new page from the currently visible cells and re-run analysis on that page.
+- Read the line above **Run**: it says how many cells a run would take now, and of how many.
 
 ### Fix
 
-- If you want analysis to respect filtering, build pages after filtering (or rebuild them), or set **Cells** / **Within** to **Visible cells** in Marker genes, Differential expression, Dot plot or Composition.
+- Every analysis takes the visible cells by itself while the view hides any, those of a page too ({ref}`which-cells-a-run-takes`): the line above Run says how many. If it is there and you want every cell, set **Cells** / **Within** to **All open cells**.
+- **Quick** and **Detailed** have no Run: they stay as they were drawn when you hide or show cells, and say *of other cells*. Press **Draw again** at the end of that line.
 - Re-run the analysis after changing the group definition.
 
 ### Prevention

@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import anndata as ad
@@ -26,7 +27,9 @@ import pytest
 from _web_root import assert_shared_file
 
 import cellucid
+from cellucid.prepare_data._priority import stored_order_of
 from cellucid.subsample import (
+    SubsampleError,
     cell_set_digest,
     count_from_fraction,
     decode_cell_set,
@@ -61,6 +64,13 @@ def _run(case: dict) -> np.ndarray:
     )
 
 
+def _refused(code: str, request: Callable[[], object]) -> None:
+    """The request is refused by the code of the rule it breaks, the web app's where it has the rule."""
+    with pytest.raises(SubsampleError) as refused:
+        request()
+    assert refused.value.code == code
+
+
 def test_the_fixture_is_the_web_apps_byte_for_byte() -> None:
     assert_shared_file("tests/fixtures/subsample_conformance.json", "tests/fixtures/subsample-conformance.json")
 
@@ -71,8 +81,7 @@ def test_the_fixture_is_of_the_version_this_suite_reads() -> None:
 
 def test_sizes_are_the_specifications() -> None:
     for item in DOCUMENT["refusals"]:
-        with pytest.raises(ValueError, match="cannot hold"):
-            _run(item)
+        _refused("subsample-minimum-per-category", lambda item=item: _run(item))
     for item in DOCUMENT["fraction"]:
         assert count_from_fraction(item["fraction"], item["nObs"]) == item["k"]
 
@@ -97,14 +106,8 @@ def test_a_numpy_float_share_is_its_value_and_a_non_number_is_refused_as_such() 
     # A float32 share is the double it widens to, exactly.
     assert count_from_fraction(np.float32(0.35), 1_000_000) == count_from_fraction(float(np.float32(0.35)), 1_000_000) == 350_000
     assert count_from_fraction(np.float64(0.1), 123_457) == 12_346
-    with pytest.raises(TypeError, match="real number"):
-        count_from_fraction("0.5", 10)
-    with pytest.raises(TypeError, match="real number"):
-        count_from_fraction(True, 10)
-    with pytest.raises(TypeError, match="real number"):
-        count_from_fraction(np.bool_(True), 10)
-    with pytest.raises(ValueError, match=r"in \(0, 1\]"):
-        count_from_fraction(np.float32(1.5), 10)
+    for share in ("0.5", True, np.bool_(True), np.float32(1.5), float("nan")):
+        _refused("subsample-share", lambda share=share: count_from_fraction(share, 10))
 
 
 def test_the_session_encoding_is_the_fixtures() -> None:
@@ -138,6 +141,13 @@ def test_an_anndata_is_read_by_column_and_key() -> None:
     assert by_text.tolist() == cellucid.subsample_cells(n, 60, method="stratified", groupby=ordered, seed=5, allocation="balanced").tolist()
     spatial = cellucid.subsample_cells(adata, fraction=0.2, method="spatial", basis="X_umap", seed=1, grid_size=6)
     assert spatial.size == 80
+    # Values whose index names the cells are each its own cell's, in whatever order they stand, and hold every cell.
+    turned = adata.obs["cluster"].iloc[::-1]
+    umap = pd.DataFrame(adata.obsm["X_umap"], index=adata.obs_names).iloc[::-1]
+    assert cellucid.subsample_cells(adata, 50, method="stratified", groupby=turned, seed=3).tolist() == by_name.tolist()
+    assert cellucid.subsample_cells(adata, 80, method="spatial", basis=umap, seed=1, grid_size=6).tolist() == spatial.tolist()
+    for wrong in ({"method": "stratified", "groupby": turned.iloc[1:]}, {"method": "spatial", "basis": umap.iloc[1:]}):
+        _refused("subsample-values-names", lambda wrong=wrong: cellucid.subsample_cells(adata, 50, **wrong))
     assert spatial.tolist() == cellucid.subsample_cells(n, 80, method="spatial", basis=adata.obsm["X_umap"], seed=1, grid_size=6).tolist()
 
 
@@ -151,21 +161,38 @@ def test_uniform_and_blocks_are_nested() -> None:
             previous = kept
 
 
-def test_requests_outside_the_specification_are_refused() -> None:
-    with pytest.raises(ValueError):
-        cellucid.subsample_cells(10, 0)
-    with pytest.raises(ValueError):
-        cellucid.subsample_cells(10, 3, seed=-1)
-    with pytest.raises(ValueError):
-        cellucid.subsample_cells(10, 3, seed=2**32)
-    with pytest.raises(ValueError):
-        cellucid.subsample_cells(10, fraction=0)
-    with pytest.raises(TypeError):
-        cellucid.subsample_cells(10, 3, fraction=0.5)
-    with pytest.raises(TypeError):
-        cellucid.subsample_cells(10, 3, method="blocks")
-    with pytest.raises(ValueError):
-        cellucid.subsample_cells(4, 2, method="stratified", groupby=pd.Categorical(["a", "b", "c", "a"]), min_per_group=1)
+def _small() -> ad.AnnData:
+    return ad.AnnData(obs=pd.DataFrame({"g": list("abca")}, index=list("wxyz")), obsm={"X_umap": np.zeros((4, 3), np.float32)})
+
+
+@pytest.mark.parametrize(("code", "data", "n_cells", "options"), [
+    ("subsample-positive-integer", 10, 0, {}),
+    ("subsample-positive-integer", 10, "3", {}),
+    ("subsample-uint32", 10, 3, {"seed": -1}),
+    ("subsample-uint32", 10, 3, {"seed": 2**32}),
+    ("subsample-share", 10, None, {"fraction": 0}),
+    ("subsample-size-twice", 10, 3, {"fraction": 0.5}),
+    ("subsample-size-missing", 10, None, {}),
+    ("subsample-method-unknown", 10, 3, {"method": "random"}),
+    ("subsample-spec-key-missing", 10, 3, {"method": "blocks"}),
+    ("subsample-stratified-field", 10, 3, {"method": "stratified"}),
+    ("subsample-spatial-embedding", 10, 3, {"method": "spatial"}),
+    ("subsample-allocation-unknown", 4, 2, {"method": "stratified", "groupby": list("abca"), "allocation": "even"}),
+    ("subsample-minimum-per-category", 4, 2, {"method": "stratified", "groupby": pd.Categorical(["a", "b", "c", "a"]), "min_per_group": 1}),
+    ("subsample-values-length", 4, 2, {"method": "stratified", "groupby": list("abc")}),
+    ("subsample-values-length", 4, 2, {"method": "spatial", "basis": np.zeros((3, 2))}),
+    ("subsample-column-past-width", _small(), 2, {"method": "spatial", "basis": "X_umap", "columns": (0, 3)}),
+    ("subsample-spatial-columns", _small(), 2, {"method": "spatial", "basis": "X_umap", "columns": (0, 1, 2, 0)}),
+    ("subsample-spatial-columns", _small(), 2, {"method": "spatial", "basis": "X_umap", "columns": (-1, 0)}),
+    ("subsample-grid-size", _small(), 2, {"method": "spatial", "basis": "X_umap", "columns": (0, 1, 2), "grid_size": 2**20}),
+    ("subsample-data-type", "data.h5ad", 2, {}),
+    ("subsample-data-type", 4, 2, {"method": "stratified", "groupby": "g"}),
+    ("subsample-data-type", 4, 2, {"method": "spatial", "basis": "X_umap"}),
+    ("subsample-no-such-field", _small(), 2, {"method": "stratified", "groupby": "group"}),
+    ("subsample-no-such-embedding", _small(), 2, {"method": "spatial", "basis": "X_tsne"}),
+], ids=lambda value: value if isinstance(value, str) else None)
+def test_requests_outside_the_specification_are_refused(code: str, data: object, n_cells: object, options: dict) -> None:
+    _refused(code, lambda: cellucid.subsample_cells(data, n_cells, **options))
 
 
 def test_a_session_records_its_subsample_cells_as_the_web_app_writes_them() -> None:
@@ -182,12 +209,11 @@ def test_a_session_records_its_subsample_cells_as_the_web_app_writes_them() -> N
     decoded = _decode_cells(record, 1_234)
     assert decoded["kept"].tolist() == kept.tolist()
     assert decoded["spec"]["blockSize"] == 64
-    with pytest.raises(ValueError, match="digest"):
-        _decode_cells({**record, "digest": "0" * 16}, 1_234)
-    with pytest.raises(ValueError, match="cells must keep exactly the fingerprint cell count"):
-        _decode_cells(record, 1_235)
-    with pytest.raises(ValueError, match="must contain exactly: digest, kept, spec"):
-        _decode_cells({**record, "extra": 1}, 1_234)
+    for code, changed, cells in (("session-cells-digest", {**record, "digest": "0" * 16}, 1_234),
+                                 ("session-cells-count", record, 1_235), ("record-keys", {**record, "extra": 1}, 1_234)):
+        with pytest.raises(cellucid.SessionFileError) as refused:
+            _decode_cells(changed, cells)
+        assert refused.value.code == code
 
 
 def _round_trip_cases() -> list[dict]:
@@ -232,8 +258,7 @@ def test_an_object_read_from_a_file_in_priority_order_is_refused_until_restored(
     request = {"method": case["method"], "seed": case["seed"], **extra}
     if n > 1:
         assert not stored.obs_names.equals(adata.obs_names)
-        with pytest.raises(ValueError, match="restore_original_order"):
-            cellucid.subsample_cells(stored, case["k"], **request)
+        _refused("cells-stored-order", lambda: cellucid.subsample_cells(stored, case["k"], **request))
     restored = cellucid.restore_original_order(stored)
     kept = cellucid.subsample_cells(restored, case["k"], **request)
     assert kept.tolist() == case["kept"]
@@ -248,8 +273,9 @@ def test_a_record_that_no_longer_describes_the_cells_warns_and_takes_rows_as_pos
     adata = ad.AnnData(obsm={"X_umap": rng.normal(size=(200, 2)).astype(np.float32)})
     stored = ad.read_zarr(cellucid.prepare(tmp_path / "c.zarr", data=adata, format="zarr", dataset_id="d", dataset_name="D"))
     subset = stored[:150].copy()
-    with pytest.warns(UserWarning, match="written for 200 cells"):
+    with pytest.warns(UserWarning) as said:
         kept = cellucid.subsample_cells(subset, 15, seed=3)
+    assert [str(warning.message) for warning in said] == [stored_order_of(subset).notice]
     assert kept.tolist() == cellucid.subsample_cells(150, 15, seed=3).tolist()
 
 

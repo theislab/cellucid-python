@@ -65,8 +65,9 @@ that is what people actually get lost looking for.
 :width: 488px
 
 **Planar** — a keyboard speed slider and two different checkboxes. Orbit and
-Planar both label their slider `Keyboard speed`; the value beside it is on a
-different scale in each, because one scales rotation and the other pan.
+Planar both label their slider `Keyboard speed`, and the value beside it is on
+one scale in both: the share of that mode's fastest keyboard speed, `1.00×` at
+the slider's right end (Orbit opens at `0.40×`, Planar at `1.00×`).
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/navigation-controls-freefly.png
@@ -138,7 +139,8 @@ Planar mode is designed for 2D embeddings: you pan and zoom like a map. Rotation
 
 ### Mouse / trackpad (Planar)
 
-- **Click + drag**: pan (always)
+- **Click + drag**: pan (always); the cells under the pointer move with it, in
+  a pane of any size
 - **Scroll wheel / trackpad scroll**: zoom
 
 If **Zoom to cursor** is enabled (default), the zoom centers around your cursor location rather than the view center.

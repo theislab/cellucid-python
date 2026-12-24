@@ -10,33 +10,40 @@ If you prefer to learn by definition-first, read {doc}`04_ui_glossary_terminolog
 
 ---
 
-## What appears on ordinary startup
+## What a visit begins with
 
 ```{figure} ../../../_static/screenshots/web_app/welcome-startup.png
-:alt: The Cellucid welcome overlay as a first visit opens it, with Start exploring and Learn more, over the Suo atlas loaded behind it.
+:alt: The window a first visit to Cellucid begins with: Open a file, Open a folder, and the sample datasets, each with its maps and its cells.
 :width: 1440px
 
-Every ordinary bundled or catalog startup opens the welcome overlay.
-The Suo dataset remains the sample
-catalog default and can finish loading behind it;
-dismissing the overlay is not remembered for the next ordinary load. A
-startup whose address already names its data (a Python or R viewer, a
-`cellucid serve` server, or a `?data=` link) skips the overlay.
+A first visit opens no dataset by itself: a file, a folder and the samples are
+one click each. Beside a sample stand the maps it has (2D, 3D; *No map yet*
+where Cellucid makes the first one) and how many cells it holds.
 ```
 
-Choose **Start exploring** (or press {kbd}`Escape`, or click outside the
-card) to close it and look at the loaded default dataset. **Learn more** opens
-this documentation. Your own data opens from **Session › Open data**; every
-way to open it is in {doc}`../b_data_loading/01_loading_options_overview`.
-Until Cellucid has started (the first moments of a visit) those controls say
-*Starting Cellucid* and open as soon as it is ready.
+- **Open a file…** and **Open a folder…** take your own data; every other way
+  is in {doc}`../b_data_loading/01_loading_options_overview`.
+- A **sample** opens with one click.
+- {kbd}`Escape`, or a click outside the card, closes the window; the same ways
+  to open data then stand where the cells will be.
+- **When you come back**, your last dataset opens behind the window with your
+  work on it. The filled button says how far it is and takes you to it; the
+  others you opened stand below, under **My datasets**. A file the browser may
+  not read again by itself is first in that list instead: one click opens it
+  (Firefox and Safari ask you to choose it again), as it does a sample you
+  opened last.
+- **Start over** closes what is open, or stops what is opening. Your work on it
+  is kept, and it stays first in the list.
+- The **logo** at the top of the panel shows the window again at any time.
+
+A link that names its data, `cellucid serve` and a viewer from Python or R open
+that data at once, without the window.
 
 ```{figure} ../../../_static/screenshots/web_app/startup-loaded-build.png
-:alt: The Suo atlas loaded after the welcome overlay is dismissed, with every sidebar section collapsed so the footer shows, ending in the Version and Build line.
+:alt: The Suo atlas loaded, with every sidebar section collapsed so the footer shows, ending in the Version and Build line.
 :width: 1440px
 
-Suo loaded after the welcome overlay is dismissed, on the light **Studio**
-backdrop, with every sidebar section collapsed so the footer shows: its last
+The Suo sample on the light **Studio** backdrop, with every sidebar section collapsed so the footer shows: its last
 line is the version and the exact web build. Yours will read a later build than this capture — the value changes
 with every web release, which is why bug reports should quote your own.
 ```
@@ -65,7 +72,7 @@ picture are always describing the same thing.
 
 The same sample colored by `cell_type`, with the other sections collapsed so
 **Coloring & filtering** sits at the top: the three field selectors, the
-legend's eight rows with their cell counts, and **Filters** reading *Showing
+legend's eight rows (point at one for its cell count), and **Filters** reading *Showing
 all 3,696 cells*. The published counts of every built-in sample are listed in
 {doc}`../b_data_loading/12_sample_dataset_provenance`.
 ```
@@ -74,17 +81,17 @@ all 3,696 cells*. The published counts of every built-in sample are listed in
 
 ## Fast path (click-by-click)
 
-### 1) Confirm or replace the default dataset
+### 1) Open a sample
 
-1) After dismissing the welcome overlay, inspect the **Session** accordion:
-   the **Dataset** box, **Open data**, **Stored** (once something is kept),
-   and two sections collapsed to one line each: **Subsampling**, the share
+1) Choose a sample in the window, then look at the **Session** section, the
+   first of the sidebar. (With the first dataset you open, the sidebar moves a
+   little further down, to **Coloring & filtering**: scroll it up.) It holds the **Dataset** box, **Open data**, **Stored** (what this
+   browser keeps: *No results stored* on a first visit), and two sections collapsed to one line each: **Subsampling**, the share
    of the cells open ("100% cells"; while a large sample such as Suo is still
    reading its cells, "100% cells · reading 197K"), and **Data mapping**, the
    embeddings each dimension opens on ("4 embeddings · UMAP 3D/2D/1D" for
    Suo); click a header to open it.
-2) Keep the loaded Suo sample, or choose another entry under **Sample
-   dataset**. **Pancreatic endocrinogenesis (scVelo)** is the standard
+2) To see another one, choose it under **Sample dataset**. **Pancreatic endocrinogenesis (scVelo)** is the standard
    1D/2D/3D velocity example; see
    {doc}`../b_data_loading/10_standard_pancreas_dataset`.
 3) Wait for the **Dataset** box at the top of **Session** to name the dataset
@@ -100,8 +107,8 @@ all 3,696 cells*. The published counts of every built-in sample are listed in
 :::{note}
 You can also open your own data with **Open…** (**File…** for an `.h5ad`,
 `.zarr.zip`, `.h5mu`, `.loom`, 10x `.h5` or R `.rds` / `.rda`; **Folder…** for
-a Zarr folder, a Cell Ranger `outs/` folder or a MatrixMarket folder), or a
-link or a running server through the **Link or server** bar, but those
+a Zarr folder, a Cell Ranger `outs/` folder, a Xenium output folder, a SpatialData store or a
+MatrixMarket folder), or a link or a running server through the **Link or server** bar, but those
 workflows are documented in
 {doc}`../b_data_loading/index`.
 :::
@@ -126,8 +133,8 @@ setting is restored from a session.
 
 1) Open **Coloring & filtering**.
 2) Pick one:
-   - **Categorical obs** (clusters, batch, sample),
-   - **Continuous obs** (QC metrics, scores), or
+   - **Categorical fields** (clusters, batch, sample),
+   - **Numeric fields** (QC metrics, scores), or
    - **Gene expression** (type a gene name into the search box).
 3) Look for the legend changing on the left.
 
@@ -150,10 +157,18 @@ Coloring by a gene looks like this:
 :alt: The whole window colored by expression of the gene Ins1 on a Viridis scale from 0 to 1260, almost every cell dark and a small patch at the foot of the lower-right arm bright, with the continuous legend in the sidebar.
 :width: 1440px
 
-`Ins1` on the Pancreas sample. Dark means little or no expression, bright means
-high. On this linear 0–1260 scale only a small patch at the foot of the
-beta-cell arm reaches the bright end; every other cell sits near the dark end.
+`Ins1` on the Pancreas sample, on a linear scale: dark means little or none of
+the gene, bright means much.
 ```
+
+Counts open on a **Log color scale** (its switch is in the legend), with the cells
+that have none of the gene in gray. That tells little from much; on the linear
+scale of the picture only a small patch at the foot of the beta-cell arm is bright.
+
+The legend says `Values: raw counts`: this sample stores the counts, and a cell
+sequenced deeper has more of every gene. The **Normalize + log** button there
+shows the genes corrected for that, the usual scale for comparing cells
+({doc}`../b_data_loading/13_data_mapping`).
 
 ### 4) Keep a snapshot (small multiple)
 
@@ -174,6 +189,8 @@ This is how you compare hypotheses side‑by‑side without losing your current 
 Every tool draws with {kbd}`Alt` held, so a plain drag still moves the camera
 ({doc}`../f_highlighting_selection/02_selection_tools_document_each_tool`);
 the **Keyboard shortcuts** section near the foot of the sidebar lists every key.
+To go to anything by its name (a gene, a field, an analysis, a setting), press
+{kbd}`Ctrl+K` ({kbd}`⌘K` on a Mac) and type it.
 
 On a phone or tablet, turn on **Select mode** on the selection bar at the
 bottom of the plot (or in the Highlighting panel) and draw with one finger
@@ -184,7 +201,7 @@ clears the selection without the menu.
 
 Pick one:
 
-- **Share…** under **State › Session** to download a `.cellucid-session` file holding the steps you took, to reopen later. Every step is also kept in this browser as you go, and **State › History** undoes any of them ({doc}`../m_state_history/index`).
+- **Save…** under **State › Session** to download a `.cellucid-session` file holding the steps you took, to reopen later. Every step is also kept in this browser as you go, and **State › History** undoes any of them ({doc}`../m_state_history/index`).
 - **Figure export** to export a publication‑ready figure of the current view(s).
 
 For a bug report, scroll to the sidebar footer and include its exact **Build**
@@ -211,5 +228,7 @@ You are likely in smoke mode (multiview is points‑only). See {doc}`../c_core_i
 
 ## Next steps
 
+- Do a first analysis, step by step: {doc}`../h_analysis/11_screenshots`
+- Open your own data: {doc}`../b_data_loading/03_browser_file_picker_tutorial`
 - Learn navigation + multiview properly: {doc}`../c_core_interactions/index`
 - Learn the language of the UI: {doc}`04_ui_glossary_terminology`

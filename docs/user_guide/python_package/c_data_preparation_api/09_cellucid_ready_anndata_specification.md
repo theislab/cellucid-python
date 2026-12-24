@@ -32,18 +32,21 @@ names itself.
 
 | Element | Contract |
 |---|---|
-| `X` | The gene expression, cells × genes, **gene-major**: a `csc_matrix` when sparse, a dense array otherwise. `float32`; `float64` only for integer counts above 2^24, which `float32` cannot hold exactly (below). Every stored value finite; a sparse `X` has no stored zeros. Absent when the dataset has no expression. |
+| `X` | The gene expression, cells × genes, **gene-major**: a `csc_matrix` when sparse, a dense array otherwise. `float32`; `float64` only for integer counts above 2^24, which `float32` cannot hold exactly (below). No infinities; NaN is a missing value, an entry of a sparse `X`, which has no stored zeros. Absent when the dataset has no expression. |
 | `obs` | One row per cell: in {ref}`priority order <priority-order>`, `obs['cellucid_original_position']` (`<u4`) holding each row's original position, or in the order given with `priority_seed=None`. The index (`_index`) holds unique cell names. Text columns whose values repeat or are missing are `categorical` (categories in code-point order, missing = code -1); other text columns are `string-array`; categoricals stay categoricals; numbers stay numbers in their own dtype (no infinities; NaN is missing); booleans stay booleans; integer and boolean columns with missing values are `nullable-integer` / `nullable-boolean`. When `X` holds counts, each cell's total count: `obs['total_counts']` (`<f8`) unless a column is named for it, recorded in `uns['cellucid']['totalCounts']` ({ref}`total-counts-spec`). |
-| `var` | One row per column of `X`. The index holds unique gene names (usually gene ids); a gene-symbol column, when present, is named by `uns['cellucid']['defaults']['geneIdColumn']`. |
+| `var` | One row per column of `X`. The index holds unique gene names (usually gene ids); a gene-symbol column, when present, is named by `uns['cellucid']['defaults']['geneIdColumn']`. Where the index given repeated a name, `var['cellucid_original_name']` holds each gene's name as it was given (`MATR3` for `MATR3` and `MATR3-1`), and is absent otherwise. |
 | `obsm/<key>` | Embeddings: dense `float32`, two-dimensional, one row per cell, every column of the input at its own coordinates (the viewer selects columns and normalizes). The latent space for outlier measurement is one of them. A row holding `NaN` (or an infinity) is a cell the embedding does not place (one computed on some of the cells, a MuData modality that did not measure the cell): it is written as given; the viewer draws it in no view of that embedding and says how many such cells there are, naming the first; other embeddings, filters and analyses keep it. Every other value is finite and within the `float32` range, and in each embedding the store has at least one cell is placed. A dataset may hold no embedding: `obsm` is then empty, or holds only arrays the viewer cannot plot (sparse arrays, tables; a dense latent of many columns is plottable by its first columns, so it is an embedding here). The viewer opens such a dataset with nothing drawn and computes an embedding on request; `prepare()` and `cellucid_prepare()` write one from a count matrix, its cells and genes, taking the cells from the first of the embeddings, `obs`, the expression matrix and the object given. |
 | `obsm/<field>_<basis>` | A vector field, dense `float32`, one row per cell and exactly as many columns as the embedding `obsm['X_<basis>']` it is named for (scVelo's naming: `velocity_umap` over `X_umap`, `velocity_branches` over `X_branches`). The viewer reads it as the field `<field>` drawn over that embedding: the vector-field key rule below. A row holding `NaN` or an infinity is a cell without a vector: drawn without an arrow. |
-| `obsm/<key>`, a table | A data frame of numbers whose column names are a table's (Palantir's `palantir_fate_probabilities`, its columns the terminal states; not `PC1`…, `UMAP_1`…, `DC0`…, which name places), indexed by the cells, each column `float32`. `prepare()` and `cellucid_prepare()` write an embedding given as such a data frame, or one held in `obsm` with `data=`, this way. Its columns are fields of the cells by name (`palantir_fate_probabilities[Beta]`); the data mapping offers it as the array of its columns, and it is never a launch default, the latent space nor a vector field's embedding. A data frame with a column that is not a number is left out, and named. |
+| `obsm/<key>`, a table | A data frame of numbers that `uns['cellucid']['computed']` lists among a result's `tables`, or whose column names are a table's (Palantir's `palantir_fate_probabilities`, its columns the terminal states; not `PC1`…, `UMAP_1`…, `DC0`…, which name places), indexed by the cells, each column `float32`. `prepare()` and `cellucid_prepare()` write an embedding given as such a data frame, or one held in `obsm` with `data=`, this way. Its columns are fields of the cells by name (`palantir_fate_probabilities[Beta]`); the data mapping offers it as the array of its columns, and it is never a launch default, the latent space nor a vector field's embedding. A data frame with a column that is not a number is left out, and named. |
 | `obsp/connectivities` | The neighbor graph, when present: `csr_matrix`, `float32`, cells × cells, exactly symmetric, finite non-negative weights, zero diagonal, no stored zeros. The writers leave a given graph's diagonal out (a self-loop is no edge: Seurat's `RNA_snn` has 1 there) and refuse a directed one (`RNA_nn`, `distances`); from an object without `connectivities` they write the graph the viewer's default rule opens with: Seurat's `<assay>_snn` of the default assay, else the first other `*_snn`. A reader ignores a diagonal the same way. |
 | `varm` | Present; empty, except `varm['cellucid_prefix_counts']` beside a sparse `X` of a file in priority order ({ref}`priority order <priority-order>`). |
-| `varp`, `layers` | Present and empty. |
+| `layers/<name>` | The matrices asked for beside `X` (`prepare(layers=)`, `cellucid_prepare(layers =)`), each on the cells and genes of `X`, in their order, and stored as `X` is: gene-major, with its own dtype by the same rule, its chunks and its codec (§3). No prefix counts are kept of a layer. `layers` is present, and empty, when none was asked for. (A viewer of an object is not such a file: it is given the object's layers -- in R the `counts` beside `data` or `logcounts` -- and no `totalCounts` the object does not declare.) |
+| `varp` | Present and empty. |
 | `uns['title']` | The dataset name, so tools that read a file's title (every CELLxGENE file carries one) show it too. |
 | `uns['cellucid']` | The dataset's description and launch defaults (§2). |
+| `uns['<key>_columns']`, `uns['protein_names']`, `uns['totalVI_proteins']`, `uns['totalVI_genes']` | The names of the columns of `obsm/<key>`, an array, when the source has them: a one-dimensional text array, one name a column, none empty and each once. `<key>_columns` is Palantir's; the others are totalVI's, of `protein_expression`, `denoised_proteins` and `denoised_genes`. The viewer names the array's columns by them (`denoised_proteins[CD3]`), and does not open a file on such an array. A modality's array is named in the modality's own `uns`. |
 | `uns['neighbors']` | Scanpy's record of how `obsp['connectivities']` was made, as `sc.pp.neighbors` writes it, when the source has one: `connectivities_key` (`'connectivities'`) and `params` (`use_rep`, `n_neighbors`, `method`, `metric`, `random_state`, ...) as the source has them. Scanpy's `tl.umap`, `tl.diffmap`, `tl.paga`, `tl.draw_graph` and `Neighbors` read the graph through it, and find no graph without it; the viewer reads `params['use_rep']` (else scanpy's `X_pca`) as the latent space the graph was made from. The writers take the record of the graph they write (`prepare(neighbors=)`, `cellucid_prepare(neighbors =)`; from an object, the entry of its `uns` -- a Seurat object's `misc`, `metadata(x)` of a SingleCellExperiment -- whose `connectivities_key` names that graph, `uns['neighbors']` first, one with no key naming `connectivities` as scanpy reads it), point `connectivities_key` at the graph as written, keep `params` value for value (an older scanpy's one-element arrays stay arrays; R holds no single value apart from a vector of one, so `cellucid_prepare()` writes a vector of one as a single value) and add none, and leave out `distances_key`, as they leave out the distances (one graph is written). A record of a graph not written (a keyed `uns['<key>']` of `obsp['<key>_connectivities']`) is not written, and named. When the source has no record, **none is written**: a record states how the graph was made, which nothing then says; a record of the graph's key alone would let `tl.diffmap` and `Neighbors` read it while `tl.umap` fails on its missing `params`, and would tell the viewer nothing (it then takes the graph's latent space by its own rule, the mapped latent space). An entry no AnnData encoding holds is left out, saying so, or refused when given as `neighbors=`. A graph given in place of the source's goes without the source's record. |
+| `uns['spatial']` | The images of tissue sections and their scale factors, as Scanpy and squidpy keep them, when the source has them ({ref}`below <tissue-images-spec>`). |
 | `uns['<column>_colors']` | Scanpy's colors of a categorical obs column, when the source has them: a one-dimensional text array, one color a category in the column's category order (at least as many as its categories; Scanpy and the viewer use the first ones). The writers keep a source's colors for every categorical column they write (`prepare(obs_colors=)`, `cellucid_prepare(obs_colors =)`; from an object, the colors it holds: an AnnData's or a MuData's `uns`, a Seurat object's `misc`, `metadata(x)` of a SingleCellExperiment) and write none for a column not written; colors that cannot color the written column (not text, fewer than its categories, one of the first not a hex color, a column not written as a categorical) are left out, saying why. The viewer opens the column in them when each of the first ones is a hex color (`#rrggbb`, `#rgb`, `#rrggbbaa`), as Scanpy writes them; otherwise in Cellucid's colors, so the writers write no other. |
 
 Element names that become paths in a store — obs and var column names, obsm
@@ -54,7 +57,10 @@ Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9`, `LPT1`–`9`), at
 most 255 bytes in UTF-8 (the longest file name Linux, macOS and Windows all
 take), and names in one group differ by more than letter case (and, in the
 web app and Python, Unicode form: `é` as one code point or as `e` and an
-accent). A column may not be named `_index`. `prepare()` and
+accent). A column may not be named `_index`, and its name, which the viewer
+lists as a field, holds no character without a glyph (a control character,
+U+200B, U+2060, U+FEFF) and no white space at either end: the viewer leaves
+out a column whose name does. `prepare()` and
 `cellucid_prepare()` refuse a name that breaks the rule; the web app's
 writers, which copy names they did not choose (a copy of the open dataset, a
 converted R object or MatrixMarket folder, the highlighted cells' `.h5ad`),
@@ -148,6 +154,7 @@ computing them needs the whole latent space.
 | a text value in `uns` | `string` / `0.2.0` | 0-dimensional |
 | a number or flag in `uns` | `numeric-scalar` / `0.2.0` | 0-dimensional `<i8`, `<f8` or `\|b1` |
 | a list in `uns` | `string-array` or `array` / `0.2.0` | one-dimensional |
+| `uns['spatial'][<section>]['images'][<name>]` | `array` / `0.2.0` | `\|u1`, shape `[rows, columns, 3]`, or `[rows, columns]` in gray |
 
 The arrays inside a sparse matrix carry no attributes (an empty `.zattrs`), as
 anndata writes them. `indptr` is `<i8` for a matrix with 2^31 or more stored
@@ -162,6 +169,49 @@ sparse matrix's non-zeros, a dense matrix's every value) of the genes that are
 stored, after `gene_identifiers` has chosen them, so a large count in a gene
 left out does not widen the genes kept. Integer and boolean inputs are whole
 numbers by type; a `float32` input (Python only) stays `float32`.
+
+(cell-totals-spec)=
+**What the first cells of an expression matrix add up to** is an attribute of
+the matrix itself, `cellucid_cell_totals`: of `X`, a layer and `raw/X`, on its
+sparse group or its dense array, and of each modality's in a Cellucid-ready
+MuData (§5). It is optional. A reader takes a matrix without it as it is, and
+none may refuse one.
+
+- **What it is for.** Values that never were whole numbers (TPM, denoised
+  values) show that they are logged by one sign alone: undone in the right base,
+  every cell adds up to the same total. A matrix stored by gene has a cell's
+  values all over it, so the sign would take a pass over the whole matrix. The
+  writer records numbers and no judgment: whether they show a `log1p`, and in
+  which base, is the viewer's rule, the same one it judges a matrix stored by cell
+  with ({doc}`../../web_app/b_data_loading/13_data_mapping`).
+- **Which cells.** The first 32 the writer was given, or every one of fewer,
+  in the order it was given them: before the cells are put in priority order. So
+  the rows are those of the source's first cells, not of the file's own.
+- **What it holds.** A list with a row a cell, each of six numbers over the
+  genes stored: how many values are above 0, the largest of them, and what they add
+  up to as they stand, as `expm1(v)`, as `expm1(v · ln 2)` and as `expm1(v · ln 10)`:
+  read as no log, and as the `log1p` in e, 2 and 10. The values are those stored
+  (`float32` ones as `float32` holds them), added up in float64; a missing one (NaN)
+  is left out, a cell with none above 0 is six zeros, and a sum past 10³⁰⁰ is
+  recorded as 10³⁰⁰, as JSON has no infinity. Two writers' numbers agree but for the
+  last digits, in which math libraries differ.
+- **When it is written.** By both packages and the browser copy, and by the
+  servers of a matrix they lay out by gene, for every expression matrix of a
+  floating type, whether or not the file records a `log1p`; but not where those
+  cells hold whole numbers alone (counts) or one value below 0 (a matrix scaled by
+  gene), which show the viewer what they are without it. A file whose
+  `csc_matrix` does not say it is served and copied without it.
+- **When it no longer holds.** It is said of the values as written: a program
+  that changes the matrix in place removes it. anndata keeps no attribute it does
+  not know, so a file it reads and writes again has none.
+
+The first cell of a logged TPM matrix, with 3 genes above 0: its values add up to a
+million undone in base e, and to nothing that other cells share in another reading.
+
+```pycon
+>>> zarr.open_group("tpm.zarr", mode="r")["X"].attrs["cellucid_cell_totals"][0]
+[3.0, 13.304686546325684, 37.65230369567871, 999999.9244708676, 19501.386397979768, 23684506851647.31]
+```
 
 **The type of an `obs` or `var` column** is the column's own: each writer stores
 the dtype it was given. The two writers produce the same element for the same
@@ -196,6 +246,41 @@ text table beside a matrix (a MatrixMarket folder's metadata) holding such a
 whole number is a text column too, and an R `integer64` column the web app
 converts is kept as 64-bit integers.
 
+(tissue-images-spec)=
+**The images of tissue sections** are `uns['spatial'][<section>]`, the record
+Scanpy, squidpy and Space Ranger's readers share:
+
+| Element | Holds |
+|---|---|
+| `images[<name>]` | one image, rows from the top: `hires` and `lowres` (Space Ranger's two), `fullres`, or any other name |
+| `scalefactors['tissue_<name>_scalef']` | the pixels of that image a unit of `obsm['spatial']` is long; 1 for `fullres` when it is not given |
+| `scalefactors['tissue_<name>_placement']` | in its place, for an image that begins elsewhere than the coordinates or whose pixels are not square: four numbers, its pixels a unit along x and along y, and the x and y of its first pixel's corner |
+| `scalefactors['spot_diameter_fullres']`, `['fiducial_diameter_fullres']`, `['microns_per_pixel']`, … | every other number the source keeps there: the viewer reads the width of a spot and the length of a unit from these three |
+
+The viewer draws the images under the cells of `obsm['spatial']` or
+`obsm['X_spatial']` ({doc}`../../web_app/c_core_interactions/10_tissue_sections`), so the
+writers write them only beside one of the two. Both writers
+(`prepare(spatial=)`, `cellucid_prepare(spatial =)`; from an object, what it
+holds) store the same bytes:
+
+- A pixel is what the viewer draws of it: fractions from 0 to 1 times 255,
+  rounded half to even, whole numbers held to 0–255, a missing value 0; the
+  colors last (an image with its colors first is turned), and no opacity. Where
+  whole numbers wider than a byte pass 255, as a microscope's do, 0 and 255 are
+  told from the *n* values of the section's coarsest such image: with *k* the
+  whole part of *n* / 500, 0 is the (*k* + 1)-th smallest and 255 the
+  (*k* + 1)-th largest (the 0.2nd and 99.8th percentile). Where the two are
+  equal, 0 is the smallest and 255 the largest; an image of one value is all 0.
+- `fullres` is written only when asked for (`fullres_images`), as it can be
+  larger than everything else in the file. With it come halved copies of
+  itself, `fullres_2`, `fullres_4` and so on, until the longest side is at most
+  2,048 pixels: each pixel the mean of two by two, rounded half up, each copy
+  with its own scale. The viewer reads the size a view needs, and
+  `sc.pl.spatial(adata, img_key="fullres_4")` reads them too.
+- Of `scalefactors` only finite numbers are kept, and the four of a placement, and of a section nothing
+  beside these two: Space Ranger's `metadata` names files of the machine it ran
+  on.
+
 ---
 
 ## 2. `uns['cellucid']`
@@ -210,11 +295,15 @@ the records the Python and R packages keep on the object a person works with
 this state…** writes into its copy, so that object or file opens again in the
 viewer after a pull or an apply; `in_place` is the record the web app keeps in
 a Zarr folder it saved into ({ref}`saving into the folder <in-place-saves>`).
+An apply, in Python, R or the browser, reads `history_applied`, `computed` and
+`analyses` whole: an entry that is not as the table says (another version wrote
+it) stops it before anything is written, with code `object-record`, and the
+message says how to delete the record. The file still opens, whatever they hold.
 
 | Key | Type | Meaning |
 |---|---|---|
 | `schema` | integer `1` | The version of this mapping. The web app reads schema 1 and asks for a newer Cellucid for a higher one. |
-| `id` | text | The dataset's stable id: 1–180 ASCII letters, digits, `.`, `_` or `-`, starting with a letter or digit and not ending with `.`. Sessions and community annotations are keyed by it. |
+| `id` | text | The dataset's stable id: 1–180 ASCII letters, digits, `.`, `_` or `-`, starting with a letter or digit and not ending with `.`. Community annotations and dataset catalogs are keyed by it; a session goes by the cells and genes. |
 | `name` | text | The name shown for the dataset. |
 | `description` | text (may be empty) | One paragraph about the dataset. |
 | `citation` | mapping `{text, url}` | How to cite the dataset; `url` optional, an absolute `http(s)` address. |
@@ -223,11 +312,11 @@ a Zarr folder it saved into ({ref}`saving into the folder <in-place-saves>`).
 | `outlierQuantiles` | mapping, below | Every categorical obs field's latent outlier quantiles in one latent space. |
 | `totalCounts` | mapping `{field, over}`, below | The obs field holding each cell's total count (its library size) and what it covers. |
 | `priority` | mapping `{seed, specVersion, nObs, levels}` | The file stores its cells in priority order ({ref}`priority order <priority-order>`): `seed` (integer, 0 to 2^32 − 1) the seed of the ranks, `specVersion` (integer `1`) the version of the {doc}`subsampling specification <../../web_app/p_developer_docs/19_subsampling_specification>` the ranks follow, `nObs` (integer) the cell count the file was written with, `levels` (integer list, ascending, each at least 1: those of `nObs`) the prefix sizes `varm['cellucid_prefix_counts']` counts at. Unlike every other key, a `priority` that does not describe the file's cells is never refused: the file is read as one Cellucid did not write ({ref}`priority order <priority-order>`, "Verified before use"). |
-| `history_applied` | text | The records {func}`~cellucid.apply_cellucid_session_to_anndata` (cellucid-r: `cellucid_apply_session()`; the web app's browser copy, `package` `web`) appends, one per apply that wrote something: a JSON list as text ({func}`~cellucid.history_applied` reads it), each record the history model's `Provenance` (`session_sha256`, `tracker`, `branch`, `step`, `applied_at`, `cellucid_version`, `package`, `columns`, `renamed`, `skipped`, `expression`, `session`). `expression` is the step's expression values, `{normalize, log1p, target}` (null when the session holds none; `target` is `{rule, sum, cells}`: `fixed` with 10,000, or `median` with the median of the cells' totals as it was taken and the cells it was taken over): what the genes were shown in, recorded and never applied, so `X` and the layers keep their values. The viewer reads it only where a launch names `obsKeys`, for the columns it records (listed beside them). |
+| `history_applied` | text | The records {func}`~cellucid.apply_cellucid_session_to_anndata` (cellucid-r: `cellucid_apply_session()`; the web app's browser copy, `package` `web`) appends, one per apply that wrote something, and a pull from a viewer one when it renames something (its `session_sha256` null: it reads no file): a JSON list as text ({func}`~cellucid.history_applied` reads it), each record the history model's `Provenance` (`session_sha256`, `history`, `branch`, `step`, `applied_at`, `cellucid_version`, `package`, `columns`, `renamed`, `skipped`, `expression`, `session`). `expression` is the step's expression values, `{normalize, log1p, target}` (null when the session holds none; `target` is `{rule, sum, cells}`: `fixed` with 10,000, or `median` with the median of the cells' totals as it was taken and the cells it was taken over): what the genes were shown in, recorded and never applied, so `X` and the layers keep their values. The viewer reads it only where a launch names `obsKeys`, for the columns it records (listed beside them). |
 | `gene_sets` | mapping by gene set name `{genes, description, origin, pulled_from, id}` | The gene sets a pull, an applied history or a browser copy wrote (an applied history's and a copy's with `origin` `session`; a copy's `pulled_from` `viewer`); an apply and a copy also mark each set it writes as a boolean column, `cellucid_gene_set__<name>`, of the gene axis the data mapping reads (`var`, or `raw.var` for the raw matrix; §4, {ref}`browser copy <browser-copy-profile>`). The viewer never reads it. |
 | `pulled` | mapping by column name `{kind, id, pulled_from, ...}` | What each `obs` column a pull wrote came from: the result it holds (`kind`, `id`, and its label, key or page) and `pulled_from` (`"viewer"` or the file's name). The viewer reads it only where a launch names `obsKeys`, for the columns it records (listed beside them). |
-| `computed` | text | The computed results an applied history or a browser copy wrote into the data (a clustering, an embedding, a neighbor graph, an `uns` record: {doc}`Compute <../../web_app/h_analysis/14_compute_methods>`): a JSON list as text ({func}`~cellucid.computed_applied` reads it), each the history model's `AppliedComputed`: `id` (the SHA-256 of the result's recipe), `method`, `recipe` (everything its values depend on: the method's parameters, its inputs, the cells it ran on, the seed and the keys), `keys` (the elements of it the data holds, each `slot/key`: `obs/leiden`, `obsm/X_umap`; an obs column renamed since by its new name) and `follows` (of those, each element by the categories of a grouping -- a PAGA, its groups' sizes, a dendrogram -- with that grouping as computed, `{key, groups, categories}`: what every later apply and copy holds the element to, whether or not the step it applies still shows the result). The arrays themselves are ordinary elements under scanpy's own keys ({ref}`computed results in a file <computed-results-in-a-file>`). The viewer reads it when it opens the file, as which results the file holds and under which keys (a session state that names one finds it in the file), and again when it plans a copy; an entry it cannot read is not used, never refused. cellucid-r keeps the same record in `misc` (Seurat) or `metadata()` (SingleCellExperiment). |
-| `analyses` | text | The analysis results an applied history or a browser copy wrote as scanpy keeps them: a JSON list as text, each the history model's `AppliedAnalysis`, `{kind, key, provenance: {cells, scope, gene_sample}}` -- `kind` `markers` (a Marker genes result), `key` where it is (`rank_genes_groups`, `rank_genes_groups_2`, …, {ref}`Marker genes results in a file <marker-genes-in-a-file>`), and the cells it was computed on (`cells`: how many; `scope`: the digest of the open cells it was computed among, null when every cell was open; `gene_sample`: whether it was computed on the cells genes were read for). Read when a copy is planned, to find a result already written; never read at opening. cellucid-r keeps the same record in `misc` (Seurat) or `metadata()` (SingleCellExperiment). |
+| `computed` | text | The computed results an applied history or a browser copy wrote into the data (a clustering, an embedding, a neighbor graph, an `uns` record: {doc}`Compute <../../web_app/h_analysis/14_compute_methods>`): a JSON list as text ({func}`~cellucid.computed_applied` reads it), each the history model's `AppliedComputed`: `id` (the SHA-256 of the result's recipe), `code` (every method behind its values, those of the results it read among them, each with the version that ran: `<method>:<16 hexadecimal digits>`, sorted, a space between; empty for an array a notebook pushed), `method`, `recipe` (everything its values depend on: the method's parameters, its inputs, the cells it ran on, the seed and the keys), `keys` (the elements of it the data holds, each `slot/key`: `obs/leiden`, `obsm/X_umap`; an obs column renamed since by its new name), `tables` (of those, the data frames: their columns are read by name, `1` and `2` too, never as places) and `follows` (of `keys`, each element by the categories of a grouping -- a PAGA, its groups' sizes, a dendrogram -- with that grouping as computed, `{key, groups, categories}`, and `of`, the SHA-256 that tells which clusters they are where a computation numbered them: what every later apply and copy holds the element to, whether or not the step it applies still shows the result). The arrays themselves are ordinary elements under scanpy's own keys ({ref}`computed results in a file <computed-results-in-a-file>`). The viewer reads it when it opens the file, as which results the file holds, by which code and under which keys (a session state that names one by the same `code` finds it in the file), and again when it plans a copy; an entry it cannot read is not used, never refused. cellucid-r keeps the same record in `misc` (Seurat) or `metadata()` (SingleCellExperiment). |
+| `analyses` | text | The analysis results an applied history or a browser copy wrote in `uns`: a JSON list as text, each the history model's `AppliedAnalysis`, `{kind, key, code, provenance: {cells, scope, gene_sample, matrix, modality, values, fold_change}}` ({func}`~cellucid.analyses_applied` reads it) -- `kind` `markers` (a Marker genes result, {ref}`as scanpy keeps it <marker-genes-in-a-file>`) or `enrichment` (an {ref}`Enrichment result <enrichment-in-a-file>`), `key` where it is (`rank_genes_groups`, `rank_genes_groups_2`, `enrichment`, …), `code` every method behind its numbers with the version that ran, as in `computed` above (`markers:<16 hexadecimal digits>`, with those of the computed results it read), and what it was computed on (an enrichment: what the result it read was): `cells`, how many; `scope`, the digest of the open cells it was computed among, null when every cell was open; `gene_sample`, whether it was computed on the cells genes were read for; `matrix`, the matrix it read (`X`, `raw`, `layer:<name>`), and `modality`, the MuData modality whose matrix that was (null in an AnnData); `values`, what it made of that matrix before the test, null for the values as stored, else `{normalize, log1p, target, totals}`: each cell scaled to `target`'s `sum` (`{rule, sum, cells}`, as `history_applied`'s `expression` holds it; null when not normalized), then ln(1 + x), and `totals` the obs column each cell's own total was read from (null: the sum of the cell's values in the matrix, as scanpy's `normalize_total` takes it); `fold_change`, what the fold changes are made of, `{mode, base, by}`: `mode` `log1p` (undone before the ratio, in `base`, null for e) or `stored` (the log2 ratio of the means of the values as tested; `log2cpm` and `difference` are a model's), and `by` why (`run`: the test took the log1p itself; `values`, `record`, `assumed`, `negative`: how the matrix was read, by its values, by `uns['log1p']`, taken for `log1p` values as scanpy takes them, or not, since some are below 0; `set` in Data mapping; `chosen` in the form; null: not known). A result of clusters a computation numbered also has `clusters`, `{groups, of}`: the obs column, and the SHA-256 that tells which clusters they are. The apply or copy that writes other clusters there takes the result off. Read when a copy is planned, to find a result already written; never read at opening. cellucid-r keeps the same record in `misc` (Seurat) or `metadata()` (SingleCellExperiment). |
 | `in_place` | text | The elements saves into this Zarr folder from the web app wrote and the folder still holds ({ref}`saving into the folder <in-place-saves>`): a JSON list as text, each `{key, id}` -- `key` the element as `slot/key` (`obs/leiden`; a modality's `<modality>:slot/key`), `id` the computed result's or the column's id, which the element's own attribute `cellucid-in-place` names too. A later save into the folder replaces or removes an element only where both name it alike: any other writer of the element writes its attributes anew, and the element is then the folder's own. A record of one folder: the browser copy and the packages' applies never carry it into another object or file. Read when a save into the folder is planned; never at opening. |
 
 Text is stored as one `string` scalar (the web app also reads a one-element
@@ -246,15 +335,20 @@ U+202F, U+205F, U+3000), U+2028, U+2029 and U+FEFF.
 
 Only the keys that were set are written, in this order; an absent key keeps
 the viewer's own choice. The names are the web app's
-(`requireAnnDataLaunchDefaults`), which checks every value again.
+(`requireAnnDataLaunchDefaults`), which checks every value again. A value of
+the wrong form refuses the file; one that names what the file no longer holds
+(a column renamed since) gives way to the automatic choice, and the Dataset
+box says so. The writers take an object's own `uns['cellucid']` by the same rule:
+what it names and the file written does not hold is left out, and a note says so
+({ref}`how a MuData's goes with its modalities <record-of-a-mudata>`).
 
 | Key | Type | Meaning | `prepare()` argument |
 |---|---|---|---|
 | `embedding1d`, `embedding2d`, `embedding3d` | text (an `obsm` key, plotted by its first columns), or mapping `{key, columns}` (columns a 0-based integer list, one per axis) | The embedding the dimension opens on. Absent from a dataset with no embedding, where the writers refuse it. | `embedding_defaults` |
 | `knn` | text (an `obsp` key) | The neighbor graph drawn. (Not written by `prepare()`; the viewer's own rule finds `obsp['connectivities']`.) | — |
 | `modality` | text (a modality: a `mod/<name>` of a Cellucid-ready MuData, §5) | The modality the viewer opens on; `geneIdColumn` then names a column of its `var`. Only a MuData has one. Absent: the first gene-expression modality (`rna`, `gex`, `gene expression`, `gene_expression`, `sct`, any case), else the first in `mod-order`. | `modality` |
-| `expression` | `'X'`, `'raw/X'` or `'layers/<name>'` | The matrix genes are read from. (Not written by `prepare()`, which stores only `X`.) | — |
-| `geneIdColumn` | text (a `var` column) | The column whose values name the genes. Absent: the `var` index. | `var_gene_id_column` |
+| `expression` | `'X'`, `'raw/X'` or `'layers/<name>'` | The matrix genes are read from. (Not written by `prepare()`: its files open on `X`.) | — |
+| `geneIdColumn` | text (a `var` column) | The column whose values name the genes. A reader gives a gene with an empty value its index name, then makes repeated names unique (`MATR3`, `MATR3-1`); an index that repeats a name, as a raw file's may, is made unique before. Absent: the `var` index, and what each gene was called before the index was made unique is read from `var['cellucid_original_name']`, where a writer left it: a name of several genes is then known as one ({ref}`gene-names-shared`). The column is read only while each index name is the name in it, or that name and a number (`MATR3-1`): a program that named the genes anew left it behind, a reader leaves it aside and a writer drops it, with a warning. | `var_gene_id_column` |
 | `latentKey` | text (an `obsm` key) | The latent space the outlier filter measures in (never a 2D/3D layout). Present only when an embedding exists: the writers refuse it with none. | `latent_key` |
 | `vectorFieldDefault` | text (a field id, `<field>` of an `obsm['<field>_<basis>']` key: `velocity`) | The vector field the overlay opens on: one drawn on an embedding shown when the file opens, so it is refused with no embedding shown. | `vector_field_default` |
 | `obsKeys` | list of text | The obs columns the viewer lists, in this order; beside them it lists every obs column `uns['cellucid']` records Cellucid wrote (`history_applied[].columns`, the `obs` keys of `computed` and `in_place`, the columns of `pulled`). | `obs_keys` |
@@ -265,16 +359,23 @@ A server may pass the same keys for one session (`cellucid serve --embedding-2d`
 `serve_anndata(embedding_defaults=...)`); they override the file's own.
 
 There is no `defaults` key for how an expression matrix is transformed or which
-genes are highly variable. Those are Scanpy's own records, which the viewer
-reads from any AnnData: `uns['log1p']` (written by `sc.pp.log1p`; its `base`,
-none for e) makes `X`, every layer and a non-integer `raw.X` open as `log1p`,
-and a true/false `var['highly_variable']` (written by
-`sc.pp.highly_variable_genes`) is the highly variable genes. A second record
-of the same facts here could disagree with them. `prepare()` and
-`cellucid_prepare()` write neither: `prepare()` keeps the `var` columns it is
-given (a `highly_variable` column among them) but writes no `uns['log1p']`,
-so a prepared file opens with its values as stored, which the Data mapping
-panel can change.
+genes are highly variable. Whether a matrix is `log1p`, and in which base, the
+viewer reads from its values, and where they do not show it from Scanpy's own
+record: `uns['log1p']` (written by `sc.pp.log1p`; its `base`, none for e) makes
+`X`, every layer and a non-integer `raw.X` open as `log1p`. With no record,
+values that are not counts and none of which is below 0 are taken for `log1p`
+ones in base e, as Scanpy's `rank_genes_groups` takes them, and the viewer says
+that it is assumed. A true/false
+`var['highly_variable']` (written by `sc.pp.highly_variable_genes`) is the
+highly variable genes. A second record of the same facts here could disagree
+with them. `prepare()` and `cellucid_prepare()` write neither: `prepare()` keeps
+the `var` columns it is given (a `highly_variable` column among them) but writes
+no `uns['log1p']`, so a prepared file opens as its values show: counts that were
+scaled in each cell and logged, and logged TPM with every gene (by
+[what its first cells add up to](#cell-totals-spec)), as `log1p`, counts that were
+scaled and not logged as stored. Values that show nothing (TPM cut to some
+genes, imputed values, logged or not) are taken for `log1p` ones, which the
+Data mapping panel can change ({doc}`../../web_app/b_data_loading/13_data_mapping`).
 
 (outlier-quantiles-spec)=
 ### `outlierQuantiles`
@@ -345,8 +446,8 @@ In Python:
 Normalizing a cell's counts (the web app's **Data mapping › Expression
 values**: `x · 10,000 / t`, scanpy's `normalize_total(target_sum=1e4)`) needs
 each cell's total count `t`. A file whose `X` holds counts — every value it
-stores a whole number of at least 0 — records where the totals are, so the
-viewer reads one column instead of every gene:
+stores a whole number of at least 0, a missing one (NaN) aside — records where
+the totals are, so the viewer reads one column instead of every gene:
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -360,6 +461,14 @@ same bytes), placed before `cellucid_original_position` (`"stored genes"`). A
 column of the data's own already named `total_counts` (any letter case) is
 kept as given and recorded only when it is exactly those sums. An `X` that
 holds no counts (normalized, log-transformed, a value below 0) has no record.
+One of {ref}`estimated counts <estimated-counts>`, which hold fractions, has a
+record for a named column alone, whose totals may hold fractions too, since what
+fractions add up to depends on the order; without one the web app sums each
+cell's genes once. A record is made of a matrix of counts only, so where an
+`X`'s first values do not tell, the web app takes it for counts by its record.
+One with a missing value has a record only for a named column: the stored genes
+of such a cell are not its library, and the web app refuses to normalize by
+their sum.
 
 In a Cellucid-ready MuData (§5) the record maps each modality to its own
 `{field, over}`, the field named as the viewer shows it: a column of the cells'
@@ -378,7 +487,9 @@ field named like a cell's total, `total_counts`, `n_counts`, `nCount_RNA`, …;
 else by summing every gene once) and says which, and what they cover, in every
 normalized result. A prepared file read back and prepared again keeps a
 named column named, with what it covers (`"all genes"`, `"source panel"`), and
-sums the stored genes again.
+sums the stored genes again. Where the matrix then written holds no counts
+(normalized since), or the column no longer fits them, the writers leave the
+record out and say so.
 
 (priority-order)=
 ### Priority order
@@ -571,27 +682,72 @@ package writes no HDF5.
 
 | Array | Chunk |
 |---|---|
-| `X/data`, `X/indices` (read one gene's range, or its first values, at a time) | 16,384 values (2^14) |
+| `X/data`, `X/indices` (read one gene's range, or its first values, at a time) | 65,536 values (2^16) |
 | every array with one row per cell: obs columns and index, categorical codes, nullable values and masks, the stored outlier quantiles, MuData's masks and cell maps | 65,536 values (2^16) |
 | `obsm` arrays (read by rows) | `[rows, n_columns]`, rows = 65,536 / n_columns (at least 1) |
 | `X/indptr`, var columns and index, categories, every array of `obsp/connectivities`, `uns` lists (read whole) | 262,144 values (2^18) |
+| an image of `uns['spatial']` (read by the part on the screen) | `[256, 256]` of every color |
 | dense `X` (read one gene at a time) | `[rows, genes]`: rows up to 262,144, genes as many as keep the chunk at 262,144 values (at least 1) |
 
 An array shorter than its chunk size is one chunk of exactly its length; an
 empty array has chunks of 1.
 
+(every-chunk-stored)=
+### Every chunk, and the mark that says so
+
 A Zarr store holds every chunk of every array, also one whose values are all
 the fill value (a scalar `0` such as `uns['cellucid']['priority']['seed']`, a
-run of zeros in a column). zarr-python leaves such a chunk out by default; a
-web host answers a chunk left out with 404, which the browser reports as an
-error, and leaving it out saves no request, since a reader asks for it either
-way. Both writers store them (Python since 2026-11-10).
+run of zeros in a column), and every array says so in its attributes
+(`.zattrs` in format 2, `attributes` of its `zarr.json` in format 3):
+
+```json
+{"encoding-type": "array", "encoding-version": "0.2.0",
+ "cellucid-every-chunk-stored": true}
+```
+
+To Zarr, a chunk that is not there is a run of the fill value, and most
+writers leave such a chunk out (zarr-python does by default). So by itself a
+store cannot say whether a missing chunk is a run of zeros or a file that was
+lost: an upload cut short, a file over a host's size limit, a folder copied in
+part. With the mark, it is lost:
+
+| | A chunk is not there | An array named in the consolidated metadata has no files |
+|---|---|---|
+| **array with the mark** | the read is refused, naming the file: `cells.zarr is not whole: 'obs/score/0' is not in it, …`. Once it is there, the next read finds it | the same |
+| **array without it** (a store another program wrote) | the fill value, as Zarr's own rule says, but for the few arrays no writer leaves a chunk out of (a matrix's `indices`, names, categories). Of a sparse matrix's `data` it is zeros too, and the page {ref}`says that parts are missing <missing-parts-of-a-matrix>` | a folder or a ZIP is read as what it holds |
+
+- **Who writes it.** `prepare()`, `cellucid_prepare()`, the web app's copies
+  and its saves into a folder, and the stores a server presents, on every
+  array and scalar with the value `true`. An `.h5ad` has none: HDF5 records
+  which chunks it stored, and a file cut short does not open.
+- **When.** An array has the mark from the moment it is declared, so a store
+  whose writing stopped halfway is refused where it lacks a chunk, never read
+  as zeros. The three writers also show a store under its name only once it is
+  whole ([Writing](#4-writing)), and the web app writes an array's documents
+  after its last chunk.
+- **Who reads it.** The web app, for a web folder, a folder of this computer
+  and a ZIP alike; the Python package, where its server lays a store out anew
+  (zarr-python itself reads a lost chunk as zeros). Every other reader ignores
+  an attribute it does not know: `anndata.read_zarr` does not carry it into
+  the object.
+- **Why each array has its own.** A program that adds an array to the store, or
+  writes one again, writes that array's attributes itself. The new array has no
+  mark unless its writer gives it one, and what the others say stays true. One
+  mark for the whole store would then say more than is so.
+- **Changing a marked array's values in place** (`zarr.open(path, "r+")`):
+  zarr-python removes a chunk whose values all become the fill value. Open it
+  with `config={"write_empty_chunks": True}`, or delete the attribute.
+  Otherwise the array is refused as not whole, though it is only zeros.
+
+A web host answers a chunk left out with 404, which the browser also reports as
+an error in its console, and leaving it out saves no request, since a reader
+asks for it either way.
 
 A store a server presents for data it holds (`serve_anndata`, `show_anndata`,
 `cellucid_serve`, `cellucid_view`) is not a file: it holds the same arrays,
 uncompressed, chunked alike except an expression matrix's `data` and `indices`,
 which it serves in chunks of 262,144 values (2^18): over loopback a request
-costs more than a chunk of 2^14 values moves, and a viewer reads an
+costs more than a smaller chunk moves, and a viewer reads an
 uncompressed chunk in part (a `Range`), so a gene or a subsample's first
 entries of one read no more than with smaller chunks.
 
@@ -602,6 +758,12 @@ entries of one read no more than with smaller chunks.
 | `.h5ad` | HDF5 deflate (gzip) level 6 on every chunked array, after HDF5's shuffle filter on every array of values wider than one byte except the expression values; scalars uncompressed, as HDF5 requires (Python writer). |
 | Zarr format 2 | `{"id": "zlib", "level": 6}` on every array, `uns` scalars and empty arrays included, after the filter `{"id": "shuffle", "elementsize": <bytes>}` on every array of values wider than one byte except the expression values; fill value 0, `false` or `""` |
 | Zarr format 3 | `{"name": "blosc", "configuration": {"typesize": <bytes>, "cname": "zlib", "clevel": 6, "shuffle": "shuffle", "blocksize": 0}}` on every array Zarr format 2 shuffles, `{"name": "gzip", "configuration": {"level": 6}}` on every other array; only codecs of the Zarr v3 specification (and `vlen-utf8` for strings); unsharded |
+
+A gzip chunk (Zarr format 3) starts with the same ten bytes from every writer
+on every platform, `1f 8b 08 00 00 00 00 00 00 ff` (RFC 1952: no name,
+modification time 0, operating system 255, "unknown"), so a store's bytes do
+not depend on the machine that wrote it; only the deflate data after it
+follows the zlib that compressed it.
 
 **Shuffle.** A byte shuffle stores the first byte of every value, then every
 second byte, and so on, so the similar high bytes of neighboring values
@@ -647,17 +809,17 @@ A single file (`.h5ad`, `.zarr.zip`) is read in ranges, and ranges that lie
 close together are fetched as one request. The writers place what is read
 together side by side:
 
-- **`.h5ad`: what opening reads first.** HDF5 gathers the file's metadata —
-  object headers, attributes, chunk indexes — in blocks of 256 KiB
-  (`meta_block_size`), the first at the start of the file (the rebuilt Suo's
-  metadata — 5,103 genes, stored outlier quantiles — is 55 KB). Every group and array is declared, with its attributes, before any
-  value is written, so the strings of the attributes (every `encoding-type`),
-  which HDF5 keeps in global heap collections placed among the values written
-  so far, follow the metadata block. Then come the values opening reads —
+- **`.h5ad`: what opening reads first.** Every group and array is declared,
+  with its attributes and a first chunk, which places its chunk index, before
+  any value is written. So the file's metadata — object headers, attributes,
+  chunk indexes — lies together at the start of the file (the rebuilt Suo's —
+  5,103 genes, stored outlier quantiles — is 55 KB), and the strings of the
+  attributes (every `encoding-type`), which HDF5 keeps in global heap
+  collections placed among the values written so far, follow it. Then come the values opening reads —
   `uns` but its stored outlier quantiles, `var`'s index (the gene names),
   `X/indptr` and the labels (`categories`) of every categorical `obs` column —
   then every other value in element order, each array's chunks together, the
-  bulk of `X` last. Suo's opening region is the first 431 KB: the web app's
+  bulk of `X` last. Suo's opening region lies within the first 431 KB: the web app's
   first request of a file is its first 512 KiB, sent with the probe of its
   size, so the file opens one round trip after the link is followed. File
   format 1.10 (`libver`), which HDF5 1.10 and later — h5py, anndata, rhdf5,
@@ -714,15 +876,16 @@ What each change bought, and what was measured and not chosen:
   18.6% smaller; every read of those arrays fetches fewer bytes (the graph
   76.7 → 66.5 MB; on the 5 MB/s link the Zarr total fell 59.6 → 46.1 s).
   Shuffling the expression values too made them 14–45% larger on real data.
-- **`.h5ad` metadata at the start** (a 256 KiB metadata block, file format
-  1.10, opening's values written first): opening 16 → 5 requests, 542 →
+- **`.h5ad` metadata at the start** (file format 1.10, opening's values
+  written first): opening 16 → 5 requests, 542 →
   246 ms; a gene one round trip instead of two. HDF5's paged file space
   (pages of 64 KiB to 4 MiB) gathered the metadata too but spread each array's
   chunks over pages shared with the others: a whole-matrix read over HTTP/1.1
   took 224 requests instead of 33 (3.3× its bound instead of 1.6×), and the
-  file grew 1–21%. Suo has 44 KB of metadata; the rest of the block holds
-  chunk indexes, and its unused part stays in the file, which grew by 58 KB
-  (by 26 October 2026).
+  file grew 1–21%. HDF5's metadata blocks (`meta_block_size`, 256 KiB)
+  gathered it as well, and left their unused part in the file: the smallest
+  datasets took 283 KB, and take 34 KB with each index placed as its array is
+  declared (22 December 2026).
 - **`.h5ad` attributes and opening's values in its first 512 KiB** (every
   element declared before any value is written; the `obs` labels with what
   opening reads), read with the probe of the file's size: the rebuilt Suo's
@@ -740,24 +903,48 @@ What each change bought, and what was measured and not chosen:
   side by side): 99 genes up to a fifth faster over HTTP/1.1, but reading one
   array alone then fetched the other too — 1,000 cells over HTTP/1.1 read
   113 MB instead of 74 and took 6.3 s instead of 4.9. Not chosen.
-- **Chunks of `X`**: 2^14 values since the priority order (27 October 2026).
-  Measured on a 1,000,000-cell `.h5ad` in priority order over 150 ms and
-  5 MB/s: against 2^16, a 1% subsample's 99 genes fetched 2.4 instead of
-  8.9 MB (0.68 instead of 1.94 s) and every cell's 99 genes 8.7 instead of
-  14.5 MB (1.90 instead of 3.06 s), each gene dragging fewer of its
-  neighbors' values; 2^12 fetched less still (0.8 MB) but its chunk index,
-  16 times larger, cost the first gene 0.64 MB and a round trip. The cost is
-  requests: a whole-matrix read of a `.zarr` folder fetches four times as many
-  files as with 2^16 (before, on Suo: 2^15 doubled them over HTTP/1.1, 41 s
-  instead of 21 s for the two cell types, and 2^17 and 2^18 fetched 1.7 and
-  3 times the bytes of a batch of genes); a single file (`.h5ad`,
-  `.zarr.zip`) reads neighboring chunks as one range.
+- **Chunks of `X`**: 2^16 values (2^14 from 27 October to 23 December 2026).
+  A chunk is a file of a `.zarr` folder and a request of a pass over the
+  matrix, and an entry of the index of a `.zarr.zip` or an `.h5ad`, which
+  opening reads. Measured on Suo (560,646 cells × 1,800 genes, 306 million
+  stored values), written with each size from the same data, with the web
+  app's reader over loopback and over a simulated link:
+
+  | Suo | 2^14 | 2^15 | 2^16 | 2^17 |
+  |---|---|---|---|---|
+  | **`.zarr` folder:** the first test of two cell types, in Chromium, loopback (requests) | 29.8 s (37,376) | 21.3 s (18,702) | 16.2 s (9,366) | 13.2 s (4,698) |
+  | every gene in a third of the cells, loopback | 14.1 s | 9.5 s | 8.2 s | 7.5 s |
+  | the same, 20 ms and 25 MB/s | 21.8 s | 20.5 s | 19.5 s | 17.9 s |
+  | a gene of median size, 80 ms and 6.25 MB/s | 127 ms | 122 ms | 128 ms | 142 ms |
+  | 99 genes at once, the same link | 4.4 s | 4.7 s | 5.4 s | 6.7 s |
+  | the same genes, a 1% subsample | 0.50 s | 0.84 s | 1.51 s | 2.91 s |
+  | **`.zarr.zip`:** opening, the same link (bytes) | 1.05 s (2.7 MB) | 0.80 s (1.6 MB) | 0.69 s (1.1 MB) | 0.64 s (0.8 MB) |
+  | **`.h5ad`:** opening, the same link (bytes) | 0.43 s (0.7 MB) | 0.34 s (0.6 MB) | 0.24 s (0.5 MB) | 0.24 s (0.5 MB) |
+
+  A host of small files makes the first rows matter more: GitHub Pages answered
+  about 416 files a second that its edge had not kept
+  ({ref}`measured <github-hosting-speed>`), so a pass over Suo waits at least
+  90 s for its 37,000 chunks of 2^14, and 22 s for its 9,300 of 2^16.
+
+  What it costs is a panel of genes read at once in a small or a very sparse
+  dataset, or in a subsample, since each gene drags its neighbors' values:
+  99 genes of Kanemaru (131,636 cells, about 1,300 values a gene) took 0.29 s
+  with 2^14 and 0.68 s with 2^16 over 80 ms and 6.25 MB/s, and one gene 86 and
+  98 ms; one gene of Pancreas (3,696 cells) 10 ms more. 2^17 doubles that cost
+  again for a fifth off the pass, and 2^15 halves it with twice the files. In a
+  `.zarr.zip` or an `.h5ad` a pass gains less (19% and 6% over loopback: neighboring
+  chunks are read as one range), and opening, which everyone waits for, gains
+  most, so the size is the same in every container. Layers and `raw/X` are written as `X`.
 - **Chunks of the per-cell arrays**: 2^16 values (an embedding's rows: 2^16
   over its width), so a subsample — the first rows in priority order — reads
   little beyond its cells: on the file above a 1% subsample's 2-D embedding
   fetched 0.21 MB against 0.84 MB with 2^18, its obs fields 0.05 against
   0.18 MB, its opening 0.70 against 1.20 MB; reading every cell cost the same.
-  2^14 halved those bytes again (0.10 MB) for four times the files.
+  2^14 halved those bytes again (0.10 MB) for four times the files. Measured
+  again with the chunks of `X` on Suo: a 1% subsample opened with 0.21 MB in
+  2^16 and 0.36 MB in 2^17, colored by a number in 108 and 131 ms, and read
+  every other column in 276 and 295 ms, and its 2-D embedding in 123 and 162 ms
+  (80 ms, 6.25 MB/s); reading every cell took the same within 1%. Kept.
 - **Codecs**: on shuffled data deflate level 6 was the smallest of everything
   tried — Zstandard (level 3) 3% larger, Blosc-Zstandard 2%, Blosc-LZ4 30% —
   and the others are decoded in JavaScript rather than natively; no read was
@@ -819,10 +1006,11 @@ in R it follows `out_path` (`cellucid_prepare(path, format = "zarr", ...)`) and
 is matched as `match.arg()` matches.
 
 The output is written beside its target under a temporary hidden name
-(`.<name>.<process id>.partial`) and moved into place only once complete, so an
+(`.<name>.<computer>.<namespace>.<process id>.partial`) and moved into place only once complete, so an
 interrupted or failed write never leaves a half-written file where a viewer
 would open it. An existing output is replaced only with `force=True` (R:
-`force = TRUE`), and a folder that is not a Zarr store is never replaced.
+`force = TRUE`); a folder that is not a Zarr store and a symbolic link are never
+replaced.
 
 (anndata-round-trip)=
 **What every writer guarantees.** `prepare()`, `cellucid_prepare()`, the
@@ -859,8 +1047,8 @@ stores it:
   one-byte values and the expression values; the consolidated metadata the
   last entry; every expression matrix (`X`, each layer, `raw/X`) gene-major
   (a `csr_matrix` is written as a `csc_matrix`, its rows ascending within
-  each gene); `obs`, `obsm`, `obsp`, `var`, `varm`, `varp` and `uns`
-  present; `uns['cellucid']` with `schema`, and with `id` and `name` from
+  each gene), with [what its first cells add up to](#cell-totals-spec); `obs`,
+  `obsm`, `obsp`, `var`, `varm`, `varp` and `uns` present; `uns['cellucid']` with `schema`, and with `id` and `name` from
   the dataset as it was opened when the file names none; integer `uns`
   scalars `<i8`; a priority order the source verifies kept (its record, the
   position column and the prefix counts, computed from the rows for a
@@ -919,7 +1107,7 @@ test suites), applied to the step shown:
   whose values are not in this browser is left out, and its row says how to
   get them (a copy computes nothing).
 - `uns['cellucid']['computed']`: each computed result written, with its
-  recipe, the elements of it the file holds and the grouping each element by
+  recipe, the version of every method behind its values (`code`), the elements of it the file holds and the grouping each element by
   a grouping follows (`follows`). An element by a grouping the file holds
   from an earlier apply or copy, whether or not the state shows its result,
   is taken off when the state changes its grouping column away from the
@@ -930,21 +1118,25 @@ test suites), applied to the step shown:
   `pulled`, and the keys of `computed`. `history_applied` keeps each apply's
   record as it was written; a later record's `renamed` names a column
   again.
-- scanpy's records at the root of `uns` that name a column the history
+- The records at the root of `uns` that name a column the history
   renamed name it by its new name, the file's own among them: a Marker genes
-  record's `params['groupby']`, a dendrogram's `groupby` and its key
+  record's and an enrichment's `params['groupby']`, a dendrogram's `groupby` and its key
   (`dendrogram_<column>`), PAGA's `groups` and `<column>_sizes`, an embedding
   density's `covariate`, the doublet scores' `batched_by`. A record is known
   by what it holds, not by its key; one of any other structure is left as it
-  is, and the row's note says so.
+  is, and the row's note says so. An enrichment of gene programs names the
+  columns of a table of `obsm` in its `group`s: a program the history renamed
+  is renamed there too.
 - `uns['rank_genes_groups']` (then `rank_genes_groups_2`, …): each Marker
   genes result the state shows, as scanpy keeps it
-  ({ref}`Marker genes results in a file <marker-genes-in-a-file>`), and `uns['cellucid']['analyses']`, a record
-  of each.
+  ({ref}`Marker genes results in a file <marker-genes-in-a-file>`); `uns['enrichment']` (then
+  `enrichment_2`, …): each Enrichment result it shows
+  ({ref}`Enrichment results in a file <enrichment-in-a-file>`); and `uns['cellucid']['analyses']`, a
+  record of each.
 - `uns['cellucid']['gene_sets']`: each gene set, by name (`origin`
   `session`, `pulled_from` `viewer`).
 - `uns['cellucid']['history_applied']`: one record appended, `package`
-  `web`, its `session_sha256` that of the "Current state only" session file
+  `web`, its `session_sha256` that of the "Current state" session file
   of the state saved; none when nothing new is written.
 - Never written: `obs['cellucid_original_position']`. A change that would
   write, rename or replace it is refused (the rows' original positions in a
@@ -973,7 +1165,9 @@ into the folder as it is:
 - **Its marks.** Each element it writes carries the attribute
   `cellucid-in-place` (`.zattrs` in format 2, the node's `attributes` in
   format 3; anndata ignores an attribute it does not know), and is listed in
-  `uns['cellucid']['in_place']` (§2) with the same id. A later save replaces
+  `uns['cellucid']['in_place']` (§2) with the same id. Its arrays have the mark
+  of {ref}`every chunk stored <every-chunk-stored>` as a copy's have, and an array of the
+  folder's own keeps what it says. A later save replaces
   an element, or removes one the state no longer holds, only where both name
   it alike.
 - **Its order.** No element is staged and no folder is moved: each new
@@ -1001,13 +1195,13 @@ object it writes.
 (computed-results-in-a-file)=
 **Computed results** are written by structure, never by method: the three
 writers read one table (`computed_structures.json`, the web app's
-`app/compute/structures.js`, schema 4) that says where each kind of computed
+`app/compute/structures.js`, schema 5) that says where each kind of computed
 element is (its slot, the form it takes there, and its axis), how it is
 encoded, what a cell outside the cells it was computed on holds, what a gene
 the method did not use holds, whether its values follow the categories of
 a grouping (`follows`), where it is kept in a Seurat, SingleCellExperiment or
 SummarizedExperiment object (`r`) and the scanpy and Seurat calls that read it
-(`consumers`). Its `groupings` say which of scanpy's records name an obs
+(`consumers`). Its `groupings` say which records of `uns` name an obs
 column, and so follow a rename.
 
 | Structure | Where | Stored as | A cell outside the cells computed on, or a gene not used |
@@ -1017,24 +1211,30 @@ column, and so follow a rename.
 | `obs.counts` | `obs[key]` | an `int32` column (`n_genes_by_counts`) | a masked value: `nullable-integer` when some cells are outside |
 | `obs.flags` | `obs[key]` | a boolean column (`outlier`, `predicted_doublet`, `<labels>_vs_<reference>_agreement`, `<condition>_enrichment_significant`) | a masked value: `nullable-boolean` when some cells are outside or have no value |
 | `var.numbers` | `var[key]` | a numeric column, one value every gene of the axis | NaN for a statistic not defined for a gene |
+| `var.ranking` | `var[key]` | a numeric column by which the genes rank, the highest first (`moranI`) | NaN for a gene not ranked |
 | `var.selection` | `var[key]` | a boolean column (`highly_variable`) | every gene holds a value |
 | `var.flags` | `var[key]` | a boolean column (`highly_variable_intersection`) | every gene holds a value |
 | `obsm.embedding` | `obsm[key]` | a dense `float32` array, one row a cell | a row of NaN |
 | `obsm.latent` | `obsm[key]` | a dense `float32` array, one row a cell (`X_pca`) | a row of NaN |
 | `varm.loadings` | `varm[key]` | a dense `float32` array, one row a gene (`PCs`); written only with its `obsm.latent` | 0 for a gene the method did not use |
 | `obsp.connectivities`, `obsp.distances` | `obsp[key]` | a `csr_matrix`, cells by cells, `float32` values | an empty row and an empty column |
+| `obsp.adjacency` | `obsp[key]` | a `csr_matrix`, cells by cells, `float32` values: which cells of a tissue lie beside which (`spatial_connectivities`), never taken as the neighbor graph | an empty row and an empty column |
 | `uns.record` | `uns[key]` | a mapping of text, numbers, booleans, arrays and mappings, as scanpy writes its own (`uns['neighbors']`, `uns['umap']`, `uns['leiden']`, `uns['hvg']`, `uns['outlier_thresholds']`; reference mapping's `uns['ingest']`, with its two density grids as arrays of two dimensions) | none: it holds no value a cell |
 | `uns.decomposition` | `uns[key]` | a mapping as scanpy writes `uns['pca']` (`variance`, `variance_ratio`, `params`), and for PCA `mean` (when centred) and `std` (when scaled), which scanpy's record does not keep: each gene's mean the values were centred by and the divisor they were scaled by, `float32`, one a gene of the axis, NaN outside the selection; written only with its `obsm.latent` | none: it holds no value a cell |
 | `obsm.components` | `obsm[key]` | a dense `float32` array of eigenvectors, one row a cell (`X_diffmap`, `DM_EigenVectors`) | a row of NaN |
 | `obsm.space` | `obsm[key]` | a dense `float32` array, one row a cell (`DM_EigenVectors_multiscaled`) | a row of NaN |
 | `obsm.table` | `obsm[key]` | a data frame of named `float32` columns, indexed by `obs_names` (`palantir_fate_probabilities`, a column a fate) | a row of NaN |
-| `varm.table` | `varm[key]` | a data frame of named `float32` columns, indexed by `var_names` (`gene_trends_<lineage>`, a column a bin named by its centre on the pseudotime) | NaN for a gene the method did not follow |
+| `varm.table` | `varm[key]` | a data frame of named `float32` columns, indexed by `var_names` (`gene_trends_<lineage>`, a column a bin named by its centre on the pseudotime; `decontX_ratio`, a column a sample's cluster) | NaN for a gene the method did not follow |
+| `layers.corrected` | `layers[key]` | the counts it is made of without their ambient RNA (`decontXcounts`), a `float32` matrix with the entries and the layout of that matrix (`X` or a layer); written only where the object holds those counts. Its cells' totals are `obs[<key>_total]`, an `obs.numbers` | the count as it is |
+| `layers.normalized` | `layers[key]` of the protein modality | the counts it is made of normalized by dsb (`dsb`), a dense `float32` matrix: `(ln(count + 10) − mean) / sd − slope · noise`, of `var[dsb_mean]`, `var[dsb_sd]`, `var[dsb_slope]` (`var.numbers`) and `obs[dsb_noise]` (`obs.numbers`); written only where the object holds those counts | none (NaN) |
 | `uns.eigenvalues` | `uns[key]` | an array of numbers (`diffmap_evals`, `DM_EigenValues`); written only with its `obsm.components` | none: it holds no value a cell |
 | `uns.cell` | `uns[key]` | one cell as its row on the object, counted from 0, a whole number (`iroot`, scanpy's value) | none |
 | `uns.cells` | `uns[key]` | cells as the object's names of them, an array of text (`palantir_waypoints`, `<condition>_enrichment_index`) | none |
+| `uns.table` | `uns[key]` | a data frame of rows of its own, its index their count from 0: columns of text, of the categories of its grouping as text, and of numbers (`liana_res`); follows its grouping, whose categories its text names | none |
 | `uns.abstraction` | `uns[key]` | a mapping as `sc.tl.paga` writes `uns['paga']` (`connectivities`, `connectivities_tree`, `groups`, `pos`); follows its grouping | none |
 | `uns.sizes` | `uns[key]` | an array of each group's cells (`<groups>_sizes`); follows its grouping | none |
 | `uns.hierarchy` | `uns[key]` | a mapping as `sc.tl.dendrogram` writes `uns['dendrogram_<groupby>']` (`linkage`, `groupby`, `use_rep`, `cor_method`, `linkage_method`, `categories_ordered`, `categories_idx_ordered`, `dendrogram_info`, `correlation_matrix`); follows its grouping | none |
+| `uns.pairs` | `uns[key]` | a mapping of square arrays, one row and one column each category (`<groupby>_nhood_enrichment`: squidpy's `zscore` and `count`, and `mean`, `sd`, `log2`), and `cells`, one number each; follows its grouping | none |
 
 An element of the cells holds a value for each cell of the file, the cells
 it was computed on from the result and the others as the last column says;
@@ -1047,9 +1247,12 @@ record with its `X_pca`, a diffusion map's eigenvalues with its eigenvectors)
 is left out when that one is, and a key the file holds that differs from a
 computed key only in letter case or Unicode form is never written over. An
 element by the categories of a labeling (`follows`: `uns['paga']`,
-`uns['<groups>_sizes']`) is written only where that column, as the apply
+`uns['<groups>_sizes']`, a table that names them) is written only where that column, as the apply
 leaves the object, holds those categories in order (a category the session
-renamed counting as itself, whichever apply of the session renamed it); otherwise it is not applied, with why. A session's
+renamed counting as itself, whichever apply of the session renamed it); otherwise it is not applied, with why. A table names each category
+as the column does once the apply is made, one the object holds from an earlier
+apply too: `uns['cellucid']['computed']` keeps with it, in its `follows`, the
+`columns` that name them. A session's
 computed element of that kind carries `labeling: {key, categories}` in its
 `literals`. A session names a cell by its original position; the writers
 place it as the object's row (`uns.cell`) or name (`uns.cells`).
@@ -1070,18 +1273,21 @@ The keys are scanpy's (`leiden`, `leiden_R`, `X_umap`, `connectivities`,
 `DM_EigenVectors_multiscaled`, `DM_EigenValues`, `palantir_pseudotime`,
 `palantir_entropy`, `palantir_fate_probabilities`, `palantir_waypoints`,
 `gene_trends_<lineage>`), so scanpy, scVelo, CellRank and Palantir read the
-result where they expect it. Size factors, which `sc.pp.normalize_total` keeps
+result where they expect it; ambient RNA's column and clusters are decontX's
+(`decontX_contamination`, `decontX_clusters`), and the hashtag samples Seurat's
+(`hash.ID`, `HTO_classification`, `HTO_classification.global`, `HTO_margin`). Size factors, which `sc.pp.normalize_total` keeps
 under any `key_added`, are `size_factor`. Where no package writes a key, the key names
 what the result is of, as scanpy names what is of a basis: `<basis>_quality`
-(`umap_quality` of `X_umap`), `<labels>_purity`, `<labels>_propagated`,
+(`umap_quality` of `X_umap`), `phase_agreement`, `<labels>_purity`, `<labels>_propagated`,
 `<labels>_vs_<reference>_agreement`, `<field>_lisi`,
 `<condition>_enrichment_logfc` ({doc}`Compute <../../web_app/h_analysis/14_compute_methods>`). A key the
 file already holds is never taken: a result computed on a file that stores
 `leiden` is `leiden_2`, and every key of a result of scanpy's fixed columns
 takes the number together (`total_counts_2`, `n_genes_by_counts_2`, …). A key that Cellucid did not write
 is never replaced by an apply; one an earlier apply wrote from another
-result is replaced only with `overwrite`; one the data holds from the same
-result already is left as it is (`unchanged`). The browser's copy plans the
+result, or from the same one by another version of a method, is replaced only
+with `overwrite`; one the data holds from the same
+result by the same version already is left as it is (`unchanged`). The browser's copy plans the
 same way: a person's **Save AnnData with this state…** replaces what an
 earlier apply or copy wrote (what is shown is what is saved), and
 `history.anndata.save` takes `overwrite` as the packages do. Opened again,
@@ -1100,15 +1306,72 @@ the first such key the file does not hold of its own (letter case folded).
 It is the record `sc.tl.rank_genes_groups(..., pts=True)` writes, read by
 `sc.get.rank_genes_groups_df` and `sc.pl.rank_genes_groups`: `params`
 (`groupby`, `reference`, `method` and `corr_method` in scanpy's words,
-`use_raw`, `layer` when the result read one); `names`, `scores`,
+`use_raw`, `layer` when the result read one; for Wilcoxon also
+`cellucid_pvals`, the convention its p-values and scores follow (`normal`, the
+default, `normal_tie` or `exact`), and `tie_correct`, whether ties count in the
+scores: false for `normal` alone); `names`, `scores`,
 `logfoldchanges`, `pvals` and `pvals_adj` as record arrays (`encoding-type`
 `rec-array`; one field a tested group, one row a gene, a group's tested genes
 by score, best first, then its untested genes with NaN; `names` fixed-width
 text `<U<n>`, `scores` and `logfoldchanges` `float32`, the p-values
 `float64`); and `pts` and `pts_rest` as data frames of the genes by the
-groups. cellucid-r writes the same record into `misc` / `metadata()`, its
-record arrays as data frames. Each written is recorded in
-`uns['cellucid']['analyses']`. A copy of a copy writes it again unchanged.
+groups. Both are left out, as scanpy leaves them out without `pts=True`, where a
+group cannot be a column's name in a file (`NK/T`, or two groups that differ only
+in letter case), and by cellucid-r where the result names a gene twice (an R data
+frame's row names name each gene once); the row's note says which. cellucid-r writes the same record into `misc` / `metadata()`, its
+record arrays as data frames. A copy of a copy writes it again unchanged.
+
+`params` stays what scanpy writes, and scanpy has no word there for the values
+it was given. A test of counts reads them normalized, then log1p, so the
+matrix in the file is not what was tested: each result written is recorded in
+`uns['cellucid']['analyses']` with the matrix and the values it read
+(`provenance`, above), and its row's note says them ("Tested on X normalized
+to 10,000, then log1p."). Two lines make those values, and scanpy's test of
+them gives the record again: its scores (to the rounding of 32-bit values), its
+ranking and its p-values. The example repeats a Wilcoxon result of `X` whose
+`cellucid_pvals` is `normal` or `normal_tie` (a t-test's `params` hold no
+`tie_correct`: leave that argument out). It does not repeat an `exact` one:
+scanpy has no exact test, and gives other scores, p-values and ranks on the same
+values. There the p-values are the exact test's and the scores the z of them.
+
+```python
+tested = cellucid.analyses_applied(adata)[0]["provenance"]["values"]
+params = adata.uns["rank_genes_groups"]["params"]
+
+again = adata.copy()
+sc.pp.normalize_total(again, target_sum=tested["target"]["sum"])  # layer=... for a layer
+sc.pp.log1p(again)
+sc.tl.rank_genes_groups(again, params["groupby"], reference=params["reference"],
+                        method=params["method"], tie_correct=params["tie_correct"], use_raw=False)
+```
+
+Where `tested["totals"]` names an obs column, the cells were scaled by its
+totals (a total over more genes than the matrix holds, for example), which
+`normalize_total` cannot be told: this line takes its place.
+
+```python
+again.X = scipy.sparse.diags(tested["target"]["sum"] / adata.obs[tested["totals"]].to_numpy()) @ adata.X
+```
+
+(enrichment-in-a-file)=
+**Enrichment results** are written by the three writers alike:
+`uns['enrichment']`, the next `enrichment_2`, …, the first such key the file
+does not hold of its own. scanpy has no record of one, so this is Cellucid's
+own, in types every reader of an AnnData has:
+
+| Part | Holds |
+|---|---|
+| `params` | `method` (`gsea`, `ora` or `ulm`), `source`, what it read (`markers`, `differential` or `programs`), with that result's obs column (`groupby`), its contrast (`contrast`, as text: `T cells vs B cells`) or the programs' key in `obsm` (`programs`: `X_cnmf`), and the options that decided the numbers: `rank_by`, `weight`, `first_draws`, `sample_size` and `seed` of a GSEA; `direction` and `background` of a gene list, with the filters its genes passed (`max_adj_p`, `min_log2fc`, `min_pct`, `max_pct_ref`; of a program, how many of its genes: `top_genes`); `min_size` and `max_size`, or `min_targets` of `ulm` |
+| `gene_sets`, or `network` for `ulm` | the library file: `name`, `sha256`, and of a file of the reference library `entry`, `version`, `license`, `license_url`, `source` and `citation`; and how many of its `genes` the data have (`genes_found`, and of those by an Ensembl identifier, by another name, ignoring case), with those they do not (`missing_genes`) |
+| `table` | a data frame, a row a group and set: `group` (of gene programs, the name of the program's column in `obsm`); `set`; the method's numbers; and `genes`, those that make it, `;` apart, by their `var` index names: a ranking's leading edge, the listed genes in the set, or the targets that pull a score its way |
+
+The numbers are the columns of the viewer's CSV: `size`, `es`, `nes`, `pval`,
+`padj` and `log2err` (`gsea`, with fgsea's meanings); `size`, `overlap`,
+`fold_enrichment`, `pval` and `padj` (`ora`); `size`, `score`, `pval` and `padj`
+(`ulm`). A group's sets stand strongest first, and a number there is none of (a
+set too few draws reached has no `nes`) is NaN. cellucid-r writes the same
+record into `misc` / `metadata()`. The names are one table the three writers
+read (`enrichment_record.json`).
 
 The gene-set columns follow one rule in the three apply writers: the name is
 `cellucid_gene_set__` and the set's name with each run of characters other
@@ -1153,7 +1416,7 @@ writes the Zarr forms from a multi-assay object
 | root attributes | `encoding-type` `MuData`, `encoding-version` `0.1.0`, `axis` `0`: the modalities share the cells. A MuData whose modalities share features (`axis` 1 or -1) is not a Cellucid-ready MuData. |
 | `.h5mu` user block | 512 bytes before the HDF5 signature, starting `MuData (format-version=0.1.0;creator=cellucid;...)` as mudata writes it. |
 | `obs` | The cells, one row each, unique names: the global `obs`. A column mudata copies from a modality (`<name>:<column>`) is not stored again; the viewer shows each modality's own columns under that name, missing where the modality did not measure the cell. |
-| `obsm` | The shared embeddings and vector fields, laid out as an AnnData's (§1); and mudata's per-modality masks: `obsm/<name>`, boolean `(n_cells, 1)`, which cells the modality measured (the viewer shows them as `<name>:measured`). A MuData may hold no embedding, at the root or in any modality: the masks are then all its `obsm` holds, and the viewer opens it with nothing drawn (§1). |
+| `obsm` | The shared embeddings and vector fields, laid out as an AnnData's (§1); and mudata's per-modality masks: `obsm/<name>`, boolean `(n_cells, 1)`, which cells the modality measured (the viewer shows them as `<name>:measured`). So no embedding may have a modality's name. A MuData may hold no embedding, at the root or in any modality: the masks are then all its `obsm` holds, and the viewer opens it with nothing drawn (§1). |
 | `obsp/connectivities` | The shared neighbor graph, with its record `uns['neighbors']`, as in an AnnData (§1). |
 | `uns['title']`, `uns['cellucid']` | At the root only, as in an AnnData (§2); `defaults` may name the `modality` the viewer opens on. |
 | `uns['<column>_colors']` | The global obs columns' colors at the root, a modality's own columns' in `mod/<name>/uns` (where Scanpy run on the modality keeps them; the viewer reads `<name>:<column>`'s there), as in an AnnData (§1). |
@@ -1170,6 +1433,15 @@ cells' `obs` (with every modality's columns), `obsm` (with every modality's
 arrays, `<name>:<key>`), and the `var` of the modality it opens on;
 `latentKey` names a root embedding or that of a modality that measured every
 cell.
+
+One modality written alone (`modalities=["rna"]`) is no MuData but an AnnData
+(§1), whose one `obs` holds the global columns and then the modality's own:
+each under its own name, or, where a global column has that name (letter case
+aside), as `<name>_<column>`, the viewer's `<name>:<column>` with the
+character §1 allows in no name replaced ({ref}`the names <one-modality-obs-names>`).
+An `obsm` array of a name the root has is `X_<name>_<basis>`. Its
+`uns['cellucid']` is the MuData's, by the names of this file and with no
+`modality`.
 
 `prepare()` writes the modalities one after the other and converts each
 modality's matrix only while it is written, so its memory beyond the MuData

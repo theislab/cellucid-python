@@ -23,10 +23,16 @@ import h5py
 import numpy as np
 import pandas as pd
 import pytest
+import zarr
+from _mudata_maps import write_column_maps
+from _png_images import png_of
+from _refusals import refused
 from scipy import sparse
 
 from cellucid._anndata_files import classify_anndata_path
+from cellucid._contracts import ArgumentError
 from cellucid._served_store import SERVED_PRIORITY_SEED, PriorityStore
+from cellucid._source_arrays import placement_map
 from cellucid.anndata_server import AnnDataServer
 from cellucid.prepare_data._priority import (
     ORIGINAL_POSITION_COLUMN,
@@ -45,7 +51,11 @@ def _order(n: int = N_CELLS) -> np.ndarray:
 
 
 def _dump(store: PriorityStore, folder: Path) -> Path:
-    """Every key of a served store, written as a Zarr folder (what the browser reads, key by key)."""
+    """Every key of a served store, written as a Zarr folder (what the browser reads, key by key), once its
+    matrices are laid out: a key of a file's matrix the worker has not counted yet is ``NotReady``, which the
+    browser waits out (``503``, ``Retry-After``), and the worker may not have run at all by the first such key
+    when other processes hold the CPUs."""
+    store.laid_out()
     for key in store.stored_keys():
         value = store.get(key)
         assert value is not None, key
@@ -110,7 +120,7 @@ def write_cell_ranger(path: Path, n_cells: int = N_CELLS, *, types: tuple[tuple[
         names = [f"{kind[:3]}{j}" for kind, count in types for j in range(count)]
         features.create_dataset("id", data=np.asarray([f"ID{j}" for j in range(n_features)], dtype="S8"))
         features.create_dataset("name", data=np.asarray(names, dtype="S8"))
-        features.create_dataset("feature_type", data=np.asarray([kind for kind, count in types for _ in range(count)], dtype="S20"))
+        features.create_dataset("feature_type", data=np.asarray([kind for kind, count in types for _ in range(count)], dtype=bytes))
         features.create_dataset("genome", data=np.asarray(["GRCh38"] * n_features, dtype="S6"))
         features.create_dataset("_all_tag_keys", data=np.asarray([b"genome"]))
     return cells
@@ -131,6 +141,27 @@ def write_outs(folder: Path, n_cells: int = N_CELLS, *, types: tuple[tuple[str, 
     clustering.parent.mkdir(parents=True)
     clustering.write_text("Barcode,Cluster\n" + "".join(f"{b},{c}\n" for b, c in zip(barcodes, clusters, strict=True)), encoding="utf-8")
     return cells, umap, clusters
+
+
+def write_xenium(folder: Path, n_cells: int = N_CELLS, *, table_name: str = "cells.csv.gz") -> tuple[sparse.csr_matrix, pd.DataFrame]:
+    """A Xenium region: the matrix of its genes and control probes, and the table of its cells, in an order of its own, the last cell not in it."""
+    folder.mkdir(parents=True)
+    cells = write_cell_ranger(folder / "cell_feature_matrix.h5", n_cells, types=(("Gene Expression", 12), ("Negative Control Probe", 4)))
+    rng = np.random.default_rng(9)
+    table = pd.DataFrame({
+        "cell_id": [f"AAAC{i:06d}-1" for i in range(n_cells)],
+        "x_centroid": rng.uniform(0, 900, n_cells),
+        "y_centroid": rng.uniform(0, 700, n_cells),
+        "nucleus_area": np.where(np.arange(n_cells) % 7 == 0, np.nan, rng.uniform(5, 40, n_cells)),
+        "segmentation_method": rng.choice(["Nucleus, expanded", "Boundary stain"], n_cells),
+    })
+    listed = table.iloc[rng.permutation(n_cells - 1)]
+    if table_name.endswith(".parquet"):
+        listed.to_parquet(folder / table_name, index=False)
+    else:
+        listed.to_csv(folder / table_name, index=False)
+    (folder / "experiment.xenium").write_text(json.dumps({"region_name": "Slide/1", "pixel_size": 0.2125}))
+    return cells, table.set_index("cell_id")
 
 
 def mudata_object(n_cells: int = N_CELLS, *, seed: int = 4, bare: bool = False):
@@ -168,8 +199,10 @@ def mudata_object(n_cells: int = N_CELLS, *, seed: int = 4, bare: bool = False):
 # =============================================================================
 
 
+@pytest.mark.parametrize("maps", ["numbers", "columns"])
 @pytest.mark.parametrize("container", ["h5mu", "zarr"])
-def test_a_mudata_file_is_served_in_priority_order(tmp_path: Path, container: str) -> None:
+def test_a_mudata_file_is_served_in_priority_order(tmp_path: Path, container: str, maps: str) -> None:
+    """A modality's map as one number per cell, or as the column mudata 0.3 before 0.3.9 writes."""
     mudata = pytest.importorskip("mudata")
     mdata = mudata_object(bare=True)
     path = tmp_path / ("data.h5mu" if container == "h5mu" else "data.zarr")
@@ -177,6 +210,8 @@ def test_a_mudata_file_is_served_in_priority_order(tmp_path: Path, container: st
         mdata.write_h5mu(path)
     else:
         mdata.write_zarr(path)
+    if maps == "columns":
+        write_column_maps(path)
     source = classify_anndata_path(path)
     store = PriorityStore.of_mudata_file(source)
     try:
@@ -188,6 +223,10 @@ def test_a_mudata_file_is_served_in_priority_order(tmp_path: Path, container: st
         assert [modalities[name].has_x for name in ("rna", "prot", "adt")] == [True, True, False]
     finally:
         store.close()
+    # Whatever the file holds, a map is served as one number per cell or gene.
+    stored = zarr.open_group(tmp_path / "served.zarr", mode="r")
+    assert {stored["obsmap"][name].shape for name in mdata.mod} == {(N_CELLS,)}
+    assert {stored["varmap"][name].shape for name in mdata.mod} == {(mdata.n_vars,)}
     order = _order()
     # The shared cells in priority order, their original positions named.
     assert list(served.obs_names) == list(mdata.obs_names[order])
@@ -208,7 +247,7 @@ def test_a_mudata_file_is_served_in_priority_order(tmp_path: Path, container: st
         x = modality.X.toarray() if sparse.issparse(modality.X) else modality.X
         expected = source_modality.X.toarray() if sparse.issparse(source_modality.X) else source_modality.X
         np.testing.assert_array_equal(x, expected[rows])
-        placed = np.asarray(served.obsmap[name])
+        placed = placement_map(served.obsmap[name])
         measured = np.flatnonzero(placed)
         assert np.array_equal(placed[measured], np.arange(1, len(rows) + 1))
         assert list(served.obs_names[measured]) == list(modality.obs_names)
@@ -327,6 +366,207 @@ def test_an_outs_folder_is_served_with_its_analysis_in_priority_order(tmp_path: 
     assert list(served.obs["gene_expression_graphclust"].astype(str)) == [str(c) for c in clusters[order]]
 
 
+@pytest.mark.parametrize("name", ["tissue_positions.csv", "tissue_positions_list.csv"])
+def test_a_space_ranger_folder_is_served_with_its_spots_where_they_are_on_the_tissue(tmp_path: Path, name: str) -> None:
+    """The values of scanpy's ``read_visium``: the pixel's column, then its row; ``_list`` has no header line."""
+    folder = tmp_path / "outs"
+    write_outs(folder)
+    pixels = np.random.default_rng(3).integers(100, 9000, (N_CELLS, 2))
+    lines = [f"AAAC{i:06d}-1,1,0,{i},{row},{column}" for i, (row, column) in enumerate(pixels.tolist())]
+    header = [] if "_list" in name else ["barcode,in_tissue,array_row,array_col,pxl_row_in_fullres,pxl_col_in_fullres"]
+    (folder / "spatial").mkdir()
+    # Every spot of the slide is listed, those off the tissue among them; the last one of the matrix is not.
+    (folder / "spatial" / name).write_text("\n".join([*header, "TTTT-1,0,0,0,5,6", *lines[-2::-1]]) + "\n", encoding="utf-8")
+    store = PriorityStore.of_cell_ranger(classify_anndata_path(folder))
+    try:
+        served = ad.read_zarr(_dump(store, tmp_path / "served.zarr"))
+    finally:
+        store.close()
+    expected = pixels[:, ::-1].astype(np.float64)
+    expected[-1] = np.nan
+    np.testing.assert_array_equal(served.obsm["spatial"], expected[_order()])
+    assert "X_umap" in served.obsm
+    places = {"in_tissue": np.ones(N_CELLS), "array_row": np.zeros(N_CELLS), "array_col": np.arange(N_CELLS, dtype=np.float64)}
+    for key, place in places.items():
+        place[-1] = np.nan
+        np.testing.assert_array_equal(served.obs[key].to_numpy(), place[_order()])
+
+
+def test_a_space_ranger_folder_is_served_with_the_pictures_of_its_slide(tmp_path: Path) -> None:
+    folder = tmp_path / "outs"
+    write_outs(folder)
+    with h5py.File(folder / "filtered_feature_bc_matrix.h5", "r+") as file:
+        file.attrs["library_ids"] = np.asarray([b"slide 1"])
+    (folder / "spatial").mkdir()
+    picture = np.random.default_rng(4).integers(0, 256, (30, 20, 3), dtype=np.uint8)
+    (folder / "spatial" / "tissue_hires_image.png").write_bytes(png_of(picture, kind=2, depth=8))
+    # Cut short: said, and the rest of the folder is served.
+    (folder / "spatial" / "tissue_lowres_image.png").write_bytes(png_of(picture, kind=2, depth=8)[:-40])
+    factors = {"spot_diameter_fullres": 89.5, "tissue_hires_scalef": 0.17}
+    (folder / "spatial" / "scalefactors_json.json").write_text(json.dumps(factors), encoding="utf-8")
+    store = PriorityStore.of_cell_ranger(classify_anndata_path(folder))
+    try:
+        ((note,), served) = store.notes, ad.read_zarr(_dump(store, tmp_path / "served.zarr"))
+    finally:
+        store.close()
+    assert (note.component, note.elements) == ("uns", ("uns['spatial']['slide 1']['images']['lowres']",))
+    assert "spatial/tissue_lowres_image.png ends before its last chunk" in note.text
+    slide = served.uns["spatial"]["slide 1"]
+    assert {key: float(value) for key, value in slide["scalefactors"].items()} == factors
+    assert list(slide["images"]) == ["hires"]
+    np.testing.assert_array_equal(slide["images"]["hires"], picture)
+
+    (folder / "spatial" / "scalefactors_json.json").write_text("[1, 2", encoding="utf-8")
+    with refused("file-layout-refused"):
+        PriorityStore.of_cell_ranger(classify_anndata_path(folder))
+
+
+def test_the_bins_of_a_visium_hd_slide_are_served_where_they_are(tmp_path: Path) -> None:
+    """Their table is Parquet, a row a bin of the whole slide, and the pixels are fractions."""
+    pytest.importorskip("pyarrow")
+    folder = tmp_path / "square_008um"
+    write_outs(folder)
+    pixels = np.random.default_rng(3).uniform(100, 9000, (N_CELLS, 2))
+    (folder / "spatial").mkdir()
+    pd.DataFrame({
+        "barcode": ["s_008um_00000_00000-1", *(f"AAAC{i:06d}-1" for i in range(N_CELLS))][::-1],
+        "in_tissue": np.asarray([0] + [1] * N_CELLS, dtype=np.uint8)[::-1],
+        "array_row": np.arange(N_CELLS, -1, -1, dtype=np.uint32),
+        "array_col": np.zeros(N_CELLS + 1, dtype=np.uint32),
+        "pxl_row_in_fullres": [0.5, *pixels[:, 0]][::-1],
+        "pxl_col_in_fullres": [0.5, *pixels[:, 1]][::-1],
+    }).to_parquet(folder / "spatial" / "tissue_positions.parquet", index=False)
+    store = PriorityStore.of_cell_ranger(classify_anndata_path(folder))
+    try:
+        served = ad.read_zarr(_dump(store, tmp_path / "served.zarr"))
+    finally:
+        store.close()
+    np.testing.assert_array_equal(served.obsm["spatial"], pixels[:, ::-1][_order()])
+    np.testing.assert_array_equal(served.obs["array_row"], (np.arange(N_CELLS) + 1)[_order()])
+    assert served.obs["in_tissue"].tolist() == [1] * N_CELLS
+
+
+def test_the_segmented_cells_of_a_slide_are_served_at_the_middle_of_their_outlines(tmp_path: Path) -> None:
+    folder = tmp_path / "segmented_outputs"
+    write_outs(folder)
+    with h5py.File(folder / "filtered_feature_bc_matrix.h5", "r+") as file:
+        del file["matrix/barcodes"]
+        file["matrix/barcodes"] = np.asarray([f"cellid_{i + 1:09d}-1".encode() for i in range(N_CELLS)])
+    (folder / "filtered_feature_bc_matrix.h5").rename(folder / "filtered_feature_cell_matrix.h5")
+    square = [[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]
+
+    def outline(cell: int) -> dict:
+        ring = [[x + 10 * cell, y + 7] for x, y in (square if cell % 2 else square[::-1])]
+        # The first with a hole: its right half without the middle.
+        rings = [ring, [[12, 8], [14, 8], [14, 10], [12, 10], [12, 8]]] if cell == 1 else [ring]
+        geometry = {"type": "Polygon", "coordinates": rings} if cell % 3 else {"type": "MultiPolygon", "coordinates": [rings]}
+        return {"type": "Feature", "geometry": geometry, "properties": {"cell_id": cell}}
+
+    # The last cell of the matrix has no outline; an outline is of no cell of the matrix.
+    features = [outline(cell) for cell in [*range(1, N_CELLS), N_CELLS + 5]]
+    (folder / "cell_segmentations.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": features}), encoding="utf-8")
+    store = PriorityStore.of_cell_ranger(classify_anndata_path(folder))
+    try:
+        served = ad.read_zarr(_dump(store, tmp_path / "served.zarr"))
+    finally:
+        store.close()
+    expected = np.column_stack([10.0 * np.arange(1, N_CELLS + 1) + 2, np.full(N_CELLS, 9.0)])
+    expected[0, 0] = 10 + (16 * 2 - 4 * 3) / 12
+    expected[-1] = np.nan
+    np.testing.assert_allclose(served.obsm["spatial"], expected[_order()], rtol=1e-12)
+
+    (folder / "cell_segmentations.geojson").write_text('{"features": [', encoding="utf-8")
+    with refused("file-layout-refused"):
+        PriorityStore.of_cell_ranger(classify_anndata_path(folder))
+
+
+def test_a_visium_hd_slide_is_refused_naming_the_folder_of_each_resolution(tmp_path: Path) -> None:
+    folders = [tmp_path / "outs" / "binned_outputs" / f"square_{size}um" for size in ("002", "008")]
+    for folder in folders:
+        write_outs(folder)
+    with pytest.raises(ArgumentError) as refusal:
+        PriorityStore.of_cell_ranger(classify_anndata_path(tmp_path / "outs"))
+    assert refusal.value.code == "folder-several-samples"
+    assert all(str(folder) in str(refusal.value) for folder in folders)
+
+
+@pytest.mark.parametrize("table_name", ["cells.csv.gz", "cells.csv", "cells.parquet"])
+def test_a_xenium_folder_is_served_with_its_cells_where_they_are_in_the_tissue(tmp_path: Path, table_name: str) -> None:
+    if table_name == "cells.parquet":
+        pytest.importorskip("pyarrow")
+    folder = tmp_path / "region"
+    cells, table = write_xenium(folder, table_name=table_name)
+    (folder / "morphology_focus").mkdir()
+    (folder / "morphology_focus" / "ch0000_dapi.ome.tif").write_bytes(b"II*\x00")
+    store = PriorityStore.of_cell_ranger(classify_anndata_path(folder))
+    try:
+        import mudata
+
+        served = mudata.read_zarr(_dump(store, tmp_path / "served.zarr"))
+        notes = store.notes
+    finally:
+        store.close()
+    order = _order()
+    listed = table.iloc[:-1].reindex(table.index[order])
+    np.testing.assert_array_equal(served.obsm["spatial"], listed[["x_centroid", "y_centroid"]].to_numpy(dtype=np.float64))
+    np.testing.assert_array_equal(served.obs["nucleus_area"], listed["nucleus_area"].to_numpy(dtype=np.float64))
+    assert list(served.obs["segmentation_method"].cat.categories) == ["Boundary stain", "Nucleus, expanded"]
+    assert served.obs["segmentation_method"].astype(object).where(served.obs["segmentation_method"].notna(), None).tolist() == listed["segmentation_method"].where(listed["segmentation_method"].notna(), None).tolist()
+    # Its unit is the micrometer, kept under the region's name.
+    assert served.uns["spatial"] == {"Slide_1": {"images": {}, "scalefactors": {"microns_per_pixel": 1.0}}}
+    # The control probes are no genes.
+    np.testing.assert_array_equal(served.mod["Gene Expression"].X.toarray(), cells.toarray()[order][:, :12])
+    assert set(served.mod) == {"Gene Expression", "Negative Control Probe"}
+    # The photograph is not read, which is said.
+    assert [(note.component, note.reason, note.elements) for note in notes] == [("uns", "values-not-stored", ("morphology_focus/ch0000_dapi.ome.tif",))]
+
+
+def test_a_xenium_table_without_the_places_of_the_cells_is_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "region"
+    _, table = write_xenium(folder)
+    table.drop(columns="x_centroid").to_csv(folder / "cells.csv.gz")
+    with refused("file-layout-refused"):
+        PriorityStore.of_cell_ranger(classify_anndata_path(folder))
+
+
+def test_a_parquet_table_is_read_by_the_types_it_states(tmp_path: Path) -> None:
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+
+    from cellucid._parquet import read_parquet_table
+
+    path = tmp_path / "cells.parquet"
+    pq.write_table(pa.table({
+        "cell_id": pa.array([1, 2, 3], pa.int32()),
+        "count": pa.array([4, None, 6], pa.uint32()),
+        "identifier": pa.array([2**60 + 1, 5, None], pa.int64()),
+        "drawn": pa.array([True, None, False]),
+        "batch": pa.array(["1", "", None]),
+    }), path)
+    table = read_parquet_table(path, "cells.parquet")
+    assert table["cell_id"].tolist() == ["1", "2", "3"]
+    np.testing.assert_array_equal(table["count"], [4.0, np.nan, 6.0])
+    held = {name: [None if pd.isna(value) else value for value in table[name].astype(object)] for name in ("identifier", "drawn", "batch")}
+    assert held == {"identifier": [str(2**60 + 1), "5", None], "drawn": ["true", None, "false"], "batch": ["1", None, None]}
+
+    path.write_bytes(path.read_bytes()[:-20])
+    with refused("file-layout-refused"):
+        read_parquet_table(path, "cells.parquet")
+
+
+def test_a_folder_of_several_runs_is_refused_naming_each(tmp_path: Path) -> None:
+    folder = tmp_path / "runs"
+    for sample in ("S1", "S2"):
+        write_outs(folder / sample / "outs")
+    with pytest.raises(ArgumentError) as refused:
+        PriorityStore.of_cell_ranger(classify_anndata_path(folder))
+    assert refused.value.code == "folder-several-samples"
+    assert str(folder / "S1" / "outs") in str(refused.value) and str(folder / "S2" / "outs") in str(refused.value)
+    # What lies below one run is part of it.
+    write_outs(folder / "S1" / "outs" / "earlier")
+    PriorityStore.of_cell_ranger(classify_anndata_path(folder / "S1" / "outs")).close()
+
+
 def test_several_feature_types_are_modalities_each_a_window_of_the_matrix(tmp_path: Path) -> None:
     mudata = pytest.importorskip("mudata")
     folder = tmp_path / "outs"
@@ -346,7 +586,7 @@ def test_several_feature_types_are_modalities_each_a_window_of_the_matrix(tmp_pa
     np.testing.assert_array_equal(served.mod["Antibody Capture"].X.toarray(), dense[:, 12:])
     assert list(served.mod["Antibody Capture"].var_names) == [f"Ant{j}" for j in range(4)]
     for name in served.mod:
-        assert np.array_equal(np.asarray(served.obsmap[name]), np.arange(1, N_CELLS + 1))
+        assert np.array_equal(placement_map(served.obsmap[name]), np.arange(1, N_CELLS + 1))
 
 
 def test_a_matrix_alone_is_served_with_an_empty_obsm(tmp_path: Path) -> None:
@@ -400,7 +640,7 @@ def test_cells_stored_unsorted_are_cut_into_feature_types_all_the_same(tmp_path:
 # =============================================================================
 
 
-@pytest.mark.parametrize("kind", ["loom", "tenx-outs", "h5mu"])
+@pytest.mark.parametrize("kind", ["loom", "tenx-outs", "xenium-outs", "h5mu"])
 def test_the_server_serves_a_foreign_file_through_the_store_in_priority_order(tmp_path: Path, kind: str) -> None:
     if kind == "loom":
         path = tmp_path / "data.loom"
@@ -408,6 +648,9 @@ def test_the_server_serves_a_foreign_file_through_the_store_in_priority_order(tm
     elif kind == "tenx-outs":
         path = tmp_path / "outs"
         write_outs(path)
+    elif kind == "xenium-outs":
+        path = tmp_path / "region"
+        write_xenium(path)
     else:
         pytest.importorskip("mudata")
         path = tmp_path / "data.h5mu"
@@ -416,10 +659,13 @@ def test_the_server_serves_a_foreign_file_through_the_store_in_priority_order(tm
     try:
         store = server._served.priority
         assert store is not None
-        expected_kind = "mudata-zarr" if kind == "h5mu" else "zarr"
+        expected_kind = "mudata-zarr" if kind in ("h5mu", "xenium-outs") else "zarr"
         assert server._served.kind == expected_kind
         document = server._datasets_document()["datasets"][0]
-        assert document["anndata"]["file"] == {"url": "_cellucid/anndata/d.zarr/", "kind": expected_kind, "layout": "folder"}
+        # A file has a version; nothing tells a folder's from a later one.
+        version = {} if path.is_dir() else {"version": store.version}
+        assert document["anndata"]["file"] == {"url": "_cellucid/anndata/d.zarr/", "kind": expected_kind, "layout": "folder", **version}
+        assert (store.version is None) == path.is_dir()
         # What the store holds is known before the browser opens it (the launch choices are checked).
         assert server.contents is not None and server.contents.n_obs == N_CELLS
         assert server.server_info["n_cells"] == N_CELLS

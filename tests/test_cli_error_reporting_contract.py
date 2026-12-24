@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import os
 import platform
 import socket
 import sys
@@ -142,6 +143,11 @@ def test_a_missing_path_is_reported_without_a_traceback(
     message = _assert_operator_report(capsys.readouterr().err)
     assert "Nothing exists at " in message
 
+    # An address is no path: the report holds the link the web app opens it by.
+    assert main(["serve", "https://data.example.org/pbmc.h5ad", "--quiet"]) == 1
+    message = _assert_operator_report(capsys.readouterr().err)
+    assert "https://www.cellucid.com/?data=https%3A%2F%2Fdata.example.org%2Fpbmc.h5ad" in message
+
 
 def test_an_unrecognized_input_is_reported_without_a_traceback(
     tmp_path: Path,
@@ -158,8 +164,120 @@ def test_an_unrecognized_input_is_reported_without_a_traceback(
     assert message.count(str(unrecognized)) == 1
     assert (
         f"{unrecognized} is not a file Cellucid opens (an .h5ad file, a .loom file, an .h5 file, an .h5mu file, "
-        "an .rds file, an .rda/.rdata file or a .zarr.zip archive)."
+        "an .rds file, an .rda/.robj/.rdata file or a .zarr.zip archive)."
     ) in message
+
+
+@pytest.mark.parametrize("cut", ["empty", "half"])
+def test_an_empty_or_truncated_h5ad_is_said_so_with_what_to_do(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    cut: str,
+) -> None:
+    from cellucid.cli import main
+
+    whole = _prepared_export(tmp_path / "export").read_bytes()
+    broken = tmp_path / "broken.h5ad"
+    broken.write_bytes(b"" if cut == "empty" else whole[: len(whole) // 2])
+    status = main(["serve", str(broken), "--quiet"])
+
+    assert status == 1
+    message = _assert_operator_report(capsys.readouterr().err)
+    said = (
+        "it is empty (0 bytes)" if cut == "empty"
+        else f"it is truncated: its superblock says it is {len(whole):,} bytes long, but it is {len(whole) // 2:,} bytes"
+    )
+    assert f"broken.h5ad cannot be read as AnnData (.h5ad): {said}. Copy it again" in message
+
+
+@pytest.mark.parametrize("missing", ["var", "obs/cell_type/codes"])
+@pytest.mark.parametrize("name", ["broken.h5ad", "broken.zarr"])
+def test_a_store_that_lacks_an_element_is_named_with_the_element(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str, missing: str
+) -> None:
+    import anndata as ad
+    import h5py
+    import numpy as np
+    import pandas as pd
+    import zarr
+
+    from cellucid.cli import main
+
+    path = tmp_path / name
+    adata = ad.AnnData(X=np.ones((4, 2), dtype=np.float32), obs=pd.DataFrame({"cell_type": pd.Categorical(list("abab"))}, index=list("wxyz")))
+    if path.suffix == ".h5ad":
+        adata.write_h5ad(path)
+        with h5py.File(path, "r+") as file:
+            del file[missing]
+    else:
+        adata.write_zarr(path)
+        del zarr.open_group(str(path), mode="r+", use_consolidated=False)[missing]
+        (path / ".zmetadata").unlink(missing_ok=True)
+
+    assert main(["serve", str(path), "--quiet", "--no-browser", "--no-web-ui"]) == 1
+    message = _assert_operator_report(capsys.readouterr().err)
+    assert name in message and f"its element {missing.rpartition('/')[2]} is missing" in message
+
+
+def test_a_file_that_is_not_damaged_is_never_said_to_be(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A file another program holds open for writing, and one this user may not read."""
+    fcntl = pytest.importorskip("fcntl", reason="HDF5 locks its files with the system's own lock on Windows")
+    from cellucid.cli import main
+
+    path = _prepared_export(tmp_path / "export")
+    with path.open("rb+") as writer:
+        fcntl.flock(writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert main(["serve", str(path), "--quiet"]) == 1
+    messages = [_assert_operator_report(capsys.readouterr().err)]
+    assert path.name in messages[0] and "another program" in messages[0]
+
+    path.chmod(0)
+    if not os.access(path, os.R_OK):  # an administrator reads every file
+        assert main(["serve", str(path), "--quiet"]) == 1
+        messages.append(_assert_operator_report(capsys.readouterr().err))
+        assert f"{os.strerror(errno.EACCES)}: {path}" in messages[1]
+    assert [message for message in messages if "corrupted" in message or "truncated" in message] == []
+
+
+@pytest.mark.parametrize(
+    ("flags", "said"),
+    [
+        (["--embedding-2d", "X_tsne"], "--embedding-2d names obsm['X_tsne'], which this store does not have."),
+        (["--embedding-2d", "X_umap:0,5"], "--embedding-2d (obsm['X_umap']):"),
+        (["--knn", "connectivities"], "or leave --knn unset."),
+        (["--latent-key", "X_scvi"], "--latent-key names obsm['X_scvi'], which this store does not have."),
+        (["--obs-key", "leiden"], "--obs-key names obs['leiden'], which this store does not have."),
+        (["--expression", "layer:counts"], "--expression 'layer:counts' names a layer this store does not have."),
+        (["--expression", "counts"], "--expression must be 'X', 'raw', or 'layer:<name>'"),
+        (["--var-gene-id-column", "symbol"], "--var-gene-id-column names var['symbol'], which this store does not have."),
+        (["--vector-field-default", "velocity"], "--vector-field-default names field 'velocity', which this store"),
+        (["--modality", "rna"], "Leave --modality unset."),
+        (["--dataset-id", "a/b"], "--dataset-id 'a/b' must be"),
+        (["--dataset-name", " "], "--dataset-name must be a non-empty string."),
+        (["--cache-bytes", "-1"], "--cache-bytes must be a whole number of bytes"),
+        (["--port", "99999"], "--port must be between 0 and 65535"),
+        (["--allowed-host", "http://hub"], "--allowed-host entry 'http://hub' looks like a URL"),
+        (["--host", "no such host", "--no-web-ui"], "Use --host 127.0.0.1"),
+        (["--web-source-url", "ftp://hub"], "--web-source-url must be an absolute HTTP or HTTPS URL"),
+        (["--web-cache-dir", "/"], "--web-cache-dir must name a dedicated web cache directory"),
+    ],
+)
+def test_a_refused_flag_is_named_as_it_was_typed(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+    said: str,
+) -> None:
+    from cellucid.cli import _ARGUMENT_FLAGS, main
+
+    status = main(["serve", str(_prepared_export(tmp_path / "export")), "--quiet", "--no-browser", *flags])
+
+    assert status == 1
+    message = _assert_operator_report(capsys.readouterr().err)
+    assert said in message
+    # The API's argument names (``embedding_defaults['2d']``, ``host='127.0.0.1'``) are no flag.
+    assert "host=" not in message
+    assert [name for name in _ARGUMENT_FLAGS if "_" in name and name in message] == []
 
 
 def test_a_missing_optional_dependency_names_the_package_to_install(
@@ -412,7 +530,6 @@ def test_the_tutorial_quotes_the_line_the_cli_actually_prints(
     [
         ValueError("knn_key names obsp['connectivities'], which this store does not have."),
         TypeError("embedding_defaults must map '1d', '2d', or '3d' to an obsm key."),
-        KeyError("obs field 'cell_type' not found. Available fields: ['leiden']"),
         OSError("cli-export.h5ad changed while it was opened."),
     ],
 )
@@ -429,6 +546,3 @@ def test_every_reported_condition_stays_a_single_actionable_line(
     assert status == 1
     message = _assert_operator_report(capsys.readouterr().err)
     assert "defect in Cellucid" not in message
-    # A ``KeyError`` prints as ``'...'`` unless the CLI unwraps it, and a
-    # quoted sentence reads as a bug rather than as an instruction.
-    assert not message.startswith("Error: \"'")

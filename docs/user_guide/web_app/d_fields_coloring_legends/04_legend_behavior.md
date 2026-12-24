@@ -17,7 +17,7 @@ The legend appears under:
 
 - **Coloring & filtering → Legend**
 
-It is hidden until you select an active field (categorical obs, continuous obs, or a gene).
+It is hidden until you select an active field (a categorical field, a numeric field or a gene).
 
 :::{note}
 The sidebar legend reflects the **currently active view** in multiview.
@@ -28,7 +28,7 @@ If you have multiple snapshots, click a panel to activate it before editing lege
 
 ## Categorical legend (checkboxes + swatches + category tools)
 
-You see a categorical legend when the active field is **Categorical obs**.
+You see a categorical legend when the active field is a categorical field.
 
 ### Anatomy of one category row
 
@@ -40,19 +40,34 @@ Each category row contains:
   only some of the category's cells ([below](#keep-only-some-cells-of-a-category-the-count))
 - optional tools: **rename** (pencil) and **delete** (trash)
 
+The label takes the row's whole width. The
+count and the tools show over the label's end while the pointer is over the
+row or the row holds the focus (Tab to it, or tap its name on a touch
+screen); a count that keeps only some of the category's cells always shows.
+In voting mode a row is two lines (the name, then its consensus and highlight
+button), and its count stays beside them.
+
 ```{figure} ../../../_static/screenshots/web_app/legend-categorical-clusters.png
 :alt: The categorical legend for clusters: the Show all and Hide all buttons above eight rows, each holding a checkbox, a color swatch, a label, a cell count, a rename pencil and a delete bin.
 :width: 488px
 
-One row, read left to right: **checkbox · swatch · label · count · rename ·
-delete**. The pencil renames the category; the bin merges it into
-`Unassigned` and does **not** delete any cells. The rows run in the field's
-own category order (see {doc}`03_color_by_behavior`).
+One row, read left to right, the pointer over it: **checkbox · swatch ·
+label · count · rename · delete**. The pencil renames the category; the bin merges it into
+`Unassigned` and does **not** delete any cells. The rows run in the
+[order of the categories](#the-order-of-categories).
 ```
+
+### Labels a model gave
+
+Under the field of cell types a model predicted ({ref}`compute-celltypist`) the legend says
+which one: `Predicted · Immune_All_Low`. Where the data holds under half of the genes the
+model reads, a second line says so: `Only 13% of its genes are here`. A figure's legend is titled with the same words, so
+a prediction does not leave the app as if it were checked. Rename or merge a
+label, and the labels are yours: the line goes, and Undo brings it back.
 
 ### Show all / Hide all
 
-Buttons at the top:
+Buttons in the **Legend** heading, in reach however far the list is scrolled:
 - **Show all**: checks all currently available categories
 - **Hide all**: unchecks all currently available categories
 
@@ -85,11 +100,104 @@ so: *Counted on the 240 of 1,200 cells open.*
 :alt: The clusters legend under a narrow S_score range filter: Alpha, Ductal, Ngn3 high EP and Ngn3 low EP stay ticked with small counts, while Beta, Delta, Epsilon and Pre-endocrine are grayed out with disabled checkboxes and read 0 cells.
 :width: 488px
 
-Two of the three count states at once: `0 cells` on four disabled rows, and
-plain counts on the four rows that still have cells. The third,
-`visible / available`, is printed only when the two numbers differ *and*
-available is above zero.
+Four rows with nothing left are disabled; the one under the pointer reads
+`0 cells`. A row that still has cells reads its plain count, and
+`visible / available` only when the two numbers differ *and* available is
+above zero.
 ```
+
+(choose-a-palette)=
+### Choose a palette
+
+The **Palette** menu above the categories draws every category
+in one palette, in the view in focus (each view keeps its own):
+
+- **Default**: the colors the field opens with (its file's, else Cellucid's);
+- **Cellucid**: Cellucid's own palette, even when the file brings colors;
+- **Okabe–Ito**, **Tol bright** and **Tol muted**: every two of their colors
+  stay apart for a red–green colorblind reader (Okabe–Ito without its black,
+  which a dark background hides);
+- **Tableau 10**: matplotlib's `tab10`.
+
+A palette recolors every category, one you colored by hand too. Past its last
+color it goes on around the color wheel, as Cellucid's does past its 66; the
+colors past the end are not chosen for colorblind readers. A category a field
+gains later takes the chosen palette's colors too: one more cells opened
+hold, a new `Unassigned`, a group that must step aside, a label a notebook's
+column pushed again adds, the new clusters of a refinement (Leiden restricted
+to some categories). A field an edit or a grouping makes, and a refinement,
+keep the palette's name, which their **Palette** menu shows.
+A palette is one step of the history, saved in a session as the colors it
+gave (so a session applied by `cellucid` in Python or R colors the column
+alike) and the palette's name, which the menu shows again. A figure draws
+the categories in the colors shown. The agent and a notebook choose one with
+the action `color.category.palette` ({doc}`../p_developer_docs/30_action_reference`).
+
+(small-groups-on-top)=
+### Small groups on top
+
+Where cells overlap, chance decides which lies on top, whatever their group
+({ref}`which-cell-lies-on-top`). A large group can therefore cover most of a
+small one, and a rare cell type can be on the map without being seen. **Small
+groups on top**, a switch above the categories, draws the groups from the largest to
+the smallest instead: each over every larger one.
+
+- It is off until you turn it on. It is set per field and per view, one step of
+  the history, and saved with the session.
+- A group's size is its number of open cells, so a filter does not change the
+  order. Missing values stay beneath every group.
+- A small group looks denser than its share of the cells where it lies over
+  others. Use the switch to find a group, not to judge how many cells it has.
+- In 3D a group shows over the larger ones on the same surface; a cell well in
+  front still hides what is behind it.
+- Figures (PNG, SVG, PDF and hybrid), kept views, the level of detail and the cell
+  found under the pointer follow it. The smoke cloud and density ink add up
+  their cells, so no cell lies over another and the switch changes nothing.
+- With more than 253 groups the largest ones are drawn together, beneath the
+  252 smallest.
+
+The agent and a notebook set it with the action `color.category.small-on-top`
+({doc}`../p_developer_docs/30_action_reference`).
+
+(the-order-of-categories)=
+### The order of categories
+
+The **Order** menu beside **Palette** says how the categories are listed:
+
+- **Default**: as the file stores them;
+- **By name**: A to Z, `T2` before `T10`;
+- **Most cells first**: by the open cells each holds;
+- **By hand…**: opens **Order categories**, one row a category. Drag a row by
+  its grip, or focus the grip and press the arrow keys. The buttons above the
+  rows start from one of the orders above, or reverse the one shown. **As
+  text** shows the names one a line: paste the order a paper or a script
+  uses. The categories you leave out follow in the order they had, and a name
+  the field does not have is said. **Apply** gives the order.
+
+The order belongs to the field, so there is one place to set it. Every place
+that lists the categories follows: the legend in every view, the figure's
+legend, the plots, tables and CSV files of the analyses, the groups to choose
+from, **Split by**, and what an agent reads. A result already shown is drawn
+again and not computed again. Nothing else changes: each cell keeps its
+category, and each category its color. An order taken from the data keeps its
+own: a dot plot by its dendrogram, bars by their counts. The plots under a
+result in Compute list the groups as its run found them, and
+{ref}`Sections in a grid <compute-arrange-sections>` lays the sections in the
+order listed when you press its **Run**; press it anew for another order.
+
+The first category of an order you made by hand is also what the others are compared with, in every analysis of
+two groups where you choose no reference. In the other orders the names say which it is
+({ref}`how it is chosen <which-group-is-the-reference>`).
+
+The order is one step of the history, and a session keeps it. A field you
+make from this one (a copy, a merge) starts with its order. An `.h5ad` of the
+highlighted cells and a field's CSV are written in it, so a plot made from
+them lists the categories so; a column the file marks as ordered keeps its
+own order there, because that order is part of its meaning. A session applied
+in Python or R, and a copy of the dataset, say the order and leave the
+column as it is, because the column's colors and the records about its groups are
+read by its own order. An agent and a notebook set it with the action
+`category.order` ({doc}`../p_developer_docs/30_action_reference`).
 
 ### Change a category color (swatch)
 
@@ -156,7 +264,8 @@ none), a **Missing** row under the categories counts them (`visible /
 available`) and shows or hides them with its checkbox. They are drawn in the
 neutral “None” gray. Hiding them is a filter like hiding a category: listed
 under **Filters**, applied whatever is colored, saved in sessions. The row is
-absent when every cell has a category.
+absent when every cell has a category. An exported figure that draws such cells
+lists them as **Missing** too, for a number's cells without a value as well.
 
 ### Categories with no name: (empty) and (blank)
 A category whose name is empty is shown as *(empty)*, and one made of spaces
@@ -176,7 +285,7 @@ Cellucid tries to keep the workflow safe by preserving originals.
 :::{important}
 Editing behavior depends on whether the current field is a **source field** or a **user-defined derived field**:
 
-- For source fields: destructive edits usually create a **new derived field** and move the original into **Deleted fields** (restorable).
+- For source fields: destructive edits usually create a **new derived field** and move the original into **Deleted fields** (restorable). The new field takes the original's place in every view, a kept view included, with that view's own colors and hidden categories; a view that never showed the original gives each category the color it has where you edited it, while neither was recolored.
 - For already derived fields: repeated edits typically happen **in place** (faster, less clutter).
 
 An edit in place changes the field in every view at once: a kept view that
@@ -186,22 +295,27 @@ colors and hidden categories for the categories it already had.
 
 :::{tip}
 To put several categories together at once (a lineage from cell types),
-use **Group** on the Categorical obs row instead of merging them one pair at
+use *Group categories…* ({ref}`new-field-from-this-one`) instead of merging them one pair at
 a time: it makes a new field of the groups in one step and leaves this one as
 it is ({ref}`group-categories-into-a-new-field`).
 :::
 
 ### A long category name
 
-Each category keeps one line in the sidebar, so a long name is cut with "…".
-Click (or tap) the name to see it whole; click it again, or anywhere else, to
-close it. Hovering shows it too, above the row's hint.
+Each category keeps one line in the sidebar, so a long name is cut with "…", and
+gives more room while the row shows its cell count and buttons.
+What is cut is what the names share: *Haematopoietic lineage, CD4 T (annotated
+2026)* and *Haematopoietic lineage, CD8 T (annotated 2026)* read
+*Haematopoi… CD4 T…* and *Haematopoi… CD8 T…*. A wider sidebar shows more of
+each. Every list of names in the app does the same, and so do a plot's axes.
+Point at the name (or tap it) to see it whole, or go to its checkbox with the
+keyboard ({ref}`names-shown-whole`).
 
 ### Rename a category
 
 Two ways:
 - click the pencil icon, or
-- double-click the category label
+- double-click the category label, or press `F2` on it
 
 Type the name and press {kbd}`Enter`, or click elsewhere; {kbd}`Escape` leaves
 it as it was. A name the rules below refuse is said on the box, which stays
@@ -218,7 +332,8 @@ label, a group of **Group**, a page's label in **Create categorical**):
 A label a dataset brings is shown as it is, whatever it holds.
 
 Each rename is one step of the history: **Undo** (`Ctrl+Z` / `⌘Z`) takes it
-back.
+back. An analysis or a Compute form set to the category stays set to it
+({ref}`a category you rename <analysis-names-followed>`).
 
 ### Merge categories (drag-and-drop)
 
@@ -227,8 +342,7 @@ To merge `A` into `B`:
 2) drop it onto the row for `B`
 3) confirm in the dialog
 
-Cellucid creates a merged bucket label like:
-- `merged A + B` (made unique if needed)
+The merged category is named by the two it holds, `A + B` (made unique if needed).
 
 The merged bucket color comes from the **dragged** category.
 
@@ -236,6 +350,11 @@ An agent (or a notebook, `merge_categories(..., label=...)`) merging `A` into
 `B` can name the merged category: given `label` `B`, the merged category
 keeps the name `B` (the color is still the dragged one's); without a label it
 is named as the drag names it.
+
+In a column you made, whose categories merge in place, a highlight of either
+category follows into the merged one: it holds the visible cells of both, except
+any you took out of it by hand. The same holds when you delete a category into an
+`Unassigned` that is highlighted.
 
 ### Delete a category label (merge into “Unassigned”)
 
@@ -245,16 +364,17 @@ This does not delete cells. It changes the category assignment by merging that c
 - `Unassigned` (a special catch-all bucket, made when the field has none; the
   same spelling **Create categorical** gives the cells on no page). An agent
   or a notebook can name another (`unassigned_label`). A new `Unassigned`
-  takes the palette color of its place when it can be told apart from the
-  categories' colors, else the next palette color that can: it never shares a
-  kept category's color.
+  takes the color of its place in the field's palette (the one chosen in
+  **Palette**, else Cellucid's) when it can be told apart from the
+  categories' colors, else the next color of that palette that can: it never
+  shares a kept category's color.
 
 Colors the app picks (a new `Unassigned`, a category a relabel adds, a
 group, the categories **Create categorical** adds beyond its pages, a new
 highlight page) are told apart by one rule: two colors closer than 0.08 in
 OKLab, a color space in which equal distances look equally different, are
 taken for one, and the next palette color that is far enough from all the
-others is used instead. Scanpy's default ten colors are all farther apart than
+others is used instead (of the palette chosen for the field, if one was). Scanpy's default ten colors are all farther apart than
 that. Colors you or a file chose are never changed by it; a file's categories
 keep the color of their place, so a share of the cells and all of them show
 one color.
@@ -273,7 +393,7 @@ confirmation says which of the two it does.
 ## Continuous legend (colorbar + palette + range sliders)
 
 You see a continuous legend when the active field is:
-- **Continuous obs**, or
+- a numeric field, or
 - **Gene expression**
 
 ### Color scale (palette / colormap)
@@ -282,17 +402,32 @@ At the top, you’ll see:
 - `Color scale (<ColormapName>)`
 - a gradient bar you can click
 - for a gene shown in transformed values, a line naming their units, as
-  `Values: log1p(norm.)` (`norm.`, `log1p` or `log1p(norm.)`; none for values
-  as stored or an obs field); its **(i)** says the values in full (a median
+  `Values: log1p(norm.)` (`norm.`, `log1p` or `log1p(norm.)`); for a gene of a
+  matrix of counts shown as stored, `Values: raw counts`; none for other values
+  as stored or an obs field. Its **(i)** says the values in full (a median
   target's number included) and where they are set (Data mapping › Expression
   values)
+- on `Values: raw counts`, when the file names each cell's total (an obs
+  column such as `total_counts` or `nCount_RNA`), a **Normalize + log** button:
+  one click shows every gene normalized to the cells' totals and log1p, as
+  Data mapping › Expression values does. It reads no gene, the totals being
+  in the file; without such a column the button is not offered, since
+  normalizing would first read every gene. A protein's button is **CLR**, its
+  centered log ratio within each cell, which reads every protein once, and
+  **DSB** beside it where the proteins have such values
+  ({ref}`values-of-proteins`). Shown in one of the two, a protein's legend
+  offers the other. Until the values are shown the button says
+  *Normalizing…* (cells still being added are waited for)
 
 Click the gradient bar to open the **colormap menu**, then click a palette to apply it.
+Each is matplotlib's colormap of that name, so a map drawn here and one drawn by
+scanpy with the same name give a value the same color (**Heat** and **Blue-Red**
+are Cellucid's own).
 
 The numbers under the bar are the scale's ends, written as every measured
 value in the app is: three significant figures, in scientific notation below
-0.01 and from 10,000 (`0.0123`, `1230`, `1.23e4`), the notation chosen after
-rounding (`9999.6` is `1e4`, never `10.0e3`). Exported figures write their
+0.01 and from a million (`0.0123`, `1,230`, `79,500`, `1.23e6`), the notation
+chosen after rounding (`999,600` is `1e6`). Exported figures write their
 color bars and axis ticks by the same rule (ticks with as many figures as
 tell them apart).
 
@@ -307,13 +442,18 @@ palette without opening the menu.
 
 Practical guidance:
 - Prefer **Viridis** / **Cividis** for scientific readability (especially colorblind-friendly workflows).
+- A result of Compute whose sign says something opens in **Coolwarm**, 0 in its
+  middle: an activity, a module score or a mean z-score, the cell cycle's two
+  scores, a condition's log fold change. Every other field opens in Viridis. The
+  palette you choose stays, for that field in that view.
 - Use diverging palettes (e.g., **RdBu**) only when your values have a meaningful “center” (like 0).
   A diverging palette (Coolwarm, Blue-Red, Spectral, RdYlBu, RdBu, PiYG,
   PRGn, BrBG, Seismic) on a linear scale whose range spans 0 is **centered at
   0**: the scale runs from −m to m, m the larger of |minimum| and |maximum|,
   so 0 is drawn in its neutral middle (z-scores, scores, fold changes). The
   legend says *Centered at 0* under the bar, and exported figures note it
-  under theirs. Over data of one sign, or with a sequential palette, the scale
+  under theirs. Where the numbers compare two conditions, the two ends say whose cells are
+  more there: *more control … more stimulated*. Over data of one sign, or with a sequential palette, the scale
   spans the data's own range.
 
 (gray-for-zero)=
@@ -323,26 +463,53 @@ Practical guidance:
 it. It is shown for a gene with no negative value (a scaled layer has none of
 this, nor has an obs field: a zero there is a value).
 
-- **Off** (the default): a gene's 0 is a value like any other and is drawn in
-  the color scale's lowest color.
-- **On**: the cells where the gene is 0 are drawn in the theme's neutral gray
-  (made from the background: a step darker than a light one, a step lighter
-  than a dark one), beneath the cells that express it, so the colors show
-  only where the gene is expressed.
+- **On** (the default: most cells of most genes are 0 and would hide the few
+  that express the gene): the cells where the gene is 0 are drawn in a gray made from the
+  background (a step darker than a light one, a step lighter than a dark one;
+  over a tissue's image, a step from the image's own color), beneath the cells
+  that express it, so the colors show only where the gene is expressed.
+- **Off**: a gene's 0 is a value like any other and is drawn in the color
+  scale's lowest color.
 - On a **log scale** a 0 has no logarithm and is gray either way; the switch is
   then grayed out and says so on hover.
 
+**The color scale starts later while the zeros are gray.** A cell with a little
+of the gene should be easier to see than a cell with none. So on a background
+where the first colors of a scale are fainter than the gray, the scale starts at
+its first color that stands out more: Magma and Viridis a little above their
+darkest on a dark background, Reds and Blues past their palest pink and blue on
+a light one. The numbers, the ticks and the range do not change, only the
+color the lowest value is drawn in, and the color bar shows the colors as drawn.
+A figure on a paper of its own starts its scale for that paper, so on white it
+can start elsewhere than on a dark screen.
+
+With Gray for zero off, and for every field where 0 is a value as any other (a
+score, a percentage, a signed number), the scale is whole. So it is in a dot
+plot, a heatmap and every other plot of an analysis, which have a color bar of
+their own.
+
+Two things stay as they are. The *end* of a scale is never moved, so Viridis'
+yellow is faint on a light background while the cells are drawn very small
+(choose another palette, or a larger point size). And a diverging palette is
+pale in its middle, where a value means neither of its two sides.
+
 It is per field, like the log scale and Rescale to range: each gene keeps its
 own setting, kept views and multiview keep the setting of the view it was set
-in, and a `.cellucid-session` saves it (only when it is on). Everything that
+in, and a `.cellucid-session` saves it (when it differs from the gene's
+default). Everything that
 draws the coloring follows it: 2D and 3D, smoke, kept and compared views,
-the cell info card's swatch, and exported figures (PNG, SVG and hybrid). A
+the cell info card's swatch, and exported figures (PNG, SVG, PDF and hybrid). A
 figure whose zeros are gray says **Gray: 0** under its color bar (with a gene
 sample, **Faded: not read · gray: 0**).
 
 ### Log scale toggle
 
 **Log color scale** changes the color mapping to log10 for positive values.
+It is on from the start for a gene shown as raw counts (the legend says
+**Values: raw counts**), whose few highest cells would leave every other one in
+the scale's darkest colors, and off for every other field. One click turns it
+off, and what you set stays with the gene; **Normalize + log** shows other
+values, and those are colored on a linear scale.
 
 Notes:
 - Zeros, negatives, and missing values render as neutral “None” gray.
@@ -357,6 +524,7 @@ Notes:
 - your current slider range (On).
 
 On is best for bringing out contrast in a filtered subset; Off is best for consistent cross-view comparisons.
+A color range that an agent, a notebook or an R session sets turns it on.
 
 ---
 
@@ -382,7 +550,7 @@ Behavior summary:
 
 Filtering notes:
 - `Live filtering` starts `On`. Turned off, it stays off for the page — for
-  every continuous field and gene, every view and palette — until you turn it
+  every numeric field and gene, every view and palette — until you turn it
   on again or reload the page. It is a way of working rather than something
   shown, so a `.cellucid-session` does not save it.
 - Missing (`NaN`) values are excluded when a numeric filter is active.
@@ -398,7 +566,7 @@ The complete filter inventory is in
 ### Outlier filter
 
 When the active field is a categorical field of the file, you’ll see, below
-**Show centroids**:
+the categories:
 - the **Outlier filter**: until a latent space is chosen, only its label,
   its (i) and one **Choose latent space** button; then the slider, with at
   most one short line under it saying what its first use reads (for example
@@ -409,9 +577,10 @@ See {doc}`03_color_by_behavior` for semantics and edge cases.
 
 ### Centroids (categorical fields only)
 
-When the active field is categorical, you’ll also see:
+When the active field is categorical, you’ll also see, side by side under the
+**Legend** heading:
 - **Show centroids**
-- **Show labels**
+- **Show labels**, and while they are shown **Label size** (8 to 40 px)
 
 These controls toggle additional overlays that summarize categories in the embedding.
 
@@ -425,6 +594,24 @@ cross-reference into a picture you can read directly — which is usually what
 you want in a figure.
 ```
 
+No label lies on another. A label that would moves aside, as little as it can, and
+a thin line leads to its cells when it stands away from them; the category with
+more cells is placed first. A label with no room waits until you zoom in or make
+the labels smaller. A name longer than about 45 letters, or than half of a small
+view, is cut where it is like the others; the legend has it whole. The labels find their places when the view comes to rest:
+while you turn or drag it each stays beside its cells, and then on the side it
+stood on where it still fits. A figure places its labels the same way at its own
+size, so there they may stand elsewhere.
+
+**Label size** is one size for the labels of every view: enlarge them for a
+projector or a lecture hall. A figure's labels follow it, from 6 pt at 11 px, while
+its **Auto text** is on. A session and the history keep it, and `label-size` sets
+it from Python, R or an agent (`viewer.setting_set(setting="label-size", value=24)`).
+
+A marker is shaded as the view's cells are: in 2D and 1D, where cells are flat,
+a disc of its category's legend color in a thin outline; in 3D, a lit sphere. A
+figure draws the same marker in every format.
+
 Where the centers come from:
 - a dataset's own categorical fields get each category's center computed in
   the browser from its codes and the cells' positions, once per embedding the
@@ -433,7 +620,8 @@ Where the centers come from:
   category, by duplicating a field — gets each category's center as the plain
   mean of its cells' positions in the embedding the view draws. Centers are
   computed when the field is made, for every embedding already loaded; an
-  embedding loaded later gets its centers when a view switches to it. Merging
+  embedding loaded later gets its centers the first time a view draws the
+  field on it. Merging
   or deleting its categories recomputes them, and a saved session stores the
   field's codes, from which its centers come back exactly where they were.
 

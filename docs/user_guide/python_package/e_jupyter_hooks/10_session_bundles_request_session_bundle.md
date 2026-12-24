@@ -3,7 +3,7 @@
 A session is the “durable artifact” for notebook reproducibility:
 - hooks/events are **live** and transient,
 - a `.cellucid-session` file is the viewer's **history**: every step a
-  person, an agent or a notebook took, the trackers and branches they made,
+  person, an agent or a notebook took, the histories and branches they made,
   and the state each step shows.
 
 This page documents the **no-download** workflow:
@@ -30,13 +30,15 @@ alike (R: `cellucid_request_session()`, then `cellucid_session_result()`):
 - `request = viewer.request_session()`, then `session = request.result()`
   (in a notebook, in the next cell)
 - `session.save("path/to/file.cellucid-session")`
-- `viewer.load_session(path)`: the other way, a saved session's trackers
-  added to the viewer's history
+- `viewer.load_session(path)`: the other way, a saved session's histories
+  added to the viewer's history; `path` is a file, or its web address
+- `viewer.replay_session(path)`: the steps of a session of any dataset, applied
+  again on the one the viewer shows
 
 ## What is a session?
 
-A session is a single binary file (`*.cellucid-session`, session format 4)
-written by the web app. It holds the dataset's history: its trackers (each an
+A session is a single binary file (`*.cellucid-session`, session format 5)
+written by the web app. It holds the dataset's history: its histories (each an
 independent tree of steps, with named branches), every step (which action it
 applied, with which parameters, who took it, its label), and the values of
 the viewer's state each step shows -- labels and categories, user-defined
@@ -46,14 +48,14 @@ notebook asks for.
 
 In Python, it is represented by {class}`~cellucid.CellucidSession`, read and
 checked whole when it is made (every chunk, array and value against its
-digest, every record against the history model). `session.tracker()` is the
-tracker the viewer showed (a {class}`~cellucid.history.Tracker`): its
+digest, every record against the history model). `session.history()` is the
+history the viewer showed (a {class}`~cellucid.history.History`): its
 `steps` table (one row per step: id, branch, label, who took it, when),
 `step(id).state()` (the state after any step), `branch(name)`, `turns`,
-`notes_table()`, `methods()` and `pseudocode()`; `session.trackers` lists
-every tracker -- see {doc}`../g_api_reference_coverage/api/sessions`. A file
-of session format 3, saved by an earlier Cellucid, is refused with the same
-sentence the web app gives; a file written by a newer Cellucid than the
+`notes_table()`, `methods()` and `pseudocode()`; `session.histories` lists
+every history -- see {doc}`../g_api_reference_coverage/api/sessions`. A file
+of another session format than 5 is refused with the sentence the web app
+gives; a file written by a newer Cellucid than the
 package is refused with "This session was written by a newer Cellucid (X)
 than this package reads (Y); update the cellucid package to read it."
 
@@ -71,7 +73,7 @@ request = viewer.request_session()
 
 ```python
 session = request.result()
-session.trackers
+session.histories
 ```
 
 `request.done` says whether the answer arrived. In a notebook widget the
@@ -87,7 +89,7 @@ You now have a Python object that points to a temp file on disk:
 
 ```python
 print(session.path)
-session.tracker().steps[["id", "branch", "label", "origin"]]
+session.history().steps[["id", "branch", "label", "origin"]]
 ```
 
 ### Step 3 — Save it somewhere persistent (recommended)
@@ -106,7 +108,7 @@ When you call `viewer.request_session()`:
    channel.
 2. Python sends a command to the viewer on its channel:
    - `{ "type": "requestSessionBundle", "requestId": "..." }`
-3. The viewer writes its history as a `.cellucid-session` file of format 4.
+3. The viewer writes its history as a `.cellucid-session` file of format 5.
 4. The viewer sends the bytes back on the same channel as one binary frame
    (header `{"type": "session_bundle", "requestId": "..."}`, then the file);
    in a notebook the widget carries it in pieces over the notebook's connection.
@@ -115,7 +117,8 @@ When you call `viewer.request_session()`:
 6. `request.result()` returns `CellucidSession(Path(path))`.
    If the viewer could not make the session, or the file is invalid, a
    `command_error` naming `requestSessionBundle` and the request arrives
-   instead and `result()` raises `RuntimeError` with its reason.
+   instead and `result()` raises {class}`~cellucid.ViewerError` with its reason,
+   `code` and `kind`.
 
 If the network drops while the request is pending, the viewer reopens its
 channel and sends the session on the new socket; the request still answers.
@@ -124,25 +127,42 @@ channel and sends the session on the new socket; the request still answers.
 
 `viewer.load_session(path)` sends a `.cellucid-session` file (or a
 {class}`~cellucid.CellucidSession`) to the viewer as one binary
-`load_session` command. Its trackers are added beside the person's own
+`load_session` command. Its histories are added beside the person's own
 (nothing of theirs is replaced), and the viewer shows the file's active
-tracker. The session must be of the dataset the viewer shows.
+history. The session must be of the dataset the viewer shows. One saved with a
+share of the cells open opens those cells first.
 
 ```python
 loading = viewer.load_session("my-session.cellucid-session")
+loading = viewer.load_session("https://example.org/figure2.cellucid-session")
 ```
 
+A session named by its web address (`https://`, or `http://`) is downloaded by
+Python, so a host that lets no web page read its files serves it too. Give the
+address of the file itself, not of the page that shows it. An address that gives
+no session raises {class}`~cellucid.SessionFileError` (`"session-address"`,
+`"session-download"`), which never repeats the address: it can hold a key. The viewer
+shows your object, so the session must be of its cells; to open a session *with
+its own dataset*, follow its link in the browser
+({ref}`a-link-that-opens-a-session`).
+
 ```python
-loading.result()   # {"tracker": {"id": ..., "name": ...}, "head": "s7"}
+loading.result()   # {"history": {"id": ..., "name": ...}, "head": "s7"}
 ```
 
 The viewer answers with a `session_loaded` event (and a `history_changed` of
 kind `loaded`), or with a `command_error`: `result()` then raises
-`RuntimeError` with the viewer's reason (another dataset's session, a damaged
-file). As with `request_session()`, a notebook widget hears the answer only
+{class}`~cellucid.ViewerError` with the viewer's reason (another dataset's session, a damaged
+file) and the `code` and `kind` it named, `"viewer-load-refused"` where it named none. As with `request_session()`, a notebook widget hears the answer only
 between cells; `loading.done` says whether it arrived and `loading.cancel()`
 stops waiting. R: `cellucid_load_session()`, then
 `cellucid_load_session_result()`.
+
+A session of another dataset is not loaded but replayed:
+`viewer.replay_session(path)` applies its steps again, by name, in a new history
+(R: `cellucid_replay_session()`). Its result has the `report` of every step too, and
+{func}`cellucid.replay` does it without a viewer of yours and writes the results into a
+folder ({ref}`history-replay-code`).
 
 ## Limits and performance
 

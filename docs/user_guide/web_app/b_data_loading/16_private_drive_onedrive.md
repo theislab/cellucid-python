@@ -379,7 +379,39 @@ revokes Google's token at Google; Microsoft offers no way for an app like
 Cellucid to revoke its own token, so the OneDrive sign-in is forgotten and its
 access token lapses within the hour. A sign-out the provider did not revoke is
 said in a notification. Any open file read with it asks to sign in again on
-its next read. To remove Cellucid's permission from your account as well:
+its next read, and with no network it no longer opens from what this browser
+keeps of it ({ref}`open-link-with-no-network`).
+
+(sign-out-kept-files)=
+### What this browser keeps of your files
+
+Cellucid keeps the parts it read of a file in this browser, so that it opens
+faster the next time ({ref}`stored-in-this-browser`). When you sign out it asks
+once whether to remove them, and says how much is kept and of how many files:
+
+- **Remove** takes everything kept of the files you opened with that sign-in:
+  parts read, whole downloads, converted copies, gene indexes, computed
+  results, what their links opened, and their entries in **My datasets**. If this
+  tab has one of them open, its link is forgotten first; if its dataset is on
+  screen, it closes, and the question says so. The files at Google or Microsoft
+  stay as they are.
+- **Keep** (Escape too) leaves everything. Remove it any time under **Session ›
+  Stored › Manage…**.
+
+Your work on those files is named before anything goes. Their saved states stay
+unless you tick **Also remove the saved states**. If the open file has steps this
+browser is not keeping (Autosave is off, for example), the question counts them and
+offers **Save first…**, which opens the Save dialog and removes nothing.
+
+Cellucid goes by how a file was last opened. A file that anyone with the link can
+read, opened without a sign-in, is not counted; the same file read with your
+sign-in is. If nothing is kept, there is no question. A file still opening when
+you sign out is not kept. What another open tab uses stays until that tab closes,
+and Cellucid says so.
+
+### Remove Cellucid's permission
+
+To remove Cellucid's permission from your account as well:
 
 - **Google:** [myaccount.google.com/permissions](https://myaccount.google.com/permissions)
   → Cellucid → **Delete all connections**.

@@ -7,8 +7,8 @@ The `cellucid-r` package writes single-cell data as a Cellucid-ready AnnData sto
 `cellucid-r/CONTRIBUTING.md`, in the
 [`cellucid-r`](https://github.com/theislab/cellucid-r) repository, is the
 **authoritative** guide for working on the R package: the development
-environment, `devtools::test()` / `devtools::check()`, how the hand-written
-`man/` pages and `NAMESPACE` are maintained, the design constraints, how to
+environment, `devtools::test()` / `devtools::check()`, how the `man/` pages and
+`NAMESPACE` are maintained, the design constraints, how to
 validate a store end-to-end, pull request rules, and troubleshooting. It
 ships beside the code it describes and is the file GitHub shows a contributor
 when they open an issue or a pull request, so it is kept self-sufficient.
@@ -25,8 +25,7 @@ documentation site:
 | How do I write or change an R page on this site? | this page, below |
 | Which URL form and version marker do I use across repositories? | {doc}`web_app` |
 
-The split is deliberate, not an oversight, and it is not a mirror that fell out
-of date. The documentation build tree contains only `cellucid-python`
+The split is deliberate. The documentation build tree contains only `cellucid-python`
 (`.readthedocs.yaml` clones no siblings and declares no submodules), so this
 page **cannot** `{include}` a file from the `cellucid-r` repository the way
 {doc}`python` includes `cellucid-python/CONTRIBUTING.md` from its own
@@ -35,13 +34,13 @@ repository boundary — which drifts, silently, because no build or test spans
 both repositories — and giving each file one audience and cross-linking. Each
 fact below has exactly one home.
 
-One consequence is worth stating plainly, because a previous revision of this
-page got it wrong in a way that would have broken a contributor's checkout: the
-R package runs **no documentation generator**. `man/*.Rd` and `NAMESPACE` are
-hand-written and authoritative, `R/` contains no roxygen comments, and
-`NAMESPACE` carries a `useDynLib()` registration that no generator would emit.
-Running `devtools::document()` there removes it. `cellucid-r/CONTRIBUTING.md`
-is where that workflow is specified; do not infer it from anywhere else.
+One consequence is worth stating plainly: the R package runs **no roxygen**.
+`R/` contains no roxygen comments, and `NAMESPACE` carries a `useDynLib()`
+registration that roxygen would not emit, so running `devtools::document()`
+there breaks it. The help pages and the `NAMESPACE` block of the viewer's
+actions are written by `tools/generate-actions.R` from the web app's action
+catalog; everything else in `man/` and `NAMESPACE` is hand-written.
+`cellucid-r/CONTRIBUTING.md` is where that workflow is specified.
 
 ---
 

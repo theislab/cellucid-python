@@ -1,4 +1,4 @@
-# Reference: session files (format 4)
+# Reference: session files (format 5)
 
 **Audience:** power users and developers  
 **Time:** 20–40 minutes
@@ -10,15 +10,15 @@
 
 ## File and framing
 
-**Share…** (under **State › Session**) downloads one binary file with the
+**Save…** (under **State › Session**) downloads one binary file with the
 `.cellucid-session` extension. It holds the history of the open dataset as
-the person chose it (`scope`, below): the trackers and branches ticked, each
+the person chose it (`scope`, below): the histories and branches ticked, each
 a tree of steps, and every value those steps refer to; or the current state
 only; or the steps only. Its
 framing is:
 
-1. the 19-byte ASCII signature `CELLUCID_SESSION/4\n`: the file kind and
-   its session format version, `4`;
+1. the 19-byte ASCII signature `CELLUCID_SESSION/5\n`: the file kind and
+   its session format version, `5`;
 2. `manifestByteLength` as an unsigned 32-bit little-endian integer;
 3. exactly that many UTF-8 JSON manifest bytes; and
 4. for each manifest chunk entry, in order, a 32-bit little-endian stored
@@ -29,32 +29,27 @@ A frame length is a u32, so the manifest and each stored chunk hold at most
 
 This release accepts exactly one session format, the one in the signature. A
 session of another format version is refused before anything else is read,
-naming it. One saved by an earlier Cellucid (format 3 held one state in
-per-feature chunks, not the history of the steps; formats 1 and 2 before it) is
-refused with *This session was saved by an earlier version of Cellucid (session
-format 3), which this version no longer reads: a session file now holds the
-history of every step (session format 4). It was not opened. Open it in the
-version of Cellucid that saved it, or re-create the session in this version.*;
-one saved by a newer Cellucid with *This session was saved by a newer version
-of Cellucid (session format 5), which this version cannot read. Open it in that
-version of Cellucid.* (each with its own format number). Any other file that
-does not start with `CELLUCID_SESSION/4\n` is refused with: *This file is not a
-Cellucid session file of format 4 (it does not start with
-CELLUCID_SESSION/4).*
+naming it: *This is a Cellucid session file of format 6, and this version of
+Cellucid reads session format 5. It was not opened. Open it in the version of
+Cellucid that saved it.* Any other file that
+does not start with `CELLUCID_SESSION/5\n` is refused with: *This file is not a
+Cellucid session file of format 5 (it does not start with
+CELLUCID_SESSION/5).*
 
 There may be no duplicate chunks, unlisted payload, truncated payload, or
 trailing bytes. Cellucid treats every file as untrusted input and checks the
 framing, manifest, chunk inventory, byte lengths, gzip streams, digests,
 hashes and dataset identity before reporting success; a file that breaks the
-format is refused as a damaged file, the notification's **Details** starting
-*This session file is damaged:* (framing faults: *Invalid session file*).
+format is refused as a damaged file, the reason behind the notification's (i)
+starting *This session file is damaged:* (framing faults: *Invalid session file*).
 
 ## Exact manifest
 
 The root has exactly `createdAt`, `app`, `actions`, `scope`,
-`datasetFingerprint`, `source`, `requires`, `chrome`, `activeTracker`,
-`trackers` and `chunks`, plus `cells` and `genes` when the session was saved on a subsample
-or with genes read for some of the open cells. `app` is what wrote it (the
+`datasetFingerprint`, `source`, `requires`, `chrome`, `activeHistory`,
+`histories` and `chunks`, plus `cells` and `genes` when the session was saved on a subsample
+or with genes read for some of the open cells, `computed` when a step names a
+result of Compute, and `stale` when a step is out of date. `app` is what wrote it (the
 Cellucid version and the SHA-256 of its action catalog), `actions` one stamp
 per action type and parameters version its steps use, and `scope` what the
 save or share chose ({doc}`../../python_package/g_api_reference_coverage/api/sessions`
@@ -65,13 +60,13 @@ is the web app's `assets/js/app/session/README.md` ("The file"), in the
 ```json
 {
   "createdAt": "2026-11-03T12:00:00.000Z",
-  "app": { "version": "0.9.7", "catalog": "<sha256 of the action catalog>" },
+  "app": { "version": "0.9.9", "catalog": "<sha256 of the action catalog>" },
   "actions": [
     { "type": "category.merge", "version": 1, "params": "<sha256 of its parameter schema>" }
   ],
   "scope": {
-    "trackers": ["t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10"],
-    "branches": [{ "tracker": "t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10", "branches": ["b0"] }],
+    "histories": ["t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10"],
+    "branches": [{ "history": "t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10", "branches": ["b0"] }],
     "content": "history", "results": "include", "notes": true, "chats": false,
     "journal": false, "times": "exact", "source": "full"
   },
@@ -111,8 +106,8 @@ is the web app's `assets/js/app/session/README.md` ("The file"), in the
   "source": { "kind": "sample", "dataset": "suo" },
   "requires": { "obs": ["cell_type", "organ"], "var": ["CD3E"] },
   "chrome": { "pressed": { "highlight-mode": "highlight-mode-lasso" } },
-  "activeTracker": "t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10",
-  "trackers": [
+  "activeHistory": "t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10",
+  "histories": [
     {
       "id": "t-0b7c6f0e-3c1a-4a52-9d1e-5f2b8c4a7e10",
       "name": "Annotation",
@@ -186,6 +181,9 @@ is the web app's `assets/js/app/session/README.md` ("The file"), in the
   "…", which the dataset that is open now does not have.* Genes are compared
   only when the session names genes the way the open dataset does (the same
   gene-name column and modality).
+- `citation` (present only when the dataset names one, and never in a file
+  shared by the dataset's name only) is how the dataset is to be cited, in one
+  line: a methods paragraph written from the file in Python or R quotes it.
 - `cells` (present only for a subsample) is the subsample's specification
   (`spec`), its kept original positions (`kept`, cell-set bytes in base64) and
   their digest; a load opens exactly those cells first. A manifest without
@@ -228,9 +226,28 @@ is the web app's `assets/js/app/session/README.md` ("The file"), in the
   embedding reference it is drawn over. Bindings are sorted by embedding key,
   columns, then key. The Python and R packages read the same shape; see
   {doc}`../../python_package/g_api_reference_coverage/api/sessions`.
-- `activeTracker` is the id of the tracker shown; it must be one of
-  `trackers`.
-- `trackers` lists every tracker: each is the history model's `Tracker`
+- `computed` (`{"results", "scopes", "genes"}`) lists every result of Compute the
+  file's steps name, with the arrays of its values (or null where the file
+  carries its recipe only), the cells each was computed on, and which genes the
+  values stored by gene are of (`genes`: for each gene axis such values lie on, `"X"`,
+  `"raw"`, `"mod/<modality>"` or `"mod/<modality>/raw"`, the digest of its gene
+  names in their order). Each names its
+  `id` (the SHA-256 of its recipe) and the `code` behind its values: every method
+  they were computed by, those of the results it read among them, each with the
+  version that ran (`"<method>:<16 hexadecimal digits>"`, sorted, a space between;
+  empty for an array a notebook pushed). The list is sorted by the two.
+  `scope.intermediates` is there, as `"include"`, only when the values of the
+  intermediates are in the file.
+- `library` is there only when the file carries a library file of the
+  person's own (gene sets, a network, interactions, a cell type model) that a step names: a list sorted by digest, each
+  `{"sha256", "kind", "file", "array"}`, its content one `array` chunk (UTF-8
+  text in the form Cellucid's library keeps that kind in). `scope.library` is
+  there, as `"leave-out"`, only when the person left them out.
+- `stale` lists the steps that are out of date at the step shown, each with
+  the step that made it so and why.
+- `activeHistory` is the id of the history shown; it must be one of
+  `histories`.
+- `histories` lists every history: each is the history model's `History`
   (`assets/js/app/history/model.js`, mirrored to Python and R as
   `history_model.schema.json`) with exactly `id`, `name`, `dataset` (the
   dataset it belongs to), `createdAt`, `by` (who started it), `start` (how:
@@ -253,22 +270,23 @@ Every chunk entry has exactly `id`, `kind`, `priority`, `codec`,
 
 | Chunk id | Kind (own keys) | Priority | Contains |
 |---|---|---|---|
-| `steps/<n>/<k>` | `steps` (`tracker`) | eager | a run of the n-th tracker's steps, in id order; the tracker lists its steps chunks, read in order as one list |
+| `steps/<n>/<k>` | `steps` (`history`) | eager | a run of the n-th history's steps, in id order; the history lists its steps chunks, read in order as one list |
 | `parts/<priority>/<k>` | `parts` | eager for what the values of the step shown name, else lazy | sub-values stored once (below) |
 | `array/<digest>` | `array` (`digest`, `encoding`) | eager for what the values of the step shown name, else lazy | one typed array, stored once however many values hold it |
 | `values/<priority>/<k>` | `values` | eager: the values of the step shown; lazy: every other value a step or a journal entry refers to | values, as skeletons |
-| `journal/<n>` | `journal` (`tracker`) | lazy | the n-th tracker's journal (Recently deleted), when included |
-| `chat/<n>/<m>` | `chat` (`tracker`, `conversation`) | lazy | a conversation kept with the n-th tracker, when included |
+| `journal/<n>` | `journal` (`history`) | lazy | the n-th history's journal (Recently deleted), when included |
+| `chat/<n>/<m>` | `chat` (`history`, `conversation`) | lazy | a conversation kept with the n-th history, when included |
+| `figure/<n>/<m>/<figure>` | `figure` (`history`, `conversation`, `figure`, `mimeType`) | lazy | the picture of a figure of that conversation |
 
 `priority` is `eager` or `lazy`. Every eager chunk comes before every lazy
 one, and within each priority the kinds come in the order of the table
-(`steps`, `parts`, `array`, `values`, `journal`, `chat`). `steps`, `parts` and
+(`steps`, `parts`, `array`, `values`, `journal`, `chat`, `figure`). `steps`, `parts` and
 `values` are JSON cut where their text passes 16 MiB: one list or map in
 several chunks, read back as one. `codec` is `gzip` (where gzip saves at least
 a sixteenth of the chunk's bytes) or `none` (stored as it is: `storedBytes`
 equals `uncompressedBytes`); each chunk is decompressed to exactly its
 `uncompressedBytes`. A file holds at least one eager `values` chunk, except a
-file of steps only, which holds none; each tracker names `steps` chunks of its
+file of steps only, which holds none; each history names `steps` chunks of its
 own. Unknown, missing, duplicate, unreferenced or reordered chunks, a value,
 part or array nothing refers to and a step referring to a value the file lacks
 are refused.
@@ -288,15 +306,15 @@ content hash of its value), `reads` (the hash of each input it read), `status`
 `outcome`, `coalesceKey`, `replayOf`, `squashed` (for a squashed step: why,
 how many steps it replaced, who acted and what they carried), `notes`,
 `bookmark` and `group`. `params` and `outcome` are skeletons, like values.
-Each tracker's steps must form one tree with one root, parents and children
+Each history's steps must form one tree with one root, parents and children
 agreeing, each branch one line from its fork step to its tip, and the step
 shown on the active branch's path; the full rules are the README's and
 `model.js`'s.
 
-The parts a step can change are the sixteen state domains, in the order a load
-puts them back: `cells`, `mapping`, `expression`, `field-overlays`, `gene-sets`, `views`,
+The parts a step can change are the eighteen state domains, in the order a load
+puts them back: `cells`, `computed`, `mapping`, `expression`, `field-overlays`, `gene-sets`, `views`,
 `active-field`, `filters`, `colors`, `visibility`, `highlights`, `camera`,
-`camera-path`, `settings`, `analysis`, `layout`
+`camera-path`, `settings`, `analysis`, `figure`, `layout`
 ({doc}`02_what_gets_saved_and_restored` says what each holds). The value of a
 part at a step is the `after` value of the nearest step on the way from the
 root that changed it, or the root's. A part this version does not have is
@@ -340,8 +358,8 @@ digest after it is decoded. A *uvarint* is an unsigned LEB128 integer.
 ## Exact dataset identity
 
 Before anything is put back, Cellucid checks, in order: the cell and gene
-counts, the dataset id, the data mapping, and the cell-order digest; then,
-under the session's own mapping, the `requires` field list. A dataset id,
+counts, the data mapping, and the cell-order digest; then,
+under the session's own mapping, the `requires` field list. A
 cell count, gene count, cell-order embedding, or cell-order digest that
 differs refuses the whole load. A data mapping may differ: a session whose
 embeddings or other choices (graph, modality, gene names, matrix, …) differ
@@ -357,10 +375,15 @@ format violation.
 
 This strict equality keeps a session's per-cell filters, fields and highlights
 from being attached to a different dataset, or to a re-ordered republication
-of the same one. The scalars are all preserved when a dataset is written again
-at the same id from re-sorted input, so `cellOrder` is what makes that case
-detectable. It is still your responsibility not to reuse the same identity for
-scientifically changed content that leaves the coordinates alone.
+of the same one. The dataset's id is recorded and not compared: the same file has
+another one opened from disk, by a link or from a server. The counts are
+preserved when a dataset is written again
+from re-sorted input, so `cellOrder` is what makes that case
+detectable. Content changed under the same coordinates is not refused: for the
+observation fields the session rests on, the load says which carry other
+values (`fieldValues`, a digest of each); expression values are not compared.
+It is still your responsibility not to reuse the same identity for
+scientifically changed content.
 
 ## Load order and outcome
 
@@ -371,17 +394,24 @@ A load is one awaited operation, all or nothing:
 3. the eager chunks are read and the step shown is put back, part by part in
    domain order, changing only the parts whose value differs; a part that
    cannot be put back is left as it was shown and the others go on;
-4. the lazy chunks are read while that step is shown; a new step waits; and
-5. the file's trackers are added beside the history's, and the load ends in
-   one notice reading **Session fully restored.**: titled **Loaded "…" beside
-   yours**, with **Undo**, when trackers of yours are beside them, else the
-   progress notification finishing as **Loaded**.
+4. the lazy chunks are read and checked whole once that step is back, or as
+   soon as it needs heavy work (a result the file left out made again from its
+   recipe, **Compute on open**), whichever comes first; a new step waits;
+5. the file's histories are added beside the history's and the one it showed is
+   in use, with its conversations and the pictures of their figures, before
+   that heavy work starts: the chat shows the shared conversation while the
+   page computes (each figure card says **Of step N · loading…**); and
+6. the load ends in one notice, its progress notification, reading **Session
+   fully restored**; when histories of yours are beside the file's, its (i) adds
+   **Loaded "…" beside yours** and it offers **Undo**. Where the cells carry
+   other values in fields the session rests on, it reads **Session restored.**
+   and names them.
 
 A part that could not be put back ends the load in **Session restored but
 for N parts** instead, naming each part (a part saved by another version of
 Cellucid is said as that), with each failure's words under **Details**. Any
 other failure, and **Cancel**, puts back what was shown and keeps the
-trackers there were. Starting a newer load cancels the older one, which is dismissed
+histories there were, even after the file's were shown in step 5. Starting a newer load cancels the older one, which is dismissed
 without a false failure or success. A camera path saved with **Autoplay** on
 starts once the load is done. The history kept in this browser
 ({doc}`../m_state_history/03_saved_states_and_autosave`) is read the same way
@@ -392,29 +422,31 @@ when you open a saved state.
 A catalog may name a SHA-256-pinned starting view for a dataset (the `session`
 entry of its catalog, such as `pancreas.cellucid-session`). Cellucid fetches
 it and puts it back by itself only through the catalog, as described in
-{doc}`04_official_sample_states`. It is a format-4 file with this profile,
+{doc}`04_official_sample_states`. It is a format-5 file with this profile,
 checked on the manifest before any chunk is read:
 
-- exactly one tracker, whose root is its step shown and its only step (no
+- exactly one history, whose root is its step shown and its only step (no
   step, no branch), with no conversation;
 - every chunk eager;
 - `source` is `null`, and there is no `cells` and no `genes`.
 
 Once its one step is read, its root must hold neither `cells` nor `layout`. It
-is put back without a step, before the dataset's first tracker starts, so the
+is put back without a step, before the dataset's first history starts, so the
 history starts from it; it applies to any subsample of its dataset (on a
 subsample the cell-order digest is not compared, as the catalog pins the
 file). Otherwise it goes through the same manifest checks, fingerprint
 comparison and `requires` check as any session, so it too must carry
 `cellOrder` and `dataMapping`.
 
-A shared session file becomes a starting view only once it is published:
-`trimToPublishedDefault` (in `assets/js/app/session/published-default.js` of
-the web app, used by `cellucid-datasets/scripts/publish_session_preset.mjs`)
-makes the head of the active tracker the one root, drops every step, and
-binds the fingerprint to the identity the catalog serves the dataset under. It
-refuses a capture whose steps made content (highlights, gene sets, a camera
-path, cells hidden one by one, field and category edits).
+**Save…** writes one with **Keep** on **Starting view**
+({ref}`own-catalog-starting-view`). Another session file becomes one only once
+it is published: `trimToPublishedDefault` (in
+`assets/js/app/session/published-default.js` of the web app, used by
+`cellucid-datasets/scripts/publish_session_preset.mjs`). Both make the head of
+the active history the one root, drop every step, and bind the fingerprint to
+the identity the catalog serves the dataset under. Both refuse content a person
+made (highlights, gene sets, a camera path, cells hidden one by one, field and
+category edits).
 
 ## Implementation pointers
 

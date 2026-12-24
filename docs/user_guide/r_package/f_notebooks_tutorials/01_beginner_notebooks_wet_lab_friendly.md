@@ -62,8 +62,8 @@ file.size(path)
 ## Step 3 — Open it
 
 1. Go to <https://www.cellucid.com>.
-2. In the **Session** panel, under **File or folder**, click **Open…**, then
-   **File…**.
+2. Press **Open a file…** in the window it begins with (with a dataset open:
+   **Session › Open data › Open… › File…**).
 3. Choose the file printed in Step 2.
 
 Color the cells by `cluster`, `condition` or `quality` from the field list.

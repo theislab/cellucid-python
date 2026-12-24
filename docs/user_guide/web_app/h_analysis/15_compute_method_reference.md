@@ -11,7 +11,7 @@ first when one is missing, the keys it writes, the numbers its result answers, w
 same, where its results differ from what it stands for, and what to cite. What each method is for,
 and how to read its result, is {doc}`14_compute_methods`.
 
-Compute offers 28 methods. Each is one action (`compute.<method>`): the same thing whether a
+Compute offers 52 methods. Each is one action (`compute.<method>`): the same thing whether a
 person runs it from the Analysis panel, an agent calls its tool, or a Python or R viewer calls its
 method, and one step of the history either way ({doc}`../p_developer_docs/30_action_reference`).
 
@@ -19,16 +19,30 @@ method, and one step of the history either way ({doc}`../p_developer_docs/30_act
 |---|---|---|---|
 | Prepare | {ref}`QC metrics <compute-reference-qc-metrics>` | `sc.pp.calculate_qc_metrics` | `compute.qc-metrics` |
 | Prepare | {ref}`QC flags <compute-reference-qc-flags>` | `Single-cell best practices, quality control` | `compute.qc-flags` |
+| Prepare | {ref}`Doublets <compute-reference-scrublet>` | `sc.pp.scrublet` | `compute.scrublet` |
 | Prepare | {ref}`Size factors <compute-reference-normalize-total>` | `sc.pp.normalize_total` | `compute.normalize-total` |
+| Prepare | {ref}`DSB <compute-reference-dsb>` | `dsb::DSBNormalizeProtein` | `compute.dsb` |
 | Prepare | {ref}`Gene selection <compute-reference-highly-variable-genes>` | `scry::devianceFeatureSelection` on counts, `sc.pp.highly_variable_genes` on a matrix that is not counts | `compute.highly-variable-genes` |
 | Prepare | {ref}`PCA <compute-reference-pca>` | `sc.pp.pca` | `compute.pca` |
+| Integration | {ref}`Harmony <compute-reference-harmony>` | `harmonypy.run_harmony` | `compute.harmony` |
+| Integration | {ref}`BBKNN <compute-reference-bbknn>` | `bbknn.bbknn` | `compute.bbknn` |
+| Integration | {ref}`ComBat <compute-reference-combat>` | `sc.pp.combat` | `compute.combat` |
 | Neighbors and embeddings | {ref}`Neighbors <compute-reference-neighbors>` | `sc.pp.neighbors` | `compute.neighbors` |
+| Neighbors and embeddings | {ref}`Weighted neighbors <compute-reference-weighted-neighbors>` | `Seurat::FindMultiModalNeighbors` | `compute.weighted-neighbors` |
 | Neighbors and embeddings | {ref}`UMAP <compute-reference-umap>` | `sc.tl.umap` | `compute.umap` |
 | Neighbors and embeddings | {ref}`t-SNE <compute-reference-tsne>` | `sc.tl.tsne` | `compute.tsne` |
 | Neighbors and embeddings | {ref}`ForceAtlas2 <compute-reference-draw-graph>` | `sc.tl.draw_graph` | `compute.draw-graph` |
+| Neighbors and embeddings | {ref}`Two values as axes <compute-reference-value-axes>` | `np.column_stack` | `compute.value-axes` |
 | Neighbors and embeddings | {ref}`Density <compute-reference-embedding-density>` | `sc.tl.embedding_density` | `compute.embedding-density` |
 | Neighbors and embeddings | {ref}`Diffusion map <compute-reference-diffmap>` | `sc.tl.diffmap` | `compute.diffmap` |
 | Neighbors and embeddings | {ref}`Palantir map <compute-reference-palantir-diffmap>` | `palantir.utils.run_diffusion_maps` | `compute.palantir-diffmap` |
+| Tissue | {ref}`Tissue neighbors <compute-reference-tissue-neighbors>` | `sq.gr.spatial_neighbors_knn` | `compute.tissue-neighbors` |
+| Tissue | {ref}`Neighborhood enrichment <compute-reference-neighborhood-enrichment>` | `sq.gr.nhood_enrichment` | `compute.neighborhood-enrichment` |
+| Tissue | {ref}`Co-occurrence <compute-reference-co-occurrence>` | `sq.gr.co_occurrence` | `compute.co-occurrence` |
+| Tissue | {ref}`Neighborhood change <compute-reference-neighborhood-change>` | `limma::eBayes` | `compute.neighborhood-change` |
+| Tissue | {ref}`Spatially variable genes <compute-reference-spatial-genes>` | `sq.gr.spatial_autocorr` | `compute.spatial-genes` |
+| Tissue | {ref}`Niches <compute-reference-niches>` | `sklearn.cluster.KMeans` | `compute.niches` |
+| Tissue | {ref}`Sections in a grid <compute-reference-arrange-sections>` | `np.divmod` | `compute.arrange-sections` |
 | Clustering | {ref}`Leiden <compute-reference-leiden>` | `sc.tl.leiden` | `compute.leiden` |
 | Clustering | {ref}`Dendrogram <compute-reference-dendrogram>` | `sc.tl.dendrogram` | `compute.dendrogram` |
 | Clustering | {ref}`Propagation <compute-reference-label-propagation>` | `sklearn.semi_supervised.LabelSpreading` | `compute.label-propagation` |
@@ -37,24 +51,36 @@ method, and one step of the history either way ({doc}`../p_developer_docs/30_act
 | Trajectory | {ref}`PAGA <compute-reference-paga>` | `sc.tl.paga` | `compute.paga` |
 | Trajectory | {ref}`Palantir <compute-reference-palantir>` | `palantir.core.run_palantir` | `compute.palantir` |
 | Trajectory | {ref}`Gene trends <compute-reference-gene-trends>` | `palantir.presults.compute_gene_trends` | `compute.gene-trends` |
+| Trajectory | {ref}`RNA velocity <compute-reference-velocity>` | `scv.tl.velocity` | `compute.velocity` |
+| Trajectory | {ref}`Velocity fates <compute-reference-velocity-fates>` | `cr.estimators.GPCCA` | `compute.velocity-fates` |
 | Scores | {ref}`Gene score <compute-reference-score-genes>` | `sc.tl.score_genes` | `compute.score-genes` |
 | Scores | {ref}`Cell cycle <compute-reference-score-genes-cell-cycle>` | `sc.tl.score_genes_cell_cycle` | `compute.score-genes-cell-cycle` |
-| Quality | {ref}`Doublets <compute-reference-scrublet>` | `sc.pp.scrublet` | `compute.scrublet` |
+| Scores | {ref}`Activity <compute-reference-ulm>` | `dc.mt.ulm` | `compute.ulm` |
+| Scores | {ref}`Copy number <compute-reference-copy-number>` | `cnv.tl.infercnv` | `compute.copy-number` |
+| Scores | {ref}`Gene programs <compute-reference-gene-programs>` | `cnmf.cNMF` | `compute.gene-programs` |
+| Quality | {ref}`Hashtag samples <compute-reference-hashtags>` | `Seurat::HTODemux` | `compute.hashtags` |
+| Quality | {ref}`Ambient RNA <compute-reference-decontx>` | `decontX::decontX` | `compute.decontx` |
 | Quality | {ref}`Layout quality <compute-reference-layout-quality>` | `sklearn.neighbors.NearestNeighbors` | `compute.layout-quality` |
 | Quality | {ref}`Label purity <compute-reference-label-purity>` | `np.bincount` | `compute.label-purity` |
 | Quality | {ref}`Batch mixing <compute-reference-batch-mixing>` | `scib.metrics.ilisi_graph` | `compute.batch-mixing` |
 | Conditions | {ref}`Enrichment <compute-reference-condition-enrichment>` | `miloR::testNhoods` | `compute.condition-enrichment` |
-| Reference mapping | {ref}`Reference mapping <compute-reference-ingest>` | `sc.tl.ingest` | `compute.ingest` |
+| Perturbation | {ref}`Perturbation strength <compute-reference-edistance>` | `pt.tl.DistanceTest` | `compute.edistance` |
+| Perturbation | {ref}`Perturbed cells <compute-reference-mixscape>` | `pt.tl.Mixscape` | `compute.mixscape` |
+| Cell types | {ref}`Cell type prediction <compute-reference-celltypist>` | `celltypist.annotate` | `compute.celltypist` |
+| Cell types | {ref}`Reference mapping <compute-reference-ingest>` | `sc.tl.ingest` | `compute.ingest` |
+| Ligand-receptor | {ref}`Ligand-receptor <compute-reference-liana>` | `li.mt.rank_aggregate` | `compute.liana` |
 
 (compute-reference-shared)=
-## Options every method has
+## Options methods share
+
+Every method has each of these, but `show`: a method that writes nothing a view shows has no use for it.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `cells` | Cells | All open cells | `"all"`, `"visible"`, `"page:<page name>"`, or `{field, categories}` | Shown | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. The other cells get no value: a missing label, no position, no edge. |
-| `key_added` | Name | The method's usual name | Text, or nothing | More options | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. |
-| `if_exists` | When the key exists | Replace it | `replace` (Replace it), `keep` (Keep both) | More options | What happens when an earlier computed result has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). |
-| `show` | Show when done | Off | On or off | Shown | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. |
+| `cells` | Cells | Automatic: the visible cells while the view hides any, else every open cell | `"auto"`, `"all"`, `"visible"`, `"page:<page name>"`, or `{field, categories}` | Shown | The cells it is computed on: every open cell, the cells the view in focus shows, a highlight page, or some categories of a field. What is hidden is not computed: while the view hides cells, Automatic takes the cells shown, and a page or categories the cells shown of them; All open cells takes the hidden ones too. The line above Run says how many cells that is, and the step names the choice it took. The other cells get no value: a missing label, no position, no edge. |
+| `key_added` | Name | The method's usual name | Text, or nothing | More options | The name the result is written under. For a method scanpy names with key_added (neighbors, Leiden, UMAP, PCA) it is that name; for one that writes scanpy's fixed columns (QC metrics, QC flags, gene selection) it is a suffix every column takes (total_counts_raw). A name the file stores is never replaced: the usual name then gets a number, every key of the result together (leiden_2, total_counts_2), and a name you typed is refused with one that is free. Nor is one a result of another method has: this result then gets the number, and says so. |
+| `if_exists` | When the key exists | Replace it | `replace` (Replace it), `keep` (Keep both) | More options | What happens when an earlier result of the same method has the name. Replace it: the earlier one leaves with this step, and Undo brings it back. Keep both: this one gets the next free number (leiden_2). |
+| `show` | Show when done | Off | On or off | Shown | Show the result in the view in focus once it is computed: color by the new field (a result's first, where it writes several), show the new embedding, draw the new graph or arrows. If you do something else in the view meanwhile, the result is added without being shown, and its notification and its row in Computed offer Show. Without it the result is added to the dataset and nothing shown changes. |
 
 (compute-reference-structures)=
 ## What a method writes
@@ -65,22 +91,27 @@ is written onto it (a saved AnnData, an object in Python or R).
 
 | Structure | In | Stored as | Once computed | A cell it was not computed on |
 |---|---|---|---|---|
-| `obs.labels` | `obs` | A categorical column: one code a cell, and the categories in order. | A field of the cells; when asked to show it, the view in focus is colored by it. | No value: the column's missing value (a categorical's code -1). |
-| `obs.numbers` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A field of the cells; when asked to show it, the view in focus is colored by it. | Not a number: a column's value, or a row of NaN. |
-| `obs.counts` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A field of the cells; when asked to show it, the view in focus is colored by it. | A value under the column's mask (its nullable kind). |
-| `obs.flags` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A field of the cells; when asked to show it, the view in focus is colored by it. | A value under the column's mask (its nullable kind). |
+| `obs.labels` | `obs` | A categorical column: one code a cell, and the categories in order. | A field of the cells (a table: a field a column); when asked to show it, the view in focus is colored by it (a table: by its first column). | No value: the column's missing value (a categorical's code -1). |
+| `obs.numbers` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A field of the cells (a table: a field a column); when asked to show it, the view in focus is colored by it (a table: by its first column). | Not a number: a column's value, or a row of NaN. |
+| `obs.counts` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A field of the cells (a table: a field a column); when asked to show it, the view in focus is colored by it (a table: by its first column). | A value under the column's mask (its nullable kind). |
+| `obs.flags` | `obs` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A field of the cells (a table: a field a column); when asked to show it, the view in focus is colored by it (a table: by its first column). | A value under the column's mask (its nullable kind). |
 | `var.numbers` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
+| `var.ranking` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | When asked to show it, the view in focus is colored by the gene that is highest in it, where the data mapping reads these genes. | It holds no value a cell. |
 | `var.selection` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | The data mapping's highly variable genes when it names none on this gene axis, or when asked to show. | It holds no value a cell. |
 | `var.flags` | `var` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
 | `obsm.embedding` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Enabled in the data mapping as an embedding; when asked to show it (or when the dataset shows none), the view in focus shows it. | Not a number: a column's value, or a row of NaN. |
 | `obsm.latent` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | The data mapping's latent space when it names none. | Not a number: a column's value, or a row of NaN. |
 | `obsm.components` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | When asked to show it, enabled in the data mapping as an embedding of its components from the second on (the first is the stationary one), and the view in focus shows it. | Not a number: a column's value, or a row of NaN. |
 | `obsm.space` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | Not a number: a column's value, or a row of NaN. |
-| `obsm.table` | `obsm` | A data frame: named columns of float32, one row a cell or a gene, its index the object's names of them. | Nothing shown changes. | Not a number: a column's value, or a row of NaN. |
+| `obsm.vectors` | `obsm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | A vector field of the data mapping, bound to the embedding it was drawn on; when asked to show it, the view in focus shows that embedding with the arrows over it, and keeps its colors. | Not a number: a column's value, or a row of NaN. |
+| `obsm.table` | `obsm` | A data frame. On the cells or the genes: named columns of float32, one row each, its index the object's names of them. In uns: rows of its own, its index their count from 0, its columns numbers or text. | A field of the cells (a table: a field a column); when asked to show it, the view in focus is colored by it (a table: by its first column). | Not a number: a column's value, or a row of NaN. |
 | `varm.loadings` | `varm` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
-| `varm.table` | `varm` | A data frame: named columns of float32, one row a cell or a gene, its index the object's names of them. | Nothing shown changes. | It holds no value a cell. |
+| `varm.table` | `varm` | A data frame. On the cells or the genes: named columns of float32, one row each, its index the object's names of them. In uns: rows of its own, its index their count from 0, its columns numbers or text. | Nothing shown changes. | It holds no value a cell. |
 | `obsp.connectivities` | `obsp` | A sparse matrix in rows, cells by cells, with float32 values. | The data mapping's neighbor graph when it names none, or when asked to show it. | An empty row and an empty column. |
 | `obsp.distances` | `obsp` | A sparse matrix in rows, cells by cells, with float32 values. | Nothing shown changes. | An empty row and an empty column. |
+| `obsp.adjacency` | `obsp` | A sparse matrix in rows, cells by cells, with float32 values. | Nothing shown changes. | An empty row and an empty column. |
+| `layers.corrected` | `layers` | An expression matrix, cells by genes, with float32 values: in the encoding of the matrix it is made of (csr_matrix, csc_matrix or array), or an array where a count of 0 has a value of its own. | Offered as the data mapping's expression matrix, which only choosing it makes it. | It holds no value a cell. |
+| `layers.normalized` | `layers` | An expression matrix, cells by genes, with float32 values: in the encoding of the matrix it is made of (csr_matrix, csc_matrix or array), or an array where a count of 0 has a value of its own. | Offered as the values the surface proteins are shown in, which only choosing it makes them. | It holds no value a cell. |
 | `uns.record` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Nothing shown changes. | It holds no value a cell. |
 | `uns.decomposition` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Nothing shown changes. | It holds no value a cell. |
 | `uns.eigenvalues` | `uns` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
@@ -89,6 +120,8 @@ is written onto it (a saved AnnData, an object in Python or R).
 | `uns.abstraction` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Offered as the PAGA overlay; when asked to show it, the view in focus draws it. | It holds no value a cell. |
 | `uns.sizes` | `uns` | A dense array: a column of numbers or booleans, or rows of float32, one a cell or a gene; or an array of numbers in uns. | Nothing shown changes. | It holds no value a cell. |
 | `uns.hierarchy` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Nothing shown changes. | It holds no value a cell. |
+| `uns.pairs` | `uns` | A record of parameters and names: text, numbers, booleans, arrays and records of them. | Nothing shown changes. | It holds no value a cell. |
+| `uns.table` | `uns` | A data frame. On the cells or the genes: named columns of float32, one row each, its index the object's names of them. In uns: rows of its own, its index their count from 0, its columns numbers or text. | Nothing shown changes. | It holds no value a cell. |
 
 ## Prepare
 
@@ -101,9 +134,9 @@ Each cell's and each gene's counts, genes and shares of gene families, as scanpy
 |---|---|---|---|---|---|
 | `qc_vars` | Gene families | Mitochondrial, Ribosomal, Hemoglobin | Any of `mt` (Mitochondrial), `ribo` (Ribosomal), `hb` (Hemoglobin) | Shown | The gene families whose share of each cell's counts it writes, found by the gene names the data mapping shows: mitochondrial (MT-), ribosomal (RPS, RPL) and hemoglobin (HB) genes, human or mouse. |
 | `percent_top` | Top genes | 20 | Any of `20` (20), `50` (50), `100` (100), `200` (200), `500` (500) | Shown | For each number N chosen, the share of each cell's counts its N largest genes hold. Single-cell Best Practices flags outliers by the top 20; a number above the genes is every gene, 100%. |
-| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -162,20 +195,20 @@ With no name given: obs total_counts, n_genes_by_counts, their log1p, pct_counts
 - Total counts against genes (`scatterplot`)
 - Total counts against genes (`scatterplot`)
 
-**What a result records beside its options:** nothing.
+**What a result records beside its options:** estimated counts.
 
 **The scanpy line** that asks for the same, with every option at its default:
 
 ```python
 adata.var["mt"] = adata.var_names.str.contains(r"^(MT|mt|Mt)-")
-adata.var["ribo"] = adata.var_names.str.contains(r"^(RP[SL]\d|Rp[sl]\d)")
+adata.var["ribo"] = adata.var_names.str.contains(r"^(RP[SL]|Rp[sl])")
 adata.var["hb"] = adata.var_names.str.contains(r"^(HB(A1|A2|B|D|E1|G1|G2|M|Q1|Z)|Hb(a|b)-?\w*)$")
 sc.pp.calculate_qc_metrics(adata, qc_vars=["mt","ribo","hb"], percent_top=[20], log1p=True, inplace=True)
 ```
 
 **Where it differs from scanpy**
 
-- The gene families are Cellucid's patterns of the gene names (human and mouse; a ribosomal gene has a digit after RPS or RPL), not var columns a person writes first.
+- The gene families are Cellucid's patterns of the gene names (human and mouse; a ribosomal gene is any name that starts with RPS or RPL, as scanpy's tutorial and Seurat count them), not var columns a person writes first.
 - A number of top genes above the genes is computed (100%), where scanpy raises.
 - n_genes_by_counts and n_cells_by_counts are int32 and total_counts float32 on every matrix, where scanpy follows the matrix's type.
 - A value of the matrix that is not a number is left out of every sum and counted, where scanpy's sums become not a number.
@@ -191,7 +224,7 @@ sc.pp.calculate_qc_metrics(adata, qc_vars=["mt","ribo","hb"], percent_top=[20], 
 (compute-reference-qc-flags)=
 ### QC flags
 
-Outlier flags from the QC metrics, by median absolute deviations (Best Practices). It stands for `Single-cell best practices, quality control`. As an action it is `compute.qc-flags`: the agent tool `compute_qc_flags`, `viewer.compute_qc_flags()` in Python and `cellucid_compute_qc_flags()` in R. Computes QC metrics first when there is no result.
+Flags for cleaning low-quality cells, by median absolute deviations of QC metrics. It stands for `Single-cell best practices, quality control`. As an action it is `compute.qc-flags`: the agent tool `compute_qc_flags`, `viewer.compute_qc_flags()` in Python and `cellucid_compute_qc_flags()` in R. Computes QC metrics first when there is no result.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -199,10 +232,10 @@ Outlier flags from the QC metrics, by median absolute deviations (Best Practices
 | `mt_nmads` | Mitochondrial deviations | 3 | A number, more than 0, or nothing | Shown | How many median absolute deviations above the median a cell's mitochondrial fraction (as a logit) may lie before it is flagged in mt_outlier, together with the share below. Left blank, no mitochondrial flag is written. |
 | `mt_percent` | Mitochondrial share above | 8 | A number, at least 0 | Shown | The mitochondrial share, in percent, a cell must also be above to be flagged in mt_outlier: Best Practices flags only cells beyond both the deviations and this cut-off, since the share differs between cell types. |
 | `per_sample` | Per sample | On | On or off | Shown | Take the medians and deviations within each sample, so a sample sequenced deeper is not flagged as a whole. Off, every cell is held to one set of thresholds. |
-| `groupby` | Samples | The sample field, else every cell together | A categorical `obs` key, or nothing | Shown | The categorical field whose groups are thresholded each on their own. Left to Automatic, the field the data names as its sample, by its name; with none, every cell together. |
+| `groupby` | Samples | The sample field, else every cell together | A categorical `obs` key, or nothing | Shown | The categorical field whose groups are thresholded each on their own. Left to Automatic, the field the data names as its sample, by its name, and the donor where it names none: two samples of one donor were captured apart. With neither, every cell together. |
 | `metrics` | QC metrics | The newest QC metrics, else the file's own, else computed first | A computed result as `slot/key`, or nothing | More options | The QC metrics the flags are taken from. Left to Automatic, the newest QC metrics computed that hold the top 20 share and the mitochondrial counts; else the columns the file stores under scanpy's names; else QC metrics are computed first. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -226,9 +259,10 @@ With no name given: obs outlier and mt_outlier, uns outlier_thresholds.
 | `cells` | Cells | integer |
 | `outliers` | Outliers | integer |
 | `mt_outliers` | Mitochondrial outliers | integer |
-| `flagged_total` | Flagged by total counts | integer |
-| `flagged_genes` | Flagged by genes | integer |
-| `flagged_top` | Flagged by top 20 share | integer |
+| `flagged_either` | With either flag | integer |
+| `flagged_by_total_counts` | Flagged by total counts | integer |
+| `flagged_by_genes` | Flagged by genes | integer |
+| `flagged_by_top_20` | Flagged by top 20 share | integer |
 | `groups` | Groups | integer |
 | `no_deviation` | Metrics with no deviation | integer |
 
@@ -266,6 +300,85 @@ adata.obs["mt_outlier"] = is_outlier(np.log(fraction) - np.log1p(-fraction), 3, 
 - Germain, P.-L., Sonrel, A. & Robinson, M. D. pipeComp, a general framework for the evaluation of computational pipelines, reveals performant single cell RNA-seq preprocessing tools. Genome Biol. 21, 227 (2020). [doi:10.1186/s13059-020-02136-7](https://doi.org/10.1186/s13059-020-02136-7)
 - Heumos, L. et al. Best practices for single-cell analysis across modalities. Nat. Rev. Genet. 24, 550-572 (2023). [doi:10.1038/s41576-023-00586-w](https://doi.org/10.1038/s41576-023-00586-w)
 
+(compute-reference-scrublet)=
+### Doublets
+
+How likely each cell is two cells read as one (a doublet), by Scrublet, each sample on its own. It stands for `sc.pp.scrublet`. As an action it is `compute.scrublet`: the agent tool `compute_scrublet`, `viewer.compute_scrublet()` in Python and `cellucid_compute_scrublet()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `batch_key` | Sample field | Not chosen: a sample field is needed | A categorical `obs` key, or `false` (One sample: the cells are one sample) | Shown | The field that says which sample each cell was captured in. Doublets form within a capture, so each sample is scored on its own, never pooled: choose the sample field, or One sample when every cell is of one capture. |
+| `expected_doublet_rate` | Expected doublet rate | 0.05 | A number, more than 0, at most 1 | Shown | The share of the cells expected to be doublets, which the scores are scaled by: about 0.008 for each 1,000 cells captured in a 10x channel. scanpy's default is 0.05. |
+| `threshold` | Threshold | Found in each sample | A number, or nothing | Shown | The score above which a cell is called a doublet. Left blank, each sample finds its own between the two modes of its simulated doublets' scores (scikit-image's threshold_minimum); a sample where none is found calls no cell. |
+| `sim_doublet_ratio` | Simulated doublets a cell | 2 | A number, more than 0 | More options | How many doublets each sample simulates for each of its cells: 2 simulates twice as many doublets as the sample has cells. |
+| `n_neighbors` | Neighbors | From each sample's size | A whole number, at least 1, or nothing | More options | How many nearest cells each cell is judged by, before the simulated doublets are counted in (the list grows with them, as Scrublet's does). Left blank, half the square root of the sample's cells. |
+| `n_prin_comps` | Components | 30 | A whole number, at least 1 | More options | The principal components of each sample's selected genes the cells and the simulated doublets are compared in; a sample of few cells or genes takes fewer. |
+| `mean_center` | Center each gene | On | On or off | More options | Whether each gene's mean is taken out before the components. Off, the components are of the values as they are (scanpy's truncated SVD). |
+| `normalize_variance` | Scale each gene | On | On or off | More options | Whether each gene is divided by its standard deviation before the components, so every selected gene weighs the same. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Labeling (`obs`): named by `batch_key`.
+
+**Writes**
+
+With no name given: obs doublet_score, predicted_doublet; uns scrublet.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `score` | `obs['doublet_score']` | `obs.numbers` | Yes | Always |
+| `predicted` | `obs['predicted_doublet']` | `obs.flags` | Yes | Always |
+| `record` | `uns['scrublet']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `scored` | Cells scored | integer |
+| `unscored` | Cells with no score | integer |
+| `samples` | Samples scored | integer |
+| `samples_left_out` | Samples left out | integer |
+| `no_threshold` | Samples with no threshold | integer |
+| `simulated` | Doublets simulated | integer |
+| `predicted` | Cells predicted doublets | integer |
+| `predicted_share` | Share of the cells scored predicted | number |
+| `renamed_samples` | Samples keyed otherwise than their category | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Doublet scores by sample (`histogram`)
+
+**What a result records beside its options:** least genes of a cell scored, least cells of a gene selected, least mean of a gene selected, most mean of a gene selected, least dispersion of a gene selected, bins of the mean, profiles normalized to, estimated counts.
+
+**The scanpy line** that asks for the same, with every option at its default:
+
+```python
+sc.pp.scrublet(adata, batch_key="labeling", sim_doublet_ratio=2, expected_doublet_rate=0.05, n_neighbors=None, threshold=None, n_prin_comps=30, mean_center=True, normalize_variance=True, random_state=0)
+```
+
+**Where it differs from scanpy**
+
+- The doublets are simulated in each sample's principal components, each the mean of its two parents' components weighted by their totals: the same point as scanpy's simulation in the counts followed by the same normalization and projection, every step of which is affine. So log_transform and synthetic_doublet_umi_subsampling, which are not, are not offered.
+- The pairs of parents are drawn by Cellucid's own seeded stream, not numpy's: as many pairs, none twice, other pairs, so the scores are within scanpy's spread across seeds.
+- Every sample's nearest neighbors are found exactly, each point's list the point itself and its nearest others; scanpy takes approximate neighbors from 8,192 points of a sample on, and on its exact path below that its lists hold the nearest others alone whenever one point of the search is listed first by itself (a doublet of a cell with itself lies on that cell), which lowers its scores and its thresholds.
+- Each sample's components are found by randomized block Krylov iteration, where scanpy takes ARPACK: the same subspace to PCA's bars, the signs as scikit-learn sets them.
+- A cell's total for its sample's median, and its genes for the filter of 3 genes, are over every gene, where scanpy first leaves out the genes in fewer than 3 of the sample's cells.
+- A cell with values in fewer than 3 genes, or of no sample, has no score and no call, where scanpy's run by sample fails; a sample of fewer than 2 such cells, of too few cells for the doublets asked, or whose selection keeps fewer than 2 genes is left out and named, where scanpy fails.
+- A sample with no threshold has no call for its cells (predicted_doublet missing), where scanpy writes False.
+- uns scrublet holds no doublet_parents, and obs n_genes, which scanpy's run by sample overwrites, is not written.
+- stdev_doublet_rate and knn_dist_metric are not offered: the first sets only the scores' errors, which scanpy writes nowhere, and the distance is Euclidean, scanpy's default.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Wolock, S. L., Lopez, R. & Klein, A. M. Scrublet: computational identification of cell doublets in single-cell transcriptomic data. Cell Syst. 8, 281-291 (2019). [doi:10.1016/j.cels.2018.11.005](https://doi.org/10.1016/j.cels.2018.11.005)
+
 (compute-reference-normalize-total)=
 ### Size factors
 
@@ -275,9 +388,9 @@ Each cell's size factor: its total count over the Expression values target. It s
 |---|---|---|---|---|---|
 | `exclude_highly_expressed` | Leave out highly expressed genes | Off | On or off | Shown | Leave out of each cell's total the genes that hold more than a share of some cell's counts, so a few very highly expressed genes do not set the factors (Weinreb et al., 2018). The genes left out are counted in the result. |
 | `max_fraction` | Share of a cell | 0.05 | A number, at least 0, at most 1 | More options | A gene is highly expressed, and left out, when its count in at least one cell is more than this share of that cell's total over every gene. |
-| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -299,13 +412,12 @@ With no name given: obs size_factor.
 | `zero_cells` | Cells with no counts | integer |
 | `excluded_genes` | Highly expressed genes left out | integer, for some options |
 | `counts` | Read counts | boolean |
-| `non_finite` | Values left out | integer |
 
 **Diagnostics** in its details, each a plot with its numbers:
 
 - Size factor of each cell (`histogram`)
 
-**What a result records beside its options:** values, normalized to.
+**What a result records beside its options:** values, normalized to, estimated counts.
 
 **The scanpy line** that asks for the same, with every option at its default:
 
@@ -316,7 +428,8 @@ sc.pp.normalize_total(adata, target_sum=10000, key_added="size_factor")
 **Where it differs from scanpy**
 
 - The target is the Expression values target (10,000, or the median of the cells' totals it took), the total every method that normalizes and the values shown share; scanpy's target_sum=None is a median of its own, over the totals after the genes left out where it leaves some out, and over the cells with a count on a dense matrix only.
-- Each cell's total is a float64 sum of the matrix read, ascending gene, a value that is not a number left out (and counted); scanpy sums in the matrix's type, where such a value makes the total not a number.
+- Each cell's total is a float64 sum of the matrix read, ascending gene; scanpy sums in the matrix's type.
+- A matrix with a missing value (not a number) is refused; scanpy gives such a cell no factor.
 - A gene is highly expressed by its count against each cell's float64 total; scanpy compares against a float32 total on a sparse matrix.
 - The factor is written as a field only: the matrix is never rewritten, where scanpy normalizes X in place.
 - A cell outside the cells it is computed on has no value.
@@ -327,6 +440,81 @@ sc.pp.normalize_total(adata, target_sum=10000, key_added="size_factor")
 - Wolf, F. A., Angerer, P. & Theis, F. J. SCANPY: large-scale single-cell gene expression data analysis. Genome Biol. 19, 15 (2018). [doi:10.1186/s13059-017-1382-0](https://doi.org/10.1186/s13059-017-1382-0)
 - Weinreb, C., Wolock, S. & Klein, A. M. SPRING: a kinetic interface for visualizing high dimensional single-cell expression data. Bioinformatics 34, 1246-1248 (2018). [doi:10.1093/bioinformatics/btx792](https://doi.org/10.1093/bioinformatics/btx792)
 
+(compute-reference-dsb)=
+### DSB
+
+Surface protein counts normalized by what each antibody reads in droplets with no cell (DSB), less each cell's own technical noise told from its isotype controls. It stands for `dsb::DSBNormalizeProtein`. As an action it is `compute.dsb`: the agent tool `compute_dsb`, `viewer.compute_dsb()` in Python and `cellucid_compute_dsb()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `droplets` | Raw droplets | The raw matrix in the Cell Ranger folder opened | raw droplets as `{file, sha256}`, or nothing | Shown | The matrix of every droplet of the run, raw_feature_bc_matrix.h5, beside the one of the cells. Its droplets with little RNA hold no cell, and what each antibody reads in them is that protein's background. Several files, one for each capture of the same staining, are read together. From an opened Cell Ranger folder it is read by itself. |
+| `isotype_controls` | Isotype controls | Found by name | Text, or nothing | Shown | The antibodies of the panel that bind nothing on a cell. What they read tells a cell that catches every antibody from one that has the proteins. Left blank, they are found by name (IgG1_control, Mouse IgG2a isotype); otherwise name them here, apart by commas. With none, the noise is told from each cell's own background alone. |
+| `denoise_counts` | Remove cell-to-cell noise | On | On or off | More options | Take off what a cell reads high or low for every antibody: how it was captured and read, not what it has. It is told from the proteins the cell does not have and the isotype controls. Off, only the empty droplets' background is removed. |
+| `droplet_min` | RNA of an empty droplet, least | 32 | A whole number, at least 1, at most 1000 | More options | The fewest molecules of RNA of a droplet read as empty. Droplets of fewer are mostly barcodes that were never a droplet, with no antibody in them. |
+| `droplet_max` | RNA of an empty droplet, most | 316 | A whole number, at least 1, at most 1000 | More options | The most molecules of RNA of a droplet read as empty. The dataset's own cells are left out whatever they hold. Lower it for cells that hold little RNA. |
+| `matrix` | Matrix | The proteins' counts | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The protein counts it reads. Left to Automatic, the counts of the modality of surface proteins, whichever modality the data mapping shows. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Library file: named by `droplets`.
+
+**Writes**
+
+With no name given: of the protein modality: layers dsb, var dsb_mean, dsb_sd and dsb_slope, obs dsb_noise, uns dsb.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `noise` | `obs['dsb_noise']` | `obs.numbers` | No: later steps are computed from it | Always |
+| `mean` | `var['dsb_mean']` | `var.numbers` | No: later steps are computed from it | Always |
+| `sd` | `var['dsb_sd']` | `var.numbers` | No: later steps are computed from it | Always |
+| `slope` | `var['dsb_slope']` | `var.numbers` | No: later steps are computed from it | Always |
+| `values` | `layers['dsb']` | `layers.normalized` | Yes | Always |
+| `record` | `uns['dsb']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `proteins` | Proteins | integer |
+| `empty_droplets` | Empty droplets | integer |
+| `isotype_controls` | Isotype controls | integer |
+| `no_counts` | Cells with no protein count | integer |
+| `no_background` | Proteins with no background | integer |
+| `hardly_vary` | Proteins that hardly vary | integer |
+| `unsettled` | Cells not settled | integer |
+| `unchecked` | Droplets not checked | boolean |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Technical noise of each cell (`histogram`)
+
+**What a result records beside its options:** estimated counts.
+
+**The lines** that ask for the same, with every option at its default:
+
+```r
+# R (CRAN dsb): cells, the protein counts of adata, a column each; raw, those of every droplet of raw_feature_bc_matrix.h5, a column each; rna, each droplet's molecules of RNA
+empty <- raw[rownames(cells), rna >= 32 & rna <= 316 & !colnames(raw) %in% colnames(cells)]
+isotypes <- grep("isotype|(^|[^a-z])ig[agm].*(iso|control|ctrl)|^igg[0-9]|^((armenian|syrian)[^a-z]*)?(mouse|rat|rag|hamster|rabbit|goat)[^a-z]*ig[agm]", rownames(cells), value = TRUE, ignore.case = TRUE)
+normalized <- dsb::DSBNormalizeProtein(cell_protein_matrix = cells, empty_drop_matrix = empty, denoise.counts = TRUE, use.isotype.control = length(isotypes) > 0, isotype.control.name.vec = isotypes)
+```
+
+**Where it differs from dsb**
+
+- The two normal distributions of a cell's proteins start from its upper and its lower half, where mclust starts them from a hierarchical clustering: the values agree within a hundredth but for a few cells.
+- The empty droplets are chosen by their molecules of RNA here; dsb takes the matrix of them it is given.
+- A cell with no protein count has no value, and a protein that every empty droplet reads alike or the raw file does not hold has none, where dsb stops or divides by 0.
+- What makes the values is kept, three numbers for each protein and one for each cell, and the values are made of them where they are read; a saved file holds the matrix, as dsb gives it.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Mulè, M. P., Martins, A. J. & Tsang, J. S. Normalizing and denoising protein expression data from droplet-based single cell profiling. Nat. Commun. 13, 2099 (2022). [doi:10.1038/s41467-022-29356-8](https://doi.org/10.1038/s41467-022-29356-8)
+
 (compute-reference-highly-variable-genes)=
 ### Gene selection
 
@@ -334,21 +522,21 @@ The genes that vary most across the cells, by binomial deviance, Pearson residua
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `flavor` | Flavor | Automatic | `auto` (Automatic), `deviance` (Binomial deviance), when the data allows it, `pearson_residuals` (Pearson residuals), when the data allows it, `seurat_v3` (seurat_v3), when the data allows it, `seurat` (seurat), `cell_ranger` (cell_ranger) | Shown | How a gene's variation is measured. Automatic: the binomial deviance of the counts (Single-cell Best Practices), or seurat's dispersion on a matrix that holds no counts or when cut-offs select. Pearson residuals and seurat_v3 model the counts too; seurat and cell_ranger read normalised values. |
+| `flavor` | Flavor | Automatic | `auto` (Automatic), `deviance` (Binomial deviance), when the data allows it, `pearson_residuals` (Pearson residuals), when the data allows it, `seurat_v3` (seurat_v3), when the data allows it, `seurat` (seurat), `cell_ranger` (cell_ranger) | Shown | How a gene's variation is measured. Automatic: the binomial deviance of the counts (Single-cell Best Practices), or seurat's dispersion on a matrix that holds no counts or when cut-offs select. Pearson residuals and seurat_v3 model the counts too; seurat and cell_ranger read normalized values: of a matrix that is not counts, seurat takes the values for log1p ones and reads them back, as scanpy does, unless they are known not to be logged, and cell_ranger reads them as stored. On blood, marrow, heart, pancreas and fetal organs, Pearson residuals with 2,000 genes, then Scale each gene in PCA, separated cell types a little better than the defaults; on the brain, worse. |
 | `n_top_genes` | Genes | 4,000, or by cut-offs | A whole number, at least 1, or nothing | Shown | How many genes are selected: exactly this many, the most variable first. Left blank, seurat and cell_ranger select by the cut-offs of mean and dispersion instead, as scanpy does; the other flavors only rank, and take 4,000. |
-| `min_cells` | Least cells of a gene | 20 | A whole number, at least 0 | More options | A gene with counts in fewer cells is not selected, as Single-cell Best Practices filters genes before it selects; its statistics are still written. 0 lets every gene in. |
+| `min_cells` | Least cells of a gene | 20 | A whole number, at least 0 | More options | A gene with counts in fewer cells is left out before the selection, as scanpy's filter_genes before its call and as Single-cell Best Practices orders them: the others are modeled, binned and ranked among themselves, and a gene left out has no statistics. 0 lets every gene in. |
 | `batch_key` | Batches | Every cell one batch | A categorical `obs` key, or nothing | More options | A categorical field whose batches are each measured apart and then combined, so genes that differ between batches are not taken for variable ones. Left to None, every cell is one batch. |
-| `n_bins` | Bins of the mean | 20 | A whole number, at least 1 | More options | seurat normalises a gene's dispersion within the genes of a similar mean, in this many bins of equal width; cell_ranger bins by percentiles and does not read it. |
+| `n_bins` | Bins of the mean | 20 | A whole number, at least 1 | More options | seurat normalizes a gene's dispersion within the genes of a similar mean, in this many bins of equal width; cell_ranger bins by percentiles and does not read it. |
 | `min_mean` | Least mean | 0.0125 | A number | Shown | Selecting by cut-offs, a gene's mean (seurat: of log1p values) must be above this. |
 | `max_mean` | Most mean | 3 | A number | Shown | Selecting by cut-offs, a gene's mean (seurat: of log1p values) must be below this, which leaves out the most highly expressed genes. |
-| `min_disp` | Least dispersion | 0.5 | A number | Shown | Selecting by cut-offs, a gene's dispersion normalised among genes of a similar mean must be above this: how far it varies beyond its peers. |
-| `max_disp` | Most dispersion | None | A number, or nothing | Shown | Selecting by cut-offs, a gene's normalised dispersion must be below this. Left blank, there is no upper cut-off. |
+| `min_disp` | Least dispersion | 0.5 | A number | Shown | Selecting by cut-offs, a gene's dispersion normalized among genes of a similar mean must be above this: how far it varies beyond its peers. |
+| `max_disp` | Most dispersion | None | A number, or nothing | Shown | Selecting by cut-offs, a gene's normalized dispersion must be below this. Left blank, there is no upper cut-off. |
 | `span` | Loess span | 0.3 | A number, more than 0, at most 1 | More options | The share of the genes each local fit of the log variance on the log mean takes in, for seurat_v3's trend. |
 | `theta` | Overdispersion | 100 | A number, more than 0 | More options | The overdispersion of the negative binomial the Pearson residuals are of: larger is closer to a Poisson. 100 is scanpy's and Lause et al.'s choice. |
 | `clip` | Clip residuals at | Square root of the cells | A number, at least 0, or nothing | More options | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, each batch its own. |
-| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -385,7 +573,9 @@ With no name given: var highly_variable and the flavor's statistics, uns hvg.
 | `tied` | Tied at the cut and left out | integer |
 | `cells` | Cells | integer |
 | `counts` | Read counts | boolean |
+| `estimated` | Estimated counts | boolean, for some options |
 | `non_finite` | Values left out | integer |
+| `negative` | Values below 0 | integer, for some options |
 | `batches` | Batches | integer |
 | `batches_left_out` | Batches left out | integer |
 | `cells_no_batch` | Cells in no batch | integer, for some options |
@@ -400,7 +590,7 @@ With no name given: var highly_variable and the flavor's statistics, uns hvg.
 - Residual variance against the mean (`scatterplot`)
 - Deviance of each gene (`scatterplot`)
 
-**What a result records beside its options:** normalized to, cell totals, base of the stored log1p.
+**What a result records beside its options:** normalized to, cell totals, base of the log1p read back, estimated counts.
 
 **The lines** that ask for the same, with every option at its default:
 
@@ -408,27 +598,37 @@ On counts:
 
 ```r
 # R (Bioconductor scry): scanpy has no deviance selection. sce: adata, its counts in the assay counts
-scry::devianceFeatureSelection(sce, assay = "counts", fam = "binomial", nkeep = 4000)
+# Least cells of a gene (20): the genes in fewer cells are left out before the selection
+selected <- scry::devianceFeatureSelection(sce[Matrix::rowSums(counts(sce) > 0) >= 20, ], assay = "counts", fam = "binomial", nkeep = 4000)
 ```
 
 On a matrix that is not counts:
 
 ```python
-sc.pp.highly_variable_genes(adata, flavor="seurat", n_top_genes=4000, n_bins=20)
+# Least cells of a gene (20): scanpy's filter_genes before the selection, on a copy; a gene left out has no statistics
+kept = sc.pp.filter_genes(adata.X, min_cells=20)[0]
+filtered = adata[:, kept].copy()
+sc.pp.highly_variable_genes(filtered, flavor="seurat", n_top_genes=4000, n_bins=20)
+adata.uns["hvg"] = filtered.uns["hvg"]
+for key in ["highly_variable", "means", "dispersions", "dispersions_norm"]:
+    column = np.full(adata.n_vars, np.nan) if filtered.var[key].dtype.kind == "f" else np.zeros(adata.n_vars, filtered.var[key].dtype)
+    column[kept] = filtered.var[key].to_numpy()
+    adata.var[key] = column
 ```
 
 **Where it differs from scry and scanpy**
 
 - Exactly the number of genes asked is selected, in every batch too, ties going to the gene first in the file, where scanpy takes every gene tied with the last.
-- A gene in fewer cells than Least cells of a gene (20) is not selected, as Single-cell Best Practices filters genes first; its statistics are still written.
+- Least cells of a gene (20 by default) is scanpy's filter_genes(min_cells) before the selection, as Single-cell Best Practices orders them, which neither scanpy's function nor scry's has an argument for: every flavor selects among the genes left, Pearson residuals and the deviance of each cell's total over those genes, and a gene left out has no statistics.
+- Least cells of a gene counts the cells whose value is not 0, and a batch of seurat and cell_ranger reads the genes with such a cell in it, where scanpy counts the cells above 0 for both: they are the same on counts and on log1p values, and differ on a matrix with values below 0 (scaled or centered).
 - The default is the binomial deviance of the counts (scry's devianceFeatureSelection), which scanpy does not have.
-- seurat reads the counts normalised to the Expression values target directly, not expm1 of float32 log values.
+- seurat reads the counts normalized to the Expression values target directly, not expm1 of float32 log values; a matrix that is not counts it takes for log1p values and reads back through expm1, as scanpy does, and it is refused where scanpy fails, when a value read back passes the largest float32.
+- Values known not to be logged (the matrix's own first values show it, or the data mapping reads them as stored where it would take them for log1p) seurat reads as stored, and selects the genes of the same values logged, where scanpy takes them through expm1 all the same.
 - cell_ranger merges percentile bins that share an edge, where scanpy fails with "Bin edges must be unique".
 - seurat_v3's loess is fitted directly at every gene (dloess's direct surface), not interpolated on a k-d tree, which can move genes at the cut.
-- Pearson residuals clip each batch at the square root of its own cells, where scanpy reuses the first batch's, and a cell with no counts has residual 0.
+- Pearson residuals clip each batch at the square root of its own cells, where scanpy reuses the first batch's, and a cell with no counts in the genes left has residual 0, where scanpy's is no number.
 - A batch of a single cell is left out, where scanpy's variance of it is no number; with no batch of two cells, no gene is selected.
-- Read as stored, a value of the matrix that is not a number is left out of its gene's numbers and counted, where scanpy's statistics of the gene become no number.
-- Where scanpy's rank leaves a gene unplaced, the median of its full places orders it.
+- Of a matrix that is not counts, a value that is not a number is left out of its gene's numbers and counted, where scanpy's statistics of the gene become no number.
 - A file that already stores any key of the set gets the whole set numbered (highly_variable_2).
 - The result is the same in every browser and on any number of cores.
 
@@ -444,22 +644,22 @@ sc.pp.highly_variable_genes(adata, flavor="seurat", n_top_genes=4000, n_bins=20)
 (compute-reference-pca)=
 ### PCA
 
-Principal components of the selected genes' log-normalised values. It stands for `sc.pp.pca`; with `values` `"pearson_residuals"`, `sc.experimental.pp.normalize_pearson_residuals_pca`. As an action it is `compute.pca`: the agent tool `compute_pca`, `viewer.compute_pca()` in Python and `cellucid_compute_pca()` in R. Computes gene selection first when there is no gene selection.
+Principal components of the selected genes' log-normalized values. It stands for `sc.pp.pca`; with `values` `"pearson_residuals"`, `sc.experimental.pp.normalize_pearson_residuals_pca`. As an action it is `compute.pca`: the agent tool `compute_pca`, `viewer.compute_pca()` in Python and `cellucid_compute_pca()` in R. Computes gene selection first when there is no gene selection.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
 | `n_comps` | Components | 50 | A whole number, at least 1 | Shown | How many principal components to compute. They are capped at one fewer than the cells and than the genes the selection marks, where scanpy would refuse; the result says how many it holds. |
 | `use_mask` | Only the selected genes | On | On or off | Shown | Compute the components of the genes a gene selection marks (highly variable genes), as Single-cell Best Practices advises. Off, every gene of the matrix is used, which is slower and lets genes that only add noise in. |
-| `mask_var` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | Shown | The true/false column of genes the components are computed from. Left to Automatic, it is the gene selection computed last on this matrix's genes, else the highly variable genes the data mapping names. |
-| `values` | Values | Automatic | `auto` (Automatic), `log1p` (Log-normalised), when the data allows it, `pearson_residuals` (Pearson residuals), when the data allows it, `stored` (As stored) | More options | What the components are computed from. Automatic: on counts, each cell normalised to the Expression values target and log1p taken (log-normalised), as the values shown are; on a matrix that holds no counts, the values as stored. Pearson residuals model the counts instead of normalising them. |
-| `zero_center` | Centre each gene | On | On or off | More options | Take each gene's mean out before the components are computed, as principal components are defined. Off, the components are of the values as they are (scanpy's truncated SVD), which keeps the first component close to the mean. |
+| `mask_var` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | Shown | The true/false column of genes the components are computed from. Left to Automatic, it is the gene selection computed last on this matrix's genes, else the highly variable genes the data mapping names; where it was made on other cells, genes are selected again first on these, as it was made. Of a panel of proteins with neither, it is every protein but the isotype controls and hashtags, found by their names. |
+| `values` | Values | Automatic | `auto` (Automatic), `log1p` (Log-normalized), when the data allows it, `pearson_residuals` (Pearson residuals), when the data allows it, `stored` (As stored) | More options | What the components are computed from. Automatic: on counts, each cell normalized to the Expression values target and log1p taken (log-normalized), whatever is shown, and the counts of proteins as their CLR; on a matrix that holds no counts, the values as stored. Pearson residuals model the counts instead of normalizing them. |
+| `zero_center` | Center each gene | On | On or off | More options | Take each gene's mean out before the components are computed, as principal components are defined. Off, the components are of the values as they are (scanpy's truncated SVD), which keeps the first component close to the mean. |
 | `scale` | Scale each gene | Off | On or off | More options | Divide each gene by its standard deviation, so every gene weighs the same whatever its spread. Off by default, as Single-cell Best Practices advises: scaling lifts genes that only vary by noise. A gene that never varies is left as it is. |
 | `theta` | Overdispersion | 100 | A number, at least 0 | More options | The overdispersion of the negative binomial the Pearson residuals are of: larger is closer to a Poisson. 100 is scanpy's and Lause et al.'s choice. |
 | `clip` | Clip residuals at | Square root of the cells | A number, at least 0, or nothing | More options | The largest magnitude a Pearson residual keeps. Left blank, the square root of the number of cells, as scanpy clips them. |
-| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
 
 **Reads**
 
@@ -489,12 +689,13 @@ With no name given: obsm X_pca, varm PCs, uns pca.
 | `elbow` | Elbow | integer |
 | `left_out` | Cells left out | integer |
 | `variance_ratio` | Variance ratio by component | list of numbers |
+| `estimated` | Estimated counts | boolean, for some options |
 
 **Diagnostics** in its details, each a plot with its numbers:
 
 - Variance by component (`barplot`)
 
-**What a result records beside its options:** normalized to, cell totals, krylov products after the start, block width.
+**What a result records beside its options:** normalized to, cell totals, krylov products after the start, block width, estimated counts.
 
 **The scanpy line** that asks for the same, with every option at its default:
 
@@ -516,11 +717,11 @@ sc.pp.pca(adata, n_comps=50, mask_var="highly_variable", random_state=0)
 
 **Where it differs from scanpy**
 
-- The components are found by randomized block Krylov iteration, not ARPACK; against scanpy's ARPACK the subspace overlaps above 0.9999 and each cell keeps over 99.5% of its 15 nearest neighbours.
+- The components are found by randomized block Krylov iteration, not ARPACK; against scanpy's ARPACK the subspace overlaps above 0.9999 and each cell keeps over 99.5% of its 15 nearest neighbors.
 - Each component's sign makes its largest loading positive, as scikit-learn does since 1.5.
 - The number of components follows the data (one fewer than the cells and than the genes) where scanpy refuses.
 - varm['PCs'] is float32, and 0 for a gene outside the selection.
-- uns['pca'] also keeps each gene's mean the values were centred by (mean) and, when scaled, the standard deviation they were divided by (std; 1 for a gene that never varies, as pp.scale keeps it), float32 and NaN outside the selection, so other cells can be projected onto the components; scanpy's record keeps neither.
+- uns['pca'] also keeps each gene's mean the values were centered by (mean) and, when scaled, the standard deviation they were divided by (std; 1 for a gene that never varies, as pp.scale keeps it), float32 and NaN outside the selection, so other cells can be projected onto the components; scanpy's record keeps neither.
 - Pearson residuals are of each cell's total over every gene of the matrix, not over the selected genes, and are never stored as a dense matrix.
 - The values are not scaled unless asked, and scaling never clips (scanpy's max_value is not offered).
 - The result is the same in every browser and on any number of cores.
@@ -530,6 +731,256 @@ sc.pp.pca(adata, n_comps=50, mask_var="highly_variable", random_state=0)
 - Halko, N., Martinsson, P. G. & Tropp, J. A. Finding structure with randomness: probabilistic algorithms for constructing approximate matrix decompositions. SIAM Rev. 53, 217-288 (2011). [doi:10.1137/090771806](https://doi.org/10.1137/090771806)
 - Musco, C. & Musco, C. Randomized block Krylov methods for stronger and faster approximate singular value decomposition. Preprint at arXiv (2015). [doi:10.48550/arXiv.1504.05477](https://doi.org/10.48550/arXiv.1504.05477)
 - Lause, J., Berens, P. & Kobak, D. Analytic Pearson residuals for normalization of single-cell RNA-seq UMI data. Genome Biol. 22, 258 (2021). [doi:10.1186/s13059-021-02451-7](https://doi.org/10.1186/s13059-021-02451-7)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
+
+## Integration
+
+(compute-reference-harmony)=
+### Harmony
+
+A latent space corrected for batches: cells of the same kind moved onto each other across them. It stands for `harmonypy.run_harmony`. As an action it is `compute.harmony`: the agent tool `compute_harmony`, `viewer.compute_harmony()` in Python and `cellucid_compute_harmony()` in R. Computes PCA first when there is no latent space.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `batch_key` | Batch fields | Not chosen: a batch field is needed | A list of distinct categorical keys of `obs` | Shown | The fields that say which batch each cell is of: the donor, the sample, the chemistry. With several, the differences of each are taken out, and a batch is the cells alike in all of them. Leave out a field whose differences you want to keep. |
+| `theta` | Mixing strength | 2 | A number, at least 0 | Shown | How strongly each cluster is pulled to hold every batch in its share of the cells. 0 does not pull at all; more mixes the batches more, and blurs kinds of cells that only some batches hold. |
+| `use_rep` | Latent space | The mapped latent space, uncorrected, else the best ranked | An `obsm` key, or nothing | More options | The obsm array that is corrected, every column of it. Left to Automatic, one no integration made: the one the data mapping names, else the best one by name, else PCA computed first. |
+| `nclust` | Clusters | By the cells, at most 100 | A whole number, at least 1, or nothing | More options | How many clusters the cells are shared out among, each corrected on its own. More follows finer kinds of cells. Left blank, one for every 30 cells of the run, at most 100. |
+| `sigma` | Cluster softness | 0.1 | A number, more than 0 | More options | How far a cell is shared among clusters. Less gives a cell to its nearest cluster alone; more spreads it over several. |
+| `lamb` | Correction penalty | By each batch's cells | A number, more than 0, or nothing | More options | How much the correction of a batch is held back. More corrects less, small batches first. Left blank, it is set for each batch in each cluster, to 0.2 of the cells expected of it there. |
+| `max_iter_harmony` | Iterations, at most | 10 | A whole number, at least 1 | More options | The most times the cells are clustered and corrected. Most runs settle before that; one that does not says so with its result. |
+| `epsilon_harmony` | Settled below this improvement | 0.01 | A number, at least 0 | More options | The run ends once an iteration improves the fit by less than this share: 0.01 is 1%. The fit counts how near cells are to their clusters and how evenly the clusters hold the batches. Less goes on for longer. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
+
+**Reads**
+
+- Latent space (`obsm`): named by `use_rep`; when the dataset has none, PCA are computed first (its `latent`), with the same `cells`.
+- Labelings (`obs`): named by `batch_key`.
+
+**Writes**
+
+With no name given: obsm X_pca_harmony, uns harmony (or both under the name given).
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `latent` | `obsm['X_pca_harmony']` | `obsm.latent` | No: later steps are computed from it | Always |
+| `record` | `uns['harmony']` | `uns.record` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `columns` | Columns | integer |
+| `batches` | Batches corrected | integer |
+| `clusters` | Clusters | integer |
+| `iterations` | Iterations | integer |
+| `settled` | Settled | boolean |
+| `moved` | Moved, share of spread | number |
+| `fields_of_one` | Batch fields of one batch | integer |
+| `batches_of_one` | Batches of a single cell | integer |
+| `non_finite` | Cells left out | integer |
+| `improvement_by_iteration` | Improvement of the fit, % | list of numbers |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Improvement by iteration (`barplot`)
+- How far each batch moved (`barplot`)
+
+**What a result records beside its options:** columns corrected, penalty, share of the cells expected, protection of small batches, share of the cells moved at once, rounds an iteration, least share of a batch in a cluster.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+import harmonypy
+corrected = harmonypy.run_harmony(adata.obsm["X_pca"], adata.obs, [], theta=2, sigma=0.1, nclust=100, max_iter_harmony=10, epsilon_harmony=0.01, random_state=0)
+adata.obsm["X_pca_harmony"] = corrected.Z_corr
+```
+
+**Where it differs from harmonypy**
+
+- The steps are harmonypy 2's; its random numbers are Cellucid's own. The two results differ as two seeds of harmonypy do: as many iterations, as many of each cell's nearest cells kept, the batches as well mixed. From the same shares of the cells among the clusters, the correction is harmonypy's to the sixth digit.
+- The blocks of a round are drawn within runs of cells next to each other in the file, a twentieth of each run to a block, where harmonypy shuffles all cells at once.
+- Fewer than 15 cells are corrected in one cluster, where harmonypy refuses them; there are never more clusters than cells.
+- A cell whose latent row holds a value that is not finite is left out and counted, where harmonypy refuses the space.
+- One mixing strength, softness and penalty holds for every batch field; harmonypy also takes one a field or a batch, and a protection of small batches (tau), which is off in both unless asked for there.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Korsunsky, I. et al. Fast, sensitive and accurate integration of single-cell data with Harmony. Nat. Methods 16, 1289-1296 (2019). [doi:10.1038/s41592-019-0619-0](https://doi.org/10.1038/s41592-019-0619-0)
+- Patikas, N. et al. Integration of large, complex single-cell datasets with Harmony2. Preprint at bioRxiv (2026). [doi:10.64898/2026.03.16.711825](https://doi.org/10.64898/2026.03.16.711825)
+
+(compute-reference-bbknn)=
+### BBKNN
+
+A neighbor graph that joins the batches: each cell with its nearest cells in every batch (batch balanced k nearest neighbors). It stands for `bbknn.bbknn`. As an action it is `compute.bbknn`: the agent tool `compute_bbknn`, `viewer.compute_bbknn()` in Python and `cellucid_compute_bbknn()` in R. Computes PCA first when there is no latent space.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `batch_key` | Batch field | Not chosen: a batch field is needed | A categorical `obs` key | Shown | The field whose categories are the batches: the donor, the sample, the protocol. Each cell gets neighbors in every one of them, so the graph and its time grow with their number. |
+| `neighbors_within_batch` | Neighbors in each batch | 3 | A whole number, at least 1 | Shown | How many neighbors each cell has in every batch, the cell itself counted in its own. With 10 batches, 3 gives each cell 30. More joins the batches more firmly and blurs small groups; every batch needs at least as many cells. |
+| `use_rep` | Latent space | The mapped latent space, uncorrected, else the best ranked | An `obsm` key, or nothing | More options | The obsm array cells are compared in. Left to Automatic, one no integration made: the one the data mapping names, else the best one by name, else PCA computed first. |
+| `n_pcs` | Columns used | All columns | A whole number, at least 1, or nothing | More options | Compare cells in the first columns of the latent space only (the first principal components). Left blank, every column is used. |
+| `trim` | Edges kept for a cell, at most | 10 for each neighbor | A whole number, at least 0, or nothing | More options | An edge stays only where it is among this many heaviest of both its cells. Fewer keeps kinds of cells apart that no batch shares; 0 keeps every edge. Left blank, ten times a cell's neighbors in all batches together. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
+
+**Reads**
+
+- Latent space (`obsm`): named by `use_rep`; when the dataset has none, PCA are computed first (its `latent`), with the same `cells`.
+- Labeling (`obs`): named by `batch_key`.
+
+**Writes**
+
+With no name given: obsp bbknn_distances and bbknn_connectivities, uns bbknn (or under the name given).
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `distances` | `obsp['bbknn_distances']` | `obsp.distances` | No: later steps are computed from it | Always |
+| `connectivities` | `obsp['bbknn_connectivities']` | `obsp.connectivities` | No: later steps are computed from it | Always |
+| `neighbors` | `uns['bbknn']` | `uns.record` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `batches` | Batches | integer |
+| `neighbors` | Neighbors of a cell | integer |
+| `edges` | Edges | integer |
+| `edges_trimmed` | Edges trimmed | integer |
+| `recall_mean` | Recall, mean | number |
+| `recall_p01` | Recall, 1st percentile | number |
+| `exact` | Exact search | boolean |
+| `non_finite` | Cells left out | integer |
+
+**What a result records beside its options:** columns compared, distance, weights.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+import bbknn
+bbknn.bbknn(adata, batch_key=None, neighbors_within_batch=3, n_pcs=50, computation="cKDTree", key_added="bbknn")
+```
+
+**Where it differs from BBKNN**
+
+- The nearest cells are found by Cellucid's own search: a batch under 4,096 cells is compared whole, and in a larger one a cell looks in the partitions that can hold a near one, so many that 99% of the nearest cells of a sample of 2,000 are found. bbknn's default search (annoy) found 57 to 68% of them on three atlases of 71,650 to 561,947 cells; its exact one (computation="cKDTree") is what this one is held to. Every result reports its recall.
+- The result is the same in every browser and on any number of cores.
+- Every column of the latent space is compared unless told; bbknn compares the first 50.
+- A copy of a cell stays among its neighbors in the distances, at 0, where bbknn's sparse matrix drops it. The connectivities are exactly symmetric.
+- A cell with no batch is refused, where bbknn counts the missing values as a batch or fails; a cell whose latent row holds a value that is not finite is left out and counted, where bbknn fails.
+- Distances are Euclidean and the weights are UMAP's at its own mixing and connectivity; bbknn's other metrics are not offered.
+
+**Cite**
+
+- Polański, K. et al. BBKNN: fast batch alignment of single cell transcriptomes. Bioinformatics 36, 964-965 (2020). [doi:10.1093/bioinformatics/btz625](https://doi.org/10.1093/bioinformatics/btz625)
+- McInnes, L., Healy, J. & Melville, J. UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction. Preprint at arXiv (2018). [doi:10.48550/arXiv.1802.03426](https://doi.org/10.48550/arXiv.1802.03426)
+
+(compute-reference-combat)=
+### ComBat
+
+Principal components with each gene's mean and spread evened out between batches. It stands for `sc.pp.combat`. As an action it is `compute.combat`: the agent tool `compute_combat`, `viewer.compute_combat()` in Python and `cellucid_compute_combat()` in R. Computes gene selection first when there is no gene selection.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `batch_key` | Batch field | Not chosen: a batch field is needed | A categorical `obs` key | Shown | The field that says which batch each cell is of: a donor, a sample, a sequencing run. In every gene, the batches' means and spreads are evened out, and the components are made of the values so corrected. Those values are not kept: the expression stays as it is. |
+| `covariates` | Keep differences between | None | A list of distinct categorical keys of `obs`, or nothing | Shown | Fields whose differences stay in the values: a condition, the cell types. Without them, a difference between conditions goes with the batches' wherever the batches hold them in different shares. A field that follows the batches, each batch of one condition, cannot be told apart from them and is refused. |
+| `n_comps` | Components | 50 | A whole number, at least 1 | Shown | How many principal components to compute. They are capped at one fewer than the cells and than the genes the selection marks, where scanpy would refuse; the result says how many it holds. |
+| `use_mask` | Only the selected genes | On | On or off | Shown | Compute the components of the genes a gene selection marks (highly variable genes), as Single-cell Best Practices advises. Off, every gene of the matrix is used, which is slower and lets genes that only add noise in. |
+| `mask_var` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | Shown | The true/false column of genes the components are computed from. Left to Automatic, it is the gene selection computed last on this matrix's genes, else the highly variable genes the data mapping names; where it was made on other cells, genes are selected again first on these, as it was made. Of a panel of proteins with neither, it is every protein but the isotype controls and hashtags, found by their names. |
+| `values` | Values | Automatic | `auto` (Automatic), `log1p` (Log-normalized), when the data allows it, `stored` (As stored) | More options | What is corrected. Automatic: on counts, each cell normalized to the Expression values target and log1p taken (log-normalized), whatever is shown, and the counts of proteins as their CLR; on a matrix that holds no counts, the values as stored. ComBat takes values that are spread about evenly around their mean, as log-normalized ones are, never counts. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Gene selection (`var`): named by `mask_var`; when the dataset has none, gene selection are computed first (its `highly_variable`), with the same `cells`, `matrix`.
+- Labeling (`obs`): named by `batch_key`.
+- Labelings (`obs`): named by `covariates`.
+
+**Writes**
+
+With no name given: obsm X_pca_combat, varm PCs_combat, combat_scale and combat_shift, uns pca_combat.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `latent` | `obsm['X_pca_combat']` | `obsm.latent` | No: later steps are computed from it | Always |
+| `loadings` | `varm['PCs_combat']` | `varm.loadings` | No: later steps are computed from it | Always |
+| `record` | `uns['pca_combat']` | `uns.decomposition` | No: later steps are computed from it | Always |
+| `scale` | `varm['combat_scale']` | `varm.table` | No: later steps are computed from it | Always |
+| `shift` | `varm['combat_shift']` | `varm.table` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `batches` | Batches corrected | integer |
+| `cells` | Cells | integer |
+| `genes` | Genes | integer |
+| `components` | Components | integer |
+| `rank` | Components that vary | integer |
+| `explained` | Variance explained | number |
+| `first` | Variance of the first | number |
+| `elbow` | Elbow | integer |
+| `left_out` | Cells left out | integer |
+| `variance_ratio` | Variance ratio by component | list of numbers |
+| `unvarying` | Genes that never vary | integer |
+| `iterations` | Most fitting rounds | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Variance by component (`barplot`)
+
+**What a result records beside its options:** normalized to, cell totals, krylov products after the start, block width, estimated counts.
+
+**The scanpy line** that asks for the same, with every option at its default:
+
+On counts:
+
+```python
+# sc.pp.highly_variable_genes first: it reads var["highly_variable"]
+corrected = adata.copy()
+sc.pp.normalize_total(corrected, target_sum=10000)
+sc.pp.log1p(corrected)
+corrected = corrected[:, corrected.var["highly_variable"]].copy()
+sc.pp.combat(corrected, key=None)
+sc.pp.pca(corrected, n_comps=50, mask_var=None, random_state=0)
+adata.obsm["X_pca_combat"] = corrected.obsm["X_pca"]
+```
+
+On a matrix that is not counts:
+
+```python
+# sc.pp.highly_variable_genes first: it reads var["highly_variable"]
+corrected = adata.copy()
+corrected = corrected[:, corrected.var["highly_variable"]].copy()
+sc.pp.combat(corrected, key=None)
+sc.pp.pca(corrected, n_comps=50, mask_var=None, random_state=0)
+adata.obsm["X_pca_combat"] = corrected.obsm["X_pca"]
+```
+
+**Where it differs from scanpy**
+
+- The corrected matrix is not made: within a batch (and one combination of the fields kept) ComBat's correction of a gene is a straight line, so each gene's lines are computed from its means and spreads, and the components are of the values as each line corrects them. varm['combat_scale'] (a column a batch) and varm['combat_shift'] (a column a batch, or a batch and its values of the fields kept) hold the lines, float32 and NaN for a gene that was not read.
+- A gene that never varies within the batches takes no part in the priors and the iteration. In scanpy one such gene ends the iteration of every batch after its first pass.
+- A field kept that repeats part of another (cell types beside their lineage) is fitted once, where scanpy inverts a matrix that has no inverse; one that follows the batches is refused.
+- Fields kept are categorical; scanpy's numeric covariates are not offered.
+- The components are those of the method PCA: found by randomized block Krylov iteration, not ARPACK, each one's sign making its largest loading positive, their number one fewer than the cells and than the genes at most.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Johnson, W. E., Li, C. & Rabinovic, A. Adjusting batch effects in microarray expression data using empirical Bayes methods. Biostatistics 8, 118-127 (2007). [doi:10.1093/biostatistics/kxj037](https://doi.org/10.1093/biostatistics/kxj037)
+- Halko, N., Martinsson, P. G. & Tropp, J. A. Finding structure with randomness: probabilistic algorithms for constructing approximate matrix decompositions. SIAM Rev. 53, 217-288 (2011). [doi:10.1137/090771806](https://doi.org/10.1137/090771806)
+- Musco, C. & Musco, C. Randomized block Krylov methods for stronger and faster approximate singular value decomposition. Preprint at arXiv (2015). [doi:10.48550/arXiv.1504.05477](https://doi.org/10.48550/arXiv.1504.05477)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
 
 ## Neighbors and embeddings
 
@@ -545,7 +996,7 @@ The k-nearest-neighbor graph of a latent space, with the recall of its search. I
 | `n_pcs` | Columns used | All columns | A whole number, at least 1, or nothing | More options | Compare cells in the first columns of the latent space only (the first principal components). Left blank, every column is used. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -594,6 +1045,77 @@ sc.pp.neighbors(adata, n_neighbors=15, random_state=0)
 - McInnes, L., Healy, J. & Melville, J. UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction. Preprint at arXiv (2018). [doi:10.48550/arXiv.1802.03426](https://doi.org/10.48550/arXiv.1802.03426)
 - Dong, W., Charikar, M. & Li, K. Efficient k-nearest neighbor graph construction for generic similarity measures. In Proc. 20th International Conference on World Wide Web 577-586 (2011). [doi:10.1145/1963405.1963487](https://doi.org/10.1145/1963405.1963487)
 
+(compute-reference-weighted-neighbors)=
+### Weighted neighbors
+
+One neighbor graph from RNA and surface proteins together, each weighed in every cell by how well it tells the cell's neighbors (weighted nearest neighbors, WNN). It stands for `Seurat::FindMultiModalNeighbors`. As an action it is `compute.weighted-neighbors`: the agent tool `compute_weighted_neighbors`, `viewer.compute_weighted_neighbors()` in Python and `cellucid_compute_weighted_neighbors()` in R. Computes PCA first when there is no latent space.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `rna_rep` | RNA space | The mapped latent space of the genes, else the best ranked | An `obsm` key, or nothing | Shown | The latent space of the genes. Left to Automatic, the one the data mapping names where it is of the genes, else the best by its name, else PCA of the RNA's counts, computed first. |
+| `protein_rep` | Protein space | The latent space of the proteins | An `obsm` key, or nothing | Shown | The latent space of the surface proteins. Left to Automatic, the one of the protein modality, else PCA of its proteins' centered log ratios without the isotype controls and hashtags, computed first. Any other latent space of the same cells can stand here (the LSI of ATAC peaks): it is then what is called protein below. |
+| `n_neighbors` | Neighbors | 20 | A whole number, at least 2 | Shown | How many neighbors a cell has in the joined graph, and how many of each space its weights are told by. Fewer keeps small groups apart; more gives a smoother graph. |
+| `n_multineighbors` | Cells considered | 200 | A whole number, at least 2 | More options | The neighbors are chosen among this many nearest cells in each of the two spaces. Fewer is faster, and can miss a cell that is near in both but nearest in neither. |
+| `rna_pcs` | Columns used, RNA | All columns | A whole number, at least 1, or nothing | More options | Compare cells in the first columns of the RNA space only. Left blank, every column is used; Seurat's guide takes the first 30. |
+| `protein_pcs` | Columns used, protein | All columns | A whole number, at least 1, or nothing | More options | Compare cells in the first columns of the protein space only. Left blank, every column is used; Seurat's guide takes the first 18. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Latent space (`obsm`): named by `rna_rep`; when the dataset has none, PCA are computed first (its `latent`), with the same `cells`.
+- Latent space (`obsm`): named by `protein_rep`; when the dataset has none, PCA are computed first (its `latent`), with the same `cells`.
+
+**Writes**
+
+With no name given: obsp wnn_distances and wnn_connectivities, uns wnn, obs RNA.weight (or under the name given).
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `distances` | `obsp['wnn_distances']` | `obsp.distances` | No: later steps are computed from it | Always |
+| `connectivities` | `obsp['wnn_connectivities']` | `obsp.connectivities` | No: later steps are computed from it | Always |
+| `neighbors` | `uns['wnn']` | `uns.record` | No: later steps are computed from it | Always |
+| `weight` | `obs['RNA.weight']` | `obs.numbers` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `edges` | Edges | integer |
+| `rna_leads` | Cells RNA leads in | integer |
+| `protein_leads` | Cells protein leads in | integer |
+| `rna_weight_mean` | RNA weight, mean | number |
+| `recall_rna` | Recall, RNA | number |
+| `recall_protein` | Recall, protein | number |
+| `under_bar` | Recall under the bar | boolean |
+| `exact` | Exact search | boolean |
+| `left_out` | Cells left out | integer |
+
+**What a result records beside its options:** cells considered in each space, distance, weights, exact search, leaf size, rounds at most, stops under this share of entries changed, columns compared, rna, trees, rna, neighbors searched, rna, neighbors joined a round, rna, columns compared, protein, trees, protein, neighbors searched, protein, neighbors joined a round, protein.
+
+**The lines** that ask for the same, with every option at its default:
+
+```r
+# object: the dataset as a Seurat object, X_pca and prot:X_pca as its reductions pca and apca
+object <- Seurat::FindMultiModalNeighbors(object, reduction.list = list("pca", "apca"), dims.list = list(1:50, 1:50), k.nn = 20, knn.range = 200)
+```
+
+**Where it differs from Seurat**
+
+- The nearest cells of each space are found by Cellucid's own search, exact under 5,600 cells. Seurat's (annoy) misses 2 to 3% of them, which moves a cell's weight by 0.009 at the median and about 5% of its neighbors; given Seurat's own nearest cells, every weight and every neighbor is Seurat's.
+- The joined neighbors are weighed into a graph as every neighbor graph here (UMAP's weights), which UMAP and clustering read; Seurat clusters on its wsnn graph, of shared neighbors.
+- A cell without a value in one of the spaces is left out and counted, where Seurat fails.
+- The result is the same in every browser and on any number of cores.
+- Two modalities are joined; Seurat takes more.
+
+**Cite**
+
+- Hao, Y. et al. Integrated analysis of multimodal single-cell data. Cell 184, 3573-3587 (2021). [doi:10.1016/j.cell.2021.04.048](https://doi.org/10.1016/j.cell.2021.04.048)
+- McInnes, L., Healy, J. & Melville, J. UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction. Preprint at arXiv (2018). [doi:10.48550/arXiv.1802.03426](https://doi.org/10.48550/arXiv.1802.03426)
+- Dong, W., Charikar, M. & Li, K. Efficient k-nearest neighbor graph construction for generic similarity measures. In Proc. 20th International Conference on World Wide Web 577-586 (2011). [doi:10.1145/1963405.1963487](https://doi.org/10.1145/1963405.1963487)
+
 (compute-reference-umap)=
 ### UMAP
 
@@ -602,8 +1124,8 @@ A UMAP of a neighbor graph in 2 or 3 dimensions. It stands for `sc.tl.umap`. As 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
 | `n_components` | Dimensions | 2 | 2 or 3 | Shown | A layout in two or in three dimensions. Each is a result of its own (X_umap, X_umap_3d), so a view can show either. |
-| `min_dist` | Minimum distance | 0.5 | A number, at least 0 | Shown | How tightly neighbors are packed. Smaller values draw dense, separate clumps; larger values spread the cells evenly and keep the broad shape. |
-| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `min_dist` | Minimum distance | 0.5 | A number, at least 0 | Shown | How tightly neighbors are packed. Smaller values draw dense, separate clumps; larger values spread the cells evenly and keep the broad shape. At most 1.8 times the spread. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
 | `spread` | Spread | 1 | A number, more than 0 | More options | The scale of the layout. With the minimum distance it sets how clumped the cells are drawn. |
 | `maxiter` | Epochs | 300 | A whole number, at least 1 | More options | How many passes the layout is refined for. More passes take longer in proportion and change a settled layout little. |
 | `alpha` | Learning rate | 1 | A number, more than 0 | More options | How far a pull or a push moves a cell in the first pass; it falls to zero over the epochs. Smaller values move the cells less, so the layout stays nearer its start. |
@@ -613,7 +1135,7 @@ A UMAP of a neighbor graph in 2 or 3 dimensions. It stands for `sc.tl.umap`. As 
 | `init_paga` | PAGA | The newest PAGA, else the file's own | A computed result as `slot/key`, or nothing | More options | The PAGA result whose groups the cells start near. Left to Automatic, the newest PAGA computed, else the one the file stores. A PAGA is never computed for it: which groups it is by is a choice of yours. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -657,7 +1179,7 @@ sc.tl.umap(adata, min_dist=0.5, spread=1, n_components=2, maxiter=300, alpha=1, 
 **Where it differs from scanpy**
 
 - The layout starts from the principal components of the latent space the graph was made from unless another start is asked, not from a spectral layout of the graph (scanpy's default, init_pos="spectral").
-- A spectral start lays each connected part of the graph out on its own and places it where the latent's principal components put its cells, at their size (along an axis the latent has no component for, by its columns or by the directions its cells spread along, about its centre and as deep as the part's widest axis); umap-learn places the parts by a spectral layout of their centres. Its eigenvectors are computed by Cellucid's own block solver with a fixed number of products, not by ARPACK, and no noise is added to them.
+- A spectral start lays each connected part of the graph out on its own and places it where the latent's principal components put its cells, at their size (along an axis the latent has no component for, by its columns or by the directions its cells spread along, about its center and as deep as the part's widest axis); umap-learn places the parts by a spectral layout of their centers. Its eigenvectors are computed by Cellucid's own block solver with a fixed number of products, not by ARPACK, and no noise is added to them.
 - A PAGA start in 3 dimensions lays the groups out in 3 dimensions from PAGA's connectivities (scanpy's PAGA start is 2-dimensional), and one from a PAGA that was never laid out lays its groups out first, where scanpy needs sc.pl.paga to have laid them out; the draws that spread a group's cells are Cellucid's, and a cell of no group starts at the middle of the groups.
 - A PCA start in more dimensions than the latent's cells spread along (its rank: spatial coordinates stored as x, y and 0) is refused, as one of more dimensions than the latent has columns is; umap-learn adds noise of 0.0001 to its start, which spreads such a layout along the missing axis by chance.
 - It runs 300 epochs at every size unless told otherwise; umap-learn runs 500 for small datasets and 200 for large ones.
@@ -689,7 +1211,7 @@ A t-SNE of a latent space in 2 dimensions. It stands for `sc.tl.tsne`. As an act
 | `n_pcs` | Columns used | All columns | A whole number, at least 1, or nothing | More options | Compare cells in the first columns of the latent space only, where its own neighbors are computed. Left blank, every column is used. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of the search of its own neighbors, computed first. The layout and its kept share draw nothing. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -738,7 +1260,7 @@ sc.tl.tsne(adata, perplexity=30, early_exaggeration=12, learning_rate="auto", ra
 
 **Where it differs from scanpy**
 
-- The layout is FIt-SNE's (the repulsion interpolated on a grid and convolved by FFT) with openTSNE's optimiser, not scikit-learn's Barnes-Hut t-SNE.
+- The layout is FIt-SNE's (the repulsion interpolated on a grid and convolved by FFT) with openTSNE's optimizer, not scikit-learn's Barnes-Hut t-SNE.
 - Its defaults are openTSNE's and Kobak & Berens': a start from the latent's principal components scaled to a spread of 0.0001, 250 iterations exaggerated by 12 then 500, momentum 0.8, and a learning rate of the cells over the exaggeration in each phase. scanpy runs 1,000 iterations at a learning rate of 1000, which leaves a large dataset unconverged.
 - Its affinities are read from neighbors of its own (tsne_neighbors, three times the perplexity) computed first and kept; scanpy's t-SNE searches its neighbors inside the call and keeps none. Where the perplexity is more than the other cells, it is lowered to a third of them, as openTSNE lowers it.
 - It is in two dimensions only.
@@ -762,14 +1284,14 @@ A ForceAtlas2 layout of a neighbor graph in 2 or 3 dimensions. It stands for `sc
 | `n_components` | Dimensions | 2 | 2 or 3 | Shown | A layout in two or in three dimensions. Each is a result of its own (X_draw_graph_fa, X_draw_graph_fa_3d), so a view can show either. |
 | `init_pos` | Start | PCA | `pca` (PCA), `spectral` (Spectral), `paga` (PAGA) | Shown | Where the cells are placed before the layout runs. PCA: the principal components of the latent space the graph was made from, one a dimension, so the latent needs as many columns as the layout has dimensions. Spectral: the graph's own leading eigenvectors, each connected part at the place and size its principal components give it. PAGA: each cell near its group's place in a PAGA result, so the groups keep the arrangement PAGA gives them. |
 | `init_paga` | PAGA | The newest PAGA, else the file's own | A computed result as `slot/key`, or nothing | Shown | The PAGA result whose groups the cells start near. Left to Automatic, the newest PAGA computed, else the one the file stores. A PAGA is never computed for it: which groups it is by is a choice of yours. |
-| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
 | `maxiter` | Iterations | 500 | A whole number, at least 1 | More options | How many steps the layout takes. Its movement by iteration (in the result's details) shows whether they were enough: a layout still moving in its last steps takes more. |
 | `scaling_ratio` | Scaling | 2 | A number, more than 0 | More options | How strongly every cell pushes the others away against the pull of the graph's edges. Larger values spread the layout out. scanpy fixes it at 2. |
-| `gravity` | Gravity | 1 | A number, at least 0 | More options | How strongly every cell is pulled towards the centre, which keeps the parts of a graph that are not joined near each other. scanpy fixes it at 1. |
-| `theta` | Barnes–Hut θ | 0.7 | A number, at least 0 | More options | How far a region of cells must be before its push is counted as one: 0 counts every pair exactly, which is slowest; larger values are faster and coarser. 0.7 keeps as many of each cell's neighbours as the exact sum does; scanpy uses 1.2. |
+| `gravity` | Gravity | 1 | A number, at least 0 | More options | How strongly every cell is pulled towards the center, which keeps the parts of a graph that are not joined near each other. scanpy fixes it at 1. |
+| `theta` | Barnes-Hut θ | 0.7 | A number, at least 0 | More options | How far a region of cells must be before its push is counted as one: 0 counts every pair exactly, which is slowest; larger values are faster and coarser. 0.7 keeps as many of each cell's neighbors as the exact sum does; scanpy uses 1.2. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -809,7 +1331,7 @@ With no name given: obsm X_draw_graph_fa, or X_draw_graph_fa_3d in 3 dimensions,
 
 - Movement by iteration (`barplot`)
 
-**What a result records beside its options:** jitter tolerance, levels of the barnes–hut tree, cells of a leaf of the tree at most, columns of the start, columns of the start's eigen block, filter degree of the start, rounds of the start, rows of a connected part solved whole, iterations of the groups' layout, connectivity of the groups' layout.
+**What a result records beside its options:** jitter tolerance, levels of the barnes-hut tree, cells of a leaf of the tree at most, columns of the start, columns of the start's eigen block, filter degree of the start, rounds of the start, rows of a connected part solved whole, iterations of the groups' layout, connectivity of the groups' layout.
 
 **The scanpy line** that asks for the same, with every option at its default:
 
@@ -826,7 +1348,7 @@ sc.tl.draw_graph(adata, layout="fa", init_pos="X_draw_graph_start", maxiter=500,
 **Where it differs from scanpy**
 
 - The layout starts from the principal components of the latent space the graph was made from unless another start is asked, not from scanpy's random start (init_pos=None); a spectral start, which scanpy does not offer, is another choice, and a PAGA start is scanpy's.
-- The repulsion is summed with a Barnes–Hut θ of 0.7 unless another is asked, where scanpy's call of fa2-modified fixes 1.2: at 1.2 the layout keeps fewer of each cell's neighbours than the exact sum does, and 0.7 is the largest θ that keeps as many. The scaling and the gravity, which scanpy fixes at 2 and 1, are options.
+- The repulsion is summed with a Barnes-Hut θ of 0.7 unless another is asked, where scanpy's call of fa2-modified fixes 1.2: at 1.2 the layout keeps fewer of each cell's neighbors than the exact sum does, and 0.7 is the largest θ that keeps as many. The scaling and the gravity, which scanpy fixes at 2 and 1, are options.
 - A layout in 3 dimensions is offered, written as X_draw_graph_fa_3d with its record as uns draw_graph_3d; scanpy lays ForceAtlas2 out in 2 dimensions only, and writes every layout's record as uns draw_graph.
 - A PAGA start in 3 dimensions lays the groups out in 3 dimensions from PAGA's connectivities, and one from a PAGA that was never laid out lays its groups out first, where scanpy needs sc.pl.paga to have laid them out; the draws that spread a group's cells are Cellucid's, and a cell of no group starts at the middle of the groups.
 - The speed rule is written from the paper; the constants the paper leaves open are chosen so the first steps match fa2-modified's. Each iteration moves every cell from the positions the iteration before left, its sums in one order: the result is the same in every browser and on any number of cores.
@@ -839,6 +1361,65 @@ sc.tl.draw_graph(adata, layout="fa", init_pos="X_draw_graph_start", maxiter=500,
 - Belkin, M. & Niyogi, P. Laplacian eigenmaps for dimensionality reduction and data representation. Neural Comput. 15, 1373-1396 (2003). [doi:10.1162/089976603321780317](https://doi.org/10.1162/089976603321780317)
 - Wolf, F. A. et al. PAGA: graph abstraction reconciles clustering with trajectory inference through a topology preserving map of single cells. Genome Biol. 20, 59 (2019). [doi:10.1186/s13059-019-1663-x](https://doi.org/10.1186/s13059-019-1663-x)
 
+(compute-reference-value-axes)=
+### Two values as axes
+
+A map of the cells by two of their values, a gene, a protein or a numeric field on each axis, to gate cells on. It stands for `np.column_stack`. As an action it is `compute.value-axes`: the agent tool `compute_value_axes`, `viewer.compute_value_axes()` in Python and `cellucid_compute_value_axes()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `x` | X axis | Not chosen: a gene, a protein or a numeric field is needed | `{type, key}` of a gene or protein (type `gene_expression`, by its name), or a numeric field (type `continuous_obs`, by its `obs` key) | Shown | What each cell's place from left to right is: a gene, a protein or any number of the cells. A gene or protein is read as it is shown now (Data mapping › Expression values): choose CLR for proteins first, whose raw counts crowd most cells into a corner. |
+| `y` | Y axis | Not chosen: a gene, a protein or a numeric field is needed | `{type, key}` of a gene or protein (type `gene_expression`, by its name), or a numeric field (type `continuous_obs`, by its `obs` key) | Shown | What each cell's place from bottom to top is: a gene, a protein or any number of the cells, read as it is shown now. |
+| `scale` | Scale | As the values are | `values` (As the values are), `unit` (Each axis 0 to 1) | More options | A map is drawn at one scale on both axes, so two values of like ranges, such as two proteins, keep their own numbers. Where one ranges far further than the other (a gene against total counts), the cells would lie on a line: Each axis 0 to 1 takes each axis from its smallest to its largest value. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Value of each cell (`obs`): named by `x`.
+- Value of each cell (`obs`): named by `y`.
+
+**Writes**
+
+With no name given: obsm X_<x>_<y>, uns <x>_<y>.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `embedding` | `obsm['X_x_y']` | `obsm.embedding` | Yes | Always |
+| `record` | `uns['x_y']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells placed | integer |
+| `without` | Cells without both values | integer |
+| `x_min` | Least on X | number |
+| `x_max` | Largest on X | number |
+| `y_min` | Least on Y | number |
+| `y_max` | Largest on Y | number |
+
+**What a result records beside its options:** values on x, values on y.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+shown = adata
+x = shown.obs_vector("value_x")
+y = shown.obs_vector("value_y")
+adata.obsm["X_value_x_value_y"] = np.column_stack([x, y])
+```
+
+**Where it differs from NumPy**
+
+- A cell without one of the two values has no place on either axis; numpy keeps the one it has.
+- The coordinates are float32.
+
+**Cite**
+
+- Harris, C. R. et al. Array programming with NumPy. Nature 585, 357-362 (2020). [doi:10.1038/s41586-020-2649-2](https://doi.org/10.1038/s41586-020-2649-2)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
+
 (compute-reference-embedding-density)=
 ### Density
 
@@ -849,7 +1430,7 @@ The density of cells in an embedding of 2 or 3 dimensions, over every cell or wi
 | `basis` | Embedding | The embedding the view in focus shows | An `obsm` key of 2 or 3 columns, or nothing | Shown | The embedding whose positions the density is of: any obsm array of 2 or 3 columns the dataset stores or a computation made. Left to Automatic, the one the view in focus shows. |
 | `groupby` | Groups | None: every cell together | A categorical `obs` key, or nothing | Shown | A categorical field whose categories each get a density of their own, scaled to 0 to 1 within the category: where the cells of a condition or a sample gather, whatever their number. Left to None, every cell together. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -911,10 +1492,10 @@ A diffusion map of a neighbor graph. It stands for `sc.tl.diffmap`. As an action
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
 | `n_comps` | Components | 15 | A whole number, at least 3 | Shown | How many eigenvectors are computed. The first is the stationary one of each connected part of the graph; the next ones are the diffusion components, the second the one that varies most slowly along the graph. |
-| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -982,7 +1563,7 @@ Palantir's diffusion maps of a latent space, with their multiscale space. It sta
 | `n_eigs` | Multiscale components | By the largest eigengap | A whole number, at least 2, or nothing | More options | How many eigenvectors the multiscale space is made of, the stationary one counted and left out of it: the space has one column fewer, of each connected part of the kernel graph. Left blank, the count is taken where a part's eigenvalues fall most between two neighbors, as Palantir takes it. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1026,7 +1607,7 @@ palantir.utils.determine_multiscale_space(adata)
 
 **Where it differs from Palantir**
 
-- Palantir is not run: this is Cellucid's own implementation from the paper, with Palantir 1.4.6's kernel, normalisation and eigengap rule read as a reference.
+- Palantir is not run: this is Cellucid's own implementation from the paper, with Palantir 1.4.6's kernel, normalization and eigengap rule read as a reference.
 - The neighbors are found by Cellucid's own search (exact under 5,600 cells, approximate from there), not scanpy's; the result reports the search's recall.
 - The eigenvectors are computed by Cellucid's own block solver (Chebyshev-filtered subspace iteration, a fixed number of products), not by ARPACK: the largest eigenvalues, not the largest in magnitude, and each component's sign set by a rule rather than by the solver.
 - A kernel graph of several connected parts has each part's own stationary component, which the multiscale space leaves out; Palantir's ARPACK returns a mixture of them with eigenvalues next to 1, and scales them by numbers that are nearly infinite.
@@ -1040,6 +1621,585 @@ palantir.utils.determine_multiscale_space(adata)
 - Coifman, R. R. & Lafon, S. Diffusion maps. Appl. Comput. Harmon. Anal. 21, 5-30 (2006). [doi:10.1016/j.acha.2006.04.006](https://doi.org/10.1016/j.acha.2006.04.006)
 - Dong, W., Charikar, M. & Li, K. Efficient k-nearest neighbor graph construction for generic similarity measures. In Proc. 20th International Conference on World Wide Web 577-586 (2011). [doi:10.1145/1963405.1963487](https://doi.org/10.1145/1963405.1963487)
 
+## Tissue
+
+(compute-reference-tissue-neighbors)=
+### Tissue neighbors
+
+Which cells lie beside which in a tissue, within each section, as a graph with distances. It stands for `sq.gr.spatial_neighbors_knn`; with `rule` `"radius"`, `sq.gr.spatial_neighbors_radius`; with `rule` `"grid"`, `sq.gr.spatial_neighbors_grid`. As an action it is `compute.tissue-neighbors`: the agent tool `compute_tissue_neighbors`, `viewer.compute_tissue_neighbors()` in Python and `cellucid_compute_tissue_neighbors()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `section_key` | Section | The section field, else the samples, else one section | A categorical `obs` key, `false` (One section: every cell is in one section), or nothing | Shown | The field that names the section of each cell: a slice, a slide, a sample with one section each. Cells of two sections are never neighbors, wherever their coordinates put them. Left to Automatic, the field the last tissue result read, else one named like a section, else the samples. |
+| `within_key` | Counted within | The donors, where the sections are numbered | A categorical `obs` key, `false` (No other field: each name is one section), or nothing | More options | Where the names of the sections repeat (slice 1 of every donor), the field they are counted within. Left to Automatic, the donor field when the section field numbers its sections, and none when it names samples. |
+| `rule` | Neighbors are | Automatic | `auto` (Automatic), `nearest` (The nearest cells), `radius` (Within a distance), `grid` (Spots of a grid) | Shown | Which cells count as beside a cell. The nearest cells gives every cell as many neighbors, however dense the tissue; Within a distance gives each as many as lie that near, so a sparse part has few. Spots of a grid is for spots in rows (Visium): the ring of spots around each. Left to Automatic, the grid where the file says how wide its spots are, else the nearest cells. |
+| `n_neighs` | How many | 6 | A whole number, at least 1 | Shown | How many nearest cells, the cell itself not counted; on a grid, the spots around one: 6 where the rows are offset (Visium), 4 on a square grid. |
+| `radius` | Distance | 30 | A number, more than 0 | Shown | How near a neighbor is at most: in micrometers where the scale of the tissue is known (from the file, or as set in the data mapping), else in the units of the coordinates. |
+| `n_rings` | Rings | 1 | A whole number, at least 1 | More options | Of spots on a grid, how many rings around each count: 1, the spots that touch it; 2, those and the ones around them. |
+| `basis` | Coordinates | The tissue the view in focus shows, else the first | An `obsm` key of 2 or 3 columns, or nothing | More options | Where the cells lie in the tissue. An embedding counts as a tissue by its name (spatial) or as marked in the data mapping: distances in a UMAP say nothing of a tissue. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
+
+**Reads**
+
+- Embedding (`obsm`): named by `basis`.
+- Labeling (`obs`): named by `section_key`.
+- Labeling (`obs`): named by `within_key`.
+
+**Writes**
+
+With no name given: obsp spatial_connectivities and spatial_distances, uns spatial_neighbors.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `connectivities` | `obsp['spatial_connectivities']` | `obsp.adjacency` | No: later steps are computed from it | Always |
+| `distances` | `obsp['spatial_distances']` | `obsp.distances` | No: later steps are computed from it | Always |
+| `neighbors` | `uns['spatial_neighbors']` | `uns.record` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells placed | integer |
+| `without` | Cells with no place | integer |
+| `sections` | Sections | integer |
+| `edges` | Edges | integer |
+| `neighbors_median` | Neighbors of a cell, median | number |
+| `alone` | Cells with no neighbor | integer |
+| `distance` | Distance to a neighbor, median, in units | number, for some options |
+| `distance_um` | Distance to a neighbor, median (µm) | number, for some options |
+| `spots` | Spots of several cells | boolean |
+
+**What a result records beside its options:** dimensions, micrometers of one unit.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+adata.obs["tissue_section"] = (adata.obs["clusters"].astype(str) + " | " + adata.obs["clusters"].astype(str)).astype("category")
+sq.gr.spatial_neighbors_knn(adata, spatial_key="X_umap", library_key="tissue_section", n_neighs=6)
+```
+
+**Where it differs from squidpy**
+
+- Of two cells equally far, the one earlier in the file is the neighbor; squidpy's choice between them depends on its search.
+- A cell with no section, or with a coordinate that is not finite, has no neighbors and is counted; squidpy refuses such coordinates.
+- A section with fewer cells than neighbors asked for joins each cell to all the others, where squidpy stops with an error.
+- The distances are stored as float32.
+- The neighbors squidpy finds by triangulation (Delaunay) are not offered.
+
+**Cite**
+
+- Palla, G. et al. Squidpy: a scalable framework for spatial omics analysis. Nat. Methods 19, 171-178 (2022). [doi:10.1038/s41592-021-01358-2](https://doi.org/10.1038/s41592-021-01358-2)
+
+(compute-reference-neighborhood-enrichment)=
+### Neighborhood enrichment
+
+Which cell types lie beside which in a tissue more, or less, than chance. It stands for `sq.gr.nhood_enrichment`. As an action it is `compute.neighborhood-enrichment`: the agent tool `compute_neighborhood_enrichment`, `viewer.compute_neighborhood_enrichment()` in Python and `cellucid_compute_neighborhood_enrichment()` in R. Computes tissue neighbors first when there is no neighbor graph.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `section_key` | Section | The section field, else the samples, else one section | A categorical `obs` key, `false` (One section: every cell is in one section), or nothing | Shown | The field that names the section of each cell: a slice, a slide, a sample with one section each. Cells of two sections are never neighbors, wherever their coordinates put them. Left to Automatic, the field the last tissue result read, else one named like a section, else the samples. |
+| `within_key` | Counted within | The donors, where the sections are numbered | A categorical `obs` key, `false` (No other field: each name is one section), or nothing | More options | Where the names of the sections repeat (slice 1 of every donor), the field they are counted within. Left to Automatic, the donor field when the section field numbers its sections, and none when it names samples. |
+| `groupby` | Cell types | The cell types, else a clustering | A categorical `obs` key, or nothing | Shown | The categorical field whose categories are the types: cell types, clusters, or a field of your own. Left to Automatic, a field named as cell types are, else a clustering. |
+| `graph` | Tissue neighbors | The newest of these cells and sections | An `obsp` key, or nothing | More options | Which cells count as beside a cell. Left to Automatic, the newest tissue neighbors of these cells and sections, else the graph squidpy left in the file; when there is none, they are made first with their defaults: the 6 nearest cells, or the grid of a dataset of spots. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
+
+**Reads**
+
+- Labeling (`obs`): named by `section_key`.
+- Labeling (`obs`): named by `within_key`.
+- Labeling (`obs`): named by `groupby`.
+- Neighbor graph (`obsp`): named by `graph`; when the dataset has none, tissue neighbors are computed first (its `connectivities`), with the same `cells`, `section_key`, `within_key`.
+
+**Writes**
+
+With no name given: uns <groupby>_nhood_enrichment.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `enrichment` | `uns['<groupby>_nhood_enrichment']` | `uns.pairs` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells with a type | integer |
+| `types` | Cell types | integer |
+| `edges` | Edges counted | integer |
+| `sections` | Sections | integer |
+| `across` | Edges between sections, left out | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Who lies beside whom (`gene-heatmap`)
+
+**What a result records beside its options:** nothing.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+adata.obs["tissue_section"] = (adata.obs["clusters"].astype(str) + " | " + adata.obs["clusters"].astype(str)).astype("category")
+sq.gr.nhood_enrichment(adata, cluster_key="clusters", library_key="tissue_section", n_perms=10000)
+```
+
+**Where it differs from squidpy**
+
+- The mean and the spread of the shuffles are those over every way of dealing the types out, from a formula: squidpy estimates them from its shuffles (n_perms), and its z nears this one as they grow.
+- The record holds the mean, the spread, the log2 ratio of the count to the mean, the sections that can tell a pair and those in which it lies together more than chance, and the cells of each type besides squidpy's zscore and count.
+- A cell with no type or no section is left out with its edges, and so is an edge between two sections; squidpy refuses the first and counts the last.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Palla, G. et al. Squidpy: a scalable framework for spatial omics analysis. Nat. Methods 19, 171-178 (2022). [doi:10.1038/s41592-021-01358-2](https://doi.org/10.1038/s41592-021-01358-2)
+- Moran, P. A. P. The interpretation of statistical maps. J. R. Stat. Soc. B 10, 243-251 (1948). [doi:10.1111/j.2517-6161.1948.tb00012.x](https://doi.org/10.1111/j.2517-6161.1948.tb00012.x)
+
+(compute-reference-co-occurrence)=
+### Co-occurrence
+
+How near each other cells of every two types lie in a tissue, more or less than chance, at growing distances. It stands for `sq.gr.co_occurrence`. As an action it is `compute.co-occurrence`: the agent tool `compute_co_occurrence`, `viewer.compute_co_occurrence()` in Python and `cellucid_compute_co_occurrence()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `section_key` | Section | The section field, else the samples, else one section | A categorical `obs` key, `false` (One section: every cell is in one section), or nothing | Shown | The field that names the section of each cell: a slice, a slide, a sample with one section each. Cells of two sections are never neighbors, wherever their coordinates put them. Left to Automatic, the field the last tissue result read, else one named like a section, else the samples. |
+| `within_key` | Counted within | The donors, where the sections are numbered | A categorical `obs` key, `false` (No other field: each name is one section), or nothing | More options | Where the names of the sections repeat (slice 1 of every donor), the field they are counted within. Left to Automatic, the donor field when the section field numbers its sections, and none when it names samples. |
+| `groupby` | Cell types | The cell types, else a clustering | A categorical `obs` key, or nothing | Shown | The categorical field whose categories are the types: cell types, clusters, or a field of your own. Left to Automatic, a field named as cell types are, else a clustering. |
+| `radius` | Up to | From the cells | A number, more than 0, or nothing | Shown | The greatest distance the curves go to: in micrometers where the scale of the tissue is known, else in the units of the coordinates. Left empty, 20 times the distance from a cell to its nearest, the median cell's: about 200 µm where cells lie side by side. The time grows with its square. |
+| `n_steps` | Steps | 20 | A whole number, at least 1 | More options | At how many distances the pairs are counted, evenly up to the greatest. More draw a finer curve, of fewer pairs each. |
+| `basis` | Coordinates | The tissue the view in focus shows, else the first | An `obsm` key of 2 or 3 columns, or nothing | More options | Where the cells lie in the tissue. An embedding counts as a tissue by its name (spatial) or as marked in the data mapping: distances in a UMAP say nothing of a tissue. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
+
+**Reads**
+
+- Embedding (`obsm`): named by `basis`.
+- Labeling (`obs`): named by `section_key`.
+- Labeling (`obs`): named by `within_key`.
+- Labeling (`obs`): named by `groupby`.
+
+**Writes**
+
+With no name given: uns <groupby>_co_occurrence.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `pairs` | `uns['<groupby>_co_occurrence']` | `uns.pairs` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells with a type and a place | integer |
+| `types` | Cell types | integer |
+| `sections` | Sections | integer |
+| `within` | Greatest distance, in units | number, for some options |
+| `within_um` | Greatest distance (µm) | number, for some options |
+| `pairs` | Pairs of cells within it | integer |
+| `share` | Their share of all pairs of a section | number |
+| `without` | Cells with no type or no place | integer |
+| `spots` | Spots of several cells | boolean |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- How near each other (`lineplot`)
+
+**What a result records beside its options:** dimensions, micrometers of one unit.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+import scipy.spatial
+adata.obs["tissue_section"] = (adata.obs["clusters"].astype(str) + " | " + adata.obs["clusters"].astype(str)).astype("category")
+sq.gr.spatial_neighbors_knn(adata, spatial_key="X_umap", library_key="tissue_section", n_neighs=1, key_added="nearest")
+spacings = 20 * np.median(adata.obsp["nearest_distances"].data)
+farthest = float(f"{spacings:.2g}")
+interval = np.linspace(0, farthest, 21)
+names, seen, chance = adata.obs["clusters"].cat.categories, 0, 0
+for one in adata.obs.groupby("tissue_section", observed=True).indices.values():
+    kind, place = adata.obs["clusters"].iloc[one], adata.obsm["X_umap"][one]
+    trees = [scipy.spatial.cKDTree(place[kind == name]) for name in names]
+    pairs = np.array([[a.count_neighbors(b, interval[1:]) if a.n and b.n else 0 * interval[1:] for b in trees] for a in trees], float)
+    pairs[np.diag_indices(len(names))] -= np.array([[tree.n] for tree in trees])
+    starts = pairs.sum(axis=1)
+    seen, chance = seen + pairs, chance + starts[:, None] * starts[None] / np.maximum(starts.sum(axis=0), 1)
+adata.uns["clusters" + "_co_occurrence"] = {"occ": seen / chance, "interval": interval}
+```
+
+**Where it differs from squidpy**
+
+- Pairs are counted within each section, and the ratio is of the pairs of every section over those chance gives in each: with one section, squidpy's own. squidpy takes no sections, and counts cells of two that lie on top of each other as near.
+- Where chance gives no pair at a distance, there is no ratio; squidpy writes 0.
+- The record holds the pairs seen, those of chance and the cells of each type besides squidpy's occ and interval.
+- Distances are compared in double precision; squidpy's single precision can put a pair that lies at the very distance of a step on its other side.
+- A cell with no type, no section or a coordinate that is not finite is left out; squidpy refuses the first.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Palla, G. et al. Squidpy: a scalable framework for spatial omics analysis. Nat. Methods 19, 171-178 (2022). [doi:10.1038/s41592-021-01358-2](https://doi.org/10.1038/s41592-021-01358-2)
+
+(compute-reference-neighborhood-change)=
+### Neighborhood change
+
+Which cell types lie side by side in a tissue more in one condition than in another, across samples. It stands for `limma::eBayes`. As an action it is `compute.neighborhood-change`: the agent tool `compute_neighborhood_change`, `viewer.compute_neighborhood_change()` in Python and `cellucid_compute_neighborhood_change()` in R. Computes tissue neighbors first when there is no neighbor graph.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `section_key` | Section | The section field, else the samples, else one section | A categorical `obs` key, `false` (One section: every cell is in one section), or nothing | Shown | The field that names the section of each cell: a slice, a slide, a sample with one section each. Cells of two sections are never neighbors, wherever their coordinates put them. Left to Automatic, the field the last tissue result read, else one named like a section, else the samples. |
+| `within_key` | Counted within | The donors, where the sections are numbered | A categorical `obs` key, `false` (No other field: each name is one section), or nothing | More options | Where the names of the sections repeat (slice 1 of every donor), the field they are counted within. Left to Automatic, the donor field when the section field numbers its sections, and none when it names samples. |
+| `groupby` | Cell types | The cell types, else a clustering | A categorical `obs` key, or nothing | Shown | The categorical field whose categories are the types: cell types, clusters, or a field of your own. Left to Automatic, a field named as cell types are, else a clustering. |
+| `condition` | Condition | Not chosen: a condition field and two of its categories | `{field, reference, test}` | Shown | The field of the conditions and the two compared. A difference over 0 is a pair that lies together more in the Test, under 0 more in the Reference. The cells of every other category are left out. |
+| `sample_key` | Sample field | Not chosen: a sample field is needed | A categorical `obs` key | Shown | The field that says which donor or sample each cell is of: the replicates of the test. Several sections of one donor are one sample, so choose the donors where a donor gave more than one. A sample with cells of both conditions counts as two, one of each. |
+| `paired` | Pair samples | Off | On or off | Shown | Compare the conditions within each sample that has cells in both, such as the tumor and the healthy tissue of one donor. Samples with one condition are left out. |
+| `graph` | Tissue neighbors | The newest of these cells and sections | An `obsp` key, or nothing | More options | Which cells count as beside a cell. Left to Automatic, the newest tissue neighbors of these cells and sections, else the graph squidpy left in the file; when there is none, they are made first with their defaults: the 6 nearest cells, or the grid of a dataset of spots. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
+
+**Reads**
+
+- Labeling (`obs`): named by `section_key`.
+- Labeling (`obs`): named by `within_key`.
+- Labeling (`obs`): named by `groupby`.
+- Categories of a field (`obs`): named by `condition`.
+- Labeling (`obs`): named by `sample_key`.
+- Neighbor graph (`obsp`): named by `graph`; when the dataset has none, tissue neighbors are computed first (its `connectivities`), with the same `cells`, `section_key`, `within_key`.
+
+**Writes**
+
+With no name given: uns <groupby>_nhood_change.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `change` | `uns['<groupby>_nhood_change']` | `uns.pairs` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells of the samples compared | integer |
+| `types` | Cell types | integer |
+| `edges` | Edges counted | integer |
+| `sections` | Sections | integer |
+| `reference_samples` | Samples of the reference condition | integer |
+| `test_samples` | Samples of the test condition | integer |
+| `samples_in_both` | Samples in both conditions | integer |
+| `samples_left_out` | Samples left out of the pairs | integer, for some options |
+| `pairs_tested` | Pairs of types tested | integer |
+| `pairs_more` | Pairs significantly more together in the test | integer |
+| `pairs_less` | Pairs significantly less together in the test | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Who lies together more, or less (`gene-heatmap`)
+
+**What a result records beside its options:** nothing.
+
+**The lines** that ask for the same, with every option at its default:
+
+```r
+# sce: the dataset as a SingleCellExperiment, its graph "spatial_connectivities" a colPair
+types <- factor(sce[["clusters"]])
+section <- interaction(sce[["clusters"]], sce[["clusters"]], drop = TRUE)
+unit <- data.frame(sample = factor(sce[["donor"]]), condition = factor(sce[["condition"]], levels = c("reference", "test")))
+typed <- !is.na(types) & !is.na(section) & complete.cases(unit)
+graph <- SingleCellExperiment::colPair(sce, "spatial_connectivities", asSparse = TRUE) != 0
+is_type <- Matrix::sparseMatrix(i = which(typed), j = as.integer(types)[typed], x = 1, dims = c(ncol(sce), nlevels(types)))
+design <- unique(unit[typed, ])
+design <- droplevels(design[order(design$sample, design$condition), ])
+# A value a pair of types and sample: log2 of the edges seen, the mean of both directions, over those chance gives in its sections
+ratios <- sapply(seq_len(nrow(design)), function(one) {
+  cells <- which(typed & unit$sample == design$sample[one] & unit$condition == design$condition[one])
+  seen <- chance <- matrix(0, nlevels(types), nlevels(types))
+  for (here in split(cells, section[cells], drop = TRUE)) {
+    of <- is_type[here, , drop = FALSE]
+    edges <- as.matrix(Matrix::crossprod(of, graph[here, here, drop = FALSE] %*% of))
+    n <- Matrix::colSums(of)
+    seen <- seen + (edges + t(edges)) / 2
+    chance <- chance + sum(edges) * (outer(n, n) - diag(n)) / max(1, sum(n) * (sum(n) - 1))
+  }
+  ifelse(chance >= 5, log2((seen + 0.5) / (chance + 0.5)), NA)[upper.tri(seen, diag = TRUE)]
+})
+rownames(ratios) <- outer(levels(types), levels(types), paste, sep = " - ")[upper.tri(diag(nlevels(types)), diag = TRUE)]
+told <- !is.na(ratios)
+enough <- rowSums(told[, design$condition == "reference"]) >= 2 & rowSums(told[, design$condition == "test"]) >= 2
+fit <- limma::lmFit(ratios[enough, ], model.matrix(~ condition, design))
+# The pairs that vary, their variances moderated together
+fit <- limma::eBayes(fit[fit$sigma > 1e-12, ], robust = TRUE, legacy = TRUE)
+res <- limma::topTable(fit, coef = ncol(fit), number = Inf)
+```
+
+**Where it differs from limma**
+
+- limma gives the test (lmFit, then eBayes with robust = TRUE, by the estimator it had before 3.61), and the values tested are each sample's own: the log2 of the edges seen between two types, with half an edge added, over those chance gives in the sample's sections, with half an edge added.
+- Two types are one pair: its edges are the mean of those from the one to the other and back, one number in a graph that joins both ways. The result holds it in both its places.
+- A sample counts for a pair where chance gives it 5 edges or more. A pair is tested with 2 samples or more of each condition, or 3 of both paired (~ sample + condition). A pair whose values do not vary has no test and no part in the variance the others share; of fewer than three that vary, each is judged by its own.
+- The p-values are adjusted over the pairs tested (Benjamini and Hochberg).
+- An edge between two sections, two samples or two conditions is not counted, and a cell with no type, no section or no sample is left out with its edges.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Palla, G. et al. Squidpy: a scalable framework for spatial omics analysis. Nat. Methods 19, 171-178 (2022). [doi:10.1038/s41592-021-01358-2](https://doi.org/10.1038/s41592-021-01358-2)
+- Ritchie, M. E. et al. limma powers differential expression analyses for RNA-sequencing and microarray studies. Nucleic Acids Res. 43, e47 (2015). [doi:10.1093/nar/gkv007](https://doi.org/10.1093/nar/gkv007)
+- Phipson, B., Lee, S., Majewski, I. J., Alexander, W. S. & Smyth, G. K. Robust hyperparameter estimation protects against hypervariable genes and improves power to detect differential expression. Ann. Appl. Stat. 10, 946-963 (2016). [doi:10.1214/16-AOAS920](https://doi.org/10.1214/16-AOAS920)
+
+(compute-reference-spatial-genes)=
+### Spatially variable genes
+
+Which genes follow the tissue: Moran's I of every gene. It stands for `sq.gr.spatial_autocorr`. As an action it is `compute.spatial-genes`: the agent tool `compute_spatial_genes`, `viewer.compute_spatial_genes()` in Python and `cellucid_compute_spatial_genes()` in R. Computes gene selection first when there is no gene selection. Computes tissue neighbors first when there is no neighbor graph.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `section_key` | Section | The section field, else the samples, else one section | A categorical `obs` key, `false` (One section: every cell is in one section), or nothing | Shown | The field that names the section of each cell: a slice, a slide, a sample with one section each. Cells of two sections are never neighbors, wherever their coordinates put them. Left to Automatic, the field the last tissue result read, else one named like a section, else the samples. |
+| `within_key` | Counted within | The donors, where the sections are numbered | A categorical `obs` key, `false` (No other field: each name is one section), or nothing | More options | Where the names of the sections repeat (slice 1 of every donor), the field they are counted within. Left to Automatic, the donor field when the section field numbers its sections, and none when it names samples. |
+| `use_mask` | Only the selected genes | Off | On or off | Shown | Score only the genes a gene selection marks (highly variable genes). Off, every gene of the matrix is scored: a gene of few cells that lie together is often not among the most variable. |
+| `genes` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | Shown | The true/false column of the genes scored. Left to Automatic, the gene selection computed last on this matrix's genes, else the highly variable genes the data mapping names; with neither, one is computed first, and of a panel of proteins every one but its isotype controls is scored. |
+| `values` | Values | Automatic | `auto` (Automatic), `stored` (As stored), `normalized` (Normalized), when the data allows it, `log1p` (log1p), `normalized_log1p` (Normalized · log1p), when the data allows it | More options | The values scored. Automatic: counts are normalized to the Expression values target and log1p is taken, whatever is shown; a matrix that holds no counts is read as stored. Normalized scales each cell to that target by its total count, and needs counts; log1p takes ln(1 + x). Proteins normalized and logged are their CLR. |
+| `matrix` | Matrix | The mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the matrix the data mapping shows, whose genes and values the plots and the analyses read. |
+| `min_cells` | Least cells of a gene | 10 | A whole number, at least 0 | More options | A gene with a value in fewer of the cells has no score: two or three cells that happen to be neighbors would put it at the top. 0 scores every gene that varies. |
+| `graph` | Tissue neighbors | The newest of these cells and sections | An `obsp` key, or nothing | More options | Which cells count as beside a cell. Left to Automatic, the newest tissue neighbors of these cells and sections, else the graph squidpy left in the file; when there is none, they are made first with their defaults: the 6 nearest cells, or the grid of a dataset of spots. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Gene selection (`var`): named by `genes`; when the dataset has none, gene selection are computed first (its `highly_variable`), with the same `cells`.
+- Labeling (`obs`): named by `section_key`.
+- Labeling (`obs`): named by `within_key`.
+- Neighbor graph (`obsp`): named by `graph`; when the dataset has none, tissue neighbors are computed first (its `connectivities`), with the same `cells`, `section_key`, `within_key`.
+
+**Writes**
+
+With no name given: var moranI, var moranI_pval_norm, var moranI_pval_norm_fdr_bh.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `score` | `var['moranI']` | `var.ranking` | Yes | Always |
+| `p_value` | `var['moranI_pval_norm']` | `var.numbers` | Yes | Always |
+| `adjusted` | `var['moranI_pval_norm_fdr_bh']` | `var.numbers` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `genes` | Genes scored | integer |
+| `patterned` | Genes that follow the tissue (adjusted p below 0.05) | integer |
+| `few` | Genes in too few cells | integer |
+| `constant` | Genes of one value in each section | integer |
+| `non_finite` | Genes with a value that is not finite | integer |
+| `edges` | Edges counted | integer |
+| `sections` | Sections | integer |
+| `across` | Edges between sections, left out | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Genes that follow the tissue (`barplot`)
+
+**What a result records beside its options:** normalized to, cell totals.
+
+**The lines** that ask for the same, with every option at its default:
+
+On counts:
+
+```python
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+adata.obs["tissue_section"] = (adata.obs["clusters"].astype(str) + " | " + adata.obs["clusters"].astype(str)).astype("category")
+genes = list(adata.var_names[(np.asarray((adata.X != 0).sum(axis=0)).ravel() >= 10)])
+values = sc.get.obs_df(adata, genes)
+centered = values - values.groupby(adata.obs["tissue_section"].to_numpy()).transform("mean")
+adata.layers["centered"] = centered.reindex(columns=adata.var_names, fill_value=0).to_numpy()
+sq.gr.spatial_autocorr(adata, mode="moran", genes=genes, layer="centered")
+adata.var["moranI"] = adata.uns["moranI"]["I"]
+adata.var["moranI_pval_norm"] = adata.uns["moranI"]["pval_norm"]
+adata.var["moranI_pval_norm_fdr_bh"] = adata.uns["moranI"]["pval_norm_fdr_bh"]
+```
+
+On a matrix that is not counts:
+
+```python
+adata.obs["tissue_section"] = (adata.obs["clusters"].astype(str) + " | " + adata.obs["clusters"].astype(str)).astype("category")
+genes = list(adata.var_names[(np.asarray((adata.X != 0).sum(axis=0)).ravel() >= 10)])
+values = sc.get.obs_df(adata, genes)
+centered = values - values.groupby(adata.obs["tissue_section"].to_numpy()).transform("mean")
+adata.layers["centered"] = centered.reindex(columns=adata.var_names, fill_value=0).to_numpy()
+sq.gr.spatial_autocorr(adata, mode="moran", genes=genes, layer="centered")
+adata.var["moranI"] = adata.uns["moranI"]["I"]
+adata.var["moranI_pval_norm"] = adata.uns["moranI"]["pval_norm"]
+adata.var["moranI_pval_norm_fdr_bh"] = adata.uns["moranI"]["pval_norm_fdr_bh"]
+```
+
+**Where it differs from squidpy**
+
+- Each section is compared with its own mean, and chance is of values drawn about each section's own mean: squidpy takes one mean over every section together, so a gene that only differs between them scores there. With one section the two are the same numbers.
+- The scores are columns of var, in the genes' order; squidpy writes a table in uns, sorted by the score.
+- Every gene of the matrix is scored unless a selection is asked for; squidpy scores the highly variable genes where var has them.
+- A gene with a value in too few cells has no score (Least cells of a gene), nor has one with a value that is not finite.
+- A cell with no section is left out with its edges, and so is an edge between two sections.
+- Automatic values of a matrix of counts are normalized and log1p taken; squidpy reads the matrix as stored.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Palla, G. et al. Squidpy: a scalable framework for spatial omics analysis. Nat. Methods 19, 171-178 (2022). [doi:10.1038/s41592-021-01358-2](https://doi.org/10.1038/s41592-021-01358-2)
+- Moran, P. A. P. Notes on continuous stochastic phenomena. Biometrika 37, 17-23 (1950). [doi:10.1093/biomet/37.1-2.17](https://doi.org/10.1093/biomet/37.1-2.17)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
+
+(compute-reference-niches)=
+### Niches
+
+The cells of a tissue in groups by the cell types that live around them. It stands for `sklearn.cluster.KMeans`. As an action it is `compute.niches`: the agent tool `compute_niches`, `viewer.compute_niches()` in Python and `cellucid_compute_niches()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `section_key` | Section | The section field, else the samples, else one section | A categorical `obs` key, `false` (One section: every cell is in one section), or nothing | Shown | The field that names the section of each cell: a slice, a slide, a sample with one section each. Cells of two sections are never neighbors, wherever their coordinates put them. Left to Automatic, the field the last tissue result read, else one named like a section, else the samples. |
+| `within_key` | Counted within | The donors, where the sections are numbered | A categorical `obs` key, `false` (No other field: each name is one section), or nothing | More options | Where the names of the sections repeat (slice 1 of every donor), the field they are counted within. Left to Automatic, the donor field when the section field numbers its sections, and none when it names samples. |
+| `groupby` | Cell types | The cell types, else a clustering | A categorical `obs` key, or nothing | Shown | The categorical field whose categories are the types: cell types, clusters, or a field of your own. Left to Automatic, a field named as cell types are, else a clustering. |
+| `n_neighs` | Nearest cells | 30 | A whole number, at least 2 | Shown | How many cells the surroundings of a cell are, itself counted. Fewer see small structures and more noise; more see broad regions. The result says how far they reach. |
+| `n_niches` | Niches | 10 | A whole number, at least 2 | Shown | How many groups to make. No rule finds the right number: start with 10, look at what each is made of, and ask for more where one holds two things, for fewer where two are alike. |
+| `basis` | Coordinates | The tissue the view in focus shows, else the first | An `obsm` key of 2 or 3 columns, or nothing | More options | Where the cells lie in the tissue. An embedding counts as a tissue by its name (spatial) or as marked in the data mapping: distances in a UMAP say nothing of a tissue. |
+| `n_init` | Starts | 10 | A whole number, at least 1 | More options | How many times the grouping starts anew; the best is kept. With one start, another seed can draw quite other niches. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Embedding (`obsm`): named by `basis`.
+- Labeling (`obs`): named by `section_key`.
+- Labeling (`obs`): named by `within_key`.
+- Labeling (`obs`): named by `groupby`.
+
+**Writes**
+
+With no name given: obs niche, obsm X_niche_shares, uns niche.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `labels` | `obs['niche']` | `obs.labels` | Yes | Always |
+| `space` | `obsm['X_niche_shares']` | `obsm.space` | No: later steps are computed from it | Always |
+| `niches` | `uns['niche']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells in a niche | integer |
+| `niches` | Niches | integer |
+| `sections` | Sections | integer |
+| `reach` | Reach of the nearest cells, median, in units | number, for some options |
+| `reach_um` | Reach of the nearest cells, median (µm) | number, for some options |
+| `explained` | Share of the variation the niches explain | number |
+| `largest` | Largest niche (cells) | integer |
+| `smallest` | Smallest niche (cells) | integer |
+| `without` | Cells with no type or no place | integer |
+| `fewer` | Cells in a section of fewer cells | integer |
+| `settled` | Settled | boolean |
+| `spots` | Spots of several cells | boolean |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- What each niche is made of (`gene-heatmap`)
+
+**What a result records beside its options:** dimensions, micrometers of one unit.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+adata.obs["tissue_section"] = (adata.obs["clusters"].astype(str) + " | " + adata.obs["clusters"].astype(str)).astype("category")
+sq.gr.spatial_neighbors_knn(adata, spatial_key="X_umap", library_key="tissue_section", n_neighs=29, key_added="niche")
+types = pd.get_dummies(adata.obs["clusters"]).to_numpy(float)
+around = types + adata.obsp["niche_connectivities"] @ types
+adata.obsm["X_niche_shares"] = around / around.sum(axis=1, keepdims=True)
+niches = sklearn.cluster.KMeans(n_clusters=10, n_init=10, random_state=0)
+adata.obs["niche"] = pd.Categorical(niches.fit_predict(adata.obsm["X_niche_shares"]).astype(str))
+```
+
+**Where it differs from scikit-learn**
+
+- The draws are Cellucid's own, so one start ends elsewhere than one of scikit-learn's; the best of ten reaches the same sum of squared distances.
+- The niches are numbered by their size, the largest 0; scikit-learn's numbers follow its draws.
+- Of two cells equally far, the one earlier in the file is the neighbor; squidpy's choice between them depends on its search.
+- A cell with no type, no section or a coordinate that is not finite is in no niche, and is nobody's neighbor.
+- Where there are fewer different surroundings than niches asked for, there are as many niches as those; scikit-learn leaves groups empty.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Schürch, C. M. et al. Coordinated cellular neighborhoods orchestrate antitumoral immunity at the colorectal cancer invasive front. Cell 182, 1341-1359.e19 (2020). [doi:10.1016/j.cell.2020.07.005](https://doi.org/10.1016/j.cell.2020.07.005)
+
+(compute-reference-arrange-sections)=
+### Sections in a grid
+
+The sections of a spatial dataset laid side by side in one embedding, each moved as a whole, on one scale. It stands for `np.divmod`. As an action it is `compute.arrange-sections`: the agent tool `compute_arrange_sections`, `viewer.compute_arrange_sections()` in Python and `cellucid_compute_arrange_sections()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `section_key` | Section | Not chosen: a field is needed | A categorical `obs` key | Shown | The categorical field that names each cell's section: a slice, a slide, a sample with one section each. The sections stand in the order its legend lists them when you press Run: to change it, set the legend's Order first. |
+| `section_order` | Order of the sections | As the legend lists them | `{field, categories}`, those that come first, or nothing | Shown | The order the sections stand in, row by row. It is the one the legend of the field lists when it runs, and the step keeps it: run again after the legend changed, it gives the same grid. A script or an agent may give another: the sections that come first; the others follow as the dataset stores them. |
+| `within_key` | Within | None: each name is one section | A categorical `obs` key, or nothing | Shown | Where the names of the sections repeat (slice 1 of every donor), the field they are counted within. Left to None, each name is one section. |
+| `within_order` | Order of what they are within | As the legend lists them | `{field, categories}`, those that come first, or nothing | Shown | The order of the donors, or whatever the sections are counted within: the sections of the first stand first. It is taken and kept as the order of the sections is. |
+| `basis` | Coordinates | The embedding the view in focus shows | An `obsm` key of 2 or 3 columns, or nothing | Shown | The coordinates that are moved, usually the tissue's (spatial). Left to Automatic, the embedding the view in focus shows; where its sections are side by side already, the one they are of. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Embedding (`obsm`): named by `basis`.
+- Labeling (`obs`): named by `section_key`.
+- Labeling (`obs`): named by `within_key`.
+
+**Writes**
+
+With no name given: obsm <basis>_sections, uns <basis>_sections.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `embedding` | `obsm['spatial_sections']` | `obsm.embedding` | Yes | Always |
+| `record` | `uns['spatial_sections']` | `uns.record` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells placed | integer |
+| `without` | Cells with no place | integer |
+| `sections` | Sections | integer |
+| `grid_columns` | Columns of the grid | integer |
+| `grid_rows` | Rows of the grid | integer |
+
+**What a result records beside its options:** dimensions, apart, of the largest section's longer side.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+places = np.asarray(adata.obsm["X_umap"], dtype=np.float32).astype(np.float64)
+section = adata.obs["section"].cat.codes.to_numpy().astype(np.int64)
+placed = (section >= 0) & np.isfinite(places).all(axis=1)
+places[~placed] = np.nan
+boxes = pd.DataFrame(places[placed, :2]).groupby(section[placed])
+low, high = boxes.min(), boxes.max()
+size = (high - low).max().to_numpy()
+field = size + 0.05 * size.max()
+columns = min(range(1, len(low) + 1), key=lambda n: max(n * field[0], -(-len(low) // n) * field[1]))
+row, column = np.divmod(np.arange(len(low)), columns)
+shift = np.column_stack([column, row]) * field + (size - (high - low).to_numpy()) / 2 - low.to_numpy()
+places[placed, :2] += shift[low.index.get_indexer(section[placed])]
+adata.obsm["X_umap_sections"] = places.astype(np.float32)
+adata.uns["X_umap_sections"] = {"basis": "X_umap", "section_key": "section", "shift": shift, "columns": columns}
+```
+
+**Where it differs from NumPy**
+
+- It is no function of scanpy or another package: its lines in NumPy and pandas compute the same numbers.
+- Each section stands in the middle of a field as large as the widest and the tallest section, 5% of the longer side apart, in a grid as near a square as it goes; the third coordinate, where there is one, stays as it is.
+- A cell of no section, or with a coordinate that is not finite, has NaN as its place.
+- The coordinates are float32, moved by a shift summed as float64.
+- The result is the same in every browser and on any number of cores.
+
 ## Clustering
 
 (compute-reference-leiden)=
@@ -1052,11 +2212,11 @@ Leiden clusters of a neighbor graph. It stands for `sc.tl.leiden`. As an action 
 | `resolution` | Resolution | 1 | A number, more than 0 | Shown | How fine the clusters are. Higher values give more, smaller clusters; lower values fewer, larger ones. A resolution other than 1 is written under its own name (leiden_r0.5). |
 | `resolutions` | Resolutions | One resolution | A list of distinct numbers, each more than 0, or nothing | Shown | A ladder: the clusters at several resolutions in one run, each written as a column of its own (leiden_r0.5), as a run at that resolution alone writes it. They are computed side by side, one resolution a core, and land in one step that Undo takes back whole. Ladder fills in eight resolutions from 0.1 to 2. Empty: the one resolution above. |
 | `restrict_to` | Restrict to | Every cell | `{field, categories}`, or nothing | Shown | Sub-clustering: cluster only the cells of some categories of a labeling, among themselves, and keep every other cell's category. The column written holds the labeling with each category refined replaced by its clusters, named as scanpy names them (3,0 and 3,1 for category 3; 3-5,0 when 3 and 5 are refined together), under leiden_R. Refining leiden_R again writes leiden_R again: its earlier version leaves with the step, and Undo brings it back. |
-| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
 | `n_iterations` | Iterations | 2 | A whole number, at least 1 | More options | How many times the algorithm passes over the graph, each starting from the clusters of the pass before. Two is what scanpy advises for its igraph flavor; more take longer in proportion. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1124,7 +2284,7 @@ The hierarchy of a labeling's groups, by the correlation of their means in a lat
 | `cor_method` | Correlation | Pearson | `pearson` (Pearson), `spearman` (Spearman), `kendall` (Kendall) | More options | How alike two groups' mean cells are, column by column: Pearson's correlation of the values, Spearman's of their ranks, or Kendall's tau of their orders. Two groups are as far apart as one minus their correlation. |
 | `linkage_method` | Linkage | Complete | `complete` (Complete), `average` (Average), `single` (Single) | More options | How far apart two branches of the tree are once groups are joined: Complete, as far as their two farthest groups; Average, the mean distance of their groups; Single, as near as their two nearest groups. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
 
 **Reads**
 
@@ -1165,12 +2325,12 @@ sc.tl.dendrogram(adata, groupby="clusters", n_pcs=50)
 
 - It offers three linkages, complete, average and single; scanpy takes any of scipy's (ward, weighted, centroid and median too).
 - It compares the groups' means in a latent space; scanpy can take them of genes (var_names) too.
-- It draws the leaves in scipy's order; scanpy can reorder them for the closest neighbours (optimal_ordering).
+- It draws the leaves in scipy's order; scanpy can reorder them for the closest neighbors (optimal_ordering).
 - A group whose mean is the same in every column has a correlation of 0 with every other and lies at distance 1 from each, where pandas' correlation is not a number and scipy's linkage refuses it.
 - A cell whose latent row holds a value that is not finite is left out of its group, where pandas' mean leaves out a missing value alone and takes an infinite one in.
 - A latent space stored in double precision is read in single precision, so its groups' means are those of a float32 latent, which scanpy averages in double precision.
 - Its groups' means are summed over the cells in their original order, the order of the dataset a Cellucid-ready file was prepared from; scanpy reading such a file sums them in the order it stores them, and a float32 mean summed in another order can differ in its last bit.
-- Its correlations are pandas' as its builds for arm64 compute them, each update of a sum rounded once (a fused multiply-add); pandas' builds for x86-64 round each update twice, so their correlations can differ in the last bit.
+- Its correlations and average linkage are pandas' and scipy's as their builds for x86-64 compute them, each update of a sum rounded twice; their builds for arm64 (an Apple silicon Mac) round each update once, in a fused multiply-add, so scanpy there can differ in the last bit.
 - The result is the same in every browser and on any number of cores.
 
 **Cite**
@@ -1188,10 +2348,10 @@ A labeling carried over the neighbor graph to the cells with no label, with each
 | `labels` | Labeling | Not chosen: a labeling is needed | A categorical `obs` key | Shown | The categorical field carried over: cell types annotated on some cells, labels from a reference. Its cells with no category are filled, and so are the cells of the categories named below. |
 | `unlabeled` | Categories with no label | None | `{field, categories}`, or nothing | Shown | Categories of the labels that mean no label (Unknown, unassigned, doublet): their cells are filled as cells with no category are, and no cell is given them. |
 | `alpha` | Alpha | 0.2 | A number, more than 0 | Shown | How much of each step comes from the neighbors, the rest from the labels given: between 0 and 1, scikit-learn's 0.2 by default. Higher values let a cell's neighborhood outweigh its own label and spread the labels further. |
-| `keep_labels` | Keep the labels given | On | On or off | Shown | Whether a cell that has a label keeps it. Off, every cell takes the category of largest weight, as scikit-learn's transduction does, so a label its neighborhood outweighs is changed: the number relabelled says how many. |
-| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `keep_labels` | Keep the labels given | On | On or off | Shown | Whether a cell that has a label keeps it. Off, every cell takes the category of largest weight, as scikit-learn's transduction does, so a label its neighborhood outweighs is changed: the number relabeled says how many. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1216,7 +2376,7 @@ With no name given: obs <labels>_propagated, <labels>_propagated_confidence.
 | `labelled` | Cells with a label | integer |
 | `filled` | Cells filled | integer |
 | `unreached` | Cells no label reached | integer |
-| `relabelled` | Labelled cells whose neighbors outweigh their label | integer |
+| `relabelled` | Labeled cells whose neighbors outweigh their label | integer |
 | `steps` | Steps | integer |
 | `converged` | Settled before the most steps | boolean |
 
@@ -1250,8 +2410,8 @@ adata.obs["clusters_propagated_confidence"] = np.where(reached, share, np.nan).a
 **Where it differs from scikit-learn**
 
 - It spreads over the neighbor graph as it is, handed to LabelSpreading as its kernel, not over a kernel of the cells' positions.
-- With Keep the labels given on, a labelled cell keeps its label and its confidence is that label's share; LabelSpreading's transduction gives it the category of largest weight.
-- A cell no labelled cell reaches has no category and no confidence; LabelSpreading gives it the first class.
+- With Keep the labels given on, a labeled cell keeps its label and its confidence is that label's share; LabelSpreading's transduction gives it the category of largest weight.
+- A cell no labeled cell reaches has no category and no confidence; LabelSpreading gives it the first class.
 - Categories that mean no label are read as scikit-learn's -1 and are left out of the column written.
 - The confidence is float32.
 - The result is the same in every browser and on any number of cores.
@@ -1264,7 +2424,7 @@ adata.obs["clusters_propagated_confidence"] = np.where(reached, share, np.nan).a
 (compute-reference-label-agreement)=
 ### Agreement
 
-How well two labelings of the same cells agree: the adjusted Rand index, the normalised mutual information, each category's match and each cell's agreement. It stands for `sklearn.metrics.adjusted_rand_score`. As an action it is `compute.label-agreement`: the agent tool `compute_label_agreement`, `viewer.compute_label_agreement()` in Python and `cellucid_compute_label_agreement()` in R.
+How well two labelings of the same cells agree: the adjusted Rand index, the normalized mutual information, each category's match and each cell's agreement. It stands for `sklearn.metrics.adjusted_rand_score`. As an action it is `compute.label-agreement`: the agent tool `compute_label_agreement`, `viewer.compute_label_agreement()` in Python and `cellucid_compute_label_agreement()` in R.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
@@ -1272,7 +2432,7 @@ How well two labelings of the same cells agree: the adjusted Rand index, the nor
 | `reference` | Reference | Not chosen: a labeling is needed | A categorical `obs` key | Shown | The labeling it is compared against: cell types, an earlier annotation. The scores are symmetric; the matching gives each category of Labeling one of the reference's. |
 | `matching` | Matching | One to one | `one-to-one` (One to one), `majority` (Majority) | Shown | How the categories are matched. One to one: each category of the reference matches at most one category of Labeling, those that together hold the most cells (Kuhn and Munkres), so splitting a cell type into clusters costs. Majority: each category of Labeling takes the reference's category most of its cells hold, so a clustering finer than the reference is not counted against. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1351,9 +2511,9 @@ A diffusion pseudotime from a root cell. It stands for `sc.tl.dpt`. As an action
 | `root` | Root | Chosen before a run | `{field, category}` (the category's earliest cell), with `cell` (an original position, or the cell's obs name) for one cell | Shown | The cell the pseudotime starts from. Choose a category (the start of the process, such as a progenitor type) and its earliest cell is found: the end of the first diffusion component inside it facing away from the other cells. Or pick a cell on the plot or name it; the category travels with it, so the step replays on another dataset from that category's earliest cell. |
 | `n_dcs` | Diffusion components | 10 | A whole number, at least 2 | Shown | How many components of the diffusion map the distances are taken over, the first of them. More components follow finer structure and weigh the slow ones the same; the diffusion map must hold at least this many. |
 | `diffmap` | Diffusion map | The newest diffusion map, else the file's own, else computed first | A computed result as `slot/key`, or nothing | More options | The diffusion map the root is found on and the distances are taken over. Left to Automatic, the newest diffusion map computed; else the X_diffmap and diffmap_evals the file stores; else a diffusion map is computed first with its defaults, of the same cells and graph. |
-| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1415,10 +2575,10 @@ A graph of how strongly the groups of a labeling are joined in a neighbor graph 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
 | `groups` | Groups | A clustering, else the first categorical field | A categorical `obs` key, or nothing | Shown | The categorical field whose categories are the groups: clusters, cell types. Left to Automatic, a clustering by its name (leiden, clusters, …), else the first categorical field; Leiden clusters are computed first when the dataset has no categorical field. Every category is a group, one with no cell too. |
-| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1491,7 +2651,7 @@ A pseudotime from a root, with the probability of each fate and the entropy of t
 | `n_components` | Components | 10 | A whole number, at least 3 | More options | How many eigenvectors Palantir's diffusion maps made first hold, the stationary one first. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1570,18 +2730,18 @@ adata.obsm["palantir_fate_probabilities"] = palantir_of.obsm["palantir_fate_prob
 (compute-reference-gene-trends)=
 ### Gene trends
 
-Each gene's trend along a pseudotime, in each lineage. It stands for `palantir.presults.compute_gene_trends`. As an action it is `compute.gene-trends`: the agent tool `compute_gene_trends`, `viewer.compute_gene_trends()` in Python and `cellucid_compute_gene_trends()` in R. Computes gene selection first when there is no gene selection.
+Which genes change along a pseudotime or with any numeric field (depth, dose, age). It stands for `palantir.presults.compute_gene_trends`. As an action it is `compute.gene-trends`: the agent tool `compute_gene_trends`, `viewer.compute_gene_trends()` in Python and `cellucid_compute_gene_trends()` in R. Computes gene selection first when there is no gene selection.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `pseudotime` | Pseudotime | The newest computed pseudotime, else one the file stores | A numeric `obs` key, or nothing | Shown | The order of the cells the trends follow: a pseudotime computed here (diffusion or Palantir pseudotime) or one the file stores, or any numeric field. Left to Automatic, the pseudotime computed last, else the file's best named one. A cell with no value in it is left out. |
+| `pseudotime` | Pseudotime | The newest computed pseudotime, else the best named | A numeric `obs` key, or nothing | Shown | The order of the cells the trends follow: a pseudotime computed here (diffusion or Palantir pseudotime), one the file stores, or any numeric field, your own too. Left to Automatic, the pseudotime computed last, else the best named one. A cell with no value in it is left out. |
 | `use_mask` | Only the selected genes | On | On or off | Shown | Follow the genes a gene selection marks (highly variable genes). Off, every gene of the matrix is followed, which takes longer and writes a trend for each. |
-| `genes` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | Shown | The true/false column of the genes followed. Left to Automatic, the gene selection computed last on this matrix's genes, else the highly variable genes the data mapping names; with neither, one is computed first. |
-| `n_bins` | Bins | 100 | A whole number, at least 2 | More options | How many bins of equal width the pseudotime is cut into: each trend holds one value a bin, at its centre. More bins follow the pseudotime more finely; the smoothing keeps each trend from following the noise of a bin with few cells. |
+| `genes` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | Shown | The true/false column of the genes followed. Left to Automatic, the gene selection computed last on this matrix's genes, else the highly variable genes the data mapping names; with neither, one is computed first, and of a panel of proteins every one but its isotype controls and hashtags is followed. |
+| `n_bins` | Bins | 100 | A whole number, at least 2 | More options | How many bins of equal width the pseudotime is cut into: each trend holds one value a bin, at its center. More bins follow the pseudotime more finely; the smoothing keeps each trend from following the noise of a bin with few cells. |
 | `span` | Smoothing | 0.1 | A number, more than 0, at most 1 | More options | The share of the bins each point of a trend is smoothed over (the local regression's span). Larger is smoother and blurs a short peak; smaller follows a short peak and the noise with it. |
-| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
 
 **Reads**
 
@@ -1591,7 +2751,7 @@ It also takes the options every method has ({ref}`compute-reference-shared`).
 
 **Writes**
 
-With no name given: varm gene_trends_<lineage>, var gene_trend_strength_<lineage>, var gene_trend_peak_<lineage>.
+With no name given: varm gene_trends_<lineage>, var gene_trend_strength_<lineage>, gene_trend_peak_<lineage>.
 
 | Element | Key with no name given | Structure | Asked for | Written |
 |---|---|---|---|---|
@@ -1615,7 +2775,7 @@ With no name given: varm gene_trends_<lineage>, var gene_trend_strength_<lineage
 
 - Gene trends (`gene-heatmap`)
 
-**What a result records beside its options:** lineages, values, normalized to, cell totals.
+**What a result records beside its options:** lineages, values, normalized to, cell totals, estimated counts.
 
 **The lines** that ask for the same, with every option at its default:
 
@@ -1642,7 +2802,7 @@ palantir.presults.compute_gene_trends(trends_of, pseudo_time_key="palantir_pseud
 **Where it differs from Palantir**
 
 - A trend is each bin's mean expression smoothed by a local linear regression over the bins (weighed by their cells), not a Gaussian process fitted to every cell (Palantir's mellon) or a GAM.
-- It follows the values the analyses show (counts normalised and log1p taken), not MAGIC-imputed values.
+- It follows the values the analyses test (counts normalized and log1p taken), not MAGIC-imputed values.
 - A lineage of a Palantir pseudotime weighs every cell by its fate probability, as Palantir's GAM trends do, where its Gaussian-process trends keep the cells of a lineage's mask; each lineage's trend ends where its own cells (a fate above 0.7) end.
 - Any numeric field may be the pseudotime; one with no fates is one lineage, all, of every cell.
 - It writes each gene's trend strength (the share of its variation the trend explains) and peak, which Palantir does not.
@@ -1652,6 +2812,206 @@ palantir.presults.compute_gene_trends(trends_of, pseudo_time_key="palantir_pseud
 
 - Setty, M. et al. Characterization of cell fate probabilities in single-cell data with Palantir. Nat. Biotechnol. 37, 451-460 (2019). [doi:10.1038/s41587-019-0068-4](https://doi.org/10.1038/s41587-019-0068-4)
 - Cleveland, W. S. Robust locally weighted regression and smoothing scatterplots. J. Am. Stat. Assoc. 74, 829-836 (1979). [doi:10.1080/01621459.1979.10481038](https://doi.org/10.1080/01621459.1979.10481038)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
+
+(compute-reference-velocity)=
+### RNA velocity
+
+Where each cell's expression is heading, from its unspliced and spliced counts, as arrows on the layout shown. It stands for `scv.tl.velocity`. As an action it is `compute.velocity`: the agent tool `compute_velocity`, `viewer.compute_velocity()` in Python and `cellucid_compute_velocity()` in R. Computes neighbors first when there is no neighbor graph. Computes gene selection first when there is no gene selection.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `basis` | Draw on | The embedding the view in focus shows | An `obsm` key of 2 or 3 columns, or nothing | Shown | The layout the arrows are drawn on: a UMAP or another one made from the expression, never a tissue's coordinates, where a cell does not move as its expression changes. Left to Automatic, the one the view in focus shows. |
+| `basis2` | Also draw on | None | An `obsm` key of 2 or 3 columns, `false` (None: one layout), or nothing | Shown | A second layout the same velocities are drawn on in the same run. Automatic is the first one's basis in its other dimension (the UMAP in 3D beside the one in 2D), where the dataset holds it. |
+| `mode` | Model | Stochastic | `stochastic` (Stochastic), `steady_state` (Steady state) | Shown | How each gene's balance of unspliced and spliced is found. Steady state fits a line through the cells that hold the most of the gene. Stochastic fits how the two vary together as well, which steadies the line where few cells are at rest. |
+| `genes` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | More options | The true/false column of the genes fitted; the velocity is over those of them that follow the model. Left to Automatic, the gene selection computed last, else the highly variable genes the data mapping names; with neither, one is computed first. |
+| `min_r2` | Smallest fit r² | 0.01 | A number, at least 0, at most 1 | More options | A gene follows the model when its line explains at least this share of how its unspliced counts vary over the cells. Higher keeps fewer genes, those the model fits best. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
+| `matrix` | Spliced counts | The layer named spliced (or mature) | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix of spliced (mature) counts. Left to Automatic, the layer spliced beside a layer unspliced, or mature beside nascent. |
+| `unspliced` | Unspliced counts | The layer named unspliced (or nascent) | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix of unspliced (nascent) counts, on the genes of the spliced ones. Left to Automatic, the layer unspliced beside a layer spliced, or nascent beside mature. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Expression values: named by `unspliced`.
+- Embedding (`obsm`): named by `basis`.
+- Embedding (`obsm`): named by `basis2`.
+- Neighbor graph (`obsp`): named by `graph`; when the dataset has none, neighbors are computed first (its `connectivities`), with the same `cells`.
+- Neighbor graph (`obsp`): named by `graph`; when the dataset has none, neighbors are computed first (its `connectivities`), with the same `cells`.
+- Gene selection (`var`): named by `genes`; when the dataset has none, gene selection are computed first (its `highly_variable`), with the same `cells`, `matrix`.
+
+**Writes**
+
+With no name given: obsm velocity_<basis>, obs velocity_confidence, velocity_length, velocity_spliced_counts, velocity_unspliced_counts, var velocity_genes, velocity_gamma, velocity_r2; uns velocity_params.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `arrows` | `obsm['velocity_embedding']` | `obsm.vectors` | Yes | Always |
+| `arrows2` | `obsm['velocity_embedding2']` | `obsm.vectors` | Yes | A second layout is drawn on |
+| `confidence` | `obs['velocity_confidence']` | `obs.numbers` | Yes | Always |
+| `length` | `obs['velocity_length']` | `obs.numbers` | Yes | Always |
+| `spliced_counts` | `obs['velocity_spliced_counts']` | `obs.numbers` | No: later steps are computed from it | Always |
+| `unspliced_counts` | `obs['velocity_unspliced_counts']` | `obs.numbers` | No: later steps are computed from it | Always |
+| `genes` | `var['velocity_genes']` | `var.flags` | Yes | Always |
+| `gamma` | `var['velocity_gamma']` | `var.numbers` | Yes | Always |
+| `r2` | `var['velocity_r2']` | `var.numbers` | Yes | Always |
+| `record` | `uns['velocity_params']` | `uns.record` | No: later steps are computed from it | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `genes` | Genes fitted | integer |
+| `velocity_genes` | Genes that follow the model | integer |
+| `unspliced` | Unspliced share | number |
+| `confidence` | Confidence, median | number |
+| `still` | Cells with no direction | integer |
+| `r2_least` | Smallest fit r² taken | number |
+| `lowered` | Smallest fit lowered | boolean |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Phase portrait (`scatterplot`)
+
+**What a result records beside its options:** dimensions, dimensions of the second layout, cells about each cell.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+# sc.pp.highly_variable_genes first: it reads var["highly_variable"]
+import scvelo as scv
+velocity = adata.copy()
+scv.pp.normalize_per_cell(velocity, enforce=True)
+velocity = velocity[:, velocity.var["highly_variable"]].copy()
+velocity.uns["neighbors"] = {"connectivities_key": "connectivities", "distances_key": "distances", "params": {"method": "umap", "n_neighbors": int(velocity.obsp["connectivities"].nnz / velocity.n_obs)}}
+scv.pp.moments(velocity, n_pcs=None, n_neighbors=None)
+scv.tl.velocity(velocity, mode="stochastic", min_r2=0.01)
+scv.tl.velocity_graph(velocity)
+scv.tl.velocity_embedding(velocity, basis="umap", autoscale=False)
+adata.obsm["velocity_umap"] = velocity.obsm["velocity_umap"]
+scv.tl.velocity_confidence(velocity)
+for key in ("velocity_confidence", "velocity_length"): adata.obs[key] = velocity.obs[key]
+for key in ("velocity_gamma", "velocity_r2"): adata.var[key] = velocity.var[key]
+adata.var["velocity_genes"] = adata.var_names.isin(velocity.var_names[velocity.var["velocity_genes"]])
+```
+
+**Where it differs from scVelo**
+
+- scVelo is not run: this is Cellucid's own implementation of its stochastic and steady-state models. Its dynamical model is not offered.
+- A cell's neighbors are every cell its graph stores, where scVelo keeps as many a cell as the cell with the fewest has; a graph that holds no distances is walked itself, two steps out.
+- A cell's own share of its arrow is 0 only by the rule scVelo states; with some versions of SciPy, scVelo's own step of it changes other values too.
+- velocity_length is not rounded, where scVelo keeps two decimals.
+- Neither the velocities nor the moments of every gene and cell are written: scVelo's layers velocity, Ms and Mu, and its velocity_graph.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- La Manno, G. et al. RNA velocity of single cells. Nature 560, 494-498 (2018). [doi:10.1038/s41586-018-0414-6](https://doi.org/10.1038/s41586-018-0414-6)
+- Bergen, V. et al. Generalizing RNA velocity to transient cell states through dynamical modeling. Nat. Biotechnol. 38, 1408-1414 (2020). [doi:10.1038/s41587-020-0591-3](https://doi.org/10.1038/s41587-020-0591-3)
+
+(compute-reference-velocity-fates)=
+### Velocity fates
+
+From each cell, the chance that its RNA velocity leads to each of the terminal states named, from its unspliced and spliced counts. It stands for `cr.estimators.GPCCA`. As an action it is `compute.velocity-fates`: the agent tool `compute_velocity_fates`, `viewer.compute_velocity_fates()` in Python and `cellucid_compute_velocity_fates()` in R. Computes neighbors first when there is no neighbor graph. Computes gene selection first when there is no gene selection.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `terminal_states` | Terminal states | Not chosen: a field and two or more of its categories | `{field, categories}` | Shown | Where the process ends: the categories of a field that hold its finished types, two or more. Each stands on its cells nearest its middle, and each gives one fate. Leave out types on the way, where cells do not stay. |
+| `mode` | Model | Stochastic | `stochastic` (Stochastic), `steady_state` (Steady state) | More options | How each gene's balance of unspliced and spliced is found. Steady state fits a line through the cells that hold the most of the gene. Stochastic fits how the two vary together as well, which steadies the line where few cells are at rest. |
+| `n_cells` | Cells a terminal state | 30 | A whole number, at least 1 | More options | How many cells stand for each terminal state: those nearest the middle of its category in the latent space the graph was made from. A walk ends once it arrives at one of them; a category of fewer cells gives all it has. |
+| `connectivity_weight` | Share of similarity | 0.2 | A number, at least 0, at most 1 | More options | The share of each step taken to a similar cell whichever way the velocity points (CellRank's connectivity kernel); the rest follows the velocity. A little of it steadies the walk where velocities are noisy; at 1 the velocity takes no part. |
+| `genes` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | More options | The true/false column of the genes fitted; the velocity is over those of them that follow the model. Left to Automatic, the gene selection computed last, else the highly variable genes the data mapping names; with neither, one is computed first. |
+| `min_r2` | Smallest fit r² | 0.01 | A number, at least 0, at most 1 | More options | A gene follows the model when its line explains at least this share of how its unspliced counts vary over the cells. Higher keeps fewer genes, those the model fits best. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
+| `matrix` | Spliced counts | The layer named spliced (or mature) | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix of spliced (mature) counts. Left to Automatic, the layer spliced beside a layer unspliced, or mature beside nascent. |
+| `unspliced` | Unspliced counts | The layer named unspliced (or nascent) | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix of unspliced (nascent) counts, on the genes of the spliced ones. Left to Automatic, the layer unspliced beside a layer spliced, or nascent beside mature. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Expression values: named by `unspliced`.
+- Neighbor graph (`obsp`): named by `graph`; when the dataset has none, neighbors are computed first (its `connectivities`), with the same `cells`.
+- Latent space (`obsm`): the one the neighbor graph was made from.
+- Categories of a field (`obs`): named by `terminal_states`.
+- Gene selection (`var`): named by `genes`; when the dataset has none, gene selection are computed first (its `highly_variable`), with the same `cells`, `matrix`.
+
+**Writes**
+
+With no name given: obsm velocity_fate_probabilities.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `fates` | `obsm['velocity_fate_probabilities']` | `obsm.table` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `terminal_states` | Terminal states | integer |
+| `end_cells` | Cells that stand for them | integer |
+| `end_cells_fewest` | Fewest cells of one | integer |
+| `genes` | Genes fitted | integer |
+| `velocity_genes` | Genes that follow the model | integer |
+| `unspliced` | Unspliced share | number |
+| `r2_least` | Smallest fit r² taken | number |
+| `lowered` | Smallest fit lowered | boolean |
+| `still` | Cells with no direction | integer |
+| `unreached` | Cells with no fate | integer |
+| `settled` | Fates settled | boolean |
+| `renamed_fates` | Fates named otherwise than their category | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Fates by group (`gene-heatmap`)
+
+**What a result records beside its options:** columns of the latent space.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+# sc.pp.highly_variable_genes first: it reads var["highly_variable"]
+import scvelo as scv
+velocity = adata.copy()
+scv.pp.normalize_per_cell(velocity, enforce=True)
+velocity = velocity[:, velocity.var["highly_variable"]].copy()
+velocity.obsp["distances"] = velocity.obsp["connectivities"]  # scVelo asks for distances, and reads none here
+velocity.uns["neighbors"] = {"connectivities_key": "connectivities", "distances_key": "distances", "params": {"method": "umap", "n_neighbors": int(velocity.obsp["connectivities"].nnz / velocity.n_obs)}}
+scv.pp.moments(velocity, n_pcs=None, n_neighbors=None)
+scv.tl.velocity(velocity, mode="stochastic", min_r2=0.01)
+velocity = velocity[np.diff(velocity.obsp["connectivities"].indptr) > 0].copy()  # CellRank takes no cell without a neighbor
+import cellrank as cr
+walk = cr.estimators.GPCCA(0.8 * cr.kernels.VelocityKernel(velocity).compute_transition_matrix() + 0.2 * cr.kernels.ConnectivityKernel(velocity).compute_transition_matrix())
+space, ends = velocity.obsm["X_pca"], {}
+for end in []:
+    cells = np.flatnonzero(velocity.obs["clusters"] == end)
+    ends[str(end)] = velocity.obs_names[cells[np.argsort(((space[cells] - space[cells].mean(0)) ** 2).sum(1), kind="stable")[:30]]].tolist()
+walk.set_terminal_states(ends)
+walk.compute_fate_probabilities(solver="bicgstab", use_petsc=False, tol=1e-9)
+adata.obsm["velocity_fate_probabilities"] = pd.DataFrame(np.asarray(walk.fate_probabilities[list(ends)]), index=velocity.obs_names, columns=list(ends)).reindex(adata.obs_names)
+```
+
+**Where it differs from CellRank**
+
+- CellRank is not run: this is Cellucid's own implementation of its velocity and connectivity kernels and of its fates, on velocities of Cellucid's own (RNA velocity says where those differ from scVelo's).
+- The terminal states are the categories you name, each by its cells nearest the middle of the category; CellRank's search for macrostates and terminal states is not offered.
+- The linear systems are solved by BiCGSTAB, each held to a billionth of what it began with; CellRank's own choice is GMRES, to a millionth.
+- A cell no walk leads from to a terminal state has no fate, where CellRank refuses the whole run.
+- A fate is named as a store can name a column (NK/T as NK_T, a name met again with _2).
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Lange, M. et al. CellRank for directed single-cell fate mapping. Nat. Methods 19, 159-170 (2022). [doi:10.1038/s41592-021-01346-6](https://doi.org/10.1038/s41592-021-01346-6)
+- Weiler, P. et al. CellRank 2: unified fate mapping in multiview single-cell data. Nat. Methods 21, 1196-1205 (2024). [doi:10.1038/s41592-024-02303-9](https://doi.org/10.1038/s41592-024-02303-9)
+- La Manno, G. et al. RNA velocity of single cells. Nature 560, 494-498 (2018). [doi:10.1038/s41586-018-0414-6](https://doi.org/10.1038/s41586-018-0414-6)
+- Bergen, V. et al. Generalizing RNA velocity to transient cell states through dynamical modeling. Nat. Biotechnol. 38, 1408-1414 (2020). [doi:10.1038/s41587-020-0591-3](https://doi.org/10.1038/s41587-020-0591-3)
+- van der Vorst, H. A. Bi-CGSTAB: a fast and smoothly converging variant of Bi-CG for the solution of nonsymmetric linear systems. SIAM J. Sci. Stat. Comput. 13, 631-644 (1992). [doi:10.1137/0913035](https://doi.org/10.1137/0913035)
 
 ## Scores
 
@@ -1662,16 +3022,16 @@ Each cell's score for a gene list: scanpy's module score, or the mean, median, m
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `gene_list` | Gene list | None chosen yet | One gene set as `{name, genes}` | Shown | The genes scored, as one named set: typed, pasted, imported from a file, taken from a marker genes result or a notebook, or a built-in list. Genes are matched to the matrix's gene names, ignoring case; those it does not hold are left out and listed. The set's name is the field's name unless you give another. |
+| `gene_list` | Gene list | None chosen yet | One gene set as `{name, genes}`, or `{name, library}` for one of a collection of the library | Shown | The genes scored, as one named set: typed, pasted, imported from a file, taken from the library (Hallmark, Reactome, GO and others), a marker genes result or a notebook, or a built-in list. Genes are matched to the matrix's gene names, ignoring case; those it does not hold are left out and listed. The set's name is the field's name unless you give another. |
 | `flavor` | Score | Module score (scanpy) | `module` (Module score (scanpy)), `mean` (Mean), `median` (Median), `mean_z` (Mean z-score), `ucell` (Rank-based (UCell)) | Shown | How a cell's score is made. Module score: the mean of the list's genes less the mean of control genes drawn from the same expression bins, as scanpy's score_genes. Mean, Median: of the list's genes. Mean z-score: each gene z-scored over the cells first, so a highly expressed gene does not outweigh the rest. Rank-based (UCell): from where the list's genes rank among every gene of the cell, between 0 and 1. |
 | `ctrl_size` | Control genes | 50 | A whole number, at least 1 | More options | How many control genes are drawn from each expression bin the list's genes fall in. A bin with fewer genes gives all of them. |
 | `n_bins` | Expression bins | 25 | A whole number, at least 2 | More options | How many bins the genes are cut into by their mean expression; the controls of a gene are drawn from its bin. |
 | `max_rank` | Max rank | 1500 | A whole number, at least 1 | More options | The rank past which a gene counts as unexpressed (UCell's maxRank), at most the genes of the matrix. It must be more than half of one more than the list's genes. |
-| `values` | Values | As in Expression values | `auto` (As in Expression values), `stored` (As stored), `normalized` (Normalized), when the data allows it, `log1p` (log1p), `normalized_log1p` (Normalized · log1p), when the data allows it | More options | The values scored. Automatic: as Data mapping › Expression values shows them, so the score is of the values the plots and the analyses read, and it is out of date once that setting changes. Normalized scales each cell to the Expression values target by its total count, and needs counts; log1p takes ln(1 + x). |
+| `values` | Values | Automatic | `auto` (Automatic), `stored` (As stored), `normalized` (Normalized), when the data allows it, `log1p` (log1p), `normalized_log1p` (Normalized · log1p), when the data allows it | More options | The values scored. Automatic: counts are normalized to the Expression values target and log1p is taken, whatever is shown; a matrix that holds no counts is read as stored. Normalized scales each cell to that target by its total count, and needs counts; log1p takes ln(1 + x). Proteins normalized and logged are their CLR. |
 | `matrix` | Matrix | The mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the matrix the data mapping shows, whose genes and values the plots and the analyses read. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1702,9 +3062,19 @@ With no name given: obs <score_name> (the list's name), uns <score_name>.
 
 - Score of each cell (`histogram`)
 
-**What a result records beside its options:** genes not in the matrix, normalized to, cell totals.
+**What a result records beside its options:** genes not in the matrix, names of several genes (first scored), normalized to, cell totals.
 
 **The scanpy line** that asks for the same, with every option at its default:
+
+On counts:
+
+```python
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+sc.tl.score_genes(adata, gene_list=["GENE1","GENE2"], ctrl_size=50, n_bins=25, score_name="genes", random_state=0, use_raw=False)
+```
+
+On a matrix that is not counts:
 
 ```python
 sc.tl.score_genes(adata, gene_list=["GENE1","GENE2"], ctrl_size=50, n_bins=25, score_name="genes", random_state=0, use_raw=False)
@@ -1715,9 +3085,9 @@ sc.tl.score_genes(adata, gene_list=["GENE1","GENE2"], ctrl_size=50, n_bins=25, s
 - The module score's controls are drawn by Cellucid's own seeded stream, not numpy's: they are scanpy's where every bin a gene of the list falls in holds at most the control size, and within scanpy's spread across seeds where a bin holds more.
 - A module score that finds no control gene is the list's mean, with a note; scanpy refuses it.
 - The score is written in single precision (float32); scanpy writes float64.
-- Genes are matched to the matrix's names ignoring case, and a symbol renamed since a list Cellucid ships was written (MLF1IP) finds its current name (CENPU); scanpy matches names exactly.
-- Automatic values are those Data mapping › Expression values shows; scanpy reads the matrix as stored.
-- The mean, the median, the mean z-score and UCell are the Gene signature analysis's flavours, which scanpy has not.
+- Genes are matched to the matrix's names ignoring case, and a symbol renamed since a list Cellucid ships was written (MLF1IP) finds its current name (CENPU); scanpy matches names exactly. A name the file gives to several genes is the first of them, as after scanpy's `var_names_make_unique`, and the result says so.
+- Automatic values of a matrix of counts are normalized and log1p taken; scanpy reads the matrix as stored, whatever it holds.
+- The mean, the median, the mean z-score and UCell are the Gene signature analysis's flavors, which scanpy has not.
 - The result is the same in every browser and on any number of cores.
 
 **Cite**
@@ -1725,6 +3095,7 @@ sc.tl.score_genes(adata, gene_list=["GENE1","GENE2"], ctrl_size=50, n_bins=25, s
 - Satija, R., Farrell, J. A., Gennert, D., Schier, A. F. & Regev, A. Spatial reconstruction of single-cell gene expression data. Nat. Biotechnol. 33, 495-502 (2015). [doi:10.1038/nbt.3192](https://doi.org/10.1038/nbt.3192)
 - Andreatta, M. & Carmona, S. J. UCell: robust and scalable single-cell gene signature scoring. Comput. Struct. Biotechnol. J. 19, 3796-3798 (2021). [doi:10.1016/j.csbj.2021.06.043](https://doi.org/10.1016/j.csbj.2021.06.043)
 - Wolf, F. A., Angerer, P. & Theis, F. J. SCANPY: large-scale single-cell gene expression data analysis. Genome Biol. 19, 15 (2018). [doi:10.1186/s13059-017-1382-0](https://doi.org/10.1186/s13059-017-1382-0)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
 
 (compute-reference-score-genes-cell-cycle)=
 ### Cell cycle
@@ -1733,14 +3104,14 @@ Each cell's S and G2/M scores and its cell-cycle phase (G1, S, G2M). It stands f
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `s_genes` | S phase genes | Tirosh et al. 2016's list of S phase, 43 genes | One gene set as `{name, genes}`, or nothing | More options | The genes of S phase, as one named set. Left to Automatic, Tirosh et al. 2016's 43, in human symbols: a dataset of mouse genes finds them by case, and a symbol renamed since finds its current name. Genes the matrix does not hold are left out and listed. |
-| `g2m_genes` | G2/M phase genes | Tirosh et al. 2016's list of G2/M phase, 54 genes | One gene set as `{name, genes}`, or nothing | More options | The genes of G2/M phase, as one named set. Left to Automatic, Tirosh et al. 2016's 54, in human symbols: a dataset of mouse genes finds them by case, and a symbol renamed since finds its current name. Genes the matrix does not hold are left out and listed. |
+| `s_genes` | S phase genes | Tirosh et al. 2016's list of S phase, 43 genes | One gene set as `{name, genes}`, or `{name, library}` for one of a collection of the library, or nothing | More options | The genes of S phase, as one named set. Left to Automatic, Tirosh et al. 2016's 43, in human symbols: a dataset of mouse genes finds them by case, and a symbol renamed since finds its current name. Genes the matrix does not hold are left out and listed. |
+| `g2m_genes` | G2/M phase genes | Tirosh et al. 2016's list of G2/M phase, 54 genes | One gene set as `{name, genes}`, or `{name, library}` for one of a collection of the library, or nothing | More options | The genes of G2/M phase, as one named set. Left to Automatic, Tirosh et al. 2016's 54, in human symbols: a dataset of mouse genes finds them by case, and a symbol renamed since finds its current name. Genes the matrix does not hold are left out and listed. |
 | `n_bins` | Expression bins | 25 | A whole number, at least 2 | More options | How many bins the genes are cut into by their mean expression; the controls of a gene are drawn from its bin. Each score draws as many controls a bin as the shorter list has genes, as scanpy does. |
-| `values` | Values | As in Expression values | `auto` (As in Expression values), `stored` (As stored), `normalized` (Normalized), when the data allows it, `log1p` (log1p), `normalized_log1p` (Normalized · log1p), when the data allows it | More options | The values scored. Automatic: as Data mapping › Expression values shows them, so the score is of the values the plots and the analyses read, and it is out of date once that setting changes. Normalized scales each cell to the Expression values target by its total count, and needs counts; log1p takes ln(1 + x). |
+| `values` | Values | Automatic | `auto` (Automatic), `stored` (As stored), `normalized` (Normalized), when the data allows it, `log1p` (log1p), `normalized_log1p` (Normalized · log1p), when the data allows it | More options | The values scored. Automatic: counts are normalized to the Expression values target and log1p is taken, whatever is shown; a matrix that holds no counts is read as stored. Normalized scales each cell to that target by its total count, and needs counts; log1p takes ln(1 + x). Proteins normalized and logged are their CLR. |
 | `matrix` | Matrix | The mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the matrix the data mapping shows, whose genes and values the plots and the analyses read. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1750,13 +3121,14 @@ It also takes the options every method has ({ref}`compute-reference-shared`).
 
 **Writes**
 
-With no name given: obs S_score, G2M_score, phase; uns cell_cycle.
+With no name given: obs S_score, G2M_score, phase, phase_agreement; uns cell_cycle.
 
 | Element | Key with no name given | Structure | Asked for | Written |
 |---|---|---|---|---|
 | `s_score` | `obs['S_score']` | `obs.numbers` | Yes | Always |
 | `g2m_score` | `obs['G2M_score']` | `obs.numbers` | Yes | Always |
 | `phase` | `obs['phase']` | `obs.labels` | Yes | Always |
+| `agreement` | `obs['phase_agreement']` | `obs.numbers` | Yes | Always |
 | `record` | `uns['cell_cycle']` | `uns.record` | Yes | Always |
 
 **Answers**
@@ -1773,29 +3145,53 @@ With no name given: obs S_score, G2M_score, phase; uns cell_cycle.
 | `g1` | Cells in G1 | integer |
 | `s` | Cells in S | integer |
 | `g2m` | Cells in G2M | integer |
+| `s_least` | Cells in S, fewest by a draw | integer |
+| `s_most` | Cells in S, most by a draw | integer |
+| `g2m_least` | Cells in G2M, fewest by a draw | integer |
+| `g2m_most` | Cells in G2M, most by a draw | integer |
+| `unsure` | Cells another draw gives another phase | integer |
 | `unscored` | Cells with no phase | integer |
 
 **Diagnostics** in its details, each a plot with its numbers:
 
 - S and G2/M scores of each cell (`histogram`)
 
-**What a result records beside its options:** s phase genes not in the matrix, g2/m phase genes not in the matrix, control genes, normalized to, cell totals.
+**What a result records beside its options:** s phase genes not in the matrix, g2/m phase genes not in the matrix, s phase names of several genes (first scored), g2/m phase names of several genes (first scored), control genes, normalized to, cell totals.
 
 **The scanpy line** that asks for the same, with every option at its default:
 
+On counts:
+
 ```python
-sc.tl.score_genes_cell_cycle(adata, s_genes=["MCM5","PCNA","TYMS","FEN1","MCM2","MCM4","RRM1","UNG","GINS2","MCM6","CDCA7","DTL","PRIM1","UHRF1","MLF1IP","HELLS","RFC2","RPA2","NASP","RAD51AP1","GMNN","WDR76","SLBP","CCNE2","UBR7","POLD3","MSH2","ATAD2","RAD51","RRM2","CDC45","CDC6","EXO1","TIPIN","DSCC1","BLM","CASP8AP2","USP1","CLSPN","POLA1","CHAF1B","BRIP1","E2F8"], g2m_genes=["HMGB2","CDK1","NUSAP1","UBE2C","BIRC5","TPX2","TOP2A","NDC80","CKS2","NUF2","CKS1B","MKI67","TMPO","CENPF","TACC3","FAM64A","SMC4","CCNB2","CKAP2L","CKAP2","AURKB","BUB1","KIF11","ANP32E","TUBB4B","GTSE1","KIF20B","HJURP","CDCA3","HN1","CDC20","TTK","CDC25C","KIF2C","RANGAP1","NCAPD2","DLGAP5","CDCA2","CDCA8","ECT2","KIF23","HMMR","AURKA","PSRC1","ANLN","LBR","CKAP5","CENPE","CTCF","NEK2","G2E3","GAS2L3","CBX5","CENPA"], n_bins=25, random_state=0, use_raw=False)
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+phases = []
+for seed in [9,8,7,6,5,4,3,2,1,0]:  # the seed of the scores last
+    sc.tl.score_genes_cell_cycle(adata, s_genes=["MCM5","PCNA","TYMS","FEN1","MCM2","MCM4","RRM1","UNG","GINS2","MCM6","CDCA7","DTL","PRIM1","UHRF1","MLF1IP","HELLS","RFC2","RPA2","NASP","RAD51AP1","GMNN","WDR76","SLBP","CCNE2","UBR7","POLD3","MSH2","ATAD2","RAD51","RRM2","CDC45","CDC6","EXO1","TIPIN","DSCC1","BLM","CASP8AP2","USP1","CLSPN","POLA1","CHAF1B","BRIP1","E2F8"], g2m_genes=["HMGB2","CDK1","NUSAP1","UBE2C","BIRC5","TPX2","TOP2A","NDC80","CKS2","NUF2","CKS1B","MKI67","TMPO","CENPF","TACC3","FAM64A","SMC4","CCNB2","CKAP2L","CKAP2","AURKB","BUB1","KIF11","ANP32E","TUBB4B","GTSE1","KIF20B","HJURP","CDCA3","HN1","CDC20","TTK","CDC25C","KIF2C","RANGAP1","NCAPD2","DLGAP5","CDCA2","CDCA8","ECT2","KIF23","HMMR","AURKA","PSRC1","ANLN","LBR","CKAP5","CENPE","CTCF","NEK2","G2E3","GAS2L3","CBX5","CENPA"], n_bins=25, random_state=seed, use_raw=False)
+    phases.append(adata.obs["phase"].astype(str))
+adata.obs["phase_agreement"] = sum(phase == phases[-1] for phase in phases) / len(phases)
+```
+
+On a matrix that is not counts:
+
+```python
+phases = []
+for seed in [9,8,7,6,5,4,3,2,1,0]:  # the seed of the scores last
+    sc.tl.score_genes_cell_cycle(adata, s_genes=["MCM5","PCNA","TYMS","FEN1","MCM2","MCM4","RRM1","UNG","GINS2","MCM6","CDCA7","DTL","PRIM1","UHRF1","MLF1IP","HELLS","RFC2","RPA2","NASP","RAD51AP1","GMNN","WDR76","SLBP","CCNE2","UBR7","POLD3","MSH2","ATAD2","RAD51","RRM2","CDC45","CDC6","EXO1","TIPIN","DSCC1","BLM","CASP8AP2","USP1","CLSPN","POLA1","CHAF1B","BRIP1","E2F8"], g2m_genes=["HMGB2","CDK1","NUSAP1","UBE2C","BIRC5","TPX2","TOP2A","NDC80","CKS2","NUF2","CKS1B","MKI67","TMPO","CENPF","TACC3","FAM64A","SMC4","CCNB2","CKAP2L","CKAP2","AURKB","BUB1","KIF11","ANP32E","TUBB4B","GTSE1","KIF20B","HJURP","CDCA3","HN1","CDC20","TTK","CDC25C","KIF2C","RANGAP1","NCAPD2","DLGAP5","CDCA2","CDCA8","ECT2","KIF23","HMMR","AURKA","PSRC1","ANLN","LBR","CKAP5","CENPE","CTCF","NEK2","G2E3","GAS2L3","CBX5","CENPA"], n_bins=25, random_state=seed, use_raw=False)
+    phases.append(adata.obs["phase"].astype(str))
+adata.obs["phase_agreement"] = sum(phase == phases[-1] for phase in phases) / len(phases)
 ```
 
 **Where it differs from scanpy**
 
-- The controls are drawn by Cellucid's own seeded stream, not numpy's: they are scanpy's where every bin a gene of a list falls in holds at most the control size, and within scanpy's spread across seeds where a bin holds more; so a phase may differ from scanpy's in a cell whose two scores are close.
+- The controls are drawn by Cellucid's own seeded stream, not numpy's: they are scanpy's where every bin a gene of a list falls in holds at most the control size, and within scanpy's spread across seeds where a bin holds more; so a phase may differ from scanpy's in a cell whose scores are near 0 or near each other.
+- scanpy calls a phase by one draw of the controls and writes no `phase_agreement`: Cellucid draws them 10 times, by the seed and those after it, and the scores and the phase are the seed's own.
 - A list with no gene in the matrix is refused, saying the genes found of each; scanpy fails on an empty list.
 - A score that finds no control gene is the list's mean, with a note; scanpy refuses it.
 - The scores are written in single precision (float32) and compared so; scanpy writes and compares float64.
 - A cell with no score has no phase; scanpy calls it S.
-- Genes are matched to the matrix's names ignoring case, and a symbol renamed since the lists were written (MLF1IP, FAM64A, HN1) finds its current name; scanpy matches names exactly.
-- Automatic values are those Data mapping › Expression values shows; scanpy reads the matrix as stored.
+- Genes are matched to the matrix's names ignoring case, and a symbol renamed since the lists were written (MLF1IP, FAM64A, HN1) finds its current name; scanpy matches names exactly. A name the file gives to several genes is the first of them, as after scanpy's `var_names_make_unique`, and the result says so.
+- Automatic values of a matrix of counts are normalized and log1p taken; scanpy reads the matrix as stored, whatever it holds.
 - The result is the same in every browser and on any number of cores.
 
 **Cite**
@@ -1803,86 +3199,456 @@ sc.tl.score_genes_cell_cycle(adata, s_genes=["MCM5","PCNA","TYMS","FEN1","MCM2",
 - Tirosh, I. et al. Dissecting the multicellular ecosystem of metastatic melanoma by single-cell RNA-seq. Science 352, 189-196 (2016). [doi:10.1126/science.aad0501](https://doi.org/10.1126/science.aad0501)
 - Satija, R., Farrell, J. A., Gennert, D., Schier, A. F. & Regev, A. Spatial reconstruction of single-cell gene expression data. Nat. Biotechnol. 33, 495-502 (2015). [doi:10.1038/nbt.3192](https://doi.org/10.1038/nbt.3192)
 - Wolf, F. A., Angerer, P. & Theis, F. J. SCANPY: large-scale single-cell gene expression data analysis. Genome Biol. 19, 15 (2018). [doi:10.1186/s13059-017-1382-0](https://doi.org/10.1186/s13059-017-1382-0)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
 
-## Quality
+(compute-reference-ulm)=
+### Activity
 
-(compute-reference-scrublet)=
-### Doublets
-
-How likely each cell is two cells read as one (a doublet), by Scrublet, each sample on its own. It stands for `sc.pp.scrublet`. As an action it is `compute.scrublet`: the agent tool `compute_scrublet`, `viewer.compute_scrublet()` in Python and `cellucid_compute_scrublet()` in R.
+How active each pathway or transcription factor of a network is in each cell, from the expression of its target genes: decoupler's univariate linear model on PROGENy, CollecTRI or your own network. It stands for `dc.mt.ulm`. As an action it is `compute.ulm`: the agent tool `compute_ulm`, `viewer.compute_ulm()` in Python and `cellucid_compute_ulm()` in R.
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `batch_key` | Sample field | Not chosen: a sample field is needed | A categorical `obs` key, or `false` (One sample: the cells are one sample) | Shown | The field that says which sample each cell was captured in. Doublets form within a capture, so each sample is scored on its own, never pooled: choose the sample field, or One sample when every cell is of one capture. |
-| `expected_doublet_rate` | Expected doublet rate | 0.05 | A number, more than 0, at most 1 | Shown | The share of the cells expected to be doublets, which the scores are scaled by: about 0.008 for each 1,000 cells captured in a 10x channel. scanpy's default is 0.05. |
-| `threshold` | Threshold | Found in each sample | A number, or nothing | Shown | The score above which a cell is called a doublet. Left blank, each sample finds its own between the two modes of its simulated doublets' scores (scikit-image's threshold_minimum); a sample where none is found calls no cell. |
-| `sim_doublet_ratio` | Simulated doublets a cell | 2 | A number, more than 0 | More options | How many doublets each sample simulates for each of its cells: 2 simulates twice as many doublets as the sample has cells. |
-| `n_neighbors` | Neighbors | From each sample's size | A whole number, at least 1, or nothing | More options | How many nearest cells each cell is judged by, before the simulated doublets are counted in (the list grows with them, as Scrublet's does). Left blank, half the square root of the sample's cells. |
-| `n_prin_comps` | Components | 30 | A whole number, at least 1 | More options | The principal components of each sample's selected genes the cells and the simulated doublets are compared in; a sample of few cells or genes takes fewer. |
-| `mean_center` | Center each gene | On | On or off | More options | Whether each gene's mean is taken out before the components. Off, the components are of the values as they are (scanpy's truncated SVD). |
-| `normalize_variance` | Scale each gene | On | On or off | More options | Whether each gene is divided by its standard deviation before the components, so every selected gene weighs the same. |
-| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
-| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+| `network` | Network | PROGENy of the data's organism | The id of network of the library (`library.list` has them), `{entry, version}`, a network table as `{file, sha256}` or, sent whole, `{file, content}` (base64), one's own as `{name, edges}`, or nothing (`progeny-human`, or `progeny-mouse` for mouse data) | Shown | Which target genes each pathway or factor acts on, and how strongly. PROGENy: 14 signaling pathways, by the genes that respond when each is perturbed. CollecTRI: transcription factors and the genes they regulate. Or a table of your own with the columns source, target and weight. Genes are found by name, by Ensembl id or by an earlier name; the result says how many were. |
+| `tmin` | Min targets | 5 | A whole number, at least 1 | More options | How many target genes a pathway or factor needs among the genes the cells express. One with fewer is left out: its score would rest on a few genes. |
+| `top` | Genes per pathway | All | A whole number, at least 1, or nothing | More options | How many genes of each pathway are read, those with the strongest evidence first. All: every gene PROGENy holds for it with an adjusted p-value under 0.05. |
+| `values` | Values | Automatic | `auto` (Automatic), `stored` (As stored), `normalized` (Normalized), when the data allows it, `log1p` (log1p), `normalized_log1p` (Normalized · log1p), when the data allows it | More options | The values scored. Automatic: counts are normalized to the Expression values target and log1p is taken, whatever is shown; a matrix that holds no counts is read as stored. Normalized scales each cell to that target by its total count, and needs counts; log1p takes ln(1 + x). Proteins normalized and logged are their CLR. |
+| `matrix` | Matrix | The mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the matrix the data mapping shows, whose genes and values the plots and the analyses read. |
+| `padj` | Adjusted p-values | Off | On or off | More options | Also writes a p-value for every score, adjusted over the pathways or factors of the cell (Benjamini-Hochberg), as a second table of the same size. They follow from the scores, and take the genes as independent, so they are far too small to be read as evidence across donors. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
 - Expression values: named by `matrix`.
-- Labeling (`obs`): named by `batch_key`.
+- Library file: named by `network`.
 
 **Writes**
 
-With no name given: obs doublet_score, predicted_doublet; uns scrublet.
+With no name given: obsm <network>_ulm (a column a pathway or factor), uns <network>_ulm; on request obsm <network>_ulm_padj.
 
 | Element | Key with no name given | Structure | Asked for | Written |
 |---|---|---|---|---|
-| `score` | `obs['doublet_score']` | `obs.numbers` | Yes | Always |
-| `predicted` | `obs['predicted_doublet']` | `obs.flags` | Yes | Always |
-| `record` | `uns['scrublet']` | `uns.record` | Yes | Always |
+| `scores` | `obsm['progeny_ulm']` | `obsm.table` | Yes | Always |
+| `adjusted` | `obsm['progeny_ulm_padj']` | `obsm.table` | Yes | With Adjusted p-values |
+| `record` | `uns['progeny_ulm']` | `uns.record` | Yes | Always |
 
 **Answers**
 
 | Number | Meaning | Type |
 |---|---|---|
 | `cells` | Cells | integer |
-| `scored` | Cells scored | integer |
+| `sources` | Pathways or factors | integer |
+| `genes` | Genes expressed | integer |
+| `network_genes` | Genes of the network | integer |
+| `found` | Of them in the data | integer |
+| `shared` | Left out, a name of several genes | integer |
 | `unscored` | Cells with no score | integer |
-| `samples` | Samples scored | integer |
-| `samples_left_out` | Samples left out | integer |
-| `no_threshold` | Samples with no threshold | integer |
-| `simulated` | Doublets simulated | integer |
-| `predicted` | Cells predicted doublets | integer |
-| `predicted_share` | Share of the cells scored predicted | number |
 
-**Diagnostics** in its details, each a plot with its numbers:
+**What a result records beside its options:** normalized to, cell totals.
 
-- Doublet scores by sample (`histogram`)
+**The lines** that ask for the same, with every option at its default:
 
-**What a result records beside its options:** least genes of a cell scored, least cells of a gene selected, least mean of a gene selected, most mean of a gene selected, least dispersion of a gene selected, bins of the mean, profiles normalized to.
-
-**The scanpy line** that asks for the same, with every option at its default:
+On counts:
 
 ```python
-sc.pp.scrublet(adata, batch_key="labeling", sim_doublet_ratio=2, expected_doublet_rate=0.05, n_neighbors=None, threshold=None, n_prin_comps=30, mean_center=True, normalize_variance=True, random_state=0)
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+net = dc.op.progeny(organism="human")
+dc.mt.ulm(adata, net, tmin=5, raw=False)
+adata.obsm["progeny_ulm"] = adata.obsm.pop("score_ulm")
 ```
 
-**Where it differs from scanpy**
+On a matrix that is not counts:
 
-- The doublets are simulated in each sample's principal components, each the mean of its two parents' components weighted by their totals: the same point as scanpy's simulation in the counts followed by the same normalization and projection, every step of which is affine. So log_transform and synthetic_doublet_umi_subsampling, which are not, are not offered.
-- The pairs of parents are drawn by Cellucid's own seeded stream, not numpy's: as many pairs, none twice, other pairs, so the scores are within scanpy's spread across seeds.
-- Every sample's nearest neighbors are found exactly, each point's list the point itself and its nearest others; scanpy takes approximate neighbors from 8,192 points of a sample on, and on its exact path below that its lists hold the nearest others alone whenever one point of the search is listed first by itself (a doublet of a cell with itself lies on that cell), which lowers its scores and its thresholds.
-- Each sample's components are found by randomized block Krylov iteration, where scanpy takes ARPACK: the same subspace to PCA's bars, the signs as scikit-learn sets them.
-- A cell's total for its sample's median, and its genes for the filter of 3 genes, are over every gene, where scanpy first leaves out the genes in fewer than 3 of the sample's cells.
-- A cell with values in fewer than 3 genes, or of no sample, has no score and no call, where scanpy's run by sample fails; a sample of fewer than 2 such cells, of too few cells for the doublets asked, or whose selection keeps fewer than 2 genes is left out and named, where scanpy fails.
-- A sample with no threshold has no call for its cells (predicted_doublet missing), where scanpy writes False.
-- uns scrublet holds no doublet_parents, and obs n_genes, which scanpy's run by sample overwrites, is not written.
-- stdev_doublet_rate and knn_dist_metric are not offered: the first sets only the scores' errors, which scanpy writes nowhere, and the distance is Euclidean, scanpy's default.
+```python
+net = dc.op.progeny(organism="human")
+dc.mt.ulm(adata, net, tmin=5, raw=False)
+adata.obsm["progeny_ulm"] = adata.obsm.pop("score_ulm")
+```
+
+**Where it differs from decoupler**
+
+- The scores are named by the network (progeny_ulm), where decoupler always writes score_ulm, so two networks' scores stay side by side.
+- The adjusted p-values are written on request; decoupler always writes them.
+- A gene counts when a cell read has a value of it other than 0; decoupler counts a gene with any stored value, a stored 0 too.
+- Genes are found by name, by Ensembl id, by an earlier name, or ignoring case; decoupler matches names exactly. A name the data give to several genes finds none of them, unless its Ensembl id says which; decoupler, after `var_names_make_unique`, takes the first. Two genes of the network that are one gene of the data count once, with the weight of the one named as the data names it, else of the first in the file.
+- The network is the version of Cellucid's library the result names; decoupler's loaders download today's.
+- A cell with the same value at every gene has no score.
+- A pathway or factor is named as a store can name a column (A/B as A_B, a name met again with _2), where decoupler keeps its name as it is.
+- Automatic values of a matrix of counts are normalized and log1p taken; decoupler reads the matrix as stored, whatever it holds.
 - The result is the same in every browser and on any number of cores.
 
 **Cite**
 
-- Wolock, S. L., Lopez, R. & Klein, A. M. Scrublet: computational identification of cell doublets in single-cell transcriptomic data. Cell Syst. 8, 281-291 (2019). [doi:10.1016/j.cels.2018.11.005](https://doi.org/10.1016/j.cels.2018.11.005)
+- Badia-i-Mompel, P. et al. decoupleR: ensemble of computational methods to infer biological activities from omics data. Bioinform. Adv. 2, vbac016 (2022). [doi:10.1093/bioadv/vbac016](https://doi.org/10.1093/bioadv/vbac016)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
+
+(compute-reference-copy-number)=
+### Copy number
+
+Which cells carry gains and losses of chromosome arms, a tumor's cells and its clones among normal ones, from their expression along the genome against normal cells you name: inferCNV's approach, as infercnvpy. It stands for `cnv.tl.infercnv`. As an action it is `compute.copy-number`: the agent tool `compute_copy_number`, `viewer.compute_copy_number()` in Python and `cellucid_compute_copy_number()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `reference` | Normal cells | Not chosen: the types that are surely normal | `{field, categories}` | Shown | The field of the cell types and those of them that are surely normal, such as T cells, macrophages and fibroblasts. Two types or more are better: a gene that only one of them expresses is then no loss in the others. Tumor cells among them hide the tumor's own changes. Choose types with cells of every batch. |
+| `groupby` | Rows | The cell types, else a clustering | A categorical `obs` key, or nothing | Shown | The categorical field whose categories are the rows of the heatmap over the genome: the mean of every window is kept for each. A tumor's changes are its patient's own, so with several patients take a field that splits the types by donor. |
+| `positions` | Gene positions | Gene positions of the data's organism | The id of gene positions of the library (`library.list` has them), `{entry, version}`, a table of positions as `{file, sha256}` or, sent whole, `{file, content}` (base64), one's own as `{name, genes}`, or nothing (`gene-positions-human`, or `gene-positions-mouse` for mouse data) | More options | Where each gene lies: its chromosome, start and end. The library has human (GRCh38) and mouse (GRCm39), from Ensembl; for another organism, open a table with the columns gene, chromosome, start and end, or the gene order file of inferCNV. Genes are found by name, by Ensembl id or by an earlier name. |
+| `sex_chromosomes` | Chromosomes X and Y | Off | On or off | More options | Whether X and Y are read too. Off, as infercnvpy leaves them out: where the normal cells and the others are of people of both sexes, their difference would look like a gain or a loss. |
+| `window_size` | Window | 100 | A whole number, at least 2 | More options | How many neighboring genes are averaged, those in the middle weighing most. More genes are quieter and blur short changes. A chromosome with fewer genes is one window. |
+| `step` | Step | 10 | A whole number, at least 1 | More options | How many genes lie between the start of one window and of the next. Smaller steps draw the genome finer and take longer; they add no information once well under Window. |
+| `min_mean` | Least mean expression | 0 | A number, at least 0 | More options | Genes whose mean over the cells is under this are left out, the mean taken before the logarithm. 0 reads every gene with a position. |
+| `lfc_clip` | Strongest change | 3 | A number, more than 0 | More options | How much one gene can count: its change against the normal cells is cut to this, up or down, so no single gene makes a window. |
+| `dynamic_threshold` | Quiet band | None | A number, more than 0, or nothing | More options | A window within this many standard deviations of the normal cells' mean is taken as noise and becomes 0. A wider band leaves only strong changes; left blank, every window keeps its value. |
+| `n_comps` | Components | None | A whole number, at least 1, or nothing | More options | How many principal components of the windows are kept, as a latent space of the copy number: neighbors and clusters computed on it part a tumor's clones. Left blank, none are made. |
+| `values` | Values | Automatic | `auto` (Automatic), `stored` (As stored), `normalized` (Normalized), when the data allows it, `log1p` (log1p), `normalized_log1p` (Normalized · log1p), when the data allows it | More options | The values scored. Automatic: counts are normalized to the Expression values target and log1p is taken, whatever is shown; a matrix that holds no counts is read as stored. Normalized scales each cell to that target by its total count, and needs counts; log1p takes ln(1 + x). Proteins normalized and logged are their CLR. |
+| `matrix` | Matrix | The mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the matrix the data mapping shows, whose genes and values the plots and the analyses read. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Categories of a field (`obs`): named by `reference`.
+- Labeling (`obs`): named by `groupby`.
+- Library file: named by `positions`.
+
+**Writes**
+
+With no name given: obs cnv_score, obsm cnv_arms (a column a chromosome arm) and X_cnv_pca, uns cnv (each group's mean of every window) and cnv_params.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `score` | `obs['cnv_score']` | `obs.numbers` | Yes | Always |
+| `arms` | `obsm['cnv_arms']` | `obsm.table` | Yes | Always |
+| `components` | `obsm['X_cnv_pca']` | `obsm.space` | Yes | Unless Components is left blank |
+| `windows` | `uns['cnv']` | `uns.table` | Yes | Always |
+| `record` | `uns['cnv_params']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `windows` | Windows | integer |
+| `chromosomes` | Chromosomes | integer |
+| `arms` | Chromosome arms | integer |
+| `normal_types` | Normal types | integer |
+| `normal_cells` | Normal cells | integer |
+| `genes` | Genes read along the genome | integer |
+| `found` | Genes with a position | integer |
+| `matrix_genes` | Genes of the data | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Copy number score by group (`boxplot`)
+
+**What a result records beside its options:** normalized to, cell totals.
+
+**The lines** that ask for the same, with every option at its default:
+
+On counts:
+
+```python
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+places = pd.read_csv("gene-positions-human.tsv.gz", sep="\t", dtype={"chromosome": str})  # its columns id, symbol, chromosome, start and end
+places = pd.concat([places.set_index("id"), places.set_index("symbol")])
+places = places[~places.index.duplicated()].reindex(adata.var_names)
+adata.var["chromosome"] = ("chr" + places["chromosome"]).to_numpy()
+adata.var[["start", "end"]] = places[["start", "end"]].to_numpy()
+cnv.tl.infercnv(adata, reference_key="cell_type", reference_cat=["T cell","Macrophage"])
+adata.obs["cnv_score"] = np.asarray(abs(adata.obsm["X_cnv"]).mean(axis=1)).ravel()
+cnv.tl.pca(adata, n_comps=30, use_rep="cnv", key_added="cnv_pca")
+cnv.pl.chromosome_heatmap(adata, groupby="cell_type")
+```
+
+On a matrix that is not counts:
+
+```python
+places = pd.read_csv("gene-positions-human.tsv.gz", sep="\t", dtype={"chromosome": str})  # its columns id, symbol, chromosome, start and end
+places = pd.concat([places.set_index("id"), places.set_index("symbol")])
+places = places[~places.index.duplicated()].reindex(adata.var_names)
+adata.var["chromosome"] = ("chr" + places["chromosome"]).to_numpy()
+adata.var[["start", "end"]] = places[["start", "end"]].to_numpy()
+cnv.tl.infercnv(adata, reference_key="cell_type", reference_cat=["T cell","Macrophage"])
+adata.obs["cnv_score"] = np.asarray(abs(adata.obsm["X_cnv"]).mean(axis=1)).ravel()
+cnv.tl.pca(adata, n_comps=30, use_rep="cnv", key_added="cnv_pca")
+cnv.pl.chromosome_heatmap(adata, groupby="cell_type")
+```
+
+**Where it differs from infercnvpy**
+
+- The windows of every cell are not written, which would take many times the matrix: each group's mean of every window is (uns cnv), with each cell's score, its mean on every chromosome arm and its components. The lines here make them in Python.
+- The score is each cell's own, the mean size of its windows; infercnvpy's cnv_score is the mean of it over a cluster.
+- Genes find their positions by name, by Ensembl id or by an earlier name in the library's file; infercnvpy reads them of var, where they must stand first.
+- Genes that start at one base stay in the matrix's order; infercnvpy's order of them is arbitrary, which moves a few windows in the third digit.
+- Tirosh's and inferCNV's hidden Markov model and calls of single gains and losses are not made, nor is a cell called malignant.
+- It refuses values below 0, whose zero is no absence; infercnvpy reads them.
+- Automatic values of a matrix of counts are normalized and log1p taken; infercnvpy reads the matrix as stored, whatever it holds.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Patel, A. P. et al. Single-cell RNA-seq highlights intratumoral heterogeneity in primary glioblastoma. Science 344, 1396-1401 (2014). [doi:10.1126/science.1254257](https://doi.org/10.1126/science.1254257)
+- Tirosh, I. et al. Dissecting the multicellular ecosystem of metastatic melanoma by single-cell RNA-seq. Science 352, 189-196 (2016). [doi:10.1126/science.aad0501](https://doi.org/10.1126/science.aad0501)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
+
+(compute-reference-gene-programs)=
+### Gene programs
+
+Sets of genes that move together, and how much of each every cell uses (consensus NMF). It stands for `cnmf.cNMF`. As an action it is `compute.gene-programs`: the agent tool `compute_gene_programs`, `viewer.compute_gene_programs()` in Python and `cellucid_compute_gene_programs()` in R. Computes gene selection first when there is no gene selection.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `n_programs` | Number of programs | 10 | A whole number, at least 2 | Shown | How many programs to find. There is no true number, as there is no true resolution: too few join programs that differ, too many split one or find some that do not come back. Compare several (Numbers of programs) and take one before the stability falls. A number other than 10 is written under its own name (cnmf_k8). |
+| `numbers` | Numbers of programs | One number | A list of distinct whole numbers, each at least 2, or nothing | Shown | A ladder: the programs at several numbers in one run, each a result of its own (cnmf_k8), as a run at that number alone writes it. It takes as long as those runs together, less what they share. The stability and the error of each number are drawn side by side in the details of any of them. Ladder fills in 6, 8, 10, 12 and 15. Empty: the one number above. |
+| `learn_from` | Learn from | All cells | A whole number, at least 2, or nothing | Shown | How many cells the programs are found in, drawn evenly from the samples; every cell then gets its usages. Empty: all of them. On hundreds of thousands of cells, 50,000 take a fraction of the time, need less memory and find the same programs as often as another random seed does; a program of very few cells can go missing. |
+| `restarts` | Restarts | 20 | A whole number, at least 2 | More options | From how many random starts the programs are found. Each start ends at its own answer; the result is what most agree on, and says of each program in how many it came back. More take longer in proportion. |
+| `use_mask` | Only the selected genes | On | On or off | Shown | Find the programs in the genes a gene selection marks (highly variable genes), as cNMF does. Every gene of the matrix gets a score either way. Off, every gene is used, which is much slower and lets genes that only add noise in. |
+| `mask_var` | Gene selection | The newest gene selection, else the mapped one | A boolean `var` key of the genes read, or nothing | Shown | The true/false column of genes the programs are found in. Left to Automatic, it is the gene selection computed last on this matrix's genes, else the highly variable genes the data mapping names. |
+| `outlier_cut` | Outlier cut | 0.5 | A number, more than 0 | More options | How far from its nearest neighbors, among the programs of all the restarts, one may lie before it is left out of the consensus (cNMF's density threshold: 0 is the same program, 1.4 one that shares no gene). Lower keeps only programs many restarts agree on; at 2 none is left out. |
+| `values` | Values | Automatic | `auto` (Automatic), `normalized` (Normalized), `stored` (As stored) | More options | What the genes' scores and the cells' usages are of. Normalized: each cell put to one total first, as cNMF does. As stored: the values as they are. Automatic: counts are normalized, the counts of proteins and any other matrix are read as stored. Choose Normalized for counts that are no whole numbers where Matrix does not mark them as counts. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
+| `sample_key` | Samples | The sample field, else none | A categorical `obs` key, `false` (None: no samples are read), or nothing | More options | The field that says which sample a cell is of. The cells of a sample to learn from are drawn evenly from its categories, and the result says when a program lies in one of them alone. Left to Automatic, the field the data names as its sample, by its name. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Gene selection (`var`): named by `mask_var`; when the dataset has none, gene selection are computed first (its `highly_variable`), with the same `cells`, `matrix`.
+- Labeling (`obs`): named by `sample_key`.
+
+**Writes**
+
+With no name given: obsm X_cnmf (a column a program), varm cnmf_scores (each gene's score), uns cnmf; cnmf_k<n> when n_programs is not 10, one a number of a ladder.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `usages` | `obsm['X_cnmf']` | `obsm.table` | Yes | Always |
+| `scores` | `varm['cnmf_scores']` | `varm.table` | Yes | Always |
+| `record` | `uns['cnmf']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `learned` | Cells learned from | integer |
+| `genes` | Genes learned from | integer |
+| `programs` | Programs | integer |
+| `stability` | Stability | number |
+| `error` | Error | number |
+| `outliers` | Left out of the consensus | integer |
+| `unused` | Cells with no usage | integer |
+| `usage_share` | Share of all usage by program | list of numbers |
+| `restarts_found_in` | Share of the restarts by program | list of numbers |
+| `total_correlation` | Depth correlation by program | list of numbers, for some options |
+| `top_sample_share` | Top sample's share by program | list of numbers, for some options |
+| `top_sample_cells` | Top sample's cells by program | list of numbers, for some options |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Programs by group (`gene-heatmap`)
+- Stability by number (`barplot`)
+
+**What a result records beside its options:** normalized to, cell totals, samples compared.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+# sc.pp.highly_variable_genes first: it reads var["highly_variable"]
+adata.write_h5ad("counts.h5ad")
+counted = np.asarray(adata.X.sum(axis=0)).ravel() > 0  # a gene these cells have no count of leaves cNMF without a usage of any cell
+with open("genes.txt", "w") as file:
+    file.write("\n".join(adata.var_names[adata.var["highly_variable"].to_numpy(bool) & counted]))
+model = cnmf.cNMF(output_dir=".", name="programs")
+model.prepare(counts_fn="counts.h5ad", components=[10], n_iter=20, seed=0, genes_file="genes.txt")
+model.factorize()
+model.combine()
+model.consensus(k=10, density_threshold=0.5)
+usages, scores, _, _ = model.load_results(K=10, density_threshold=0.5)
+adata.obsm["X_cnmf"] = usages.loc[adata.obs_names].add_prefix("Program ")
+adata.varm["cnmf_scores"] = scores.reindex(adata.var_names).add_prefix("Program ")
+```
+
+**Where it differs from cNMF**
+
+- The programs are numbered by the usage written, the largest first; cNMF numbers them by the usage before its last refit, so two of nearly the same size can change places.
+- The random starts are drawn by Cellucid's own generator, so the same seed gives other starts than scikit-learn's; the consensus of the starts agrees with cNMF's as cNMF's own at two seeds agree.
+- The usages, and each gene's amount in a program, are the exact non-negative least squares; cNMF stops scikit-learn's iteration at a tolerance.
+- The genes read are the gene selection of the dataset; cNMF picks 2,000 of its own unless told.
+- A gene with one value in every cell has no score (a missing value), where cNMF gives it 0.
+- A cell with no value in the genes read has no usage (a missing value).
+- It can learn the programs from a sample of the cells drawn evenly from the samples; cNMF reads every cell.
+- Stability is cNMF's: the silhouette of the programs of every restart, those the consensus leaves out among them. The error is a share, of the squares of the values the programs were found in.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Kotliar, D. et al. Identifying gene expression programs of cell-type identity and cellular activity with single-cell RNA-Seq. eLife 8, e43803 (2019). [doi:10.7554/eLife.43803](https://doi.org/10.7554/eLife.43803)
+
+## Quality
+
+(compute-reference-hashtags)=
+### Hashtag samples
+
+Which sample each cell is of by the hashtag antibody it was stained with (cell hashing, demultiplexing), and which cells carry two hashtags or none. It stands for `Seurat::HTODemux`. As an action it is `compute.hashtags`: the agent tool `compute_hashtags`, `viewer.compute_hashtags()` in Python and `cellucid_compute_hashtags()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `tags` | Hashtags | Found by name | Text, or nothing | Shown | The hashtags the samples were stained with. Left blank, every feature of a modality of hashtags (hto), or the antibodies of a panel that are named as one (Hashtag_1, HTO_A0251, CMO301). Name them here, apart by commas, where they are called otherwise, or where the file holds hashtags that were not used: the cutoff of one no cell carries is too low, and makes doublets. |
+| `positive_quantile` | Cutoff quantile | 0.99 | A number, more than 0, at most 1 | More options | A hashtag's cutoff is this quantile of the counts expected in cells that do not carry it. At 0.99, one in a hundred of those is above it. Higher calls fewer doublets and more cells negative. |
+| `matrix` | Matrix | The hashtags' counts | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The hashtag counts it reads. Left to Automatic, the counts of the modality of hashtags, else of the surface proteins, whichever modality the data mapping shows. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+
+**Writes**
+
+With no name given: of the hashtags' modality: obs hash.ID, HTO_classification, HTO_classification.global and HTO_margin, uns hashtags.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `labels` | `obs['hash.ID']` | `obs.labels` | Yes | Always |
+| `classification` | `obs['HTO_classification']` | `obs.labels` | Yes | Always |
+| `calls` | `obs['HTO_classification.global']` | `obs.labels` | Yes | Always |
+| `margin` | `obs['HTO_margin']` | `obs.numbers` | Yes | Always |
+| `record` | `uns['hashtags']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `hashtags` | Hashtags | integer |
+| `singlets` | Singlets | integer |
+| `doublets` | Doublets | integer |
+| `negatives` | Negative | integer |
+| `no_counts` | Cells with no count | integer |
+| `cutoffs` | Cutoff of each hashtag | list of numbers |
+| `hashtag_cells` | Singlets of each hashtag | list of numbers |
+| `hardly_used` | Hashtags hardly used | integer |
+| `rounds` | Grouping rounds | integer |
+| `converged` | Grouping settled | boolean |
+| `estimated` | Estimated counts | boolean, for some options |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Singlets of each hashtag (`barplot`)
+- Highest hashtag above the second (`histogram`)
+
+**What a result records beside its options:** estimated counts.
+
+**The lines** that ask for the same, with every option at its default:
+
+```r
+# R (Seurat): cells, the hashtag counts of adata, a column each
+hashtags <- grep("hash[^a-z0-9]*tag|(?:^|[^a-z])[hm]?hto(?![a-z])|^hash(?:ing)?[^a-z]*[0-9]|^cmo[^a-z]*[0-9]|sample[^a-z0-9]*tag", rownames(cells), value = TRUE, ignore.case = TRUE, perl = TRUE)
+hashed <- Seurat::CreateSeuratObject(cells[hashtags, colSums(cells[hashtags, ]) > 0], assay = "HTO")
+hashed <- Seurat::NormalizeData(hashed, normalization.method = "CLR")
+hashed <- Seurat::HTODemux(hashed, positive.quantile = 0.99, kfunc = "kmeans")
+```
+
+**Where it differs from Seurat**
+
+- The cells are grouped by k-means that starts from each cell's highest hashtag, where Seurat groups a sample of the cells (kfunc = "clara", its default) or starts a hundred times at random (kfunc = "kmeans"): the calls agree with the second but for a few cells in a thousand, and with the first about as far as the two agree with each other.
+- The negative binomial of a hashtag's background is fitted to its maximum, where fitdistrplus stops near it.
+- A cell with no count of a hashtag is negative and is left out of the grouping and the fits, and a hashtag with no count is carried by no cell, where Seurat stops.
+- HTO_maxID and HTO_secondID are not written: hash.ID and HTO_classification name the hashtags of every cell that has one. The two of a doublet are named in the order of the panel.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Stoeckius, M. et al. Cell Hashing with barcoded antibodies enables multiplexing and doublet detection for single cell genomics. Genome Biol. 19, 224 (2018). [doi:10.1186/s13059-018-1603-1](https://doi.org/10.1186/s13059-018-1603-1)
+
+(compute-reference-decontx)=
+### Ambient RNA
+
+How much of each cell is ambient RNA (soup) and not the cell's own, by DecontX, each sample on its own, which genes the soup is made of, and the counts without it. It stands for `decontX::decontX`. As an action it is `compute.decontx`: the agent tool `compute_decontx`, `viewer.compute_decontx()` in Python and `cellucid_compute_decontx()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `batch_key` | Sample field | Not chosen: a sample field is needed | A categorical `obs` key, or `false` (One sample: the cells are one sample) | Shown | The field that says which sample each cell was captured in. Each capture has a soup of its own, so each sample is judged on its own, never pooled: choose the sample field, or One sample when every cell is of one capture. |
+| `groupby` | Clusters | A clustering, else the first categorical field | A categorical `obs` key, or nothing | Shown | The clusters or cell types whose profiles a cell's own RNA is told by. The ambient RNA of a cluster is told by what the sample's other clusters express, so two clusters of one cell type look like each other's soup: a coarse clustering is safer than a fine one. |
+| `droplets` | Raw droplets | The raw matrix opened, or in the folder opened, else none | `false` (None: no raw droplets: the ambient RNA is told from the clusters alone), raw droplets as `{file, sha256}`, or nothing | Shown | The matrix of every droplet of the run, raw_feature_bc_matrix (one .h5 file, or a folder of three), beside the one of the cells. The droplets with no cell in them (1 to 100 molecules) hold the soup itself, so with them the estimate is surer, and a sample of one cluster can be judged. One matrix for each capture: each sample finds its own by the barcodes of its cells. From an opened folder that holds it, or raw droplets of which you opened some, it is read by itself. |
+| `max_iter` | Most rounds | 500 | A whole number, at least 1 | More options | The most rounds of the estimate for a sample. A sample stops before, once no cell changes by more than Stop at. |
+| `convergence` | Stop at | 0.001 | A number, more than 0, at most 1 | More options | A sample is done once no cell's share of its own RNA changes by this much in a round. DecontX's default is 0.001. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Labeling (`obs`): named by `batch_key`.
+- Labeling (`obs`): named by `groupby`.
+- Library file: named by `droplets`.
+
+**Writes**
+
+With no name given: obs decontX_contamination, decontX_clusters, decontXcounts_total; varm decontX_ratio, decontX_ambient; layers decontXcounts; uns decontX.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `contamination` | `obs['decontX_contamination']` | `obs.numbers` | Yes | Always |
+| `clusters` | `obs['decontX_clusters']` | `obs.labels` | No: later steps are computed from it | Always |
+| `ratio` | `varm['decontX_ratio']` | `varm.table` | No: later steps are computed from it | Always |
+| `ambient` | `varm['decontX_ambient']` | `varm.table` | Yes | Always |
+| `corrected` | `layers['decontXcounts']` | `layers.corrected` | Yes | The counts read are of X or a layer |
+| `corrected_total` | `obs['decontXcounts_total']` | `obs.numbers` | No: later steps are computed from it | The counts read are of X or a layer |
+| `record` | `uns['decontX']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `judged` | Cells judged | integer |
+| `unjudged` | Cells with no estimate | integer |
+| `samples` | Samples judged | integer |
+| `samples_left_out` | Samples left out | integer |
+| `samples_from_droplets` | Samples by droplets | integer, for some options |
+| `empty_droplets` | Empty droplets read | integer, for some options |
+| `samples_unchecked` | Samples not checked | integer, for some options |
+| `median` | Median contamination | share |
+| `high` | Cells over 10% ambient | integer |
+| `high_share` | Share over 10% ambient | share |
+| `rounds` | Most rounds of a sample | integer |
+| `unsettled` | Samples not settled | integer |
+| `corrected` | Counts without ambient RNA | boolean, for some options |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Ambient RNA by group (`boxplot`)
+- Genes of the ambient RNA (`barplot`)
+
+**What a result records beside its options:** ambient rna told from, counts without ambient rna, estimated counts.
+
+**The lines** that ask for the same, with every option at its default:
+
+```r
+# R (Bioconductor decontX): DecontX has no Python version. sce: adata, its counts in the assay counts
+sce <- decontX::decontX(sce, assayName = "counts", z = as.character(sce[["clusters"]]), batch = as.character(sce[["labeling"]]))
+```
+
+**Where it differs from decontX**
+
+- Every cell starts at half its molecules its own, where decontX draws each cell's start by its seed: the estimate differs from decontX's by as much as two of its seeds do, and there is no seed to set.
+- The two parameters of the prior are brought to their most likely values in every round; decontX stops its own fit of them when it moves by less than 0.1.
+- A count without its ambient RNA is made from the cell's contamination and its cluster's ratio of the two profiles, where decontX takes the cell's share after the prior: the same corrected counts but for a thousandth of what is taken out.
+- The soup of raw droplets is the sum of those with 1 to 100 molecules, each sample's of the capture that has its cells' barcodes; decontX takes every droplet of the background it is given that is no cell, by the batch it is named.
+- A sample of one cluster and no droplets is left out and named, and a cell with no count, no sample or no cluster has no estimate, where decontX stops.
+- uns decontX holds each sample's numbers by name (its cells, molecules, prior and rounds), not decontX's UMAPs and estimates; varm decontX_ratio and decontX_ambient are Cellucid's own.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Yang, S. et al. Decontamination of ambient RNA in single-cell RNA-seq with DecontX. Genome Biol. 21, 57 (2020). [doi:10.1186/s13059-020-1950-6](https://doi.org/10.1186/s13059-020-1950-6)
 
 (compute-reference-layout-quality)=
 ### Layout quality
@@ -1898,7 +3664,7 @@ Each cell's share of its nearest cells in the latent space that a layout of 2 or
 | `graph` | Neighbor graph | Its own neighbors, computed first | An `obsp` key, or nothing | More options | The neighbors whose distances say each cell's nearest in the latent space. Left to Automatic, its own (layout_quality_neighbors, of the mapped latent space at Neighbors), computed first and reused while they fit. A graph named here is read by its distances; one of fewer neighbors compares fewer. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of the search of its own neighbors, computed first. The layout's nearest cells are found exactly and draw nothing. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -1982,9 +3748,9 @@ Each cell's share of its neighbors' weight in the neighbor graph that holds its 
 |---|---|---|---|---|---|
 | `labels` | Labeling | A clustering, else the first categorical field | A categorical `obs` key, or nothing | Shown | The categorical field whose categories are judged: cell types, clusters. Left to Automatic, a clustering by its name (leiden, clusters, …), else the first categorical field. |
 | `boundary` | Boundary under | 0.5 | A number, at least 0, at most 1 | More options | The purity under which a cell is counted as on a boundary in the numbers and the table by category. The values written do not depend on it. |
-| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults. |
+| `graph` | Neighbor graph | The mapped neighbor graph | An `obsp` key, or nothing | More options | The obsp matrix of connectivities it is computed from. Left to Automatic, it is the neighbor graph the data mapping names; when the dataset has none, neighbors are computed first with their defaults, and when that one was made on other cells, neighbors of these are, as it was made. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -2049,28 +3815,32 @@ How well the batches mix among each cell's neighbors (iLISI), and how well cell 
 |---|---|---|---|---|---|
 | `batch_key` | Batch field | Not chosen: a batch field is needed | A categorical `obs` key | Shown | The field whose categories should mix: the sample, the donor, the technology, the batch of an integration. Each cell's iLISI is how many of them its neighborhood holds, weighed by nearness. |
 | `label_key` | Cell types | None: iLISI only | A categorical `obs` key, or nothing | Shown | A labeling of cell types, whose index (cLISI) says how cleanly the types stay apart in the same neighborhoods: 1 where a cell's neighbors are of its type. Left to None, the batches' index alone. |
+| `use_rep` | Latent space | The mapped latent space, else the best ranked | An `obsm` key, or nothing | Shown | The obsm array its own neighbors are computed in: the integrated space whose mixing is measured. Left to Automatic, the latent space the data mapping names, else the best one by name. |
+| `compare_to` | Compare with | The latent space the one measured was corrected from | An `obsm` key, `false` (None: the one latent space alone), or nothing | Shown | A second latent space measured the same way, to say what an integration did: the same indices there, written beside as &lt;name>_before. Left to Automatic, the space the one measured was corrected from (X_pca of X_pca_harmony), and none where it is not a corrected one. It finds that space's neighbors as well, so it takes about twice as long. |
 | `perplexity` | Perplexity | 30 | A number, more than 0 | Shown | About how many neighbors each cell's index weighs: each neighbor is weighed by its distance so that the weights hold as much as this many even ones. Each cell reads three times as many neighbors, computed first; scib reads 90 at 30. |
-| `graph` | Neighbors | Its own neighbors, computed first | An `obsp` key, or nothing | More options | The neighbors whose distances the weights are computed from. Left to Automatic, its own (batch_mixing_neighbors, three times the perplexity, of the latent space below), computed first and reused while they fit. A graph named here is read as it is: one of fewer neighbors than three times the perplexity weighs fewer. |
-| `use_rep` | Latent space | The mapped latent space, else the best ranked | An `obsm` key, or nothing | More options | The obsm array its own neighbors are computed in: the integrated space whose mixing is measured. Left to Automatic, the latent space the data mapping names, else the best one by name. |
+| `graph` | Neighbors | Its own neighbors, computed first | An `obsp` key, or nothing | More options | The neighbors whose distances the weights are computed from. Left to Automatic, its own (batch_mixing_neighbors, three times the perplexity, of the latent space above), computed first and reused while they fit. A graph named here is read as it is: one of fewer neighbors than three times the perplexity weighs fewer. |
 | `n_pcs` | Columns used | All columns | A whole number, at least 1, or nothing | More options | Compare cells in the first columns of the latent space only, where its own neighbors are computed. Left blank, every column is used. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of the search of its own neighbors, computed first. The index itself draws nothing. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
 - Neighbor graph (`obsp`): named by `graph`; when the dataset has none, neighbors are computed first (its `connectivities`), with the same `cells`, `use_rep`, `n_pcs`, `random_state`.
+- Latent space (`obsm`): named by `compare_to`.
 - Labeling (`obs`): named by `batch_key`.
 - Labeling (`obs`): named by `label_key`.
 
 **Writes**
 
-With no name given: obs <batch>_lisi; obs <labels>_lisi with cell types.
+With no name given: obs <batch>_lisi; obs <labels>_lisi with cell types; both again as <name>_before for a latent space compared with.
 
 | Element | Key with no name given | Structure | Asked for | Written |
 |---|---|---|---|---|
 | `ilisi` | `obs['<batch_key>_lisi']` | `obs.numbers` | Yes | Always |
 | `clisi` | `obs['<label_key>_lisi']` | `obs.numbers` | Yes | A labeling of cell types is read |
+| `ilisi_before` | `obs['<batch_key>_lisi_before']` | `obs.numbers` | Yes | A second latent space is compared |
+| `clisi_before` | `obs['<label_key>_lisi_before']` | `obs.numbers` | Yes | A second latent space is compared and a labeling of cell types is read |
 
 **Answers**
 
@@ -2084,6 +3854,13 @@ With no name given: obs <batch>_lisi; obs <labels>_lisi with cell types.
 | `labels` | Cell types among the cells | integer, for some options |
 | `median_clisi` | Median cLISI | number, for some options |
 | `scaled_clisi` | Scaled cLISI (scib, 0 to 1) | number, for some options |
+| `cells_lisi_before` | Cells with an index before | integer, for some options |
+| `median_ilisi_before` | Median iLISI before | number, for some options |
+| `scaled_ilisi_before` | Scaled iLISI before | number, for some options |
+| `median_clisi_before` | Median cLISI before | number, for some options |
+| `scaled_clisi_before` | Scaled cLISI before | number, for some options |
+| `recall_before` | Recall of the neighbors before, mean | number, for some options |
+| `under_bar_before` | Recall before under the bar | boolean, for some options |
 | `cells_few_neighbors` | Cells with fewer neighbors than the perplexity | integer |
 | `cells_tied_nearest` | Cells held off the perplexity by ties at their nearest | integer |
 | `cells_no_entropy` | Cells of one weighed neighbor (−1) | integer |
@@ -2091,21 +3868,23 @@ With no name given: obs <batch>_lisi; obs <labels>_lisi with cell types.
 **Diagnostics** in its details, each a plot with its numbers:
 
 - Batch mixing by cell type (`boxplot`)
+- Before and after, by cell type (`boxplot`)
 
-**What a result records beside its options:** steps of the perplexity search, at most, tolerance of the perplexity search.
+**What a result records beside its options:** steps of the perplexity search, at most, tolerance of the perplexity search, neighbors, compared space, columns, compared space, distance, compared space, weights, compared space, exact search, compared space, trees, compared space, neighbors searched, compared space, neighbors joined a round, compared space, leaf size, compared space, rounds at most, compared space, stops under this share of entries changed, compared space.
 
 **The lines** that ask for the same, with every option at its default:
 
 ```python
 import scib
 # scib's LISI is of each cell's 90 nearest by shortest paths over a graph of 15 neighbors, its median scaled; this one is of the 90 nearest in the latent space, a value a cell
-ilisi = scib.metrics.ilisi_graph(adata, batch_key=None, type_="embed", use_rep=adata.uns["batch_mixing_neighbors"]["params"]["use_rep"], k0=90, scale=True)
+ilisi = scib.metrics.ilisi_graph(adata, batch_key=None, type_="embed", use_rep=adata.uns["batch_mixing_neighbors"]["params"].get("use_rep", "X_pca"), k0=90, scale=True)
 ```
 
 **Where it differs from scib**
 
 - Each cell's index is of its nearest cells in the latent space (three times the perplexity, found by the neighbors computed first), as harmony's compute_lisi reads them; scib's ilisi_graph and clisi_graph take each cell's 90 nearest by shortest paths over a graph of 15 neighbors, so the two differ cell by cell by construction. The arithmetic of a cell's index is scib's: harmony's search of the precision on the plain distances, to 1e-5 of the entropy, −1 where all the weight is on one neighbor.
-- A neighbor of no category of the labeling weighs in none, and the categories' weights are renormalised over the neighbors that have one, so the index stays between 1 and the categories' count; harmony refuses a labeling with missing values. Where every neighbor has a category it is scib's arithmetic bit for bit.
+- A neighbor of no category of the labeling weighs in none, and the categories' weights are renormalized over the neighbors that have one, so the index stays between 1 and the categories' count; harmony refuses a labeling with missing values. Where every neighbor has a category it is scib's arithmetic bit for bit.
+- A second latent space (Compare with) is measured by the same steps at the same options, its neighbors found again there; its columns are what a run on that space alone writes.
 - Each cell's index is written as a column of the cells (<field>_lisi), where scib answers only the median, scaled to 0–1 by the categories the cells hold; the summary gives both.
 - The result is the same in every browser and on any number of cores.
 
@@ -2123,9 +3902,10 @@ Where in the neighbor graph the cells of one condition are more or fewer than an
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `condition` | Condition | Not chosen: a condition field and two of its categories | `{field, categories}` | Shown | The field of the conditions and the two compared: the first is the reference, the second the test, so a log fold change over 0 is more of the test's cells there. Every other category's samples are left out. |
-| `sample_key` | Sample field | Not chosen: a sample field is needed | A categorical `obs` key, or `false` (No samples: the cells are not grouped by sample: each neighborhood's log-ratio of the two conditions, with no test) | Shown | The field that says which sample each cell is of. The test is of samples: each neighborhood's cells counted by sample and compared across the samples of the two conditions, so each sample holds one condition. No samples gives each neighborhood's log-ratio of the two conditions, with no test. |
-| `covariate` | Covariate | None | A categorical `obs` key, or nothing | More options | A field of the samples the test accounts for beside the condition: the batch, the donor's sex. Each sample holds one value of it. |
+| `condition` | Condition | Not chosen: a condition field and two of its categories | `{field, reference, test}` | Shown | The field of the conditions and the two compared. A log fold change over 0 is more of the Test's cells there, under 0 more of the Reference's. Every other category's samples are left out. |
+| `sample_key` | Sample field | Not chosen: a sample field is needed | A categorical `obs` key, or `false` (No samples: the cells are not grouped by sample: each neighborhood's log-ratio of the two conditions, with no test) | Shown | The field that says which sample each cell is of. The test is of samples: each neighborhood's cells counted by sample and compared across the samples of the two conditions. A sample with cells of both conditions counts as two, one of each. No samples gives each neighborhood's log-ratio of the two conditions, with no test. |
+| `paired` | Pair samples | Off | On or off | Shown | Compare the conditions within each sample that has cells in both, such as two organs of one donor. Samples with one condition are left out. |
+| `covariates` | Adjust for | None | A list of distinct categorical or numeric keys of `obs`, or nothing | More options | Fields of the samples that change the cells' numbers beside the condition: batch, sex, age. Each becomes a term of the test's model, a category or a number. Each sample holds one value of a field, or one in each condition. A sample with no value of one is left out, and so is a field that says nothing the pairs or the other fields do not: the result says which. |
 | `prop` | Share sampled | 0.1 | A number, more than 0, at most 1 | More options | The share of the cells drawn as the neighborhoods' first cells, each then moved to the cell nearest the median of its nearest neighbors. Milo advises 0.1, or 0.05 to 0.2 for many cells. |
 | `alpha` | Significance | 0.1 | A number, more than 0, at most 1 | Shown | The spatial FDR under which a neighborhood is significant. A cell is significant where more than half its neighborhoods are. |
 | `graph` | Neighbors | Its own neighbors, computed first | An `obsp` key, or nothing | More options | The neighbors whose rows are the neighborhoods, with their distances. Left to Automatic, its own (condition_enrichment_neighbors, each cell and its 30 nearest others, as Milo builds its graph), computed first and reused. |
@@ -2133,7 +3913,7 @@ Where in the neighbor graph the cells of one condition are more or fewer than an
 | `n_pcs` | Columns used | All columns | A whole number, at least 1, or nothing | More options | Compare cells in the first columns of the latent space only, where its own neighbors are computed. Left blank, every column is used. |
 | `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of the draw of the neighborhoods' first cells, and of the search of its own neighbors. The same seed gives the same neighborhoods in every browser and on any number of cores. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -2142,7 +3922,7 @@ It also takes the options every method has ({ref}`compute-reference-shared`).
 - Latent space (`obsm`): the one the neighbor graph was made from.
 - Categories of a field (`obs`): named by `condition`.
 - Labeling (`obs`): named by `sample_key`.
-- Labeling (`obs`): named by `covariate`.
+- Labelings (`obs`): named by `covariates`.
 
 **Writes**
 
@@ -2164,9 +3944,15 @@ With no name given: obs <condition>_enrichment_logfc, <condition>_enrichment_sig
 | `mean_size` | Cells a neighborhood, on average | number |
 | `cells_counted` | Cells in a neighborhood with a change | integer |
 | `tested` | Neighborhoods tested | integer, for some options |
-| `samples` | Samples tested | integer, for some options |
+| `samples` | Samples tested, one in both twice | integer, for some options |
 | `test_samples` | Samples of the test condition | integer, for some options |
 | `reference_samples` | Samples of the reference condition | integer, for some options |
+| `samples_in_both` | Samples in both conditions | integer, for some options |
+| `samples_left_out` | Samples left out of the pairs | integer, for some options |
+| `samples_without_value` | Samples with no value of a field adjusted for, left out | integer, for some options |
+| `samples_uncounted` | Samples with no cell in a neighborhood | integer, for some options |
+| `adjusted_for` | Adjusted for | list of names, for some options |
+| `fields_left_out` | Fields that say nothing more, left out | list of names, for some options |
 | `design_columns` | Columns of the design | integer, for some options |
 | `nhoods_up` | Neighborhoods significantly more of the test | integer, for some options |
 | `nhoods_down` | Neighborhoods significantly fewer of the test | integer, for some options |
@@ -2190,25 +3976,28 @@ rep <- "X_pca"
 milo <- miloR::Milo(sce)
 milo <- miloR::buildGraph(milo, k = 30, d = 50, reduced.dim = rep)
 milo <- miloR::makeNhoods(milo, prop = 0.1, k = 30, d = 50, refined = TRUE, reduced_dims = rep)
-milo <- miloR::countCells(milo, meta.data = as.data.frame(colData(milo)), sample = "labeling")
+# A unit of the test: a sample's cells of one condition
+milo$unit <- paste(milo[["labeling"]], milo[["condition"]])
+milo <- miloR::countCells(milo, meta.data = as.data.frame(colData(milo)), sample = "unit")
 milo <- miloR::calcNhoodDistance(milo, d = 50, reduced.dim = rep)
-design <- unique(as.data.frame(colData(milo))[, c("labeling", "condition")])
-design <- design[design[["condition"]] %in% c("reference", "test"), ]
+design <- unique(as.data.frame(colData(milo), optional = TRUE)[, c("unit", "labeling", "condition")])
+design <- design[!is.na(design[["labeling"]]) & design[["condition"]] %in% c("reference", "test"), ]
 design[["condition"]] <- factor(design[["condition"]], levels = c("reference", "test"))
-rownames(design) <- design[["labeling"]]
+rownames(design) <- design$unit
 # Cellucid fits edgeR's quasi-likelihood test as testNhoods does (estimateDisp, glmQLFit(robust = TRUE) in its edgeR 3 form, glmQLFTest)
 res <- miloR::testNhoods(milo, design = ~ condition, design.df = design, reduced.dim = rep, fdr.weighting = "k-distance")
 ```
 
 **Where it differs from miloR**
 
-- Each neighborhood's counts are tested by edgeR's quasi-likelihood test as miloR runs it, and on the same neighborhoods its numbers are miloR's; with a covariate in the design the fits are Levenberg's, as edgeR's are, whose stopping points no description fixes, so there they agree with edgeR's to about one part in a thousand.
+- Each neighborhood's counts are tested by edgeR's quasi-likelihood test as miloR runs it, and on the same neighborhoods its numbers are miloR's; with other fields or pairs in the design each fit stops near its maximum, as edgeR's do, so there a log fold change is within 0.001 of edgeR's and a p within 0.0001. Where neighborhoods tie at the edge of what the normalization trims, the last bit of a logarithm decides in edgeR which are left out, and a sample's factor can differ.
 - The neighborhoods' first cells are drawn by Cellucid's own seeded stream, a draw of each cell's own, not R's: as many, other cells, so the neighborhoods are another sample of the same kind.
 - Each drawn cell moves to the cell nearest the median of its nearest neighbors, as miloR's refinement does; Cellucid seeks that cell among the drawn cell, its neighbors and theirs, where miloR searches every cell; on the draws measured the two differ about once in 100,000.
 - Its neighborhoods are rows of the symmetric neighbor graph it makes first (each cell and its 30 nearest others, the union both ways), the kth distance of each the largest of its first cell's distances, as pertpy's.
 - Each cell's change is the mean log fold change of the neighborhoods holding it, and it is significant where more than half of them have a spatial FDR under the significance; miloR leaves its results by neighborhood.
 - With no sample field it gives each neighborhood's smoothed log-ratio of the two conditions' shares, with no test; miloR needs samples.
-- A sample of two conditions, or of two values of the covariate, is refused; the samples of every other condition are left out of the design, as pertpy's.
+- A sample with cells of both conditions counts as two, one of each, as miloR's vignettes paste a sample and a condition into one id; paired, each such sample is a block of the design (~ sample + condition, a fixed effect as edgeR's and limma's paired designs have, not miloR's mixed model), and the samples of one condition are left out, where miloR would keep them in the fit.
+- A field adjusted for that holds two values in a sample's cells of one condition is refused. The samples of every other condition are left out of the design, as pertpy's, and so are a sample with no value of a field adjusted for and one with no cell in any neighborhood. A field that says nothing the pairs or the other fields do not is left out by name, where edgeR stops at a design not of full rank.
 - The result is the same in every browser and on any number of cores.
 
 **Cite**
@@ -2216,7 +4005,284 @@ res <- miloR::testNhoods(milo, design = ~ condition, design.df = design, reduced
 - Dann, E., Henderson, N. C., Teichmann, S. A., Morgan, M. D. & Marioni, J. C. Differential abundance testing on single-cell data using k-nearest neighbor graphs. Nat. Biotechnol. 40, 245-253 (2022). [doi:10.1038/s41587-021-01033-z](https://doi.org/10.1038/s41587-021-01033-z)
 - Lun, A. T. L., Chen, Y. & Smyth, G. K. It's DE-licious: a recipe for differential expression analyses of RNA-seq experiments using quasi-likelihood methods in edgeR. Methods Mol. Biol. 1418, 391-416 (2016). [doi:10.1007/978-1-4939-3578-9_19](https://doi.org/10.1007/978-1-4939-3578-9_19)
 
-## Reference mapping
+## Perturbation
+
+(compute-reference-edistance)=
+### Perturbation strength
+
+How far the cells of each perturbation of a screen lie from the control's in a latent space: the energy distance, with a permutation test. It stands for `pt.tl.DistanceTest`. As an action it is `compute.edistance`: the agent tool `compute_edistance`, `viewer.compute_edistance()` in Python and `cellucid_compute_edistance()` in R. Computes PCA first when there is no latent space.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `control` | Control | The categories named like a control, of a field named like a perturbation | `{field, categories}`, or nothing | Shown | The cells nothing was done to, which every perturbation is compared with: a field that says what was done to each cell (the gene its guide targets, a drug) and its control, such as NT or DMSO. Several categories, such as one for each non-targeting guide, are taken as one control. Every other category of the field is a perturbation, a pair of guides (A+B) one of its own; cells with no category are left out. |
+| `use_rep` | Latent space | The mapped latent space, else the best ranked | An `obsm` key, or nothing | More options | The obsm array the cells are compared in. Left to Automatic, the latent space the data mapping names, else the best one by name, else a PCA made first. |
+| `n_pcs` | Columns used | All columns | A whole number, at least 1, or nothing | More options | Compare cells in the first columns of the latent space only (the first principal components). Left blank, every column is used. |
+| `permutations` | Permutations | 1000 | A whole number, at least 1 | More options | How many times the control's cells are drawn. No p is under 1 in as many and one: 1,000 tell a p of 0.001. With hundreds of perturbations take more, 10,000 for 2,000 of them, for the adjusted p to be able to fall under 0.05. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
+
+**Reads**
+
+- Latent space (`obsm`): named by `use_rep`; when the dataset has none, PCA are computed first (its `latent`), with the same `cells`.
+- Categories of a field (`obs`): named by `control`.
+
+**Writes**
+
+With no name given: uns edistance (a row a perturbation, the strongest first: its cells, distance, p and adjusted p), uns edistance_params.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `distances` | `uns['edistance']` | `uns.table` | Yes | Always |
+| `record` | `uns['edistance_params']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `control_cells` | Cells of the control | integer |
+| `perturbations` | Perturbations | integer |
+| `differ` | Adjusted p &lt; 0.05 | integer |
+| `without` | Cells of no category | integer |
+| `non_finite` | Cells left out | integer |
+| `permutations_drawn` | Permutations | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Distance from the control (`barplot`)
+
+**What a result records beside its options:** columns compared.
+
+**The lines** that ask for the same, with every option at its default:
+
+```python
+test = pt.tl.DistanceTest('edistance', n_perms=1000, obsm_key="X_pca", correction='fdr_bh')
+adata.uns["edistance"] = test(adata, groupby="gene_target", contrast="NT")
+```
+
+**Where it differs from pertpy**
+
+- The distances are pertpy's to the last digits of its own sums. The p-values are of one null for every perturbation: as many of the control's cells as it has are drawn and compared with the control's others, each distance taken in units of what two samples of those sizes lie apart by chance; pertpy deals the cells of each perturbation and of the control out anew. On a screen of 25 perturbations the two agree within the chance of 10,000 permutations.
+- A perturbation of more than half the control's cells is compared with draws of half of them, and one of more than 4,096 with draws of 4,096: past that the distance in those units no longer depends on the size.
+- The p-values of the perturbations are adjusted by Benjamini and Hochberg (fdr_bh); pertpy adjusts by Holm and Šidák unless told, and counts the control as one more test, with the least p.
+- A p counts the observed cells as one more permutation, (1 + as far) / (1 + permutations); pertpy's is the share of the permutations that lie farther, and one of them at the least.
+- Several categories can be one control; pertpy reads one.
+- Cells with no category, or with a latent value that is not finite, are left out and counted.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Peidli, S. et al. scPerturb: harmonized single-cell perturbation data. Nat. Methods 21, 531-540 (2024). [doi:10.1038/s41592-023-02144-y](https://doi.org/10.1038/s41592-023-02144-y)
+- Székely, G. J. & Rizzo, M. L. Energy statistics: a class of statistics based on distances. J. Stat. Plan. Inference 143, 1249-1272 (2013). [doi:10.1016/j.jspi.2013.03.018](https://doi.org/10.1016/j.jspi.2013.03.018)
+- Heumos, L. et al. Pertpy: an end-to-end framework for perturbation analysis. Nat. Methods 23, 350-359 (2026). [doi:10.1038/s41592-025-02909-7](https://doi.org/10.1038/s41592-025-02909-7)
+
+(compute-reference-mixscape)=
+### Perturbed cells
+
+Which cells of each perturbation of a screen are perturbed and which escaped it (Mixscape), with the share of perturbed cells of each. It stands for `pt.tl.Mixscape`. As an action it is `compute.mixscape`: the agent tool `compute_mixscape`, `viewer.compute_mixscape()` in Python and `cellucid_compute_mixscape()` in R. Computes PCA first when there is no latent space.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `control` | Control | The categories named like a control, of a field named like a perturbation | `{field, categories}`, or nothing | Shown | The cells nothing was done to, which every perturbation is compared with: a field that says what was done to each cell (the gene its guide targets, a drug) and its control, such as NT or DMSO. Several categories, such as one for each non-targeting guide, are taken as one control. Every other category of the field is a perturbation, a pair of guides (A+B) one of its own; cells with no category are left out. |
+| `split_by` | Replicates | The sample field, else none | A categorical `obs` key, `false` (No replicates: every cell is compared with the control's cells of any replicate), or nothing | Shown | The field that says which replicate, donor or batch each cell is of. A cell is compared with the control's cells of its own replicate only, so what differs between replicates is not taken for an effect. Left to Automatic, the field the data names as its sample. A replicate with fewer than 2 cells of the control has nothing to compare with, and its cells get no class. |
+| `split_classes` | Classes in each replicate | Off | On or off | More options | Finds the changed genes and the perturbed cells in each replicate on its own, not over all of them together. For replicates that respond differently, each with enough cells of every perturbation: a few dozen change too few genes to be told. |
+| `use_rep` | Latent space | The mapped latent space, else the best ranked | An `obsm` key, or nothing | More options | The obsm array the most alike cells of the control are found in. Left to Automatic, the latent space the data mapping names, else the best one by name, else a PCA made first. |
+| `n_dims` | Columns used | 15 | A whole number, at least 1 | More options | How many of the latent space's first columns the cells are compared in (the first principal components); all of them where it has fewer. |
+| `n_neighbors` | Neighbors | 20 | A whole number, at least 1 | More options | How many of the control's most alike cells each cell is compared with: their mean is what the cell would express had nothing been done to it. Fewer follow the cell's own state more closely, more are less noisy. |
+| `min_de_genes` | Min genes | 5 | A whole number, at least 1 | More options | How many genes a perturbation must change against the control for its cells to be told apart, and how many cells must stay perturbed. With fewer, all its cells are called not perturbed (NP). |
+| `logfc_threshold` | Min \|log2FC\| | 0.25 | A number, at least 0 | More options | How far a gene's mean must move, up or down, to be one the perturbation changes: 0.25 is a fifth more or less. |
+| `pval_cutoff` | Max adjusted p | 0.05 | A number, more than 0, at most 1 | More options | The adjusted p of the Wilcoxon test under which a gene is one the perturbation changes. |
+| `perturbation_type` | Label of a perturbed cell | KO | Text | More options | What a perturbed cell is called after its perturbation: KO for a knockout, or KD for CRISPRi, OE for CRISPRa. |
+| `values` | Values | Automatic | `auto` (Automatic), `stored` (As stored), `normalized` (Normalized), when the data allows it, `log1p` (log1p), `normalized_log1p` (Normalized · log1p), when the data allows it | More options | The values scored. Automatic: counts are normalized to the Expression values target and log1p is taken, whatever is shown; a matrix that holds no counts is read as stored. Normalized scales each cell to that target by its total count, and needs counts; log1p takes ln(1 + x). Proteins normalized and logged are their CLR. |
+| `matrix` | Matrix | The mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the matrix the data mapping shows, whose genes and values the plots and the analyses read. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Latent space (`obsm`): named by `use_rep`; when the dataset has none, PCA are computed first (its `latent`), with the same `cells`.
+- Categories of a field (`obs`): named by `control`.
+- Labeling (`obs`): named by `split_by`.
+
+**Writes**
+
+With no name given: obs mixscape_class (STAT1 KO, STAT1 NP, NT), mixscape_class_global (KO, NP, NT) and mixscape_class_p_ko, uns mixscape (a row a perturbation, the most cells perturbed first: its cells, the genes it changes, its perturbed cells and their share), uns mixscape_params.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `overall` | `obs['mixscape_class_global']` | `obs.labels` | Yes | Always |
+| `classes` | `obs['mixscape_class']` | `obs.labels` | Yes | Always |
+| `chance` | `obs['mixscape_class_p_ko']` | `obs.numbers` | Yes | Always |
+| `perturbations` | `uns['mixscape']` | `uns.table` | Yes | Always |
+| `record` | `uns['mixscape_params']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells of a perturbation | integer |
+| `perturbed` | Perturbed cells | integer |
+| `control_cells` | Cells of the control | integer |
+| `perturbations` | Perturbations | integer |
+| `found` | With perturbed cells | integer |
+| `unchanged` | With too few genes | integer |
+| `unfound` | With too few cells | integer |
+| `replicates_left_out` | Replicates left out | integer, for some options |
+| `cells_left_out` | Their cells | integer, for some options |
+| `without` | Cells of no category | integer |
+| `non_finite` | Cells left out | integer |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Perturbed cells of each (`barplot`)
+
+**What a result records beside its options:** columns compared, normalized to, cell totals.
+
+**The lines** that ask for the same, with every option at its default:
+
+On counts:
+
+```python
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+mixscape = pt.tl.Mixscape()
+mixscape.perturbation_signature(adata, "gene_target", "NT", split_by="clusters", use_rep="X_pca")
+mixscape.mixscape(adata, "gene_target", "NT", layer='X_pert')
+```
+
+On a matrix that is not counts:
+
+```python
+mixscape = pt.tl.Mixscape()
+mixscape.perturbation_signature(adata, "gene_target", "NT", split_by="clusters", use_rep="X_pca")
+mixscape.mixscape(adata, "gene_target", "NT", layer='X_pert')
+```
+
+**Where it differs from pertpy**
+
+- The most alike cells of the control are found exactly; pertpy finds them approximately (PyNNDescent), and its classes move a little with them.
+- The mixture starts from the means of the control's cells and of the perturbation's; pertpy draws its start at random, so its classes move with the seed. There is no seed here.
+- A perturbation's cells that are not perturbed are always named by it (STAT1 NP); pertpy names those plain NP where fewer than Min genes cells stay perturbed.
+- uns mixscape is a table of the perturbations; pertpy keeps there each cell's place between the two groups at the first step.
+- The chance is written as mixscape_class_p_ko whatever a perturbed cell is called; pertpy ends the name with that label. It is a 32-bit number.
+- Several categories can be one control, called control; pertpy reads one.
+- Cells with no category, of no replicate or of one with fewer than 2 cells of the control, or with a latent value that is not finite, have no class and are read by no test; pertpy refuses them or gives them one.
+- Automatic values of a matrix of counts are normalized and log1p taken; pertpy reads X as stored, whatever it holds.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Papalexi, E. et al. Characterizing the molecular regulation of inhibitory immune checkpoints with multimodal single-cell screens. Nat. Genet. 53, 322-331 (2021). [doi:10.1038/s41588-021-00778-2](https://doi.org/10.1038/s41588-021-00778-2)
+- Heumos, L. et al. Pertpy: an end-to-end framework for perturbation analysis. Nat. Methods 23, 350-359 (2026). [doi:10.1038/s41592-025-02909-7](https://doi.org/10.1038/s41592-025-02909-7)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
+
+## Cell types
+
+(compute-reference-celltypist)=
+### Cell type prediction
+
+The cell type of each cell, and of each cluster by the vote of its cells, by a CellTypist model trained on annotated cells: no reference dataset needed. It stands for `celltypist.annotate`. As an action it is `compute.celltypist`: the agent tool `compute_celltypist`, `viewer.compute_celltypist()` in Python and `cellucid_compute_celltypist()` in R. Computes Leiden of its own first, and reuses them while they fit.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `model` | Model | None: choose one | The id of cell type model of the library (`library.list` has them), `{entry, version}`, or a model file as `{file, sha256}` or, sent whole, `{file, content}` (base64) | Shown | What the cells are compared with: its cell types and the genes that tell them apart. Choose one trained on the tissue and the organism of the data; Immune_All_Low holds fine immune types of many tissues, Immune_All_High coarse ones. Or open a model of your own, the .pkl file CellTypist writes: it is read as numbers and names, and nothing in it is run. |
+| `over_clustering` | Vote within | Fine Leiden clusters, made first | A categorical `obs` key, or nothing | Shown | The clusters whose cells vote on one label. Left to Automatic, many small Leiden clusters of the neighbor graph, finer the more cells there are, as CellTypist makes them. Name your own clusters to get one label for each. |
+| `majority_voting` | Majority voting | On | On or off | More options | Also gives every cell the label most cells of its cluster were given, as a column beside the cell's own label. Without it no clusters are read or made. |
+| `min_prop` | Least winning share | 0 | A number, at least 0, at most 1 | More options | The share of a cluster's cells the winning label needs. A cluster with less is named Heterogeneous. 0 names every cluster by its most frequent label. |
+| `mode` | Labels | Best match | `best match` (Best match), `prob match` (Every likely type) | More options | Best match: the type with the highest score, always one. Every likely type (CellTypist's prob match): all types whose confidence is above the threshold, joined by \|, or Unassigned where there is none, so a cell unlike every type of the model stays without a name. |
+| `p_thres` | Threshold | 0.5 | A number, at least 0, at most 1 | More options | The confidence a type needs to be among a cell's labels. Higher leaves more cells Unassigned, lower gives more cells several types. |
+| `conf_by` | Confidence of | The cell's own label | `predicted_labels` (The cell's own label), `majority_voting` (The voted label) | More options | Which label the confidence is of: the cell's own, or the one its cluster voted for, which shows the cells a vote overruled. The second reads the matrix a second time. |
+| `probabilities` | All probabilities | Off | On or off | More options | Also writes the probability of every type of the model for every cell, a column a type to color by. Each type is scored on its own, so a cell's do not add up to 1. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`).
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Library file: named by `model`.
+- Labeling (`obs`): named by `over_clustering`; when the dataset has none, Leiden are computed first (its `labels`), with the same `cells`.
+
+**Writes**
+
+With no name given: obs majority_voting, predicted_labels, conf_score, second_label and second_score, uns celltypist, celltypist_clusters and celltypist_cluster_genes; on request obsm celltypist_probabilities.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `voted` | `obs['majority_voting']` | `obs.labels` | Yes | With Majority voting |
+| `labels` | `obs['predicted_labels']` | `obs.labels` | Yes | Always |
+| `confidence` | `obs['conf_score']` | `obs.numbers` | Yes | Always |
+| `second` | `obs['second_label']` | `obs.labels` | Yes | Always |
+| `second_confidence` | `obs['second_score']` | `obs.numbers` | Yes | Always |
+| `probabilities` | `obsm['celltypist_probabilities']` | `obsm.table` | Yes | With All probabilities |
+| `clusters` | `uns['celltypist_clusters']` | `uns.table` | Yes | With Majority voting |
+| `reasons` | `uns['celltypist_cluster_genes']` | `uns.table` | Yes | With Majority voting |
+| `record` | `uns['celltypist']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `cells` | Cells | integer |
+| `types` | Cell types found | integer |
+| `uncertain` | Unsure cells (&lt; 0.5) | integer |
+| `clusters` | Clusters voted on | integer, for some options |
+| `mixed` | Clusters of no one label | integer, for some options |
+| `unclustered` | Cells in no cluster | integer, for some options |
+| `model_genes` | Genes of the model | integer |
+| `found` | Of them in the data | integer |
+| `shared` | Left out, a name of several genes | integer |
+| `total_least` | Least total of a cell | number, for some options |
+| `total_most` | Most total of a cell | number, for some options |
+
+**Diagnostics** in its details, each a plot with its numbers:
+
+- Vote of each cluster (`barplot`)
+- Why a cluster has its label (`barplot`)
+- Confidence by label (`boxplot`)
+- Confidence by label (`boxplot`)
+
+**What a result records beside its options:** values, normalized to, cell totals.
+
+**The lines** that ask for the same, with every option at its default:
+
+On counts:
+
+```python
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+predictions = celltypist.annotate(adata, model=model, majority_voting=True, over_clustering="clusters")
+adata = predictions.to_adata()
+```
+
+On a matrix that is not counts:
+
+```python
+# Cellucid rescales logged values of cells of one other total to 10,000 first; CellTypist reads them as they are
+predictions = celltypist.annotate(adata, model=model, majority_voting=True, over_clustering="clusters")
+adata = predictions.to_adata()
+```
+
+**Where it differs from CellTypist**
+
+- The cells of each cluster vote unless Majority voting is off; CellTypist takes the vote when asked.
+- It also writes the next most likely type of each cell and its confidence (second_label, second_score), and for each cluster the label with the second most cells and the ten genes that speak most for the first over the second: a score is a sum over genes, so the difference of two is one number a gene. A gene the cluster has less of than the model's cells is named apart (low_genes; in celltypist_cluster_genes, mean_z below 0).
+- Counts are normalized to 10,000 a cell and log1p taken, whatever the display shows; CellTypist reads the matrix as stored, or raw, and refuses counts.
+- Logged values of cells that share one total other than 10,000 are rescaled to it exactly; CellTypist warns and reads them as they are.
+- Genes are found by name, by Ensembl id, by an earlier name, or ignoring case, and those of a model of another organism by their one-to-one orthologs; CellTypist matches names exactly, and converts a model when asked. A name the data give to several genes finds none of them, unless its Ensembl id says which; CellTypist, after `var_names_make_unique`, takes the first. Of two genes of the model that are one gene of the data, the one named as the data names it counts, which is the one CellTypist reads, else the first.
+- The fine clusters of the vote are Cellucid's own Leiden clusters at CellTypist's resolutions. The vote is taken at any number of cells; CellTypist takes none of 50 cells or fewer.
+- A cell of no cluster keeps no voted label; CellTypist's clusters hold every cell.
+- It sums in double precision and stores a confidence as a 32-bit number.
+- The categories are the labels some cell has, in alphabetical order.
+- The model is the version of Cellucid's library the result names; CellTypist downloads today's.
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Domínguez Conde, C. et al. Cross-tissue immune cell analysis reveals tissue-specific features in humans. Science 376, eabl5197 (2022). [doi:10.1126/science.abl5197](https://doi.org/10.1126/science.abl5197)
+- Xu, C. et al. Automatic cell-type harmonization and integration across Human Cell Atlas datasets. Cell 186, 5876-5891 (2023). [doi:10.1016/j.cell.2023.11.026](https://doi.org/10.1016/j.cell.2023.11.026)
 
 (compute-reference-ingest)=
 ### Reference mapping
@@ -2225,22 +4291,22 @@ The cells mapped onto a reference dataset: its labels carried over with their co
 
 | Option | In the form | Default | Values | Where | What it does |
 |---|---|---|---|---|---|
-| `reference` | Reference | None chosen yet | A dataset by its name: a sample's, a dataset of My datasets, or a link | Shown | The dataset read beside the open one: a sample, a dataset of My datasets, or a link. It is read in this tab and never shown; a link this tab has not seen is confirmed first. |
+| `reference` | Reference | None chosen yet | A dataset by its name: a sample's, a dataset of My datasets, or a link | Shown | The dataset read beside the open one: a sample, a dataset of My datasets, a link, or, in a viewer that cellucid mcp opened, the path of a file or folder on the computer it runs on. It is read in this tab and never shown; a link this tab has not seen is confirmed first. |
 | `reference_kind` | Look the reference up in | Anywhere | `any` (Anywhere), `sample` (Samples), `my-datasets` (My datasets), `link` (Links) | More options | Where the reference's name is looked up: anywhere (a sample, then My datasets, then a link), or only there. |
-| `reference_cells` | Reference cells | Every cell | A number, more than 0, or nothing | More options | How many of the reference's cells are read: a share (1 or less) or a count, chosen uniformly. Fewer cells read and compute less. |
+| `reference_cells` | Reference cells | Every cell | A number, more than 0, or nothing | More options | How many of the reference's cells are read: a share (1 or less) or a count, chosen uniformly. Fewer cells read and compute less; labels of low confidence can then change with the cells chosen. |
 | `reference_modality` | Reference modality | The reference's own | Text, or nothing | More options | The modality of a MuData reference that is read: the one its launch defaults open when left empty. |
 | `labels` | Labels carried | The reference's cell types, else its clusters | A list of distinct categorical keys of `obs`, `false` (None: no labels carried over: the cells are placed only), or nothing | Shown | The categorical fields of the reference whose labels the cells are given, each the label most of its nearest reference cells carry. Several (cell types and their coarse level) are carried by one search of the nearest cells, each voted on its own. Left to Automatic, the reference's cell types, else its clusters, by name. |
 | `embedding` | Placed on | The reference's UMAP, else its first embedding | An `obsm` key of 2 or 3 columns, `false` (None: the cells are not placed: labels and the projection only), or nothing | Shown | The embedding of the reference the cells are placed on, among their nearest reference cells, by umap-learn's transform; the reference's own cells keep their places. Left to Automatic, its UMAP, else its first embedding of 2 or 3 columns. |
 | `reference_pcs` | Reference components | Its principal components, else computed first | An `obsm` key, or nothing | More options | The principal components of the reference the cells are projected on. Left to Automatic, the ones it stores (X_pca with its loadings); with none, they are computed on the reference first and kept with it, so a second mapping onto it reuses them. |
 | `n_pcs` | Components used | Every component | A whole number, at least 1, or nothing | More options | Project and compare the cells on the first components of the reference only. Left blank, every component of its basis. |
 | `n_neighbors` | Neighbors | Reference's, else 15 | A whole number, at least 1, or nothing | Shown | How many of its nearest reference cells each cell's label is voted by and its place is taken among. Left to Automatic, the n_neighbors the reference's graph records, else 15, as scanpy's ingest takes them. |
-| `center` | Centred by | The cells' own means | `query` (The cells' own means), `reference` (The reference's means) | More options | The gene means the cells' values are centred by before they are projected: their own (scanpy's, which takes out a shift between the two datasets), or the reference's, the means of its cells as this run reads them. |
+| `center` | Centered by | The reference's means | `reference` (The reference's means), `query` (The cells' own means) | More options | Whose mean of each gene is taken off the cells' values before they are compared with the reference. The reference's means compare each cell as it was measured: for cells that hold only some of the reference's cell types, or hold them in other proportions. The cells' own means (scanpy's) also take out what sets the two datasets apart as a whole: for datasets of the same cell types in about the same proportions that were processed differently (another genome build, counting software or chemistry). |
 | `weigh` | Vote | One vote a neighbor | `uniform` (One vote a neighbor), `membership` (Weighed by nearness) | More options | How the nearest reference cells vote for a cell's label: one vote each (scanpy's), or each weighed by how near it is, as the placement weighs it. |
 | `n_epochs` | Epochs | 100 at every size | A whole number, at least 1, or nothing | More options | How many epochs the placement moves the cells for, the reference's cells held where they are. Left blank, 100 at every size. |
-| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, when they hold whole numbers; with no counts, the matrix the data mapping shows, read as stored. |
-| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of the placement's draws and of the approximate search of a large dataset's nearest reference cells. A smaller dataset is searched exactly, which draws nothing. |
+| `matrix` | Matrix | The counts, else the mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the counts: a layer named counts, else raw, else X, the first that holds counts; with none, the matrix the data mapping shows, read as stored. |
+| `random_state` | Seed | 0 | A whole number, at least 0, at most 4294967295 | More options | The seed of the placement's draws. The labels draw nothing: they are the same under every seed. |
 
-It also takes the options every method has ({ref}`compute-reference-shared`).
+It also takes the options methods share ({ref}`compute-reference-shared`).
 
 **Reads**
 
@@ -2270,8 +4336,9 @@ With no name given: obs <labels>, obs <labels>_confidence, obsm X_pca, obsm <emb
 | `references` | Reference cells | integer |
 | `components` | Components | integer |
 | `basis_genes` | Genes of the components | integer |
-| `shared` | Of them in the cells' genes | integer |
+| `shared` | Of them in both datasets | integer |
 | `left_out` | Of them left out | integer |
+| `named_twice` | Left out, a name of several genes | integer |
 | `assumed` | The reference's values inferred | boolean |
 | `exact` | Exact search | boolean |
 | `k` | Neighbors | integer |
@@ -2279,8 +4346,9 @@ With no name given: obs <labels>, obs <labels>_confidence, obsm X_pca, obsm <emb
 | `recall_p01` | Search recall, 1st percentile | number |
 | `recall_under_bar` | Recall under the bar | boolean |
 | `unplaced` | Cells with no projection | integer |
-| `voted` | Cells labelled, by labeling | list of numbers, for some options |
-| `unlabelled` | Cells no labelled neighbor reached, by labeling | list of numbers, for some options |
+| `share_outside` | Share of cells outside the reference | number |
+| `voted` | Cells labeled, by labeling | list of numbers, for some options |
+| `unlabelled` | Cells no labeled neighbor reached, by labeling | list of numbers, for some options |
 | `votes_tied` | Votes tied, by labeling | list of numbers, for some options |
 | `confidence_mean` | Mean confidence, by labeling | list of numbers, for some options |
 | `share_under_half` | Share of cells under 0.5 confidence, by labeling | list of numbers, for some options |
@@ -2293,7 +4361,7 @@ With no name given: obs <labels>, obs <labels>_confidence, obsm X_pca, obsm <emb
 - Confidence by label (`boxplot`)
 - Where the cells land (`gene-heatmap`)
 
-**What a result records beside its options:** the reference's id, the reference's version, embedding columns, components' key, components made, genes matched by, values of the cells, values of the reference, the reference's values inferred, scaled, means centred by, divisors scaled by, exact search, curve a, curve b, total normalized to, cells' totals, the reference's cells' totals.
+**What a result records beside its options:** the reference's id, the reference's version, embedding columns, components' key, components made, genes matched by, genes left out, a name of several, values of the cells, values of the reference, the reference's values inferred, scaled, means centered by, divisors scaled by, exact search, curve a, curve b, total normalized to, cells' totals, the reference's cells' totals, estimated counts, estimated counts in the reference.
 
 **The scanpy line** that asks for the same, with every option at its default:
 
@@ -2308,9 +4376,13 @@ sc.pp.log1p(adata)
 shared = adata_ref.var_names.intersection(adata.var_names)
 adata_ref, adata = adata_ref[:, shared].copy(), adata[:, shared].copy()
 sc.pp.pca(adata_ref, n_comps=50, random_state=0)
+# centered by the reference's means: ingest centers neither side, and they are taken off after it
+adata_ref.obsm["X_pca"] = adata_ref.X @ adata_ref.varm["PCs"]
+adata_ref.uns["pca"]["params"]["zero_center"] = False
 sc.pp.neighbors(adata_ref, n_neighbors=15, random_state=0)
 sc.tl.umap(adata_ref, random_state=0)
-sc.tl.ingest(adata, adata_ref, obs="clusters", embedding_method="umap")
+sc.tl.ingest(adata, adata_ref, obs="clusters", embedding_method=["umap", "pca"])
+adata.obsm["X_pca"] = adata.obsm["X_pca"] - np.asarray(adata_ref.X.mean(axis=0)) @ adata_ref.varm["PCs"]
 ```
 
 On a matrix that is not counts:
@@ -2320,23 +4392,116 @@ On a matrix that is not counts:
 shared = adata_ref.var_names.intersection(adata.var_names)
 adata_ref, adata = adata_ref[:, shared].copy(), adata[:, shared].copy()
 sc.pp.pca(adata_ref, n_comps=50, random_state=0)
+# centered by the reference's means: ingest centers neither side, and they are taken off after it
+adata_ref.obsm["X_pca"] = adata_ref.X @ adata_ref.varm["PCs"]
+adata_ref.uns["pca"]["params"]["zero_center"] = False
 sc.pp.neighbors(adata_ref, n_neighbors=15, random_state=0)
 sc.tl.umap(adata_ref, random_state=0)
-sc.tl.ingest(adata, adata_ref, obs="clusters", embedding_method="umap")
+sc.tl.ingest(adata, adata_ref, obs="clusters", embedding_method=["umap", "pca"])
+adata.obsm["X_pca"] = adata.obsm["X_pca"] - np.asarray(adata_ref.X.mean(axis=0)) @ adata_ref.varm["PCs"]
 ```
 
 **Where it differs from scanpy**
 
-- The genes of the two datasets are matched by id (a version suffix left out) or by name, upper-cased, whichever shares more of the components' genes; scanpy needs the two datasets to hold the same genes in the same order. A component gene the cells lack has its part of each projection left out.
+- The genes of the two datasets are matched by id (a version suffix left out) or by name, upper-cased, whichever shares more of the components' genes; scanpy needs the two datasets to hold the same genes in the same order. A component gene that either lacks is left out of both projections, as if the components never held it, and so is one whose name several genes of either have: scanpy, after `var_names_make_unique`, takes the first of one dataset for the first of the other.
 - The reference's components are those it stores, else computed on it first and kept with it; scanpy needs the reference to hold them and a neighbor graph.
-- The reference's coordinates are the projection of its matrix in the run, centred by its own means, by the same arithmetic as the cells' (the same as its stored X_pca where that was made of the same values); scanpy reads its stored X_pca. Centred by the reference's means, those are the means of that projection.
-- Each cell has a confidence: the share of its nearest labelled reference cells that carry its label. scanpy gives none.
+- The reference's coordinates are the projection of its matrix in the run, centered by its own means, by the same arithmetic as the cells' (the same as its stored X_pca where that was made of the same values); scanpy reads its stored X_pca.
+- The cells are centered by the reference's means, those of its cells as the run reads them, so where a cell lies does not depend on the cells mapped with it; scanpy centers them by their own means, which Centered by offers.
+- Each cell has a confidence: the share of its nearest labeled reference cells that carry its label. scanpy gives none.
 - The vote can be weighed by nearness; scanpy's is one vote a neighbor. A tie goes to the category listed first, as scanpy's does.
-- A large dataset's nearest reference cells are found by Cellucid's own search (its recall is reported), a smaller one's exactly; scanpy searches with pynndescent's index of the reference.
+- Each cell is compared with every reference cell, or, where the cells are many, with the partitions of the reference that can hold a near one: so many that 99% of the nearest reference cells of a sample of 2,000 cells are found. The recall is reported. scanpy searches with pynndescent's index of the reference.
 - The placement runs 100 epochs at every size, on the embedding the reference stores; umap-learn runs 100 epochs to 10,000 cells and 30 above, and scanpy places on the reference's own UMAP. Each epoch moves every cell from the positions the epoch before left: the result is the same in every browser and on any number of cores.
 
 **Cite**
 
 - Wolf, F. A., Angerer, P. & Theis, F. J. SCANPY: large-scale single-cell gene expression data analysis. Genome Biol. 19, 15 (2018). [doi:10.1186/s13059-017-1382-0](https://doi.org/10.1186/s13059-017-1382-0)
 - McInnes, L., Healy, J. & Melville, J. UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction. Preprint at arXiv (2018). [doi:10.48550/arXiv.1802.03426](https://doi.org/10.48550/arXiv.1802.03426)
-- Dong, W., Charikar, M. & Li, K. Efficient k-nearest neighbor graph construction for generic similarity measures. In Proc. 20th International Conference on World Wide Web 577-586 (2011). [doi:10.1145/1963405.1963487](https://doi.org/10.1145/1963405.1963487)
+- Jégou, H., Douze, M. & Schmid, C. Product quantization for nearest neighbor search. IEEE Trans. Pattern Anal. Mach. Intell. 33, 117-128 (2011). [doi:10.1109/TPAMI.2010.57](https://doi.org/10.1109/TPAMI.2010.57)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)
+
+## Ligand-receptor
+
+(compute-reference-liana)=
+### Ligand-receptor
+
+Which ligands and receptors the cell types express together: every sender, receiver and pair, ranked by how strong it is and by how particular to the two types, as LIANA's consensus of five methods. It stands for `li.mt.rank_aggregate`. As an action it is `compute.liana`: the agent tool `compute_liana`, `viewer.compute_liana()` in Python and `cellucid_compute_liana()` in R.
+
+| Option | In the form | Default | Values | Where | What it does |
+|---|---|---|---|---|---|
+| `groupby` | Cell types | The cell types, else a clustering | A categorical `obs` key, or nothing | Shown | The categorical field whose categories send and receive: cell types, clusters, or a field of your own. Left to Automatic, a field named as cell types are, else a clustering. |
+| `resource` | Interactions | LIANA consensus of the data's organism | The id of ligand and receptor pairs of the library (`library.list` has them), `{entry, version}`, a table of pairs as `{file, sha256}` or, sent whole, `{file, content}` (base64), one's own as `{name, pairs}`, or nothing (`liana-consensus-human`, or `liana-consensus-mouse` for mouse data) | Shown | Which ligand binds which receptor. LIANA consensus joins five curated lists; CellPhoneDB is its own, with more complexes. Or a table of your own with the columns ligand and receptor, the genes of a complex joined by _. A human list on mouse data, or the reverse, is read by one-to-one orthologs. |
+| `expr_prop` | Least share | 0.05 | A number, at least 0, at most 1 | More options | The share of a type's cells that must express a ligand or a receptor, every part of a complex, for the pair to be in the table. 0 keeps every pair. |
+| `min_cells` | Min cells | 5 | A whole number, at least 1 | More options | How many cells a cell type needs. One with fewer is left out: its means would rest on a few cells. |
+| `n_perms` | Shuffles | None | A whole number, at least 1, or nothing | More options | How many times the cell types are dealt out over the cells anew. CellPhoneDB's p is the share of them in which a pair's mean is as high as the real one: 1,000 tell a p of 0.001. Left blank, none: no p is written, and the specificity rank joins the other three scores. |
+| `seed` | Seed | 1337 | A whole number, at least 0, at most 4294967295 | More options | The seed of its random draws. The same seed gives the same result in every browser and on any number of cores; another seed gives another result of the same kind. |
+| `values` | Values | Automatic | `auto` (Automatic), `stored` (As stored), `normalized` (Normalized), when the data allows it, `log1p` (log1p), `normalized_log1p` (Normalized · log1p), when the data allows it | More options | The values scored. Automatic: counts are normalized to the Expression values target and log1p is taken, whatever is shown; a matrix that holds no counts is read as stored. Normalized scales each cell to that target by its total count, and needs counts; log1p takes ln(1 + x). Proteins normalized and logged are their CLR. |
+| `matrix` | Matrix | The mapped matrix | `"X"`, `"raw"` or `"layer:<name>"`, or nothing | More options | The matrix it reads. Left to Automatic, the matrix the data mapping shows, whose genes and values the plots and the analyses read. |
+
+It also takes the options methods share ({ref}`compute-reference-shared`), but `show`: no view draws what it writes.
+
+**Reads**
+
+- Expression values: named by `matrix`.
+- Labeling (`obs`): named by `groupby`.
+- Library file: named by `resource`.
+
+**Writes**
+
+With no name given: uns liana_res (a row a source, target, ligand and receptor), uns liana_res_params.
+
+| Element | Key with no name given | Structure | Asked for | Written |
+|---|---|---|---|---|
+| `pairs` | `uns['liana_res']` | `uns.table` | Yes | Always |
+| `record` | `uns['liana_res_params']` | `uns.record` | Yes | Always |
+
+**Answers**
+
+| Number | Meaning | Type |
+|---|---|---|
+| `interactions` | Interactions | integer |
+| `types` | Cell types | integer |
+| `types_left_out` | Cell types left out | integer |
+| `cells` | Cells | integer |
+| `pairs` | Pairs of the list | integer |
+| `pairs_in_data` | Of them in the data | integer |
+| `list_genes` | Genes of the list | integer |
+| `found` | Genes in the data | integer |
+| `shared` | Left out, a name of several genes | integer |
+
+**What a result records beside its options:** normalized to, cell totals.
+
+**The lines** that ask for the same, with every option at its default:
+
+On counts:
+
+```python
+sc.pp.normalize_total(adata, target_sum=10000)
+sc.pp.log1p(adata)
+li.mt.rank_aggregate(adata, groupby="cell_type", resource_name="consensus", use_raw=False)
+```
+
+On a matrix that is not counts:
+
+```python
+li.mt.rank_aggregate(adata, groupby="cell_type", resource_name="consensus", use_raw=False)
+```
+
+**Where it differs from LIANA**
+
+- Rows of one magnitude rank are in the order of their source, target and pair; LIANA leaves them in any order.
+- It sums in double precision, where LIANA sums in single precision: its scores differ from LIANA's by about a part in a million, and in a few rows of a thousand a shuffled mean equal to the real one falls on its other side.
+- Genes are found by name, by Ensembl id or by an earlier name, and the genes of a list of another organism by their one-to-one orthologs; LIANA matches names exactly, and its orthologs are asked for apart. A name the data give to several genes finds none of them, unless its Ensembl id says which; LIANA, after `var_names_make_unique`, takes the first. Two pairs of the list that are the same genes of the data count once.
+- A list of the library is the version the result names.
+- It leaves out cells of no cell type; LIANA refuses them.
+- It refuses values below 0, whose zero does not say that a gene is not expressed; LIANA reads them.
+- Automatic values of a matrix of counts are normalized and log1p taken; LIANA reads the matrix as stored, whatever it holds.
+- It writes the parameters and the list it read beside the table (liana_res_params).
+- The result is the same in every browser and on any number of cores.
+
+**Cite**
+
+- Dimitrov, D. et al. LIANA+ provides an all-in-one framework for cell–cell communication inference. Nat. Cell Biol. 26, 1613-1622 (2024). [doi:10.1038/s41556-024-01469-w](https://doi.org/10.1038/s41556-024-01469-w)
+- Dimitrov, D. et al. Comparison of methods and resources for cell-cell communication inference from single-cell RNA-Seq data. Nat. Commun. 13, 3224 (2022). [doi:10.1038/s41467-022-30755-0](https://doi.org/10.1038/s41467-022-30755-0)
+- Efremova, M., Vento-Tormo, M., Teichmann, S. A. & Vento-Tormo, R. CellPhoneDB: inferring cell-cell communication from combined expression of multi-subunit ligand-receptor complexes. Nat. Protoc. 15, 1484-1506 (2020). [doi:10.1038/s41596-020-0292-x](https://doi.org/10.1038/s41596-020-0292-x)
+- Kolde, R., Laur, S., Adler, P. & Vilo, J. Robust rank aggregation for gene list integration and meta-analysis. Bioinformatics 28, 573-580 (2012). [doi:10.1093/bioinformatics/btr709](https://doi.org/10.1093/bioinformatics/btr709)
+- Stoeckius, M. et al. Simultaneous epitope and transcriptome measurement in single cells. Nat. Methods 14, 865-868 (2017). [doi:10.1038/nmeth.4380](https://doi.org/10.1038/nmeth.4380)

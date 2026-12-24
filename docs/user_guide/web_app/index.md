@@ -6,10 +6,16 @@ If you are looking for Python-side APIs (`prepare`, `serve`, `show_anndata`, hoo
 
 ## Where to start (pick one)
 
-- First time using Cellucid → {doc}`a_orientation/index` then {doc}`b_data_loading/index`
-- “I just need to load my dataset” → {doc}`b_data_loading/index`
+- Never used it? Start here → {doc}`h_analysis/11_screenshots`, one analysis on a built-in sample; the whole window at a glance: {doc}`a_orientation/03_quick_tour_60_seconds`
+- “I want to open my own data” → {doc}`b_data_loading/03_browser_file_picker_tutorial` (a file or folder of this computer), {doc}`b_data_loading/index` (every other way)
+- “I want to compare two groups of cells” → {doc}`h_analysis/06_analysis_mode_differential_expression_de`
+- “I want the genes that mark each cluster” → {doc}`h_analysis/08_analysis_mode_genes_panel`
 - “I need to understand filtering + selection” → {doc}`e_filtering/index` and {doc}`f_highlighting_selection/index`
+- “I have counts and want clusters and a UMAP” → {doc}`h_analysis/16_tutorial_counts_to_clusters`
+- “My cells have no labels, and I want cell types I can defend” → {doc}`h_analysis/23_tutorial_labels_and_votes`
+- “My samples or batches separate, and I want to correct for that” → {ref}`compute-integration`
 - “I want RNA velocity / vector overlays” → {doc}`i_vector_field_velocity/index`
+- “I want to save my work, open it again, or send it to a colleague” → {doc}`l_sessions_sharing/03_save_restore_ux`
 - “I want to undo, go back to an earlier step, or write up what I did” → {doc}`m_state_history/index`
 - “I want Claude or ChatGPT to work in Cellucid with me” → {doc}`g_agents/index`
 - “I want community annotation workflows” → {doc}`j_community_annotation/index`
@@ -75,14 +81,14 @@ Selecting points, highlighting, synchronization rules, and how to reason about �
 :link: h_analysis/index
 :link-type: doc
 
-Analysis panel workflows (e.g. marker genes / differential expression), Compute (new data calculated in the browser: Prepare, Neighbors and embeddings, Clustering and Trajectory, each method in {doc}`h_analysis/14_compute_methods`), interpretation guidance, and troubleshooting.
+Analysis panel workflows (marker genes, differential expression, enrichment, samples, composition, …), Compute (new data calculated in the browser, from a count matrix to batch correction, a UMAP, clusters and a trajectory: {doc}`h_analysis/14_compute_methods`), interpretation guidance, and troubleshooting.
 :::
 
 :::{grid-item-card} {octicon}`comment-discussion;1.5em;sd-mr-1` Agents
 :link: g_agents/index
 :link-type: doc
 
-Claude, ChatGPT and local agent apps working in Cellucid: the chat bar, the connector, your permissions, Stop and Undo turn, and what agents are sent of your data.
+Claude, ChatGPT and local AI apps working in Cellucid: the chat bar, the connector, your permissions, Stop and Undo turn, and what agents are sent of your data.
 :::
 
 ::::
@@ -124,7 +130,7 @@ The session file (your history in one file), share links, collaboration patterns
 :link: m_state_history/index
 :link-type: doc
 
-Every step you take, kept as a history: undo and redo, branches, trackers, saved states in this browser, a guided tour, and pseudocode, a methods paragraph or a printed report of what you did.
+Every step you take, kept as a history: undo and redo, branches, saved states in this browser, a guided tour, and pseudocode, a Python script, a methods paragraph or a printed report of what you did.
 :::
 
 ::::

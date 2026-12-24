@@ -115,23 +115,42 @@ that runs past its timeout, both read as *nothing readable came back*. What is
 left is a transfer the browser abandoned from underneath the request, or a
 defect inside Cellucid.
 
-Every failure notification keeps the raw error text folded under its
-**Details** (and in the browser console), never in the sentence. It stays
+A job that failed (an opening, a computation, a save) says so on its card in
+as many words as fit. Data that did not open says why in a few words (*Failed:
+No cell list beside the matrix*, *Failed: The host blocks websites*); a failure
+nobody has words for reads *Failed after 9 ms*. The card's
+**(i)** has the whole reason and what to do next, and after *Details:* the raw error text where it
+says more. Other notifications fold that text under **Details**. Both are in
+the browser console too. The notification stays
 until you close it or the next dataset begins to open: a failure about what
 was open (a file refused, a sample view not applied, a field that could not be
 read) does not stay beside a dataset it is not about. A dataset you
 chose from the list that does not open is said once: with its host's
 answer when there is one (*"`<name>`" could not be opened: `<file>` was
 not found at `<host>` (HTTP 404, not found) …*), else as *Could not open
-"`<name>`".*; the explanation and **Try again** stay next to the selector. Quote the **Details** if you report the problem.
+"`<name>`".*; the explanation and **Try again** stay next to the selector. Quote
+the *Details* if you report the problem.
 
 Local file failures use neither shape. They quote the specific defect instead,
 with what to do — for example:
 
 - `The selected file is not a valid HDF5 file, so it cannot be an AnnData (.h5ad) file…`
   (the bytes are not the format the name promises);
-- `This .h5ad file could not be read (… is truncated …). It may be corrupted or truncated…`
+- `This .h5ad file is incomplete (… is truncated …)…` (its end is missing, as
+  after a download or a copy that stopped early; the same for a ZIP archive):
+  download or copy it again;
+- `cells.zarr is not whole: 'obs/score/0' is not in it…` (a file of the Zarr
+  store was lost: an upload or a copy that stopped early, a file over the host's
+  size limit): upload or copy that file, or the whole store, again. A store in
+  which another program changed values with zarr-python can say this too
+  ({ref}`why, and what to do <every-chunk-stored>`);
+- `This .h5ad file could not be read (…). It may be corrupted or truncated…`
   (the container is damaged; the same for Zarr, ZIP and R files, compressed or not);
+- `cells.zip is a ZIP archive that holds cells.h5ad. Unpack it, then open that file.`
+  (of ZIP archives only a Zarr store is read as it is; an archive of another
+  kind, a table and a matrix without its lists say the step before opening
+  too);
+- `cells.h5ad is a Git LFS pointer…` (a repository cloned without its data);
 - `This .h5ad file breaks the AnnData format: obs index child '_index' was not found…`
   (the container reads, but an element in it is not what anndata writes: a
   writer's error, a hand-built file or damage; the rule it breaks is named, at
@@ -140,7 +159,22 @@ with what to do — for example:
 - `cells.h5ad is a web page saved under a data file's name, not the data…`
   (a page saved from a browser; for a link: `… answered with a web page
   instead of the file (a sign-in, preview or error page). Open the file's
-  direct download link instead.`).
+  direct download link instead.`; for a Zarr folder's link: `… no Zarr store
+  is at this address: … answered with a web page instead of the store's
+  files …`, the folder's address being a page's, not the store's; for a
+  catalog's link: `… answered with a web page instead of datasets.json …`,
+  where your network or the site may ask you to sign in first);
+- `atlas.zarr: … now answers with a web page instead of the store's files …`
+  or `… no longer serves this store …` (a Zarr folder that was open: your
+  sign-in at its host ran out, or the folder was moved or taken down. Open the
+  host in another tab to see which, then read again. What was read stays, and
+  nothing is shown as empty);
+- `"atlas.h5ad" could not be read (it was changed, moved or deleted since it was opened). Open it again.`
+  (the browser reads a file as it was when you opened it: another program has
+  written, moved or removed it since);
+- `Reading "atlas.h5ad" needs … bytes, more memory than the browser could allocate.`
+  (the file is as it was; what the page holds left no room for this read. Close
+  other tabs of it, or open fewer cells: {doc}`21_subsampled_loading`).
 
 A file that stores no embedding is not a failure: it opens, to an empty view
 ({ref}`no-cell-embedding`).
@@ -159,8 +193,8 @@ A file that stores no embedding is not a failure: it opens, to an empty view
 3) The app is embedded in a context that blocks file access.
 4) A managed-browser policy disabled local file access.
 5) The selected object does not match the menu item: a folder (a `.zarr`
-   store, a Cell Ranger `outs/`, a MatrixMarket folder) for **Open… ›
-   Folder…**, and one file (`.h5ad`, `.zarr.zip`/`.zip`, `.rds`, `.loom`,
+   store, a Cell Ranger `outs/`, a Xenium output folder, a SpatialData store, a MatrixMarket
+   folder) for **Open… › Folder…**, and one file (`.h5ad`, `.zarr.zip`/`.zip`, `.rds`, `.loom`,
    `.h5`, `.h5mu`) for **Open… › File…**.
 
 **How to confirm**
@@ -206,8 +240,8 @@ for the host** and when the next requests go. A server preparing what was
 asked for (`cellucid serve` counting a large cell-major matrix of a file,
 the first part of laying it out for the viewer; once counted, a gene is
 answered at once) answers "not yet, ask again in N s" with how far it is;
-the gene's notification shows that line ("Reading gene CD3E: X is being laid
-out gene-major for the viewer (37% done, about 12 s left).") and the gene
+the gene's notification says it waits, and its (i) that line ("X is being laid
+out gene-major for the viewer (37% done, about 12 s left)."), and the gene
 appears once it is ready. Neither is retried as an error or taken for a
 stall; **Cancel** stops either. When a
 dataset opens at startup and nothing at all arrives for 60 s, Cellucid stops
@@ -218,9 +252,9 @@ failed.
 
 Any opening, at startup or later (a file, a folder, a link, a sample), that
 has made no progress for 60 s says what it waits on, without stopping: its
-notification reads `Nothing has changed for 1 min 0 s; waiting for` the reads
-still open, with what has arrived of each (or `while` the step it is in, when
-that is not a read), and the console logs `[cellucid:opening] Opening <name>
+notification reads `Stalled`, its (i) `Nothing has changed for 1 min 0 s;
+waiting for` the reads still open, with what has arrived of each (or `while`
+the step it is in, when that is not a read), and the console logs `[cellucid:opening] Opening <name>
 stalled while <step>: ...`. Cancel still stops it, and it goes on if what it
 waits for answers. Include that console line when you report a hang.
 
@@ -258,10 +292,10 @@ waits for answers. Include that console line when you report a hang.
 ---
 
 (no-cell-embedding)=
-### Symptom: “No embedding yet”: the view is empty
+### Symptom: “No map yet”: the view is empty
 
 The file opened with every cell, field and gene, but stores no embedding the
-views can draw, so the view says **No embedding yet · Compute one**. That is
+views can draw, so the view says **No map yet · Make a UMAP**. That is
 how these open:
 
 - a 10x Cell Ranger `.h5` opened alone, a MatrixMarket folder with no table of
@@ -272,6 +306,13 @@ how these open:
   be drawn: another row count than the cells, no cell placed (every row NaN or
   infinite), a value too large for 32-bit floats, or every cell at the same
   coordinates.
+
+Where the file stores coordinates that no view turns on by itself, the line
+offers them: **No map on · Show coords · Make a UMAP**. Such are a table
+of coordinates (a data frame, as mudata writes one), an array whose columns the
+file names, and the embedding of a file whose data mapping you emptied. A table
+is offered when it has 2 or 3 columns, or when its name says what it is
+(`X_pca`); a table of proteins or scores is not.
 
 Under the line the view says what `obsm` holds and why none of it was used
 (`obsm holds: X_df (table), spatial (10,000 × 2, not representable as float32
@@ -297,7 +338,10 @@ why.
   ```
 
 **Fix**
-- Press **Compute one**: Compute makes a UMAP, with the gene selection, PCA
+- Press **Show …**, when the line offers it: the coordinates are drawn, as if
+  turned on in **Session › Data mapping › Embeddings**, which lists every array
+  that can be drawn ({doc}`13_data_mapping`). It is a step: Undo turns them off.
+- Press **Make a UMAP**: Compute makes a UMAP, with the gene selection, PCA
   and neighbors it needs first, and the first embedding computed becomes the
   view ({doc}`../h_analysis/14_compute_methods`,
   {doc}`../h_analysis/16_tutorial_counts_to_clusters`).
@@ -313,7 +357,8 @@ why.
   (`sc.tl.umap(adata)`) and open the file again.
 - If the file opens but shows the wrong embedding, turn the one you want on
   (and make it the default) under **Session › Data mapping**
-  ({doc}`13_data_mapping`), or show it in a view with **View N shows**.
+  ({doc}`13_data_mapping`), or show it in a view with **Map**, at the top of
+  **Coloring & filtering**.
 
 ---
 
@@ -348,12 +393,16 @@ The message names the object or file and the R line that fixes it
   `saveRDS()`.
 - **"… has no layers in the file (SaveSeuratRds() moved them …)"**: load it
   with `LoadSeuratRds()` and save the object with its layers in it.
+- **"… holds an R list with a class (a data frame, for one)"**: a data frame of
+  counts. In R, `saveRDS(Matrix::Matrix(as.matrix(counts), sparse = TRUE),
+  "counts.rds")`, which opens as a matrix ({ref}`a-matrix-alone`).
+- **"This matrix has no row names"**: `rownames(x) <- genes`, then `saveRDS()`.
 - **"This is a Seurat v2 object"**: `UpdateSeuratObject()`, then `saveRDS()`.
 - **"This is an h5Seurat file"**: `SeuratDisk::LoadH5Seurat()`, then `saveRDS()`.
-- **"… holds 2 single-cell objects"** (opened where no one can be asked, such
+- **"… holds 2 single-cell objects"**, or 2 matrices (opened where no one can be asked, such
   as a server's dataset list): open the file in the viewer and choose one, or
   save the object to open on its own with `saveRDS()`.
-- **"… compressed with zstd"**, **"saved as text"**, **"in R's native binary
+- **"saved as text"**, **"in R's native binary
   form"**: save it again with `saveRDS(obj, file)` and its defaults.
 - **"This browser's storage for this site is full …"**: a compressed file is read into
   the browser's storage first, and the files kept from earlier openings that
@@ -367,8 +416,8 @@ The message names the object or file and the R line that fixes it
   space on the disk, or write the object once as a Cellucid-ready AnnData with
   `cellucid_prepare()` (R) or `cellucid.prepare()` (Python), which is read in
   place.
-- **"This MatrixMarket matrix is symmetric"** (or complex, or a dense array):
-  it is not a count matrix.
+- **"This MatrixMarket matrix is symmetric"** (or holds complex numbers, or
+  is a dense array): it is not a sparse count matrix.
 - **"… has no `…_barcodes.tsv.gz` beside it"** (or no features or genes
   list): the matrix's lists are missing or named with another prefix. Put
   the sample's three files side by side with one shared prefix
@@ -386,7 +435,7 @@ The message names the object or file and the R line that fixes it
 **Likely causes (ordered)**
 1) WebGL/GPU issue (context lost, unsupported browser/GPU).
 2) Every row of the embedding holds NaN/Inf (no cell has a position), or it holds extreme values. (A
-   file with no embedding at all says **No embedding yet** instead: {ref}`no-cell-embedding`.)
+   file with no embedding at all says **No map yet** instead: {ref}`no-cell-embedding`.)
 3) All points are filtered/hidden (rare on first load, but possible with a saved session).
 
 **How to confirm**
@@ -424,14 +473,17 @@ The message names the object or file and the R line that fixes it
 - Ensure `obs` is populated before writing the file.
 
 :::{note}
-An `obs` column or gene name that starts or ends with whitespace, or that
-contains a control or zero-width character (`U+200B`, `U+2060`, `U+FEFF`), is
-not a name Cellucid can show exactly. Both writers refuse it, and an `.h5ad` or
-Zarr opened directly is refused when it loads, with a message such as
-`Invalid obs field list: field name "cell_type " cannot be displayed exactly:
-Field name cannot have leading/trailing whitespace`. Rename the column
-(for example `adata.obs.columns = adata.obs.columns.str.strip()`) and open the
+An `obs` column or gene name that contains a tab, another control character or a
+zero-width one (`U+200B`, `U+2060`, `U+FEFF`) is not a name Cellucid can show
+exactly. In an `.h5ad` or Zarr opened directly, such a column is left out, and
+*1 column not read* in the **Dataset** box, and its (i), say which and why; a
+gene name leaves the dataset open without its gene names. Rename it and open the
 file again.
+
+A name that starts or ends with a space (`"Cell type "`, as a table typed by
+hand often has it) is read and shown as it is, and a saved session finds the
+column by that name. `prepare()` and `cellucid_prepare()` refuse it, so that a
+file they write holds none: `adata.obs.columns = adata.obs.columns.str.strip()`.
 :::
 
 ---
@@ -448,6 +500,7 @@ file again.
 - AnnData: `print(adata.X is None)`, `print(adata.n_vars)`, `print(adata.var.head())`
 
 **Fix**
+- When the search says **Found in** a column, press **Name genes by it**.
 - Choose the matrix and the gene names under **Session › Data mapping › Genes** (see [Genes and expression](13_data_mapping.md#genes-and-expression)).
 - Provide a valid gene expression matrix, and name the genes from the `var` column your readers will search — `var_gene_id_column=...` (`prepare()`, server and Jupyter mode alike).
 - For a large row-major (CSR) matrix, the first gene waits while the browser
@@ -493,7 +546,7 @@ For overlay behavior and deeper diagnostics, see:
 4) Corporate network blocks `raw.githubusercontent.com`.
 
 **How to confirm**
-- The notification names the exact folder Cellucid read:
+- The notification's **(i)** names the exact folder Cellucid read:
 
   ```text
   https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>/ holds no datasets.json, so it is not a dataset catalog. …
@@ -505,9 +558,9 @@ For overlay behavior and deeper diagnostics, see:
 :alt: A Cellucid notification saying the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
 :width: 760px
 
-One wrong path: one notification, *The linked data could not be opened: …
-holds no datasets.json, so it is not a dataset catalog. …*, with the raw error
-under **Details**. The folder it names is the exact request that failed.
+One wrong path: one failed job, whose **(i)** says *The linked data could not be
+opened: … holds no datasets.json, so it is not a dataset catalog. …*, with the
+raw error after *Details:*. The folder it names is the exact request that failed.
 ```
 
 **Fix**
@@ -537,7 +590,7 @@ sample list's notice). Over the empty viewer it offers **Try again**
 first where asking again may help; when another dataset stays on screen,
 the notification says the same and **Open** in the **Link or server** bar
 asks again. The requests it made, each asked again before it gave up, are
-under **Details**.
+under **Details**, or behind the **(i)** of a job's card.
 
 | The message starts | Whose problem | What to do |
 |---|---|---|
@@ -547,12 +600,13 @@ under **Details**.
 | `<host>` refused … (HTTP 401 or 403): it is private or deleted, or the link has expired | The link's permissions, not a fault | Ask its owner for a public link (or sign in, for Google Drive and OneDrive) |
 | … was not found at `<host>` (HTTP 404 or 410) | The link or record does not exist, or it moved | Check the link, or ask its owner |
 | This computer is offline … the connection on this side | Your connection | Connect, then **Try again** |
+| This browser holds only part of …, and this computer is offline (or its host does not answer) | The dataset is open from this browser's copy, which does not hold what you asked for ({ref}`open-link-with-no-network`) | Connect, then choose it again |
 | `<host>` gave no answer …, and neither did the other hosts asked in the last minute: most likely this computer's connection | Hosts of unrelated sites that answered before all went silent at once, and none answered since | Check the connection (or the network in between: a VPN, a proxy), then **Try again** |
 | `<provider>` (`<host>`) is not answering this site: no answer arrived | No answer a web page may read: the host's outage, a block of your network, or your connection | **Try again** later, or from another network |
 
 Any other message is Cellucid's own refusal of what it read (a format it
 does not read, a store that breaks its format) and says what to do; quote
-its **Details** if you report it.
+its *Details* if you report it.
 
 **How to check a host yourself.** Open the address the message names (or
 the provider's status page) in a tab: the same error there is the host's.

@@ -4,7 +4,8 @@ a field that brings no colors of its own (no Scanpy ``uns['<key>_colors']``,
 no ``palette``), as ``#rrggbb``.
 
 The web app's ``getCategoryColor`` (``cellucid/assets/js/data/palettes.js``):
-its 72 designed colors (the category palette, then the color picker's), then
+its 66 designed colors (the category palette, then the color picker's but its
+grays, which mean "no value"), then
 hues fanned out around the color wheel by the golden angle, each channel the
 byte it is drawn in (``round(channel × 255)``, ``utils/hex-color.js``
 ``hexOfRgb01``). cellucid-r keeps the same rule (``R/category-colors.R``);
@@ -20,7 +21,9 @@ from __future__ import annotations
 
 import math
 
-#: The designed colors, as drawn (``CATEGORY_PALETTE`` then ``COLOR_PICKER_PALETTE``).
+from ._contracts import ArgumentError
+
+#: The designed colors, as drawn (``CATEGORY_PALETTE``, then ``COLOR_PICKER_PALETTE`` without its grays).
 _SEEDS = (
     "#ff9900", "#0077c8", "#ad50e0", "#ffe500", "#00b783", "#e61977", "#4cafee", "#d15f00",
     "#009e9e", "#7d57c2", "#fa8032", "#5c6cd1", "#008b6e", "#dd2e5b", "#74ade1", "#ecb100",
@@ -29,8 +32,8 @@ _SEEDS = (
     "#32cd32", "#90ee90", "#006400", "#2e8b57", "#d62728", "#ff0000", "#ff6347", "#ff7f50",
     "#dc143c", "#b22222", "#ff7f0e", "#ffa500", "#ffd700", "#ffff00", "#bdb76b", "#ffe4b5",
     "#9467bd", "#800080", "#8a2be2", "#ee82ee", "#e377c2", "#ff69b4", "#8c564b", "#d2691e",
-    "#a0522d", "#8b4513", "#deb887", "#f5deb3", "#7f7f7f", "#a9a9a9", "#d3d3d3", "#696969",
-    "#2f4f4f", "#000000", "#17becf", "#00ced1", "#40e0d0", "#00ffff", "#48d1cc", "#5f9ea0",
+    "#a0522d", "#8b4513", "#deb887", "#f5deb3",
+    "#17becf", "#00ced1", "#40e0d0", "#00ffff", "#48d1cc", "#5f9ea0",
 )
 
 _GOLDEN_ANGLE_DEGREES = 137.50776405003785
@@ -49,7 +52,7 @@ def default_category_color(index: int) -> str:
     """The color Cellucid gives category ``index`` (0-based) of a field that
     brings none, as ``#rrggbb``."""
     if isinstance(index, bool) or not isinstance(index, int) or index < 0:
-        raise ValueError("A category's place is a non-negative whole number.")
+        raise ArgumentError("argument-category-count", "A category's place is a non-negative whole number.")
     if index < len(_SEEDS):
         return _SEEDS[index]
     offset = index - len(_SEEDS)

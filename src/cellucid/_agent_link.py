@@ -9,7 +9,7 @@ agent command (``agent_list``, ``agent_call``, ``agent_cancel``,
 it runs a connector agent's call: as the agent, through a connection of kind
 ``local``, under the person's permissions, asked in the confirm card, one
 turn the person can Stop and undo. The page answers with agent events
-(``agent_tools``, ``agent_result``, ``agent_asking``, ``agent_answered``).
+(``agent_tools``, ``agent_result``, ``agent_progress``, ``agent_asking``, ``agent_answered``).
 
 Two ways to a viewer, one interface (:class:`ViewerLink`):
 
@@ -23,60 +23,37 @@ Two ways to a viewer, one interface (:class:`ViewerLink`):
   ``cellucid_mcp()``) makes it when it starts (:func:`turn_on_agent_access`),
   and a viewer never does, so nothing is written to the person's files until
   they connect an agent app. The viewer's process runs one loopback HTTP
-  endpoint (:class:`_AgentEndpoint`, started with the first published viewer,
-  on a port the system picks) and writes one record per viewer into the
+  endpoint (:mod:`cellucid._agent_endpoint`, started with the first published
+  viewer, on a port the system picks) and writes one record per viewer into the
   agents folder: where the endpoint is and the secret token it takes,
   readable by this user only. ``cellucid mcp`` reads the
   records (:func:`discover_viewers`) and drives one through
   :class:`RemoteViewerLink`. cellucid-r publishes its viewers the same way,
   so either package's ``cellucid mcp`` drives either package's viewer.
-
-The endpoint (``<endpoint>`` is ``http://127.0.0.1:<port>/_cellucid/agent/<viewer id>``):
-
-- ``GET <endpoint>``: the viewer (:meth:`ViewerAgentPort.describe`).
-- ``POST <endpoint>/command``: one agent command, exactly as the viewer
-  protocol has it; ``202`` once sent, ``409`` with the reason when no page is
-  connected to the viewer, ``400`` for a command that is not one.
-- ``GET <endpoint>/events?consumer=<connection id>&wait=<seconds>``: the agent
-  events for that consumer (the answers to its commands), oldest first, as
-  ``{"events": [...]}``; it waits up
-  to ``wait`` seconds (at most :data:`EVENT_WAIT_LIMIT_SECONDS`) for one. A
-  command the page refused is ``{"type": "agent_failed", "requestId",
-  "reason"}``, the viewer stopping ``{"type": "viewer_stopped", "reason"}``.
-
-Every request carries ``Authorization: Bearer <token>``; one from a browser
-(any ``Origin`` header), from another host, or naming another ``Host`` is
-refused. The token is compared in constant time.
 """
 
 from __future__ import annotations
 
 import contextlib
-import hmac
 import json
 import logging
 import os
-import secrets
 import sys
-import tempfile
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
-from collections import deque
 from collections.abc import Callable
-from datetime import UTC, datetime
-from http.server import BaseHTTPRequestHandler
+from functools import cache
 from pathlib import Path
 from typing import Any, Protocol
 
-from ._server_base import CellucidThreadingHTTPServer
+from ._owners import owner_gone, owner_here
+from ._refusal import CodedError
 
 logger = logging.getLogger("cellucid.agents")
 
 #: The version of a viewer record and of the endpoint's answers.
-AGENT_RECORD_SCHEMA = 2
+AGENT_RECORD_SCHEMA = 3
 
 #: The route every viewer's endpoint is under.
 AGENT_ROUTE = "_cellucid/agent"
@@ -84,30 +61,31 @@ AGENT_ROUTE = "_cellucid/agent"
 #: The longest a ``GET .../events`` waits for an event before answering none.
 EVENT_WAIT_LIMIT_SECONDS = 25.0
 
-#: How long a consumer that stopped asking for its events keeps them: its
-#: ``cellucid mcp`` ended without saying so (killed, the app closed).
-CONSUMER_IDLE_SECONDS = 120.0
-
-#: The largest command body the endpoint reads: one tool call written by a
-#: model (a model writes at most a few hundred kilobytes in one answer).
-COMMAND_BODY_LIMIT_BYTES = 4 * 1024 * 1024
-
-#: How long a connection to the endpoint may sit idle before its thread
-#: closes it: longer than a client takes between one request and its next
-#: (``cellucid mcp`` asks again at once), as the data server's idle bound.
-CONNECTION_IDLE_SECONDS = 120.0
-
-#: What a call's listener hears, in order: ``asking`` and ``answered`` while
-#: the person is asked (any number of times), then exactly one of ``result``
+#: What a call's listener hears: ``waiting`` while the call takes long, with
+#: what it is doing (``message``), ``asking`` and ``answered`` while the person
+#: is asked (each any number of times), then exactly one of ``result``
 #: (the MCP tool result), ``failed`` (the page refused the command:
 #: ``reason``) or ``stopped`` (the viewer stopped or its page went: ``reason``).
-CALL_EVENT_KINDS = ("asking", "answered", "result", "failed", "stopped")
+CALL_EVENT_KINDS = ("waiting", "asking", "answered", "result", "failed", "stopped")
 
 CallListener = Callable[[str, dict[str, Any]], None]
 
 
-class ViewerUnavailableError(RuntimeError):
-    """No page shows the viewer now, or the viewer stopped: one sentence that says which."""
+def json_bytes(value: Any) -> bytes:
+    """JSON as UTF-8, for a pipe, a socket or a file. Text can hold half of a
+    surrogate pair (a page that cut a name in the middle of a character
+    sends it escaped), which UTF-8 cannot write: such a value is written with
+    every character past ASCII escaped, and none is lost."""
+    try:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+    except UnicodeEncodeError:
+        return json.dumps(value, separators=(",", ":")).encode()
+
+
+class ViewerUnavailableError(CodedError, RuntimeError):
+    """No page shows the viewer now, or the viewer stopped: one sentence
+    that says which, and ``code``, which cellucid-r names the same
+    (``"agent-viewer-stopped"``)."""
 
 
 class ViewerLink(Protocol):
@@ -185,6 +163,10 @@ class ViewerAgentPort:
     every agent event to :meth:`deliver`, a ``command_error`` of an agent
     command to :meth:`command_failed`, and calls :meth:`stopped` when it
     stops; each reaches whoever waits for it, on the channel's thread.
+
+    Whoever shows the viewer in a page nobody sees may end that page while
+    nothing is asked of it (:meth:`rest`). The viewer takes calls as before:
+    the next one, from this process or another, has the page shown again first.
     """
 
     def __init__(
@@ -201,6 +183,10 @@ class ViewerAgentPort:
         self._calls: dict[str, CallListener] = {}
         self._lists: dict[str, list[Any]] = {}
         self._stopped: str | None = None
+        #: When something was asked of the page last, or answered.
+        self._used = time.monotonic()
+        #: Shows the page again, while it rests; raises :class:`ViewerUnavailableError` where it cannot.
+        self._wake: Callable[[], None] | None = None
 
     # -- the viewer's side -------------------------------------------------
 
@@ -213,11 +199,13 @@ class ViewerAgentPort:
         with self._lock:
             listener = self._calls.get(request_id)
             if event == "agent_result":
-                self._calls.pop(request_id, None)
+                self._ended(request_id)
         if listener is None:
             return
         if event == "agent_result":
             self._hear(listener, "result", {"result": data["result"]})
+        elif event == "agent_progress":
+            self._hear(listener, "waiting", {"message": data["message"]})
         elif event == "agent_asking":
             self._hear(listener, "asking", {"message": data["message"], "detail": data["detail"]})
         elif event == "agent_answered":
@@ -234,15 +222,18 @@ class ViewerAgentPort:
             self._settle_list(request_id, ("failed", reason))
             return
         with self._lock:
-            listener = self._calls.pop(request_id, None)
+            listener = self._ended(request_id)
         if listener is not None:
             self._hear(listener, "failed", {"reason": reason})
 
     def page_gone(self) -> None:
         """The page holding the channel went (closed, reloaded, its link
         dropped): no answer of a call it was running will come, so each
-        fails now with the sentence an agent reads (:data:`PAGE_GONE`)."""
+        fails now with the sentence an agent reads (:data:`PAGE_GONE`). One
+        made since the page rests was not sent to it: it waits for the next."""
         with self._lock:
+            if self._wake is not None:
+                return
             calls = list(self._calls.values())
             self._calls.clear()
             lists = list(self._lists)
@@ -263,6 +254,29 @@ class ViewerAgentPort:
         for request_id in lists:
             self._settle_list(request_id, ("stopped", reason))
 
+    # -- a page at rest --------------------------------------------------------
+
+    def quiet_for(self) -> float:
+        """For how many seconds nothing was asked of the page: 0 while a call is not answered."""
+        with self._lock:
+            return 0.0 if self._calls or self._lists else time.monotonic() - self._used
+
+    def rest(self, seconds: float, wake: Callable[[], None]) -> bool:
+        """Let the page end, where nothing was asked of it for ``seconds``;
+        returns whether it may. From here on each call has ``wake`` show it
+        again, until :meth:`awake` says it is there: a call made at the same
+        moment is either seen here or wakes it, so none meets a page that ends."""
+        with self._lock:
+            if self._stopped is not None or self._calls or self._lists or time.monotonic() - self._used < seconds:
+                return False
+            self._wake = wake
+            return True
+
+    def awake(self) -> None:
+        """The page is shown again."""
+        with self._lock:
+            self._wake = None
+
     # -- the agent's side (ViewerLink) ---------------------------------------
 
     def describe(self) -> dict[str, Any]:
@@ -271,6 +285,10 @@ class ViewerAgentPort:
     def connected(self) -> bool:
         if self._stopped is not None:
             return False
+        return self._wake is not None or self.page_there()
+
+    def page_there(self) -> bool:
+        """Whether a page holds the channel now."""
         try:
             return bool(self._connected())
         except LookupError:
@@ -278,30 +296,34 @@ class ViewerAgentPort:
 
     def _require_open(self) -> None:
         if self._stopped is not None:
-            raise ViewerUnavailableError(f"The Cellucid viewer stopped ({self._stopped}).")
+            raise ViewerUnavailableError("agent-viewer-stopped", f"The Cellucid viewer stopped ({self._stopped}).")
         if not self.connected():
-            raise ViewerUnavailableError(not_open_sentence(self._describe()))
+            raise ViewerUnavailableError("agent-viewer-not-shown", not_open_sentence(self._describe()))
 
     def list_tools(self, connection: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
         """The tools as ``connection`` may use them, from the page."""
         self._require_open()
-        request_id = f"{connection['id']}-list-{secrets.token_hex(4)}"
+        request_id = f"{connection['id']}-list-{os.urandom(4).hex()}"
         slot: list[Any] = [threading.Event(), None]
         with self._lock:
             self._lists[request_id] = slot
+            wake = self._wake
         try:
+            if wake is not None:
+                wake()
             self._send({"type": "agent_list", "requestId": request_id, "connection": dict(connection)})
             if not slot[0].wait(timeout):
                 raise TimeoutError("The Cellucid viewer did not list its tools in time.")
         finally:
             with self._lock:
                 self._lists.pop(request_id, None)
+                self._used = time.monotonic()
         kind, value = slot[1]
         if kind == "tools":
             return list(value)
         if kind == "failed":
-            raise ViewerUnavailableError(f"The Cellucid viewer page did not list its tools: {value}")
-        raise ViewerUnavailableError(f"The Cellucid viewer stopped ({value}).")
+            raise ViewerUnavailableError("agent-tools-not-listed", f"The Cellucid viewer page did not list its tools: {value}")
+        raise ViewerUnavailableError("agent-viewer-stopped", f"The Cellucid viewer stopped ({value}).")
 
     def start_call(
         self,
@@ -314,27 +336,45 @@ class ViewerAgentPort:
     ) -> None:
         """Send one call; ``listener`` hears its events (:data:`CALL_EVENT_KINDS`)."""
         self._require_open()
+        command = {
+            "type": "agent_call",
+            "requestId": request_id,
+            "tool": tool,
+            "args": args,
+            "agent": agent,
+            "connection": dict(connection),
+        }
         with self._lock:
             self._calls[request_id] = listener
+            wake = self._wake
+        if wake is not None:
+            # Whoever sends it does not wait while the page is shown again.
+            threading.Thread(target=self._send_awake, args=(wake, command), name="cellucid-agent-wake", daemon=True).start()
+            return
         try:
-            self._send(
-                {
-                    "type": "agent_call",
-                    "requestId": request_id,
-                    "tool": tool,
-                    "args": args,
-                    "agent": agent,
-                    "connection": dict(connection),
-                }
-            )
+            self._send(command)
         except BaseException:
             with self._lock:
-                self._calls.pop(request_id, None)
+                self._ended(request_id)
             raise
+
+    def _send_awake(self, wake: Callable[[], None], command: dict[str, Any]) -> None:
+        """Send a call made while the page rests, once it is there; one given up meanwhile is not sent."""
+        try:
+            wake()
+            with self._lock:
+                wanted = command["requestId"] in self._calls
+            if wanted:
+                self._send(command)
+        except Exception as error:  # heard by whoever made the call
+            with self._lock:
+                listener = self._ended(command["requestId"])
+            if listener is not None:
+                self._hear(listener, "failed", {"reason": str(error)})
 
     def cancel(self, request_id: str) -> None:
         with self._lock:
-            waiting = self._calls.pop(request_id, None) is not None
+            waiting = self._ended(request_id) is not None
         if waiting and self.connected():
             self._send({"type": "agent_cancel", "requestId": request_id})
 
@@ -346,6 +386,11 @@ class ViewerAgentPort:
         """Nothing to close: the viewer owns its channel."""
 
     # -- helpers -------------------------------------------------------------
+
+    def _ended(self, request_id: str) -> CallListener | None:
+        """A call ended, whichever way: its listener, or None where it had ended before. The caller holds the lock."""
+        self._used = time.monotonic()
+        return self._calls.pop(request_id, None)
 
     def _settle_list(self, request_id: str, outcome: tuple[str, Any]) -> None:
         with self._lock:
@@ -383,7 +428,7 @@ def agents_dir() -> Path:
         if not path.is_absolute():
             # Refused as a folder shared with others is: nothing is published
             # or read, and this is the sentence an agent reads (as cellucid-r's).
-            raise AgentsFolderError("CELLUCID_AGENTS_DIR must be an absolute path")
+            raise AgentsFolderError("agent-folder-path", "CELLUCID_AGENTS_DIR must be an absolute path")
         return path
     if sys.platform == "win32":
         local = os.environ.get("LOCALAPPDATA", "")
@@ -398,36 +443,31 @@ def agents_dir() -> Path:
 
 #: The keys of a viewer record, exactly (cellucid-r writes the same).
 RECORD_FIELDS = frozenset(
-    {"schema", "viewer", "runtime", "host", "pid", "started", "dataset", "url", "endpoint", "token"}
+    {"schema", "viewer", "runtime", "owner", "started", "dataset", "url", "endpoint", "token"}
 )
 
 #: The hosts an endpoint may name: this computer's loopback, nothing else.
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
-class AgentsFolderError(RuntimeError):
+class AgentsFolderError(CodedError, RuntimeError):
     """The agents folder is refused (not this user's alone, or named by a
-    relative ``CELLUCID_AGENTS_DIR``): one sentence that says why."""
-
-
-def _this_host() -> str:
-    import socket
-
-    return socket.gethostname()
+    relative ``CELLUCID_AGENTS_DIR``): one sentence that says why, and
+    ``code`` (``"agent-folder-path"``)."""
 
 
 def _require_private_folder(folder: Path) -> None:
     """On POSIX, the agents folder must be this user's and writable by no one
     else: a record names an endpoint and its secret, and a folder others can
     write could hand ``cellucid mcp`` a record of theirs. A home folder
-    shared between machines is fine (records name their host)."""
+    shared between machines is fine (records name their owner's computer)."""
     if sys.platform == "win32":
         return
     status = folder.stat()
     if status.st_uid != os.getuid():
-        raise AgentsFolderError(FOLDER_UNSAFE.format(folder=folder, why="another user owns it"))
+        raise AgentsFolderError("agent-folder-owner", FOLDER_UNSAFE.format(folder=folder, why="another user owns it"))
     if status.st_mode & 0o022:
-        raise AgentsFolderError(FOLDER_UNSAFE.format(folder=folder, why="others may write in it"))
+        raise AgentsFolderError("agent-folder-shared", FOLDER_UNSAFE.format(folder=folder, why="others may write in it"))
 
 
 def turn_on_agent_access() -> Path:
@@ -444,23 +484,6 @@ def turn_on_agent_access() -> Path:
     return folder
 
 
-def _write_record(folder: Path, record: dict[str, Any]) -> Path:
-    """Write one record atomically into the agents folder, which exists and was checked."""
-    target = folder / f"{record['viewer']}.json"
-    descriptor, temporary = tempfile.mkstemp(dir=folder, prefix=".", suffix=".tmp")
-    try:
-        if sys.platform != "win32":
-            os.fchmod(descriptor, 0o600)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            json.dump(record, handle, ensure_ascii=False, sort_keys=True)
-        os.replace(temporary, target)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(temporary)
-        raise
-    return target
-
-
 def _is_loopback_endpoint(endpoint: str) -> bool:
     try:
         parts = urllib.parse.urlsplit(endpoint)
@@ -469,34 +492,14 @@ def _is_loopback_endpoint(endpoint: str) -> bool:
     return parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS and parts.port is not None
 
 
-def _pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    if sys.platform == "win32":
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if not handle:
-            return False
-        kernel32.CloseHandle(handle)
-        return True
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
 def _text(value: object) -> bool:
     return type(value) is str and value != ""
 
 
 def _read_record(path: Path) -> dict[str, Any] | None:
     """A viewer record, or None for anything that is not exactly one: every
-    field of its type, its endpoint on this computer's loopback."""
+    field of its type, its endpoint on this computer's loopback. A record of
+    another shape or schema is not read, and nothing is said of it."""
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -505,8 +508,7 @@ def _read_record(path: Path) -> dict[str, Any] | None:
         return None
     dataset = record["dataset"]
     if not (
-        all(_text(record[key]) for key in ("viewer", "runtime", "host", "started", "endpoint", "token"))
-        and type(record["pid"]) is int
+        all(_text(record[key]) for key in ("viewer", "runtime", "owner", "started", "endpoint", "token"))
         and (record["url"] is None or _text(record["url"]))
         and (dataset is None or (type(dataset) is dict and set(dataset) == {"id", "name"} and all(_text(dataset[key]) for key in ("id", "name"))))
         and _is_loopback_endpoint(record["endpoint"])
@@ -516,11 +518,11 @@ def _read_record(path: Path) -> dict[str, Any] | None:
 
 
 def discover_viewers() -> list[dict[str, Any]]:
-    """Every published viewer of this user on this computer whose process
-    still runs, newest first. Records of this computer's processes that ended
-    are removed; another computer's (a home folder shared between machines)
-    are left alone. A folder that is not this user's alone is refused
-    (:class:`AgentsFolderError`)."""
+    """Every published viewer of this user whose process still runs on this
+    computer, in this process-id namespace, newest first. Records whose process
+    ended are removed; another computer's or container's (a home folder shared
+    between machines) are left alone, as ``_owners.py`` judges an owner. A
+    folder that is not this user's alone is refused (:class:`AgentsFolderError`)."""
     folder = agents_dir()
     if not folder.exists():
         return []
@@ -529,13 +531,12 @@ def discover_viewers() -> list[dict[str, Any]]:
         paths = sorted(folder.glob("*.json"))
     except OSError:
         return []
-    host = _this_host()
     records = []
     for path in paths:
         record = _read_record(path)
-        if record is None or record["host"] != host:
+        if record is None or not owner_here(record["owner"]):
             continue
-        if not _pid_alive(record["pid"]):
+        if owner_gone(record["owner"]):
             with contextlib.suppress(OSError):
                 path.unlink()
             continue
@@ -545,362 +546,27 @@ def discover_viewers() -> list[dict[str, Any]]:
 
 
 # =============================================================================
-# The process's endpoint: its viewers, reachable by agents on this computer
-# =============================================================================
-
-
-class _Consumer:
-    __slots__ = ("events", "requests", "seen")
-
-    def __init__(self) -> None:
-        self.events: deque[dict[str, Any]] = deque()
-        self.requests: set[str] = set()
-        self.seen = time.monotonic()
-
-
-class _PublishedViewer:
-    """One viewer behind the endpoint: its port, its record, and the queue of
-    each consumer (one ``cellucid mcp`` connection) of its events."""
-
-    def __init__(self, viewer_id: str, port: ViewerAgentPort, runtime: str) -> None:
-        self.viewer_id = viewer_id
-        self.port = port
-        self.runtime = runtime
-        self.token = secrets.token_hex(32)
-        self.lock = threading.Condition()
-        self.consumers: dict[str, _Consumer] = {}
-        self.record_path: Path | None = None
-        self.stopped: str | None = None
-
-    def sweep(self, keep: str | None = None) -> None:
-        """Drop the consumers silent for :data:`CONSUMER_IDLE_SECONDS` (their
-        ``cellucid mcp`` ended without saying so): their calls are stopped in
-        the page (a question withdrawn, a change rolled back) and what waited
-        for them is let go. The caller holds ``lock``."""
-        now = time.monotonic()
-        for other, stale in list(self.consumers.items()):
-            if now - stale.seen > CONSUMER_IDLE_SECONDS and other != keep:
-                for request_id in stale.requests:
-                    with contextlib.suppress(Exception):
-                        self.port.cancel(request_id)
-                del self.consumers[other]
-
-    def consumer(self, name: str) -> _Consumer:
-        now = time.monotonic()
-        self.sweep(keep=name)
-        entry = self.consumers.get(name)
-        if entry is None:
-            entry = self.consumers[name] = _Consumer()
-        entry.seen = now
-        return entry
-
-    def push(self, name: str, event: dict[str, Any]) -> None:
-        with self.lock:
-            entry = self.consumers.get(name)
-            if entry is None:
-                return
-            entry.events.append(event)
-            if event["type"] in {"agent_result", "agent_failed"}:
-                entry.requests.discard(event["requestId"])
-            self.lock.notify_all()
-
-    def stop(self, reason: str) -> None:
-        with self.lock:
-            self.stopped = reason
-            for entry in self.consumers.values():
-                entry.events.append({"type": "viewer_stopped", "reason": reason})
-            self.lock.notify_all()
-
-
-class _AgentEndpoint:
-    """The process's one loopback endpoint for agents (started with its first published viewer)."""
-
-    def __init__(self) -> None:
-        self.viewers: dict[str, _PublishedViewer] = {}
-        self.lock = threading.Lock()
-        endpoint = self
-
-        class Handler(_EndpointHandler):
-            owner = endpoint
-
-        # The package's server: a client that goes mid-request is no error
-        # printed in a notebook, and on Windows its port is bound exclusively.
-        self.server = CellucidThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.port = int(self.server.server_address[1])
-        self.thread = threading.Thread(target=self.server.serve_forever, name="cellucid-agents", daemon=True)
-        self.thread.start()
-        # Consumers that went silent are swept on a clock, not only when another one asks.
-        self.sweeper = threading.Thread(target=self._sweep_forever, name="cellucid-agents-sweep", daemon=True)
-        self.sweeper.start()
-
-    def _sweep_forever(self) -> None:
-        while True:
-            time.sleep(CONSUMER_IDLE_SECONDS / 4)
-            with self.lock:
-                viewers = list(self.viewers.values())
-            for published in viewers:
-                with published.lock:
-                    published.sweep()
-
-    def url_of(self, viewer_id: str) -> str:
-        return f"http://127.0.0.1:{self.port}/{AGENT_ROUTE}/{viewer_id}"
-
-
-_endpoint: _AgentEndpoint | None = None
-_endpoint_lock = threading.Lock()
-
-
-def publish_viewer(viewer_id: str, port: ViewerAgentPort, *, runtime: str) -> None:
-    """Publish a viewer to agents on this computer when agent access is on:
-    its record in the agents folder, its commands and events on this
-    process's endpoint. While the folder does not exist (no ``cellucid mcp``
-    has run), nothing is published, no endpoint is started and nothing is
-    written: a viewer never makes the folder. A folder that cannot be written,
-    that is not this user's alone, or that ``CELLUCID_AGENTS_DIR`` names
-    relatively leaves the viewer unpublished, said in the log: the viewer
-    works on, and ``cellucid mcp --open`` still reaches its own."""
-    global _endpoint
-    try:
-        folder = agents_dir()
-        if not folder.exists():
-            return
-        _require_private_folder(folder)
-        with _endpoint_lock:
-            if _endpoint is None:
-                _endpoint = _AgentEndpoint()
-            endpoint = _endpoint
-        published = _PublishedViewer(viewer_id, port, runtime)
-        with endpoint.lock:
-            endpoint.viewers[viewer_id] = published
-        description = port.describe()
-        published.record_path = _write_record(
-            folder,
-            {
-                "schema": AGENT_RECORD_SCHEMA,
-                "viewer": viewer_id,
-                "runtime": runtime,
-                "host": _this_host(),
-                "pid": os.getpid(),
-                "started": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
-                "dataset": description.get("dataset"),
-                "url": description.get("url"),
-                "endpoint": endpoint.url_of(viewer_id),
-                "token": published.token,
-            }
-        )
-    except (OSError, ValueError, AgentsFolderError) as error:
-        # Not published: nothing of it stays behind the endpoint.
-        endpoint_now = _endpoint
-        if endpoint_now is not None:
-            with endpoint_now.lock:
-                endpoint_now.viewers.pop(viewer_id, None)
-        logger.warning("This viewer is not published to agents on this computer: %s", error)
-    except Exception:
-        # Publication is the agents' way in, never the viewer's own work: a
-        # defect here is reported in full and the viewer goes on.
-        logger.warning("This viewer could not be published to agents on this computer", exc_info=True)
-
-
-def withdraw_viewer(viewer_id: str, reason: str = "the viewer was stopped") -> None:
-    """Withdraw a published viewer: its record goes, its consumers hear it stopped."""
-    endpoint = _endpoint
-    if endpoint is None:
-        return
-    with endpoint.lock:
-        published = endpoint.viewers.pop(viewer_id, None)
-    if published is None:
-        return
-    published.stop(reason)
-    if published.record_path is not None:
-        with contextlib.suppress(OSError):
-            published.record_path.unlink()
-
-
-class _EndpointHandler(BaseHTTPRequestHandler):
-    owner: _AgentEndpoint
-    server_version = "cellucid-agents"
-    protocol_version = "HTTP/1.1"
-    # A connection that sends nothing (its next request) for this long is
-    # closed, so it holds no thread: anyone on this computer can open one
-    # without the token. A waiting GET .../events does not read the socket,
-    # so the wait is not cut short by this.
-    timeout = CONNECTION_IDLE_SECONDS
-
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - the base class's name
-        logger.debug("agents endpoint: " + format, *args)
-
-    def _answer(self, status: int, value: dict[str, Any]) -> None:
-        body = json.dumps(value, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _viewer(self) -> tuple[_PublishedViewer, str, dict[str, list[str]]] | None:
-        """The viewer a request names, after its checks; None once answered."""
-        if self.headers.get("Origin") is not None:
-            self._answer(403, {"error": "Browsers cannot use this endpoint."})
-            return None
-        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
-        if host not in {"127.0.0.1", "localhost"} or self.client_address[0] != "127.0.0.1":
-            self._answer(403, {"error": "Only this computer can use this endpoint."})
-            return None
-        parts = urllib.parse.urlsplit(self.path)
-        segments = parts.path.strip("/").split("/")
-        if len(segments) < 3 or "/".join(segments[:2]) != AGENT_ROUTE:
-            self._answer(404, {"error": "Not found."})
-            return None
-        with self.owner.lock:
-            published = self.owner.viewers.get(segments[2])
-        if published is None:
-            self._answer(404, {"error": "This viewer is not published (it stopped)."})
-            return None
-        given = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
-        if not hmac.compare_digest(given.encode("utf-8"), published.token.encode("utf-8")):
-            self._answer(401, {"error": "The token does not match this viewer."})
-            return None
-        return published, "/".join(segments[3:]), urllib.parse.parse_qs(parts.query)
-
-    def do_GET(self) -> None:  # noqa: N802 - the base class's name
-        found = self._viewer()
-        if found is None:
-            return
-        published, rest, query = found
-        if rest == "":
-            self._answer(200, {"schema": AGENT_RECORD_SCHEMA, "viewer": published.port.describe()})
-            return
-        if rest != "events":
-            self._answer(404, {"error": "Not found."})
-            return
-        consumer = (query.get("consumer") or [""])[0]
-        try:
-            wait = min(max(float((query.get("wait") or ["0"])[0]), 0.0), EVENT_WAIT_LIMIT_SECONDS)
-        except ValueError:
-            wait = 0.0
-        if not consumer:
-            self._answer(400, {"error": "Name the consumer (?consumer=<connection id>)."})
-            return
-        deadline = time.monotonic() + wait
-        with published.lock:
-            entry = published.consumer(consumer)
-            while not entry.events and published.stopped is None:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    break
-                published.lock.wait(remaining)
-            events = list(entry.events)
-            entry.events.clear()
-            if published.stopped is not None and not any(event["type"] == "viewer_stopped" for event in events):
-                events.append({"type": "viewer_stopped", "reason": published.stopped})
-        self._answer(200, {"events": events})
-
-    def do_POST(self) -> None:  # noqa: N802 - the base class's name
-        found = self._viewer()
-        if found is None:
-            return
-        published, rest, _query = found
-        if rest != "command":
-            self._answer(404, {"error": "Not found."})
-            return
-        try:
-            length = int(self.headers.get("Content-Length") or "0")
-        except ValueError:
-            length = 0
-        if length <= 0 or length > COMMAND_BODY_LIMIT_BYTES:
-            self._answer(400, {"error": "A command is one JSON object."})
-            return
-        try:
-            command = json.loads(self.rfile.read(length).decode("utf-8"))
-        except (UnicodeDecodeError, ValueError, RecursionError):
-            self._answer(400, {"error": "A command is one JSON object."})
-            return
-        try:
-            self._run(published, command)
-        except ViewerUnavailableError as error:
-            self._answer(409, {"error": str(error)})
-            return
-        except (TypeError, ValueError, KeyError) as error:
-            self._answer(400, {"error": str(error)})
-            return
-        except RecursionError:
-            self._answer(400, {"error": "The command is nested more deeply than this package reads."})
-            return
-        self._answer(202, {})
-
-    @staticmethod
-    def _run(published: _PublishedViewer, command: Any) -> None:
-        if type(command) is not dict or type(command.get("type")) is not str:
-            raise TypeError("A command is one JSON object with its type.")
-        kind = command["type"]
-        request_id = command.get("requestId")
-        if type(request_id) is not str:
-            raise TypeError("A command names its requestId.")
-        port = published.port
-        if kind == "agent_list":
-            connection = command["connection"]
-            name = connection["id"]
-            with published.lock:
-                published.consumer(name)
-
-            def list_in_background() -> None:
-                try:
-                    tools = port.list_tools(connection, timeout=60.0)
-                except (ViewerUnavailableError, TimeoutError) as error:
-                    published.push(name, {"type": "agent_failed", "requestId": request_id, "reason": str(error)})
-                    return
-                published.push(name, {"type": "agent_tools", "requestId": request_id, "tools": tools})
-
-            threading.Thread(target=list_in_background, name="cellucid-agent-list", daemon=True).start()
-            return
-        if kind == "agent_call":
-            connection = command["connection"]
-            name = connection["id"]
-            with published.lock:
-                published.consumer(name).requests.add(request_id)
-
-            def listener(event: str, data: dict[str, Any]) -> None:
-                if event == "result":
-                    published.push(name, {"type": "agent_result", "requestId": request_id, "result": data["result"]})
-                elif event == "asking":
-                    published.push(name, {"type": "agent_asking", "requestId": request_id, **data})
-                elif event == "answered":
-                    published.push(name, {"type": "agent_answered", "requestId": request_id, **data})
-                elif event == "stopped":
-                    published.push(name, {"type": "viewer_stopped", "reason": data["reason"]})
-                else:
-                    published.push(name, {"type": "agent_failed", "requestId": request_id, "reason": data["reason"]})
-
-            try:
-                port.start_call(request_id, command["tool"], command["args"], command["agent"], connection, listener)
-            except BaseException:
-                with published.lock:
-                    published.consumer(name).requests.discard(request_id)
-                raise
-            return
-        if kind == "agent_cancel":
-            port.cancel(request_id)
-            return
-        if kind == "agent_answer":
-            port.answer(request_id, command["allowed"] is True)
-            return
-        raise ValueError(f"{kind!r} is no agent command.")
-
-
-# =============================================================================
 # A viewer in another process
 # =============================================================================
 
 
-_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+@cache
+def _no_proxy() -> Any:
+    """What opens an endpoint's address, never through a proxy: it is on this
+    computer. Made with the first request: a server that starts where no other
+    process publishes a viewer needs none."""
+    import urllib.request
+
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def _endpoint_request(
     record: dict[str, Any], method: str, path: str, body: dict[str, Any] | None = None, timeout: float = 10.0
 ) -> tuple[int, dict[str, Any]]:
-    """One request to a published viewer's endpoint: its status and JSON answer
-    (never through a proxy: the endpoint is on this computer)."""
+    """One request to a published viewer's endpoint: its status and JSON answer."""
+    import urllib.error
+    import urllib.request
+
     data = None if body is None else json.dumps(body).encode("utf-8")
     request = urllib.request.Request(
         f"{record['endpoint']}{path}",
@@ -912,7 +578,7 @@ def _endpoint_request(
         },
     )
     try:
-        with _NO_PROXY_OPENER.open(request, timeout=timeout) as response:
+        with _no_proxy().open(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8") or "{}")
             return response.status, payload if type(payload) is dict else {}
     except urllib.error.HTTPError as error:
@@ -973,22 +639,22 @@ class RemoteViewerLink:
 
     def _command(self, command: dict[str, Any]) -> None:
         if self._stopped is not None:
-            raise ViewerUnavailableError(f"The Cellucid viewer stopped ({self._stopped}).")
+            raise ViewerUnavailableError("agent-viewer-stopped", f"The Cellucid viewer stopped ({self._stopped}).")
         try:
             status, payload = self._request("POST", "/command", command)
         except (OSError, ValueError) as error:
-            raise ViewerUnavailableError(f"The Cellucid viewer's process cannot be reached ({error}).") from error
+            raise ViewerUnavailableError("agent-viewer-unreachable", f"The Cellucid viewer's process cannot be reached ({error}).") from error
         if status == 202:
             return
         reason = payload.get("error") or f"its process answered {status}"
         if status == 409:
-            raise ViewerUnavailableError(str(reason))
+            raise ViewerUnavailableError("agent-viewer-not-shown", str(reason))
         if status in {401, 404}:
-            raise ViewerUnavailableError(f"The Cellucid viewer is gone ({reason}).")
+            raise ViewerUnavailableError("agent-viewer-stopped", f"The Cellucid viewer is gone ({reason}).")
         raise ValueError(str(reason))
 
     def list_tools(self, connection: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
-        request_id = f"{connection['id']}-list-{secrets.token_hex(4)}"
+        request_id = f"{connection['id']}-list-{os.urandom(4).hex()}"
         slot: list[Any] = [threading.Event(), None]
         with self._lock:
             self._lists[request_id] = slot
@@ -1002,7 +668,7 @@ class RemoteViewerLink:
         kind, value = slot[1]
         if kind == "tools":
             return list(value)
-        raise ViewerUnavailableError(str(value))
+        raise ViewerUnavailableError("agent-tools-not-listed", str(value))
 
     def start_call(
         self,
@@ -1071,7 +737,7 @@ class RemoteViewerLink:
                 self._end("the viewer was stopped")
                 return
             failures += 1
-            if not _pid_alive(self.record["pid"]):
+            if owner_gone(self.record["owner"]):
                 self._end("its process ended")
                 return
             # Its record went: the viewer was stopped (an R viewer's endpoint
@@ -1108,6 +774,8 @@ class RemoteViewerLink:
             ViewerAgentPort._hear(listener, "result", {"result": event.get("result")})
         elif kind == "agent_failed":
             ViewerAgentPort._hear(listener, "failed", {"reason": str(event.get("reason"))})
+        elif kind == "agent_progress":
+            ViewerAgentPort._hear(listener, "waiting", {"message": str(event.get("message"))})
         elif kind == "agent_asking":
             ViewerAgentPort._hear(listener, "asking", {"message": event.get("message"), "detail": event.get("detail")})
         elif kind == "agent_answered":

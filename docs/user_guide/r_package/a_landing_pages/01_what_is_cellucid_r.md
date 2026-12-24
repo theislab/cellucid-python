@@ -43,6 +43,7 @@ object; any argument you pass replaces that component:
 | What you pass | Where it lands |
 |---|---|
 | `data` (Seurat, SingleCellExperiment, SummarizedExperiment) | every element below; several assays as modalities (`mod/<name>`) |
+| `data` (a matrix, genes × cells with row names) | `X`, and the names of the genes and cells |
 | `embeddings` (named list of matrices) | `obsm[<key>]`, float32, every column |
 | `obs` (data frame) | `obs`, every column, with anndata's column encodings |
 | `var` (data frame) | `var`, every column |
@@ -85,8 +86,9 @@ Its dependencies are light:
 - It has no Shiny or htmlwidgets integration; the viewer is a page served by a
   small local web server (`httpuv`), shown in the IDE's Viewer pane or a
   browser.
-- It writes one expression matrix per modality: `counts` beside `data`, other
-  layers and `scale.data` are not written.
+- It writes one expression matrix per modality, and beside it only the layers
+  you name (`layers = "counts"`); `scale.data` is not written. A viewer of an
+  object has its `counts` beside `data` without being asked.
 
 ## The core mental model
 

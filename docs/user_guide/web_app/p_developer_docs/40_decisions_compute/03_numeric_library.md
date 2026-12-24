@@ -5,7 +5,7 @@
 - **What it is.** `numerics/` is the app's own numeric code: pure functions over typed arrays, importable from any
   worker and from Node. That covers the elementary functions (`det-math.js`, ported from FreeBSD's msun, with `sin`
   and `cos`), the linear algebra, the special functions, order statistics, the FFT and the convolution on a grid,
-  the space tree and its Barnes–Hut sums, and the programs that kernels are written as. The embedding methods'
+  the space tree and its Barnes-Hut sums, and the programs that kernels are written as. The embedding methods'
   references were measured before their code.
 - **Where it lives.** `numerics/det-math.js`, `numerics/linalg/`, `numerics/special.js`, `numerics/fft.js`,
   `numerics/space-tree.js`, `numerics/programs/` (`index.js` loads every program); the reference generators in
@@ -33,8 +33,12 @@ runs one is {ref}`compute-record-engine`).
   `log1p`, `expm1`, `log2`, `log10`, `pow` and `cbrt` ported statement for
   statement from FreeBSD's msun, with exactly rounded operations only (no
   fused multiply-add); `exponentOf` (⌊log2 |x|⌋ read from the bits, subnormals
-  included) and `powerOfTwo` (2^k exactly for every integer k); and
-  `tablePow`, a table-driven power to float32 accuracy for a hot loop; and
+  included) and `powerOfTwo` (2^k exactly for every integer k);
+  `tablePow`, a table-driven power to float32 accuracy for a hot loop;
+  `log1pFloat32`, `log1p` rounded to a float32, to the bit: the logarithm by
+  `tablePow`'s table with a proven bound on its error, and `log1p` itself where
+  a border of rounding lies within the bound (every logged count takes it:
+  `expression-values.js`, `pass/values.js`, PCA); and
   `expOfNonPositive`, `exp`'s bits for an argument at or below 0 at close to
   `Math.exp`'s cost (any other argument is answered by `exp` itself), for a hot
   loop such as the density plot's Gaussian kernel. det-math's `exp` costs about
@@ -53,13 +57,14 @@ runs one is {ref}`compute-record-engine`).
   `pbeta`'s tolerance), the tails of the normal, Student's t, χ² (with the
   Wilson–Hilferty `cbrt` approximation where the incomplete gamma does not
   converge) and F, and the polygamma functions with limma's `logmdigamma` and
-  `trigammaInverse`. The copies in `app/analysis/operations/math-utils.js` and
-  `stats/limma.js` are gone, and `stats/limma.js` itself has moved to
-  `numerics/linear-models/` ({ref}`compute-record-quality-graph-tools`); every
-  caller imports `special.js`.
+  `trigammaInverse`. They have one copy: every caller imports `special.js`, limma's
+  among them (`numerics/linear-models/`,
+  {ref}`compute-record-quality-graph-tools`).
 - **Order statistics** once, for the kernels and the analyses
   (`order-stats.js`): the median selected in place (`medianInPlace`, Hoare's
-  selection; the even case as numpy and R average), the median absolute
+  selection; the even case as numpy and R average) or, of values that lie with
+  the workers that made them, counted there (`programs/walk-median.js`: a call
+  settles seven more bits of the two middle values), the median absolute
   deviation unscaled (`madOf`, scipy's `median_abs_deviation`) and scaled
   (`scaledMadOf`, each deviation divided by `Φ⁻¹(3/4)` before the median, as
   statsmodels does), numpy's linear quantile and percentile (`quantileLinear`,
@@ -155,7 +160,7 @@ runs one is {ref}`compute-record-engine`).
   clusters), where a comparator sort made two arrays a resolution.
 - **No program makes an array in a phase** ({ref}`compute-record-engine`): what
   made them went to declared scratch. Gene selection: `hvg-pass` `finish` a
-  gene's sums over every slot (`geneSums`), `census` each slot's next place
+  gene's sums over every slot (`geneSums`), `distinct` each slot's next place
   (`slotNext`), `order` its keys (`fitKey`; the genes sorted in place in their
   own output rows); `hvg-select` each batch's edges, bins and moments
   (`binOfGene`, `binEdges`, `binSize`, `binCentre`, `binSpread`, `binTotal`; the
@@ -181,19 +186,35 @@ random draws are functions of a seed and a position (`numerics/rng.js`), and
 ties go to the smaller index. `numerics/README.md` holds the invariants and
 `numerics/engine/README.md` is the guide for writing a program.
 
+**State a unit owns.** One rule of that guide a program meets first where no
+memory is shared. A state buffer declared `owned: { by, row }` is cut into a
+part a unit, and each worker holds only its own units' parts of it. So:
+
+- only a call that owns the buffer (`owns`) writes it, each unit its own part;
+  any other write is refused (`owned-write-not-owning`), by the guard in one
+  thread and by a gang on handed-over buffers;
+- a unit indexes it at `i − c.from[name]`, which is 0 where the buffer is whole
+  (one thread, shared memory, the first worker of a step that gathers it);
+- a buffer is declared owned only in the shapes where its owning calls alone
+  write it. The matrix passes are the example: by genes, a cell's totals are
+  owned by its row unit and gathered at the end; by cells, the grains write
+  them, so the same buffers are plain state and nothing is gathered
+  (`programs/matrix-totals.js`, `qc-pass.js`, `gene-score.js`,
+  `highly-expressed.js`).
+
+{ref}`compute-record-engine` has how the engine lays it out and what it holds.
+
 #### limma, TMM and log-CPM in `numerics/linear-models/`
 
 **limma, TMM and log-CPM have one implementation, in `numerics/linear-models/`.**
 
-limma's `lmFit` of one coefficient and `eBayes(trend = TRUE)` (with `fitFDist` and its natural
+limma's `lmFit` of one coefficient or several, `duplicateCorrelation` and `eBayes(trend = TRUE)` (with `fitFDist` and its natural
 spline of `Amean`), edgeR's TMM factors and `cpm(log = TRUE, prior.count = 2)`, and limma-trend on counts in the two
 steps every caller takes (`limma-trend.js`: `tmmLogCpm`, TMM then log-CPM; `limmaTrend`, `lmFit` then `eBayes`) live in
 the numeric library, once. Pseudobulk differential expression (on the page) fits with them; condition enrichment's
-test, edgeR's quasi-likelihood test (below), takes TMM and `fitFDist` from the same modules. They were
-`app/analysis/stats/limma.js` and `edger-normalization.js`, and allocated as they went (a `Map` of factorizations
-keyed by a string of each gene's observed samples, arrays from `map` and `from`, a memoised recursion with closures
-for the B-splines), so no kernel could call them: a unit makes nothing (the engine's rule 9). They were rewritten to
-work in arrays the caller hands, with the same arithmetic in the same order:
+test, edgeR's quasi-likelihood test (below), takes TMM and `fitFDist` from the same modules. They work in
+arrays the caller hands, so a kernel can call them (a unit makes nothing: the engine's rule 9), with limma's and
+edgeR's arithmetic in their order:
 
 - **One flat work** of `limmaWorkLength(genes, samples, columns)` values (as `symmetricEigen` takes
   `symmetricEigenWorkLength`): its front (where a median is selected and a covariate sorted, since `order-stats.js`
@@ -287,6 +308,48 @@ after (247 program runs and 60 method runs, each output's SHA-256 and the summar
   kinds, so adding `logRounded` there moves those code fingerprints once (what browsers kept of them is made again);
   every value they make is unchanged.
 
+#### A NaN in an output
+
+Every NaN of a float output is the quiet NaN (`0x7ff8000000000000`, as float32 `0x7fc00000`) in every engine,
+whatever made it and whatever bits it had. A NaN's bits otherwise depend on the engine. The NaN of 0 / 0, 0 · ∞,
+∞ − ∞ or the square root of a negative takes its sign from the processor: negative on x86 (`0xfff8000000000000`,
+as float32 `0xffc00000`), positive on arm64. A file can hold any NaN: numpy on x86 writes the negative one for
+0 / 0, and R's NA is a NaN with a payload (1954). An engine stores a NaN it reads or makes into a typed array as it
+is or as the quiet NaN, by how far it has compiled the code: Chromium keeps a NaN's bits, Firefox stores the quiet
+NaN at every tier, WebKit the quiet NaN at first and the bits once it optimizes. V8 and JavaScriptCore store an
+invalid operation's NaN as made, SpiderMonkey as the quiet NaN until its optimizing compiler takes the loop
+(Measurements). A result is held by its bytes (the determinism witness hashes each output; a kept store's digests
+are sums of its pages, {ref}`compute-record-store`), so a NaN's bits are part of the result, and the comparison
+sees them.
+
+- *At the hand-out.* The gang's first member copies each piece of an output it hands out, and of an output stream
+  it hands on, and makes each NaN of the copy the quiet NaN (`engine/handoff.js` `outputPiece`, `quietNaNs`; a loop
+  of one element type each, the NaN a module's constant). `runInline` does the same to what it returns. The
+  quieting runs in that member's worker, a piece at a time while the receiver takes the pieces before, never on the
+  page; the run's own memory is not touched. Its cost is in Measurements. A program writes no NaN of its own:
+  qc-pass's shares of a cell with no count are 0 / 0, a gene's mean of no cell is a sum over 0 cells, and a kernel
+  copies a NaN it reads as it is.
+- *Where a value is read.* No reader makes a NaN quiet. A pass over every decoded float array, or a test in a loop
+  that already reads each value, would cost every dataset, most of which hold no NaN (Measurements); the hand-out
+  pays only for what a computation makes.
+- *det-math.* `pow`'s `(x − x) / (x − x)` and the `x − x` of `sin` and `cos` at an infinity answer the quiet NaN, as
+  the logarithms already did: the page's statistics call det-math outside the engine.
+- *The constant.* A module that writes the NaN in a hot function holds it in a constant of its own
+  (`const QUIET_NAN = NaN`). In V8 a function that reads the global `NaN`, even on a path it never takes, ran slower:
+  `sin` by 12 % in Node, a loop of shares that never took the branch 3.7 times in Chromium; with a module's constant
+  each ran as fast as without the read. A constant imported from another module was as slow as the global, so each
+  module has its own.
+- *graph-eigen.* A segment of one vertex with no edge and no weight of its own has strength 0, and its trivial vector
+  is `0 · 1/√0`, 0 · ∞: a NaN. `graph-order` puts such a vertex in no segment (a graph of weights has no weight of 0,
+  `graph-input`), so no run makes that segment; one example of the program did. The example leaves that vertex out of
+  every segment, as `graph-order` does, and the examples' maker refuses a component of one vertex with nothing.
+- *Held by tests.* `compareProgram` (`tests/helpers/compare-program.mjs`, `assertQuietNaNs`) holds every NaN of every
+  output of each program's examples to the quiet NaN, `compute-kernel-examples` every NaN of each method kernel's
+  elements (made on the page, where the literal is written), and `numerics-det-math` each NaN det-math answers. The
+  examples of `latent-columns` and `rows-gather` copy NaNs of every sign and payload (the negative NaN, R's NA,
+  another payload, a signalling NaN of either sign), so the determinism specs compare their bytes in the three
+  engines: on the engine before the hand-out, Chromium's differ from Firefox's (Measurements).
+
 #### The perplexity search, one home; the local inverse Simpson index
 
 **The perplexity's search, one home; the local inverse Simpson index (`lisi`).**
@@ -302,8 +365,7 @@ values whose squares float32 holds exactly: the two searches find the same bits)
 `PERPLEXITY_SEARCHES`, each a reference's own:
 
 - `openTSNE`: 200 evaluations at most, 1e-8, Newton's step inside the bisection's bracket (t-SNE, unchanged; its
-  recipe records `perplexity_steps` and `perplexity_tolerance` from this row, which was `PERPLEXITY_BISECTION` in
-  `neighbor-weights.js`).
+  recipe records `perplexity_steps` and `perplexity_tolerance` from this row).
 - `harmony`: scib's `compute_simpson` (MIT, read): from 1, doubled or halved until bracketed, then bisected, to
   1e-5 or 51 evaluations (the first and 50 more), no Newton step. Taking Newton's step here would land on another `β`
   within the tolerance and part from harmony's numbers by up to what the tolerance allows; scib's own steps keep the
@@ -390,7 +452,7 @@ t-SNE, ForceAtlas2 and the embedding density stand on four pieces built
 before them: measurements of each method's prototype, which set the methods'
 constants and bars; `sin` and `cos` of the library's own and a fast Fourier
 transform with the convolution on a grid (t-SNE's repulsion, the density);
-the space tree and its Barnes–Hut sums (ForceAtlas2's repulsion); and the
+the space tree and its Barnes-Hut sums (ForceAtlas2's repulsion); and the
 references the three are validated against. This part records those four.
 
 ##### What was measured before the code
@@ -529,7 +591,7 @@ comparison runs across gangs, transports and engines.
 - **No plain 2D or 3D spectrum** is kept beside the passes: a spectrum laid
   out row-major has no caller.
 
-##### The space tree and its Barnes–Hut sums
+##### The space tree and its Barnes-Hut sums
 
 ForceAtlas2's repulsion pushes every pair of cells apart,
 `k_r (deg_i + 1)(deg_j + 1) / d`: n² terms an iteration summed directly. The
@@ -561,8 +623,20 @@ program whose examples the comparison runs).
   counts give, which reach every unit as its call's arguments (`nodesOfRange`);
   a node that ends past its range lies in that range's own `levels` slots at
   the front, and those nodes nest, one a level, so one unit sums the front at
-  the end (`sumTopNodes`). `2 · rows + 64 · levels` slots hold any tree, a bound
-  proved and tested; no array is sized by a count that could be wrong.
+  the end (`sumTopNodes`).
+- **The room is a node for every two points, and a tree that needs more takes
+  larger leaves.** `2 · rows` nodes hold any tree, and trees of cells take a
+  tenth of that: 0.19 to 0.25 nodes a point. Handed over, every worker holds the
+  nodes, so the room is half a node a point (512 more for small sets; `nodesRoom`).
+  The count comes before a node is written: where it is over the room, the nodes
+  are counted again with leaves twice as large (`buildTree`). On each level the
+  inner nodes lie apart, each of more points than a leaf holds, so larger leaves
+  end in a tree that fits, however the points lie (`treeNodesMost`, tested), and
+  the work states how many counts that is at most. The nearest a search answers do
+  not follow the leaves; a sum over larger leaves is nearer the exact one.
+- **A tree that is searched weighs nothing.** Only a tree that is summed over
+  (`weighed`) has its points' masses, its nodes' sums and 64-bit points; the
+  search reads links, boxes and 32-bit points, the positions' own type.
 - **A walk with no stack** (`barnesHutSums`). Each node links to its first
   child and to the node after its subtree; the walk goes down, or past.
 - **θ on the cell side, and never for a node that holds the point.** A node
@@ -639,10 +713,15 @@ program whose examples the comparison runs).
 | 2026-12-03 | Stockham, not an in-place digit-reversed Cooley–Tukey | No permutation pass; every pass reads at a stride and writes in order; one code for a sequence and a block of columns. The cost is a second buffer the caller hands | Cooley–Tukey with a digit reversal |
 | 2026-12-03 | The convolution's transpose is done in the reads, and each item writes one range after the previous item's | A unit's writes are one range on either transport, and the handed-over transport sends whole ranges | Transposing in the writes |
 | 2026-12-03 | A narrow kernel pads by its radius, not by the grid | 144³ instead of 256³ for the 3D density at 128 points and a radius of 12: 8.4 times less memory | Padding to twice the grid |
-| 2026-12-03 | The space tree's nodes lie at places counted per range of the order, in a bound proved for any tree | A unit must declare what it writes before it runs, and a pool sized from a count can be wrong (a prototype's was, and cycled) | A pool sized from the data |
+| 2026-12-03 | The space tree's nodes lie at places counted per range of the order | A unit must declare what it writes before it runs, and a pool written before it is known to fit can overflow (a prototype's did, and cycled) | A pool sized from the data |
 | 2026-12-03 | θ is on the cell side, and a node that holds the point never stands for it | Past `1/√2` (2D) or `1/√3` (3D) the size rule alone lets a point push itself through its own cell | θ on the size alone |
 | 2026-12-03 | Leaves of at most 16 points | The fastest at every dimension and θ measured (2–5% under 8, 6–11% under 4), half 8's nodes, the same error | Leaves of 4 or 8 |
 | 2026-12-03 | An integer handed as a call's argument is made an integer at entry (`\| 0`) | An argument list that holds a coordinate keeps every element a double; the walk indexed with doubles took 692 ms a snapshot on one member, 354 ms with integers | |
+| 2026-12-23 | Half a node a point is the room for a space tree's nodes, counted before any is written; one that needs more is counted again with leaves twice as large. A searched tree has no masses and no sums, and its points and boxes are 32-bit | The room was two nodes a point, which any tree fits: 160 bytes a cell in 2D with the boxes, on every worker where no memory is shared, for trees that fill a tenth of it | Two nodes a point; a box tree cut at fixed runs of the order (no count at all, the same answers, and 1.2 to 2.4 times slower for the 6 nearest) |
+| 2026-12-23 | The median of a walk's values is counted by the workers that hold them, by the bits that still tell the middle ones apart; the answer is the two values a sort would put there | Selected in one array, the distances to the 30 nearest of 1.14 million cells took one worker 0.45 s while 13 waited, a third of the run, and without shared memory every one of them had to be sent there | A histogram of equal steps between the least and the greatest (how many calls it takes depends on the values: a far cell leaves the rest in one step); a sample's median (another number than the reference's) |
+| 2026-12-20 | det-math's NaN answers are the literal NaN, never the NaN an invalid operation makes; each module that writes the NaN in a hot function holds it in a constant of its own | On x86 the NaN of 0 / 0 is negative, and each engine stores it as made or as the quiet NaN by how far it has compiled the code; the page's statistics call det-math outside the engine, where no hand-out makes their NaN quiet | The global `NaN` in a hot function, or a NaN constant imported from another module |
+| 2026-12-21 | Every NaN of a float output is the quiet NaN in every engine, made as the gang's first member copies each piece it hands out (`engine/handoff.js` `outputPiece`) and by `runInline` as it returns; no program writes a NaN of its own (the owner's decision) | A result is its bytes (the witness's digests, a kept store's sums), and a NaN's bits differed between engines: an invalid operation's on x86, and a file's (numpy's negative NaN, R's NA) copied by a kernel, kept by Chromium and made quiet by Firefox. One place, in a worker, piece by piece as the receiver takes them, pays only for what a computation makes (Measurements) | A NaN a file holds kept as read, its bits a documented limit (the earlier decision); the literal NaN written in each program where a number has none (qc-pass's sums of a cell with no count: Firefox +1.3 % by cells, and a file's NaN still passed through; Tried and reverted); the arena's outputs made quiet before the first piece goes, which makes the first piece wait for the whole pass; a pass over every decoded float array, or a test in the readers' loops |
+| 2026-12-23 | A logged value kept as float32 is made by a table's logarithm whose bounds round to one float32, else by `log1p` (`log1pFloat32`); every place that rounded `log1p` to a float32 calls it | Every run on raw counts logs each stored entry, and det-math's `log1p` writes a double and reads its high word back three times: it was a third of the workers' time in a gene signature and in differential expression of a dataset of counts. The result is the same bits by proof, not by trial: what `1 + x` loses (2^−53), what `t` loses (2^−53), the polynomial's rest (5.8e-16), the table's logarithm (1.1e-16) and two sums come to under 1.1e-15, of a logarithm of 0.0155 or more, so to a relative 1e-13; `log1p` is within one unit in the last place; both lie inside 1 ∓ 2^−40, nine times as wide, and where its two ends round to one float32 all between them do. The comparison of every float32 and of every border of rounding found none that differs (Measurements) | The mantissa by a multiplication in `log1p` itself (the same bits, a third faster); a table of each cell's first counts (as fast, and 16 bytes a cell in every worker); a WebAssembly kernel (two copies of the arithmetic to keep) |
 
 #### limma, TMM and log-CPM in `numerics/linear-models/`
 
@@ -675,6 +754,8 @@ runs, so times carry that noise; digests and counts do not.
 | The expression transform, det-math's `log1p` against `Math`'s (normalised counts, every whole count to 2^24, float32 values in three ranges) | 0 of 76,777,216 float32 outputs differ, in Chromium, Firefox and WebKit |
 | One digest of det-math's own outputs (50 million values) | the same in the three engines |
 | Cost of `log1p`, ns a call, det-math / `Math` | Chromium 21.6 / 12.5, Firefox 41.3 / 18.8, WebKit 18.0 / 9.9: a transformed block of a billion values costs about 10 s more CPU, spread over the workers |
+| `log1pFloat32` against `fround(log1p)` (2026-12-23) | 0 of 1,895,010,197 differ: each of the 1,124,073,472 finite float32 values from 1/64 up; the five doubles around each border between two neighbouring float32 logarithms from 0.0155 to 88.73; each count to 600 in a cell of each total to 60,000 at seven targets, the factor a float32 as the app makes it. In Chromium, Firefox and WebKit 12,000,000 each, 0 differ |
+| Cost of a logged count, ns a call, `fround(log1p)` / `log1pFloat32` / `Math` (Xeon Gold 6142, 2026-12-23, the median of 8) | Chromium 59.6 / 22.7 / 28.1, Firefox 67.0 / 44.5 / 30.0, WebKit 53.5 / 14.0 / 42.0 |
 
 `Math` against det-math, float64, inputs that differ of 10 million each:
 
@@ -722,9 +803,9 @@ phase's work, measured in Chromium, {ref}`compute-record-engine`):
 
 | Program | Phase: ns a count, shared / handed over |
 | --- | --- |
-| `neighbor-weights` (kernel `umap`) | `sigma` 810 / 920, `inCount` 6.5 / 7.9, `inFill` 4.2 / 7.7, `degree` 95 / 100, `fill` 100 / 200, `distances` 23 / 30 |
+| `neighbor-weights` (kernel `umap`) | `sigma` 950 / 1,500, `inCount` 6.5 / 7.9, `inFill` 4.2 / 7.7, `degree` 95 / 100, `fill` 100 / 200, `distances` 23 / 30 |
 | `latent-start` (the start of UMAP, t-SNE and ForceAtlas2) | `sums` and `centre` 5.6 / 6, `moments` 3.2 / 3.7, `solve` 98 / 110, `project` 8.7 / 11 |
-| `umap-layout` | `epoch` 76 / 110 |
+| `umap-layout` | `epoch` 120 / 200 |
 | `leiden` | `finish` 11 / 11; `iterate` by the resolutions run at once ({ref}`compute-record-clustering-scores`) |
 | `neighbor-search`, `neighbor-exact` | {ref}`compute-record-neighbors` |
 
@@ -739,9 +820,33 @@ so it has no rate of its own and is priced at the sums'. In the same runs `momen
 2.6 shared and 2.8 handed, `project` 3.5 and 4.5, `solve` 132 and 64 on one worker: each
 step's price within 2 times its time, so those stay.
 
-Counts for the two programs that read a graph use the entries the run
-declares room for; a stored graph of exact length is underpriced by about
-14% until its first run.
+**A graph's entries are counted as it is expected to hold them.** Two cells
+that list each other share one edge, so a graph of `n · k` listed neighbours
+holds fewer than its room for `2 · n · k`: 0.75 to 0.81 of it at k 14, 0.74 to
+0.80 at 29 and 0.73 to 0.77 at 89 (the PBMC, Pancreas, Lung (He), Suo).
+`neighbor-weights` says 0.76 (`expected` of its `indices` and `data`), so a
+layout, a clustering or an order made in the same run is priced at the graph it
+will read, as one that reads a stored graph is at its exact length. The rates
+measured on a graph made in the same run are of such counts (`tsne-layout`,
+`graph-order`, `graph-trim`, `shortest-paths`).
+
+**The time of an epoch is the machine's, not the dataset's.** One worker's
+nanoseconds for an entry the graph holds, of a gang of 14 on eight cores of an
+EPYC 9745 (Chromium, 2026-12-22, median of three runs, the gang's crowding
+taken out):
+
+| | The PBMC, 11,769 cells | Lung (He), 71,650 | Suo, 560,646 |
+| --- | --- | --- | --- |
+| Shared memory | 120 | 122 | 129 |
+| Handed over | 167 | 180 | 219 |
+
+The graph of 10,000 cells copied side by side to 56 times its size, so that
+every cell's work is the same, takes 1.2 times as long an entry (Node, one
+thread, on the EPYC and on a Xeon alike): what the processor's cache costs. A Xeon Gold 6248R takes 190
+to 260, and an M1 Pro took about 70 shared and 125 handed over. The rates stated
+lie between them: no one number is within a factor of 1.5 of all three. Handed
+over, an entry also grows with the cells, whose positions every worker is sent
+after each epoch.
 
 **The weights, validated.** Against umap-learn 0.5.12's
 `fuzzy_simplicial_set` on the same lists (240 cells, 18 copies of one cell):
@@ -1016,12 +1121,149 @@ against 55.9–60.4 ms: no stack, the size tested before the containment, slots
 read by literal offsets, integer indices) and the build slower (35.2–36.5
 against 21.1–22.8: the comparison sort and each row's place, which the prototype
 never needed). Handed over (load 15.8–16.7): 2D 86.9 + 87.3 ms, 3D 83.4 + 124.8
-ms. The rates (`TREE_RATES`) are the means of 2D and 3D above. With its
+ms. The rates (`TREE_RATES`) are the means of 2D and 3D above on shared memory;
+handed over, of ForceAtlas2's own runs ({doc}`18_embeddings`). With its
 arguments as doubles the walk on one member took 692 ms a snapshot; the same
 function on plain arrays with integer arguments about 330 ms and with doubles
 890–906 ms; one shared arena, separate shared buffers and plain arrays all
 walked in 306–323 ms, so the arena was not the cause. With `| 0` at entry the
 walk took 354 ms on one member and 40 ms on 8 workers (from 94).
+
+#### A NaN in an output
+
+How a NaN lands in a `Float64Array`, by how it was made, in Playwright's Chromium, Firefox and WebKit on an AMD EPYC
+9745 (x86): at a function's first call and after 200,000 calls, in a page and in a worker alike ("negative" is
+`0xfff8000000000000`, "quiet" `0x7ff8000000000000`; a `Float32Array` alike, `0xffc00000` and `0x7fc00000`):
+
+| Made by | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| 0 / 0, and (0 / 0) · 100 | negative, negative | quiet, negative | negative, negative |
+| the literal `NaN`, `Number.NaN`, `z < 1 ? NaN : z` | quiet, quiet | quiet, quiet | quiet, quiet |
+| `Math.sqrt(-1)` | negative, negative | negative, negative | negative, negative |
+| `Infinity - Infinity` | negative, quiet | negative, quiet | negative, negative |
+
+The gate's two differences, read bit by bit: qc-pass's "no cell" `meanCounts` and `pctDropout` (five genes, each 0 /
+0) were five negative NaN in Chromium and WebKit and, in Firefox, two quiet then three negative, in both passes (one
+worker and eight): the first row of the table, within one loop. graph-eigen's "each segment its own pairs" `vectors`
+(1,047 float32) differed in one element, the first column of vertex 109 (the segment of one vertex with nothing):
+`0xffc00000` in Chromium, `0x7fc00000` in Firefox and WebKit; no finite element differed. A third, latent: qc-pass's
+"a shuffled scope, an empty cell" shares of its empty cell were negative in all three, alike by the chance of their
+tiers. In Node, over every program's examples (337 runs, each kernel's examples with its WebAssembly twin), the 83
+method kernel examples and the 18,211 analysis values (1,150 NaN): before, graph-eigen's one element, qc-pass's
+`pctTop0` to `pctTop3`, `pctFamily0`, `meanCounts` and `pctDropout`, and the three columns qc-metrics takes from it
+were the negative NaN; after, every NaN is the quiet NaN. After, in the three engines, no output of either program
+differs.
+
+With NaNs of every sign and payload in the examples of `latent-columns` and `rows-gather` (the negative NaN, R's NA,
+another payload, a signalling NaN of either sign), on the engine before the hand-out: Chromium's `latent` and `rows`
+differed from Firefox's, its `rows` from WebKit's, and in WebKit `latent-columns` gave other bytes on one worker than
+on eight; in Node, `compareProgram` found `0xffc00000` in `latent` and `0xfff8000000000000` in `rows`. With the
+hand-out, the three engines give one result on shared memory and on handed-over buffers.
+
+What the hand-out costs: a worker sends one array to the page over a port, its pieces made by `outputPiece` or
+copied as they are, the two interleaved in one page (31 rounds after 3 warm ones; the median of each round's
+difference, its quartiles in brackets; ms; Firefox's and WebKit's clocks count whole milliseconds here):
+
+| Array | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| float32, 10,000,000, no NaN | +4.8 [1.7, 5.8] | +6 [4, 7] | +3 [0, 4] |
+| float32, 10,000,000, one in seven a NaN | +19.8 [17.4, 20.4] | +17 [16, 19] | +16 [16, 18] |
+| float64, 5,000,000, no NaN | +0.4 [−2.5, 3.0] | +2 [1, 4] | +1 [0, 1] |
+| float64, 5,000,000, one in seven a NaN | +8.7 [6.0, 9.1] | +7 [6, 10] | +7 [6, 8] |
+
+As copied, such an array takes 5 to 11 ms from the worker to the page in Chromium and WebKit and 37 to 44 ms in
+Firefox. About half a nanosecond a float32 value and a quarter of one a float64 value with no NaN, and 1.5 to 2 a
+value where NaNs lie scattered: a branch the processor cannot foretell.
+
+A NaN a file holds, read from a typed array and stored again (the same machine and counts of calls; "as read" is the
+negative NaN, and alike a NaN with a payload, `0x7ff8000000000001`, and a signalling one, `0x7ff0000000000001`):
+
+| Passed on as | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| a copy, `· 1`, `+ 0.5` (float64 and float32) | as read, as read | quiet, quiet | quiet, as read |
+| `TypedArray.prototype.set` | as read, as read | as read, as read | as read, as read |
+
+What making such a NaN quiet would cost, ms per 100 M values (100 chunks of 1,000,000, one value in 100,003 the
+negative NaN; medians of 21 rounds of each round's paired difference; the same machine, loaded). A pass of its own
+over a reader's zero-copy view (`if (x !== x) v[i] = QUIET_NAN`), where HDF5, Zarr and R values become typed
+arrays:
+
+| | Node | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- |
+| the pass, float32 / float64 | 110 / 109 | 62 / 60 | 89 / 71 | 50 / 42 |
+| for scale: inflating float32 / copying it | 984 / 11 | 835 / 10 | 680 / 11 | 1,068 / 10 |
+
+A test added to a loop that already reads each value (the matrix pass's canonical entries, a dense matrix's pass
+block, the obs and obsm fills, R's byte swap), in one or two forms each, cost from nothing to 39 % of that loop by engine
+and form, and no form was free in all three engines; identical hot loops differed by up to 18 % between two copies
+of the code, so in these loops code layout and tier decisions weigh as much as the work. At the output, only a
+numeric column of the computed store (`ValueFacts.add`) reads its values one by one; arrays, frames, sparse
+matrices and `uns` values are stored with no value read.
+
+What the quiet NaN costs. det-math's functions, before and after, 2^21 calls each (ms): in Node, medians of five
+pairs of medians of 9, `exp` 50.7 against 50.7, `log1p` 86.4 against 86.2, `pow` 232.6 against 232.6, `sin` 46.3
+against 46.6, `cos` 46.4 against 46.5, and `log`, `log2`, `log10`, `expm1` and `cbrt` within 0.3 %; in the browsers,
+medians of 5:
+
+| Function | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| `exp` | 54.7 → 54.4 | 49.0 → 48.8 | 32.1 → 32.3 |
+| `log1p` | 87.7 → 87.8 | 77.1 → 76.9 | 72.0 → 72.0 |
+| `pow` | 229.4 → 229.7 | 309.8 → 309.1 | 216.2 → 216.0 |
+| `sin` | 42.3 → 42.5 | 59.5 → 56.5 | 21.1 → 20.9 |
+| `cos` | 42.3 → 42.5 | 59.1 → 56.5 | 25.1 → 24.9 |
+
+With the global `NaN` in `sin` and `cos` instead of the constant, Node took 41.7 ms against 37.3 for `sin` (medians
+of 7); `Number.NaN` 38.1, a constant imported from another module 41.8, the module's own constant 37.6.
+
+A loop of 2,000,000 shares (`part / whole · 100`, ms, medians of 5), as it was and with a branch that answers 0 / 0
+as the quiet NaN, written as the global `NaN` or as the module's constant, by the share of rows with no count,
+scattered at random:
+
+| Rows of no count | Chromium: as it was / global / constant | Firefox | WebKit |
+| --- | --- | --- | --- |
+| 0 | 2.30 / 8.44 / 2.36 | 2.32 / 2.32 / 2.44 | 2.30 / 2.32 / 2.34 |
+| 0.5 % | 2.29 / 2.49 / 2.49 | 2.34 / 2.42 / 2.54 | 2.30 / 2.36 / 2.34 |
+| 14 % | 2.27 / 5.19 / 5.19 | 2.34 / 4.60 / 5.04 | 2.30 / 3.94 / 4.46 |
+
+Before the hand-out, qc-pass wrote the quiet NaN into the sums it divides, where a cell's largest values are summed,
+and the loop that divides stayed as it was (Tried and reverted). In the browsers, 400,000 cells, shares of the top 1, 2, 5 and 50 and two families, on an EPYC 9745, the paired difference of
+a run by cells / by genes (one in seven: 11 rounds; none: 7, and Firefox against the rewrite 21):
+
+| Cells of no count | Against | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- |
+| one in seven | the NaN as 0 / 0 makes it | +1.6 % / −0.7 % | +1.3 % / +0.5 % | −2.4 % / 0.0 % |
+| one in seven | the shares written again afterwards | −2.3 % / −1.2 % | +0.7 % / −0.6 % | −1.4 % / −0.1 % |
+| none | the shares written again afterwards | −1.8 % / +1.0 % | −0.4 % / +1.4 % | +1.8 % / −1.4 % |
+
+Only Firefox's +1.3 % (2 to 3 ms) has both quartiles above 0 among the costs.
+
+The form before it wrote the empty cells' shares again after the loops that divide, at scope rows the loop over the
+rows noted. That form against the NaN as 0 / 0 makes it, one thread in Node on an EPYC 9745 (the same matrices; 15
+rounds, each version in a process of its own, each round's figure the median of 11 runs; "paired" is the median of
+each round's difference; "the rewrite" is the pass that wrote the shares again, timed inside the phase in a copy of
+its own):
+
+| Cells of no count | By cells: the run | paired | the rewrite | By genes: the run | paired | the rewrite |
+| --- | --- | --- | --- | --- | --- | --- |
+| one in seven (12 genes) | 178.3 → 179.3 | +0.6 % | 0.84 | 105.8 → 108.4 | +1.9 % | 0.85 |
+| one in 200 (30 genes) | 398.4 → 398.8 | −0.2 % | 0.21 | 156.2 → 155.8 | −0.3 % | 0.21 |
+| none (60 genes) | 1,340.6 → 1,338.2 | +0.3 % | not run | 466.0 → 467.8 | +0.3 % | not run |
+
+In the browsers, the same matrices, each version in a module worker of its own (15 rounds, each the median of five
+runs after a warm one, the cases' order turned each round; by cells / by genes, ms, then the paired difference):
+
+| Cells of no count | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| one in seven | 186.1 → 186.6, +0.2 % / 111.2 → 111.9, +1.1 % | 200.4 → 200.5, −0.2 % / 115.7 → 117.6, +2.1 % | 163.7 → 167.9, +0.7 % / 145.4 → 152.7, +0.5 % |
+| one in 200 | 409.8 → 409.6, −0.1 % / 152.8 → 151.1, −1.0 % | 420.3 → 419.4, −0.2 % / 159.7 → 158.9, −0.6 % | 310.2 → 315.7, −0.5 % / 181.0 → 186.2, +0.7 % |
+| none | 1,298.5 → 1,296.2, +0.6 % / 425.7 → 423.2, −0.3 % | 1,322.2 → 1,321.3, +0.7 % / 453.3 → 452.3, −0.1 % | 894.5 → 893.3, −0.2 % / 385.2 → 395.1, +1.2 % |
+| the rewrite, one in seven | 0.75 / 0.77 ms | 1.88 / 1.86 ms | 1.14 / 1.16 ms |
+
+A run's median moves by about 2 % from one round to the next here, so only a paired difference whose quartiles are
+both above 0 is a cost: with one cell in seven of no count, by genes, Firefox's 2.4 ms (quartiles +1.5 and +4.1) and
+Node's 2.0 ms (+1.8 and +3.2). The rest is within the noise. The first form of the fix found those cells by reading
+every cell's total again after the medians, and cost Firefox 1.4 to 3.3 % at one in seven (Tried and reverted).
 
 ### Tried and reverted
 
@@ -1047,6 +1289,13 @@ walk took 354 ms on one member and 40 ms on 8 workers (from 94).
 | A merge sort over units, and a Karras-style tree with a node at each split | Each round of merges sends the whole order on handed-over buffers, and finding a node's first split costs a search a position |
 | The walk with the node's places as named module constants | The same bits, 10% slower in V8 (a function reads a module's `const` through its scope); the hot loop writes the places as numbers, with a comment naming them |
 | Testing "does the node hold the point" before the size | The same bits, about 15% slower (402 against 351 ms on one thread, 2D θ 1.2) |
+| A branch in qc-pass's loops that divide (a share of 0 / 0 answered as the quiet NaN) | With one cell in seven of no count, scattered, the place phase 4.0 ms slower by cells (58.8 against 54.8 ms, Node) |
+| The shares of a cell with no count written in the rows' loop that counts it, the loops that divide run before it | 6.4 ms slower there (61.2 ms) |
+| The shares of the cells with no count written again after the medians, those cells found by a second read of every cell's total | That read was most of the cost: with one cell in seven of no count, Firefox 1.4 to 3.3 % slower (its rewrite 3.1 ms, against 1.9 ms now), the others 0.7 to 2.0 %; the loop over the rows notes those cells instead |
+| The shares of the cells with no count written again after the loops that divide, at scope rows the loop over the rows noted in the medians' scratch | A pass of its own over scattered cells, 0.75 to 1.9 ms with one cell in seven; written where the sums are made there is no pass, and such a cell's sums are not made at all |
+| qc-pass's quiet NaN written where a cell's largest values are summed and where its families' logarithms are taken, and a gene's mean and dropout of no cell answered by a test of the count | The hand-out makes every output's NaN quiet in one place, a file's NaN too, which no program's own NaN reached; this cost Firefox +1.3 % by cells with one cell in seven of no count (Measurements) |
+| A cell's shares divided by the quiet NaN where it has no count, so that none is written again | WebKit 4.3 % slower by cells where no cell lacks a count, the commonest case, and Firefox 2.5 to 3.3 % slower with one in seven |
+| The global `NaN` written in a hot function, or a NaN constant imported from another module | `sin` 12 % slower in Node; a loop of shares that never took the branch 3.7 times slower in Chromium (Measurements) |
 
 #### limma, TMM and log-CPM in `numerics/linear-models/`
 
@@ -1155,6 +1404,14 @@ degrees of freedom) is not replicated: such fits keep `fitFDist`, as before.
 None: correctly rounded for every double. Agreement with scikit-learn's bits rests on the platform
 that made the reference rounding its logarithm correctly, as Apple's did on every value checked.
 
+#### A NaN in an output
+
+- **A NaN's sign and payload are not kept.** Every NaN of an output is the quiet NaN, so R's NA comes back from every
+  browser as NaN: R's `is.na()` finds it, as it finds every NaN, and `is.nan()` is then `TRUE` where it is `FALSE`
+  for R's NA. A value missing in a file and a value that has none in a result are one NaN in a result.
+- `compareProgram` and the kernel examples' test see a NaN made by an operation only on x86 (arm64's is positive);
+  the NaNs the examples of `latent-columns` and `rows-gather` copy are seen on every machine.
+
 ### Where the code and tests live
 
 | What | Code | Tests |
@@ -1162,7 +1419,7 @@ that made the reference rounding its logarithm correctly, as Apple's did on ever
 | The elementary functions | `numerics/det-math.js` | `numerics-det-math` (reference vectors from `scripts/generate-det-math-reference.mjs`; truth in integers, `tests/helpers/exact-functions.mjs`) |
 | The eigen solver, the QR decomposition | `numerics/linalg/sym-eigen.js`, `householder-qr.js` | `numerics-linalg` |
 | The special functions | `numerics/special.js` | `numerics-special` (SciPy reference from `scripts/generate-special-reference.py`; R's own values written in the test) |
-| Order statistics | `numerics/order-stats.js` | `numerics-order-stats` |
+| Order statistics | `numerics/order-stats.js`, `numerics/programs/walk-median.js` | `numerics-order-stats` |
 | The local regression | `numerics/loess.js` | `numerics-loess` (`tests/fixtures/numerics/loess-reference.json`, from `scripts/generate-loess-reference.py`) |
 | The expression transform's arithmetic | `numerics/expression-values.js`; `data/expression-transform.js` (the setting) | `expression-transform` (and `scripts/measure-transform-inline.mjs` over every count) |
 | The graph's weights | `numerics/programs/neighbor-weights.js`, `graph-input.js` | `numerics-graph` (fixture `tests/fixtures/numerics/graph-reference.json`, from `scripts/generate-numerics-fixtures.py`) |
@@ -1170,6 +1427,7 @@ that made the reference rounding its logarithm correctly, as Apple's did on ever
 | Leiden | `numerics/programs/leiden.js` | `numerics-leiden` (`tests/helpers/cluster-quality.mjs`) |
 | Every program, every executor | `numerics/programs/index.js` (`loadProgram`, `loadPrograms`) | `numerics-programs` (each program's first example under the cut that leads each way it is read, and the program's first cut held resident), `numerics-programs-sweep` (every other example and cut); browser `compute-determinism-programs-*.spec` with `node scripts/compare-determinism.mjs` |
 | `sin`, `cos` | `numerics/det-math.js` (`sin`, `cos`, `sinOfReduced`, `cosOfReduced`); `scripts/generate-det-math-reference.mjs` | `numerics-det-math` |
+| A NaN in an output | `numerics/engine/handoff.js` (`outputPiece`, `quietNaNs`), its calls in `engine/member.js` and `engine/inline.js`; `numerics/det-math.js` (`QUIET_NAN`) | `tests/helpers/compare-program.mjs` (`assertQuietNaNs`, for every program's examples; `latent-columns` and `rows-gather` hold NaNs of every sign and payload), `compute-kernel-examples`, `numerics-det-math`; browser `compute-determinism-programs-*.spec` with `node scripts/compare-determinism.mjs` |
 | The FFT, the convolution | `numerics/fft.js`, `numerics/programs/grid-convolution.js` | `numerics-fft`; the program `grid-convolution`'s examples in `numerics-programs` and browser `compute-determinism-*.spec` |
 | The space tree | `numerics/space-tree.js`, `numerics/programs/space-tree.js` | `numerics-space-tree`; the program `space-tree`'s examples in `numerics-programs` and browser `compute-determinism-*.spec` |
 
@@ -1177,6 +1435,6 @@ that made the reference rounding its logarithm correctly, as Apple's did on ever
 
 | What | Code | Tests |
 | --- | --- | --- |
-| Linear models | `numerics/linear-models/` (`limma.js`, `edger.js`, `limma-trend.js`), `numerics/numeric-order.js` (`ascendingOrderInto`, `ranksWithTies`) | `numerics-linear-models`, the R-pinned pseudobulk tests |
+| Linear models | `numerics/linear-models/` (`limma.js`, `block-correlation.js`, `edger.js`, `limma-trend.js`), `numerics/numeric-order.js` (`ascendingOrderInto`, `ranksWithTies`) | `numerics-linear-models`, the R-pinned pseudobulk tests |
 | The perplexity search and LISI | `numerics/perplexity.js`, `numerics/programs/lisi.js`, `numerics/programs/neighbor-weights.js` | `numerics-graph`, `numerics-graph-references`, `numerics-programs` |
 

@@ -27,8 +27,10 @@ Developer work should aim to improve one without catastrophically harming the ot
 
 1) **Converting the expression matrix** to CSC float32 (a full copy of its
    stored values).
-2) **Compressing chunks**: both containers compress chunks on every core. An
-   `.h5ad`'s numeric chunks are deflated by a thread pool and stored with
+2) **Compressing chunks**: both containers compress chunks on several cores.
+   An `.h5ad`'s numeric chunks are deflated by a pool of a thread for each CPU
+   the process may use (`usable_cpu_count` in `_scratch.py`: a Slurm job's or
+   a container's cores, never the whole machine's) and stored with
    HDF5's direct chunk write (`_write_chunks_in_parallel` in `_store.py`),
    because HDF5's own filters compress one chunk after the other on the
    calling thread.
@@ -50,9 +52,9 @@ Developer work should aim to improve one without catastrophically harming the ot
 
 ## Server performance
 
-The Python server computes nothing per request: it answers
-range requests with the store's bytes from disk, on a threaded HTTP/1.1 server
-with keep-alive connections. The reading — and so the performance — is the web
+The Python server answers range requests on a threaded HTTP/1.1 server with
+keep-alive connections: with the bytes on disk of a store in priority order, and
+of any other with chunks made from it (`src/cellucid/_served_store.py`). The reading — and so the performance — is the web
 app's readers (`cellucid/assets/js/data/anndata-file-source.js`,
 `data/anndata/`, `base-anndata-adapter.js`). Formats read with range requests
 (AnnData, MuData, Loom, 10x) transfer only what a view needs; an R object or a
@@ -76,8 +78,8 @@ What decides the cost:
 Over localhost a local `.h5ad` opens in well under a second and its genes
 follow once the gene index is built in the background, which takes seconds
 (the browser measures a localhost link as fast as a disk); the same object in
-memory is first written as a temporary CSC `.h5ad`. The timings of a 562k-cell
-× 8,192-gene file are in
+memory is served as a store, its snapshot laid out in the background. The
+timings of a 562k-cell × 8,192-gene file are in
 {doc}`/user_guide/web_app/p_developer_docs/26_decisions_served_store_and_widgets`
 (Measurements).
 
@@ -180,9 +182,9 @@ Fix:
 ### Symptom: “The server uses too much memory”
 
 Likely causes:
-- an in-memory object is written to a temporary CSC `.h5ad` or `.h5mu` (a copy of its matrices),
-- caches storing large arrays.
+- an in-memory object is held in the kernel beside its snapshot (memory-mapped files on disk, whose pages count while they are read),
+- the store's cache of the chunks it makes (`cache_bytes`, a 64th of the memory by default).
 
 Fix:
 - serve a path rather than an in-memory object for large datasets,
-- reduce gene interactions, or restart kernel to clear caches after exploration.
+- lower `cache_bytes` (`--cache-bytes`; 0 keeps nothing), or stop viewers you no longer use.

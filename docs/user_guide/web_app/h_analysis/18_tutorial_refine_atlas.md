@@ -3,7 +3,7 @@
 **Audience:** anyone who has an atlas with cell types and wants to refine it
 in place, without leaving the browser
 **Time:** about 15 minutes in Chrome, most of it the doublets run
-**What you’ll do:** open the Suo atlas (561,947 cells) from a folder on your
+**What you’ll do:** open the Suo atlas (560,646 cells) from a folder on your
 computer, sub-cluster one cell type by drawing a line across it, check every
 sample for doublets, save both into the folder the atlas was opened from, and
 read the result in scanpy and in R
@@ -13,7 +13,7 @@ read the result in scanpy and in R
   a folder of this computer; in
   Firefox and Safari every step works the same and the last saves a copy
   instead ({ref}`tutorial-refine-other-browsers`)
-- The Suo atlas as a Zarr folder (step 1, about 235 MB)
+- The Suo atlas as a Zarr folder (step 1, about 590 MB)
 - {doc}`14_compute_methods` explains each method; {ref}`compute-drawing` the
   drawing tools
 
@@ -30,15 +30,15 @@ folder give the same results in every browser.
 % tests/browser/compute-workflow-refine.spec.mjs in each browser engine (the
 % save into the folder in Chromium, the copy in Firefox and WebKit, the second
 % save, scanpy's plots, the packages' applies of the session); each step's time
-% at Suo is held by tests/browser/compute-scale.spec.mjs.
+% at Suo is held to its price by tests/browser/compute-scale.spec.mjs.
 
 :::{admonition} The data
 :class: note
 
 The developing human immune system, from
 [Suo et al. (2022)](https://doi.org/10.1126/science.abo0510), as the sample
-picker's **Suo** sample publishes it: 561,947 cells from 25 samples
-(`sample_ID`), 5,103 genes, 69 cell types (`cell_type`), a latent space
+picker's **Suo** sample publishes it: 560,646 cells from 25 samples
+(`sample_ID`), 1,800 genes, 68 cell types (`cell_type`), a latent space
 (`scanvi`), a neighbor graph and UMAPs in one, two and three dimensions. The
 cells are stored in priority order, so a subsample shows the whole atlas at
 once ({doc}`../b_data_loading/index`).
@@ -60,8 +60,8 @@ In the **Session** panel, under **File or folder**, click **Open…**, then
 **Subsampling** section of the Session panel starts `100% cells` once every cell
 is open; a computer that cannot hold them all opens a subsample, and every
 step below then works on its cells
-({doc}`../b_data_loading/21_subsampled_loading`). Press `2` for the 2D UMAP
-(`X_umap_2d`), and in **Coloring & filtering**, color by `cell_type`.
+({doc}`../b_data_loading/21_subsampled_loading`). The folder opens on its 2D
+UMAP (`X_umap_2d`); in **Coloring & filtering**, color by `cell_type`.
 
 ## 2. Cut a cell type by drawing
 
@@ -121,7 +121,7 @@ Press **Draw on the plot** again (or Escape) to leave drawing.
 ## 3. Check the samples for doublets
 
 A doublet is two cells read as one. Doublets form within a capture, so each
-sample is scored on its own. In **Compute › Quality**, choose **Doublets**.
+sample is scored on its own. In **Compute › Prepare**, choose **Doublets**.
 The line says `Needs a sample field`: a sample field is never guessed.
 Choose `sample_ID` under **Sample field** (the fields named like samples are
 listed first). The line now prices the run, `up to …`: until the run
@@ -130,16 +130,16 @@ has chosen each sample's genes, the most work it can do; press **Run**.
 Each of the 25 samples is scored on its own: its genes selected, its
 principal components found, doublets simulated from pairs of its cells, and
 each cell scored by how many of its nearest neighbors are simulated
-doublets. In Chrome the run takes about three minutes on a computer doing
-nothing else (194 s on the machine the tests run on, ten cores) and up to five
-on a busy one; Firefox and Safari take about twice as long. The
+doublets. In Chrome the run takes about seven minutes on a computer doing
+nothing else (410 s on the machine the tests run on, sixteen cores) and up to
+twenty on a busy one with eight cores; Firefox takes longer. The
 page stays responsive, and the run's progress and **Cancel** are on the row.
 
 It writes `obs['doublet_score']`, `obs['predicted_doublet']` and
 `uns['scrublet']` as scanpy writes them. Color by `doublet_score`: a doublet
 of two cell types sits between them. In **Computed**, open the Doublets
 result. Its numbers say how many cells were scored and how many are called
-doublets (on Suo, 168 of the 561,947, with a threshold found in all 25
+doublets (on Suo, 127 of the 560,646, with a threshold found in all 25
 samples, the same in every browser); its plot, **Doublet scores by sample**, overlays a sample's observed
 and simulated scores with its threshold, and its table has a row a sample:
 its cells, the doublets simulated, the threshold, the cells called and
@@ -153,8 +153,8 @@ the others is worth a second look before the next analysis.
 Doublet scores by sample, with each sample's threshold and rates.
 ```
 
-To keep the doublets out of what follows, color by `predicted_doublet` and
-untick `true` in its legend: the filter hides them in every view and every
+To keep the doublets out of what follows, choose **Use › Hide the flagged cells
+of predicted_doublet** on their row in **Computed**: the filter hides them in every view and every
 analysis.
 
 ## 4. Save into the folder
@@ -162,7 +162,7 @@ analysis.
 Everything so far is in the history and in this browser. To apply it to an
 R or Python object of your own later (step 5), share the session first,
 before the save makes the results the folder's own: **State › Session ›
-Share…**, **Results** and **Intermediates** on **Include**, then **Save
+Save…**, **Results** and **Intermediates** on **Include**, then **Save
 file** (`suo-refine.cellucid-session` below).
 
 To write it into the atlas itself, open the History's **⋯** menu and choose **Save AnnData

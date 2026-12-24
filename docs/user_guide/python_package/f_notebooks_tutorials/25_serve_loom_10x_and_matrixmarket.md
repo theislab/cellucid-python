@@ -126,7 +126,7 @@ A file with no embedding is not refused: `filtered_feature_bc_matrix.h5`
 served alone, a Loom file with no embedding attributes and a MatrixMarket
 dataset with no table of coordinates are served with an empty `obsm`, and the
 viewer opens them to an empty view, where it computes an embedding on request
-(**Compute one**, or `viewer.compute_umap()`;
+(**Make a UMAP**, or `viewer.compute_umap()`;
 {doc}`../../web_app/h_analysis/16_tutorial_counts_to_clusters`). Serve the
 `outs/` folder instead of the `.h5` alone to see Cell Ranger's own
 projections.

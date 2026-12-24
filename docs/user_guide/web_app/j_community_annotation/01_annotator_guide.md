@@ -26,7 +26,7 @@ You can do this without knowing Git, branches, or JSON.
 4) At **Choose repository**, choose the repo your author gave
    you and click **Connect**.
 5) Click **Pull latest** (this downloads everyone’s shared contributions).
-6) Choose the column marked “(voting)” (your author will usually tell you which one).
+6) In **Categorical fields**, choose the column under the heading **Voting** (your author will usually tell you which one).
 7) Click a cluster/category name to vote.
 8) When you’re done, click **Publish** so others can see your work.
 
@@ -126,7 +126,8 @@ The persistent raw-file cache stores what each file holds for this dataset in
 IndexedDB, kept as each batch arrives, so an interrupted Pull resumes where it
 stopped. Annotation state and cross-tab coordination require local storage.
 Cellucid never switches to an in-memory cache: if either storage boundary is
-unavailable, Pull fails without replacing the current annotation view.
+unavailable, Pull fails without replacing the current annotation view. The
+repository stays connected, and the next Pull tries again.
 
 A contributor file that is not valid never stops your Pull: it is left out of
 the consensus, and a warning says how many files were left out (each file and
@@ -173,12 +174,12 @@ Those are author-only controls derived from GitHub repo permissions (maintain/ad
 
 ---
 
-## 4) Find an Annotatable Column in the UI (“(voting)”)
+## 4) Find an Annotatable Column in the UI (“voting”)
 
-After you Pull, the author-configured annotatable columns say so after their name in the categorical field dropdown.
+After you Pull, the author-configured annotatable columns come first when you open **Categorical fields**, under a heading. While you have one of them chosen, the same word stands beside the label.
 
-- “(voting)” = annotation is enabled for this column
-- “(voting closed)” = the author has **closed** the column (voting disabled for annotators)
+- **Voting** = annotation is enabled for this column
+- **Voting closed** = the author has **closed** the column (voting disabled for annotators)
 
 ---
 
@@ -223,7 +224,8 @@ So:
 - downvotes reduce confidence,
 - one person voting multiple times still counts as **one voter** (denominator is unique users),
 - suggestions are ranked first by net vote and then by upvote count; a top tie
-  exists only at equal net vote and equal upvote count, and is Disputed.
+  exists only at equal net vote and equal upvote count, and is Disputed,
+- a label nobody upvoted (a prediction's, say) is never the consensus.
 
 If you are not sure what to do:
 
@@ -307,9 +309,36 @@ GitHub serves as one JSON file. Text cannot start or end with whitespace.
 
 Buttons you may see:
 
-- **Add**: create the suggestion (saved locally until Publish)
+- **Add**: create the suggestion (saved locally until Publish); Enter in the label,
+  the ontology id or the marker genes does the same
 - **Clear**: reset the form
 - **Search CAP / Search ontology / Search markers**: helper searches (network-dependent)
+- **From** and a model's name (`From Immune_All_Low…`): where the dataset has a
+  {ref}`cell type prediction <compute-celltypist>`, suggest its labels (next)
+
+(annotation-from-a-prediction)=
+### Suggest what a model predicted
+
+A prediction gives every cell a label; the voting modal can turn it into suggestions
+for the field you annotate.
+
+1. Predict the cell types first: in **Compute**, **Cell types**, the method
+   **Cell type prediction**. It serves any field, whichever clusters it voted within.
+2. Open the voting modal on any category of the field, and press **From** and the
+   model's name.
+3. Read the list: for each category the label most of its cells were given, how many
+   of them, and the median confidence. Press **Suggest … labels** to add them all.
+4. Go through the categories. Delete what you do not believe, vote for what you do,
+   then **Publish**.
+
+{doc}`../h_analysis/23_tutorial_labels_and_votes` goes from a file without labels to
+such a vote.
+
+They are your suggestions, and their evidence says where they come from
+(`Predicted · Immune_All_Low v2: 412 of 431 cells, median confidence 0.93`). **None
+has your vote**: a prediction never votes, so a category with nothing but a
+prediction stays **Pending**. A label the category has already is not added twice,
+and a category most of whose cells the model left unassigned gets none.
 
 ### Best practices to avoid duplicates (high impact)
 
@@ -344,7 +373,9 @@ document or caller-selected upstream.
 
 ## 10) Publish Your Work (Direct Push vs Pull Request)
 
-In the **GitHub sync** modal, click **Publish**.
+In the **GitHub sync** modal, click **Publish**. The first time, **Your
+identity** opens for the name and affiliation shown with your votes: fill it or
+leave it empty, then **Save and publish**.
 
 What happens depends on your GitHub permissions:
 
@@ -429,7 +460,7 @@ everything else of the dataset works there.
 
 Common causes:
 
-- the author closed the field (“(voting closed)”)
+- the author closed the field (**voting closed** stands beside **Categorical fields**)
 - you are signed out (token expired: the panel says `Your GitHub sign-in
   expired or was revoked…`; sign in again and the repository is connected
   again, your unpublished changes still there)
@@ -471,19 +502,30 @@ Fix:
 - Cause: the connected repo does not list the current dataset id in `annotations/config.json`.
 - Fix: ask an author to connect and Publish (this updates `supportedDatasets[]` and unblocks annotators).
 
-### “Pull latest” fails
+### “This dataset lacks a column the repository asks labels for”
+
+- Cause: the author computed or drew that column in Cellucid, so your data file does not have it; or your file is another version of the dataset.
+- Fix: ask the author for their session file, open it (**State › Open…**), then connect again. Do not compute clusters of your own under that name: the votes would land on other cells ({ref}`annotation-computed-column`).
+
+### “Pull latest” or “Publish” fails or waits
 
 Common causes:
 
-- offline / flaky network / corporate proxy
+- offline / flaky network
+- a network that asks you to sign in first, or blocks the address (hotels,
+  hospitals): “… is a web page, not the community-annotation service”
+- the service or GitHub is failing: “… is not answering (HTTP …)”; it usually
+  passes
 - repo structure errors (missing template files, or a schema file that is not
   the template's)
 - the annotation service is older than this Cellucid ("… runs an older
   version …; its owner must redeploy the Worker")
 - GitHub's hourly request budget for your account is spent. Cellucid paces
-  its requests by that budget and waits when GitHub names a wait (the
-  progress notification says so); a Pull that still meets the limit stops
-  with a `GitHub rate limit:` message.
+  its requests by that budget and waits when GitHub names a wait: the
+  notification of a Pull or a Publish says `Waiting`, its (i) says for how
+  long, and it goes on by itself; **Cancel** stops it, and your changes stay
+  in this browser. One that still meets the limit stops with a
+  `GitHub rate limit:` message.
 
 What you can do:
 
@@ -493,7 +535,7 @@ What you can do:
 
 ### I can’t vote / everything is disabled
 
-- The author may have **closed** the column (“(voting closed)”).
+- The author may have **closed** the column (**voting closed** stands beside **Categorical fields**).
 - You may not be connected to the repo anymore (session expired, signed out).
 
 Fix:

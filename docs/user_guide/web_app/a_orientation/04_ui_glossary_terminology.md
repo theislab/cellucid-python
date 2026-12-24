@@ -33,6 +33,12 @@ how many of the dataset's cells are currently drawn.
 
 ## Panels and windows
 
+- **Sidebar sections**, top to bottom: Session, Coloring & filtering (right
+  under Session, so the legend of the field a dataset opens colored by is
+  near; a browser's first visit opens the sidebar scrolled to it, later
+  visits at the top), State, Agents, Visualization, Navigation, Compare views,
+  Community annotation, Highlighting, Analysis, Camera path, Figure export,
+  Keyboard shortcuts and Benchmark.
 - **Docked / floating panel**: a sidebar section is docked in the sidebar. Its
   ⧉ button (or dragging its header off the sidebar) undocks it into a floating
   window over the plot; the dock button in that window's header puts it back
@@ -44,8 +50,8 @@ how many of the dataset's cells are currently drawn.
   stay where they are.
 - **Inside the screen**: a floating window — a sidebar section, an analysis
   window or an analysis's expanded view — is never wider or taller than the
-  visible screen (below the sidebar's toggle; on a phone, above the panel's
-  bar and the on-screen keyboard); a taller content scrolls inside it. When
+  visible screen (below the sidebar's toggle and beside or above the open chat;
+  on a phone, above the panel's bar and the on-screen keyboard); a taller content scrolls inside it. When
   the window shrinks or the phone turns, every window is moved and cut to fit,
   and widening it again gives each its own size back.
 
@@ -53,18 +59,17 @@ how many of the dataset's cells are currently drawn.
 
 ## Startup and build identity
 
-- **Welcome overlay**: the modal shown on every ordinary bundled or catalog
-  startup. Its dismissal is not remembered for the next ordinary load.
-  **Start exploring**, {kbd}`Escape` or a click outside the card dismisses it
-  for the current load; your own data opens from **Session › Open data** (see
-  {doc}`../b_data_loading/01_loading_options_overview`). A startup whose address already names its data (a Python
-  or R viewer, a `cellucid serve` server, or a `?data=` link) skips it.
-  It always comes first: what else the start asks or tells (**Continue where
-  you left off?**, a sample view's notices, which object of an R file to open)
-  waits until it is closed, never shown on top of it.
-- **Suo**: the sample catalog default. It may finish loading behind the welcome
-  overlay before you choose another source, and opens in 3D on its default
-  embedding.
+- **Start window**: the window an ordinary visit begins with, over an empty
+  viewer or over your last dataset, which opens behind it with your work. It
+  holds the datasets you opened last (**My datasets**), **Open a file…**, **Open
+  a folder…** and the samples. The logo at the top of the panel shows it again
+  at any time; {kbd}`Escape` or a click outside the card closes it and changes
+  nothing. A startup whose address already names its data (a Python or R viewer, a
+  `cellucid serve` server, or a `?data=` link) skips it. What else a start asks
+  or tells (**Continue where you left off?**, a sample view's notices, which
+  object of an R file to open) waits until it is closed.
+- **Start over**: in the start window, closes the dataset that is open, or stops
+  the one that is opening. Your work on it is kept.
 - **Default background**: **Studio (light)** in a fresh browser profile. A user-selected
   background remains an explicit preference (see [Background](#background)).
 - **Version**: the release version printed first in the sidebar footer. The
@@ -76,11 +81,10 @@ how many of the dataset's cells are currently drawn.
   every deployment, the version only at a release.
 
 ```{figure} ../../../_static/screenshots/web_app/startup-loaded-build.png
-:alt: The Suo atlas loaded after the welcome overlay is dismissed, with every sidebar section collapsed so the footer shows, ending in the Version and Build line.
+:alt: The Suo atlas loaded, with every sidebar section collapsed so the footer shows, ending in the Version and Build line.
 :width: 1440px
 
-Fresh startup after closing the welcome overlay: Suo is loaded on the light
-**Studio** backdrop; with every section collapsed, the footer at the bottom of
+The Suo sample on the light **Studio** backdrop; with every section collapsed, the footer at the bottom of
 the sidebar names the version and the build. The capture shows the build it was taken from, not the one you are
 running — read yours off your own footer.
 ```
@@ -101,6 +105,71 @@ keyboard and screen-reader behavior.
 
 ---
 
+(names-shown-whole)=
+## Names longer than their place
+
+A field, a gene, a category or a file can have a name longer than the sidebar is
+wide. Its place then shows the beginning and "…". One rule holds for every
+select, search box, button and row:
+
+- **Point at it** and rest there for a moment: the whole name shows beside it.
+  On a touch screen, tap a row's name; a second tap puts it away.
+- **Go to it with the keyboard:** the whole name shows while the control has the
+  focus. For a row it is the control on its line, such as a category's checkbox.
+  {kbd}`Escape` puts it away.
+- **Open the list:** it has every name whole. Nothing shows beside it then.
+
+What is not part of a name stands beside the select, at the end of its label,
+so it is never the part cut off: **voting** or **voting closed** (a field of a
+{doc}`community annotation <../j_community_annotation/index>`), **renamed** (a
+field you gave another name) and **missing** (a choice that is no longer there).
+In the open list, a heading says the same over the names it holds for.
+
+---
+
+(job-cards)=
+## Job cards
+
+Everything that takes longer than a second and can be followed -- a save, an
+export, a read, a computation, a session load -- shows one **job card**, at the
+bottom right (an analysis also shows it in its own panel). Every card has the
+same parts, whatever the job:
+
+- **the title**, which names the job (`Save AnnData with this state`, `Export the
+  figure`; a computation or an analysis by its own name, `UMAP`) and stays when
+  it ends. Several jobs can run at once, each on its own card;
+- **the bar**: how far the job has come. While that is not known the bar only
+  moves back and forth, and no percentage is shown;
+- **one line**: the share done, the speed of its reads and the time left, as far
+  as each is known (`53% · 12 MB/s · ~13 s left`; the time once the pace holds). A job that is not moving says
+  why in a word (`Queued`, `Waiting`, `Stopping…`), one that says nothing
+  measurable yet reads `Working…`;
+- **the (i)** beside the title: the step under way (`Writing the copy`), the
+  amount read or done (`162 MB read`) and what else there is to know. It keeps
+  up with the job while it is open;
+- **Cancel**, where the job can be stopped.
+
+When the job ends, the bar goes and the line says how it ended: `Done in 45 s`
+(or what came of it, `Saved in 45 s · 9.8 GB`, `412 significant genes`),
+`Canceled after 12 s`, or that it failed and why, in the words that fit (`Failed: No cell list beside the matrix`). The (i) holds
+the outcome in a full sentence, what to do next and a failure's technical details. A finished or canceled card leaves by itself after a few seconds, unless
+its (i) is open; a failed one, and any card with **Details**, stays until you close it, and a failed one goes when
+you start the same work again. An error, and the notice of a session that left something out, stay until you close them
+too. No card leaves while
+the pointer is over the cards or the keyboard focus is in them.
+
+While a dialog is open (Save, Open, a confirmation, an agent's), the cards stand beside it, never over it: to
+its right, left, below or above it. Where there is no room for all of them, those that wait for you (a failure, a
+choice) come first, and one line, `Show 3 earlier messages · 1 failed`, holds the others and says when one of them
+waits; in a small window the line stands alone under the dialog, and over an analysis's expanded view that fills
+the window it stands in the view's header: a message never changes the view's size. Press it to see them all over
+the dialog, and press it again, or `Esc`, to put them back. When the dialog closes, every card is back at the
+bottom right. On a phone the open panel and the open chat fill the screen as a dialog does, and the line stands beside
+them in the same way. An agent's question asked while a dialog is open stands beside it the same way, or as a button
+(`Claude asks…`) where there is no room for it.
+
+---
+
 ## Render mode and maturity tags
 
 - **`Render mode`**: the dropdown that decides how points are drawn. It has
@@ -115,10 +184,10 @@ keyboard and screen-reader behavior.
   and appears only while `Volumetric smoke cloud (beta)` is the selected mode;
   `Points` never wears it, and nothing else in Cellucid is tagged.
 - Its hover text reads
-  `Volumetric smoke cloud is in beta: it is slower than points, and figure export cannot reproduce it.`
+  `Volumetric smoke cloud is in beta: it is slower than points, and a figure draws it in PNG and Hybrid SVG only.`
 
 See {doc}`../c_core_interactions/03_render_modes_points_vs_volumetric_smoke` for
-what alpha means in practice for that mode.
+what beta means in practice for that mode.
 
 ## Background
 
@@ -127,7 +196,9 @@ what alpha means in practice for that mode.
   `Grid (light)`, `Studio (light)`, `Atelier (light)`, `Abyss (light)`,
   `Aurora (light)`) and **Dark** (`Black`, `Grid (dark)`, `Studio (dark)`,
   `Nebula (dark)`, `Abyss (dark)`, `Aurora (dark)`); the two lists pair up
-  line by line, so `Nebula` is `Atelier`'s dark twin:
+  line by line, so `Nebula` is `Atelier`'s dark twin. The category labels and a
+  tissue's scale bar are written dark on a light one and light on a dark one,
+  whichever theme the page has:
   - `White` and `Black`: a plain color, nothing drawn.
   - `Grid (light)` and `Grid (dark)`: a matplotlib-style grid box
     of ruled walls around the data.
@@ -182,7 +253,7 @@ what alpha means in practice for that mode.
 - **Dataset**: the loaded data bundle (points + metadata + optional gene expression + optional connectivities/vector fields).
 - **Cell**: one row (observation) of the dataset, drawn as a point. The app counts
   cells ("1,234 cells"); *point* names only the drawn mark (**Point size**, the
-  performance panel's **Visible points**).
+  performance panel's **Points drawn**).
 - **Gene / feature**: one variable/feature; used for gene expression coloring and some analyses.
 - **Embedding** (also *representation*): coordinates for points in 1D/2D/3D
   (UMAP/tSNE/PCA/etc). A dataset may carry several embeddings of one dimension
@@ -199,8 +270,8 @@ what alpha means in practice for that mode.
   ({doc}`../b_data_loading/13_data_mapping`).
 - **Best guess**: the default embeddings a file without a UMAP opens on, marked
   *guessed* in the Data mapping checklist.
-- **View embedding**: the embedding one view shows, chosen under **Compare
-  views → View N shows**; the view's row then reads e.g. `t-SNE · 2D`.
+- **View embedding**: the embedding one view shows, chosen in **Map**,
+  at the top of **Coloring & filtering**; the view's row in **Compare views** then reads e.g. `t-SNE · 2D`.
 - **Dimension (1D / 2D / 3D)**: the dimension of the embedding a view shows.
 - **Connectivity**: a neighbor graph (edges). When enabled, edges are drawn between visible points only.
 - **Vector field / velocity overlay**: an optional overlay that visualizes per-cell vectors, bound to the embeddings it was computed on.
@@ -226,22 +297,25 @@ is open is remembered in this browser, never in a session or the address)
   With nothing open it says "No dataset open"
   ({doc}`../b_data_loading/01_loading_options_overview`).
 - **`Sample dataset`**: the dropdown listing the catalog Cellucid was
-  configured to read. On www.cellucid.com that is the six built-in samples
+  configured to read. On www.cellucid.com that is the twelve built-in samples
   ({doc}`../b_data_loading/12_sample_dataset_provenance`); on a copy you host
   yourself it is whatever catalog you pointed it at. While a linked catalog
   that holds several datasets is connected, it lists that catalog's datasets
   instead and its label reads "Dataset from <host>". A dataset opened from a
   file, a single-dataset link or a server is not listed there; while one is
-  open the dropdown shows "—".
-- **`My datasets`**: the datasets you opened in this browser, most recent
-  first; its menu offers the five most recent and **`All…`** lists every one,
-  with **`Open`**, **`Continue`** and **`Forget`**. Shown once there is one
+  open the dropdown reads "Choose a sample…" ("Choose a dataset…" while it
+  lists a catalog), as **`My datasets`** reads "Choose a dataset…".
+- **`My datasets`**: the datasets you opened in this browser (links, servers,
+  files, folders and samples), most recent first; its
+  menu offers the five most recent and **`All…`** lists every one, with
+  **`Open`**, **`Continue`** and **`Forget`**. While it lists none, its menu
+  offers **`All…`** alone, for **`Import…`**
   ({doc}`../b_data_loading/01_loading_options_overview`).
 - **`File or folder`**: the **`Open…`** button, which reads a file or folder
   off your own computer. Its menu has **`File…`** (an `.h5ad`, `.zarr.zip`,
   `.h5mu`, `.loom`, 10x `.h5`, or an R `.rds` / `.rda` / `.RData`) and
-  **`Folder…`** (a `.zarr` store folder, a Cell Ranger `outs/` folder or a
-  MatrixMarket folder): a browser's file dialog picks files or a folder,
+  **`Folder…`** (a `.zarr` store folder, a Cell Ranger `outs/` folder, a Xenium output folder, a
+  SpatialData store or a MatrixMarket folder): a browser's file dialog picks files or a folder,
   never both. Dropping a file or folder
   anywhere on the page does the same. Nothing is uploaded.
 - **`Link or server`**: one address bar with an **`Open`** button (Enter works
@@ -251,15 +325,17 @@ is open is remembered in this browser, never in a session or the address)
   Hugging Face, Dropbox, Google Drive or OneDrive link, the `owner/repo/path`
   shorthand of a public GitHub folder, or a web address of a file, a Zarr
   store folder or a dataset catalog folder) opens it. While
-  something is connected, one line under the bar reads **`Server`** or
-  **`Link`**, the address and **`Disconnect`**
+  something is connected and its dataset is shown, one line under the bar
+  reads **`Server`** or **`Link`**, the address and **`Disconnect`**
+  (**`Forget`** for a link to one file)
   ({doc}`../b_data_loading/14_open_from_link`).
 - **`Stored`**: what this browser keeps for later visits, in one line beside
-  **`Manage…`** ("1 dataset · 99 MB · 2 more"; every kind on hover, listed
-  and removed in Manage…). Hidden while nothing is kept
-  ({ref}`stored-in-this-browser`).
+  **`Manage…`** ("1 dataset · 99 MB kept"; every kind on hover, listed and
+  removed in Manage…). While nothing is kept it says *Nothing stored yet* and
+  Manage… is off; *No results stored* when only My datasets, files to reopen or
+  decoder choices are ({ref}`stored-in-this-browser`).
 - **`Subsampling`**: how much of the dataset is read, its header saying it
-  while collapsed ("100% cells · genes 6%"). It holds **`Cells to open`**
+  while collapsed ("100% cells · genes read for 6%"). It holds **`Cells to open`**
   (which of the dataset's cells are on the map: every one, or a seeded
   subsample) and **`Genes read for`** (of the open cells, how many each gene
   is read for, for a file stored cell by cell; 100% is every open cell),
@@ -269,21 +345,21 @@ is open is remembered in this browser, never in a session or the address)
 **What the State section calls things**, top to bottom
 ({doc}`../m_state_history/index`):
 
-- **`Session`**: **`Share…`** writes the history of the dataset shown (or the
-  current state only, or the steps only) to a `.cellucid-session` file;
-  **`Load…`** lists every history this browser keeps and opens or replays a
-  session file.
+- **`Session`**: **`Save…`** writes the history of the dataset shown (or the
+  current state only, or the steps only) to a `.cellucid-session` file, or
+  keeps it in this browser under a name; **`Open…`** lists every history this
+  browser keeps and opens or replays a session file.
 - **`History`**: the steps as a graph, with search, **`Undo`**, **`Redo`**,
   **`History settings`** and the **`⋯`** menu (**`Play as a tour`**,
   **`Compare two steps…`**, **`Branch map…`**, **`Recently deleted…`**,
-  **`Copy pseudocode`**, **`Copy methods`**, **`Print report…`**,
-  **`Replay a saved history…`**, **`Start another tracker…`**, **`Show the
+  **`Copy pseudocode`**, **`Copy script`**, **`Save script (.py)`**,
+  **`Copy methods`**, **`Print report…`**,
+  **`Replay a saved history…`**, **`Start another history…`**, **`Show the
   state at…`**, **`Clear history, keep the state…`**).
 - **`Recording`**: the switch that pauses and resumes recording steps.
 - **`Main ▾`**: the branch shown; opens the branch picker (branches,
-  **`Map ⤢`**, and the tracker in use, the independent history, with start
-  another, rename and remove).
-- **Branch**, **tracker**, **turn**, **group**, **bookmark**, **note**:
+  **`Map ⤢`**, and the history shown, with start another, rename and remove).
+- **Branch**, **history**, **turn**, **group**, **bookmark**, **note**:
   {doc}`../m_state_history/index`.
 
 The words behind them:
@@ -292,7 +368,7 @@ The words behind them:
   history. **Opened**, the first row, is the dataset as it opened.
 - **Branch**: a line of steps; acting after an undo starts a new one and keeps
   the old one. The first is **Main**.
-- **Tracker**: one whole history of a dataset, with its own steps and
+- **History**: one line of work on a dataset, with its own steps and
   branches; a dataset can have several.
 
 **What the data itself is called**
@@ -307,7 +383,8 @@ The words behind them:
   files it lists. Opening the folder's address offers its datasets in the
   dataset picker.
 - **`datasets.json`**: the catalog file, listing each dataset's id, its file's
-  path inside the folder, and optionally a default session.
+  path inside the folder, and optionally how many cells it holds, the
+  dimensions of its maps, a starting view and which one opens by itself.
 - **Dataset id**: the stable identifier that decides whether two loads are “the
   same dataset” for sessions and annotation.
   See {doc}`../b_data_loading/06_dataset_identity_why_it_matters`.
@@ -337,8 +414,8 @@ The words behind them:
 ## Fields, coloring, and legends
 
 - **Field**: something you can color by.
-  - **Categorical obs**: discrete labels (clusters, batch, sample).
-  - **Continuous obs**: numeric values (QC metrics, scores).
+  - **Categorical fields**: discrete labels (clusters, batch, sample).
+  - **Numeric fields**: numeric values (QC metrics, scores).
   - **Gene expression / var**: expression of a selected gene/feature.
 - **Active field**: the currently selected field that drives coloring (per view).
 - **Legend**: the UI element that explains the current coloring.
@@ -375,8 +452,8 @@ Scope note:
 These terms are the most important for understanding Cellucid.
 
 - **View**: one panel that renders the dataset with its own state (embedding, camera, navigation mode, coloring, filters); highlights belong to cells and show in every view.
-- **Live view**: your default working view (often labeled “All cells” in the view rows).
-- **Snapshot view** (also “kept view”): a view created by clicking **Keep view**; used to compare multiple states side-by-side.
+- **Live view**: the view a dataset opens with, *View 1* in the interface.
+- **Snapshot view** (also “kept view”): a view created by clicking **Keep view**, *View 2*, *View 3*, … in the interface; used to compare multiple states side-by-side.
 - **Multiview**: the overall feature of having multiple views/snapshots.
 - **View layout**
   - **Grid compare**: shows all views in a grid.
@@ -399,7 +476,7 @@ Scope note:
 - **Free-fly**: first-person navigation (immersive; supports pointer lock).
 - **Pointer lock / Capture pointer**: a browser feature that hides the cursor and reports raw mouse movement (needed for FPS-style looking).
 - **Orbit anchor**: a visual compass/anchor indicator shown in orbit mode (optional).
-- **Reset camera**: returns the camera to a default framing (and can reset related UI controls depending on how you trigger it).
+- **Reset camera**: returns the camera to the one the dataset opened with (its session's or preset's), or to the default framing (every open cell in the picture) where it had none or in a dimension it did not open in; the look and the navigation mode stay (the same as {kbd}`R`).
 - **Dimension-specific navigation default**: a view showing a 1D or 2D
   embedding starts in Planar; a 3D one in Orbit. A mode chosen for a view is
   remembered for that view in that dimension and takes precedence.
@@ -429,7 +506,7 @@ Scope note:
 - **Computed result**: what one run of a Compute method made, named by where it is found in the dataset (`obs/leiden`, `obsm/X_umap`, `obsp/connectivities`) and listed in the panel's **Computed** row. It is kept in this browser's storage and used like data the file stores; it is **ready**, **not made yet** (named by the state, its values not in this browser: computed when first needed) or **out of date** (something it was computed from changed).
 - **Recipe**: everything a computed result's values depend on (the method, its options, what it read, the cells, the seed). A session file can carry a result as its recipe alone; it is then computed again, with the same values, where the file is opened.
 - **Figure export**: export an image/vector figure of the current view(s) suitable for papers.
-- **Share… / Load…** (under **State › Session**): write or open a `.cellucid-session` file that holds the history of the dataset.
+- **Save… / Open…** (under **State › Session**): write or open a `.cellucid-session` file that holds the history of the dataset, or keep one in this browser and open it again.
 
 ---
 
@@ -437,7 +514,7 @@ Scope note:
 
 - **Global**: one value shared across the entire app/dataset (not specific to a view).
 - **Per view**: stored separately for each view/snapshot.
-- **Session file**: a `.cellucid-session` file written by **Share…** (explicit user action) holding the history of a dataset, its current state only, or its steps only.
+- **Session file**: a `.cellucid-session` file written by **Save…** (explicit user action) holding the history of a dataset, its current state only, or its steps only.
 - **Saved state**: a history this browser keeps, written at every step (**Autosave**) or saved under a name ({doc}`../m_state_history/03_saved_states_and_autosave`).
 - **Local storage**: persistent browser storage used for small preferences (e.g., theme, background, and the antialiasing preference under the key `cellucid_antialias`).
 - **Session storage**: storage that is cleared when the tab closes (used for sensitive tokens like GitHub OAuth in community annotation).

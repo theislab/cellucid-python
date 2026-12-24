@@ -14,28 +14,25 @@ import gc
 import inspect
 import socket
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import numpy as np
 import pandas as pd
 import pytest
 from _mapped_files import mapped_files
+from _refusals import refused
 from anndata import AnnData
 from scipy import sparse
 
 from cellucid._server_base import public_viewer_url
-from cellucid.anndata_server import AnnDataServer, serve_anndata
+from cellucid.anndata_server import (
+    AnnDataServer,
+    CellucidThreadingHTTPServer,
+    ServerBindError,
+    serve_anndata,
+)
 from cellucid.jupyter import AnnDataViewer, Widget, show_anndata
-
-
-def _established(kwargs: dict):
-    """What ensure_web_ui_cached returns, for a stub of it."""
-    from cellucid import web_cache
-
-    return web_cache.WebCachePrefetchSummary(
-        cache_dir=Path(kwargs["cache_dir"]), source_url=kwargs["source_url"], build_id="build-1",
-        downloaded_files=0, downloaded_bytes=0, skipped_files=0,
-    )
 
 
 def _adata() -> AnnData:
@@ -60,16 +57,36 @@ def _server(data: object = None, **options: object) -> AnnDataServer:
     )
 
 
-def _assert_socket_released(port: int) -> None:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", port))
+@pytest.fixture(autouse=True)
+def bound(monkeypatch: pytest.MonkeyPatch) -> list[CellucidThreadingHTTPServer]:
+    """Every HTTP server an AnnData server binds during the test."""
+    servers: list[CellucidThreadingHTTPServer] = []
+    bind = AnnDataServer._bind
+
+    def kept(server: AnnDataServer) -> CellucidThreadingHTTPServer:
+        servers.append(bind(server))
+        return servers[-1]
+
+    monkeypatch.setattr(AnnDataServer, "_bind", kept)
+    return servers
+
+
+def _assert_socket_released(bound: list[CellucidThreadingHTTPServer]) -> None:
+    # The server's own socket is closed. Its port says nothing of that: once
+    # let go, the system gives it to any program that asks for one.
+    assert [server.socket.fileno() for server in bound] == [-1]
 
 
 def _held(server: AnnDataServer) -> Path:
-    """The folder the served store laid the object's cell-major ``X`` out in, made by reading it."""
+    """The folder the served store laid the object's cell-major ``X`` out in, made by reading it.
+
+    A read of the pointers answers from the layout's counts, which it makes
+    first; the worker places the entries in the folder's files beside it, so
+    the folder is waited for, not assumed made by the time the read answers."""
     store = server._served.priority
     assert store is not None
     assert store.get("X/indptr/0") is not None
+    store.laid_out()
     folder = store._folder.folder
     assert folder is not None and folder.is_dir()
     return folder
@@ -81,7 +98,7 @@ def _assert_released(server: AnnDataServer, temporary: Path) -> None:
     assert not temporary.exists()
     assert server._server is None
     assert server.is_running() is False
-    with pytest.raises(RuntimeError, match="single-use"):
+    with refused("viewer-single-use"):
         server.start_background()
 
 
@@ -134,14 +151,14 @@ def test_public_anndata_entry_points_have_complete_closed_signatures() -> None:
 def test_cache_bytes_bounds_what_a_served_store_keeps_as_cellucid_r_does() -> None:
     from cellucid._served_store import default_cache_bytes, require_cache_bytes
 
-    # None keeps a 64th of the machine's memory (cellucid-r's
+    # None keeps a 64th of the memory this process may use (cellucid-r's
     # .default_cache_bytes() follows the same rule); 0 keeps nothing.
     assert require_cache_bytes(None) == default_cache_bytes()
     assert require_cache_bytes(0) == 0
     assert require_cache_bytes(np.int64(4096)) == 4096
-    for refused in (-1, 1.5, True, "1"):
-        with pytest.raises(ValueError, match="cache_bytes must be None or one non-negative whole number of bytes"):
-            require_cache_bytes(refused)
+    for budget in (-1, 1.5, True, "1"):
+        with refused("argument-cache-bytes"):
+            require_cache_bytes(budget)
     for budget in (None, 0, 12_345):
         server = _server(cache_bytes=budget)
         try:
@@ -152,7 +169,7 @@ def test_cache_bytes_bounds_what_a_served_store_keeps_as_cellucid_r_does() -> No
         finally:
             server.stop()
     # A refused budget is refused before anything is served.
-    with pytest.raises(ValueError, match="cache_bytes"):
+    with refused("argument-cache-bytes"):
         _server(cache_bytes=-1)
 
 
@@ -162,7 +179,7 @@ def test_show_anndata_rejects_identity_before_viewer_setup() -> None:
             "cellucid.jupyter.AnnDataViewer._init_viewer_state",
             side_effect=AssertionError("Notebook viewer setup was entered"),
         ) as viewer_setup,
-        pytest.raises(ValueError, match="dataset_id"),
+        refused("argument-identifier"),
     ):
         show_anndata(object(), dataset_name="Declared name", dataset_id="data/set")
 
@@ -184,25 +201,24 @@ def test_a_file_on_disk_is_read_where_it_is_and_its_decoded_arrays_go_with_the_s
     assert store.get("X/indptr/0") is not None and store.get("X/data/0") is not None
     folder = store._folder.folder
     assert folder is not None
-    assert {path.name.split("-")[0] for path in folder.iterdir()} <= {"owner", "source", "X", "layers", "raw"}
+    assert {path.name.split("-")[0] for path in folder.iterdir()} <= {"source", "X", "layers", "raw"}
     server.stop()
     assert mapped_files(folder) == [] and mapped_files(source) == []
     assert not folder.exists()
     assert source.exists()
 
 
-def test_an_object_is_served_from_a_store_released_on_stop() -> None:
+def test_an_object_is_served_from_a_store_released_on_stop(bound: list[CellucidThreadingHTTPServer]) -> None:
     server = _server()
     temporary = _held(server)
     server.start_background()
-    port = server.port
     server.stop()
 
     _assert_released(server, temporary)
-    _assert_socket_released(port)
-    with pytest.raises(RuntimeError, match="not running"):
+    _assert_socket_released(bound)
+    with refused("viewer-not-running"):
         _ = server.url
-    with pytest.raises(RuntimeError, match="not running"):
+    with refused("viewer-not-running"):
         _ = server.viewer_url
 
 
@@ -229,8 +245,8 @@ def test_a_constructor_that_fails_releases_the_store_it_made() -> None:
     folders: list[Path] = []
     real_of_anndata = PriorityStore.of_anndata
 
-    def tracking(adata: AnnData, *, cache_bytes: int | None = None) -> PriorityStore:
-        store = real_of_anndata(adata, cache_bytes=cache_bytes)
+    def tracking(adata: AnnData, **options: Any) -> PriorityStore:
+        store = real_of_anndata(adata, **options)
         made.append(store)
         store.laid_out()
         assert store.get("X/indptr/0") is not None
@@ -240,7 +256,7 @@ def test_a_constructor_that_fails_releases_the_store_it_made() -> None:
 
     with (
         mock.patch.object(PriorityStore, "of_anndata", tracking),
-        pytest.raises(ValueError, match="knn_key names obsp"),
+        refused("argument-graph-unknown"),
     ):
         _server(knn_key="connectivities")
     assert len(made) == 1
@@ -268,11 +284,10 @@ def test_web_cache_failure_preserves_its_error_and_releases_the_file(
     original = RuntimeError("exact cache failure")
 
     def fail_cache(**kwargs: object) -> None:
-        assert kwargs["force"] is True
         raise original
 
     monkeypatch.setattr("cellucid.web_cache.ensure_web_ui_cached", fail_cache)
-    with pytest.raises(RuntimeError, match="exact cache failure") as raised:
+    with pytest.raises(RuntimeError) as raised:
         server.start_background()
 
     assert raised.value is original
@@ -281,6 +296,7 @@ def test_web_cache_failure_preserves_its_error_and_releases_the_file(
 
 def test_thread_start_failure_rolls_back_the_socket_and_the_file(
     monkeypatch: pytest.MonkeyPatch,
+    bound: list[CellucidThreadingHTTPServer],
 ) -> None:
     server = _server()
     temporary = _held(server)
@@ -290,18 +306,19 @@ def test_thread_start_failure_rolls_back_the_socket_and_the_file(
         raise original
 
     monkeypatch.setattr("cellucid.anndata_server.threading.Thread.start", fail_start)
-    with pytest.raises(RuntimeError, match="exact thread start failure") as raised:
+    with pytest.raises(RuntimeError) as raised:
         server.start_background()
 
     assert raised.value is original
     _assert_released(server, temporary)
-    _assert_socket_released(server.port)
+    _assert_socket_released(bound)
 
 
 @pytest.mark.parametrize("browser", ["false", "raises"])
 def test_a_browser_that_does_not_open_is_a_transactional_start_failure(
     browser: str,
     monkeypatch: pytest.MonkeyPatch,
+    bound: list[CellucidThreadingHTTPServer],
 ) -> None:
     server = _server(open_browser=True)
     # As serve_anndata() and cellucid serve: the address carries a token.
@@ -317,24 +334,28 @@ def test_a_browser_that_does_not_open_is_a_transactional_start_failure(
         return False
 
     monkeypatch.setattr("cellucid.anndata_server.webbrowser.open", open_browser)
-    with pytest.raises(RuntimeError, match="exact browser failure|Could not open the browser") as raised:
+    with pytest.raises(RuntimeError) as raised:
         server.start_background()
     # The error is logged and pasted: it names the address without the
     # token the browser was handed.
     assert "&viewerToken=" in opened[0]
     assert "viewerToken" not in str(raised.value)
-    if browser == "false":
+    if browser == "raises":
+        assert raised.value is original
+    else:
+        assert getattr(raised.value, "code", None) == "viewer-browser"
         assert str(raised.value) == (
             f"Could not open the browser for {public_viewer_url(opened[0])}. Serve with "
             "--no-browser (open_browser=False) and open the Viewer URL it prints."
         )
 
     _assert_released(server, temporary)
-    _assert_socket_released(server.port)
+    _assert_socket_released(bound)
 
 
 def test_background_serve_failure_is_retained_for_wait_and_releases_resources(
     monkeypatch: pytest.MonkeyPatch,
+    bound: list[CellucidThreadingHTTPServer],
 ) -> None:
     server = _server()
     temporary = _held(server)
@@ -348,7 +369,7 @@ def test_background_serve_failure_is_retained_for_wait_and_releases_resources(
         fail_serve,
     )
     server.start_background()
-    with pytest.raises(RuntimeError, match="exact serve failure") as raised:
+    with pytest.raises(RuntimeError) as raised:
         server.wait()
 
     assert raised.value is original
@@ -356,7 +377,7 @@ def test_background_serve_failure_is_retained_for_wait_and_releases_resources(
     assert not temporary.exists()
     assert server._server is None
     assert server.is_running() is False
-    _assert_socket_released(server.port)
+    _assert_socket_released(bound)
 
 
 def test_stopping_closes_every_kept_alive_connection() -> None:
@@ -422,7 +443,7 @@ def test_a_host_that_is_no_address_of_this_machine_is_refused_saying_so(host: st
     requested address" -- in cellucid-r's words."""
     server = AnnDataServer(_adata(), host=host, port=0, quiet=True, serve_web_ui=False,
                            dataset_name="Host fixture", dataset_id="host-fixture")
-    with pytest.raises(OSError, match=rf"^Host '{host}' is not an address this machine can serve from\. Use host='127\.0\.0\.1'"):
+    with refused("viewer-host", ServerBindError):
         server.start(blocking=False)
 
 
@@ -439,7 +460,7 @@ def test_an_explicit_port_already_in_use_is_said_as_the_command_line_says_it() -
     try:
         server = AnnDataServer(_adata(), host="127.0.0.1", port=port, quiet=True, serve_web_ui=False,
                                dataset_name="Port fixture", dataset_id="port-fixture")
-        with pytest.raises(OSError) as caught:
+        with refused("viewer-port-taken", ServerBindError) as caught:
             server.start(blocking=False)
     finally:
         holder.close()

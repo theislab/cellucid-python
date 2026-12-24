@@ -158,7 +158,7 @@ every extra view is straightforwardly more work.
 
 **Fast confirmation tests:**
 1) If orbit/pan/zoom is smooth but filtering/analysis actions stutter, you’re likely CPU-bound.
-2) Turn Live filtering off (continuous fields) and apply once with `Filter`. If it becomes smooth, you were recompute-bound.
+2) Turn Live filtering off (numeric fields) and apply once with `Filter`. If it becomes smooth, you were recompute-bound.
 
 **Typical fixes:**
 - avoid “recompute loops” (turn Live filtering off; make changes then apply once),
@@ -187,7 +187,7 @@ See {doc}`../e_filtering/05_performance_considerations` for the filtering-specif
 2) If the same action is faster the second time, you’re seeing caching effects (cold vs warm).
 
 **Typical fixes:**
-- keep the data on a local disk; for data on a remote machine use **Server Mode** over an SSH tunnel (see {doc}`../b_data_loading/04_server_tutorial`), so only the bytes a view needs cross the network,
+- keep the data on a local disk; for data on a remote machine use **server mode** over an SSH tunnel (see {doc}`../b_data_loading/04_server_tutorial`), so only the bytes a view needs cross the network,
 - store a large expression matrix column-major (CSC), so no gene index has to be built before the first gene,
 - benchmark with controlled “cold vs warm cache” runs (see {doc}`04_benchmarking_methodology_and_metrics`).
 
@@ -203,7 +203,7 @@ Most costs in Cellucid are not “mysterious”—they scale with a small set of
 | Point size | A dot's area grows with the square of its size, so point size sets how many pixels the renderer has to cover | frame time rises steeply once points start overlapping on screen |
 | Number of views (1–4) | Each view draws every point again, so on a large dataset frame time grows with the view count; point size follows pane height, which only matters once points are large and overlapping | multiview stutters where one view is smooth; Level of detail fixes it |
 | Window pixel count (`width × height × dpr²`) | Overlays and post-processing scale with pixels | smoother when window is smaller |
-| `n_enabled_filters` | Each filter change re-derives visibility for every cell, testing each enabled filter | slider scrubbing becomes the main lag source |
+| `n_enabled_filters` | The first change of a filter tests every enabled filter for every cell; its next changes test it alone | the first move of a slider takes longer than the next ones |
 | Category count | Sorting labels, counts and color mapping grow with it (the legend draws only the rows in view) | switching to the field slows; colors stop being distinguishable |
 | “First-time” loads | cold cache → extra I/O | first gene switch slow; second is faster |
 

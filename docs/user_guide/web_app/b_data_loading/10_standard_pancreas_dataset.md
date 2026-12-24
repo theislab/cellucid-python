@@ -4,27 +4,27 @@ Cellucid's public sample catalog includes the pancreas dataset used by the
 [scVelo pancreas vignette](https://scvelo.readthedocs.io/en/stable/vignettes/Pancreas.html).
 It is a complete known-good example for dimensional navigation, categorical and
 continuous metadata, gene coloring, connectivity, and RNA-velocity rendering.
-The catalog id is exactly `pancreas`; Suo remains the catalog default.
+The catalog id is exactly `pancreas`.
 It holds exactly 3,696 cells and 3,753 genes.
 
 ## Load it
 
-1. Open an ordinary Cellucid startup and dismiss the welcome overlay.
-2. Open **Session**.
-3. Under **Sample dataset**, select
-   **Pancreatic endocrinogenesis (scVelo)**.
-4. Wait until the name in the **Dataset** box changes to
+1. Open Cellucid and choose **Pancreatic endocrinogenesis (scVelo)** among the
+   samples (with another dataset open: **Session › Open data › Sample
+   dataset**).
+2. Wait until the name in the **Dataset** box changes to
    **Pancreatic endocrinogenesis (scVelo)**. Its summary line rounds the
    counts to **3.7K cells · 3.8K genes**; **Coloring & filtering** reports the
    exact **Showing all 3,696 cells**, and the box's **Details** list
    **3,753** genes.
 
-The sample opens in its declared default 3D embedding with **Orbit**
-navigation, restored from the default session the sample catalog names for it
-(see {doc}`../l_sessions_sharing/04_official_sample_states`).
-Orbit is what a 3D embedding gets anyway, so the starting view is not treated as
-a mode you chose. Selecting 1D or 2D afterwards therefore moves
-**Navigation → Mode** to **Planar** for you. Pick a mode yourself and it stays
+The sample opens on its 2D UMAP with **Planar** navigation, restored from the
+starting view the sample catalog names for it
+(see {doc}`../l_sessions_sharing/04_official_sample_states`). Press **3D** in
+the line **Map**, or key `3`, for its 3D UMAP.
+Planar is what a 2D embedding gets anyway, so the starting view is not treated as
+a mode you chose. Showing the 3D UMAP afterwards therefore moves
+**Navigation → Mode** to **Orbit** for you. Pick a mode yourself and it stays
 until you set it back to the dimension's own default. No camera path is created
 or played automatically.
 
@@ -62,8 +62,8 @@ The embeddings the file holds in `obsm` (the store is
 | `X_pca` | 50 | source | yes, components 1 and 2 as a 2D view, enabled by the starting view (it is the latent space, which the viewer does not show on its own; enable other components under **Data mapping → Embeddings**) | none |
 
 The launch defaults in `uns['cellucid']['defaults']` are `X_umap_1d` for 1D,
-`X_umap` for 2D, and `X_umap_3d` for 3D, and the starting view opens on the 3D
-UMAP. The `velocity` field carries one vector array for each of the three
+`X_umap` for 2D, and `X_umap_3d` for 3D, and the starting view opens on the 2D
+one. The `velocity` field carries one vector array for each of the three
 UMAPs. Nothing is bound to `X_pca`: the build projects velocity onto the three
 UMAPs only.
 
@@ -127,22 +127,26 @@ The store measurements are recorded in `sources/pancreas.json` rather than
 repeated here, because they change whenever the dataset is regenerated. Read them from
 that file if you are verifying a build.
 
-The environment — the exact Python and scientific-package set in
-`requirements-build.lock` — and the exact Cellucid 0.9.8 producer-source digest, over
-the modules the build executes, are pinned once for all five built stores in
-`sources/build-environment.json`.
+The build host and environment — Linux in the `cellucid-dev` container image
+on an AMD EPYC 9745 processor, one thread for every numerical library, and the
+exact Python and scientific-package set in `requirements-build.lock` — and
+the exact Cellucid 0.9.9 producer-source digest, over the modules the build
+executes, are pinned once for all ten built stores in
+`sources/build-environment.json`. The processor is part of the pin because the
+velocity projections and the 1D and 3D UMAPs follow it
+({doc}`12_sample_dataset_provenance`, "Where the stores are built").
 
-Every one of the five built stores has a build contract of this kind (the
-sixth sample, the 10x PBMC file, is published unchanged and pinned by a fetch
-record instead). The
-build refuses to start in a different environment and refuses to publish a
-store that does not match the recorded store digest, so Pancreas can be
-rebuilt and checked from the recipe in `cellucid-datasets`. That pin covers the
+Every one of the ten built stores has a build contract of this kind (the two
+10x PBMC files are published unchanged and pinned by a fetch record instead). The
+build refuses to start on another host or in a different environment and
+refuses to publish a store that does not match the recorded store digest, so
+on that host Pancreas can be rebuilt and checked from the recipe in
+`cellucid-datasets`. That pin covers the
 producer and the output, not the upstream file itself, which the build
-downloads from the URL above unless it is handed a local copy. Pancreas is the
-one sample built from a public source file; the four human atlases are rebuilt from
-integration outputs the dataset repository does not redistribute.
-{doc}`12_sample_dataset_provenance` states what is pinned for each of the six.
+downloads from the URL above unless it is handed a local copy. The four
+human atlases are rebuilt from integration outputs the dataset repository does
+not redistribute.
+{doc}`12_sample_dataset_provenance` states what is pinned for each sample.
 
 The source data correspond to
 [GSE132188](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE132188).

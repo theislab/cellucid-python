@@ -55,15 +55,15 @@ frame stops changing and the capture is reproducible. Scenario
 
 ## Switching embeddings
 
-Each view shows one embedding, chosen with the **Shows** picker in **Compare
-views**; the navigation mode follows the embedding's dimension unless you set
+Each view shows one embedding, chosen in the line **Map** of **Coloring &
+filtering**; the navigation mode follows the embedding's dimension unless you set
 it yourself.
 
 ```{figure} ../../../_static/screenshots/web_app/window-dimension-3d.png
 :alt: The whole window showing the Pancreas 3D embedding on the Studio backdrop, with the Navigation Mode select reading Orbit and, under Compare views, the Shows picker reading UMAP · 3D.
 :width: 1440px
 
-**3D**, the Pancreas default. Scenario `core-window-dimension-3d`.
+**3D**. Scenario `core-window-dimension-3d`.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/window-dimension-2d.png

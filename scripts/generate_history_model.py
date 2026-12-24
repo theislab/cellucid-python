@@ -5,7 +5,7 @@ The model (``src/cellucid/history_model.schema.json``) is the web app's
 ``tests/fixtures/history-model.schema.json``, written by
 ``scripts/generate-history-model.mjs``; ``tests/test_history_model.py``
 compares the two files): every record a
-history, a saved state and a session file hold -- trackers, branches, steps,
+history, a saved state and a session file hold -- histories, branches, steps,
 notes, turns, the journal, the apply plan and its report -- with their fields,
 types, enumerations and rules. This writes one frozen dataclass per record
 (fields in the model's order, in snake case: ``headId`` is ``head_id``), the
@@ -14,8 +14,8 @@ checks every record against; nothing about a record is written by hand.
 
 Two records are maps rather than dataclasses: ``DomainValues`` (a value hash
 per state domain) and ``Reads`` (the same, and ``history``, a branch's tip),
-whose keys are domain ids. ``Tracker.steps`` is ``step_records`` here: the
-reading model's ``Tracker.steps`` is the steps as a table
+whose keys are domain ids. ``History.steps`` is ``step_records`` here: the
+reading model's ``History.steps`` is the steps as a table
 (:mod:`cellucid.history`).
 
     python scripts/generate_history_model.py           # write the module
@@ -37,8 +37,8 @@ MODULE_PATH = ROOT / "src" / "cellucid" / "_history_model.py"
 
 #: Fields whose attribute is not their snake-case name, and why.
 _ATTRIBUTE_OVERRIDES = {
-    # The reading model's Tracker.steps is the table of the steps.
-    ("Tracker", "steps"): "step_records",
+    # The reading model's History.steps is the table of the steps.
+    ("History", "steps"): "step_records",
 }
 
 #: Records read as maps of their keys (domain ids), not as dataclasses.
@@ -51,7 +51,7 @@ _ENUMS = {
     "STEP_STATUSES": ("Step", "status"),
     "STEP_KINDS": ("Step", "kind"),
     "SQUASH_CAUSES": ("Squash", "cause"),
-    "TRACKER_START_KINDS": ("Start", "kind"),
+    "HISTORY_START_KINDS": ("Start", "kind"),
     "REPLAY_OUTCOMES": ("ReplayEntry", "outcome"),
     "SHARE_CONTENTS": ("Scope", "content"),
     "SHARE_RESULTS": ("Scope", "results"),
@@ -218,8 +218,8 @@ def render(schema_text: str) -> str:
     out.append(f"READ_INPUTS: Final = {tuple(schema['x-readInputs'])!r}")
     out.append("#: The structural edits the journal keeps.")
     out.append(f"JOURNAL_OPS: Final = {tuple(schema['x-journalOps'])!r}")
-    out.append("#: The tracker fields a journal entry may put back.")
-    out.append(f"TRACKER_PATCH_FIELDS: Final = {tuple(schema['x-trackerPatchFields'])!r}")
+    out.append("#: The history fields a journal entry may put back.")
+    out.append(f"HISTORY_PATCH_FIELDS: Final = {tuple(schema['x-historyPatchFields'])!r}")
     for constant, (record, key) in _ENUMS.items():
         spec = next(entry[2] for entry in records[record] if entry[0] == key)
         out.append(f"{constant}: Final = {tuple(spec['values'])!r}")

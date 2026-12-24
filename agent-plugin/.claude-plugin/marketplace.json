@@ -1,0 +1,16 @@
+{
+  "name": "cellucid",
+  "description": "Open, analyze and draw single-cell datasets on your computer",
+  "owner": {
+    "name": "Helmholtz Munich",
+    "url": "https://www.helmholtz-munich.de/en"
+  },
+  "plugins": [
+    {
+      "name": "cellucid",
+      "source": "./",
+      "description": "Analyze a single-cell file on your computer with Cellucid: from counts to clusters, cell types, figures, tables and a methods text. No API key, no window.",
+      "category": "science"
+    }
+  ]
+}

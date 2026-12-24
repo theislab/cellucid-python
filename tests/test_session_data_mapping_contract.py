@@ -20,8 +20,10 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 from scipy import sparse
 
+from cellucid import SessionFileError
 from cellucid import data_mapping as dm
 from cellucid.anndata_session import apply_cellucid_session_to_anndata
 from cellucid.anndata_session._apply import cell_order_digest
@@ -133,7 +135,7 @@ def _apply(bundle: _Bundle, adata: ad.AnnData) -> ad.AnnData:
     path = files.session_file(
         _DIRECTORY / "mapping.cellucid-session",
         fingerprint_record=bundle.fingerprint,
-        trackers=[{"id": "t1", "name": "Main", "root": files.state(
+        histories=[{"id": "t1", "name": "Main", "root": files.state(
             mapping=bundle.fingerprint.get("dataMapping"), field_overlays=files.overlays(user_fields=bundle.fields),
         )}],
     )
@@ -146,7 +148,7 @@ def test_a_matching_anndata_mapping_passes_every_check() -> None:
     path = files.session_file(
         _DIRECTORY / "mapping.cellucid-session",
         fingerprint_record=_fingerprint(mapping),
-        trackers=[{"id": "t1", "name": "Main", "root": files.state(mapping=mapping)}],
+        histories=[{"id": "t1", "name": "Main", "root": files.state(mapping=mapping)}],
     )
     plan = apply_cellucid_session_to_anndata(adata, path)
     # The opening state holds nothing to write: a plan with no rows.
@@ -157,12 +159,12 @@ def test_a_matching_anndata_mapping_passes_every_check() -> None:
 def test_a_session_saved_with_the_removed_export_kind_is_refused() -> None:
     mapping = _anndata_mapping()
     mapping["kind"] = "export"
-    with pytest.raises(ValueError, match='kind must be "anndata"'):
+    with refused("mapping-kind", SessionFileError):
         _apply(_Bundle(_fingerprint(mapping)), _adata())
 
 
 @pytest.mark.parametrize(
-    ("changes", "message"),
+    ("changes", "absent"),
     [
         (
             {
@@ -171,7 +173,7 @@ def test_a_session_saved_with_the_removed_export_kind_is_refused() -> None:
                     {"key": "X_tsne", "columns": [0, 1]},
                 )
             },
-            r"embeddings\.enabled\[0\] uses obsm\['X_tsne'\], which this dataset does not have",
+            "embeddings.enabled[0] uses obsm['X_tsne'], which this dataset does not have",
         ),
         (
             {
@@ -180,7 +182,7 @@ def test_a_session_saved_with_the_removed_export_kind_is_refused() -> None:
                     {"key": "X_pca", "columns": [4, 1]},
                 )
             },
-            r"embeddings\.enabled\[0\] uses obsm\['X_pca'\]: Embedding column 4 does not exist",
+            "embeddings.enabled[0] uses obsm['X_pca']: Embedding column 4 does not exist; the array has columns 0 to 3",
         ),
         (
             # An enabled representation that is no dimension's default is
@@ -195,34 +197,35 @@ def test_a_session_saved_with_the_removed_export_kind_is_refused() -> None:
                     {"key": "X_pca", "columns": [3, 1]},
                 )
             },
-            r"embeddings\.enabled\[1\] uses obsm\['X_phate'\], which this dataset does not have",
+            "embeddings.enabled[1] uses obsm['X_phate'], which this dataset does not have",
         ),
-        ({"knn": "distances"}, r"knn uses obsp\['distances'\]"),
-        ({"latent": "X_scvi"}, r"latent uses obsm\['X_scvi'\]"),
-        ({"expression": "layer:counts"}, r"expression uses layers\['counts'\]"),
-        ({"geneNames": "column:symbol"}, r"geneNames uses var column 'symbol'"),
+        ({"knn": "distances"}, "knn uses obsp['distances'], which this dataset does not have"),
+        ({"latent": "X_scvi"}, "latent uses obsm['X_scvi'], which this dataset does not have"),
+        ({"expression": "layer:counts"}, "expression uses layers['counts'], which this dataset does not have"),
+        ({"geneNames": "column:symbol"}, "geneNames uses var column 'symbol', which this dataset does not have"),
         (
             {
                 "vectorFields": [
                     {"key": "velocity_umap_3d", "embedding": {"key": "X_umap", "columns": [0, 1]}}
                 ]
             },
-            r"vector field obsm\['velocity_umap_3d'\] is not in this dataset",
+            "vector field obsm['velocity_umap_3d'] is not in this dataset",
         ),
     ],
 )
 def test_a_mapping_naming_what_the_anndata_lacks_is_refused_before_any_write(
-    changes: dict[str, Any], message: str
+    changes: dict[str, Any], absent: str
 ) -> None:
     adata = _adata()
     before = adata.obs.copy(deep=True)
-    with pytest.raises(ValueError, match=message):
+    assert dm.mapping_keys_absent(adata, _anndata_mapping(**changes)) == [absent]
+    with refused("apply-mapping-missing"):
         _apply(_Bundle(_fingerprint(_anndata_mapping(**changes))), adata)
     pd.testing.assert_frame_equal(adata.obs, before)
     assert "cellucid" not in adata.uns
 
 
-def test_a_data_frame_of_numbers_is_drawn_when_chosen_and_never_opened_on() -> None:
+def test_a_data_frame_of_numbers_is_drawn_when_chosen_and_opened_on_where_its_key_names_an_embedding() -> None:
     # A fate table: every column numbers. A frame with a column of text is a table, not an array.
     adata = _adata()
     adata.obsm["fates"] = pd.DataFrame({"Alpha": [0.1, 0.9], "Beta": [0.9, 0.1]}, index=adata.obs_names)
@@ -230,10 +233,15 @@ def test_a_data_frame_of_numbers_is_drawn_when_chosen_and_never_opened_on() -> N
     described = {item["key"]: item for item in dm.describe_obsm(adata.obsm, n_obs=2)}
     assert (described["fates"]["usable"], described["fates"]["reason"], dm.obsm_width(described["fates"])) == (True, None, 2)
     assert (described["notes"]["usable"], described["notes"]["reason"]) == (False, "obsm table, not an array")
-    # The rules of what a file opens on never take it.
+    # The rules of what a file opens on never take it: its columns are fates, no axes.
     entries = {entry.key: entry for entry in dm.obsm_entries(list(described.values()))}
     assert entries["fates"] == dm.ObsmEntry(key="fates", width=2, usable=False, reason="a data frame, drawn when chosen")
     assert entries["X_pca"] == dm.ObsmEntry(key="X_pca", width=4, usable=True, reason=None)
+    # A frame whose key names an embedding is one: what R writes of a UMAP.
+    umap = pd.DataFrame({"umap_1": [0.0, 1.0], "umap_2": [1.0, 0.0]}, index=adata.obs_names)
+    for key in ("X_umap", "UMAP_LSI"):
+        opened = dm.resolve_embedding_slots(dm.obsm_entries(dm.describe_obsm({"fates": adata.obsm["fates"], key: umap}, n_obs=2)))
+        assert opened["slots"]["2d"] == {"key": key, "columns": [0, 1]}
     # A session that showed it as a layout applies; one that showed the text table is refused.
     def enabling(key: str, columns: list[int]) -> dict[str, Any]:
         return _anndata_mapping(embeddings=_embeddings(
@@ -242,16 +250,16 @@ def test_a_data_frame_of_numbers_is_drawn_when_chosen_and_never_opened_on() -> N
         ))
 
     _apply(_Bundle(_fingerprint(enabling("fates", [0, 1]))), adata)
-    with pytest.raises(ValueError, match=r"embeddings\.enabled\[2\] uses obsm\['fates'\]: Embedding column 2 does not exist"):
+    with refused("apply-mapping-missing"):
         _apply(_Bundle(_fingerprint(enabling("fates", [2, 1]))), adata)
-    with pytest.raises(ValueError, match=r"embeddings\.enabled\[2\] uses obsm\['notes'\], which obsm table, not an array"):
+    with refused("apply-mapping-missing"):
         _apply(_Bundle(_fingerprint(enabling("notes", [0]))), adata)
 
 
 def test_a_raw_mapping_needs_raw() -> None:
     adata = _adata()
     del adata.raw
-    with pytest.raises(ValueError, match="expression uses raw, which this dataset does not have"):
+    with refused("apply-mapping-missing"):
         _apply(_Bundle(_fingerprint(_anndata_mapping(expression="raw"), var_count=4)), adata)
 
 
@@ -262,7 +270,7 @@ def test_a_raw_mapping_needs_raw() -> None:
 def test_var_count_is_the_size_of_the_mapped_gene_axis(expression: str | None, var_count: int) -> None:
     mapping = _anndata_mapping(expression=expression)
     _apply(_Bundle(_fingerprint(mapping, var_count=var_count)), _adata())
-    with pytest.raises(ValueError, match=f"saved on a dataset of {var_count + 1} genes?, and this object has {var_count}"):
+    with refused("apply-other-gene-count"):
         _apply(_Bundle(_fingerprint(mapping, var_count=var_count + 1)), _adata())
 
 
@@ -284,14 +292,15 @@ def test_a_repeated_index_name_names_only_its_first_row() -> None:
 
 
 def test_a_gene_is_found_by_the_mapping_gene_name_column() -> None:
-    # gene_symbols is CD4, <empty>, CD8A: the empty row is named by its index.
+    # gene_symbols is CD4, <empty>, CD8A: the empty row takes its own name of
+    # the index made unique, MATR3-1, which no other row can have.
     mapping = _anndata_mapping(geneNames="column:gene_symbols")
     output = _apply(_Bundle(_fingerprint(mapping), [_var_alias("CD8A")]), _adata())
     assert output.obs["copied"].tolist() == [3.0, 6.0]
-    output = _apply(_Bundle(_fingerprint(mapping), [_var_alias("MATR3")]), _adata())
+    output = _apply(_Bundle(_fingerprint(mapping), [_var_alias("MATR3-1")]), _adata())
     assert output.obs["copied"].tolist() == [2.0, 5.0]
-    with pytest.raises(ValueError, match="copies the gene 'MATR3-1', which must exist exactly once"):
-        _apply(_Bundle(_fingerprint(mapping), [_var_alias("MATR3-1")]), _adata())
+    # None of them is called MATR3 there.
+    assert "copied" not in _apply(_Bundle(_fingerprint(mapping), [_var_alias("MATR3")]), _adata()).obs
 
 
 def test_values_are_copied_from_the_mapped_layer() -> None:
@@ -311,8 +320,7 @@ def test_values_and_names_are_read_from_raw() -> None:
 
 def test_a_mapping_without_expression_copies_no_gene() -> None:
     mapping = _anndata_mapping(expression=None)
-    with pytest.raises(ValueError, match="cannot copy gene values: The data mapping reads no expression"):
-        _apply(_Bundle(_fingerprint(mapping, var_count=0), [_var_alias("G3")]), _adata())
+    assert "copied" not in _apply(_Bundle(_fingerprint(mapping, var_count=0), [_var_alias("G3")]), _adata()).obs
 
 
 def test_a_user_defined_category_carrying_centroids_is_refused() -> None:
@@ -320,11 +328,11 @@ def test_a_user_defined_category_carrying_centroids_is_refused() -> None:
     # embedding is shown; a value carrying them is not one this version reads.
     field = files.user_category("cat_1", "status", ["A"], [0, 0])
     field["centroidsByDim"] = {}
-    with pytest.raises(ValueError, match="unknown centroidsByDim"):
+    with refused("apply-value-keys"):
         _apply(_Bundle(_fingerprint(_anndata_mapping()), [field]), _adata())
     field.pop("centroidsByDim")
     field["normalizedDims"] = []
-    with pytest.raises(ValueError, match="unknown normalizedDims"):
+    with refused("apply-value-keys"):
         _apply(_Bundle(_fingerprint(_anndata_mapping()), [field]), _adata())
 
 
@@ -332,5 +340,5 @@ def test_a_user_defined_category_carrying_centroids_is_refused() -> None:
 def test_the_apply_path_requires_both_mapping_keys(missing: str) -> None:
     fingerprint = _fingerprint(_anndata_mapping())
     del fingerprint[missing]
-    with pytest.raises(ValueError, match=f"missing: {missing}"):
+    with refused("record-keys", SessionFileError):
         _apply(_Bundle(fingerprint), _adata())

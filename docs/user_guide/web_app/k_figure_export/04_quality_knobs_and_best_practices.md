@@ -3,7 +3,7 @@
 **Audience:** wet lab + computational users preparing “final” figures  
 **Time:** 15–30 minutes  
 **What you’ll learn:**
-- Practical rules-of-thumb for choosing SVG vs PNG
+- Practical rules-of-thumb for choosing SVG, PDF or PNG
 - How to get readable text/legends at the target figure size
 - How to handle huge point clouds without misleading downsampling
 - Common pitfalls that make “publication figures” look unprofessional
@@ -23,12 +23,16 @@ Start by deciding what matters most **after** export:
   - legend layout,
   - panel arrangement (multi-panel figure assembly).
 
+- Choose **PDF** when you want that and:
+  - a file that looks the same on every machine (its fonts are in it),
+  - a figure to upload to a journal or place in LaTeX.
+
 - Choose **PNG** when you want:
   - maximum compatibility (everyone can open it),
   - pixel-identical appearance (especially for 3D/shader-accurate point rendering),
   - minimal surprises across tools.
 
-Then the point strategy (**Full vector** until you choose another):
+Then, for SVG and PDF, the point strategy (**Full vector** until you choose another):
 
 - **Full vector**: maximum editability of points, but only practical for small datasets.
 - **Optimized vector**: density-preserving reduction for medium datasets (approximate but still vector).
@@ -46,7 +50,7 @@ If you are unsure, export **PNG** at 300 DPI first. If you later need editabilit
 
 Most “this doesn’t look publication-grade” complaints come down to:
 
-1) **Figure width** (millimetres, or the journal column) and **text sizes** (points)
+1) **Figure size** (its width in millimetres, or the journal column) and **text sizes** (points)
 2) **DPI** (for PNG)
 
 Everything else is secondary.
@@ -96,7 +100,7 @@ Use these as starting points; then adjust based on your legends and number of pa
 
 - Turn **Auto text** on unless you have a specific typography target.
 - Use **Legend: Bottom** when a long legend would otherwise make the figure much wider than the plot: below the plot it fills the plot's width and grows downwards instead.
-- Prefer **White** or **Match viewer** with high contrast for print.
+- Leave **Background** on **White** for print.
 - Verify in the tool you will actually use (PowerPoint, Illustrator, Inkscape, or a PDF workflow).
 
 ---
@@ -107,12 +111,13 @@ Large datasets are where figure export can become misleading if you’re not car
 
 ### Pick the right strategy
 
-- SVG has no default strategy and no size-triggered chooser. Select one explicit
-  strategy before export.
+- An SVG or a PDF starts at **Full vector**, whatever the size of the dataset:
+  Cellucid never changes the strategy for you. From 5 MB on, the Download group
+  says how large the file will be at most.
 - Choose according to the artifact you need:
   - **Optimized vector** for medium datasets when you still want a fully vector plot.
   - **Hybrid** for very large datasets or when exporting 3D views.
-  - **PNG** when you need maximum compatibility or the SVG is too heavy.
+  - **PNG** when you need maximum compatibility or the vector file is too heavy.
 
 ### Be explicit when you downsample
 
@@ -134,12 +139,10 @@ If a rare population matters:
 Cellucid may block export with an exact requirement:
 - **Exact point export unavailable**: PNG or Hybrid lacks WebGL2 or required
   camera matrices.
-- **Connectivity overlay not exported**: connectivity is visible, but the
-  current figure exporter owns the point layer only.
-- **Volumetric smoke cloud render mode not exported** (or **Active render mode
-  unavailable**): figure export reproduces the **Points** render mode only.
+- **The smoke cloud** or **Density ink cannot be drawn as vector circles**:
+  choose **Hybrid** or PNG.
 
-These blockers never change the selected format, SVG strategy, backend, or
+These blockers never change the selected format, strategy, backend, or
 fidelity. Resolve the named condition and submit the same request again.
 
 ---
@@ -176,7 +179,12 @@ drop categories upstream if you need a shorter legend.
   log scale) is exported the same way, and the colorbar says `Gray: 0` (with
   a gene read for a sample of the cells, `Gene read for … cells. Faded: not
   read · gray: 0`); with Gray for zero off its zeros take the scale's lowest
-  color, and a gene sample's note says only `Faded: not read`.
+  color, and a gene sample's note says only `Faded: not read`. On a log scale
+  every other column says it too: `Gray: 0`, or `Gray: 0 and below` where it has
+  negative values. The gray and the start of the scale are made for the figure's
+  own paper, so a figure on white can start its scale elsewhere than a dark
+  screen does; its color bar shows the colors its cells are drawn in
+  ({ref}`gray-for-zero`).
 
 ### Colorblindness preview (high value, low effort)
 
@@ -195,7 +203,9 @@ Colorblindness simulation is **preview-only**. It does not change the exported a
 
 ### Background choices
 
-- **White**: safest for papers and screenshots.
+- **White**: what every figure starts with, and the safest for papers.
+- **Match viewer**: the background on screen, with its grid, floor or look, for
+  slides and posters in the viewer's colors.
 - **Transparent**: useful for overlaying in slides, but be careful:
   - some viewers show transparency as a checkerboard,
   - anti-aliased text/halo effects can look different depending on what you place behind it.
@@ -223,9 +233,9 @@ Colorblindness simulation is **preview-only**. It does not change the exported a
 In vector editors it’s easy to accidentally rasterize everything (especially when applying effects).
 Best practices:
 
-- Keep a copy of the original exported SVG/PNG untouched.
+- Keep a copy of the original exported SVG/PDF/PNG untouched.
 - If you need complex effects, apply them to a duplicate layer or in a raster workflow, and keep the original as provenance.
-- If using Hybrid SVG, remember: points are already raster; treat the SVG as “vector annotations + embedded image”.
+- If using Hybrid, remember: points are already raster; treat the file as “vector annotations + embedded image”.
 
 ---
 

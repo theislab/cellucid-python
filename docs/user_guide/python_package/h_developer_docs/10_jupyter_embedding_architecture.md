@@ -121,6 +121,23 @@ sends it on the `ready` event. `request_session()` asks now; its `result()`
 collects in a later cell. `load_session(path)` sends the file now; its
 `result()` collects the viewer's answer in a later cell.
 
+A command the viewer refuses is answered after its cell has ended, so what it
+says is said exactly once (`jupyter/_notices.py`, for a widget and a
+browser-tab viewer alike): by the call that collects it (`request.result()`
+raises it), else by the next cell, as it ends. A refusal is held by its request:
+collecting one says nothing of another. A cell the kernel runs between two of
+the person's (a hook) says none. Outside IPython there is no next cell: it is
+printed at once, unless a call is waiting for it. cellucid-r says its refusals
+at the next call that names the viewer.
+
+What a hook prints, and the traceback of one that fails, is shown at once, under
+the viewer (`jupyter/_printed.py`; cellucid-r's `.show_printed()`): the channel's
+thread writes to the widget's own output, as the message `printed`, and every
+other thread prints where it always does. It is the widget's own text, not an
+output of the notebook, so it shows wherever the viewer does and depends on no
+front end's handling of what is printed between cells (JupyterLab puts that in
+its log console).
+
 ---
 
 ## How a browser tab's URL is constructed
@@ -146,7 +163,7 @@ Key method:
 When you call:
 
 ```python
-viewer.highlight_cells(cells=[1, 2, 3], color="#ff0000")
+viewer.highlight_cells(cells=[1, 2, 3], label="Three cells")
 ```
 
 the generated method (`_actions_generated.ViewerActions`) calls
@@ -167,7 +184,7 @@ Every change and every read is an `action` (coloring, highlighting,
 filtering, labels, pushed fields and gene sets, the camera, the data mapping,
 analyses, the history). The other commands are `freeze` before shutdown,
 `requestSessionBundle` for the session, `load_session` (a session file
-pushed into the viewer, one binary frame), and `ping` / `debug_snapshot`.
+pushed into the viewer to load or to replay, one binary frame), and `ping` / `debug_snapshot`.
 
 ### Frontend → Python: events (hooks)
 
@@ -197,7 +214,8 @@ In Python, `AnnDataViewer._handle_frontend_message`, in this order:
     `@viewer.on_history_change`, and
     `@viewer.on_message` (`on_message` callbacks first).
 
-The event is recorded before any hook runs. A hook that raises is logged
+The event is recorded before any hook runs. A hook that raises is shown under a
+notebook's viewer and logged
 (`cellucid.viewer_channel`, "A viewer event hook failed"; several failures as
 one `ExceptionGroup`) and the channel stays open; the other hooks still run,
 and the `viewer.state` update and the `wait_for_event` hand-off have already
@@ -222,8 +240,8 @@ A whole session is captured on request:
 
 1) Python sends a command on the channel:
    - `{type: "requestSessionBundle", requestId: "..."}`
-2) The frontend writes the history as a `.cellucid-session` file of format 4
-   in memory (every tracker, its steps and the values they show; the chat
+2) The frontend writes the history as a `.cellucid-session` file of format 5
+   in memory (every history, its steps and the values they show; the chat
    bar's conversations are left out).
 3) The frontend sends the bytes back on the channel as one binary frame
    (header `{type: "session_bundle", requestId: "..."}`, then the file);
@@ -271,18 +289,17 @@ Common causes:
 - a cell is running (messages wait until the kernel is idle),
 - the same viewer was shown in a second output or page, which took the
   channel over (the first copy froze and says the viewer is open elsewhere),
-- the viewer was garbage-collected (lost references),
+- the viewer was stopped (`viewer.stop()`, or the cell that showed it ran again),
 - you re-ran a cell and created a new viewer, but are watching the old output.
 
 Fix:
-- keep a reference to the viewer object,
+- take the running viewer from `cellucid.viewers()`,
 - call `viewer.stop()` when done,
 - create a new viewer after notebook reloads.
 
 ### Symptom: “A browser-tab viewer's page is blank”
 
-Likely causes: the exact source generation could not be established, the
-server is not reachable from the browser (remote kernel), or it died. Read
+Likely causes: the server is not reachable from the browser (remote kernel), or it died. Read
 `server_health`, `anndata_store_probes`, `viewer_index_probe` and
 `frontend_roundtrip` in `viewer.debug_connection()`; forward the port or pass
 a proxy's base as `client_server_url=`; see

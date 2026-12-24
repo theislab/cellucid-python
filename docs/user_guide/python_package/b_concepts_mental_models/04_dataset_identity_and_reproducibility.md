@@ -12,7 +12,7 @@
 
 ## Mental model (one sentence)
 
-If you want sessions, share links, and collaborative annotation to work reliably, treat your dataset file as an **immutable, versioned artifact** with a **stable dataset ID**.
+A session knows a dataset by **what it holds** (its cells, their order and its genes); catalogs and collaborative annotation know it by its **dataset ID**. Treat your dataset file as an **immutable, versioned artifact** with a stable ID, and all of them work.
 
 ---
 
@@ -82,8 +82,10 @@ named as the R package names it: a file by its file name, with its file name
 without the extension as its ID (`pbmc3k.h5ad` opens as `pbmc3k.h5ad`, ID
 `pbmc3k`); an in-memory object as `AnnData (<n> cells)` (or `MuData`), with an
 ID made from that. The ID it was given is printed in one line, because
-sessions are kept under it. Name it yourself for an ID that stays the same
-whatever the file is called:
+community annotations go by it. The history kept in the browser is offered on
+the same cells whatever the ID, on an object re-clustered since too, and the
+offer says which fields its state uses differ. Name the dataset yourself for an
+ID that stays the same whatever the file is called:
 
 ```python
 from cellucid import show_anndata
@@ -96,16 +98,16 @@ chunk) is refused with that sentence, unless you name that field yourself:
 you said which dataset it is, so the damaged value is not needed. Python and
 R (`cellucid_serve()`, `cellucid_view()` of a Zarr store) decide this alike.
 
-Sessions and community annotations are keyed by this dataset ID.
+Community annotations are keyed by this dataset ID.
 
 ---
 
 ## How sessions decide “same dataset or not”
 
 A `.cellucid-session` file contains a lightweight **dataset fingerprint** in
-its manifest (not the full dataset). In the current session format (format 4) it has exactly six required fields: three scalars — `datasetId`,
-`cellCount`, `varCount` — the dataset's display `name` (or null; used in
-messages only, never compared), `cellOrder`, recording *which ordering* of the
+its manifest (not the full dataset). In the current session format (format 5) it has exactly six required fields: three scalars — `datasetId`,
+`cellCount`, `varCount` — the dataset's display `name` (or null; it and
+`datasetId` are used in messages only, never compared), `cellOrder`, recording *which ordering* of the
 cells the session was saved against, and `dataMapping`, recording *which arrays*
 it was showing. Beside the fingerprint, the manifest's `requires` lists every
 obs column and gene the shown state uses. It does not record how the dataset was opened, so a session
@@ -114,8 +116,6 @@ server, a notebook or a local folder.
 
 In Python, `apply_cellucid_session_to_anndata(...)` uses this fingerprint as a
 safety guard, checking only what the chosen step needs:
-- compares `datasetId` to `adata.uns['cellucid']['id']`, when the object
-  names one,
 - compares `cellCount` to `adata.n_obs` (the subsample's cells, for a session
   saved on one),
 - checks that every key `dataMapping` names exists on `adata` (its `obsm`
@@ -130,7 +130,7 @@ safety guard, checking only what the chosen step needs:
 - requires every obs column and gene the chosen step's state uses, naming all
   that are missing.
 
-Any mismatch raises `ValueError` before AnnData is changed. Application is
+Any mismatch raises {class}`~cellucid.RoundTripError` before AnnData is changed. Application is
 strict and atomic (a plan first, then every row written at once), and a
 session without `cellOrder` or `dataMapping` is refused. R's
 `cellucid_apply_session()` checks the same.
@@ -159,20 +159,20 @@ MuData), naming the one its genes and expression are read from.
 
 Both readers require both records. The viewer compares the digest on the
 cells it opens when it restores a session. `apply_cellucid_session_to_anndata(...)`
-compares it too when `adata` has the embedding `cellOrder` names: it takes the
-digest of that embedding's stored values over the session's cells, and a
-mismatch refuses the object (its rows are other cells, or in another order; a
-digest is a sum over the cells, so it says the cells differ, not which). An
-`AnnData` without that embedding is not checked for cell order, and an
-embedding computed again changes the digest without changing the cells. Over
-the names basis the digest is always compared, with `adata.obs_names` as they
+compares it too: it takes the digest of `adata`'s stored values of the
+embedding `cellOrder` names over the session's cells, and a mismatch refuses
+the object (its rows are other cells, or in another order; a digest is a sum
+over the cells, so it says the cells differ, not which). An `AnnData` without
+that embedding is refused too, and an embedding computed again changes the
+digest without changing the cells: what cannot be confirmed is not applied.
+Over the names basis the digest is compared with `adata.obs_names` as they
 are: an object whose cells were reordered or renamed (`obs_names_make_unique()`
 after the session was saved) is refused, the refusal saying the cell names
 differ.
 
 ```{important}
 These guards prevent the most dangerous failure mode: silently applying highlights/labels to the wrong cells.
-They do not guarantee perfect identity (e.g., two datasets can have the same shape), and on the Python side the row order is checked only when the object has the session's embedding — see Rule 4 below.
+They do not guarantee perfect identity: community annotation votes, for one, go by the dataset ID alone.
 Use stable IDs + versioning to make identity meaningful.
 ```
 
@@ -216,11 +216,9 @@ Many Cellucid interactions use **row index** as identity.
 If you reorder cells, previously saved sessions/highlights can map to different biological cells even if the shape is unchanged.
 
 The web app catches that for a rewritten dataset, because `cellOrder` digests
-the stored coordinates of the cells it opens. Python catches it when the
-`AnnData` still has the embedding the digest was taken on: its rows, reordered
-in memory, give another digest. Without that embedding a permutation leaves
-`n_obs`, `n_vars`, and `datasetId` intact, so keeping row order stable remains
-your responsibility.
+the stored coordinates of the cells it opens. Python catches it by the same
+digest: the rows, reordered in memory, give another one, though `n_obs`,
+`n_vars`, and `datasetId` are intact.
 
 If you must reorder/subset:
 - treat it as a new dataset version (new `dataset_id`),
@@ -310,13 +308,12 @@ Likely causes:
   column the target `AnnData` does not have,
 - `varCount` disagrees with the gene axis the mapping reads,
 - the cell-order digest of the session's embedding differs (other cells, or
-  another order),
+  another order), or the target `AnnData` does not have that embedding,
 - the session's `cellOrder` or `dataMapping` record is missing or malformed.
 
-A different row order is refused only when `adata` has the session's
-embedding; otherwise a permutation changes neither the counts nor the dataset
-ID, and the session applies. Only apply to the same dataset generation and row
-order.
+A different row order changes neither the counts nor the dataset ID: the
+cell-order digest is what refuses it. Only apply to the same dataset
+generation and row order.
 
 Fix:
 - apply only to the same dataset generation and row order, or regenerate the
@@ -326,5 +323,5 @@ Fix:
 
 ## Next steps
 
-- Capture state into Python and apply safely: {doc}`05_sessions_to_anndata_bridge`
+- Bring your work back into your object: {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back`
 - Understand what persists where: {doc}`03_state_persistence_and_scope`

@@ -70,13 +70,13 @@ change the colored field, move the camera, switch embedding, and these 826
 cells stay members.
 ```
 
-## The other three tools
+## Same category, Within radius and Neighbors
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/select-category-by-click.png
 :alt: Annotation selection after Alt+click on a cell of the green Beta arm: all 591 Beta cells are drawn in the highlight color, a tooltip by the pointer names Beta, 591 cells and cell_type, and the panel reads Step 1: 591 cells with the help line "Alt to replace, Shift+Alt to add, Ctrl+Alt to subtract" above the Confirm, undo, redo and Cancel controls.
 :width: 1440px
 
-**Annotation.** One `Alt+click` on one cell selected all 591 visible cells
+**Same category.** One `Alt+click` on one cell selected all 591 visible cells
 of that cell's `cell_type` category, `Beta` — including the ones far from the
 pointer. The help line changes to *Alt to replace* on a categorical field,
 because intersecting one category with another is almost always empty.
@@ -86,7 +86,7 @@ because intersecting one category with another is almost always empty.
 :alt: Proximity drag mid-gesture on the 2D embedding: a dashed circle centered on a dot at the seed cell in the left lobe, the cells inside it drawn in the highlight color, and the pointer pressed inside the circle, below and to the right of the seed.
 :width: 1440px
 
-**Proximity drag.** The dashed circle is the radius in *embedding* space, not
+**Within radius.** The dashed circle is the radius in *embedding* space, not
 screen space; the small dot at its center is the seeded cell. In 3D the same
 gesture is a sphere. The step readout appears only on release, so mid-drag the
 panel shows no step yet.
@@ -96,8 +96,8 @@ panel shows no step yet.
 :alt: KNN drag mid-gesture from the same seed cell, dragged upward by the same distance: a small dashed circle labeled 3° around the seed, and the highlighted cells spreading through the left lobe along the neighbor graph rather than filling a disc, with the pointer pressed above the seed.
 :width: 1440px
 
-**KNN drag.** The same seed cell and the same drag distance as the proximity
-capture above, dragged upward. Compare the shape: the selection follows the
+**Neighbors.** The same first cell and the same drag distance as the picture
+above, dragged upward. Compare the shape: the selection follows the
 neighbor graph, so it spreads along the manifold instead of filling a disc.
 Drag distance sets the degree in whole steps, and the label beside the dashed
 circle (`3°`) names the degree reached.
@@ -139,7 +139,7 @@ history. The full list is in {doc}`06_troubleshooting_highlighting`.
 :alt: The Highlighting panel with the Annotation tool chosen and no field colored, and the Selection (i) tip open, its first line ringed: "Color by a field first (Coloring & filtering), then Alt+click a cell."
 :width: 762px
 
-With no colored field, **Annotation** has no rule to apply, so the
+With no colored field, **Same category** has no rule to apply, so the
 **Selection** (i) leads with an instruction instead of the usual invitation.
 ```
 

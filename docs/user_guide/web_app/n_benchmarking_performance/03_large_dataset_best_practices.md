@@ -39,7 +39,10 @@ Practical (very rough) intuition:
   priority order (a file Cellucid wrote, a subsample) draw their first level
   0.3 s after levels of detail are turned on; any other file draws them once
   the spatial index is built (about 30 s at 100M); 150M 2D cells draw a 3.4M
-  level in 53 ms. What runs out first is memory (see
+  level in 53 ms. The most measured is 250 million synthetic 3D cells in
+  Chromium on a computer with an NVIDIA Tesla V100 of 32 GB: 38 ms a frame with
+  every cell, 17 ms with levels of detail and frustum culling, after an
+  opening of four and a half minutes. What runs out first is memory (see
   {doc}`05_benchmark_tools` for the footprints), which is why a dataset larger
   than the device holds opens as a subsample sized to fit.
 - **Connectivity edges** cost 8 bytes an edge and 4 a cell while shown,
@@ -48,9 +51,10 @@ Practical (very rough) intuition:
   reader with at most 4 bytes a cell more; measured on a 16 GB Apple M1 Pro
   in Chromium, 50M cells' 349.7M edges build and show in 40 s, 10M cells'
   69.9M in 8 s). Only the edges shown reach the
-  GPU (40 bytes each, 250,000 by default). A graph whose edges need more than
+  GPU: 250,000 by default, 31 MB a view (124 bytes each; 40 bytes each from
+  about eight million shown). A graph whose edges need more than
   the memory Cellucid may use on this device is refused with its size, and
-  the dataset stays open without it. The KNN drag tool checks the graph once
+  the dataset stays open without it. The Neighbors tool checks the graph once
   (building its edges and letting them go) and then reads each degree's
   neighbors from the file, so it holds nothing per cell or edge.
 
@@ -74,7 +78,7 @@ If you only do one thing from this page, do this list in order.
 - A large `.h5ad` or Zarr store opens *directly in the browser*, read from disk as each view needs it (an R object or a MatrixMarket folder is read once from the start instead). A cell-major (CSR) matrix is indexed by gene first; a file written by `prepare()` or `cellucid_prepare()` is gene-major and skips that.  
   See {doc}`../b_data_loading/03_browser_file_picker_tutorial` → “How a direct `.h5ad` is read”.
 - Opening a share of the cells drawn in blocks (the default for a file other tools wrote) reads about that share of every per-cell array and of a cell-major matrix; a uniform share of such a file reads nearly every chunk, since its cells are spread through all of them. A gene-major (CSC) matrix written by other tools reads each gene's **whole column at any share**, because each of a gene's stored chunks spans many cells and a representative sample has a cell in nearly every one. With a gene's entries in *C* chunks and a share drawn as *m* separate blocks of cells, about 1 − exp(−m / C) of its chunks hold a kept cell (uniform sampling: all of them). A file written by `prepare()` or `cellucid_prepare()` stores its cells in priority order, so every share reads only its own part of each gene.
-- For data on another machine: **Server Mode** over an SSH tunnel, so only the bytes a view needs cross the network. A served file is read by the same browser reader, so serving a local file does not make it faster.  
+- For data on another machine: **server mode** over an SSH tunnel, so only the bytes a view needs cross the network. A served file is read by the same browser reader, so serving a local file does not make it faster.  
   See {doc}`../b_data_loading/04_server_tutorial`.
 
 ### 2) Start in the lowest-risk render configuration
@@ -90,10 +94,10 @@ If you only do one thing from this page, do this list in order.
   {doc}`02_performance_considerations_what_gets_slow_and_why`; it applies to the
   next frame either way.
 - `Level of detail (LOD)` and `Frustum culling` start off and **turn on by
-  themselves** when your GPU's time for a frame of every cell is measured
-  over 33 ms (30 frames a second), right after the dataset opens, and stay on
-  only if frames drawn with them are then measured faster (otherwise they go
-  off again until you move the view); the Performance tip says what was
+  themselves** when a frame of every cell is measured over 33 ms on your
+  device (30 frames a second), soon after the dataset opens, and stay on
+  only if frames drawn with them are then within those 33 ms, or at least twice
+  as fast (otherwise every cell is drawn again); the Performance tip says what was
   measured, as a range where this browser can only time the frames that
   closely ("closer than this browser can time" when the ranges overlap). A small dataset stays at full
   detail. Turning either box off yourself is a choice that stands for the
@@ -128,7 +132,7 @@ and often cost about the same as one view. See {doc}`06_edge_cases_performance`.
 ### 4) Filter like a grown-up (avoid recompute loops)
 
 On large datasets:
-- turn **Live filtering** off for continuous fields,
+- turn **Live filtering** off for numeric fields,
 - move the sliders,
 - click **Filter** once.
 

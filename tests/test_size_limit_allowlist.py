@@ -28,7 +28,7 @@ MIB_INLINE = re.compile(r"\b1024\s*\*\s*1024")
 CLASSES = {"FORMAT", "PLAT", "HOST", "PERF", "MSG"}
 
 ALLOWLIST: dict[str, tuple[str, str]] = {
-    "src/cellucid/_agent_link.py:COMMAND_BODY_LIMIT_BYTES": (
+    "src/cellucid/_agent_endpoint.py:COMMAND_BODY_LIMIT_BYTES": (
         "HOST",
         "Bounds one command a local process posts to a viewer's agents endpoint: one tool call "
         "a model wrote (a model writes at most a few hundred kilobytes in one answer); the relay's "
@@ -52,6 +52,11 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
         "The largest integer a JavaScript number (an IEEE 754 double) holds exactly, 2**53 - 1: "
         "the viewer reads numbers as doubles, so a column past it is carried as exact text.",
     ),
+    "src/cellucid/_scratch.py:_CGROUP_V1_NO_LIMIT": (
+        "PLAT",
+        "How Linux's cgroup v1 writes \"no memory limit\" (the largest multiple of the page size below "
+        "2**63): a value from it up reads as no limit; the package imposes none of its own.",
+    ),
     "src/cellucid/prepare_data/_inputs.py:MAX_ELEMENT_NAME_BYTES": (
         "PLAT",
         "The longest file name every platform takes (255 bytes on Linux file systems, 255 UTF-8 "
@@ -68,11 +73,6 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "src/cellucid/_server_base.py:_MAXIMUM_HOST_NAME_LENGTH": (
         "FORMAT",
         "A DNS name is at most 253 characters in text form (RFC 1035).",
-    ),
-    "src/cellucid/_server_base.py:_WEB_BUILD_ID_MAX_LEN": (
-        "HOST",
-        "Bounds the build-id string read from a downloaded index.html "
-        "(the web app writes a date and a short hash).",
     ),
     "src/cellucid/_non_finite.py:NON_FINITE_EXAMPLE_LIMIT": (
         "MSG",
@@ -110,6 +110,10 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "src/cellucid/session_codecs.py:MAX_SAFE_INTEGER": (
         "FORMAT",
         "The largest integer a JavaScript number holds exactly (2**53 - 1).",
+    ),
+    "src/cellucid/session_codecs.py:_MAX_DELTA_BYTES": (
+        "FORMAT",
+        "A gap between two cells is a uint32, five bytes of varint (cell-set.js reads no longer one).",
     ),
     "src/cellucid/_viewer_channel.py:MAX_EVENT_TEXT_BYTES": (
         "HOST",

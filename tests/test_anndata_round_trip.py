@@ -40,7 +40,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
-from _golden_elements import assert_element, assert_rank_genes_groups, element
+from _golden_elements import assert_analysis, assert_element, element
 from _web_root import assert_shared_file, sibling_root, siblings_required
 from round_trip_dump import _Opened, dump_path, scanpy_reads
 
@@ -180,9 +180,9 @@ def _apply_entries(data: Any, golden: Golden, entries: list[str], failures: dict
     ``plan:<entry>``)."""
     for name in entries:
         entry = golden.entries[name]
-        plan = golden.session.apply(data, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"], overwrite=entry["overwrite"])
+        plan = golden.session.apply(data, history=entry["history"], branch=entry["branch"], step=entry["step"], overwrite=entry["overwrite"])
         why = []
-        if [plan.tracker, plan.branch, plan.step] != [entry["expect"][key] for key in ("tracker", "branch", "step")]:
+        if [plan.history, plan.branch, plan.step] != [entry["expect"][key] for key in ("history", "branch", "step")]:
             why.append("not the step the golden names")
         if plan.session_sha256 != golden.expected["sha256"]:
             why.append("another session's SHA-256")
@@ -303,7 +303,7 @@ def _held(obj: Any, name: str) -> Any:
 
 def _carried(golden: Golden, result: str | None, name: str) -> tuple[Any, Any] | None:
     """The session's own element ``name`` of the result ``result``, with the cells it was computed on."""
-    held = golden.session.computed.get(result) if result is not None else None
+    held = next((one for one in golden.session.computed.values() if one.id == result), None)
     if held is None or not held.elements:
         return None
     modality, _, path = name.rpartition(":")
@@ -350,18 +350,19 @@ def _computed(obj: Any, name: str, held: dict[str, Any], golden: Golden) -> str:
     if "categories" in held and "categories" in want:
         want = {**want, "categories": held["categories"]}
     try:
-        assert_element(obj, name, want)
+        assert_element(obj, name, want, relabel=held.get("names"))
     except AssertionError as error:
         return f"{name}: not the golden's ({error})"
     value = element(obj, name)
-    if isinstance(value, pd.DataFrame):
-        # A table is indexed by the object's own names on its axis, in their own type.
+    if isinstance(value, pd.DataFrame) and "table" not in want:
+        # A table of the cells or the genes is indexed by the object's own names of them, in their own type.
         modality, _, path = name.rpartition(":")
         owner = obj.mod[modality] if modality else obj
         names = owner.obs_names if path.startswith("obsm/") else owner.var_names
         if not (value.index.equals(names) and value.index.dtype == names.dtype):
             return f"{name}: not indexed by the object's names"
-    if "nnz" in want:
+    # A graph (counts without their ambient RNA are no values of a session: only what makes them).
+    if "nnz" in want and "of" not in want:
         carried = _carried(golden, _result_of(golden, held), held["key"])
         if carried is not None:
             return _graph_entries(name, value, carried, golden.expected["dataset"]["n_obs"])
@@ -373,7 +374,7 @@ def _states(golden: Golden, through: str) -> list[dict[str, Any]]:
     field an earlier entry wrote stays on the object when a later step no longer holds it."""
     names = list(golden.entries)
     return [
-        golden.session.tracker(entry["expect"]["tracker"]).step(entry["expect"]["step"]).state()
+        golden.session.history(entry["expect"]["history"]).step(entry["expect"]["step"]).state()
         for entry in reversed([golden.entries[name] for name in names[: names.index(through) + 1]])
     ]
 
@@ -402,7 +403,7 @@ def _domain(obj: Any, name: str, held: dict[str, Any], golden: Golden, states: l
         return _differs(name, have.tolist(), column["values"], "the session")
     if kind == "analysis-result":
         try:
-            assert_rank_genes_groups(have, golden.expected["apply"]["analyses"][held["key"]], name)
+            assert_analysis(have, golden.expected["apply"]["analyses"][held["key"]], name)
         except AssertionError as error:
             return f"{name}: not the session's ({error})"
         return ""
@@ -432,21 +433,6 @@ def _domain(obj: Any, name: str, held: dict[str, Any], golden: Golden, states: l
         placed[values == np.iinfo(values.dtype).max] = -1
         codes[cells] = placed
         return _labels(name, have, list(user_field["categories"]), codes.tolist(), "the session")
-    if user_field.get("sourceField"):
-        # A copy of a column: the values of the element it copies.
-        source = user_field["sourceField"]["sourceKey"]
-        computed = golden.expected["computed"]["elements"]
-        if f"obs/{source}" in computed:
-            want = [np.nan if value is None else value for value in computed[f"obs/{source}"]["values"]]
-        else:
-            # A column of an obsm element: `X_diffmap[1]` is X_diffmap's second column.
-            match = re.fullmatch(r"(.*)\[(\d+)\]", source)
-            key, column = (match[1], int(match[2])) if match else (source, int(user_field["sourceField"].get("sourceIndex") or 0))
-            rows = computed.get(f"obsm/{key}")
-            if rows is None:
-                return f"{name}: the golden holds no {source}"
-            want = [np.nan if row is None or row[column] is None else row[column] for row in rows["rows"]]
-        return _same_float32(name, have, want, "the session")
     cells, values = _part(user_field["values"], n)
     placed = np.full(n, np.nan, dtype=np.float64)
     placed[cells] = values
@@ -529,7 +515,7 @@ def _again(obj: Any, golden: Golden, kase: dict[str, Any]) -> dict[str, str]:
     """The case's last entry applied once more to what was read back: the record the file holds says it is applied,
     and nothing is written (``check:again``)."""
     entry = golden.entries[kase["steps"][-1]["entries"][-1]]
-    report = golden.session.apply(obj, tracker=entry["tracker"], branch=entry["branch"], step=entry["step"], dry_run=False)
+    report = golden.session.apply(obj, history=entry["history"], branch=entry["branch"], step=entry["step"], dry_run=False)
     return {"check:again": "check:again: the last entry applied again to what was read back writes again"} if report.applied else {}
 
 
@@ -709,7 +695,7 @@ def _prepared_element(obj: Any, source: Any, name: str, held: dict[str, Any], ce
 
 def _scanpy_elements(expectation: dict[str, Any]) -> list[dict[str, Any]]:
     """The elements a case expects that scanpy reads: each with a structure the structure table names scanpy calls for,
-    and each whose calls the case table states (a Marker genes result)."""
+    and each whose calls the case table states (an analysis's record)."""
     elements = []
     for name, held in expectation["elements"].items():
         if isinstance(held.get("consumers", {}).get("scanpy"), list):
@@ -731,6 +717,33 @@ def _held_open(kase: dict[str, Any], reader: str, failures: dict[str, str]) -> l
             else:
                 fixed.append(f"{name} (open {mark['entry']}) passes: drop the mark")
     return [*left.values(), *fixed]
+
+
+def _held_nowhere(store: Path) -> set[str]:
+    """The ``uns`` elements of a Zarr v2 folder with a value the store does not hold: an array whose fill value is null
+    and a chunk of which is left out, whose contents the format leaves undefined."""
+    elements = set()
+    for document in (store / "uns").rglob(".zarray"):
+        array = json.loads(document.read_text(encoding="utf-8"))
+        grid = [-(-extent // size) for extent, size in zip(array["shape"], array["chunks"], strict=True)]
+        chunks = [name for name in os.listdir(document.parent) if name not in (".zarray", ".zattrs")]
+        if array["fill_value"] is None and len(chunks) < np.prod(grid, dtype=int):
+            elements.add("/".join(document.relative_to(store).parts[:2]))
+    return elements
+
+
+def _null_fill_failure(kase: dict[str, Any], store: Path) -> str:
+    """Empty when the elements the table marks as lost to anndataR (``outside:null-fill``), on the web's leg that reads
+    the store this case writes, are the ones the store holds no value of; else which are not."""
+    writes = ("input", "slice", "session", "steps")
+    legs = [each for each in TABLE["cases"] if "anndataR" in each["readers"] and all(each[key] == kase[key] for key in writes)]
+    if not legs or kase["steps"][-1]["writes"] != "zarr2":
+        return ""
+    marked = {name for mark in legs[0].get("open") or [] if mark["entry"] == "outside:null-fill" for name in mark["elements"]}
+    lost = _held_nowhere(store)
+    if lost == marked:
+        return ""
+    return f"check:null-fill: the store holds no value of {sorted(lost - marked)}, which no mark says; marked and held: {sorted(marked - lost)}"
 
 
 _WRITTEN: dict[str, Written] = {}
@@ -782,6 +795,8 @@ def test_round_trip(kase: dict[str, Any], reader: str, tmp_path_factory: pytest.
                 failures[path] = f"{failures[path]}; {said}" if path in failures else f"{path}: {said}"
     else:
         raise AssertionError(f"No reader {reader} is run by this driver.")
+    if first and written.where is not None and (why := _null_fill_failure(kase, written.where)):
+        failures["check:null-fill"] = why
     left = _held_open(kase, reader, failures)
     assert not left, f"{kase['id']} ({reader}):\n" + "\n".join(left[:40]) + (f"\n... and {len(left) - 40} more" if len(left) > 40 else "")
 

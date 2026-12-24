@@ -23,6 +23,7 @@ Cellucid is split by responsibility:
 | `cellucid-r` | R package writing the same Cellucid-ready AnnData from R | are changing the R writer (`cellucid_prepare`) or adding R-side docs/tests |
 | `cellucid-annotation` | GitHub repo template for community annotation | are changing the repo schema/validation/workflows |
 | `cellucid-datasets` | The published demo catalog | are correcting a published generation or its catalog entry |
+| `cellucid-library` | Gene sets, networks, ligand and receptor pairs, cell type models, gene names and positions, orthologs | are adding or correcting reference data |
 | `cellucid-demo-custom-datasets` | Worked example of publishing your own datasets | are changing that guide or its synthetic examples |
 
 If you’re not sure where a bug belongs, open an issue in the repo you’re currently using and include:
@@ -168,7 +169,8 @@ for that part of the package (all under `docs/`, the documentation site):
 | The servers, the served store and the notebook widget (`anndata_server.py`, `_served_store.py`, `jupyter/`) | `docs/user_guide/web_app/p_developer_docs/26_decisions_served_store_and_widgets.md` |
 | A test that pins a behavior of the web app | The decision record of that subsystem; `docs/user_guide/web_app/p_developer_docs/index.md` lists them |
 
-In a decision record, a decision goes to "Decisions and why", numbers to
+In a decision record, a decision goes to "Decisions and why", its rule to
+"In force" where the record opens with that list, numbers to
 "Measurements that justify it", an attempt to "Tried and reverted". The
 record tells the story in plain words, with its date and its numbers; it
 holds no finding, audit or plan id either. Where a constant or a design rests
@@ -184,7 +186,7 @@ Tests follow the same rule. A test's name says what it pins and holds no id.
 A test module's docstring says what the file pins and what breaks without it;
 the incident that led to it goes to the record.
 
-`tests/test_comment_history_contract.py` checks the comments, docstrings and test names of `src`, `tests` and `scripts`, and the comments of `.github/workflows`, for finding ids, rounds, CI run addresses and plan pointers.
+`tests/test_comment_history_contract.py` checks the comments, docstrings and test names of `src`, `tests` and `scripts`, and the comments of `.github/workflows`, for finding ids, rounds, CI run addresses and plan pointers; and every page of `docs/` for ids and plan pointers.
 
 **Before and after: a reason told through an incident**
 (`src/cellucid/anndata_server.py`, `_send_file`).
@@ -246,6 +248,14 @@ Run the test suite:
 ```bash
 pytest
 ```
+
+The tests run in a process for each CPU this one may use (pytest-xdist, from
+`addopts` in `pyproject.toml`; `tests/conftest.py` counts the CPUs a Slurm job
+or a container allows, starts no more than its memory holds and says so, and
+gives each worker's thread pools its share). A run
+that names each of its tests (`tests/test_x.py::test_y`) runs in this process,
+and `-n0` runs any selection in it, as a debugger needs (`--pdb` does so by
+itself).
 
 After every change, run the core tests first: each part of the package once,
 in about half a minute on an idle machine. The tests marked `core` say what they protect.

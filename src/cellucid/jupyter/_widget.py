@@ -38,7 +38,9 @@ The widget's messages are handled where the kernel handles every message
 from the notebook: between cells. While a cell runs, the viewer waits for
 bytes it has not read yet, and a call in that cell cannot wait for the
 viewer's answer (:meth:`Widget._require_answerable` says so at once instead of
-hanging); hooks and ``viewer.state`` keep up whenever the kernel is idle.
+hanging); hooks and ``viewer.state`` keep up whenever the kernel is idle. What
+a hook prints, and how it failed, is shown under the viewer, in the output's own
+lines (:mod:`._printed`).
 """
 
 from __future__ import annotations
@@ -47,7 +49,7 @@ import logging
 import queue
 import sys
 import threading
-import weakref
+import traceback
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -57,19 +59,24 @@ from urllib.parse import urlsplit
 import anywidget
 import traitlets
 
-from .._contracts import _require_dataset_id, _require_dataset_name
-from .._server_base import CELLUCID_WEB_URL
+from .._addresses import CELLUCID_WEB_URL
+from .._console import console_print
+from .._contracts import ArgumentError, ViewerError, _require_dataset_id, _require_dataset_name
+from .._protocol_error import ViewerProtocolError
+from .._scratch import usable_cpu_count
+from .._server_base import REFUSAL_HEADER
 from .._viewer_channel import MAX_EVENT_TEXT_BYTES, serve_viewer_channel
 from .._websocket import (
     CLOSE_GOING_AWAY,
     CLOSE_POLICY_VIOLATION,
     WebSocketClosed,
     WebSocketProtocolError,
-    read_exact_by_receipt,
     read_rest_by_receipt,
+    read_up_to_by_receipt,
 )
 from ..data_mapping import EmbeddingKeySpec
-from ._viewer import AnnDataViewer, _execution_count
+from ._printed import printed_to
+from ._viewer import AnnDataViewer, _execution_count, claim_cell
 
 if TYPE_CHECKING:
     import anndata
@@ -102,7 +109,13 @@ class _Answers:
 
     def __init__(self, send: Callable[[dict[str, Any], list[bytes] | None], None]) -> None:
         self._send = send
-        self._pool = ThreadPoolExecutor(thread_name_prefix="cellucid-widget-answer")
+        # The standard library's own count on Python 3.13+ (four threads more
+        # than the CPUs, at most 32), with the CPUs this process may use counted
+        # on every supported Python: 3.11 and 3.12 count every core of the host.
+        self._pool = ThreadPoolExecutor(
+            max_workers=min(32, usable_cpu_count() + 4),
+            thread_name_prefix="cellucid-widget-answer",
+        )
         self._ready = threading.Condition()
         #: Answers made and not sent yet: (output, answer, body).
         self._outbox: list[tuple[str, dict[str, Any], bytes]] = []
@@ -178,9 +191,11 @@ _CLOSE_TOO_BIG = 1009
 
 
 def _require_web_source_url(value: object) -> str:
-    """The exact origin (and optional path) the browser loads the app from."""
+    """The exact origin (and optional path) the browser loads the app from,
+    without a slash at its end."""
     if not isinstance(value, str):
-        raise TypeError("web_source_url must be a string")
+        raise ArgumentError("argument-web-source-url", "web_source_url must be a string")
+    value = value.rstrip("/")
     parts = urlsplit(value)
     if (
         parts.scheme not in ("https", "http")
@@ -190,11 +205,11 @@ def _require_web_source_url(value: object) -> str:
         or parts.query
         or parts.fragment
         or value != value.strip()
-        or value.endswith("/")
     ):
-        raise ValueError(
+        raise ArgumentError(
+            "argument-web-source-url",
             "web_source_url must be an exact http(s) address of the Cellucid app without a query, "
-            "fragment, credentials or trailing slash, such as https://www.cellucid.com"
+            "fragment or credentials, such as https://www.cellucid.com"
         )
     return value
 
@@ -241,9 +256,9 @@ class _CommMessage:
                 self.done = True
         return written
 
-    def read_exact(self, size: int) -> bytearray:
+    def read_up_to(self, size: int) -> bytearray:
         # Grown with what arrives, never to the size the page named.
-        return read_exact_by_receipt(self, size)
+        return read_up_to_by_receipt(self, size)
 
     def read_rest(self, limit: int | None) -> bytearray:
         # Grown with what arrives, refused past `limit`, as over a WebSocket.
@@ -363,7 +378,8 @@ def show_widget(widget: Widget) -> None:
     marimo = sys.modules.get("marimo")
     if marimo is not None and marimo.running_in_notebook():
         return
-    raise RuntimeError(
+    raise ViewerError(
+        "viewer-not-notebook",
         "show_anndata() shows the viewer in a notebook cell, and this is not a notebook. "
         "Open it in a browser tab instead: cellucid.AnnDataViewer(...), "
         "cellucid.serve_anndata(...) or `cellucid serve`."
@@ -397,6 +413,8 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
       ``apply_session_to_anndata(adata, request)``) collects the session in a
       later cell;
     - hooks run, and ``viewer.state`` updates, whenever the kernel is idle;
+      what a hook prints, and the traceback of one that fails, is shown under
+      the viewer;
     - actions (``color_by``, ``highlight_cells``, ``push`` and the rest) wait
       for nothing: they go as soon as the viewer can take them, and the
       request each returns is collected with ``result()`` in a later cell.
@@ -455,7 +473,7 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         Every other argument is :func:`show_anndata`'s.
         """
         if type(height) is not int or height <= 0:
-            raise ValueError("height must be a positive whole number of pixels")
+            raise ArgumentError("argument-positive-integer", "height must be a positive whole number of pixels")
         if dataset_name is not None:
             dataset_name = _require_dataset_name(dataset_name, label="dataset_name")
         if dataset_id is not None:
@@ -516,7 +534,6 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         server.server_info.update(runtime=server.runtime, host=None, port=None)
         self._server = server
         self._served_dataset_id = server.dataset_id
-        self._served_declared_id = server.declared_dataset_id
         cell_count = server.server_info["n_cells"]
         self._served_cell_count = cell_count if isinstance(cell_count, int) else None
 
@@ -587,6 +604,28 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         with self._sockets_lock:
             self._sockets.pop((view, socket_id), None)  # type: ignore[arg-type]
 
+    def _handle_frontend_message(self, message: dict[str, Any]) -> None:
+        """One event of the viewer. Its hooks run between cells, where no cell
+        shows what they print or how they failed: the viewer's own output
+        shows both, under the viewer (:mod:`._printed`)."""
+        with printed_to(self._show_printed):
+            try:
+                super()._handle_frontend_message(message)
+            except ViewerProtocolError:
+                raise
+            except Exception as error:
+                console_print("A hook of the viewer failed:\n" + "".join(traceback.format_exception(error)), end="")
+                raise
+
+    def _show_printed(self, text: str) -> None:
+        for view in self._connected_outputs():
+            self._send_to_page({"t": "printed", "v": view, "text": text}, None)
+
+    def _connected_outputs(self) -> list[str]:
+        """The outputs whose page is connected."""
+        with self._sockets_lock:
+            return sorted({view for view, _ in self._sockets})
+
     def _open_socket(self, view: str, socket_id: object) -> None:
         if type(socket_id) is not int:
             return
@@ -617,7 +656,8 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         server = self._server
         method, path, range_header = request.get("method"), request.get("path"), request.get("range")
         if server is None:
-            status, headers, body = 410, {"Content-Type": "text/plain"}, b"The viewer was stopped"
+            status, body = 410, b"The viewer was stopped"
+            headers = {"Content-Type": "text/plain", REFUSAL_HEADER: "viewer-stopped"}
         elif (
             not isinstance(method, str)
             or not isinstance(path, str)
@@ -625,11 +665,7 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         ):
             status, headers, body = 400, {"Content-Type": "text/plain"}, b"Malformed request"
         else:
-            try:
-                status, headers, body = server.answer_request(method, path, range_header)
-            except Exception as error:
-                logger.exception("A widget request could not be answered")
-                status, headers, body = 500, {"Content-Type": "text/plain"}, str(error).encode()
+            status, headers, body = server.answer_request(method, path, range_header)
         return {"id": request["id"], "status": status, "headers": headers}, body
 
     # ------------------------------------------------------------------
@@ -643,6 +679,7 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         that runs them: a cell that waits there would wait until its timeout
         for an answer that cannot arrive before it ends.
         """
+        self._refuse_other_release()
         if not self._on_answering_thread():
             return
         if "the session" in what or "session_bundle" in what:
@@ -663,7 +700,8 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
                 "register a hook (@viewer.on_ready, @viewer.on_selection, ...) or read "
                 "viewer.state in a later cell"
             )
-        raise RuntimeError(
+        raise ViewerError(
+            "viewer-between-cells",
             f"{what} waits for the viewer, and a notebook widget hears the viewer only between "
             f"cells: nothing it says can arrive while this cell runs. Instead, {hint}. (A thread "
             "of your own may wait: the viewer answers it as soon as the cell ends.)"
@@ -671,11 +709,13 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
 
     def _await(self, waiter: Any, timeout: float | None, message: str) -> None:
         if waiter.payload is None:
+            self._refuse_other_release()
             if self._on_answering_thread() and waiter.cell is not None and waiter.cell != _execution_count():
                 # Asked in an earlier cell, as the two-cell pattern says: the
                 # answer has simply not come yet. Say why, not "ask in one
                 # cell and collect in the next", which is what was done.
-                raise RuntimeError(
+                raise ViewerError(
+                    "viewer-not-answered",
                     f"{message.removeprefix('Timed out waiting for ').capitalize()} has not arrived yet: "
                     + self._why_unanswered()
                     + " Run this cell again once it has (the request's .done is True then)."
@@ -719,7 +759,7 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         display(self)
         self._displayed = True
         self._displayed_in_cell = _execution_count()
-        _claim_cell(self)
+        claim_cell(self)
 
     def _shown_by_this_cell(self) -> bool:
         count = _execution_count()
@@ -731,7 +771,7 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         if self._shown_by_this_cell():
             return {"text/plain": repr(self)}
         self._displayed = True
-        _claim_cell(self)
+        claim_cell(self)
         return anywidget.AnyWidget._repr_mimebundle_(self, **kwargs)
 
     def _repr_html_(self) -> str | None:  # type: ignore[override]
@@ -780,8 +820,7 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         whether the channel is open, what the viewer last reported, and the
         commands it refused. It waits for nothing, so it works in any cell.
         """
-        with self._sockets_lock:
-            outputs = sorted({view for view, _ in self._sockets})
+        outputs = self._connected_outputs()
         with self._event_cv:
             by_type: dict[str, int] = {}
             command_errors: list[dict[str, Any]] = []
@@ -850,70 +889,6 @@ class Widget(AnnDataViewer, anywidget.AnyWidget):
         status = "running" if self._message_routing_registered else "stopped"
         dataset = None if self._server is None else self._server.dataset_id
         return f"cellucid.Widget(dataset={dataset!r}, status={status})"
-
-
-#: The widgets each notebook cell showed in its last run: by the cell's id
-#: (the front end's ``cellId``), that run's execution count and the widgets.
-#: A cell run again replaces its output, so a widget it showed before -- and
-#: that no other cell shows -- is stopped, its served store released; a
-#: notebook would otherwise keep every re-run's snapshot until the kernel ends.
-_shown_by_cell: dict[str, tuple[int | None, list[weakref.ref[Widget]]]] = {}
-#: The widgets shown where the front end sends no cell id: showing a dataset
-#: again stops the earlier widget of the same dataset id (as cellucid-r's
-#: ``cellucid_view()`` does where it knows no cell).
-_shown_without_cell: weakref.WeakSet[Widget] = weakref.WeakSet()
-_shown_lock = threading.Lock()
-
-
-def _cell_id() -> str | None:
-    """The id of the notebook cell running now (JupyterLab, Notebook 7 and VS
-    Code send it with each run), or None where the front end sends none."""
-    try:
-        from IPython import get_ipython
-    except ImportError:
-        return None
-    shell = get_ipython()
-    get_parent = getattr(shell, "get_parent", None)
-    parent = get_parent() if callable(get_parent) else getattr(shell, "parent_header", None)
-    metadata = parent.get("metadata") if isinstance(parent, dict) else None
-    cell = metadata.get("cellId") if isinstance(metadata, dict) else None
-    return cell if isinstance(cell, str) and cell else None
-
-
-def _claim_cell(widget: Widget) -> None:
-    """``widget`` is shown by the cell running now: a widget that cell showed
-    in an earlier run, and no other cell shows, is stopped. Where the front
-    end sends no cell id, a widget shown before of the same dataset id is
-    stopped, and a message says so."""
-    cell = _cell_id()
-    if cell is None:
-        with _shown_lock:
-            earlier = [
-                old for old in _shown_without_cell
-                if old is not widget and old._served_dataset_id == widget._served_dataset_id
-            ]
-            _shown_without_cell.add(widget)
-        for old in earlier:
-            if old._server is None:
-                continue
-            old.stop()
-            print(f"Stopped the earlier viewer of {widget._served_dataset_id!r}: it was shown again.")
-        return
-    count = _execution_count()
-    with _shown_lock:
-        previous = _shown_by_cell.get(cell)
-        if previous is not None and previous[0] == count:
-            previous[1].append(weakref.ref(widget))
-            replaced: list[Widget] = []
-        else:
-            replaced = [old for old in (ref() for ref in (previous[1] if previous else [])) if old is not None and old is not widget]
-            _shown_by_cell[cell] = (count, [weakref.ref(widget)])
-        shown_elsewhere = {
-            id(other) for key, (_, refs) in _shown_by_cell.items() if key != cell for other in (ref() for ref in refs) if other is not None
-        }
-    for old in replaced:
-        if id(old) not in shown_elsewhere:
-            old.stop()
 
 
 __all__ = ["Widget", "show_widget"]

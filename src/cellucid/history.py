@@ -1,5 +1,5 @@
 """
-A Cellucid history, read: trackers, branches, groups, steps, notes, turns and the journal.
+A Cellucid history, read: histories, branches, groups, steps, notes, turns and the journal.
 
 Every record is the history model's (``history_model.schema.json``, the web
 app's ``app/history/model.js``), one frozen dataclass each, generated
@@ -7,12 +7,12 @@ app's ``app/history/model.js``), one frozen dataclass each, generated
 case (``headId`` is ``head_id``; ``from`` is ``from_``). Four records do more
 than hold their fields:
 
-- :class:`Tracker`: one tree of steps on the dataset. ``tracker.steps`` is
+- :class:`History`: one tree of steps on the dataset. ``history.steps`` is
   every step as a table (one row per step, in step order: the order of their
   ids, parents before children, as the web app and R list them),
-  ``tracker.step("s12")`` one step, ``tracker.branch("Main")`` one branch (by
-  its name or its id), ``tracker.methods()`` and ``tracker.pseudocode()`` a
-  branch as the web app writes it, ``tracker.stale()`` the results whose
+  ``history.step("s12")`` one step, ``history.branch("Main")`` one branch (by
+  its name or its id), ``history.methods()`` and ``history.pseudocode()`` what
+  the history shows, or a branch, as the web app writes it, ``history.stale()`` the results whose
   inputs changed since they were made, as the web app read them when it
   wrote the file;
 - :class:`Branch`: a line of steps from its fork step (``base``) to its tip;
@@ -28,10 +28,10 @@ than hold their fields:
   domain's value after it, ``step.diff(other)`` what differs between two
   steps, domain by domain.
 
-A step shows its pseudocode as it was recorded (``code``): parameters of an
-earlier version (``v`` below the action's version in this package's
-catalog) are shown and applied as they were; the web app upgrades them only
-to replay them. No picture of a step is ever stored.
+A step shows its pseudocode as it was recorded (``code``): parameters of
+another version (``v`` other than the action's version in this package's
+catalog) are shown and applied as they were; the web app shows such a step
+and does not apply it again. No picture of a step is ever stored.
 
 The session reader (:class:`cellucid.CellucidSession`) builds them; a live
 viewer's history is read the same way (``viewer.history``).
@@ -63,6 +63,8 @@ from ._history_model import (
     CellOrderEmbedding,
     DatasetIdentity,
     DatasetName,
+    HistoryName,
+    HistoryPatch,
     JournalEntry,
     Link,
     Membership,
@@ -82,12 +84,10 @@ from ._history_model import (
     StaleInput,
     StaleStep,
     Start,
-    TrackerName,
-    TrackerPatch,
     Turn,
 )
 from ._history_model import Mapping as NameMapping
-from ._history_rules import HistoryModelError, name_key, normalize_name
+from ._history_rules import HistoryModelError, SessionFileError, name_key, normalize_name
 
 __all__ = [
     "STEP_COLUMNS",
@@ -108,7 +108,10 @@ __all__ = [
     "DatasetName",
     "Diff",
     "Group",
+    "History",
     "HistoryModelError",
+    "HistoryName",
+    "HistoryPatch",
     "JournalEntry",
     "Link",
     "Membership",
@@ -130,22 +133,19 @@ __all__ = [
     "StaleStep",
     "Start",
     "Step",
-    "Tracker",
-    "TrackerName",
-    "TrackerPatch",
     "Turn",
-    "build_tracker",
+    "build_history",
     "methods_paragraph",
     "name_key",
     "normalize_name",
 ]
 
-#: The columns of a tracker's step table, in order (the same in R).
+#: The columns of a history's step table, in order (the same in R).
 STEP_COLUMNS = (
     "id", "branch", "parent", "kind", "type", "v", "label", "sentence", "code", "origin", "agent", "model", "host", "turn",
     "at", "status", "stale", "bookmark", "group", "n_notes",
 )
-#: The columns of a tracker's note table, in order (the same in R).
+#: The columns of a history's note table, in order (the same in R).
 NOTE_COLUMNS = ("id", "on", "target", "text", "origin", "agent", "at", "edited_at", "from_reply")
 
 #: Each state domain's name, as a person reads it (``DOMAINS`` in the web
@@ -167,6 +167,7 @@ DOMAIN_NAMES: Mapping[str, str] = {
     "camera-path": "Camera path",
     "settings": "Settings",
     "analysis": "Analysis",
+    "figure": "Figure page",
     "layout": "Layout",
 }
 
@@ -233,6 +234,10 @@ def _describe_cells(a: Any, b: Any) -> list[str]:
     return lines
 
 
+def _order_line(field: str, order: Any) -> str:
+    return f'{field}: {"categories in their default order" if order is None else "order of the categories changed"}'
+
+
 def _describe_user_field(before: Any, after: Any) -> list[str]:
     if before is None:
         return [f'{"Annotation" if after["kind"] == "category" else "Field"} "{after["key"]}" made']
@@ -245,6 +250,8 @@ def _describe_user_field(before: Any, after: Any) -> list[str]:
         lines.append(f'Field "{after["key"]}" {"deleted" if after["deleted"] else "restored"}')
     if before["purged"] != after["purged"] and after["purged"]:
         lines.append(f'Field "{after["key"]}" deleted for good')
+    if not _same_value(before.get("order"), after.get("order")):
+        lines.append(_order_line(after["key"], after.get("order")))
     if not _same_value(before.get("categories"), after.get("categories")):
         lines.append(f'Field "{after["key"]}": categories changed')
     elif not _same_value(before.get("codes"), after.get("codes")) or not _same_value(before.get("values"), after.get("values")):
@@ -275,6 +282,12 @@ def _describe_field_overlays(a: Any, b: Any) -> list[str]:
     for key, entry in categories_a.items():
         if key not in categories_b:
             lines.append(f'{entry["field"]}: "{_rules.category_label_text(entry["category"])}" shown under its own name')
+    orders_a = {f"{entry['source']}:{entry['field']}": entry for entry in a.get("categoryOrders", [])}
+    orders_b = {f"{entry['source']}:{entry['field']}": entry for entry in b.get("categoryOrders", [])}
+    for key in dict.fromkeys([*orders_a, *orders_b]):
+        listed = orders_b.get(key)
+        if not _same_value(orders_a.get(key), listed):
+            lines.append(_order_line((listed or orders_a[key])["field"], None if listed is None else listed["categories"]))
     deleted_a = {f"{entry['source']}:{entry['key']}": entry for entry in a["deletedFields"]}
     deleted_b = {f"{entry['source']}:{entry['key']}": entry for entry in b["deletedFields"]}
     for key, entry in deleted_b.items():
@@ -427,7 +440,7 @@ def squash_phrase(squashed: Squash) -> str:
         return "A fresh start from the state reached before the history was cleared"
     if squashed.cause == "share":
         return "A shared state, received without its history"
-    raise ValueError(f"A squashed step is made for paused, steps, clear or share, not {squashed.cause}")
+    raise SessionFileError("session-squash-cause", f"A squashed step is made for paused, steps, clear or share, not {squashed.cause}")
 
 
 def _group_runs(steps: Sequence[model.Step], groups: Sequence[model.Group]) -> list[tuple[model.Group | None, list[model.Step]]]:
@@ -439,7 +452,7 @@ def _group_runs(steps: Sequence[model.Step], groups: Sequence[model.Group]) -> l
             runs[-1][1].append(step)
             continue
         if step.group is not None and step.group not in by_id:
-            raise ValueError(f"Step {step.id[1:]} names the group \"{step.group}\", which the tracker does not hold")
+            raise SessionFileError("history-step-group", f"Step {step.id[1:]} names the group \"{step.group}\", which the history does not hold")
         runs.append((by_id[step.group] if step.group is not None else None, [step]))
     return runs
 
@@ -558,6 +571,33 @@ def _origin_sentence(numbered: Sequence[tuple[model.Step, int]]) -> str | None:
     return f"{', '.join(clauses[:-1])}, and {clauses[-1]}."
 
 
+def _seed_of(step: model.Step) -> int | None:
+    """The seed a step's random draws used (a computation's, the cells kept of a category), or ``None`` for a step that names none."""
+    if step.kind != "action" or step.params is None:
+        return None
+    seed = step.params.get("random_state")
+    if seed is None:
+        seed = step.params.get("seed")
+    return int(seed) if isinstance(seed, (int, float)) and not isinstance(seed, bool) and float(seed).is_integer() else None
+
+
+def _seed_sentence(numbered: Sequence[tuple[model.Step, int]]) -> str | None:
+    """"The random draws of steps 2–4 used the seed 0, those of step 6 the seed 1337.", or ``None`` when no step drew."""
+    by_seed: dict[int, list[int]] = {}
+    for step, number in numbered:
+        seed = _seed_of(step)
+        if seed is not None:
+            by_seed.setdefault(seed, []).append(number)
+    if not by_seed:
+        return None
+    clauses = [
+        f"{'The random draws' if index == 0 else 'those'} of {count_noun(len(numbers), 'step')} {number_ranges(numbers)}"
+        f" {'used ' if index == 0 else ''}the seed {seed}"
+        for index, (seed, numbers) in enumerate(by_seed.items())
+    ]
+    return f"{', '.join(clauses)}."
+
+
 def _list_sentences(numbered: Sequence[tuple[model.Step, int]]) -> list[str]:
     items = "; ".join(f"({number}) {_step_item(step)}" for step, number in numbered)
     n = len(numbered)
@@ -568,23 +608,84 @@ def _list_sentences(numbered: Sequence[tuple[model.Step, int]]) -> list[str]:
     return sentences
 
 
+def _method_touches(step: model.Step) -> list[str]:
+    return [domain for domain in step.touches if domain in model.METHOD_DOMAINS]
+
+
+def _only_shows(step: model.Step) -> bool:
+    """Whether a step only showed the data: it touched nothing a methods section reports, or its action says it only shows (its
+    ``effect`` in the action catalog)."""
+    if not _method_touches(step):
+        return True
+    from .jupyter._actions import action_catalog
+
+    entry = action_catalog().get(step.type) if step.kind == "action" and step.type is not None else None
+    return entry is not None and entry["effect"] in ("view", "layout")
+
+
+@dataclass
+class _Told:
+    """A step the methods text lists, and the values of what it and those it stands for changed, before and after."""
+
+    step: model.Step
+    domains: list[str]
+    before: dict[str, str]
+    after: dict[str, str]
+
+
+def _what_came_of(steps: Sequence[model.Step]) -> list[model.Step]:
+    """The steps to list, as what they came to (the web app's ``whatCameOf``, ``app/history/exports/methods.js``). From one step
+    that keeps a copy of the state (a kept view, a panel of a figure), or that stands for others, to the next: a run of steps after
+    which everything it changed is as it was before it came to nothing, and of two in a row that set the same thing (their
+    ``coalesce_key``, on the same views) the later one tells it."""
+    told: list[_Told] = []
+    since = 0
+    for step in steps:
+        if _only_shows(step):
+            if "views" in step.touches or "figure" in step.touches:
+                since = len(told)
+            continue
+        entry = _Told(step, _method_touches(step), dict(step.before), dict(step.after))
+        last = told[-1] if len(told) > since else None
+        if last is not None and step.coalesce_key is not None and last.step.coalesce_key == step.coalesce_key and (last.step.views or ()) == (step.views or ()):
+            told.pop()
+            entry = _Told(step, list(dict.fromkeys([*last.domains, *entry.domains])), {**entry.before, **last.before}, {**last.after, **entry.after})
+        told.append(entry)
+        if step.kind != "action":
+            since = len(told)
+            continue
+        left: dict[str, str] = {}
+        found: dict[str, str] = {}
+        back = len(told)
+        for index in range(len(told) - 1, since - 1, -1):
+            for domain in told[index].domains:
+                left.setdefault(domain, told[index].after[domain])
+                found[domain] = told[index].before[domain]
+            if left == found:
+                back = index
+        del told[back:]
+    return [entry.step for entry in told]
+
+
 def methods_paragraph(
     steps: Sequence[model.Step], *, dataset: Mapping[str, Any], version: str | None, notes: Sequence[Note] = (),
     groups: Sequence[model.Group] = (),
 ) -> str:
     """A branch's path of steps as methods text, as the web app writes it
-    (``app/history/exports/methods.js``): the tracker's first note (its
+    (``app/history/exports/methods.js``): the history's first note (its
     abstract) as a paragraph of its own; the software and its version, the
     dataset, each step that changed the data or what was computed (a change
     made outside an action, a squashed step said as what it stands for), who
-    took them when it was not the person, and what is not listed and why.
+    took them when it was not the person, and what is not listed and why: a
+    step that only shows, and one undone or set again by a later one.
     When a listed step is in a group, each run of listed steps follows under
     its heading (the group's name, or "Before"/"After" a group)."""
     taken = [step for step in steps if step.kind != "root"]
     flagged = [step for step in taken if step.kind == "action" and step.status == "unapplicable"]
     applied = [step for step in taken if step not in flagged and step.touches]
-    listed = [step for step in applied if any(domain in model.METHOD_DOMAINS for domain in step.touches)]
-    presentation = len(applied) - len(listed)
+    presentation = sum(_only_shows(step) for step in applied)
+    listed = _what_came_of(applied)
+    settled = len(applied) - presentation - len(listed)
     numbered = [(step, index + 1) for index, step in enumerate(listed)]
     opening = [
         f"Single-cell data were explored interactively in Cellucid{f' (version {version})' if version else ''}.",
@@ -593,6 +694,9 @@ def methods_paragraph(
     if not listed:
         opening.append("No recorded step changed the data, its annotation or what was computed.")
     closing = []
+    seeds = _seed_sentence(numbered)
+    if seeds is not None:
+        closing.append(seeds)
     squashed = [number for step, number in numbered if step.kind == "squashed"]
     if len(squashed) == 1:
         closing.append(f"For step {squashed[0]}, only the state it reached was kept, not the operations that led to it.")
@@ -600,8 +704,13 @@ def methods_paragraph(
         closing.append(f"For steps {number_ranges(squashed)}, only the states they reached were kept, not the operations that led to them.")
     if presentation > 0:
         closing.append(
-            f"{format_count_of(presentation, 'further step')} only changed the camera, the panel layout, colors or display settings"
+            f"{format_count_of(presentation, 'further step')} only changed what is shown (the camera, colors, panels, display settings)"
             f" and {'is' if presentation == 1 else 'are'} not listed."
+        )
+    if settled > 0:
+        closing.append(
+            f"{format_count_of(settled, 'further step')} {'was' if settled == 1 else 'were'} undone or set again by a later one"
+            f" and {'is' if settled == 1 else 'are'} not listed."
         )
     if flagged:
         closing.append(
@@ -643,10 +752,11 @@ def _pseudocode_line(step: model.Step) -> str:
 
 
 def pseudocode_text(
-    steps: Sequence[model.Step], *, dataset_name: str | None, version: str | None, tracker: str, branch: str,
-    groups: Sequence[model.Group] = (),
+    steps: Sequence[model.Step], *, dataset_name: str | None, version: str | None, history: str, branch: str,
+    up_to: str | None = None, groups: Sequence[model.Group] = (),
 ) -> str:
-    """A branch's path of steps as pseudocode, from each step's stored line, by
+    """A branch's path of steps (to its tip, or ``up_to`` a step of it) as
+    pseudocode, from each step's stored line, by
     the web app's rules (``app/history/exports/pseudocode.js``): agents and
     notebooks named in a trailing comment, ``# --- QC ---`` and
     ``# --- end of QC ---`` around a group's steps, ``# Cite: <what>`` after
@@ -659,7 +769,7 @@ def pseudocode_text(
     app = f"Cellucid {version}" if version else "Cellucid"
     lines = [
         f"# {app}{f' · {_comment(dataset_name)}' if dataset_name else ''}",
-        f'# Tracker "{_comment(tracker)}", branch "{_comment(branch)}": {format_count_of(len(taken), "step")}',
+        f'# History "{_comment(history)}", branch "{_comment(branch)}"{f" up to step {_rules.id_number(up_to)}" if up_to is not None else ""}: {format_count_of(len(taken), "step")}',
     ]
     for group, run in _group_runs(taken, groups):
         name = _comment(group.name) if group is not None else None
@@ -703,7 +813,7 @@ _STALE = "_stale_steps"
 
 @dataclass(frozen=True)
 class _Context:
-    """What a tracker reads its values from: the session's values by hash, and the dataset's facts."""
+    """What a history reads its values from: the session's values by hash, and the dataset's facts."""
 
     value: Callable[[str], Any]
     values_included: bool
@@ -721,8 +831,8 @@ class Step(model.Step):
     None).
     """
 
-    def _tracker(self) -> Tracker:
-        return cast(Tracker, getattr(self, _OWNER))
+    def _history(self) -> History:
+        return cast(History, getattr(self, _OWNER))
 
     def state(self) -> dict[str, Any]:
         """The value of every state domain after this step: ``{domain: value}``.
@@ -734,23 +844,23 @@ class Step(model.Step):
         ``uint32``, ``Float32Array`` values ``float32``), a number JSON cannot
         hold is a float (``nan``, ``inf``, ``-0.0``).
         """
-        tracker = self._tracker()
-        return {domain: _plain_value(value) for domain, value in tracker._raw_state(self.id).items()}
+        history = self._history()
+        return {domain: _plain_value(value) for domain, value in history._raw_state(self.id).items()}
 
     @property
     def stale(self) -> dict[str, Any] | None:
-        """Why this step's result no longer matches its inputs at the tracker's
+        """Why this step's result no longer matches its inputs at the history's
         head, or None: ``{"cause": step id or None, "inputs": [...],
         "reasons": [...]}``, as the web app read it when it wrote the file
         (each input compared by the part of its value the step read: a
         rename never makes a result out of date)."""
-        return self._tracker()._stale().get(self.id)
+        return self._history()._stale().get(self.id)
 
     def diff(self, other: Step | str) -> Diff:
         """What differs between the state after this step and after ``other``
-        (a step of any tracker, or the id of one of this tracker's)."""
-        tracker = self._tracker()
-        target = tracker.step(other) if isinstance(other, str) else other
+        (a step of any history, or the id of one of this history's)."""
+        history = self._history()
+        target = history.step(other) if isinstance(other, str) else other
         return Diff.between(self, target)
 
 
@@ -760,33 +870,33 @@ class Branch(model.Branch):
     """A line of steps with a unique name, from its fork step (``base``) to its tip.
 
     Every field of the model's ``Branch``; ``main`` says whether it is its
-    tracker's main branch, ``steps`` is its path from the root to its tip as
+    history's main branch, ``steps`` is its path from the root to its tip as
     a table, ``own_steps`` the steps made on it.
     """
 
-    def _tracker(self) -> Tracker:
-        return cast(Tracker, getattr(self, _OWNER))
+    def _history(self) -> History:
+        return cast(History, getattr(self, _OWNER))
 
     @property
     def main(self) -> bool:
-        """Whether this is the tracker's main branch (what sharing, replay and load default to)."""
-        return self._tracker().main_branch == self.id
+        """Whether this is the history's main branch (what sharing, replay and load default to)."""
+        return self._history().main_branch == self.id
 
     @property
     def path(self) -> tuple[Step, ...]:
         """Its steps from the root to its tip, root first."""
-        return self._tracker().path_to(self.tip)
+        return self._history().path_to(self.tip)
 
     @property
     def steps(self) -> pd.DataFrame:
         """Its path from the root to its tip, one row per step (``STEP_COLUMNS``)."""
-        return self._tracker()._table(self.path)
+        return self._history()._table(self.path)
 
     @property
     def own_steps(self) -> pd.DataFrame:
         """The steps made on this branch, from its first to its tip."""
-        tracker = self._tracker()
-        return tracker._table([step for step in tracker.step_records if step.branch == self.id])
+        history = self._history()
+        return history._table([step for step in history.step_records if step.branch == self.id])
 
 
 @dataclass(frozen=True)
@@ -799,13 +909,13 @@ class Group(model.Group):
     are on, ``steps`` them as a table.
     """
 
-    def _tracker(self) -> Tracker:
-        return cast(Tracker, getattr(self, _OWNER))
+    def _history(self) -> History:
+        return cast(History, getattr(self, _OWNER))
 
     @property
     def step_ids(self) -> tuple[str, ...]:
         """Its steps' ids, in step order."""
-        return tuple(step.id for step in self._tracker().step_records if step.group == self.id)
+        return tuple(step.id for step in self._history().step_records if step.group == self.id)
 
     @property
     def first(self) -> str:
@@ -820,20 +930,20 @@ class Group(model.Group):
     @property
     def branch(self) -> str:
         """The branch its steps are on (its id)."""
-        return self._tracker().step(self.first).branch
+        return self._history().step(self.first).branch
 
     @property
     def steps(self) -> pd.DataFrame:
         """Its steps, one row each (``STEP_COLUMNS``)."""
-        tracker = self._tracker()
-        return tracker._table([step for step in tracker.step_records if step.group == self.id])
+        history = self._history()
+        return history._table([step for step in history.step_records if step.group == self.id])
 
 
 @dataclass(frozen=True)
-class Tracker(model.Tracker):
+class History(model.History):
     """One tree of steps on the dataset, with its branches, turns, notes and journal.
 
-    Every field of the model's ``Tracker`` (``step_records`` holds the
+    Every field of the model's ``History`` record (``step_records`` holds the
     :class:`Step` records, ``groups`` the :class:`Group` records, ``paused``
     ``None`` while it records, else a :class:`Pause`: since when it was paused
     (``at``), who paused it and everyone who acted while it was (``by``), and
@@ -865,7 +975,7 @@ class Tracker(model.Tracker):
         """One step, by its id (``s12``)."""
         found = self._by_id().get(step) if isinstance(step, str) else None
         if found is None:
-            raise ValueError(_rules.no_step(str(step), self.name))
+            raise SessionFileError("no-such-step", _rules.no_step(str(step), self.name))
         return found
 
     def branch(self, branch: str | None = None) -> Branch:
@@ -873,32 +983,32 @@ class Tracker(model.Tracker):
         if branch is None:
             branch = self.active_branch
         if not isinstance(branch, str):
-            raise TypeError("branch must be a branch's name or id (a string) or None")
+            raise SessionFileError("session-lookup-type", "branch must be a branch's name or id (a string) or None")
         found = next((item for item in self.branches if item.id == branch), None)
         if found is None:
             key = name_key(branch)
             found = next((item for item in self.branches if name_key(item.name) == key), None)
         if found is None:
-            raise ValueError(_rules.no_branch(branch, [item.name for item in self.branches]))
+            raise SessionFileError("no-such-branch", _rules.no_branch(branch, [item.name for item in self.branches]))
         return cast(Branch, found)
 
     def group(self, group: str) -> Group:
         """One group, by its name (compared by its key) or its id."""
         if not isinstance(group, str):
-            raise TypeError("group must be a group's name or id (a string)")
+            raise SessionFileError("session-lookup-type", "group must be a group's name or id (a string)")
         found = next((item for item in self.groups if item.id == group), None)
         if found is None:
             key = name_key(group)
             found = next((item for item in self.groups if name_key(item.name) == key), None)
         if found is None:
-            raise ValueError(_rules.no_group(group, [item.name for item in self.groups]))
+            raise SessionFileError("no-such-step-group", _rules.no_group(group, [item.name for item in self.groups]))
         return cast(Group, found)
 
     def turn(self, turn: str) -> Turn:
         """One turn, by its id."""
         found = next((item for item in self.turns if item.id == turn), None)
         if found is None:
-            raise ValueError(f'There is no turn "{turn}" in the tracker "{self.name}".')
+            raise SessionFileError("session-no-turn", f'There is no turn "{turn}" in the history "{self.name}".')
         return found
 
     def path_to(self, step: str) -> tuple[Step, ...]:
@@ -912,14 +1022,14 @@ class Tracker(model.Tracker):
         return tuple(reversed(path))
 
     def notes_table(self) -> pd.DataFrame:
-        """Every note of the tracker, its branches, groups, steps and turns, in
-        note order (``NOTE_COLUMNS``): what it is on (``on``: tracker, branch,
+        """Every note of the history, its branches, groups, steps and turns, in
+        note order (``NOTE_COLUMNS``): what it is on (``on``: history, branch,
         group, step or turn, and ``target``, its id), its text, its author, when it
         was written and last edited, and whether it was taken from an agent's
         reply."""
         rows = []
         targets = [
-            *(("tracker", self.id, note) for note in self.notes),
+            *(("history", self.id, note) for note in self.notes),
             *(("branch", branch.id, note) for branch in self.branches for note in branch.notes),
             *(("group", group.id, note) for group in self.groups for note in group.notes),
             *(("step", step.id, note) for step in self.step_records for note in step.notes),
@@ -950,7 +1060,8 @@ class Tracker(model.Tracker):
     def _raw_state(self, step: str) -> dict[str, Any]:
         context = self._context()
         if not context.values_included:
-            raise ValueError(
+            raise SessionFileError(
+                "session-steps-only-state",
                 "This session was shared as its steps only, without the values they leave behind: "
                 "replay it in Cellucid to see its states."
             )
@@ -972,24 +1083,37 @@ class Tracker(model.Tracker):
 
     # -- words --------------------------------------------------------------
 
+    def _covered(self, branch: str | None) -> tuple[Branch, str | None, tuple[Step, ...]]:
+        """What a text covers, by the web app's rule (``exports/step-text.js``
+        ``branchPath``): with no branch named, the branch shown up to the step
+        shown; a branch named, to its tip. The branch, the step it ends at
+        (``None`` at the tip) and its steps, in the order the work was
+        computed (``as_computed``)."""
+        target = self.branch(branch)
+        end = self.head_id if branch is None else target.tip
+        return target, None if end == target.tip else end, _rules.as_computed(self.path_to(end))
+
     def methods(self, branch: str | None = None) -> str:
-        """The methods text of a branch (main when left out), as the web app writes it:
-        the tracker's first note opens it, and group names head its sections."""
-        target = self.branch(branch if branch is not None else self.main_branch)
+        """The methods text of what the history shows (the branch shown up to
+        the step shown) or, with ``branch``, of that branch to its tip, as the
+        web app writes it: the history's first note opens it, and group names
+        head its sections."""
+        _, _, steps = self._covered(branch)
         context = self._context()
         return methods_paragraph(
-            target.path, dataset=context.dataset, version=context.dataset.get("version"), notes=self.notes,
+            steps, dataset=context.dataset, version=context.dataset.get("version"), notes=self.notes,
             groups=self.groups,
         )
 
     def pseudocode(self, branch: str | None = None) -> str:
-        """A branch's steps (main when left out) as pseudocode, one stored line each,
-        groups marked with ``# --- QC ---`` comments."""
-        target = self.branch(branch if branch is not None else self.main_branch)
+        """The steps of what the history shows (the branch shown up to the step
+        shown) or, with ``branch``, of that branch to its tip, as pseudocode:
+        one stored line each, groups marked with ``# --- QC ---`` comments."""
+        target, up_to, steps = self._covered(branch)
         context = self._context()
         return pseudocode_text(
-            target.path, dataset_name=context.dataset.get("name"), version=context.dataset.get("version"),
-            tracker=self.name, branch=target.name, groups=self.groups,
+            steps, dataset_name=context.dataset.get("name"), version=context.dataset.get("version"),
+            history=self.name, branch=target.name, up_to=up_to, groups=self.groups,
         )
 
     # -- tables -------------------------------------------------------------
@@ -1018,14 +1142,14 @@ def _timestamp(milliseconds: float | None) -> pd.Timestamp | None:
 
 @dataclass(frozen=True)
 class Diff:
-    """What differs between the states after two steps (of one tracker or two), domain by domain.
+    """What differs between the states after two steps (of one history or two), domain by domain.
 
     ``rows`` holds ``(domain, name, line)``: the domain's id, its name as a
     person reads it, and one line of what changed, in the web app's words for
     the open cells, fields and labels, gene sets and highlights, and
     ``"<name> changed"`` for the presentation domains. ``table`` is the rows
     as a DataFrame; ``common`` is the two steps' last common step (None
-    across trackers).
+    across histories).
     """
 
     a: Step
@@ -1044,14 +1168,14 @@ class Diff:
 
     @classmethod
     def between(cls, a: Step, b: Step) -> Diff:
-        tracker_a, tracker_b = a._tracker(), b._tracker()
-        values_a, values_b = tracker_a._hashes(a.id), tracker_b._hashes(b.id)
+        history_a, history_b = a._history(), b._history()
+        values_a, values_b = history_a._hashes(a.id), history_b._hashes(b.id)
         rows: list[tuple[str, str, str]] = []
         for domain in model.DOMAINS:
             if values_a.get(domain) == values_b.get(domain):
                 continue
-            state_a = tracker_a._context().value(values_a[domain]) if tracker_a._context().values_included else None
-            state_b = tracker_b._context().value(values_b[domain]) if tracker_b._context().values_included else None
+            state_a = history_a._context().value(values_a[domain]) if history_a._context().values_included else None
+            state_b = history_b._context().value(values_b[domain]) if history_b._context().values_included else None
             lines = (
                 describe_domain(domain, state_a, state_b)
                 if state_a is not None and state_b is not None
@@ -1059,21 +1183,21 @@ class Diff:
             )
             rows.extend((domain, DOMAIN_NAMES[domain], line) for line in lines)
         common = None
-        if tracker_a is tracker_b:
-            on_a = {step.id for step in tracker_a.path_to(a.id)}
-            common = next(step.id for step in reversed(tracker_b.path_to(b.id)) if step.id in on_a)
+        if history_a is history_b:
+            on_a = {step.id for step in history_a.path_to(a.id)}
+            common = next(step.id for step in reversed(history_b.path_to(b.id)) if step.id in on_a)
         return cls(a=a, b=b, common=common, rows=tuple(rows))
 
 
-def build_tracker(
+def build_history(
     record: Mapping[str, Any],
     *,
     value: Callable[[str], Any],
     values_included: bool,
     dataset: Mapping[str, Any],
     stale: Sequence[Mapping[str, Any]],
-) -> Tracker:
-    """A :class:`Tracker` from its record as the model's JSON (already
+) -> History:
+    """A :class:`History` from its record as the model's JSON (already
     checked): its steps (params and outcome with their typed arrays read in),
     branches, groups, turns, notes, journal and conversations, and the
     session's ``StaleStep`` records of it (``stale``, checked with it)."""
@@ -1082,7 +1206,7 @@ def build_tracker(
         "steps": [{**step, "params": _plain_value(step["params"]), "outcome": _plain_value(step["outcome"])} for step in record["steps"]],
         "journal": [],
     }
-    tracker = cast(Tracker, model.build("Tracker", plain, {"Tracker": Tracker, "Branch": Branch, "Group": Group, "Step": Step}))
+    history = cast(History, model.build("History", plain, {"History": History, "Branch": Branch, "Group": Group, "Step": Step}))
     journal = tuple(
         model.build("JournalEntry", {
             **entry,
@@ -1096,9 +1220,9 @@ def build_tracker(
         })
         for entry in record["journal"]
     )
-    object.__setattr__(tracker, "journal", journal)
-    object.__setattr__(tracker, _READING, _Context(value=value, values_included=values_included, dataset=dataset))
-    object.__setattr__(tracker, _STALE, {
+    object.__setattr__(history, "journal", journal)
+    object.__setattr__(history, _READING, _Context(value=value, values_included=values_included, dataset=dataset))
+    object.__setattr__(history, _STALE, {
         entry["step"]: {
             "cause": entry["cause"],
             "inputs": [item["input"] for item in entry["inputs"]],
@@ -1106,6 +1230,6 @@ def build_tracker(
         }
         for entry in stale
     })
-    for item in (*tracker.step_records, *tracker.branches, *tracker.groups):
-        object.__setattr__(item, _OWNER, tracker)
-    return tracker
+    for item in (*history.step_records, *history.branches, *history.groups):
+        object.__setattr__(item, _OWNER, history)
+    return history

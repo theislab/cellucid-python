@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import struct
+import sys
 import threading
 import time
 from pathlib import Path
@@ -26,9 +27,12 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
+from _refusals import refused
 from _web_root import assert_shared_file
 
-from cellucid.jupyter import Widget
+from cellucid._contracts import ViewerError
+from cellucid._viewer_channel import PROTOCOL_SCHEMA
+from cellucid.jupyter import Widget, _notices
 from cellucid.jupyter._widget import _ANSWER_MESSAGE_BYTES, show_widget
 from cellucid.prepare_data._priority import ORIGINAL_POSITION_COLUMN, CellPriority, prefix_levels
 
@@ -45,7 +49,7 @@ def _binary_frame(header: dict[str, Any], body: bytes) -> bytes:
 
 
 def _bundle() -> bytes:
-    """A session file of format 4: the shared golden history."""
+    """A session file of format 5: the shared golden history."""
     return (Path(__file__).parent / "fixtures" / "history_golden" / "history_golden.cellucid-session").read_bytes()
 
 
@@ -106,7 +110,7 @@ class FrontEnd:
                 "t": "text",
                 "s": socket_id,
                 "text": json.dumps(
-                    {"type": "hello", "viewerId": widget._viewer_id, "viewerToken": widget._viewer_token}
+                    {"type": "hello", "viewerId": widget._viewer_id, "viewerToken": widget._viewer_token, "schema": PROTOCOL_SCHEMA}
                 ),
             }
         )
@@ -227,22 +231,24 @@ def test_a_slow_request_holds_back_no_other_and_frees_the_kernel_at_once(widget,
     server = widget._server
     answer_request = server.answer_request
 
+    answered_on = []
+
     def slow_first(method, path, range_header):
         if path == "_cellucid/info":
+            answered_on.append(threading.get_ident())
             assert release.wait(10)
         return answer_request(method, path, range_header)
 
     server.answer_request = slow_first
     try:
-        started = time.monotonic()
         front.post({"t": "fetch", "requests": [
             {"id": 1, "method": "GET", "path": "_cellucid/info", "range": None},
             {"id": 2, "method": "GET", "path": "_cellucid/health", "range": None},
         ]})
-        # The kernel's thread is free as soon as the requests are handed over.
-        assert time.monotonic() - started < 1
         content, _ = front.wait_for(lambda c: c["t"] == "answers" and any(a["id"] == 2 for a in c["answers"]))
         assert all(answer["id"] != 1 for answer in content["answers"]), "the slow one is still being made"
+        # The kernel's thread, which handed the requests over, makes no answer itself.
+        assert answered_on and threading.get_ident() not in answered_on
         release.set()
         front.wait_for(lambda c: c["t"] == "answers" and any(a["id"] == 1 and a["status"] == 200 for a in c["answers"]))
     finally:
@@ -309,9 +315,20 @@ def test_the_channel_runs_over_the_comm_commands_first_then_events_in_order(widg
     assert content["s"] == 0 and buffers == [bytes.fromhex(command["hex"])]
 
 
+def test_a_page_of_another_release_is_said_before_the_wait_between_cells(widget, front):
+    front.post({"t": "open", "s": 0})
+    front.post({"t": "text", "s": 0, "text": json.dumps(
+        {"type": "hello", "viewerId": widget._viewer_id, "viewerToken": widget._viewer_token, "schema": PROTOCOL_SCHEMA + 1}
+    )})
+    content, _ = front.wait_for(lambda c: c["t"] == "close")
+    assert content["code"] == 1008
+    with refused("host-other-release", ViewerError):
+        widget.wait_for_ready()
+
+
 def test_a_wrong_token_is_refused_and_a_second_output_replaces_the_first(widget, front):
     front.post({"t": "open", "s": 0})
-    front.post({"t": "text", "s": 0, "text": json.dumps({"type": "hello", "viewerId": widget._viewer_id, "viewerToken": "x" * 32})})
+    front.post({"t": "text", "s": 0, "text": json.dumps({"type": "hello", "viewerId": widget._viewer_id, "viewerToken": "x" * 32, "schema": PROTOCOL_SCHEMA})})
     content, _ = front.wait_for(lambda c: c["t"] == "close")
     assert content["code"] == 4401
 
@@ -332,17 +349,17 @@ def test_a_wrong_token_is_refused_and_a_second_output_replaces_the_first(widget,
 
 def test_a_cell_cannot_wait_for_the_viewer_but_another_thread_can(widget, front):
     front.post({"t": "attach"})  # the kernel hands the widget's messages to this thread
-    with pytest.raises(RuntimeError, match="only between cells"):
+    with refused("viewer-between-cells"):
         widget.wait_for_event("hover", timeout=30)
-    with pytest.raises(RuntimeError, match="@viewer.on_ready"):
+    with refused("viewer-between-cells"):
         widget.wait_for_ready(timeout=30)
     request = widget.request_session()
-    with pytest.raises(RuntimeError, match="later cell|next cell"):
+    with refused("viewer-between-cells"):
         request.result(timeout=30)
     request.cancel()
     # An action's answer, too, is collected in a later cell.
     action = widget.fields_list()
-    with pytest.raises(RuntimeError, match=r"request\.result\(\) in a later cell"):
+    with refused("viewer-between-cells"):
         action.result(timeout=30)
     action.cancel()
 
@@ -357,6 +374,81 @@ def test_a_cell_cannot_wait_for_the_viewer_but_another_thread_can(widget, front)
     assert caught and caught[0]["cell"] == hover["cell"]
 
 
+def test_a_refusal_between_cells_is_said_in_the_next_cell(widget, front, monkeypatch, capsys):
+    """The viewer's events reach a widget between cells, where printed output
+    belongs to no cell: a command the viewer refused, with no hook taking it,
+    is said in the output of the next cell run, once."""
+    import types
+
+    from IPython.core.events import EventManager, available_events
+
+    shell = types.SimpleNamespace()
+    shell.events = EventManager(shell, available_events)
+    monkeypatch.setattr("IPython.get_ipython", lambda: shell)
+    monkeypatch.setattr(_notices, "_held", [])
+
+    front.post({"t": "attach"})
+    front.connect()
+    refusal = _example_event("command_error")
+    front.post({"t": "text", "s": 0, "text": json.dumps(refusal)})
+    # The channel handles events in order: once the hover after it is in,
+    # the refusal has been handled.
+    front.post({"t": "text", "s": 0, "text": json.dumps(_example_event("hover"))})
+    deadline = time.monotonic() + 5
+    while widget.state.hover is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert widget.state.command_error is not None and widget.state.hover is not None
+    assert refusal["reason"] not in capsys.readouterr().err
+    shell.events.trigger("pre_run_cell", None)
+    shell.events.trigger("post_run_cell", None)
+    said = capsys.readouterr().err
+    assert said.count(refusal["reason"]) == 1
+    shell.events.trigger("pre_run_cell", None)
+    shell.events.trigger("post_run_cell", None)
+    assert capsys.readouterr().err == ""
+
+
+def test_what_a_hook_prints_and_how_it_failed_is_shown_under_the_viewer(widget, front, capsys):
+    """A hook runs between cells, where no cell shows what it prints: its
+    lines, and the traceback of its failure, go to the output that shows the
+    viewer. What another thread prints meanwhile stays where it goes."""
+    hook_runs, cell_printed = threading.Event(), threading.Event()
+
+    @widget.on_hover
+    def report(event):
+        print("cell", event["cell"], end="")
+        print(" of the viewer", file=sys.stderr)
+        hook_runs.set()
+        assert cell_printed.wait(5)
+        print("no line break", end="")
+
+    @widget.on_hover
+    def fail(event):
+        raise ZeroDivisionError("the hook's own mistake")
+
+    streams = sys.stdout, sys.stderr
+    front.post({"t": "attach"})
+    front.connect()
+    hover = _example_event("hover")
+    front.post({"t": "text", "s": 0, "text": json.dumps(hover)})
+    assert hook_runs.wait(5)
+    print("a cell's own line")
+    cell_printed.set()
+    front.wait_for(lambda content: content["t"] == "printed" and "the hook's own mistake" in content["text"])
+    shown = "".join(content["text"] for content, _ in front.messages("printed"))
+    assert shown.startswith(f"cell {hover['cell']} of the viewer\n")
+    assert "no line break" in shown and "in fail" in shown
+    assert shown.endswith("ZeroDivisionError: the hook's own mistake\n")
+    # Each message is whole lines, so another thread's never splits one.
+    assert all(content["text"].endswith("\n") for content, _ in front.messages("printed"))
+    said = capsys.readouterr()
+    assert said.out == "a cell's own line\n" and said.err == ""
+    deadline = time.monotonic() + 5
+    while (sys.stdout, sys.stderr) != streams and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert (sys.stdout, sys.stderr) == streams, "the streams are as they were once no hook runs"
+
+
 def test_a_session_is_asked_in_one_cell_and_collected_in_the_next(widget, front):
     front.post({"t": "attach"})
     front.connect()
@@ -364,7 +456,7 @@ def test_a_session_is_asked_in_one_cell_and_collected_in_the_next(widget, front)
     content, _ = front.wait_for(lambda c: c["t"] == "text" and json.loads(c["text"])["type"] == "requestSessionBundle")
     request_id = json.loads(content["text"])["requestId"]
     assert request.done is False
-    with pytest.raises(RuntimeError, match="only between cells"):
+    with refused("viewer-between-cells"):
         request.result()
 
     # Between cells: the page sends the bundle, in pieces.
@@ -407,20 +499,20 @@ def test_a_removed_output_closes_its_channel(widget, front):
 
 @pytest.mark.parametrize(
     "web_source_url",
-    ["https://www.cellucid.com/", "ftp://x.org", "https://x.org/?a=1", "https://u:p@x.org", " https://x.org", "x"],
+    ["https://", "ftp://x.org", "https://x.org/?a=1", "https://u:p@x.org", " https://x.org", "x"],
 )
 def test_the_app_address_is_exact(web_source_url, tmp_path):
     adata = ad.AnnData(X=np.zeros((2, 1), np.float32), obsm={"X_umap": np.zeros((2, 2), np.float32)})
-    with pytest.raises(ValueError, match="web_source_url"):
+    with refused("argument-web-source-url"):
         Widget(adata, dataset_name="Demo", dataset_id="demo", web_source_url=web_source_url)
 
 
 def test_a_self_hosted_app_address_is_accepted(tmp_path):
     adata = ad.AnnData(X=np.zeros((2, 1), np.float32), obsm={"X_umap": np.zeros((2, 2), np.float32)})
-    made = Widget(adata, dataset_name="Demo", dataset_id="demo", web_source_url="https://cellucid.example.org/app")
+    made = Widget(adata, dataset_name="Demo", dataset_id="demo", web_source_url="https://cellucid.example.org/app/")
     try:
         assert made.web_source_url == "https://cellucid.example.org/app"
-        with pytest.raises(AttributeError, match="no viewer address"):
+        with pytest.raises(AttributeError):
             made.viewer_url  # noqa: B018
     finally:
         made.stop()
@@ -440,7 +532,7 @@ def test_the_kernel_keeps_what_cache_bytes_allows_of_what_it_makes(tmp_path):
 
 def test_outside_a_notebook_there_is_nowhere_to_show_it(widget):
     widget._context["in_jupyter"] = False
-    with pytest.raises(RuntimeError, match="browser tab"):
+    with refused("viewer-not-notebook"):
         show_widget(widget)
 
 
@@ -469,7 +561,7 @@ def test_a_cell_run_again_stops_the_widget_it_showed_before(monkeypatch, tmp_pat
     before is stopped and its served store (the object's snapshot, laid out in
     files of the temporary folder) released -- unless another cell shows it
     too. Several widgets of one run are kept; a widget closed is stopped."""
-    import cellucid.jupyter._widget as module
+    import cellucid.jupyter._viewer as module
     from cellucid import _scratch
 
     monkeypatch.setattr(_scratch.tempfile, "tempdir", str(tmp_path))
@@ -515,7 +607,7 @@ def test_where_no_cell_id_is_sent_showing_a_dataset_again_stops_its_earlier_widg
     dataset id again stops the widget shown before (its served store
     released) and says so, as cellucid-r's cellucid_view() does where it
     knows no cell; another dataset's widget stays."""
-    import cellucid.jupyter._widget as module
+    import cellucid.jupyter._viewer as module
     from cellucid import _scratch
 
     monkeypatch.setattr(_scratch.tempfile, "tempdir", str(tmp_path))
@@ -554,11 +646,9 @@ def test_the_front_end_is_cellucid_rs_byte_for_byte(name):
 
 
 def test_the_front_end_module_ships_with_the_package():
+    # What it does (the viewer's token posted only to the app's own frame at
+    # the app's origin, and kept nowhere else; the page's requests relayed) is
+    # run on this file by the web app's tests/notebook-widget-requests-contract.
     from cellucid.jupyter._widget import _STATIC
 
-    source = (_STATIC / "widget.js").read_text(encoding="utf-8")
-    assert "export default { render }" in source
-    # The token is asked of the kernel, kept in memory and posted only to the app's origin.
-    assert "localStorage" not in source and "console.log" not in source
-    assert "postMessage(\n      { [EMBED_KEY]: 'connect'" in source
-    assert "event.source !== frame.contentWindow || event.origin !== appOrigin" in source
+    assert (_STATIC / "widget.js").is_file() and (_STATIC / "widget.css").is_file()

@@ -1,7 +1,8 @@
 # Python troubleshooting index
 
 Start with the symptom you can observe. Preserve the first exception, HTTP
-status, or browser-console error: it usually identifies the owning layer.
+status, or browser-console error: it usually identifies the owning layer. If no
+page here solves it, {ref}`report it <report-a-problem>`.
 
 ::::{grid} 1 1 2 2
 :gutter: 3

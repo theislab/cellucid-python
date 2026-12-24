@@ -28,13 +28,20 @@ branches do not reach, string for string with cellucid-r;
 `fixtures/anndata_round_trip.json` this package drives, cellucid's apply of
 each entry of a golden session and `prepare()` of each input, written as
 `.h5ad`, Zarr v2 and v3 and `.h5mu`, and read by anndata, mudata, zarr-python
-and scanpy; {ref}`what every writer guarantees <anndata-round-trip>`), the local MCP server (`test_mcp.py`: the
-shared `mcp_tools.json` and `local_agents.json`, the agent
+and scanpy; {ref}`what every writer guarantees <anndata-round-trip>`), the unseen page of `cellucid mcp --headless` and `cellucid replay` (`test_hidden_page.py`: a real Chrome, Edge or
+Chromium with the web app's checkout, skipped on a computer without a browser; `test_agent_viewer.py`: what a call waits for;
+`test_agent_files.py`: which paths are allowed, and that no file takes another's place),
+the local MCP server (`test_mcp.py`: the
+shared `mcp_tools.json`, `local_agents.json` and `find_tools.json`, the agent
 messages of the viewer channel, a viewer's publication (nothing written until
 `cellucid mcp` turned agent access on) and loopback endpoint and its refusals,
 and `cellucid mcp` over stdio against a fake page: initialize, lists, calls,
 errors, cancellation, elicitation, a list that never changes, a viewer
-stopping), the user's files (`test_user_filespace.py`: a viewer started with
+stopping), the protocol itself (`test_mcp_wire.py`: the conversation Python and R
+answer alike, a message of many megabytes, a call given up, what a library prints
+meanwhile, and which modules a start may load), the AI apps' plugin, the Claude Desktop extension and the setup page
+(`test_agent_apps.py`: each is what `scripts/generate_agent_apps.py` writes and
+starts this package, and the skill names tools that exist), the user's files (`test_user_filespace.py`: a viewer started with
 its defaults in a Python whose home folder is empty leaves nothing there),
 vector fields, cache and path confinement, documentation, cross-platform repository
 paths, and release artifacts. `CELLUCID_ROUND_TRIP_TIER` (`core`, `full`, the
@@ -106,6 +113,36 @@ From the `cellucid-python/` folder:
 ```bash
 python -m pytest
 ```
+
+The tests run in a process for each CPU this one may use (pytest-xdist, from
+`addopts` in `pyproject.toml`, each worker taking the next test as it ends
+one). `tests/conftest.py` counts the CPUs a Slurm job's or a container's
+limits allow, where pytest-xdist would count every core of the machine, starts
+no more workers than their memory holds (the report's header then says
+`memory: 8.0 GB allows 11 workers at once, of 32 CPUs`; with room for none the
+run stops and says so; `-n 4` sets a count whatever the memory), and
+gives each worker's thread pools (BLAS, OpenMP, numba) its share of them, in
+its own process and in the processes its tests start: the process that starts
+the workers sets the variables before it starts them, since a plugin may start
+numba's threads before the suite's code runs in a worker, and numba refuses a
+`NUMBA_NUM_THREADS` that changes after that (`test_worker_thread_share_contract.py`).
+The suite and the processes its tests start draw with matplotlib's Agg backend
+(`MPLBACKEND`), so a test that plots reaches no window toolkit: left to choose,
+matplotlib takes Tk on Windows, whose start can fail on a runner. A run that names each of
+its tests (`tests/test_x.py::test_y`) runs in this process, and `-n0` runs any
+selection in it, as a debugger needs (`--pdb` does so by itself). A test holds
+nothing in a place another worker's test uses at the same time: its files in
+`tmp_path`, its ports from the system (port 0), and the one compile of
+cellucid-r's checkout behind a lock (`tests/_r_package.py`).
+
+No test waits for ever. What waits for another process gives up after
+`PATIENCE` (`tests/_mcp_client.py`) and fails with what it heard until then,
+and a test of any kind that still runs after ten minutes has the stack of each
+of its threads written (`faulthandler_timeout` in `pyproject.toml`). CI ends it
+then, too (`faulthandler_exit_on_timeout`), and the run goes on. On CI
+(`CI` is set) `tests/conftest.py` also writes why a test failed as soon as it
+has, beside pytest's own report at the end: the log of a job that was cancelled
+says it as well.
 
 After a change, run the core tests first: the tests marked `core` cover each
 part of the package once, in about half a minute on an idle machine. The full
@@ -246,4 +283,4 @@ Any rule suppression must be narrow and justified in the review description.
 | Date | Decision | Why | Rules out |
 |---|---|---|---|
 | by 2026-11-12 | CI checks out every sibling repository the tests compare with, at `main`, names it and requires it (`test_ci_checks_out_every_sibling_the_tests_compare_with`) | A test reading cellucid-r without its checkout failed every job of a run | A comparison that skips in CI |
-| by 2026-11-12 | One stand-in server for every test that opens a viewer without serving (`tests/_stand_in_server.py`), checked against what the viewers read | The server gained `declared_dataset_id`, and three of four hand-written stand-ins lacked it | A stand-in written by hand in each test |
+| by 2026-11-12, 2026-12-21 | One stand-in server for every test that opens a viewer without serving (`tests/_stand_in_server.py`): the real `AnnDataServer` over a three-cell AnnData, its serving replaced, so it has every attribute the viewers read by construction | The server gained `declared_dataset_id`, and three of four hand-written stand-ins lacked it; then a test that read the viewers' source by regex to list what they read | A stand-in written by hand in each test; a check of the stand-in against the viewers' source |

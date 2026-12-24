@@ -80,10 +80,11 @@ shows; feature state never goes into URL parameters.
 | Where bytes come from | `formats/io/byte-source.js` | `blobByteSource`, `httpByteSource`, `bytesByteSource`; `fetchOnce` (the one place a request to a web host is sent); priors `REMOTE_POLICY`, `LOCAL_POLICY` |
 | Turning reads into requests | `formats/io/byte-reader.js` | `createByteReader`; `planMergeGap`, `requestPieceBytes` |
 | The measured link | `formats/io/link.js` | `LinkMeter`: `latencyMs` (shortest round trip), `loadedLatencyMs` and `loadedRoundTripMs` (round trip under load), `loadedRequestMs`, `bytesPerMs`, concurrency |
+| When a request is silent, not held by a busy page | `formats/io/silence.js` | `createSilenceWatch`, `requestEcho` |
 | Each web host | `formats/io/hosts.js` | `createHostBook`, `realmHosts`: answer times, deliveries, rate-limit budgets |
 | What a host delivered on earlier visits | `data/host-link-memory.js` | seeds a link before it is measured |
 | Bytes kept across visits | `data/kept/kept-parts.js` | `withKeptParts`, journals checked by `page-checks.js` |
-| Bytes other readers of the page fetched | `formats/io/range-cache.js` (worker), `data/byte-range-cache.js` (page) | `withRangeCache` |
+| Bytes other readers of the page fetched | `formats/io/range-cache.js` (a reader's side), `data/byte-range-cache.js` (the cache, in `data/byte-range-cache-worker.js`) | `withRangeCache` |
 
 Order of a read: the byte reader's own memory, then kept parts (this
 machine's disk), then the page's range cache, then the host.
@@ -112,7 +113,8 @@ Invariants:
 Invariants: a value returned by `read()` belongs to the caller; an unloaded
 group throws `StoreNotLoadedError` rather than answering empty;
 `storedBytes(selection, {toFetch: true})` counts only bytes a read would
-fetch now, and every time estimate prices that; every read made through an
+fetch now, and every time estimate prices that (`{estimate: true}`: a
+store that knows no size asks for one chunk's); every read made through an
 open Zarr store or HDF5 file runs within its lifetime
 (`utils/abort.js` `withinLifetime`), so `close(reason)` stops each one
 still under way -- its fetch, its wait to retry, its place in the queue --
@@ -130,8 +132,8 @@ which of its nodes exist; a format 2 node is declared by its `.zgroup` or
 | Owns | Module | Entry points |
 | --- | --- | --- |
 | From a source to a store root | `data/anndata/open.js` | `openDatasetStore` |
-| Formats presented as AnnData in place | `data/anndata/views/` (`loom`, `tenx-h5`, `tenx-outs`, `mudata`, `modalities`) | `views/index.js` by input-format id |
-| Streams converted once into a kept Zarr store | `data/anndata/transcode/` (`r-object`, `matrix-market`, `tables`; storage in `space.js`, what a kept directory holds in `kept-format.js` and `kept-journal.js`) | `transcode/index.js`, `session.js` |
+| Formats presented as AnnData in place | `data/anndata/views/` (`loom`, `tenx-h5`, `tenx-outs` with `space-ranger`, `xenium`, `mudata`, `modalities`), and an AnnData whose proteins or hashtags are a table in `obsm` or `uns`, presented as modalities (`feature-tables`, by the one rule of what a name measures, `data/modality-roles.js`, which both packages hold) | `views/index.js` by input-format id; `withFeatureTables` |
+| Streams converted once into a kept Zarr store | `data/anndata/transcode/` (`r-object`, `matrix-market`, `tables`; `joined-samples`, `samples-values`, `samples-look` and `store-samples`: several samples as one dataset, and what differs between them, said before the choice; `sample-sheet`: the table of what each of them is; `later-matrix`: a matrix read when it is first asked for; `large-chunks`: an HDF5 file's arrays of one large chunk; storage in `space.js`, what a kept directory holds in `kept-format.js` and `kept-journal.js`) | `transcode/index.js`, `session.js` |
 | The reader | `data/anndata/reader.js` (state and lifecycle: constructor, `open`, the carry, clearing, trimming, closing) and `data/anndata/reader/` (16 method groups mixed onto its prototype, and the functions a computation reads through, `compute-reads.js`: names, `obsm`, obs fields, the columns of `obsm` offered as obs fields (`obsm-fields.js`: listed from metadata, `X_pca[3]`, `table[Name]`, each read through the obs calls in a frame of one column, `fields.js` `_obsFrame`), graphs, the mapping probe, matrix rows, gene columns, cell-subset reads, the gene sample, kept indexes, row pointers, matrices, gene segments, stored outliers, mounted elements; `reader/README.md`) | `AnnDataReader` (open, fields, genes, embeddings, graphs, category codings) |
 | What a computation made, presented as part of the dataset | `data/anndata/reader/mounted.js`, `data/anndata/views/mounted.js`, `views/placed-graph.js`; the results themselves in `data/kept/computed-store.js` | `AnnDataReader.mount` (the whole set to present), `mounted`; a result's nodes placed on the rows of the open cells and of the file (`placementOf`); `ComputedNotMade` (`data/kept/not-made.js`) from a result whose values are not in this browser; a scope's cells and its placements are held only while a mounted element is of the scope, and found in the computed store otherwise. Every slot of `data/anndata/element-slots.js` is mountable at its path (`raw/var`, `raw/varm`, below `mod/<m>/` for a modality's); a modality's per-cell element is presented on the cells as `<m>:<key>` by the MuData view's own placing functions, its rows' originals read with the mount (`_modalityRows`, counted under `computed maps`) and made from the stored ones for the open cells of a subsample |
 | What a computation reads of the open dataset | `data/anndata/reader/compute-reads.js`, `data/connectivity-edges.js` (the one check of a graph) | `defineScope`, `scopeCells`, `fillObsmRows`, `fillVarmRows` (a dense `varm` array, a row a gene: a reference's loadings), `graphShape`, `fillGraph` (the pattern alone, or a directed graph as stored), `readUns`, `fillObsValues`, `fillVarFlags`, `varFlagCount`, `fillGeneFamilies`, `modalityCells`, `storedKeys`, and what the file stores of a trajectory (`listAbstractions`: the graphs of groups `uns` holds, from metadata and the one text naming their groups, kept per presented root; `readPaga`: one record as edges through `paga-record.js`; `storedRoot`: scanpy's `uns['iroot']` as a cell; `storedElementFits`: whether a stored element is a structure's shape, of the store as stored): functions of the reader, each array sent over a port in pieces to the gang's first member (neither the page nor the reader ever holds a computation's arena), read from the store as stored at the file rows of the scope's cells; a computed column, latent space or graph whose result holds every cell of the read's scope is read on its result's own rows (`compute-reads.js` `elementRows`, the mount's `_ownRows`), anything else as the dataset presents it. A run reads each input from its source: the open dataset's reader, or a reference's, a second reader opened beside it and never shown (`MethodPlan.sources`; {doc}`40_decisions_compute/22_reference_mapping`, reference mapping) |
@@ -222,7 +224,9 @@ failures cross in one wire format (`utils/error-wire.js`), with the worker's
 stack, the request and the read they failed in; a file read through the
 snapshot the browser gave (a picked file or folder) that the browser refuses
 (deleted, moved or changed since) fails naming the file by its path, with
-what to do next (`formats/io/byte-source.js` `unreadableFile`), and a copy
+what to do next (`formats/io/byte-source.js` `readFileRange`,
+`unreadableFile`), one it had no memory for says the memory
+(`refusedAllocation`; Chromium refuses both by one name), and a copy
 this browser keeps that it refuses is damage: forgotten and made again
 (`formats/io/page-checks.js` `checkedRead`); cancellation is
 `utils/abort.js` on both sides; a reader that leaves (`{leave: true}`, a
@@ -255,7 +259,7 @@ other is the change's failure, said like any failure
 
 | Owns | Module | Entry points |
 | --- | --- | --- |
-| What a color's alpha byte means | `rendering/alpha-visibility.js` | `BENEATH_ALPHA_BYTE` (254, no-value gray beneath), `UNREAD_ALPHA_BYTE` (253, not read), 255 colored |
+| What a color's alpha byte means | `rendering/alpha-visibility.js` | `BENEATH_ALPHA_BYTE` (254, no-value gray beneath), `UNREAD_ALPHA_BYTE` (253, not read), 255 colored, `RAISED_ALPHA_BYTE` (252) and below a smaller group on top |
 | How unread, zero and read cells look | `rendering/read-cell-layer.js` | `zeroCellColor`, `unreadCellColor`, `readCellSizeMultiplier` |
 | Points, LOD, culling | `rendering/high-perf-renderer.js`, `rendering/high-perf/` | `HighPerfRenderer`; LOD levels are the first cells of the priority order (`data/cell-priority.js`) |
 

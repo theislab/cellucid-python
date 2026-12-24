@@ -136,7 +136,7 @@ Use the fastest safe resets:
 ### How to confirm
 
 1) Confirm the outlier slider is visible — the **Outlier filter** appears for
-   every categorical field of the file (never for a continuous field, a gene,
+   every categorical field of the file (never for a numeric field, a gene,
    or a field you created); when it shows a button or a line instead of the
    slider, that says why it cannot filter yet.
 
@@ -231,7 +231,7 @@ appears once the threshold drops below `99.99%`.
 5) Your machine/browser GPU is resource-constrained (especially on laptops).
 
 :::{note}
-**“The more I hide, the slower it gets” is no longer a symptom.** Hidden points
+**Hiding more cells does not slow drawing.** Hidden points
 are rejected before rasterization, so a heavily filtered view draws faster than
 an unfiltered one. If filtering feels slow, the cost is in recomputing the mask
 while you drag, not in drawing the result — which is exactly why the

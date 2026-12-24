@@ -34,14 +34,14 @@ viewer source.
 ### Server modes (`cellucid serve`, `serve_anndata`, `AnnDataViewer`)
 
 - your dataset is served by a local Python server (usually `127.0.0.1:<port>`),
-- the exact verified viewer generation is served from that same origin,
+- the web app is served from that same origin,
 - the browser loads data from your local server.
 
 In both, your dataset is **not uploaded** anywhere automatically.
 
 ### Web app file picker mode (no Python server)
 
-If you open the Cellucid web app and use its **Open…** button (or drop a file or folder on the page) to open a file or folder it reads (an `.h5ad`, a `.zarr.zip` or `.zarr` folder, an `.h5mu`, a `.loom`, a 10x `.h5` or `outs/` folder, a MatrixMarket folder, an `.rds`/`.rda`):
+If you open the Cellucid web app and use its **Open…** button (or drop a file or folder on the page) to open a file or folder it reads (an `.h5ad`, a `.zarr.zip` or `.zarr` folder, an `.h5mu`, a `.loom`, a 10x `.h5` or `outs/` folder, a Xenium output folder, a SpatialData store, a MatrixMarket folder, an `.rds`/`.rda`):
 - the browser reads the file locally,
 - nothing is uploaded unless you explicitly host/share the file yourself.
 
@@ -66,9 +66,9 @@ That means:
 There is no secret in the data routes: the browser reads them with plain range
 requests. The viewer channel (commands and events) does need the per-viewer
 token, so another user can read the data but cannot drive your notebook. A
-local agent app (`cellucid mcp`) reaches a viewer with a second secret, kept in
+local AI app (`cellucid mcp`) reaches a viewer with a second secret, kept in
 a file only your account can read, written only once you turned agent access
-on by adding `cellucid mcp` to an agent app (see
+on by adding `cellucid mcp` to an AI app (see
 {doc}`../d_viewing_apis/18_local_agents_mcp`; until then no viewer writes
 anything for agents). When
 the data must not be readable by the other users of the machine, use the
@@ -172,11 +172,15 @@ So the bind address is not the last line of defense. The `Host` header is:
 - Cellucid reads the `Host` on every request, before any route, file read or
   event delivery runs.
 - It accepts exactly one well-formed `Host` naming `localhost` or a loopback IP
-  literal, on the port the server actually bound. A literal is safe because DNS
-  cannot rebind one, and RFC 6761 reserves the name `localhost` for loopback.
-- Anything else gets **421 Misdirected Request**, with a fixed body that never
-  echoes the attacker’s value. The refused header is written to your server log
-  only.
+  literal. A literal is safe because DNS cannot rebind one, and RFC 6761 reserves
+  the name `localhost` for loopback.
+- The port may be any. A page cannot set `Host`; the browser writes the address
+  the page was opened at, so a rebinding page is known by its name, whatever port
+  it chose. A loopback name with another port is your own way to the server: an
+  SSH tunnel such as `ssh -L 9000:127.0.0.1:8765`.
+- Anything else gets **421 Misdirected Request**, with a fixed body that says how
+  to declare a proxy and never echoes the attacker’s value. The refused header is
+  written to your server log only.
 - The rule is applied whenever the bound address is loopback. A deliberate
   non-loopback bind (`--host 0.0.0.0`, `--host ::`) is an explicit request for
   network exposure whose legitimate names Cellucid cannot know, so it is not
@@ -220,9 +224,8 @@ Rules for an entry, all enforced when the server is constructed:
 
 Declaring names is also a statement that you know the complete set of
 authorities this server should answer to, so it turns the `Host` check on for a
-non-loopback bind as well. Loopback authorities on the bound port keep working
-either way, so a local request to the exact URL Cellucid printed is never broken
-by the declaration.
+non-loopback bind as well. Loopback names keep working either way, so a local
+request to the exact URL Cellucid printed is never broken by the declaration.
 
 Leaving `allowed_hosts` unset — the default — leaves the loopback-only rule
 exactly as described above.
@@ -250,44 +253,38 @@ Start debugging at: {doc}`08_debugging_mental_model_where_to_look`.
 
 ---
 
-## Viewer-source access and the local generation
+## The web app on this computer
 
-### Why the viewer UI is established at startup
+In server modes, Cellucid serves the web app from your Python server, so the
+page and the dataset share one origin (no mixed content, no CORS). A notebook
+widget keeps no copy: the browser loads the app from `web_source_url`, and
+the kernel needs no access to it.
 
-In server modes, Cellucid serves the web app UI from your Python server so
-the viewer and dataset share the same origin (avoids mixed content and CORS).
-A notebook widget keeps no copy: the browser loads the app from
-`web_source_url`, and the kernel needs no access to it.
+- The first start on a computer downloads the app from
+  `https://www.cellucid.com` (about 7 MB) and keeps it.
+- Later starts ask whether it is still the newest and fetch only what changed.
+- What the app can do without (its source maps, a sign-in window) is fetched
+  when the page asks for it, and kept then.
+- Every file is served only when its bytes are the ones the published list of
+  files declares (SHA-256).
 
-Before binding its HTTP server, Cellucid:
+### With no network
 
-1. fetches `cellucid-web-assets.json` from the configured source,
-2. serves the local generation as it is when it holds that very build and
-   every file verifies; otherwise
-3. stages a new generation (files the cache holds with the declared bytes are
-   copied, every other declared object downloaded),
-4. verifies the complete file set, MIME types, byte lengths, SHA-256 hashes,
-   and build identity, and
-5. atomically publishes that generation locally.
-
-### What this means without source access
-
-- `cellucid serve`, `serve_anndata(...)` and `AnnDataViewer(...)` read the
-  configured source's inventory at each startup when they serve the viewer UI.
+- `cellucid serve`, `serve_anndata(...)` and `AnnDataViewer(...)` serve the copy
+  that is kept, and say so: *Could not get the web app from … (…); serving the
+  one kept here (build …).* With none, the start stops and says how to get it:
+  connect once, or set `web_cache_dir` to a folder that holds a whole copy. A
+  download that a bad line cut short is kept as far as it came, and the next
+  start goes on from there.
+  The R package keeps the same folder and says the same words.
 - `show_anndata(...)` needs the *browser* to reach `https://www.cellucid.com`
   (or `web_source_url`), not the kernel.
-- When the source cannot be read, a cached build whose every file matches its
-  checksums is that exact build: it is served, and the start says *Could not
-  reach … ; serving the cached web app (build …).* With no cache, or one that
-  does not check out, the start stops and says which, and how to get the app:
-  connect once, or set `web_cache_dir` to a folder that holds a verified build.
-  The R package says the same words.
 - `cellucid serve ... --no-web-ui` is the explicit data-endpoint-only mode and
-  does not require viewer-source access.
+  needs no web app.
 
-### Where the cache lives
+### Where it is kept
 
-The default cache is this user's own cache folder: `~/.cache/cellucid/web`
+The default is this user's own cache folder: `~/.cache/cellucid/web`
 on Linux (`$XDG_CACHE_HOME` when set), `~/Library/Caches/cellucid/web` on
 macOS and `%LOCALAPPDATA%\cellucid\web` on Windows. Each user of a shared
 machine has their own, as with the R package
@@ -301,40 +298,15 @@ from cellucid import get_web_cache_dir
 get_web_cache_dir()
 ```
 
-### Establish or verify the UI generation intentionally
-
-Establish the complete configured source generation:
-
-```python
-from cellucid import AnnDataViewer
-
-viewer = AnnDataViewer(
-    "data.h5ad",
-    auto_open=False,
-    dataset_name="My study",
-    dataset_id="my-study-v1",
-)
-viewer.ensure_web_ui_cached(force=True, show_progress=True)
-viewer.stop()
-```
-
-Verify the selected existing generation without network access or mutation:
-
-```python
-viewer.ensure_web_ui_cached(force=False, show_progress=True)
-```
-
-Or clear the selected generation:
+### Fetch it, ask for it, or remove it
 
 ```python
 from cellucid import clear_web_cache
-clear_web_cache()
-```
+from cellucid.web_cache import ensure_web_ui_cached
 
-```{important}
-`force=False` is verification-only. Viewer/server startup establishes the
-configured source generation, or serves the verified cached one when the source
-cannot be reached.
+ensure_web_ui_cached()             # fetch what is new, as a viewer's start does
+ensure_web_ui_cached(force=False)  # ask for no file: what is kept, or an error that says what is missing
+clear_web_cache()                  # remove the folder; a viewer that runs keeps working
 ```
 
 ---
@@ -354,17 +326,19 @@ Treat session files as data artifacts:
 
 ## Troubleshooting (privacy/network/security)
 
-### Symptom: viewer startup cannot establish the UI generation
+### Symptom: a start says that the web app could not be downloaded
 
 Likely causes:
-- the configured source is unreachable or blocked,
-- an inventory or declared object fails exact verification, or
-- the selected cache directory is not writable.
+- `https://www.cellucid.com` (or the configured `web_source_url`) is unreachable
+  or blocked, or a proxy answers in its place, and
+- no whole copy is kept yet.
 
 Fix:
-- allow the Python runtime to reach the configured `web_source_url`,
-- correct the exact response error reported by Cellucid, and
-- pass a writable `web_cache_dir` or `--web-cache-dir`.
+- start again when the error says how many files are here: the download goes on
+  from there, or
+- allow the Python runtime to reach the source once, or
+- pass a `web_cache_dir` or `--web-cache-dir` copied from a
+  computer that has the app.
 
 ### Symptom: every request returns `421 Misdirected Request`
 
@@ -374,8 +348,9 @@ Likely cause:
   declared.
 
 Confirm:
-- the server log contains
-  `Refused a request whose Host header does not name this server`.
+- the page says “This server does not answer to the name it was opened by”, and
+  the server log contains
+  `Refused a request whose Host header does not name this server` with the name.
 
 Fix:
 - pass the proxy’s host name as `allowed_hosts=["hub.example.org"]` or

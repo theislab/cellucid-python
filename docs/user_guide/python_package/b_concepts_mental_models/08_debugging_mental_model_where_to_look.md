@@ -11,8 +11,7 @@
 Most Cellucid failures fall into one of these buckets:
 
 1) **The viewer UI does not appear** (the notebook does not show widgets, the
-   browser cannot load the app; for a browser tab, the exact viewer generation
-   cannot be established or served)
+   browser cannot load the app; a browser-tab server has no web app to serve)
 2) **The browser can’t reach a browser-tab server** (port/network/tunnel/proxy;
    a notebook widget has no server to reach)
 3) **The dataset can’t be interpreted** (no plottable embedding, an undecodable array, stale Zarr metadata)
@@ -49,8 +48,8 @@ For a browser-tab viewer (`AnnDataViewer`) it also probes its server:
 - `anndata_store_probes` — every listed dataset id maps to its store's URL and
   the answer to a `HEAD` and a one-byte `Range` read (a readable store answers
   `206` with `Content-Range`), or to that probe's explicit error,
-- `viewer_index_probe` / `viewer_index_probe_error` — whether the active
-  verified generation is being served,
+- `viewer_index_probe` / `viewer_index_probe_error` — whether the web
+  app's page is being served,
 - `frontend_roundtrip` — a ping/pong over the channel; `ok=False` means
   Python→frontend messaging is broken or the page isn't open,
 - `frontend_debug_snapshot` — the page's URL, origin, server URL and
@@ -76,9 +75,9 @@ In a notebook, the output shows the widget, which frames the app from
   load the app (offline, blocked address); allow it, or host a copy and pass
   `web_source_url=`.
 
-A browser-tab viewer serves one exact verified web generation itself; check
-`viewer.server_url + "/index.html"`. Its construction establishes that
-generation before binding the server and raises on failure. See
+A browser-tab viewer serves the web app itself; check
+`viewer.server_url + "/index.html"`. With no web app to serve, its start
+raises and says why. See
 {doc}`06_privacy_security_and_offline_vs_online`.
 
 ---
@@ -180,7 +179,8 @@ def debug(event):
     print(event)
 ```
 
-If you see nothing when interacting in the UI:
+Every event is printed under the viewer. If you see nothing when interacting in
+the UI:
 - a cell is still running: a notebook widget's events arrive when the kernel
   is idle, all at once,
 - the viewer's channel is not open
@@ -189,14 +189,13 @@ If you see nothing when interacting in the UI:
   that registered the hooks.
 
 If a hook of yours raises, the exception is not raised in your cell: hooks run
-on the viewer channel's thread, so it is logged by the `cellucid.viewer_channel`
-logger ("A viewer event hook failed", with the traceback) and the channel stays
-open. The event is recorded in `viewer.state` and handed to
-`wait_for_event(...)` before any hook runs, and every other hook still runs
-for it. The record is logged at
-`ERROR` level, which Python writes to stderr even when logging is not
-configured (in a notebook it may land in the kernel's log rather than the
-cell); a handler on that logger collects it where you want it.
+on the viewer channel's thread. A notebook viewer shows the traceback under the
+viewer, and the channel stays open. The event is recorded in `viewer.state` and
+handed to `wait_for_event(...)` before any hook runs, and every other hook still
+runs for it. The failure is also logged at `ERROR` level by the
+`cellucid.viewer_channel` logger ("A viewer event hook failed"), which is where
+a browser-tab viewer says it; a handler on that logger collects it where you
+want it.
 
 ### Browser-side confirmation (browser tab)
 
@@ -264,7 +263,7 @@ To bring results onto AnnData you need no session: `viewer.pull(adata)`.
 session file nobody is waiting for” log means the session arrived after its
 request was canceled; request again.
 
-For more: {doc}`05_sessions_to_anndata_bridge`
+For more: {doc}`../e_jupyter_hooks/10_session_bundles_request_session_bundle`
 
 ---
 
@@ -289,8 +288,7 @@ See: {doc}`04_dataset_identity_and_reproducibility`
 Likely causes:
 - the notebook does not show widgets, or the browser cannot load the app
   (Step 1),
-- a browser-tab server's generation could not be established, or the server
-  is not reachable (Step 2).
+- a browser-tab server is not reachable (Step 2).
 
 Fix:
 - run `viewer.debug_connection()` and follow the first failing entry.
@@ -324,14 +322,14 @@ Fix:
 Likely causes:
 - the state at the step applied holds no such highlight group or
   user-defined field (it was made later, on another branch, or on another
-  tracker),
+  history),
 - a column of that name exists already and Cellucid did not write it (the
   row's `note` says so).
 
 Fix:
 - read `plan.table` (each row's `status` and `note`),
-- read `session.tracker().steps` and `tracker.step(step).state()` to choose
-  the step (`step=`), branch (`branch=`) or tracker (`tracker=`) whose state
+- read `session.history().steps` and `history.step(step).state()` to choose
+  the step (`step=`), branch (`branch=`) or history (`history=`) whose state
   to apply.
 
 ---

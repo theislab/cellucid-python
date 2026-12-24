@@ -7,11 +7,12 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from scripts.normalize_sdist import MAX_NORMALIZED_SDIST_BYTES, normalize_sdist
+from scripts.normalize_sdist import MAX_NORMALIZED_SDIST_BYTES, SdistError, normalize_sdist
 from scripts.validate_release import (
     CURRENT_RUNTIME_REQUIREMENTS,
     EXCLUDED_SDIST_DIRECTORIES,
     REPRODUCIBLE_BUILD_EPOCH,
+    ReleaseEventRefused,
     _validate_recipe_text,
     validate_recipe,
     validate_release,
@@ -72,17 +73,13 @@ def test_source_distribution_may_not_ship_excluded_directories(
 ) -> None:
     """Deleting ``MANIFEST.in`` would republish ``tests/`` to PyPI."""
     archive_path = tmp_path / "cellucid-0.9.1.tar.gz"
-    _write_source_distribution(
-        archive_path,
-        timestamp=1_700_000_000,
-        extra_members=(f"cellucid-0.9.1/{excluded_directory}/test_smuggled.py",),
-    )
+    smuggled = f"cellucid-0.9.1/{excluded_directory}/test_smuggled.py"
+    _write_source_distribution(archive_path, timestamp=1_700_000_000, extra_members=(smuggled,))
 
     with pytest.raises(SystemExit) as excluded_failure:
         validate_sdist(archive_path, "0.9.1")
 
-    assert excluded_directory in str(excluded_failure.value)
-    assert "test_smuggled.py" in str(excluded_failure.value)
+    assert smuggled in str(excluded_failure.value)
 
 
 def test_source_distribution_without_excluded_directories_passes(tmp_path: Path) -> None:
@@ -132,21 +129,22 @@ def test_source_distribution_normalization_is_byte_reproducible(tmp_path: Path) 
 
 
 @pytest.mark.parametrize(
-    "member_name",
+    ("member_name", "code"),
     [
-        "../outside.txt",
-        "cellucid-0.9.1/./alias.txt",
-        "cellucid-0.9.1/back\\slash.txt",
-        "C:/drive.txt",
-        "cellucid-0.9.1/control\u0001.txt",
-        "cellucid-0.9.1/CON.txt",
-        "cellucid-0.9.1/trailing.",
-        "cellucid-0.9.1/e\u0301.txt",
+        ("../outside.txt", "sdist-member-path"),
+        ("cellucid-0.9.1/./alias.txt", "sdist-member-path"),
+        ("cellucid-0.9.1/back\\slash.txt", "sdist-member-portable"),
+        ("C:/drive.txt", "sdist-member-portable"),
+        ("cellucid-0.9.1/control\u0001.txt", "sdist-member-portable"),
+        ("cellucid-0.9.1/CON.txt", "sdist-member-portable"),
+        ("cellucid-0.9.1/trailing.", "sdist-member-portable"),
+        ("cellucid-0.9.1/e\u0301.txt", "sdist-member-portable"),
     ],
 )
 def test_source_distribution_normalization_rejects_noncanonical_members_atomically(
     tmp_path: Path,
     member_name: str,
+    code: str,
 ) -> None:
     path = tmp_path / "cellucid-unsafe.tar.gz"
     _write_source_distribution(
@@ -156,8 +154,9 @@ def test_source_distribution_normalization_rejects_noncanonical_members_atomical
     )
     original = path.read_bytes()
 
-    with pytest.raises(ValueError, match="source-distribution member"):
+    with pytest.raises(SdistError) as refusal:
         normalize_sdist(path)
+    assert refusal.value.code == code
 
     assert path.read_bytes() == original
     assert not (tmp_path / "outside.txt").exists()
@@ -177,8 +176,9 @@ def test_source_distribution_normalization_rejects_case_aliases_atomically(
     )
     original = path.read_bytes()
 
-    with pytest.raises(ValueError, match="aliased source-distribution member"):
+    with pytest.raises(SdistError) as refusal:
         normalize_sdist(path)
+    assert refusal.value.code == "sdist-member-alias"
 
     assert path.read_bytes() == original
 
@@ -199,8 +199,9 @@ def test_source_distribution_normalization_enforces_the_release_size_limit(
     )
     original = path.read_bytes()
 
-    with pytest.raises(ValueError, match="exceeds the release limit"):
+    with pytest.raises(SdistError) as refusal:
         normalize_sdist(path)
+    assert refusal.value.code == "sdist-size"
 
     assert path.read_bytes() == original
 
@@ -275,26 +276,28 @@ def test_a_published_final_release_of_the_tag_is_accepted() -> None:
 
 
 @pytest.mark.parametrize(
-    ("event", "message"),
+    ("event", "rule"),
     [
         (_release_event(draft=True), "draft"),
-        (_release_event(prerelease=True), "marked pre-release but 1.2.3 is a final version"),
-        (_release_event(tag_name="v1.2.4"), "names tag 'v1.2.4', not 'v1.2.3'"),
-        ({**_release_event(), "action": "created"}, "must be 'published'"),
-        ({"action": "published"}, "carries no release"),
-        (_release_event(prerelease=None), "whether it is a pre-release"),
+        (_release_event(prerelease=True), "prerelease-mark"),
+        (_release_event(tag_name="v1.2.4"), "tag"),
+        ({**_release_event(), "action": "created"}, "action"),
+        ({"action": "published"}, "release"),
+        (_release_event(prerelease=None), "prerelease"),
     ],
 )
 def test_a_release_that_is_not_a_published_final_release_of_the_tag_is_refused(
-    event: dict[str, object], message: str
+    event: dict[str, object], rule: str
 ) -> None:
-    with pytest.raises(SystemExit, match=message):
+    with pytest.raises(ReleaseEventRefused) as refusal:
         validate_release_event(event, "v1.2.3", "1.2.3")
+    assert refusal.value.rule == rule
 
 
 def test_a_pre_release_version_requires_a_release_marked_pre_release() -> None:
     validate_release_event(
         _release_event(tag_name="v1.2.3rc1", prerelease=True), "v1.2.3rc1", "1.2.3rc1"
     )
-    with pytest.raises(SystemExit, match="not marked pre-release"):
+    with pytest.raises(ReleaseEventRefused) as refusal:
         validate_release_event(_release_event(tag_name="v1.2.3rc1"), "v1.2.3rc1", "1.2.3rc1")
+    assert refusal.value.rule == "prerelease-mark"

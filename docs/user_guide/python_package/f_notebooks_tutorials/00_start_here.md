@@ -51,6 +51,10 @@ All notebook/tutorial docs in this section live here:
 - `cellucid-python/docs/user_guide/python_package/f_notebooks_tutorials/`
 
 This folder contains:
+- the shortest way in, seven runnable notebooks from
+  {doc}`41_show_a_dataset_in_any_notebook` (one line shows a dataset) to
+  {doc}`47_subsampled_views`, listed in
+  {doc}`06_cellucid_in_your_pipeline_python_and_r`
 - narrative tutorial pages (`.md`)
 - {doc}`prepare_pancreas`, which writes and checks a compact Cellucid-ready AnnData
 - {doc}`jupyter_pancreas`, which exercises embedding, hooks, and sessions

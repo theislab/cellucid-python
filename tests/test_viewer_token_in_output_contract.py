@@ -31,7 +31,7 @@ SAID_TO_OPEN = {
     ("jupyter/_viewer.py", "display"),
     ("jupyter/_viewer.py", "_repr_html_"),
     # cellucid mcp --open: on stderr, the agent app's console.
-    ("mcp.py", "_open_viewer"),
+    ("_agent_viewer.py", "_open_window"),
 }
 
 

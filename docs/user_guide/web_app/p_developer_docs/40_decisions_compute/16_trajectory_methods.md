@@ -123,7 +123,7 @@ its Householder QR (`pca-krylov.js`); the graph's Chebyshev iteration is
 
 #### The graph's weights and its locality order
 
-- **`numerics/programs/neighbor-weights.js`** (it was `fuzzy-graph.js`)
+- **`numerics/programs/neighbor-weights.js`**
   weighs a neighbour graph from the lists by one of a table of kernels
   (`KERNELS`, a row each: the phase that makes each list entry's directed
   strength, whether a pair of weight 0 is an edge, whether the lists are also
@@ -460,7 +460,7 @@ shortest paths, read by the pseudotime's refinements and by the fates once.
 The plan decides where the stream lives, never the program:
 
 - **Held** where the chain, all of it counted, fits the room the memory
-  model leaves on the same workers: the writer's slots hold every block in
+  model leaves, on fewer workers where that is sooner than spilling it: the writer's slots hold every block in
   the arena and live until the last step that reads the stream, which reads
   it in place. Nothing is copied or filled.
 - **Spilled** otherwise: two slots for the writing step only. Its first
@@ -702,7 +702,7 @@ where the terminal states are found).
   (the scaled space, the waypoints, the named codes, which cross through the
   page once). A price plans both parts as one chain at the bound, and each
   second part again on its own chain, as the run opens it (`price.js`
-  `withSecondParts`); the run
+  `secondPartOf`); the run
   opens the first part with its own steps alone (`chain.js` `openingSteps`),
   so sampling the waypoints does not hold the arena of `D`. What the second
   part reads of the first is a fact of the method (`MethodSteps.carries`,
@@ -726,7 +726,7 @@ where the terminal states are found).
   lengths, so the price cannot know which the run will do: where the bound
   does not fit the room it says "may keep up to … aside in this browser's
   storage while it runs", from the same bound as its time and memory, and
-  never that the run will (`price.js` `spillBounded`: a chain with a method
+  never that the run will (`price.js` `wordsOf`, `bounded`: a chain with a method
   in two parts). A chain in one part says "keeps … aside". Found at wave 2's
   gate: on shared memory, in a room just under what the bound holds, the price
   said "keeps 329 MB aside" and the run held its distances, spilling nothing;
@@ -916,13 +916,12 @@ and ordered over [0, 1] (2 cells: 1 refinement; 5 cells: 2).
 The refusals say their causes. `root-unplaced`: the root has no edge in the
 maps' graph, or the maps hold no component of its part; the advice of more
 components is given for the second only. `no-space` (the multiscale space has
-no column): the graph has no edge (a scope of one cell, or of copies of one
-cell, below), or each part holds only its stationary component; more
-components help only the second. One cell and four copies of one cell are
-refused `no-space`. A scope of two or more distinct cells always holds a pair
+no column): each part of the graph holds only its stationary component, and
+more components help. One cell is refused before that, by its neighbor search
+(`too-few-placed`), and so are copies of one cell (`one-place`): more components
+would help neither. A scope of two or more distinct cells always holds a pair
 per cell (2 cells hold 2), so a refusal "the scope holds fewer cells than the
-components asked" would be untrue: the only scope whose maps hold no pair is
-one with no edge, which is what the words say.
+components asked" would be untrue.
 
 ##### The adaptive kernel at distance 0
 
@@ -970,19 +969,23 @@ with the second. Nothing changed. The reference records each run's
 refinements (`runs[].refinements`, from the lines Palantir prints), and the
 Pancreas validation holds Cellucid's count at each seed to it.
 
-##### Palantir's waypoints on a sample of one unit
+##### Palantir's waypoints: a round of every column a call
 
 A column's max–min sampling is a run of rounds, each round's farthest cell the
-next round's input. Over several units each round stays a call of the gang
-(`pick`), the units' farthest cells merged in unit order. On a sample of one
-unit (fewer than 4,096 cells, `S.units === 1`, a rule of the data) a column's
-rounds are one call (`sample`) that runs the same round (`pickRound`, the one
-function both phases call) over every row in turn: the same arithmetic, the
-same tie rule, the same bytes, and one call a column instead of one a round.
-On Pancreas, handed over, the sampling went from 596–687 ms to 29–31 ms and the
-`palantir` step from about 1.6 s to 1.0 s (Measurements). `pick`'s rates and
-`ROUND_CELLS` stand for samples of several units, as fitted
-({ref}`compute-record-trajectory-numerics`); Suo's sampling is unchanged.
+next round's input, and no column reads another's. So a call of the gang
+(`pick`) makes a round of up to 16 columns at once (`COLUMNS_A_CALL`, a cut of
+the data), the units' farthest cell of each column merged in unit order; on a
+sample of one unit (fewer than 4,096 cells, a rule of the data) it makes every
+round of them, the one unit knowing each round's farthest cell itself. Each
+cell's least distance along each column of the call, and whether it is chosen,
+are its unit's own (owned state), so a round hands back each column's farthest
+cell and nothing else; the first member gathers the chosen marks once, for the
+list. The boundary cells are marked in a column's first round. Each column's
+rounds run the same arithmetic in the same order, so the bytes are those of a
+call a round of one column (`pickRound`, the one function). At Suo's 1,200
+waypoints over 10 columns that is 120 calls instead of 1,200, each sending a few
+numbers a member: handed over, 18.0 → 0.4 s in Chromium (Measurements, "The
+waypoints a round of every column").
 
 ##### The comparer's example inputs
 
@@ -1038,7 +1041,7 @@ planted rows are column 0's two largest, and the test asserts that first.
 | 2026-11-24 | The shortest paths are Dial's buckets, one source a unit, in the locality order, exact for any width, the width the least positive length capped at the longest over 2¹² | The width sets only the work; 2¹² was the fastest or tied on every planted graph (Measurements) | A binary heap (kept as the oracle); 2¹⁶ |
 | 2026-11-24 | The shortest paths' search is WebAssembly, its JavaScript twin the oracle, bit for bit equal on every example | It measured faster end to end on 8 workers in all three engines: 1.24× in Chromium, 1.38–1.66× in Firefox, 1.20–1.23× in WebKit | JavaScript |
 | 2026-11-24 | Palantir's waypoint × cell distance matrix is held where it fits the room, and otherwise written to the computed store and streamed back on each pass; the bits are the same either way (owner) | 2.70 GB at Suo; held on shared memory, 25 GB handed over to eight members | Holding always; recomputing |
-| 2026-11-24 | A stream, not a buffer; held is tried after the workers are settled and never lowers them | A buffer sometimes in the arena would need two paths in every reader; as a stream the reader is written once, and wave 1's resident stream is the held case. The plan spills every output stream, lowers the workers until the chain fits, then holds the largest output stream that fits, then the next | A buffer; holding before choosing the workers |
+| 2026-11-24 | A stream, not a buffer; held is tried on the workers that fit, and on fewer only where the run is then over sooner | A buffer sometimes in the arena would need two paths in every reader; as a stream the reader is written once, and wave 1's resident stream is the held case. The plan spills every output stream, lowers the workers until the chain fits, then holds the largest output stream that fits, then the next; one that still spills is planned on fewer workers as well, and the sooner plan is taken | A buffer; holding before choosing the workers |
 | 2026-11-24 | The spill is run scratch, not an element: never listed, copied or saved, removed at the run's end and on a stop; refused, never kept in memory, where the browser keeps no files or refuses the room; two slots for the writer | Keeping it in memory would hold exactly what spilling was to spare; one block is handed on while the next is written | A memory spill; one slot |
 | 2026-11-24 | `palantir-diffmap` is a method of its own (an intermediate) beside the diffusion map, and Palantir reads it | Palantir's maps are another operator and another normalisation than scanpy's; a person may stop at them | One method with a flag |
 | 2026-11-24 | The eigenvectors are the right eigenvectors of `D⁻¹K`, each divided by its norm over the cells; the eigengap over every eigenvalue, of equal falls the later | As Palantir 1.4.6 computes them (read as a reference); every eigenvector's and multiscale column's length agrees with Palantir's to 10⁻⁵. Palantir's `argsort` of at most 16 falls sorts by insertion, so of equal falls the later is the larger | The smaller of equal falls |
@@ -1079,6 +1082,8 @@ planted rows are column 0's two largest, and the test asserts that first.
 | 2026-12-02 | An example input uses only `+ − ×` | An example the comparison digests must give the same bits in every engine; `Math.sin` and `**` are not fixed to the bit | |
 | 2026-12-09 | `palantir-order`'s `update`, `step` and `correlate` are counted at the most refinements, measured at those a run made (`done.iterations`), and their rates stated so: `update` 13.3 ns (the geometric mean of Pancreas's 21.5 and Suo's 8.2), `step` 27.7 and `correlate` 54.6 (Suo's); handed over 30, 34 and 121, in the proportion the two transports had | Each was measured as 24 refinements where the run made 1, so `update` was stated at 0.54 | |
 | 2026-12-12 | The eigen solve reads the graph laid out by an `ordered-graph` step before it, in the diffusion map, Palantir's maps and the spectral start | `graph-eigen` laid the graph out itself and held the graph as made, which only the ordering read, beside its ordered copy through the whole solve, whole in every member on handed-over buffers. A row's strength and scale sum the same terms in the same order in either layout, so every result is the same bytes (Measurements: the plan at Suo, and the page) | The layout inside `graph-eigen` |
+| 2026-12-20 | A call of Palantir's sampling makes a round of up to 16 columns, every round of them on a sample of one unit; each cell's least distances and chosen mark are owned state, gathered once for the list (in place of `sample` and `ROUND_CELLS`, 2026-12-01 and 2026-12-02) | The rounds were a call each, about 1,200 at Suo, and each call handed over sent every cell's least distance to every member: the gate's timed lane measured `pick` 196 s in Chromium and 304 s in Firefox handed over against 0.6 to 1.5 s shared. A column reads no other's, so its rounds go side by side with the others' and the bytes are the same | Keeping a call a round (with calls of two messages a member it is still 1,200 calls); every column in one call (a unit hands back two numbers a column, and a wide space would make the call's partials as wide) |
+| 2026-12-20 | `palantir-order`'s `scan` and `update` and `palantir-fates`' `project` say what they read of `D` (`into.minors`: their cells of every waypoint's row) | Handed over, `D` went whole to every member and every member held it whole, so the gang was cut by memory: at Suo 13 workers in Chromium (20.4, 20.6 and 20.2 s) against 88 shared (0.26, 0.35 and 0.37 s); each member now holds its cells' columns ({doc}`05_engine_and_worker_gang`, a block of whole rows by share) | Reading `D` by cells in a layout of its own |
 
 ### Measurements that justify it
 
@@ -1367,9 +1372,9 @@ lands nothing, in Chromium, Firefox and WebKit.
 
 **Rates.** The shortest paths' rate was measured on a 24-dimension graph;
 Palantir's graph is its multiscale space (5 columns at Suo), whose entries
-cost a third as much at the count a price uses (the most entries the graph can
-hold). The stated rates are that graph's, measured through the product:
-`shortest-paths` 2.3 / 2.4 / 1,000 shared, 2.3 / 2.6 / 1,000 handed over;
+cost a third as much at the count a price uses (the entries the graph is
+expected to hold). The stated rates are that graph's, measured through the product:
+`shortest-paths` 3 / 3.1 / 1,000 shared, 3 / 3.4 / 1,000 handed over;
 `ordered-graph` 20 / 6.5 shared, 51 / 18 handed over. Palantir's price went
 from 2.01 to 1.16–1.38 times its time. Many other stated rates differ from what
 the product measures, some by ten times or more, mostly in phases of a few
@@ -1397,9 +1402,10 @@ about 0.43 ms beside its cells on handed-over buffers and about 13 µs on
 shared memory; a cell about 14 ns of one worker on shared memory (Suo: 0.99 ms
 a round over 561,947 cells on eight workers) and 23 ns handed over. The rates
 (120,000 cells of 8 columns) said 1.84 and 4.43 ns: seven times under on Suo
-too, where the 17 s run hid it. Its count is now each round's cells and a call
-worth `ROUND_CELLS` (18,000) cells (`numerics/programs/waypoints.js`), fitted
-on handed-over buffers, where a small sample's sampling is that call; on
+too, where the 17 s run hid it. Its count became each round's cells and a call
+worth 18,000 cells (a call a round, until "The waypoints a round of every
+column" below), fitted on handed-over buffers, where a small sample's sampling
+is that call; on
 shared memory it prices Pancreas's `pick` at 0.35 s for 74 ms, the step still
 within 1.5 of its time. `palantir-order`'s `scan` measured 7.0 ns of one
 worker on both samples (stated 0.79) and its `update` 0.89 and 0.33 (stated
@@ -1474,11 +1480,27 @@ and after (15 of 15).
 | handed over | 596–687 ms (`pick` 578–669) | 29–31 ms (`sample` 14.6–15.3) | 1,507–1,686 ms | 901–1,032 ms |
 | shared | 85–89 ms (`pick` 70–73) | 26–27 ms (`sample` 12.2–12.4) | 936–1,099 ms | 852–1,018 ms |
 
-The `sample` phase's rates are what these runs measured a count (a cell a
-round): 2.8 ns shared, 3.4 ns handed over. With the terminal states found,
+The `sample` phase's rates, `pick`'s since it makes a sample of one unit too,
+are what these runs measured a count (a cell a round): 2.8 ns shared, 3.4 ns
+handed over. With the terminal states found,
 `palantir-fates`' `stationary` phase takes 422–436 ms of the Pancreas step on
 either transport (the lazy chain's fixed steps), now the largest part of a
 small sample's run.
+
+**The waypoints a round of every column** (2026-12-20; `waypoints` alone on Suo's 561,947 cells, 1,200 waypoints over 10
+columns, 34 workers of the page's pool, two runs a side, the sides in turn on one node; with the engine's two messages a
+member, {doc}`05_engine_and_worker_gang`). Seconds of the program; every output is the same bytes:
+
+| | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| handed over, EPYC 9745 | 17.97 → 0.38 | 23.93 → 0.58 | 15.80 → 0.52 |
+| handed over, Xeon 6248R | 24.56 → 0.67 | 37.94 → 0.92 | 30.75 → 1.16 |
+| shared, EPYC 9745 | 0.28 → 0.24 | 0.36 → 0.33 | 0.39 → 0.33 |
+| shared, Xeon 6248R | 0.43 → 0.41 | 0.57 → 0.55 | 0.70 → 0.61 |
+
+In Chromium on the EPYC `pick` went from 1,200 calls of 14.8 ms to 120 of 2.2 ms handed over. The refinement over `D`'s
+shares (`palantir-order`) went from 3.50 to 0.26 s there, its `scan` from 112 to 4.3 ms a call and its `update` from 115
+to 6.7.
 
 #### The eigen solve on the graph laid out by its own step
 
@@ -1585,6 +1607,9 @@ planned at the waypoints' bound, which this change does not move.
   ({doc}`11_run_queue_and_price`).
 - Palantir's first part's outputs cross through the page (n × L float32 at
   most once a run).
+- The stated rates of the waypoints' `pick` (2.8 ns shared, 3.4 handed over) are
+  a round of one column's, measured on 3,696 cells; a call now makes a round of
+  up to 16 columns. The first run's own rates replace them.
 - Gene trends' strength loses digits where a gene's variance is tiny against
   its mean square; within the rounding bound it is 0.
 - Kept data this wave made again, said once: the `compute:pca` fingerprint
@@ -1623,11 +1648,11 @@ planned at the waypoints' bound, which this change does not move.
 | Output streams, held or spilled | `numerics/program.js`, `numerics/engine/` (`README.md`, "An output stream"), `app/worker-pool/kernel-run.js` (`outputsHeldPlan`, `STATED_SPILL_NS`), `data/kept/computed-store.js` (`spill`, `streamSpill`, `dropSpill`) | `numerics-engine-contract`, `numerics-programs` (`toy-rows-out`, `toy-rows-in`), `computed-store-contract`, browser `computed-store.spec` |
 | Palantir's diffusion maps | `numerics/programs/multiscale-space.js`; `app/compute/methods/palantir-diffmap.js`, `kernels/palantir-diffmap.js`, `kernels/neighbors.js` (`searchRecipe`, `searchOf`) | `compute-validation-palantir-diffmap` |
 | Palantir's programs | `numerics/programs/waypoints.js`, `palantir-order.js`, `palantir-fates.js` | `numerics-trajectory` |
-| Palantir as a method | `numerics/programs/palantir-cells.js`, `codes-at.js`; `app/compute/methods/palantir.js`, `kernels/palantir.js`, `chain.js` (`part`, `partSteps`, `openingSteps`, `outputsWanted`, `outputsLeaving`), `run.js` (`openSecondPart`, `sizedResults`), `price.js` (`chainSplit`, `withSecondParts`) | `compute-validation-palantir` (`tests/helpers/velocity-check.mjs`), `compute-run-contract`, `compute-resolve-contract` |
+| Palantir as a method | `numerics/programs/palantir-cells.js`, `codes-at.js`; `app/compute/methods/palantir.js`, `kernels/palantir.js`, `chain.js` (`part`, `partSteps`, `openingSteps`, `outputsWanted`, `outputsLeaving`), `run.js` (`openSecondPart`, `sizedResults`), `price.js` (`chainSplit`, `secondPartOf`) | `compute-validation-palantir` (`tests/helpers/velocity-check.mjs`), `compute-run-contract`, `compute-resolve-contract` |
 | Gene trends | `numerics/loess.js`, `numerics/programs/gene-trends-pass.js`; `app/compute/methods/gene-trends.js`, `kernels/gene-trends.js` | `numerics-loess`, `compute-validation-gene-trends` |
 | Scale at Suo, and a spilled run stopped and run whole | the methods above, `numerics/program.js` (`rowsCut`, `outputCutOf`) | browser `compute-scale.spec` (alone; the trajectory's Chromium rows), `compute-long-day.spec` (He) |
 | A matrix input's row | `numerics/programs/*` (`row` on an input), `data/anndata/reader/compute-reads.js` (`fillObsmRows`), `app/compute/price.js` (`readsObsmRows`) | `numerics-programs` (one cell more), `tests/helpers/kernel-examples.mjs` (`runOnChain`) |
 | One result in every engine | every program's and kernel's examples | `numerics-programs`, `compute-kernel-examples`, browser `compute-determinism-*.spec` with `scripts/compare-determinism.mjs` |
 | Palantir on few cells, its refusals | `numerics/programs/palantir-cells.js`; `app/compute/methods/palantir.js` (`refusals`), `kernels/palantir.js` | `compute-validation-palantir`, `numerics-trajectory` |
 | The adaptive kernel at distance 0 | `numerics/programs/neighbor-weights.js` (`adaptiveStrengths`); `scripts/generate-palantir-reference.py` (`duplicates`) | `compute-validation-palantir-diffmap`, `numerics-graph` |
-| The waypoints on one unit | `numerics/programs/waypoints.js` (`pickRound`, `sample`) | `numerics-trajectory`, `numerics-programs`; browser `compute-determinism-*.spec` |
+| The waypoints' rounds, on one unit and over several | `numerics/programs/waypoints.js` (`pickRound`, `COLUMNS_A_CALL`) | `numerics-trajectory`, `numerics-programs`; browser `compute-determinism-*.spec` |

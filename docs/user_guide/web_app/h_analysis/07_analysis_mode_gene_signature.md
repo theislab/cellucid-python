@@ -1,10 +1,10 @@
-# Analysis mode: Gene Signature (Gene Signature Score)
+# Analysis mode: Gene signature (Gene signature score)
 
 **Audience:** wet lab + computational users (gene program scoring)  
 **Time:** 20–40 minutes  
 **What you’ll learn:**
 - What a gene signature score represents (in Cellucid terms)
-- How to enter gene sets: typed, pasted, imported, built in or taken from marker genes
+- How to enter gene sets: typed, pasted, imported, published, built in or taken from marker genes
 - What happens to genes the dataset does not have
 - The five scoring methods, with their formulas
 - How each set's scores become a field you can color and filter by
@@ -39,14 +39,15 @@ Intuition for wet lab users:
 | Where | Options |
 | --- | --- |
 | Essentials | **Gene sets**, **Group by**, then **Pages** (with **Rest of \<page\>**; while Group by is Pages) |
-| More options → Groups and cells | **Groups to score**, **Cells** (while Group by names a field) |
+| More options → Groups and cells | **Groups to score** (while Group by names a field), **Cells** |
 | More options → Scoring | **Method**; **Control genes**, **Expression bins**, **Random seed** (Module score); **Max rank** (UCell) |
 | More options → Display | **Plot**, **Rescale**, **Sets** |
 
 Typing never runs anything: press **Run**. The line above Run says what is
-missing (`Add genes to a set`, `Select at least one page, or group by a field`,
+missing (`Add genes to a set`, `Select at least one page`,
 `Choose at least one group`, `None of the genes are in this dataset`, or
-`Sets "CD4/CD8" and "CD4_CD8" would be one field: rename one`). After a run,
+`Two sets would be one field`, as "CD4/CD8" and "CD4_CD8" would), and its
+**(i)** what to do. After a run,
 changing the genes, the pages or a scoring option marks the result **Out of
 date**, and so does a set's score field removed or scored otherwise since
 (from **Computed**, say); the display options redraw at once.
@@ -59,7 +60,8 @@ date**, and so does a set's score field removed or scored otherwise since
 | Gene sets | One empty set |
 | Group by | Pages (the highlight pages chosen) |
 | Groups to score | All |
-| Cells | All cells |
+| Samples | None (every cell is a value) |
+| Cells | Automatic: the visible cells while the view hides any, else every open cell |
 | Method | Mean |
 | Control genes | 50 |
 | Expression bins | 25 |
@@ -79,14 +81,22 @@ field to add more:
 
 - **Type** a gene and choose it from the suggestions, or **paste** a list: names
   may be separated by commas, semicolons, spaces, tabs or new lines, and each is
-  kept once.
+  kept once. Common names work (`PD-1`, `CD20`): the chip becomes the gene your
+  data have, and the name it was typed as is its tooltip ({ref}`common-gene-names`).
 - **Import** a file: a gene list (`.txt`), a table (`.csv`, `.tsv`) or a GMT file
   (`.gmt`, as MSigDB writes it, one set per line). A table can be one column (one
   set), a set column and a gene column (`set,gene`, or scanpy’s `group,names`), or
   one column per set named by its header.
 - **From markers** — one set per group of the last Marker genes result (shown
   once there is one); Marker genes’ **Score as signature** does the same from the
-  result.
+  result, and groups by the field the markers are of.
+- **From the library…** — a published set, such as Hallmark's interferon gamma
+  response, with the genes its source gives it: choose the collection, then find
+  the set by its words. The collections are those of
+  [Enrichment](20_gene_set_library.md), for your data's organism first; one is
+  downloaded when you choose it, unless it is stored. The row says where its genes
+  are from, and the run cites it. Change a gene and the set is yours: it no
+  longer says so.
 - **Built in** — the sets Cellucid ships: the S-phase and G2/M genes of Tirosh
   et al. 2016, as Compute's cell cycle scores them.
 - **Add set** scores several programs in one run; **×** on a chip removes a gene,
@@ -105,6 +115,13 @@ that matches nothing, or several genes ignoring case, is **not found**:
   **(i)** names it in an **n not found** row;
 - a set with no gene of the dataset is not scored and is named in the result.
 
+A name the file gives to two genes is the first of them, and the **(i)** says so
+in a **shared name** row, with the values each holds ({ref}`gene-names-shared`).
+
+A protein in a dataset that reads its RNA (`prot:CD3`) is not found either: a
+score is over the genes of one matrix. The line under the sets says which
+modality it is of and what to map ({ref}`features-in-analyses`).
+
 No alias table is applied. An export can publish fewer genes than its source
 measured, so a signature gene can be absent rather than misspelled; see
 {doc}`../d_fields_coloring_legends/07_genes_in_the_built_in_samples`.
@@ -117,15 +134,31 @@ measured, so a signature gene can be absent rather than misspelled; see
 sets. **Group by → a categorical field** scores every category of it in one run —
 a program per cell type, per stage, per donor — with no highlight page made
 (before, scoring 8 stages took 8 highlight pages, each left in the person's
-highlights). **Groups to score** keeps some of the categories, and **Cells**
-scores within all cells, the visible ones or a page's (a lineage, say). A
-category with no cell in those cells is left out. Each category is a group of the
-result, in the field's order and colors: the plot, the expanded view's tests
+highlights). **Groups to score** keeps some of the categories, and
+[**Cells**](#cells) keeps to a part of the cells (a lineage, say). A
+category with no cell in it is left out. Each category is a group of the
+result, in the order and colors of the field's legend: the plot, the expanded view's tests
 between the groups (Welch's t and Mann–Whitney for two, ANOVA and Kruskal–Wallis
-for more), the CSV (its `page` column names the category) and an agent's
+for more; a line above them says [how many donors](06_analysis_mode_differential_expression_de.md#cells-of-several-donors)
+the groups' cells are of), the CSV (its `page` column names the category) and an agent's
 `analysis.result` (one row per set and group, `about.group_by` the field). A
 session keeps the field, and on opening checks that each group's cells are still
 of that category.
+
+---
+
+## Cells
+
+Which cells the pages or groups are compared by:
+
+- **Automatic** (default): the visible cells while the view hides any, else every
+  cell ({ref}`which cells a run takes <which-cells-a-run-takes>`);
+- **All open cells** or **Visible cells**;
+- one highlight page, while Group by names a field.
+
+The line above Run says how many. A page or a group with none of its cells shown is
+left out. The scores themselves are made on every open cell, as fields are, so a
+cell you show again has its score; only what is compared follows **Cells**.
 
 ---
 
@@ -203,17 +236,34 @@ cell's own, while Module score's bins and Mean z-score's means and spreads are
 taken over every open cell, not over the sample.
 
 :::{note}
-Scores are on the scale of the values scored: those **Data mapping ›
-Expression values** sets (as stored by default). With both switches on, a matrix
-of counts is scored as `ln(1 + x · 10,000 / cell total)`, as scanpy's
-`normalize_total` + `log1p` and Seurat's `LogNormalize` give it (see
-[Values tested](08_analysis_mode_genes_panel.md#values-tested)), so Mean,
+Scores are on the scale of the values scored: a matrix of counts is scored as
+`ln(1 + x · target / cell total)` whatever **Data mapping › Expression values**
+shows (its target, 10,000 unless the median was chosen there), as scanpy's
+`normalize_total` + `log1p` and Seurat's `LogNormalize` give it, and as the
+groups' scores are then tested (see
+[Values tested](08_analysis_mode_genes_panel.md#values-tested); each set's
+score step asks `values: normalized_log1p`, a matrix that is not counts
+`stored`), so Mean,
 Median, Mean z-score and Module score are on the log-normalized scale they were
 designed for; a gene's mean and spread for Mean z-score and Module score's bins
 are of the same values. UCell ranks the genes within each cell, which a
 per-cell scaling and the log leave unchanged, so it reads the values as stored.
 The result's `about.values` says which.
 :::
+
+---
+
+## Samples
+
+**Samples → None** (default) compares every cell's score. A field that names the
+donors or samples compares the mean of each sample's cells instead, as
+{ref}`Detailed does <one-value-a-sample>`: every
+sample is a point over its box or violin, the tests count samples and compare
+each with itself where it is in several groups, and the CSV has one row per
+sample and set. Press **Run** for it to take effect; the scores are kept, so
+nothing is scored again. **Plot options → Brackets** says over the boxes which
+groups differ ({ref}`how <brackets-between-groups>`), of several sets side by side
+each set's groups among themselves. The z-score and 0–1 of **Rescale** are then over the samples' means.
 
 ---
 
@@ -235,7 +285,8 @@ The result's `about.values` says which.
   set`) whose **(i)** names the genes not found and the constant genes.
 - **Expanded view:** summary statistics per page; with two or more distributions,
   the same tests Detailed uses for a continuous variable (Welch’s t-test and
-  Mann–Whitney U for two, with effect sizes); each set’s genes as chips, amber for
+  Mann–Whitney U for two, with effect sizes, the other over
+  {ref}`the reference <which-group-is-the-reference>`); each set’s genes as chips, amber for
   those left out, and Module score’s controls.
 
 Compare effect sizes before p-values, and check whether a signature is a program
@@ -246,11 +297,12 @@ or a proxy for cell type composition. The tests are exploratory; see
 
 ## Export (CSV)
 
-`gene_signature_scores.csv`, one line per scored cell and set:
+The file has one line per scored cell and set:
 `page,set,cell_index,score`, or `group,set,cell_index,score` when the cells
 are scored per category of a **Group by** field. `cell_index` is the cell's row in the whole
 dataset in its original order (0-based, also with a subsample open), so the
-file joins back to `adata.obs`. See {doc}`09_exporting_analysis_results`.
+file joins back to `adata.obs`. With **Samples** a line is a sample's: its name
+(under the field's), `cells` and `mean_score` in place of `cell_index` and `score`. See {doc}`09_exporting_analysis_results`.
 
 ---
 
@@ -268,17 +320,21 @@ file joins back to `adata.obs`. See {doc}`09_exporting_analysis_results`.
 
 ---
 
-## Troubleshooting (Gene Signature)
+## Troubleshooting (Gene signature)
 
 ### Symptom: “n not found”
 
-The names are not the dataset’s. Read a few names in the field selector and match
-that vocabulary; **Remove not found** clears them from the set.
+The names are not the dataset’s. When another column of the file holds them, a
+line under the sets says which (`12 of the 14 genes not found are in
+feature_name`): name the genes by it under **Session › Data mapping › Gene names**,
+which closes open results. Otherwise read a few names in the field selector and
+match that vocabulary; **Remove not found** clears them from the set.
 
 ### Symptom: Run is disabled with `None of the genes are in this dataset`
 
-No set has a gene of this dataset. Check the vocabulary (symbols vs Ensembl ids,
-human vs mouse names) and that the dataset has gene expression (see
+No set has a gene of this dataset. (Where the names are proteins beside the RNA,
+the line says that instead, and what to map: {ref}`features-in-analyses`.) Check
+the vocabulary (symbols vs Ensembl ids, human vs mouse names) and that the dataset has gene expression (see
 {doc}`../b_data_loading/index`).
 
 ---
@@ -298,7 +354,7 @@ signature is only interpretable **relative to** something else.
 :alt: The expanded Gene signature view of Ins1, Ins2 and Iapp: the score distribution of each page, the options beside it, a summary table per page and the two-group tests with their effect sizes.
 :width: 1440px
 
-Expanded Gene Signature. With exactly two pages selected the statistical panel
+Expanded Gene signature. With exactly two pages selected the statistical panel
 shows Welch's t-test and Mann-Whitney U side by side, each with its own effect
 size — Cohen's *d* and rank-biserial *r*.
 ```

@@ -36,7 +36,7 @@ received = []
 @viewer.on_message
 def record_current_event(event):
     received.append(event)
-    print(event)
+    print(event)          # under the viewer
 ```
 
 The `event` discriminator is one of:
@@ -53,6 +53,8 @@ The `event` discriminator is one of:
 - `data_mapping`
 - `color_by`
 - `result`, `result_removed`, `results` (what `viewer.pull()` reads)
+- `history_changed` (every change of the viewer's history)
+- `session_loaded` (a session `viewer.load_session()` pushed in)
 
 The remaining fields are the exact payload for that discriminator. See
 {doc}`../e_jupyter_hooks/07_frontend_to_python_events` for every field and
@@ -111,8 +113,8 @@ print(report["frontend_debug_snapshot"])
 print(report["recent_events"])
 ```
 
-The report uses only the two diagnostic exchanges above plus direct server and
-verified-web-generation probes. A notebook widget's `debug_connection()`
+The report uses only the two diagnostic exchanges above plus direct probes of
+the server and the web app it serves. A notebook widget's `debug_connection()`
 waits for nothing and reports the widget's side instead (`transport`,
 `connected_outputs`, `channel_connected`, `state`, `recent_events`).
 
@@ -122,11 +124,11 @@ Every action of the viewer is a typed method, generated from the action
 catalog, and its parameters are checked before anything is sent:
 
 ```python
-viewer.highlight_cells(cells=[1, 2, 3], color="#ff0000")
+viewer.highlight_cells(cells=[1, 2, 3], label="Three cells")
 viewer.highlight_clear_all()
 viewer.color_by(field={"source": "obs", "key": "cell_type"})
 viewer.cells_visibility_set(cells=[1, 2, 3], visible=False)
-viewer.camera_reset(view="live")
+viewer.camera_reset(view="View 1")
 ```
 
 `viewer.act(type, **params)` sends the same action named in data, and
@@ -144,7 +146,8 @@ anything is sent.
 viewer.send_message({"type": "my_custom_command"})
 ```
 
-This raises `ValueError`. Cellucid does not publish or reinterpret the record.
+This raises {class}`~cellucid.jupyter.ProtocolError`, whose `code` is
+`"host-command-unknown"`. Cellucid does not publish or reinterpret the record.
 
 ### Undeclared command field
 
@@ -158,7 +161,8 @@ viewer.send_message(
 )
 ```
 
-This raises `TypeError` before the command reaches the viewer.
+This raises {class}`~cellucid.jupyter.ProtocolError` (`code` `"record-keys"`)
+before the command reaches the viewer.
 
 ### Undeclared event field
 

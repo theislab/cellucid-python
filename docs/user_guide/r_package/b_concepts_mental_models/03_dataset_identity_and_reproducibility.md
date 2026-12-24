@@ -30,12 +30,16 @@ Every key you leave out stays the viewer's own choice.
 
 ## What counts as “the same dataset”
 
-1) **The dataset id** (`uns['cellucid']['id']`). Sessions and community
-   annotations are keyed on it, whichever way the store is opened (a local
-   folder, a `.zarr.zip`, a link).
-2) **The cells, in order.** Row order is cell identity, and the cell names in
+A session goes by what the dataset holds, whichever way the store is opened (a
+local folder, a `.zarr.zip`, a link, an object in R) and whatever its id:
+
+1) **The cells, in order.** Row order is cell identity, and the cell names in
    `obs` record it.
-3) **The fields.** A session refers to obs columns, genes, and embeddings by name.
+2) **The genes and the fields.** As many genes; and a session refers to obs
+   columns, genes, and embeddings by name.
+
+Community annotations and dataset catalogs go by **the dataset id**
+(`uns['cellucid']['id']`).
 
 ## The rules for `dataset_id` and `dataset_name`
 

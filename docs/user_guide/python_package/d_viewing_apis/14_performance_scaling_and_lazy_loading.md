@@ -45,8 +45,8 @@ Best for:
 
 How it works: the viewer reads the store itself, in place, with HTTP range
 requests. The Python server reads the store's metadata once at startup, then
-only serves bytes; it computes nothing per request and holds no matrix in
-memory. The browser holds what it has read.
+only serves bytes, holding no matrix in memory: what it lays out in priority
+order goes to temporary memory-mapped files. The browser holds what it has read.
 
 ## Lazy loading (what it means in practice)
 
@@ -64,7 +64,8 @@ Every route reads gene expression **on demand**:
 ### Which modes are lazy?
 
 - `.h5ad` or Zarr store served by Python: ✅ the browser reads the store in
-  place with range requests (so are `.h5mu`, MuData Zarr, Loom and 10x files)
+  place with range requests (so are `.h5mu`, MuData and SpatialData Zarr, Loom and
+  10x files)
 - An R object (`.rds`, `.rda`) or a MatrixMarket folder: ⚠️ read once from the
   start, because these formats allow no random access
 - In-memory `AnnData` served by Python: ✅ served in priority order, each chunk
@@ -232,13 +233,12 @@ For web-app-specific performance tuning (render modes, LOD, etc.), see:
 If performance is unexpectedly bad:
 
 - check which route opened it ({doc}`02_loading_routes`)
-- a gene asked for before its matrix is laid out is made at once from the
+- a gene asked for before its matrix is laid out is made from the
   layout's progress (what is placed copied, the rest from the object or the
   file; slower than after the layout, which is waited for only when it ends
-  sooner, as when a hundred genes are asked at once); only a
-  gene of a file's cell-major matrix asked for before the server has counted
-  it waits (the viewer is answered `503` with the seconds left, and asks
-  again)
+  sooner, as when a hundred genes are asked at once); a
+  gene of a file's cell-major matrix waits until the server has read the file
+  once, and the (i) of its notification says how far that is
 - read the numbered startup steps: a long `[1/4]` is an object's expression
   matrices being counted
 - over an SSH tunnel, run the server on the machine that holds the file

@@ -15,7 +15,7 @@ narrative explanation of each argument lives in
 ```{note}
 The R help pages (`?cellucid_prepare`, `?cellucid_transition_drift`,
 `?cellucid_view`, `?cellucid_act`, `?cellucid_on`, `?cellucid_turn`,
-`?cellucid_load_session`, `?cellucid_read_session`, `?cellucid_trackers`,
+`?cellucid_load_session`, `?cellucid_read_session`, `?cellucid_histories`,
 `?cellucid_apply_session`, `?cellucid_debug_connection`,
 `?cellucid_clear_web_cache`) are hand-written and authoritative -- each
 action function's page (`?cellucid_color_by`, `?cellucid_highlight_cells`, …)

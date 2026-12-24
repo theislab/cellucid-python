@@ -79,8 +79,8 @@ Where `false` is read:
 - what an Automatic that reads nothing says: an input may declare its own `none` words (`define-method.js`
   input part `none`, lower case, refused on a kind that always reads something), read before its kind's
   (`INPUT_KINDS[kind].none`) by the form's select and by the recipe's words (`describe.js`) alike, one source
-  for both. Batch mixing's Cell types says "Automatic: no cell types", condition enrichment's Covariate
-  "Automatic: no covariate", label purity's Labeling on a dataset with no categorical field "Automatic: none
+  for both. Batch mixing's Cell types says "Automatic: no cell types", condition enrichment's Adjust for
+  "Automatic: no field", label purity's Labeling on a dataset with no categorical field "Automatic: none
   found"; a labeling that declares none says the kind's "every cell together". An input whose run cannot read
   nothing says `none: null` (label purity's labeling: purity is of a labeling's categories): left to an Automatic
   that finds none, the form's line says "Needs a labeling" and Run is off, as for a required labeling
@@ -211,9 +211,13 @@ diagonal 0), `F⁰ = Y`, `F^(t+1) = α·(S·F^t) + (1 − α)·Y`.
   345 ms), 0.77 GiB counted; on 4 workers handed over 6.1–9.6 s (load 22–26), 3.5 GiB counted, since every member holds
   both snapshots: the page's plan gives a handed-over run fewer workers where its room asks. The prototype took 530 ms
   a step on 8 workers; the budget set before the build (26 s) assumed 30 steps.
-- *The price* states the most a run does, `max_iter` steps. A measured run's rates are its time over the work stated,
-  so the prior rates (from Suo's run, which stopped at 9 of 30) are taken that way too: the price of a run like Suo's
-  is its time, and a run that goes to 30 steps takes about three times its price.
+- *The price* states the most a run does, `max_iter` steps, so a run that stops at 9 of 30 takes about a third of it.
+  A step's time is the finding of each entry's row as much as the classes then read from it: the row was written by
+  another worker in the step before. Counted by the classes alone, an entry took 2.7 to 8.9 ns a class on five
+  datasets of 20 to 128 classes; with 60 classes' time for finding a row (`FOUND_ROW`) it takes 1.5 to 2.6 sharing
+  memory and 1.7 to 3.9 handed over (stated at 2.2 and 3.8). Thirty steps then take 0.9 to 1.6 times what is stated,
+  and a first price, a ceiling, says twice that (an EPYC 9745, 14 workers, load 50 to 100; under load 160 to 180 the
+  same steps took up to 2.6 times as long handed over).
 
 **Labeling agreement.** The cells both labelings name, as scikit-learn is handed them (`labels_true` the reference).
 
@@ -278,7 +282,7 @@ sample, 2,048 points a unit), the search (one call a sample, 256 query points a 
 
 #### Doublets: the method
 
-`scrublet` (Quality › Doublets; `app/compute/methods/scrublet.js`, `kernels/scrublet.js`) is scanpy's `pp.scrublet`
+`scrublet` (Prepare › Doublets; `app/compute/methods/scrublet.js`, `kernels/scrublet.js`) is scanpy's `pp.scrublet`
 with `batch_key`: every sample on its own, every sample in the same passes. Its chain is the programs above:
 `matrix-totals` over every gene, `group-medians` (each sample's median total and the cells it scores, those with a
 value in at least 3 genes), `hvg-pass` (each gene's moments in each sample, the counts scaled to the sample's median),
@@ -320,14 +324,15 @@ after the neighbours its method makes first (Milo's own, at k = 30 other cells):
    `nhood-counts` and `nhood-spread` read. Each one's kth distance is the largest of its index's row of the graph of
    distances (pertpy's `nhood_kth_distance`; 0 for a row with none). The program reads the latent and the graph of
    distances only; the method's chain hands the symmetric graph's pattern to the counts and the spread.
-2. `nhood-counts`: each neighbourhood's cells (its index and its row) by group (a sample; a condition where there is
-   no sample field) and in all, and the scope's cells of each group.
-3. `abundance-test`: the samples' library sizes are their column sums over every neighbourhood (miloR's and
-   pertpy's); a sample with none, or whose design row holds NaN (a sample of neither condition), is left out, then a
-   neighbourhood with no cell in the samples kept (pertpy's filter). edgeR's quasi-likelihood test as miloR calls it
+2. `nhood-counts`: each neighbourhood's cells (its index and its row) by group (a sample's cells of one condition; a
+   condition where there is no sample field) and in all, and the scope's cells of each group.
+3. `abundance-test`: the groups' library sizes are their column sums over every neighbourhood (miloR's and
+   pertpy's); a group with none, or whose design row holds NaN (paired, a sample of one condition), is left out, then a
+   neighbourhood with no cell in the groups kept (pertpy's filter), then a column of the design that the groups kept
+   make a combination of those before it (`designRank`, as R's `lm`). edgeR's quasi-likelihood test as miloR calls it
    (below) gives each neighbourhood its log2 fold change, average log-CPM, F and p, in phases: census → collect (the
    samples and neighbourhoods kept, TMM, the preparation) → profiles (units of 512 rows) → trend → fits (units of 512
-   rows) → test (the moderation, the F tests, the spatial FDR). Milo's spatial FDR is the weighted Benjamini–Hochberg
+   rows) → test (the moderation, the F tests, the spatial FDR). Milo's spatial FDR is the weighted Benjamini-Hochberg
    adjustment (pertpy's `_weighted_bh`) with each neighbourhood weighed by the inverse of its kth distance. Its outputs
    are miloR's columns (`logFC`, `logCPM`, `F`, `pValue`, `spatialFdr`), its summary adds `commonDispersion`,
    `trendRows` and `dfPrior`. With no sample field it gives each neighbourhood's smoothed log-ratio of the two
@@ -343,11 +348,13 @@ robust = TRUE)` in its edgeR 3 form, `glmQLFTest(fit, coef)`. It is built in `nu
 `edger.js` and `limma.js`:
 
 - `nb-glm.js`: the negative-binomial GLM of one row (a one-way layout fitted a group at a time by the one-group
-  scoring of `mglmOneGroup`; any other design by Fisher scoring with Levenberg's damping, stopped by edgeR's rule),
+  scoring of `mglmOneGroup`; any other design by Fisher scoring with Levenberg's damping, stopped by edgeR's rule; a
+  row whose fit edgeR's `mglmLevenberg` gives up on, `failed`, is taken to its maximum here, and no reference holds one),
   the deviance as edgeR takes it, the Cox–Reid adjusted profile likelihood, the residual df with fitted zeros left out
-  (the rank of the kept rows by `limma.js` `designRank`).
+  (the rank of the kept rows by `limma.js` `designRank`), and the row without them (`nbWithoutFittedZeros`). Its sums and
+  its LDLᵀ skip the zeros of the design, of which a term for each donor is nearly all (`orderInto`).
 - `nb-dispersion.js`: `estimateDisp`'s trended dispersion: the rows summing to 5 or more, their profile likelihoods at
-  21 dispersions `0.1·2^t`, the common dispersion (the maximum of their sum), locfit's local-constant smooth of each
+  21 dispersions `0.1·2^t` without their fitted zeros, the common dispersion (the maximum of their sum), locfit's local-constant smooth of each
   column over the average log-CPM (the tree of fit points, the tricube means, the straight line between them), each
   row's maximum of Forsythe–Malcolm–Moler's spline.
 - `limma-robust.js`: limma's `squeezeVar(robust = TRUE)` with limma 3.60's estimators, the average log-CPM as covariate
@@ -357,7 +364,8 @@ robust = TRUE)` in its edgeR 3 form, `glmQLFTest(fit, coef)`. It is built in `nu
   fits, a range at a time; test), so `abundance-test` runs the two heavy steps on every worker.
 - `numerics/lowess.js`: R's `stats::lowess`, which limma's robust trend takes.
 
-Pseudobulk keeps limma-trend (`limma-trend.js`).
+Differential expression across samples takes the same test where it is asked for (`app/analysis/stats/quasi-likelihood.js`),
+of several columns too; its default is limma-trend (`limma-trend.js`).
 
 #### The quality checks and the label tools: the methods
 
@@ -424,12 +432,15 @@ type are `compute.result {by}` and the by-group diagnostic (iLISI and cLISI by c
 
 **Condition enrichment** (`condition-enrichment`, Conditions). Milo (Dann et al. 2022): the four programs above on
 neighbours of its own (`condition_enrichment_neighbors`, `n_neighbors = 31`: miloR's k = 30 other cells), read as two
-inputs of one option, the rows (connectivities) and their distances, made once. It writes
+inputs of one option, the rows (connectivities) and their distances, made once. The test is of units, a sample's cells
+of one condition: `~ [covariates +] condition` over them all, or, with Pair samples (`paired`), `~ sample + [covariates +]
+condition` over the samples that have both. It writes
 `obs['<c>_enrichment_logfc']`, `obs['<c>_enrichment_significant']` (with samples; a nullable boolean where a cell is
 in no tested neighbourhood), `uns['<c>_enrichment']` and `uns['<c>_enrichment_index']` (the index cells by original
 position, names in a written file). The record holds the parameters (`condition_key`, `test`, `reference`,
-`sample_key`, `covariate`, `prop`, `alpha`, the design's columns and `test_kind`: `edgeR-QL`, or `log-ratio` with no
-samples), the samples the design holds with their conditions (`samples`, `sample_condition`), and miloR's columns of
+`sample_key`, `paired`, `covariates`, `prop`, `alpha`, the design's columns and `test_kind`: `edgeR-QL`, or `log-ratio`
+with no samples), the samples the design holds with their conditions (`samples`, `sample_condition`: a sample tested in
+both conditions stands once for each), and miloR's columns of
 each neighbourhood: `logFC`, `logCPM`, `F`, `PValue`, `SpatialFDR`, with `size` and `kth_distance`. With no sample
 field (`sample_key: false`, "No samples") it gives each neighbourhood's smoothed log-ratio of the two conditions, no
 test and no flag; its lines are miloR's `makeNhoods` and the ratio.
@@ -563,7 +574,7 @@ workflow 3's, with the check that a folder saved into keeps its own files' bytes
 - **Points at one place.** A leaf whose box is a point holds copies of one place, in ascending row (equal codes sort by
   the smaller row); once one is refused, every later one would be, and the scan stops. Without it, a dataset with
   thousands of copies of one place would measure every pair among them.
-- **Units are runs of the order**, `WALK_POINTS` positions each (the Barnes–Hut walk's cut), so a unit's points and the
+- **Units are runs of the order**, `WALK_POINTS` positions each (the Barnes-Hut walk's cut), so a unit's points and the
   nodes they read lie near each other; the lists are written in the order and put by row in a second call, as the
   space tree's sums are.
 - **Every point weighs 1** where a program gives no masses (`treePhases({masses: null})`): the search needs no mass,
@@ -797,7 +808,8 @@ workflow 3's, with the check that a folder saved into keeps its own files' bytes
 - **Built because Milo is fitted so** (the owner's choice). On a real design (a tenth of Suo, 25 samples by
   gestational age) limma-trend on the same neighbourhoods agreed with miloR's calls at a Jaccard of 0.46, where miloR
   agrees with itself across samplings at 0.81–0.84; the gap was the test, on libraries of 174 to 33,960 cells (voom
-  did not close it). Condition enrichment now tests as Milo does; pseudobulk keeps limma-trend.
+  did not close it). Condition enrichment now tests as Milo does; differential expression across samples offers
+  this test beside limma-trend (why, in {doc}`../37_decisions_analysis`).
 - **edgeR 3's quasi-likelihood, as Milo calls it.** edgeR 4's default `glmQLFit` is its new form (adjusted
   deviances, an NB dispersion of the top genes). miloR 2.8.1's `testNhoods` asks `glmQLFit` for its edgeR 3 form,
   with `robust = TRUE`, after `estimateDisp(dge, design)` (seen by tracing the edgeR calls it makes, nothing of
@@ -819,11 +831,26 @@ workflow 3's, with the check that a folder saved into keeps its own files' bytes
   - the robust prior df: the moment estimate's d₀ where it is larger (and the moment estimate whole where that is
     infinite); the outliers' π capped at 1, the running-mean step only where d₀ is finite, `π·n·d` where infinite;
     the left-out values' prior read on the log scale between the others.
-- **Levenberg's stopping rule is edgeR's.** edgeR stops once a step lowers the deviance by less than 1e-6 (measured:
-  its iteration counts).
-- **The test's bar on F for a design fitted by Levenberg's damping is 0.02 absolute (2026-12-06)**, from the
-  measured differences (below); it was `max(0.02, 0.15·|F|)`, which let an F off by 0.5 at 13.65 through. The new bar
-  fails it.
+- **A row's fitted zeros are left out of its dispersion's likelihood** (2026-12-22), as edgeR leaves them out: tracing
+  the likelihoods `estimateDisp` asks for shows the rows in groups by the samples that a fit at dispersion 0.05 puts at
+  0 (count and mean under 1e-4), each group on its other samples and the columns of the design independent there, the
+  groups with no residual degree of freedom not asked for, and each dispersion's fits started from the last one's
+  (every one of 36 groups on pairs of small counts). A sample fitted at 0 makes `XᵀWX` singular, and the Cox–Reid term
+  then follows where the fit stopped. A one-way layout is the same with and without them (a constant in each
+  likelihood); pairs and covariates are not. Before, on 10 donors' samples of small counts with a covariate, p was up
+  to 0.31 off edgeR's and changed by up to 0.30 with the samples' order.
+- **Levenberg's stopping rule is edgeR's.** edgeR stops once a step's product with the score it was solved from is under
+  1e-6 (measured on its iteration counts: 2,854 of 2,916 fits stop at that step, 12 of the others a step before or
+  after, and 50 at a dispersion of 102.4, where edgeR's fit gives up). The fall of the deviance under 1e-6, the rule
+  before, stops at another step in 684.
+- **locfit's nearest rows are `⌊n·span + 1e-12⌋`** (2026-12-22): at 400 rows the span is 0.65 less a rounding, the product
+  just under 260, and locfit takes 260.
+- **The test's bars for a design fitted by Levenberg's damping are twice the measured differences** (below): F 3e-6
+  absolute, dispersions 1.5e-7 relative, p 1.5e-4 absolute. A wide bar hid the fitted zeros left in: F's was 0.02, the
+  dispersions' one in a hundred.
+- **The design's last columns are what is tested**, one (Milo's condition) or several (any difference of several groups):
+  the reduced design is without them, F their deviance difference a column on that many degrees of freedom, and a fit's
+  coefficients are read from what it leaves in its scratch (`nbCoefficient`), so no fit is made twice for them.
 - **One implementation.** The moment estimate the robust one starts from is `limma.js`'s `fitFDist` (exported as
   `fitFDistAlone`); TMM is `edger.js`'s; the prior count scaled by library is one function (`scaledPriorCountsInto`)
   for log-CPM and the quasi-likelihood; the median of a region is `order-stats.js` `medianInPlace` (given an offset);
@@ -876,19 +903,17 @@ workflow 3's, with the check that a folder saved into keeps its own files' bytes
   makes: the run plans its reader again at its turn, and the plan's signature (`planSignature`) holds every labeling,
   so a forecast step whose labeling's categories changed is not taken by the plan made at its turn. The plan held one
   labeling (`shape.labeling`), written by each labeling input in turn, so a method that reads two (label agreement's
-  labeling and reference; batch mixing's batches and cell types; condition enrichment's samples and covariate) was told
+  labeling and reference; batch mixing's batches and cell types; condition enrichment's samples and the fields it adjusts for) was told
   only the last. Labeling agreement now lays its table out over every category of each labeling (a category no cell of
   the scope holds is a row or column of zeros and matches nothing; the Pancreas validation against scikit-learn and
   scipy holds bit for bit); its `sizedBy`, its priced sizing and its measured series (`codes`) are gone, and its chain
   opens with no read. Batch mixing and condition enrichment keep their `sizedBy`: they read the categories present
   among the scope's cells and the samples' design, which no category count says.
-- **A result made again from its recipe is planned once** (`recipePlans`). One whose labeling would be made again in
-  the same run is refused with why ("it read obs['leiden'] of a result that is no longer here. Compute that result
-  again, then run it again."), as one whose `sizedBy` input would be. Before, such a run met an undefined labeling:
-  PAGA and the dendrogram threw, label purity and propagation refused as "no labels", and QC flags computed every
-  cell together where its recipe said per sample. Planning the reader again at its turn for a recipe's remade
-  labeling (as `runPlans` does) was not taken: it needs the recipe path to split its chain where a labeling is made,
-  which no method needs. `abstractionsMade`, `labelingRead` and `planModality` take a method's first labeling input as
+- **A result made again from its recipe is planned once** (`recipePlans`), with every labeling it reads at hand: one
+  that nothing shows any more is computed before, in a run of its own, and read as its result keeps it
+  ({ref}`compute-record-remade-from-replaced`), and so is a `sizedBy` input. A labeling made in the reader's own run
+  has no categories when the reader is planned: PAGA and the dendrogram threw on one, label purity and propagation
+  refused as "no labels", and QC flags computed every cell together where its recipe said per sample. `abstractionsMade`, `labelingRead` and `planModality` take a method's first labeling input as
   the one its graph of groups, its sizes and its modality follow.
 
 #### Batch mixing and condition enrichment: the methods
@@ -904,15 +929,60 @@ workflow 3's, with the check that a folder saved into keeps its own files' bytes
   told by its role (`shape.labelings`, `batches` and `labels`). A field of fewer than two
   categories among the cells is refused (`one-batch`, `one-label`), and so is the cell types being the batch field
   (`same-field`).
-- **The condition is one option of kind `categories`** (`{field, categories: [reference, test]}`), required: the
-  field and the two compared, the reference first; the form's picker of a field's categories.
-- **The design is of samples**, read of the cells' codes on the page before the chain (`kernel.sizedBy`, roles
+- **The condition is one option of kind `comparison`** (`{field, reference, test}`), required: the field and the two
+  compared, each named by what it is ({ref}`compute-record-trajectory-page`). It was a list of two whose first was the
+  reference; the form's picker hands a list on in the field's order, so every sign could be the other way round from
+  what was asked. The column's legend says at its two ends what each is more of (an output's `ends`).
+- **The design is of samples** (superseded in part on 2026-12-22: of a sample's cells of one condition, the next
+  bullets), read of the cells' codes on the page before the chain (`kernel.sizedBy`, roles
   `condition`, `samples`, `covariate`): each sample's condition and covariate, R's `model.matrix(~ covariate +
   condition)` over the samples of the two conditions, a row of NaN for every other sample, which the test leaves out
   (pertpy's design subset). `nhood-counts` counts each cell in its sample's column, as Milo counts. A sample of two
-  conditions, of two covariate values or of none, and a covariate that decides the condition (the design's rank by
+  conditions (superseded on 2026-12-22: it is two units, below), of two covariate values or of none, and a covariate
+  that decides the condition (the design's rank by
   limma's rule, `limma.js` `designRank`: R's `qr`, LINPACK's `dqrdc2`, tolerance 1e-7, as `lmFit` and edgeR's fit take
   it), are refused before anything is made for the run.
+- **The unit is a sample and a condition** (2026-12-22): `d1 · Liver`, as Composition names it, and as miloR's vignettes
+  paste the fields into one id. A donor who gave both organs is two units, where the run used to be refused; where each
+  sample has one condition the units are the samples and every number is what it was. Only samples with cells of the two
+  conditions have a unit. The covariate has one value a unit, not a sample, so a batch may differ between a donor's two
+  organs.
+- **Pairs are fixed blocks** (2026-12-22): with `paired`, `~ sample + [covariate +] condition` over the samples with a
+  unit of each condition, the design Cellucid's paired pseudobulk test fits. A sample of one condition is left out and
+  counted, as Differential expression and Composition leave it out. miloR takes such samples into the fit, where on
+  planted donors they moved its log fold changes by at most 0.08. Fewer than 2 pairs leave no residual degree of
+  freedom (miloR stops there too), so they are refused before the run. Not taken: miloR's mixed model, `~ condition +
+  (1|donor)`, which its documentation offers for repeated measures and which needs another solver.
+- **Pairing is off by default** (2026-12-22, owner): one rule with Differential expression and Composition. Where samples
+  have cells of both conditions the result's note says how many, that they counted as two samples each, and names Pair
+  samples.
+- **A column that says nothing is left out, as R's `lm` leaves it out** (2026-12-22): before the run, a covariate's value
+  that the samples account for in a paired design; in the run, once a unit with no cell in any neighbourhood is left
+  out, a donor's or a covariate value's column whose every unit went with it. One rule tells both (`designRank`). The
+  run was refused there with a reason that was not the true one.
+- **One module makes the design of every test of samples** (2026-12-22): `numerics/linear-models/design.js`, for
+  Differential expression across samples and for this test. The test takes a list of fields to adjust for
+  (`covariates`; it took one, `covariate`), under the name Differential expression gives it, **Adjust for**. Where they decide the condition together
+  the refusal names those to take out (`termsToTakeOut`: each is taken in its turn, and one that would decide it is
+  named). The numbers of one covariate are what they were (the miloR fixture, unchanged).
+- **One rule says what a test of samples is adjusted for** (2026-12-23): `analysis/stats/sample-design.js` `sampleDesign`,
+  which Differential expression and Composition ask, makes this test's design too (the test is its group A, the reference
+  its group B), with its sentences (`sample-design-words.js`). A field that says nothing more and a sample with no value
+  of one are left out and said: in the summary (`adjusted_for`, `fields_left_out`, `samples_without_value`), the notes and
+  the step's sentence, which claims only what is in the model. Both refused the run before, so the same study with one
+  missing age ran in Differential expression and stopped here. The recipe keeps the fields as asked, since it says what
+  to run on another dataset, where a field may say something. The code beside the result drops the samples with no value
+  (`complete.cases`) and names only the fields in the model: R's fits refuse a design that is not of full rank.
+- **A number is adjusted for as a number** (2026-12-23): nothing in the method forbids it (edgeR's fit takes any column of
+  `model.matrix`), and the miloR reference holds a design with an age and a donor who has none
+  (`~ batch + age + condition`: p and spatial FDR within 4.3e-7). A list of labelings whose option says `numbers` takes a
+  numeric field (`resolve.js` `fieldListed`; only for a kernel sized by it, which reads its values). Its values are read
+  as the page holds them, in float32 where they are not whole, so a result does not depend on whether its cells were
+  open or read from the file (`asPageHolds`). The column is the number less its mean, which the intercept takes up.
+- **Several samples of one donor are said** (2026-12-22): the check and the sentence of every test of samples
+  (`analysis/stats/replicate-checks.js`, `replicate-words.js`), on the form's line before Run and among the run's notes,
+  where a correction says that its batches match another field (`resolve.js` `fieldsCaution`, `samples-of-donors.js`; an
+  input says `testedBetween`).
 - **One rank rule for a design** (2026-12-09): `designRank` serves limma's fit, edgeR's residual degrees of freedom and
   this check. There were three: limma's Householder at 1e-7, a copy of it in `nb-glm.js`, and a modified Gram–Schmidt at
   1e-9 here, which could call full rank a design limma then aliases (a column off by 1e-8).
@@ -1158,14 +1228,29 @@ The same bytes on 1 and 8 threads on shared memory and 3 and 8 handed over.
   the Poisson bound, low dispersion, three groups, and condition enrichment's counts on a tenth of Suo: 4,806
   neighbourhoods × 25 samples) every number agrees to 2e-8 relative or better (TMM 5e-15; average log-CPM 1e-11 abs;
   dispersion 1e-8; deviance 1e-10; quasi-dispersions 2e-11; prior df 5e-11, its root aside; logFC 3e-11 abs; F 3e-8;
-  p 2e-10). Designs fitted by Levenberg's damping: dispersion within 5e-3, logFC 5e-4, p 6e-4 absolute (edgeR's own
-  stopping points); F within 0.00973 absolute (at F = 147.8), and no more than 0.0016 relative among the F above 1, so
-  no case needs a relative bar. The robust moderation alone through 16 branch cases: prior df 3.4e-7 (limma's root tolerance),
+  p 2e-10). Designs fitted by Levenberg's damping (pairs, a batch, a continuous covariate, and 7 pairs of
+  small counts beside a covariate in two orders of the donors): dispersion within 7e-8 and quasi-dispersions within 3e-7
+  relative, deviance 5e-7, F 2e-6, logFC 2.1e-4 and p 7e-5 absolute (edgeR's own stopping points). On 18 more tables of 5
+  to 20 pairs, with and without a covariate, p within 8e-6, but for the two whose TMM factors differ (below). The robust moderation alone through 16 branch cases: prior df 3.4e-7 (limma's root tolerance),
   prior 3e-9, posterior 4e-8. R's lowess: 3e-14.
 - **Time at Suo** (51,395 neighbourhoods × 25 samples, `sex` by `sample_ID`; Chromium, 8 workers, alone, load 6.6–11):
   the test 1.37–1.39 s shared, 1.27–1.38 s handed (about 0.25 s with limma-trend). Phases (shared): census 7 ms,
   collect 163, profiles 530 (8 workers), trend 110, fits 71, test 240. One thread (Node): the test 5.4 s (profiles
   3.7–3.9 s of it). The test's own peak memory 65 MB.
+- **A term for each donor**: a sample has a value in its own donor's columns and in the few every sample has. With every
+  product of the columns made, a fit took the cube of the donors; without the products of zeros, and the columns in the
+  order that leaves the factor the most zeros, the profiles and fits of 7,000 genes take, on one thread (Node, from the
+  first 40 genes of each):
+
+  | Donors | Two groups, paired: before | now | Four samples a donor, each compared with itself: before | now |
+  | --- | --- | --- | --- | --- |
+  | 8 | 30 s | 15 s | 71 s | 27 s |
+  | 20 | 77 s | 34 s | 14 min | 58 s |
+  | 40 | 4.8 min | 53 s | 2.5 h | 2.9 min |
+  | 80 | 33 min | 1.7 min | 21 h | 11 min |
+
+  Every number is within 7e-13 of what the full products gave (relative above 1): a sum of the same terms in another
+  order. A one-way design, or one whose factor has no zeros, gives the same bits, in the same time.
 
 #### The quality checks and the label tools: the methods
 
@@ -1203,10 +1288,25 @@ The same bytes on 1 and 8 threads on shared memory and 3 and 8 handed over.
   step; 8 cell values (0.07%) sit up to 2.7e-7 relative past that window, which the float32 arithmetic of the
   neighbour search's distances explains (bar: 2^-21 relative beyond it, and at most 0.1% of the cells). Largest
   relative difference 5.0e-6.
+- **Condition enrichment by sample and condition against miloR 2.8.1** (2026-12-22): planted donors, 7 a condition and 6
+  of them in both, on miloR's own 382 neighbourhoods; the largest difference of any neighbourhood
+  (`scripts/generate-milo-reference.R`, `tests/compute-validation-condition-enrichment.test.mjs`):
+
+  | Design | Significant | p and spatial FDR, relative | Log fold change, absolute | Calls that differ |
+  | --- | --- | --- | --- | --- |
+  | A donor of both conditions as two samples | 80 | 1.6e-8 | under 1e-6 | 0 |
+  | Paired | 107 | 4.2e-7 | 1.6e-6 | 0 |
+  | Paired, with a batch | 85 | 2.3e-8 | 1.0e-6 | 0 |
+
+- **The same at Suo** (2026-12-22; Bone marrow against Liver by `sample_ID`, 561,947 cells, 6 donors in both and 10 in
+  one; Chromium, 2 workers, an Intel Xeon Gold 6248R node shared with other jobs): the test 19.8 s unpaired (stated 18.6)
+  and 52.6 and 64.7 s paired (stated 79 and 61; before each dispersion's fit started from the last one's, which halves
+  a paired design's time in one thread), 0.81 GB counted. No neighbourhood is significant either way: it shows
+  that the test runs at this size, not what pairing gains.
 - **Batch mixing's memory.** The neighbour search at 91 counts 1.59 GiB shared on 8–10 workers (the measurement
   before the build, 6.44 GB, was a process with ten workers' arenas, not the model's count); handed over, the planner
-  holds it in the room (7.75 GiB on 4 workers, 4.63 GiB on 2), a handed member holding every buffer but a pair's partner
-  and a graph held by rows whole ({doc}`05_engine_and_worker_gang`, which has the run's count since, 7.48 GiB on 8). The
+  holds it in the room (7.75 GiB on 4 workers, 4.63 GiB on 2), a handed member holding every buffer but a pair's partner,
+  its own parts of owned state and a graph held by rows whole ({doc}`05_engine_and_worker_gang`, which has the run's count since, 7.48 GiB on 8). The
   `lisi` program counts 0.53 GiB shared, 1.74 GiB handed (4 workers).
 - **The summary's two medians** on the page's thread took 5.9 ms at 562 thousand cells, 16.7 at 842 thousand, 23.5 at
   1.5 million and 36.4 at 3 million (load 17); taken on a worker, the page copies each column once (0.4, 0.3, 0.5 and 1.1
@@ -1301,9 +1401,8 @@ enrichment's tool fell by 69 characters once its maker is said once. The instruc
 
 #### edgeR's quasi-likelihood test
 
-- Fitting Levenberg's designs to the exact maximum: a group of zeros under a non-one-way design then fits to 1e-15
-  where edgeR's stops near 1e-7, and the Cox–Reid term of those rows moves the dispersion trend by percents
-  (dispersions 1.9e-3 to 1.5e-2 off edgeR's; with edgeR's rule 3.5e-4 to 4.6e-3). Dropped for edgeR's stopping rule.
+- Fitting Levenberg's designs to the exact maximum (a step's product under 1e-10): p up to 8e-3 off edgeR's, 1e-6 with
+  edgeR's rule.
 - The F quantile by bisection: 7 µs a call by Newton's steps instead, and the round trip of a value already on the
   largest df skipped, took the moderation of Suo from 0.7 s to 0.25 s.
 
@@ -1369,10 +1468,12 @@ row's (`family-row.js` `labelingOrder`, built since).
 
 #### edgeR's quasi-likelihood test
 
-- A design that is no one-way layout (a covariate beside the condition) is fitted by Levenberg's damping; edgeR's own
-  path through it is not described, so the two agree to what the two stopping points leave: dispersions within 5e-3,
-  log fold change within 5e-4, p within 6e-4 and F within 0.01 absolute (measured on the reference's cases). One-way designs (Milo's
-  `~ condition`) agree to 2e-8 relative or better.
+- A design that is no one-way layout (pairs, or other fields beside the condition) is fitted by Levenberg's damping,
+  which stops near the maximum: on the same factors a log fold change is within 4e-4 of edgeR's and a p within 7e-5. One-way designs (Milo's `~ condition`) agree to 2e-8 relative or better.
+- TMM trims the rows by the ranks of their log ratios, and equal ratios of small counts can differ in the last bit of
+  their logarithm: where such a tie stands at the edge of the trimming, that bit decides which rows are left out, in
+  edgeR as here, and the two need not agree. Of 418 random count tables 2 differed, a sample's factor by 8% (24 samples,
+  a mean count of 1: p up to 0.03 off) and by 0.15%.
 - A tree of locfit's that would need more than 100 fit points stops halving, as locfit's `maxk` does; at the spans
   the trend takes it holds a few dozen.
 
@@ -1391,10 +1492,11 @@ row's (`family-row.js` `labelingOrder`, built since).
 - Batch mixing's neighbour search handed over holds nearly the whole arena in each member, so the run counts 7.48 GiB on
   8 workers at k = 91 at Suo, over the 5 GiB bar by design ({doc}`05_engine_and_worker_gang`, Known limits); condition
   enrichment counts 4.93 GiB, under it. Earlier ({doc}`ledger`): 6.30 GiB at k = 91 and 5.05 at 31.
-- Condition enrichment takes one covariate; the two categories in the form are taken in the field's order (an agent
+- Condition enrichment adjusts for categories only, no number; the two categories in the form are taken in the field's order (an agent
   or a package names the order). A design the codes alone refuse is refused before its neighbours are made; a refusal
   of one that they cannot decide (fewer than 3
   neighbourhoods, a side of fewer than 2 samples kept) comes after its neighbours are made.
+- A donor's two samples are fixed blocks, so a paired test of few pairs has little power: each donor costs a column.
 
 #### Where the methods' lines run
 

@@ -4,7 +4,7 @@ This page is the reference for **running and writing tests** of the Cellucid
 web app: the commands, what CI runs, the rules a contract test and a browser
 spec follow, the device every spec runs on, and the checklists before a
 change is shared. Why each rule exists (which run showed what, what was
-tried, the numbers) is in {doc}`38_decisions_testing_and_hosted_runners`.
+tried, the numbers) is in {doc}`38_decisions_testing_and_hosted_runners/index`.
 
 Cellucid is a high-performance interactive app; many regressions are not caught by “does it run?” checks.
 The goal here is to make validation repeatable.
@@ -16,7 +16,7 @@ The goal here is to make validation repeatable.
 - Maintainers: use the release checklist to avoid “it worked locally” deployments.
 
 **Time**
-- 20 minutes to read once; then a page to come back to.
+- An hour to read once; then a page to come back to.
 
 **Prerequisites**
 - {doc}`02_local_development_setup`.
@@ -28,7 +28,7 @@ The goal here is to make validation repeatable.
 - The web app is shipped as static files (no required bundler build).
 - `npm run check` type-checks every module of `assets/js` from its JSDoc
   (TypeScript's compiler as a development tool: `checkJs`, nothing emitted,
-  about 11 s). It fails on the kinds of diagnostic that mean a defect
+  about 12 s). It fails on the kinds of diagnostic that mean a defect
   whatever the typing style (an unknown name, a wrong argument count, a
   comparison that can never be true, a `@private` member reached from
   outside, an unused name), on any diagnostic in a folder declared fully
@@ -40,9 +40,8 @@ The goal here is to make validation repeatable.
 - `npm run test:browser` runs the Playwright browser suite.
 - `npm run test:core` runs the core contract tests: for each layer of the
   application, the files that run that layer's modules and say the most for
-  their time (under 15 seconds, with at least 1.5 s to spare). It is what to
-  run after a change, while
-  working.
+  their time (under 20 seconds on 32 CPUs of the development server, with at
+  least 1 s to spare). It is what to run after a change, while working.
 - `npm run test:browser:smoke` runs the smoke specs, one walk from start to
   export (start, open each format, color, filter, select, analyze, undo,
   save, export, an agent's turn), in every engine or the one named
@@ -52,7 +51,7 @@ The goal here is to make validation repeatable.
   to the tree by `tests/test-suites-contract.test.mjs`; the table "What to
   run when" in the web repository's `CONTRIBUTING.md` (Testing & validation)
   says which to run at each point.
-- A browser test that compares a time with a price or a budget declares the
+- A browser test that compares a time with a price declares the
   tag `@alone` (`BROWSER_ALONE_TAG` in `scripts/test-suites.mjs`). A time
   taken beside other work measures that work too, so no other run holds it,
   CI's included: `CELLUCID_BROWSER_SET=alone npm run test:browser --
@@ -60,7 +59,11 @@ The goal here is to make validation repeatable.
   running nothing else, and each says the machine's load beside its numbers
   (`compute-scale.spec.mjs`; the price tests of
   `compute-workflow-counts.spec.mjs` and `compute-workflow-trajectory.spec.mjs`,
-  whose walks other runs hold).
+  whose walks other runs hold). The maintainers run them as a row of their
+  own, apart from every other test. A time is held to its price on any machine
+  (`tests/browser/helpers/compute-run-measure.mjs` `timeHeldToPrice`), never to
+  a fixed number of seconds; the page's frames are judged only where it draws
+  on a GPU, and recorded elsewhere.
   `tests/test-suites-contract.test.mjs` holds each set to Playwright's own
   listing.
 - `npm run test:browser:repeat` runs the browser specs a change touches many
@@ -70,9 +73,12 @@ The goal here is to make validation repeatable.
   (a Cloudflare Worker, not a web worker) bundles (a `wrangler deploy --dry-run`).
 - `npm test` also refuses web worker bundles (`assets/workers/`) that are not
   exactly what `node scripts/generate-web-asset-inventory.mjs` builds from the
-  sources. The browser suite runs the app from `127.0.0.1`, where workers
-  start from their sources; `tests/browser/deploy-skew.spec.mjs` opens it as a
-  deployed site, and
+  sources. The browser suite opens the test server's page at `127.0.0.1`,
+  which that server marks as the working tree's
+  ({doc}`03_build_run_and_deployment`): it runs its sources, and its workers
+  start from theirs. A page a package serves runs the bundles
+  (`r-viewer-channel.spec.mjs`, `mcp-local.spec.mjs`);
+  `tests/browser/deploy-skew.spec.mjs` opens the app as a deployed site, and
   `CELLUCID_BROWSER_TEST_APP_HOST=deployed.localhost npm run test:browser -- <specs>`
   runs specs that way, every worker started from its bundle (a spec that
   holds a module a worker imports, such as `dataset-load-supersede`, needs
@@ -86,11 +92,21 @@ The goal here is to make validation repeatable.
 
 `npm test` runs `scripts/run-web-tests.mjs`, which discovers every
 `tests/*.test.mjs` file, so a new contract file is picked up by adding it.
+It runs one file fewer at once than the CPUs it may use, at least one
+(`CELLUCID_TEST_FILES_AT_ONCE` sets another count), and no more than fit in the
+memory it may use: a Slurm job's or a container's limit, or the machine's memory,
+less what is in use as each file starts. It keeps room for each file by the
+memory that file held in the last run, so fewer run at once while large ones
+do, and more later; the first time memory is what holds a file back it says so
+(`# 8 GB of memory allows 7 test files at once, of up to 31`), and when the
+largest file cannot fit alone it names it and starts none
+(`CELLUCID_TEST_MEMORY_MB` states the memory instead, as a test of the runner does).
 Each file runs as the entry module of a worker thread of the runner's process,
 with the network guard and `scripts/test-thread-preload.cjs` preloaded (not
 under `node --test`, which starts a second process for each file). A file that
 starts a child process, changes the working directory, the environment or a
-signal handler, or needs a failed allocation to throw, imports
+signal handler, reads the process's resident memory, or needs a failed
+allocation to throw, imports
 `tests/helpers/process-of-its-own.mjs` (saying why beside it) and runs as the
 entry module of a Node process of its own, in a process group of its own, so an
 interrupted run (Ctrl-C, a canceled CI job) stops every process it started. In
@@ -102,7 +118,13 @@ synchronous child process with `tests/helpers/sync-child.mjs` `runChild` only,
 which stops it at half the stall bound (`scripts/test-stall.mjs`) and names the
 command. A file is bounded by its progress, not its duration: it is stopped only
 after finishing no test for 5 minutes (`CELLUCID_TEST_STALL_MS` sets another
-bound), and then fails naming the last test it finished.
+bound), and then fails naming the last test it finished. The runner starts the
+longest files first: each run records each file's time and memory in a table
+(`scripts/lib/test-durations.mjs`, `node_modules/.cache/cellucid/test-durations.json`
+or the file `CELLUCID_TEST_DURATIONS` names), and the next run starts the files
+it has no time for first, then the others longest first. A file whose own tests
+outlast the rest of a run is split into sibling files over one shared module,
+each running a part of its tests ({doc}`38_decisions_testing_and_hosted_runners/01_contract_suite`).
 
 In CI (the workflow "Web app tests", `cellucid/.github/workflows/test.yml`),
 `npm test` runs on Ubuntu, macOS, and Windows on Node 26
@@ -138,11 +160,20 @@ workflow lines to change (the matrix's `shard`, the macOS WebKit `include`
 rows, the steps' `matrix.shard == '1/<n>'`), when the matrix is not that
 count.
 
-(contract-test-rules)=
-### Contract tests that hold on every Node version and operating system
+**A hang in CI is named.** Every browser run in the workflow passes Playwright's
+`--global-timeout`, 5 minutes under its step's `timeout-minutes`: the test that
+holds the run is then failed by name with its trace and page, and the failure
+upload keeps them. The bounded runner takes the same option for a whole shard
+and gives each browser process what is left of it; the files it no longer has
+time for are listed as not run. A job's own bound is the sum of its steps'
+limits, with 5 minutes for the steps that have none, because a job stopped there
+is cancelled and uploads nothing (`browser-workflow-sharding-contract`).
 
-The contract suite runs on three operating systems, three Node versions and
-runners of very different speed. A contract test follows these rules; the
+(contract-test-rules)=
+### Contract tests that hold on every operating system and runner
+
+The contract suite runs on three operating systems and on runners of very
+different speed. A contract test follows these rules; the
 failure behind each is in
 {ref}`the record <testing-decisions-contract-suite>`.
 
@@ -151,6 +182,15 @@ failure behind each is in
   Windows that is `/D:/a/…`, which Node opens as `D:\D:\a\…`.
 - **Every `.js` of the repository is an ES module** (`package.json` declares
   `"type": "module"`), the token validators in `scripts/` included.
+- **A test tells a refusal apart by its `code`**, never by the words of its
+  message (`tests/refusal-codes-contract.test.mjs`): a check of the code's own
+  contracts throws a `ContractError` (`assets/js/utils/errors.js`) whose `code`
+  names the rule broken, the test asserts `{ code }`, and a rule has one code
+  wherever it is checked. The words a person reads are checked once, where they
+  are written.
+- **No test reads a product file's text** to stand in for what it does
+  (`tests/source-reads-contract.test.mjs`): assert what a call returns or a page
+  draws.
 - **An exact power of ten** is parsed from its literal, ``Number(`1e${n}`)``:
   `Math.pow(10, n)` is not exact on every Node version.
 - **A test waits for the event it needs**, never a fixed pause: timers and
@@ -182,14 +222,15 @@ failure behind each is in
   mocked timers ticks them once the code has set the timer it means to end.
   Virtual time (`tests/helpers/virtual-time.mjs`) counts zlib's thread-pool
   work, so its clock does not move while a chunk is still inflating.
-- **A link the test gives a reader is priced as the test means it**, round
-  trip included: the page cache is given one round trip of the link to
-  answer, so a link of 1 ms lets the runner's own speed decide what is read
-  again. Price bytes dear on a slow link instead.
+- **A link the test gives a reader is priced as the test means it**, the
+  silence its host is allowed included (`responses.timeoutMs`): the page's
+  byte cache is waited for that long, so a few milliseconds there let the
+  runner's own speed decide what is read again. Price bytes dear on a slow
+  link instead.
 - **A test whose assertions follow from a plan holds this machine's speed.**
   An opening's plan weighs the speed of the machine besides the link: how
-  fast chunks decode (`progressive-open.js` `decodingRate`, averaged over
-  everything the process decoded), how long making every cell's order takes
+  fast chunks decode (`progressive-open.js` `decodingRate`, over what the
+  process decoded last), how long making every cell's order takes
   (`subsample-plan.js` `geneSampleOf`), how fast a kept gene index was read
   and what a gene index pass's work cost. Measured, each follows how busy
   the machine is. Every such rate is read through one module,
@@ -274,7 +315,7 @@ Two runs find a test that breaks these rules before CI does:
   `SLOW_DELIVERY_MS=2 SLOW_TIMER_TICK_MS=2`.
 - **A slow clock.** Run the suite with every measured interval made longer:
   preload a module that replaces `performance.now` by
-  `base + (now - base) * N` (`node --import ./slow-clock.mjs --test …`, N =
+  `base + (now - base) * N` (that module given to `node --import` before `--test`, N =
   40 and 400). A test that passes at 1 and fails at 40 asserts something the
   machine's speed decides. (A deadline a test measures on the same clock
   expires N times sooner: read the failure before believing it.)
@@ -300,7 +341,10 @@ runs and nowhere else (`tests/browser/helpers/run-results.mjs`), which stay unti
 failed test also names every notification its pages showed, on screen or gone,
 and their console and page errors (`tests/browser/helpers/what-pages-said.mjs`);
 a spec that asserts what was said reads the same record (`notificationsShown`,
-`notificationsMark`, `whenNotified`), never a recorder of its own.
+`notificationsMark`, `whenNotified`), never a recorder of its own. A test whose
+pages said that the WebAssembly kernels' warm-up failed fails
+(`expectNoFailedWarmUp`): the run it was in went on without it, so nothing
+else would show it.
 
 (browser-suite-served-either-way)=
 ### The browser suite served either way
@@ -349,7 +393,7 @@ Several contract tests and specs read the other repositories of the workspace:
 a shared fixture, a mirrored catalog, the documentation tree, a starting
 view. Each finds its sibling beside this checkout
 (`../cellucid-python`, `../cellucid-r`, `../cellucid-datasets`,
-`../cellucid-annotation`) unless an
+`../cellucid-annotation`, `../cellucid-library`) unless an
 environment variable names another place (a worktree, a CI checkout
 elsewhere):
 
@@ -360,6 +404,7 @@ elsewhere):
 | `CELLUCID_ANNOTATION_ROOT` | `../cellucid-annotation` | `scripts/shared-files.mjs` and `tests/shared-files-contract.test.mjs`: the community-annotation contract corpus, whose home is that repository (`tests/fixtures/contract-corpus.json` there; held here as `tests/fixtures/community-annotation-contract-corpus.json`) | the copy is named and skipped; a failure under `CELLUCID_REQUIRE_SIBLINGS=1` |
 | `CELLUCID_REQUIRE_SIBLINGS` | unset | `scripts/shared-files.mjs` (`siblingsRequired()`; `absentSibling(present, what)`, which fails where siblings are required and otherwise says the contract may go without; `skipAbsentSibling(t, present, what)`, which then skips the running test; `pythonDocsRoot()`, the documentation tree), and the packages' test helpers: `1` makes a sibling repository (or what a contract reads of it) that is not there a failure where it would be a skip | — (each repository's CI sets it; in this one the Node job) |
 | `CELLUCID_DATASETS_ROOT` | `../cellucid-datasets` | `tests/session-preset-control-inventory-contract.test.mjs`: the starting views the sample catalog advertises (`anndata/datasets.json`), read the way the viewer reads them, held to the control inventory, `tests/state-record-added-keys.test.mjs`, and the validation tests that read a dataset folder as the app reads it (`tests/helpers/dataset-folder.mjs`: the folders a test may read are `DATASET_FOLDERS`, which the Node job's sparse checkout holds, compared by `tests/ci-sibling-checkouts-contract.test.mjs`) | skipped when the sibling, or the folder, is not checked out (through `skipAbsentSibling`), a failure under `CELLUCID_REQUIRE_SIBLINGS=1`; a directory named by the variable that is not a `cellucid-datasets` checkout fails |
+| `CELLUCID_LIBRARY_ROOT` | `../cellucid-library` | `scripts/check-map-names.mjs`: a file of the library that a map names is looked for there | a name found in no repository is let through, for it may be a file of the library |
 | `CELLUCID_PYTHON_DOCS` | `../cellucid-python/docs` | `pythonDocsRoot()` (`scripts/shared-files.mjs`), which `tests/info-tips-contract.test.mjs` (every info tip's link resolves to a heading of these docs), `tests/citation-contract.test.mjs`, `tests/analysis-options-schema-contract.test.mjs`, `tests/action-reference-contract.test.mjs`, `tests/keyboard-shortcut-table-contract.test.mjs`, `tests/category-palette-color-vision-contract.test.mjs`, `tests/seo-head-contract.test.mjs`, `tests/shared-files-contract.test.mjs` and the generators of the action and shortcut reference pages call | the documentation checks skip, saying so; a failure under `CELLUCID_REQUIRE_SIBLINGS=1` |
 | `CELLUCID_PYTHON` | none | the Python viewer specs (`viewer-channel`, `viewer-history`, `viewer-round-trip`, `mcp-local`, `notebook-widget-jupyterlab`) through `viewerInterpreter()` (`tests/browser/helpers/viewer-interpreters.mjs`): an interpreter with cellucid's dependencies (JupyterLab and anywidget too for `notebook-widget-jupyterlab`); the package itself comes from `CELLUCID_PYTHON_ROOT`, never an installed copy. `tests/anndata-round-trip-cross-language.test.mjs` uses it, or the workspace's environment, or `python3`, if it has anndata, mudata and zarr | the spec skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1` |
 | `CELLUCID_RSCRIPT` | none | `tests/browser/r-viewer-channel.spec.mjs` and `tests/browser/r-viewer-history.spec.mjs`, through `viewerInterpreter()`: an `Rscript` whose library has the package (installed from the checkout in CI) and its dependencies | the spec skips; a failure under `CELLUCID_REQUIRE_VIEWERS=1` |
@@ -377,9 +422,9 @@ repository's contract corpus), and sets
 shared files (`scripts/shared-files.mjs`), so a new shared file cannot pass on
 a whole checkout and fail on every CI job. What a contract reads of a sibling
 and does not find is a failure there (`absentSibling()`), never a skip, so a
-path left out of a list is a red job. Only
-`tests/anndata-round-trip-cross-language.test.mjs` reads more (a whole package and a
-Python with its dependencies); it runs in the `viewers` job, never in the Node
+path left out of a list is a red job. Only the
+`tests/anndata-round-trip-cross-language*.test.mjs` files read more (a whole package and a
+Python with its dependencies); they run in the `viewers` job, never in the Node
 job.
 
 The `viewers` job (`.github/workflows/test.yml`; Ubuntu, Chromium) runs what
@@ -401,11 +446,11 @@ then R) it keeps apt to the distribution's own sources (`/etc/apt/sources.list`
 and `sources.list.d/ubuntu.sources`), as every Linux job that runs apt does:
 the engine-library script, setup-r and pak run `apt-get update`, which fails
 when any source fails, and the runner image carries third-party sources
-nothing here installs from. It runs in two parts, `packages` and `suo`, each
-with the same setup and a budget of its own. The part `packages` runs those
-seven specs, the R half of `notebook-widget-jupyterlab` included, every spec
+nothing here installs from. It runs in four parts side by side, `1/2`, `2/2`,
+`files` and `suo`, each with the same setup and a budget of its own. The two
+halves run those seven specs, the R half of `notebook-widget-jupyterlab` included, every spec
 that opens a sample of the datasets' catalog but Suo at full size: the three
-Compute workflow walks of the first waves (`compute-workflow-counts`, whose
+Compute workflow walks (`compute-workflow-counts`, whose
 last part reads its copy with scanpy and applies its session with both
 packages, `compute-workflow-trajectory` and `compute-workflow-embeddings`),
 `compute-first-class-embeddings`, `compute-first-class-clustering` (whose
@@ -416,9 +461,9 @@ Pancreas part reads its copy with scanpy, `scripts/check-scanpy-reads-copy.py`),
 scanpy, `check-scanpy-reads-copy.py --scrublet`), `compute-long-day`,
 `obsm-column-fields`, `anndata-in-place`, `compute-gestures`,
 `analysis-signature-run` and `compute-quality` (lane B's methods on He, PBMC
-and Pancreas), then the contract tests that read the web app's files with
-Python and R, and the round-trip matrix's cases across the three repositories
-(below). The part `suo` runs the tests that open Suo at full size (561,947
+and Pancreas). The part `files` runs the contract tests that read the web app's
+files with Python and R, and the round-trip matrix's cases across the three
+repositories (below), and no browser. The part `suo` runs the tests that open Suo at full size (560,646
 cells; a walk of the gestures, doublets of every sample and a save of the whole
 compute for many minutes on a runner's few cores): those of `compute-scale`,
 `compute-never-blocking`, `compute-clustering-suo`, `compute-workflow-refine`
@@ -426,10 +471,11 @@ compute for many minutes on a runner's few cores): those of `compute-scale`,
 plots and both packages' applies) and `analysis-picture`'s pictures of Suo. Each
 such test carries the tag `@suo` (`scripts/test-suites.mjs` `SUO_TAG`), and
 Suo's opener (`tests/browser/helpers/suo-sample.mjs`) fails a test that opens
-Suo without it. Both parts run the same spec files, one browser run each: `suo`
-with `--grep @suo`, `packages` with `--grep-invert @suo`, so every test runs in
-exactly one part (`browser-workflow-sharding-contract` reads the workflow as
-YAML and holds it). A spec of either part opens its sample
+Suo without it. The three browser parts run the same spec files, one browser run
+each: `suo` with `--grep @suo`, the halves with `--grep-invert @suo` and
+Playwright's `--shard`, so every test runs in exactly one part
+(`browser-workflow-sharding-contract` reads the workflow as YAML and holds it).
+A spec of any of them opens its sample
 through `tests/browser/helpers/datasets-host.mjs` `skipWithoutSample`: a skip on
 a machine without it (the browser shards have none), a failure where siblings
 are required. That failure comes as each test that opens the sample starts,
@@ -443,12 +489,12 @@ open a sample by their import and holds this job's list to them, and
 `ci-sibling-checkouts-contract` holds its checkout to every entry `datasets.json`
 names and every sample of `SAMPLES` (Pancreas, Suo, He, Garcia, the PBMC) with
 its session preset. The two
-specs whose every test is timed (`compute-scale`, `compute-never-blocking`)
+specs whose every test is held to a price or to frames drawn on a GPU (`compute-scale`, `compute-never-blocking`)
 are in the list and run none of their tests there. The specs' step takes at most
-60 minutes and the job 90: the PBMC walk, the long day and the obsm columns had
-run in no CI job before, so their times there are not yet known.
+60 minutes.
 
 After the specs, `packages` runs `tests/anndata-round-trip-cross-language.test.mjs`
+and its siblings (`-copies`, `-folders-<k>-of-3`)
 with `CELLUCID_ROUND_TRIP_TIER=full`, and `suo` runs
 `tests/anndata-round-trip-heavy.test.mjs` with `CELLUCID_ROUND_TRIP_TIER=heavy`,
 each at most 45 minutes. The first runs every case of the round-trip matrix that
@@ -478,8 +524,8 @@ are compared, byte for byte, and nobody updates a number.
   `scripts/shared-files.mjs` lists each one, the script that makes it when one
   does, and each copy's place: the action catalog, `mcp-tools.json`, the
   history model, the input formats, the viewer protocol, the category colors,
-  the data-mapping, subsampling and latent-outlier conformance fixtures, the
-  `gene-sets.gmt`, `obs-columns.csv` and the three golden
+  the data-mapping, subsampling, latent-outlier and cell-totals conformance fixtures, the
+  `gene-sets.gmt`, `obs-columns.csv`, `find-tools.json` and the three golden
   history files (all in `tests/fixtures/`, hyphenated there and underscored in
   the packages; cellucid-r also ships the golden session as its help pages'
   example, `inst/extdata/`), and the nine AnnData files in older layouts
@@ -593,14 +639,15 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   code's `setTimeout` on the same clock, `onClock` for code that measures with
   `performance.now`, `onVirtualTime` (or `onVirtualTimeEach` for a whole
   file) for code that builds its timers and clocks from the platform's (a
-  link's back-off and stall timeouts, the realm's book of hosts), and
+  link's back-off and stall timeouts, the realm's book of hosts), its body
+  given the clock for the test's own sleeps, and
   `t.mock.timers` where the code's timer alone is the subject. A code path
   that takes a clock takes its timers with it (`createByteReader(source,
   {clock, after})`), so nothing it waits for runs on the real clock while its
   measurements run on the test's. A sweep that once cancelled at real moments now cancels at virtual
   moments, or after 0, 1, 2, 4, … turns of the event loop until the work had
   ended, which meets every stage the same way on every machine
-  ({doc}`38_decisions_testing_and_hosted_runners`).
+  ({doc}`38_decisions_testing_and_hosted_runners/01_contract_suite`).
 - **A wait is as long as the machine, and the test's timeout is its fence.**
   A loop that asks the product's state once an animation frame does not count
   its frames, and sets itself no clock.
@@ -644,6 +691,11 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   - A store or target made is checked once the GPU has run it (a deferred
     WebGL check), and a refusal found then changes what is drawn:
     `getFrameScheduleState().settled` is false while a check is unread.
+
+  A wait that runs out names each term that holds `settled` (`invalidated`,
+  `canvasResized`, `animationCause`, `frameCostOwesFrames`, the labels of the
+  unread checks and whether a poll of theirs is armed) and whether the loop is
+  armed or paused, so the message says which one never cleared.
 
   `waitForDatasetReady` ends at the same point for a dataset just opened: its
   cells open, its genes listed and its history begun, since an action taken
@@ -731,8 +783,9 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   `style-gate.spec.mjs` holds the stylesheet, and one it imports, for 2.5 s
   in every engine; `tests/startup-code-graph-contract.test.mjs` holds the
   gate's place in the page. `dismissWelcome` waits for the state the product
-  keeps (`#welcome-modal[open]`: the welcome is a `<dialog>`, never displayed
-  until opened, styled or not).
+  keeps (`#welcome-modal[open]`: the start window is a `<dialog>`, never
+  displayed until opened, styled or not), and on a page whose address names its
+  data, which has no start window, for the code to have started.
 - **Offline only through `goOffline`.** A page still loading something of its
   own when the connection goes reports that failure too (the analysis tools
   it imports as it starts, a read of the opening still under way).
@@ -741,7 +794,14 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   `window._comparisonModule`, which the page sets in the continuation of that
   import, then takes the context offline;
   `tests/browser-spec-offline-contract.test.mjs` allows `setOffline(true)`
-  nowhere else.
+  nowhere else. `goOnline` brings it back where a spec waits for what the
+  app does by itself then: Playwright's Firefox fires no `online` event in a
+  page loaded while the context was offline.
+- **A host a page under the code cache reads.** What a page under a service
+  worker asks passes no route in WebKit, so a spec with the code cache reads
+  its files from `tests/browser/helpers/network-host.mjs`: a server at this
+  machine's own network address, which the app reads as any remote host and
+  going offline cuts off.
 - **A navigation's leftovers are set aside by the fixture.** Every page of
   every test context, a spec's own `browser.newContext()` included, is
   prepared by `tests/browser/helpers/test.mjs` (`setAsideLeavingReports`,
@@ -750,7 +810,14 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   for the loads that document still had going, and only those, reach none of
   its listeners; no spec handles them itself
   (`tests/browser-leaving-document-contract.test.mjs`). What WebKit reports
-  and why: {doc}`38_decisions_testing_and_hosted_runners`.
+  and why: {doc}`38_decisions_testing_and_hosted_runners/03_hosted_runners_and_engines`.
+- **A "ResizeObserver loop" error is a size watcher's own.** In WebKit the
+  code that waits for the private file system, a digest or a blob can run
+  while size watchers are being told, and a line it shows then raises this
+  error with no watcher at fault. The fixture sets that one aside
+  (`setAsideLoopsNoWatcherMade`, `tests/browser/helpers/size-watch-loops.mjs`).
+  One that fails a spec names a watcher that wrote into the page while it was
+  told: it publishes in the next frame (`coalesceToFrame`).
 - **Teardown ends work in flight.** A spec may close a page whose opening is
   still awaited: application teardown retires the live dataset publication,
   whose signal ends that wait and every read of it, and viewer disposal drops
@@ -785,7 +852,7 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   submitted the same, with the pulse's phase pinned
   (`setHighlightAnimationTime`). A spec that waits for the pulse alone
   asks `animationCause` with nothing invalidated, not the cause of the last
-  frame drawn (why: {doc}`38_decisions_testing_and_hosted_runners`).
+  frame drawn (why: {doc}`38_decisions_testing_and_hosted_runners/03_hosted_runners_and_engines`).
 - **A one-shot GL failure** injected into an allocation (`createFramebuffer`,
   `createTransformFeedback`) is aimed at the caller under test by its stack
   (`velocity-multiview-lifecycle.spec.mjs`): the spatial tree's GPU gather
@@ -808,6 +875,7 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
   npm run test:browser:repeat                     # changed specs, 5 times, every engine
   npm run test:browser:repeat -- tests/browser/cell-info.spec.mjs --repeat=10
   npm run test:browser:repeat -- --project=webkit --grep="hover"
+  xvfb-run --auto-servernum -- npm run test:browser:repeat -- --project=firefox --headed   # Linux Firefox, as CI runs it
   ```
 
   Without paths it takes the specs changed relative to `origin/main`
@@ -823,9 +891,9 @@ behind each is in {ref}`the record <testing-decisions-waits>`.
 ### The device every browser spec runs on
 
 The page measures its device and acts on what it measures: level of detail
-and frustum culling turn on when the GPU's share of a frame of every cell is
-measured over the interactive budget, and stay on only where their frames are
-measured faster (`rendering/full-detail-frame-cost.js`, `render-controls.js`);
+and frustum culling turn on when a frame of every cell is measured over the
+interactive budget, and stay on only where their frames are
+measured worth it (`rendering/full-detail-frame-cost.js`, `render-controls.js`);
 an opening is progressive when showing its cells is predicted slow from what
 showing a cell cost earlier openings (`data/opening-cost.js`); worker pools
 follow the cores the browser reports, memory budgets the memory it reports.
@@ -844,11 +912,16 @@ opens, `browser.newContext` included). Why, and what it replaced, is in
   perThousandCellsMs, culledMs}`: flat, following the cells the live view
   drew, or cheaper while the viewer culls), at start
   (`test.use({ device: { gpu: { frameMs: 500 } } })`) or later
-  (`setSimulatedGpu(page, …)`). Times far above any frame's own script are
-  exact on any runner, since a frame lasts the longer of its GPU's and its
-  page's share; the timer's answers are ready at the first read, so a slow
-  simulated GPU costs a spec nothing. A spec whose subject is the real
-  GPU's time says `gpu: 'real'` (`snapshot-split-vbo-rendering`).
+  (`setSimulatedGpu(page, …)`). The timer's answers are ready at the first
+  read, so a slow simulated GPU costs a spec nothing. A spec whose subject is
+  the real GPU's time says `gpu: 'real'` (`snapshot-split-vbo-rendering`).
+- `framePageMs`: the page's share of such a frame, from its start to its last
+  command, 0 by default. A frame lasts the longer of the two shares, and a
+  renderer that draws within the page's own calls (WebKit's on Linux) has its
+  whole drawing time in this one, so with it held the frame is exactly the
+  GPU's time given, on any runner. A spec about the runner's own frames
+  measures both: `{ gpu: 'real', framePageMs: 'measured' }`
+  (`full-detail-frame-cost.spec.mjs`, its last test).
   `full-detail-frame-cost.spec.mjs` asserts each verdict exactly, number for
   number.
 - `hardwareConcurrency` (4) and, where an engine reports it (Chromium),
@@ -905,7 +978,7 @@ opens, `browser.newContext` included). Why, and what it replaced, is in
 
 `held-machine.spec.mjs` proves the holds in every engine; what it asserts and
 the runs that made the link and the decoding rate held:
-{doc}`38_decisions_testing_and_hosted_runners`.
+{doc}`38_decisions_testing_and_hosted_runners/02_waiting_and_fixed_device`.
 
 A spec that sets level of detail or culling through the viewer
 (`setAdaptiveLOD`, `setFrustumCulling`) still makes that opening's choice,
@@ -915,15 +988,16 @@ A spec of `persistentStorage` runs in Chromium and WebKit in a persistent
 context, on the disk: a Chromium test context is off the record, and its
 origin-private file system loses its files after ten minutes in which nothing
 uses it. Every spec that stands a folder of this computer in that file system
-asks for it ({doc}`38_decisions_testing_and_hosted_runners`).
+asks for it ({doc}`38_decisions_testing_and_hosted_runners/03_hosted_runners_and_engines`).
 
 WebKit only: a spec of `persistentStorage` runs with one worker. WebKit
 keeps a persistent context's origin storage outside its profile folder
 (`helpers/test.mjs` `clearOriginStorage`), and two workers running such
 specs at once lose what they keep (CI runs one worker).
 
-The holds reach a page that runs its sources (this machine). A page
-opened as a deployed site runs its bundle, whose module instances an
+The holds reach a page that runs its sources (the test server's page at
+`127.0.0.1`). A page opened as a deployed site, or served by a package,
+runs its bundle, whose module instances an
 init script cannot name, and measures everything: a spec opened there
 asserts nothing that follows from a plan.
 
@@ -936,28 +1010,31 @@ safe with it.
 
 | Measured | Decides | In a test | Safe on a slow runner because |
 | --- | --- | --- | --- |
-| The link's round trip, rate, round trip under load, cost of a request (`formats/io/link.js`), as the reader plans on it | The gene sample, the block rung of the cell order, a progressive opening, values read on demand or ahead, a kept index against building it again | Held: `link` (browser: the device; Node: `LINK_AT_REST` where the host has no time of its own, else the file's own clock) | held |
+| The link's round trip, rate, round trip under load, cost of a request (`formats/io/link.js`), as the reader plans on it | The gene sample, the block rung of the cell order, a progressive opening, values read on demand or ahead, a kept index against building it again | Held: `link` (browser: the device; Node: `LINK_AT_REST` of `tests/helpers/machine-at-rest.mjs` where the host has no time of its own, else the file's own clock) | held |
 | What earlier visits and the page's own downloads measured of the host (a pass's time a request among them; `data/host-link-memory.js`) | The prices above until the opening measures more | Not weighed while `link` is held (`plannedHostLink`) | held |
 | The same link as requests are shaped by it (merge gaps, request size, the concurrency search, the protocol guess) | How many requests carry a read, and how long each is | Measured | the bytes read are the same: no spec asserts a count of requests, and a Node test of requests gives its byte reader a clock |
 | Response times (`ResponseClock`) | When a stalled request is given up and asked again | Measured | it must follow the real link: its patience grows with what the runner measures |
 | A host's pace (`formats/io/hosts.js`) | The spacing of requests to a host that refused some | Measured | learned only from refusals (429, 403), which a fixture gives only where that is its subject |
-| How fast chunks decode (`formats/io/decode-pool.js`) | The gene sample, a progressive first view | Held: `decodeBytesPerMs` | held |
+| How fast chunks decode (`formats/io/decode-pool.js`) | The gene sample, a progressive first view | Held: `utils/machine.js` `decodeBytesPerMs` | held |
 | Which decoder is fastest (`formats/io/decoder-choice.js`) | The decoder of a codec family | Measured | every decoder gives the same bytes |
 | How long making every cell's order took | File order or a `blocks` order for every cell | Held: `orderMadeMs` | held |
 | How fast kept gene indexes were read | A kept index read, or built again | Held: `keptReadBytesPerMs` | held |
 | How fast fetched pieces were written through to the kept parts (`data/kept/kept-parts.js`) | A pass's first traversal of a versioned remote file, priced with its writes | Held: `keptWriteBytesPerMs` (null: none measured) | held |
 | What the reader spends on an entry of a matrix pass (`passEntryNs`, by orientation, from each stream fill's reader time) | The read term of a Compute price | Held: `passEntryNs` (null: a pass is priced by its downloads and decoding, and the reader's work an entry as stated) | held |
 | What the reader spends on a decoded byte a matrix pass takes in (`passIntakeNs`, from each stream fill's counted thread time over its decoded bytes) | The read term of a Compute price | Held: `passIntakeNs` (null: as the price states it) | held |
+| What the reader spends on an entry of a pass it holds, packing it and handing it over again (`heldPassNs`, from each stream fill that did) | Whether a pass is held between its readings, and its later readings in a Compute price | Held: `heldPassNs` (null: as stated, `STATED_HELD_PASS_NS`) | held |
+| What a short measure, and the phases a page ran, took of their stated time (`app/worker-pool/kernel-run.js` `kernelPace`, `pace-measure.js`) | The Compute price of a phase that never ran here, and of a first pass's reading; no plan reads it | Held: `kernelPace` (null: priced as stated, and nothing is measured) | held |
 | What the reader's last traversal of a matrix took an entry, by fetching or not (`reader/matrix-pass.js` `delivered`, carried as `cost.readNs`) | The price of a later traversal of the same matrix | Measured (a fill from blocks a thread holds reads nothing: its time is null, not 0) | it is the page's own last traversal of that matrix; a spec asserts the price's factor only in the scale spec, alone |
-| A Compute run's fills by kind, stores and landings (`app/compute/price.js` `noteFill`, `noteStored`, `noteLanded`) | What the run does beside its programs in its price (`besideMs`) | Measured, else the stated `STATED_FILLS`, `STATED_STORE`, `STATED_LANDING` | a price is compared with a time only in the specs run alone |
+| A Compute run's fills by kind, stores and landings (`app/compute/price.js` `noteFill`, `noteStored`; `app/compute/landing-cost.js` `noteLanded`) | What the run does beside its programs in its price (`besideMs`) | Measured, else the stated `STATED_FILLS`, `STATED_STORE`, `STATED_LANDING` | a price is compared with a time only in the specs run alone |
 | The pool's latest start of its workers (`WorkerPool#startWaitMs`) | A chain priced while its gang's workers start (`startMs`): what is left of the start when the chain opens | Measured | a test that compares prices waits for the start to end first |
 | What a method's action spends of its own (`app/compute/price.js` `noteAction`) | A first price of any method, before this page ran one | Measured, else the stated `STATED_ACTION` (25 ms, 12 ms before the chain) | a test of its measurement stands the page's clock still (`tests/helpers/page-clock.mjs`) |
 | What a gene index pass's work cost an entry (`PassRates`) | Which pass indexes a share spread through the store | Held: `indexPassMs` | held |
-| What showing a cell cost (`data/opening-cost.js`) | A progressive opening | Held: `openingMsPerCell` | held |
+| What showing a cell cost (`data/opening-cost.js`) | A progressive opening | Held: `utils/machine.js` `shownCellMs` | held |
 | How long the first gene and each top-up read took (`field/gene-sample.js`) | How many more cells genes are read for after the first gene | Measured | it runs only on a gene sample fitted to the gene time, which the held link and decoding never make; a spec that gives a slow link asserts what holds for any top-up |
 | What an analysis kind cost (`analysis/shared/progressive-cells.js`) | Whether a later run of it shows a sample pass first | Measured | the final result is the same cells' and is what specs wait for |
 | Analysis read and task times (`run-tuner.js`) | How far ahead genes are read, how many tasks are in flight | Measured | scheduling only |
 | The GPU's time for a frame (`rendering/full-detail-frame-cost.js`) | Level of detail and culling by itself | Held: `gpu` (a simulated timer) | held |
+| The page's share of the same frame, from its start to its last command (`rendering/full-detail-frame-cost.js`) | The same choice | Held: `framePageMs` (0) | held |
 | What frames held the main thread, how late the page's frames ran behind the GPU, and the display interval (`rendering/ambient-frame-pacing.js`) | Which ambient frames (pulse, smoke, velocity particles, backdrop motion) are held back | Measured | specs wait for what was drawn (an overlay draw, the page at rest), never for a frame count |
 | The GPU's time for a level of a backdrop's sky (`rendering/backdrops/backdrop-look-renderer.js`) | How far the sky is refined (its faces' resolution) | Measured | not verified for every spec (a slow GPU refines the sky less; the record's Known limits say what a spec may assert) |
 | What a neighbor row cost from the file, and a pass over the held edges (`app/ui/modules/connectivity-controls.js` `knnRowReader`) | Which of the two gives a cell's neighbors | Measured | both give the same rows |
@@ -1072,7 +1149,7 @@ spec can tell; the runs that showed each, with their numbers, are in
   `analysis-density-workers-identity.spec.mjs` requires the slice count the
   pool's size plans, and the bit-for-bit identity at any count.
 - **Browser-reported metrics.** A browser records no largest contentful
-  paint if the first input (the Escape that closes the welcome dialog) came
+  paint if the first input (the Escape that closes the start window) came
   before a text or image paint, so `analytics-production.spec.mjs` requires
   LCP only when the browser recorded one. A routed response the page let go
   of by navigating away is disposed, and fulfilling it fails: the route
@@ -1089,7 +1166,7 @@ spec can tell; the runs that showed each, with their numbers, are in
   Safari is covered by WebKit on macOS (every push) and Linux.
 
 **Software GL on a developer machine.** Playwright's headless Chromium draws
-with SwiftShader on a Mac too (`ANGLE (Google, Vulkan 1.3.0 (SwiftShader
+with SwiftShader on a machine with a GPU too (`ANGLE (Google, Vulkan 1.3.0 (SwiftShader
 Device …))`) unless launched with `--use-angle=metal`, and it composites the
 page in software: the configuration Chromium chooses itself when SwiftShader
 is its only GL. The plain `chromium` project is therefore the local
@@ -1105,6 +1182,18 @@ as a runner does, run the specs on a copy of the tree with
 `INTERACTIVE_FRAME_BUDGET_MS` set to 0 in
 `rendering/full-detail-frame-cost.js` (every frame of every cell is then too
 slow), never on the working tree itself.
+
+**Hardware GL on a Linux GPU machine.** `CELLUCID_BROWSER_GL=hardware` says
+the machine has a GPU. The `chromium` project is then launched as the
+measuring scripts launch Chromium (`scripts/lib/browser-launch.mjs`), which on
+Linux adds `--use-gl=angle --use-angle=gl-egl` (ANGLE over the driver's EGL,
+which needs no display server), so the smoke specs and the alone set draw on
+the GPU; the measuring scripts and the timed specs read the same variable.
+Unset, the suite runs as CI does. A Linux machine has to say it: without a
+GPU, ANGLE over EGL draws with Mesa's llvmpipe, far slower than SwiftShader.
+Firefox and WebKit are launched the same either way: on Linux without a
+display server neither reaches the GPU (the record, "Engines, renderers and
+what the browsers do themselves").
 
 ---
 
@@ -1149,7 +1238,7 @@ Run these steps on at least one small dataset (fast) and optionally one larger d
 
 1) Click “Keep view” to create a kept view.
 2) Switch view layout (grid/single) if available.
-3) In `View 2 shows`, choose another embedding; press 1, 2 and 3 on each view
+3) In `View 2 map` (Coloring & filtering), choose another embedding; press 1, 2 and 3 on each view
    (the default, then the next embedding of that dimension).
 4) Confirm **Link cameras** links only views that show the same embedding.
 
@@ -1161,11 +1250,11 @@ Run these steps on at least one small dataset (fast) and optionally one larger d
 2) Undo two steps and make another change; confirm a branch is started and
    both branches can be shown (double-click a row; a single click only
    selects it).
-3) Write a session file (State › Session › **Share…**), reload the page and
-   load it (**Load…** › **Open a session file…**); confirm its tracker is
+3) Write a session file (State › Session › **Save…**), reload the page and
+   load it (**Open…** › **Open a session file…**); confirm its history is
    added beside the one there was.
 4) Confirm:
-   - the step shown is the one saved, and every step and tracker is back
+   - the step shown is the one saved, and every step and history is back
    - camera/layout, active fields, filters and highlight pages/groups are back
    - a jump to an earlier step works right after the load
 5) Close and reopen the tab on the same dataset; confirm the Continue offer
@@ -1192,6 +1281,9 @@ Run these steps on at least one small dataset (fast) and optionally one larger d
 ---
 
 ## Automated checks
+
+`cellucid/tests/README.md` is the map of the test folders: what each holds, what
+runs it, and how to find the test of a module or an area.
 
 ### Protected smoke-density contracts
 
@@ -1240,7 +1332,7 @@ The guards that fail when the layers of
 | `tests/relay-bundle-contract.test.mjs` | The relay bundle is not what the web sources make now (an action added, a parameter changed, an instruction edited) |
 | `tests/agent-bridge.test.mjs` | The MCP tools are not the catalog's, or the agent instructions name a tool that does not exist |
 | `tests/viewer-protocol-contract.test.mjs` | The protocol's copy of the action type pattern is not the catalog's |
-| `tests/action-history-core.test.mjs` | The dispatcher and history semantics on fake domains: one step per change with its origin, no step for a no-op or read, coalescing, rollback of a failed handler, refusals, agent confirmation, branches, jumps restoring only what differs, delete a step with a flagged dependant, outside changes as steps, observed changes, re-capture after `cells`, history moves as actions, turns, ordering, trackers saved and loaded; and the value hash of NaN, ±Infinity and -0 |
+| `tests/action-history-core.test.mjs` | The dispatcher and history semantics on fake domains: one step per change with its origin, no step for a no-op or read, coalescing, rollback of a failed handler, refusals, agent confirmation, branches, jumps restoring only what differs, delete a step with a flagged dependant, outside changes as steps, observed changes, re-capture after `cells`, history moves as actions, turns, ordering, histories saved and loaded; and the value hash of NaN, ±Infinity and -0 |
 | `tests/state-domains-contract.test.mjs` | A domain of `domains.js` has no owner module in `OWNERS` (or two); a value shape, a cell by original position, a field by name, equality and the pool hash, an exact restore, a describe line or the fingerprint regresses; `controlDomainOf` names a control that does not exist or splits a control between two domains |
 | `tests/browser/state-domains-roundtrip.spec.mjs` | A domain changed through the interface does not come back exactly (value, visible state, fingerprint), for the live and a kept view, after a data-mapping change, and on a subsample |
 | `applyUndoRedo` in `tests/browser/actions-fields.spec.mjs`, `actions-camera-path.spec.mjs`, `actions-highlights-views.spec.mjs`, `actions-settings-layout-analysis.spec.mjs` | An action changes a domain it does not list in `touches`, or undo or redo does not give the state fingerprint back |
@@ -1249,17 +1341,17 @@ The guards that fail when the layers of
 | `tests/session-history-file.test.mjs`, `tests/history-golden-fixture.test.mjs` (with cellucid-python `tests/test_sessions.py` and cellucid-r `tests/testthat/test-sessions.R`) | The session file stops round-tripping a history, or the shared golden history no longer reads as `history-golden.expected.json` says, is no longer what the generator makes, or a package's copy differs from the web repository's ({doc}`10_sessions_persistence_and_serialization`) |
 | `tests/history-exports.test.mjs` | The pseudocode, methods paragraph or report drops a step, an outside change, a squashed step (any cause) or a note, loses a group heading, a bookmark or the abstract, or cannot export a branch that is not shown |
 | `tests/action-method-classification-contract.test.mjs` | A public `DataState` method (its mixins in `app/state/managers/`) or a key of the viewer's public API is not classified in `tests/helpers/action-classification.mjs` as `reads()`, `internal(reason)` or `mutates(domains, actions)`; a classification names a method that is gone, or an owning action the catalog lacks or that does not touch the method's domains |
-| `tests/action-mutation-owners-contract.test.mjs` (the static mutation scan) | A `mutates` method is called outside the modules `MUTATION_OWNERS` names (an action's implementation, a domain owner, an observation recorder, a dataset's publication), naming the file, the line and the action to dispatch instead; an owner entry no longer holds; an underscore member of the state is called outside `app/state/` (`NAME_COLLISIONS` lists same-named methods of other objects) |
+| `tests/action-mutation-owners-contract.test.mjs` (the static mutation scan) | A `mutates` method is called outside the modules `MUTATION_OWNERS` names (an action's implementation, a domain owner, an observation recorder, a dataset's publication), naming the file, the line and the action to dispatch instead; an owner entry no longer holds; an underscore member of the state is called outside `app/state/` (`tests/helpers/action-classification.mjs` `NAME_COLLISIONS` lists same-named methods of other objects) |
 | The control walk (`tests/browser/helpers/control-walk.mjs`; `tests/browser/control-walk-1-of-6.spec.mjs` … `6-of-6`) | A control the page shows changes state with no step, keeps a "Changed outside the history" step, makes more than one step after the step shown or a step without a label, or its step's undo does not put back exactly (the state fingerprint). What it walks and how it runs: {ref}`long-suites` |
 | `tests/browser/history-keyboard-chrome.spec.mjs` | A global key shortcut, a movement key, a key no shortcut uses or a chord changes state with more or fewer than one step, or keeps an outside change; a keyboard camera gesture is not one step; the phone sheet changes the history |
 | `tests/browser/action-catalog-coverage.spec.mjs` | An action of the catalog has no implementation on a page with a dataset open (`unprovided()`), a domain has no owner (`missing()`), or a method of the live state or viewer is not classified |
 | `tests/action-reads-contract.test.mjs`, `tests/browser/action-reads.spec.mjs` | A `reads` or `context` declaration is unknown, duplicated, a touched domain, both, non-empty for a stepless action, or leaves a parameter's name unresolved; an action applied in two states that differ only in domains it neither touches, reads nor resolves names in gives different after-values |
-| `tests/action-versions-contract.test.mjs` | An action's parameter shape changed without a version bump and an upgrader (rewording does not count), an older example (`tests/fixtures/action-versions/`) no longer upgrades to valid parameters, or a version of a recorded action has no example file (a file is written once: the generator never writes over one that exists) |
+| `tests/action-versions-contract.test.mjs` | An action's parameter shape changed without a version bump (rewording does not count), a recorded action's version has no file of its shape (`tests/fixtures/action-versions/<type>@<version>.json`), a file is kept for no version, or a step of another version is not refused with its sentence (`stepOfAnotherVersion`) |
 | `tests/history-catalog-contract.test.mjs`, `tests/history-actions-contract.test.mjs` | A `history.*` action and its provider disagree (a result outside its schema, an edit not journaled, a refusal without its sentence) |
 | `tests/history-model-contract.test.mjs`, `tests/history-model-schema.test.mjs` | A record's validator accepts what the model's rules refuse, or `history_model.schema.json` is not what `historyModelDocument()` makes, here or in a sibling |
-| `tests/history-v2-core.test.mjs`, `tests/history-tree-properties-*.test.mjs` | The core's semantics regress; 2,100 seeded random operation sequences (three shards) break an invariant after some operation: older restores, interleaved turns, two writers at once, loads beside, each step's before-values its parent's, no loose value in the pool |
+| `tests/history-v2-core.test.mjs`, `tests/history-tree-properties-*.test.mjs` | The core's semantics regress; 2,100 seeded random operation sequences (six shards) break an invariant after some operation: older restores, interleaved turns, two writers at once, loads beside, each step's before-values its parent's, no loose value in the pool |
 | `tests/action-reference-contract.test.mjs` | {doc}`30_action_reference` differs from what `scripts/generate-action-reference.mjs` writes from the catalog |
-| `tests/agent-data-guard.test.mjs` | An action that answers with data is not classified in `app/agent/bridge/data-guard.js`, or the guard lets a cell value, a picture or a single-cell statistic through under "names and summaries only" ({doc}`32_agents_in_the_tab`) |
+| `tests/agent-data-guard.test.mjs` | An action that answers with data is not classified in `app/agent/bridge/data-guard.js`, a change does not declare what its answer holds (`outcome`), or the guard lets a cell value, a picture or a single-cell statistic through under "names and summaries only" ({doc}`32_agents_in_the_tab`) |
 
 No control calls a mutating state method itself: the static mutation scan
 holds it at the source, and the control walk and the area specs drive every
@@ -1279,6 +1371,7 @@ node cellucid/scripts/validate-tokens.js
 
 These catch:
 - token/type drift
+- a token nothing reads
 - accidental raw hex usage outside token files
 - theme mapping contract issues
 
@@ -1299,13 +1392,14 @@ This ensures every `{doc}` and `{ref}` role and every toctree is valid.
 
 ## Release checklist (web app)
 
-`www.cellucid.com` serves `main`; a deployment is a merge to `main`. A GitHub
-Release `vX.Y.Z` in `theislab/cellucid` marks the version and publishes the
-npm name-reservation package (`npm-publish.yml`); the order with the Python
-and R packages is in {doc}`/contributing/releasing`.
+A commit of `main` goes live on `www.cellucid.com` once its tests have passed
+({ref}`web-app-goes-live`). A GitHub Release `vX.Y.Z` in `theislab/cellucid`
+marks the version and publishes the npm name-reservation package
+(`npm-publish.yml`); the order with the Python and R packages is in
+{doc}`/contributing/releasing`.
 
 Because Cellucid is a static web app, releases often fail due to “small” deployment details.
-Before deploying:
+What the tests cannot see is checked by hand before a release's commit is pushed:
 
 1) Run the manual smoke tests on a clean browser profile.
 2) Confirm no console errors on load.

@@ -13,13 +13,14 @@ MuData instead: {doc}`12_prepare_from_anndata_or_mudata`.
 
 | You pass | It is stored as |
 |---|---|
-| `data=adata` | every component below that `adata` holds: `obs`, `X` with `var`, `obsm`, `obsp['connectivities']` with its record `uns['neighbors']`, `uns['cellucid']` |
+| `data=adata` | every component below that `adata` holds: `obs`, `X` with `var`, `obsm`, `obsp['connectivities']` with its record `uns['neighbors']`, the images of `uns['spatial']`, `uns['cellucid']` |
 | `embeddings={"X_umap": ..., "X_pca": ...}` | `obsm[key]`, float32, every column |
 | `obs=` (a DataFrame) | `obs`; repeated text becomes categorical |
 | `var=` (a DataFrame) | `var` |
 | `gene_expression=` (sparse or dense) | `X`, gene-major (CSC when sparse), float32 |
 | `connectivities=` | `obsp['connectivities']`, symmetric CSR float32 |
 | `neighbors=adata.uns["neighbors"]` | `uns['neighbors']`, scanpy's record of the graph (`params` as given): scanpy's graph tools read the graph through it |
+| `spatial=adata.uns["spatial"]` | `uns['spatial']`, the images of tissue sections as bytes, and their scale factors: drawn under the cells of `obsm['spatial']` |
 | `vector_fields={"velocity": {"X_umap": ...}}` | `obsm['velocity_umap']` (`<field>_<basis>` for `X_<basis>`, scVelo's name) |
 | `dataset_id`, `dataset_name`, citation, source, launch defaults | `uns['cellucid']` (and `uns['title']`) |
 
@@ -70,8 +71,9 @@ cellucid.prepare(
 
 `prepare()` returns the path it wrote. It writes beside the target under a
 temporary hidden name and moves the finished file into place, so a failed or
-interrupted call never leaves a half-written file. An existing output is
-replaced only with `force=True`.
+interrupted call never leaves a half-written file. A disk with no room for it is
+a `cellucid.WriteError`, and what was there before stays. An existing output is
+replaced only with `force=True`, and a symbolic link never: remove it yourself.
 
 ### Open it
 
@@ -114,12 +116,14 @@ writes. Everything else is optional:
 | `var`, `gene_expression` | No `X`; gene search is unavailable. `var` without `gene_expression` is refused. |
 | `connectivities` | No neighbor graph. |
 | `neighbors` | No `uns['neighbors']`: scanpy's `tl.umap`, `tl.diffmap` and `Neighbors` find no graph; the viewer takes the graph's latent space by its own rule. |
+| `spatial` | No image under the cells of a tissue, and no scale bar until the length of a unit is typed in the viewer. |
+| `fullres_images` | A section's image named `fullres` is left out, and a note says so. |
 | `vector_fields` | No velocity overlay. |
 | `dataset_description`, `citation_text`/`citation_url`, `source_name`/`source_url` | Not shown. |
 | `embedding_defaults`, `latent_key`, `obs_keys`, `var_gene_id_column`, `vector_field_default`, `normalize_embeddings`, `centroid_min_points` | The viewer's own choice; nothing is written to `uns['cellucid']['defaults']`. Without `latent_key` no outlier quantiles are stored, and the outlier filter waits for a latent space chosen in the viewer. |
 
-`dataset_id` is the dataset's stable key — sessions and community annotations
-are keyed by it — so keep it when you rewrite the same dataset, and change it
+`dataset_id` is the dataset's stable key — community annotations and dataset
+catalogs are keyed by it — so keep it when you rewrite the same dataset, and change it
 when the cells change. See
 {doc}`../b_concepts_mental_models/04_dataset_identity_and_reproducibility`.
 

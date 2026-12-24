@@ -126,7 +126,7 @@ is also the viewer's field id. Without it the viewer chooses.
 - The field has no array for the embedding the view shows: a field bound to
   `X_umap` only is not drawn in a view showing `X_umap_3d`.
 - An `obsm[['velocity_umap_2d']]` written by hand beside a bare `X_umap` (no
-  `X_umap_2d`) no longer binds: name it `velocity_umap`, scVelo's own name, or
+  `X_umap_2d`) does not bind: name it `velocity_umap`, scVelo's own name, or
   pass it through `vector_fields = list(velocity = list(X_umap = v))`.
 - The vectors are in another coordinate system than the embedding (wrong basis),
   or all zero.

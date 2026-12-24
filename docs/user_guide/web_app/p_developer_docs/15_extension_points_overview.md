@@ -82,7 +82,7 @@ Key files involved:
 When you want:
 - a new SVG renderer variant
 - a new PNG exporter option
-- a new file format (e.g. PDF-like vector output, if supported)
+- a new file format beside SVG, PDF and PNG
 
 Go to:
 - {doc}`18_extension_point_add_export_renderer`

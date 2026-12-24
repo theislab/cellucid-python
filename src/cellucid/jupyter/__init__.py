@@ -15,8 +15,8 @@ Usage:
     )
 
     # Control the viewer from Python: every action of the viewer is a method
-    viewer.highlight_cells(cells=[100, 200, 300], color="#ff0000")
-    viewer.color_by(field={"source": "obs", "key": "cell_type"})
+    viewer.highlight_cells([100, 200, 300], color="#ff0000")
+    viewer.color_by("cell_type")
     request = viewer.fields_list()  # a read: request.result() in a later cell
 
     # React to user interactions
@@ -31,7 +31,8 @@ Communication (bidirectional):
           an ActionRequest; viewer.act(type, **params) for any of them
         - viewer.push() (a pandas column as a field)
         - viewer.request_session()
-        - viewer.load_session() (a session file's trackers, added beside the person's)
+        - viewer.load_session() (a session file's histories, added beside the person's)
+        - viewer.replay_session() (the steps of a session file, applied again on this dataset)
         - with viewer.turn("QC"): (every action inside is one turn of the history)
         - viewer.history (LiveHistory: the history's actions, its latest change)
         - viewer.send_message()
@@ -39,7 +40,8 @@ Communication (bidirectional):
     Frontend → Python:
         - ActionRequest.result(): an action's outcome, a read's result
           (ActionRequest.unrecorded, and an ActionNotRecordedWarning, say why
-          a change made no history step)
+          a change made no history step; ActionRequest.said, and an
+          ActionNamesWarning, say what a gene's other name was read as)
         - @viewer.on_selection
         - @viewer.on_hover
         - @viewer.on_click
@@ -60,11 +62,15 @@ Communication (bidirectional):
 The module is a package. Its submodules are:
 
 ``_wire``
-    Exact value checks for every message on the viewer channel.
+    Exact value checks for every message on the viewer channel; a message
+    that breaks a rule raises :class:`ProtocolError` (from
+    ``cellucid._protocol_error``), whose ``code`` names the rule.
 ``_actions``
     The action catalog (``cellucid/action_catalog.json``, the web app's
     document byte for byte) and the one conversion of every action's
-    parameters; :data:`OMIT`.
+    parameters (:class:`ActionArgumentError` for one it cannot convert);
+    :data:`OMIT`; :func:`library_file`, a file of one's own as a parameter
+    takes one.
 ``_actions_generated``
     :class:`ViewerActions`: one method per action, written by
     ``scripts/generate_actions.py`` from the catalog (never by hand).
@@ -76,9 +82,9 @@ The module is a package. Its submodules are:
 ``_viewer``
     :class:`AnnDataViewer` (the viewer API, and a browser-tab viewer),
     :class:`ActionRequest`, :class:`ActionError`,
-    :class:`ActionNotRecordedWarning`, :class:`SessionRequest` and
-    :func:`show_anndata`, notebook-context detection, the viewer-channel
-    bridge, and interpreter-exit cleanup.
+    :class:`ActionNotRecordedWarning`, :class:`ActionNamesWarning`,
+    :class:`SessionRequest` and :func:`show_anndata`, notebook-context detection, the viewer-channel
+    bridge, and the running viewers (:func:`viewers`, :func:`stop_all`).
 ``_widget``
     :class:`Widget`, the notebook widget, and the viewer channel over its
     comm. Imported when first used: it needs ``anywidget``.
@@ -86,18 +92,21 @@ The module is a package. Its submodules are:
 
 from typing import TYPE_CHECKING, Any
 
-from ._actions import OMIT, Omit, action_catalog
+from .._protocol_error import ProtocolError
+from ._actions import OMIT, ActionArgumentError, Omit, action_catalog, library_file
 from ._actions_generated import ViewerActions
 from ._history import LiveHistory, LoadSessionRequest
 from ._hooks import HOOK_EVENTS, HookCallback, HookRegistry, ViewerState
 from ._viewer import (
     ActionError,
+    ActionNamesWarning,
     ActionNotRecordedWarning,
     ActionRequest,
     AnnDataViewer,
     SessionRequest,
-    cleanup_all,
     show_anndata,
+    stop_all,
+    viewers,
 )
 
 if TYPE_CHECKING:
@@ -111,13 +120,15 @@ def __getattr__(name: str) -> Any:
         from ._widget import Widget
 
         return Widget
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}", name=name)
 
 
 __all__ = [
     "HOOK_EVENTS",
     "OMIT",
+    "ActionArgumentError",
     "ActionError",
+    "ActionNamesWarning",
     "ActionNotRecordedWarning",
     "ActionRequest",
     "AnnDataViewer",
@@ -126,11 +137,14 @@ __all__ = [
     "LiveHistory",
     "LoadSessionRequest",
     "Omit",
+    "ProtocolError",
     "SessionRequest",
     "ViewerActions",
     "ViewerState",
     "Widget",
     "action_catalog",
-    "cleanup_all",
+    "library_file",
     "show_anndata",
+    "stop_all",
+    "viewers",
 ]

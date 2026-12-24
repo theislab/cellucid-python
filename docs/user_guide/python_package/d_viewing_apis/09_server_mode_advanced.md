@@ -2,7 +2,7 @@
 
 This page is for readers who want to understand:
 - what the server is actually doing,
-- how the verified local web generation works,
+- where the web app it serves comes from,
 - what endpoints exist (for debugging),
 - and how to operate servers safely (local vs remote).
 
@@ -42,12 +42,12 @@ it, through the widget instead of a socket
   and answered with the same ranges and validators (`cellucid._served_store`);
   an expression matrix held in memory, and a cell-major `X` of a file, are
   laid out gene-major by the store's background worker; a chunk of one not
-  laid out yet is made at once, exactly as it will be laid out: what the
+  laid out yet is made exactly as it will be laid out: what the
   worker has placed is copied, and the rest found by one scan of the object's
   or the file's column indices, so the viewer waits for the layout only when
-  it ends sooner than that (only a file's matrix
-  not counted yet is answered `503` with `Retry-After`, the seconds left at its
-  pace, and a line saying how far it is)
+  it ends sooner than that. What takes longer than 0.75 s to make is
+  answered `503` with `Retry-After: 1` and a line saying how far it is, which
+  the viewer shows until it is there
 - threaded, with HTTP/1.1 keep-alive, because a browser reads a file with many
   range requests; bytes are sent by the kernel (`sendfile`), and a reload of an
   unchanged file revalidates what the browser kept (`ETag`, `304`) instead of
@@ -121,24 +121,31 @@ all; it is not the address you type. See
 {doc}`12_remote_servers_ssh_tunneling_and_cloud`.
 :::
 
-## Verified local UI generation
+## The web app on this computer
 
-By default, the server publishes one verified local UI generation:
+By default, the server serves the web app too, from a copy it keeps:
 
-- before binding the public server, Cellucid reads the configured source's
-  `cellucid-web-assets.json` and establishes every file it declares;
-- this includes `index.html`, root browser metadata, and `/assets/*`;
-- when the cache already holds that build, every file verified, nothing else
-  is downloaded; otherwise a new generation is staged, byte-verified and then
-  published atomically.
+- the first start downloads what the app needs from `https://www.cellucid.com`
+  (about 7 MB, compressed);
+- a later start asks whether that is still the newest, and fetches only the
+  files a new release changed;
+- the rest of the app (its source maps, a sign-in window) is fetched when a
+  page asks for it, and kept then;
+- a file is served only when its bytes are the ones the published list of files
+  declares (SHA-256).
 
 This keeps the viewer UI and dataset API on the same origin, which avoids mixed content and cross-origin problems.
-When the source cannot be read, a cached build whose every file matches its
-checksums is served offline (the start says *Could not reach … ; serving the
-cached web app (build …)*); with none, or one that does not check out, startup
-stops and says which, and how to get the app.
+The page starts as www.cellucid.com does: from the app's page bundle
+(`assets/page/`, a few dozen files asked for at once) with each worker from its
+own bundle, and with the app's code cache (a service worker) registered at the
+viewer's own address. A server serves the app it started with until it stops.
 
-### Cache directory
+With no network, the copy kept here is served and the start says so (*Could not
+get the web app from … (…); serving the one kept here (build …).*); with none,
+the start stops and says how to get it. How it works inside:
+{ref}`server-web-app`.
+
+### Its folder
 
 Default: this user's own cache folder, `get_web_cache_dir()`:
 `~/.cache/cellucid/web` on Linux (`$XDG_CACHE_HOME` when set),
@@ -158,19 +165,7 @@ from cellucid import serve_anndata
 serve_anndata("/path/to/data.h5ad", web_cache_dir="/path/to/cache")
 ```
 
-### Generation publication
-
-The inventory declares the build ID, every path, exact MIME type, byte length,
-and SHA-256 hash. A new build is staged in a sibling directory: each file the
-cache holds with the declared length and hash is copied from it, every other
-one downloaded (six at once) and verified, and the complete generation is
-checked before atomic publication. The first download is the whole build
-(about 1,200 files, 40 MB: under a minute on a typical connection); a new
-release downloads only the files it changed. If a download, the verification
-or the publication of a new build fails, startup stops with the error and the
-cache keeps the build it held.
-
-### Clearing the cache (manual)
+### Removing it
 
 ```python
 from cellucid import clear_web_cache, get_web_cache_dir
@@ -215,8 +210,8 @@ only for a format the browser alone reads (an R object, a MatrixMarket folder).
 `/_cellucid/info` carries `version`, `type`, `format`, `n_cells`, `n_genes`,
 plus `host`, `port`, and `runtime`: what opened the viewer (`cellucid-serve`
 for `cellucid serve`, `python` for `serve_anndata()` or an `AnnDataViewer` in
-a script, `jupyter` in a notebook kernel, `cellucid-mcp` for `cellucid mcp
---open`), which every sentence of the viewer names ("the cellucid serve
+a script, `jupyter` in a notebook kernel, `cellucid-replay` for a replay,
+`cellucid-mcp` for `cellucid mcp --open`), which every sentence of the viewer names ("the cellucid serve
 command stopped this viewer").
 
 ### Example: what datasets are visible?
@@ -235,7 +230,10 @@ the launch choices you set:
 `url` is relative to the server's base URL; `kind` is the input format id (as
 `format` above); `layout` is `file`, `zip`, or `folder`; `size` and `etag` are
 given for a file and absent for a folder, and a folder of files (MatrixMarket,
-`outs/`) lists its `files` with each one's `path`, `size` and `etag`. `etag` is
+`outs/`) lists its `files` with each one's `path`, `size` and `etag`. A file that
+is not in priority order is served as a Zarr store made from it: a `folder` with
+a `version`, which names the file's version, so what the viewer computed on it is
+found again after a reload and by a later server of the same file. `etag` is
 read from the file at each request -- the strong validator its bytes are
 answered with -- and is the version the viewer keeps what it read of the file
 under (across visits): a file rewritten while it is served is a new version.
@@ -303,6 +301,6 @@ Full discussion: {doc}`13_security_privacy_cors_and_networking`.
 
 ## Troubleshooting
 
-- Web-generation startup error → source/inventory/cache-directory diagnosis:
+- A start says that the web app could not be downloaded:
   {doc}`15_troubleshooting_viewing`
 - Remote access patterns (SSH) → {doc}`12_remote_servers_ssh_tunneling_and_cloud`

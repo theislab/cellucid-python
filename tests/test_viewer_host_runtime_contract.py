@@ -6,13 +6,16 @@ another would have the page say, when ``cellucid mcp --open`` ends, "The
 notebook or R session that opened this viewer stopped". Each way this
 package opens a viewer names itself:
 a notebook kernel ``jupyter``, a script or session ``python``, ``cellucid
-serve`` ``cellucid-serve``, ``cellucid mcp --open`` ``cellucid-mcp``; and
+serve`` ``cellucid-serve``, a replay ``cellucid-replay`` (``test_hidden_page.py``),
+``cellucid mcp --open`` ``cellucid-mcp``; and
 the agents record it publishes carries the same name.
 """
 
 from __future__ import annotations
 
 import json
+import threading
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +23,7 @@ import pytest
 from _stand_in_server import StandInServer
 
 PROTOCOL = json.loads((Path(__file__).parent / "fixtures" / "viewer_protocol.json").read_text(encoding="utf-8"))
-PYTHON_RUNTIMES = {"jupyter", "python", "cellucid-serve", "cellucid-mcp"}
+PYTHON_RUNTIMES = {"jupyter", "python", "cellucid-serve", "cellucid-replay", "cellucid-mcp"}
 
 
 class _Server(StandInServer):
@@ -41,12 +44,14 @@ class _Server(StandInServer):
 
 
 @pytest.fixture
-def servers(monkeypatch: pytest.MonkeyPatch) -> list[_Server]:
+def servers(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[_Server]]:
     import cellucid.anndata_server as anndata_server
 
     _Server.made = []
     monkeypatch.setattr(anndata_server, "AnnDataServer", _Server)
-    return _Server.made
+    yield _Server.made
+    for server in _Server.made:
+        server.stop()
 
 
 @pytest.fixture
@@ -123,15 +128,18 @@ def test_cellucid_mcp_open_names_itself(
     servers: list[_Server],
     published: list[str],
 ) -> None:
-    from cellucid import mcp
+    from cellucid._agent_viewer import AgentViewer
 
     _in_notebook(monkeypatch, True)  # even from a notebook's Python
-    viewer = mcp._open_viewer("data.h5ad", port=None, open_browser=False, web_source_url=None, web_cache_dir=None)
+    own = AgentViewer(open_browser=False)
+    own.start_opening("data.h5ad")
     try:
+        own.ready(lambda words: None, threading.Event())
+        assert own.failure is None
         assert servers[0].started_as == "cellucid-mcp"
         assert published == ["cellucid-mcp"]
-        assert viewer._agent_description()["runtime"] == "cellucid-mcp"
+        assert own.link().describe()["runtime"] == "cellucid-mcp"
     finally:
-        viewer.stop()
+        own.close()
     # Its address went to stderr (read here, never shown: it carries the token).
     assert capsys.readouterr().err.startswith("Cellucid viewer: http://127.0.0.1:8765/")

@@ -18,8 +18,8 @@
 
 Quick mode is the “sanity check / first glance” analysis:
 
-- **Composition**: “What labels make up these cells?” (categorical obs)
-- **Statistics**: “What are typical QC/score values here?” (continuous obs)
+- **Composition**: “What labels make up these cells?” (categorical fields)
+- **Statistics**: “What are typical QC/score values here?” (numeric fields)
 
 Quick mode is intentionally:
 - **fast** (no configuration and no “Run” button — it recomputes as you switch pages),
@@ -47,7 +47,8 @@ By default, Quick uses **Dynamic** mode:
 
 Quick also supports manual selection:
 - you choose one or more pages,
-- Quick summarizes the **union** of those pages.
+- Quick summarizes the **union** of those pages,
+- when none of them holds a cell any more, it follows the active page again.
 
 :::{note}
 Quick mode summarizes across the selected pages *as one combined set*.
@@ -55,10 +56,18 @@ Quick mode summarizes across the selected pages *as one combined set*.
 If you want side-by-side per-page comparisons with statistical tests, use {doc}`04_analysis_mode_detailed_analysis`.
 :::
 
-### Filtering note (visibility vs membership)
+### While cells are hidden
 
-Quick uses page membership (stored cell indices), not canvas visibility.
-If you expected filters to affect analysis, see {doc}`01_analysis_mental_model`.
+Quick summarizes the cells of the pages that the view shows
+({ref}`a-page-while-cells-are-hidden`). While some are hidden, its first line says
+how many of how many (`T cells: 1,204 of 1,530 cells`), and *Of the visible cells*
+stands under it.
+
+Hiding or showing cells afterwards leaves the numbers as they are. The line then
+says *of other cells*; its **(i)** says how many each is, and
+**Draw again** beside it takes the cells shown now. Choosing another page or field
+does so too. When none of the pages' cells is shown, Quick says so, and fills in
+once one is.
 
 ---
 
@@ -66,7 +75,7 @@ If you expected filters to affect analysis, see {doc}`01_analysis_mental_model`.
 
 Quick mode renders two sections:
 
-### 1) Composition (categorical obs)
+### 1) Composition (categorical fields)
 
 For each selected composition field:
 - Quick reports the **top 5 categories by count** across the selected pages.
@@ -78,7 +87,7 @@ Interpretation notes:
 - Cells with a missing category are left out: they are neither listed nor
   counted in the denominator of the percentages.
 
-### 2) Statistics (continuous obs)
+### 2) Statistics (numeric fields)
 
 For each selected statistics field, Quick reports:
 - **Mean** — the average value
@@ -108,8 +117,8 @@ That matters if you are checking the number against pandas, whose
 `Series.std()` defaults to the *sample* standard deviation and divides by
 *n − 1*. On a page of a few thousand cells the difference is invisible; on a page
 of 20 cells Quick's value reads about 2.5% lower. `numpy.std(values)` reproduces
-it exactly, because numpy defaults the other way. Detailed mode's **SD
-(population)** row uses the same denominator as Quick, so the two panels agree
+it exactly, because numpy defaults the other way. Detailed mode's **Pop.
+SD** column uses the same denominator as Quick, so the two panels agree
 with each other (the tests beside them use *n − 1*, as SciPy and R do).
 :::
 
@@ -169,9 +178,10 @@ upstream rather than looking for a setting.
 ## Edge cases and pitfalls
 
 - **No pages exist** → Quick has nothing to summarize. Create a highlight page first.
-- **Empty page** (0 cells) → header shows 0 cells; sections are empty.
-- **No categorical obs fields** → Composition has nothing to choose.
-- **No continuous obs fields** → Statistics has nothing to choose.
+- **Every cell of the pages hidden** → one line says so instead of the sections; show some of them.
+- **Empty page** (0 cells, nothing highlighted) → one line, “Highlight cells first (Highlighting).”, instead of the sections.
+- **No categorical fields** → Composition has nothing to choose.
+- **No numeric fields** → Statistics has nothing to choose.
 - **Huge number of categories** → only top categories are shown; use Detailed + Bar plot for full distribution.
 - **Very small pages** (< 20–50 cells) → mean/std are unstable; interpret cautiously.
 
@@ -196,7 +206,7 @@ Likely causes:
 - Quick is in **Dynamic** mode and a different page is active than you think.
 
 How to confirm:
-- open Quick’s **Page selection** disclosure at the bottom and read the page named beside its title (`Dynamic` follows the active page).
+- open Quick’s **Pages** disclosure at the bottom and read the page named beside its title (`Dynamic` follows the active page).
 
 Fix:
 - click the page(s) to summarize: choosing a page leaves Dynamic for a manual selection.
@@ -217,7 +227,7 @@ Fix:
 Quick opens with no configuration at all. **Composition** draws one stacked bar
 per selected categorical field, segment width proportional to the share of cells
 in that category, with the top three named underneath. **Statistics** gives mean,
-median and standard deviation for each selected continuous field. The `⋯` button
+median and standard deviation for each selected numeric field. The `⋯` button
 on each section heading chooses which fields are shown; by default it is the
 first two columns of `obs` of each kind (a column of an `obsm` element, such as
 `X_pca[0]`, is shown once you choose it).
@@ -231,12 +241,12 @@ you need a distribution rather than a summary, that is
 Before any page has cells, the panel says so rather than showing an empty table:
 
 ```{figure} ../../../_static/screenshots/analysis/analysis-empty-no-pages.png
-:alt: The Quick panel before any cells were confirmed into a page: it reports Page 1 with 0 cells and has no composition or statistics to show.
+:alt: The Quick panel before any cells were confirmed into a page: one line says to highlight cells first, in Highlighting.
 :width: 488px
 
-The no-pages state. `Page 1: 0 cells` is the diagnosis: the page exists but
-nothing has been confirmed into it yet. Fix it in **Highlighting**, not here —
-see {doc}`11_screenshots` step 1.
+The empty state. The page exists but nothing has been confirmed into it yet, so
+Quick says where cells come from: fix it in **Highlighting**, not here — see
+{doc}`11_screenshots` step 1.
 ```
 
 ---
