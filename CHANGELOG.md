@@ -29,6 +29,10 @@ have it with their next release.
   shown; so do the steps of the history and Compute's Color by. Two quick presses
   on a view's navigation button move two modes on, and two on the cameras' link
   leave it as it was.
+- **A press beside an expanded plot always acts.** In an analysis's expanded view, a
+  button of the facts, the files or the table did nothing where it was pressed while
+  the plot was still being drawn: the name of a map in Samples, **Copy genes** in
+  Marker genes.
 - **A download that starts over counts from 0.** Where a host sends a file only
   whole and the connection broke, the opening added up both tries ("17 MB of
   9.4 MB") under a full bar. Its bar, speed and time left are of the download under
