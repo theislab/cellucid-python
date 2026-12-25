@@ -29,7 +29,7 @@ UNSAFE_INTEGERS_AS_TEXT = (
 
 
 def holds_unsafe_integers(values: Any) -> bool:
-    """Whether an integer column (NumPy, or pandas' nullable ``Int64``/``UInt64``)
+    """Whether a NumPy or pandas integer column (including Arrow-backed columns)
     holds a value past the safe integers (beyond +/-(2^53 - 1)); missing values
     are not data. Any other column holds none."""
     dtype = getattr(values, "dtype", None)
@@ -39,10 +39,9 @@ def holds_unsafe_integers(values: Any) -> bool:
     numpy_dtype = getattr(dtype, "numpy_dtype", dtype)
     if not isinstance(numpy_dtype, np.dtype) or numpy_dtype.kind not in "iu":
         return False
-    if isinstance(values, pd.Series):
-        values = values.array
-    if isinstance(values, pd.arrays.IntegerArray):
-        present = values.to_numpy(dtype=numpy_dtype, na_value=0)[~np.asarray(values.isna())]
+    if isinstance(values, (pd.Series, pd.Index, pd.api.extensions.ExtensionArray)):
+        # A missing value can promote the whole column to float64. Zero is safe for both bounds.
+        present = values.to_numpy(dtype=numpy_dtype, na_value=0)
     else:
         present = np.asarray(values)
     if present.size == 0:
@@ -54,12 +53,7 @@ def holds_unsafe_integers(values: Any) -> bool:
 
 def as_exact_text(series: pd.Series) -> pd.Series:
     """An integer column as its exact decimal texts (None where missing), same index."""
-    values = series.array if isinstance(series.array, pd.arrays.IntegerArray) else np.asarray(series)
-    if isinstance(values, pd.arrays.IntegerArray):
-        missing = np.asarray(values.isna())
-        numbers = values.to_numpy(dtype=values.dtype.numpy_dtype, na_value=0)
-    else:
-        missing = np.zeros(len(values), dtype=bool)
-        numbers = values
+    missing = series.isna().to_numpy()
+    numbers = series.to_numpy(dtype=getattr(series.dtype, "numpy_dtype", series.dtype), na_value=0)
     text = np.array([None if gone else str(int(number)) for number, gone in zip(numbers, missing, strict=True)], dtype=object)
     return pd.Series(text, index=series.index, name=series.name)
