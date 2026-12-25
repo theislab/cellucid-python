@@ -20,10 +20,10 @@ taken in 3D.
 ## The toolbelt
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/choose-highlight-mode.png
-:alt: The Highlighting panel before anything is selected: the Selection (i) and the four Tool buttons — Annotation (active), KNN drag, Proximity drag and Lasso — ringed, with the pointer on Lasso; the Select mode switch, off; Highlights with one page tab reading Page 1 (0) and the empty list reading No cells highlighted; and the collapsed Create categorical.
+:alt: The Highlighting panel before anything is selected: the Selection (i) and the five Tool buttons — Same category (active), Neighbors, Within radius, Lasso and Box — ringed, with the pointer on Lasso, and the line that says the active one's gesture under them; the Select mode switch, off; Highlights with one page tab reading Page 1 (0), the empty list reading No cells highlighted, and Tint the other cells, on; and the collapsed Create categorical.
 :width: 532px
 
-The **Highlighting** accordion before anything is selected. Four tools (the
+The **Highlighting** accordion before anything is selected. Five tools (the
 **Selection** (i) describes each); the **Select mode** switch, which stands in
 for a held `Alt` on a touch screen ({ref}`select-mode`); one page tab reading
 `Page 1 (0)`; and `No cells highlighted`. **Clear** is not drawn at all
@@ -106,7 +106,7 @@ circle (`3°`) names the degree reached.
 ## Two pages
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/compare-highlight-pages.png
-:alt: The Highlighting panel with two page tabs ringed — Page 1 with a blue swatch carrying 826, and the active Page 2 with a red swatch carrying 267, each with a combine (⋈) and a delete (×) control — the list reading 267 cells highlighted above CSV, .h5ad and Clear buttons and one group row, Proximity, with its count 267, and the pointer on the button that adds another page.
+:alt: The Highlighting panel with two page tabs ringed — Page 1 with a blue swatch carrying 826, and the active Page 2 with a red swatch carrying 267, each with a combine (⋈) and a delete (×) control — the list reading 267 cells highlighted above CSV, .h5ad and Clear buttons and one group row, Within radius, with its count 267, and the pointer on the button that adds another page.
 :width: 534px
 
 Pages are alternative workspaces. Each carries its own color, its own count and
@@ -136,15 +136,15 @@ history. The full list is in {doc}`06_troubleshooting_highlighting`.
 ```
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/read-no-active-field-notice.png
-:alt: The Highlighting panel with the Annotation tool chosen and no field colored, and the Selection (i) tip open, its first line ringed: "Color by a field first (Coloring & filtering), then Alt+click a cell."
-:width: 762px
+:alt: The Highlighting panel with the Same category tool chosen and no field colored, and the Selection (i) tip open, its first line ringed: "Color by a field first (Coloring & filtering), then Alt+click a cell."
+:width: 760px
 
 With no colored field, **Same category** has no rule to apply, so the
 **Selection** (i) leads with an instruction instead of the usual invitation.
 ```
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/read-annotation-step.png
-:alt: The Highlighting panel after an annotation Alt+click on a Beta cell, with the ringed step readout "Step 1: 591 cells" and the help line "Alt to replace, Shift+Alt to add, Ctrl+Alt to subtract" above Confirm, undo, redo and Cancel.
+:alt: The Highlighting panel after an Alt+click on a Beta cell with Same category, with the ringed step readout "Step 1: 591 cells" and the help line "Alt to replace, Shift+Alt to add, Ctrl+Alt to subtract" above Confirm, undo, redo and Cancel.
 :width: 532px
 
 The help line under the step readout is tool-specific *and* field-specific. Read

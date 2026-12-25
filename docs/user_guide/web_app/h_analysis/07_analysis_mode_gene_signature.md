@@ -355,7 +355,7 @@ signature is only interpretable **relative to** something else.
 :width: 1440px
 
 Expanded Gene signature. With exactly two pages selected the statistical panel
-shows Welch's t-test and Mann-Whitney U side by side, each with its own effect
+shows Welch's t-test and, under it, Mann-Whitney U, each with its own effect
 size — Cohen's *d* and rank-biserial *r*.
 ```
 

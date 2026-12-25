@@ -143,7 +143,7 @@ under the other dataset.
 An author decides which categorical columns the group may vote on.
 
 ```{figure} ../../../_static/screenshots/community_annotation/lifecycle-07-manage-annotation.png
-:alt: Annotated columns open in the Community annotation panel: the Categorical obs picker on the voting column clusters with Add, Remove and Close, and its consensus settings with a Threshold slider and a Min annotators field.
+:alt: Annotated columns open in the Community annotation panel: the Categorical fields picker on the voting column clusters with Add, Remove and Close, and its consensus settings with a Threshold slider and a Min annotators field.
 :width: 504px
 
 **Annotated columns** is present for everyone but only operable by an author.
@@ -170,7 +170,7 @@ file before they connect: {ref}`annotation-computed-column`.
 Once a column is open for annotation, the select that offers it says so.
 
 ```{figure} ../../../_static/screenshots/community_annotation/lifecycle-08-votable-badge.png
-:alt: The Categorical obs select holding clusters, the word voting beside its label, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
+:alt: The Categorical fields select holding clusters, the word voting beside its label, which marks a column open for voting, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
 :width: 496px
 
 **voting** beside the label **Categorical fields** marks the chosen column as open

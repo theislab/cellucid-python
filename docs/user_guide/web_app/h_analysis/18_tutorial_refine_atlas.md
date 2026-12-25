@@ -146,9 +146,9 @@ its cells, the doublets simulated, the threshold, the cells called and
 Scrublet's detected and detectable rates. A sample whose rate stands out from
 the others is worth a second look before the next analysis.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-suo-doublets.svg
-:alt: Placeholder for a screenshot of the Doublets result open in Computed on Suo: its numbers, the Doublet scores by sample plot of the first sample with its threshold, and the table of samples with their rates.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-suo-doublets.png
+:alt: The Doublets result on Suo, its diagnostic expanded: Doublet scores by sample, the observed and simulated scores of the sample its Sample pick names with its threshold dashed, and the table of every sample with its rates.
+:width: 1440px
 
 Doublet scores by sample, with each sample's threshold and rates.
 ```

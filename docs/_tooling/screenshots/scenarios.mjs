@@ -42,7 +42,7 @@
 //               is PNG.
 //   quality     WebP only: the encoder quality in (0, 1], fixed per scenario.
 //   servedAs    Show the application under this origin instead of the run's
-//               own (answered by the run's server through a route): the
+//               own (the browser asks the run's server for it): the
 //               Google and Microsoft sign-in steps exist only on the origins
 //               those providers registered, `http://127.0.0.1:8765`.
 //   entry       async urls => address. Open this address (a Viewer URL
@@ -475,8 +475,13 @@ const READS_SETTLED = { run: waitForReadsSettled };
 // subject is an error must drain *before* raising it.
 const NOTIFICATIONS_DRAINED = {
   run: page => page.waitForFunction(
-    () => document.querySelector('#notification-center')
-      ?.childElementCount === 0,
+    () => {
+      const center = document.querySelector('#notification-center');
+      if (center === null) return false;
+      // Beside an open dialog the center keeps its line for earlier messages, unseen while there is none.
+      const line = center.querySelector(':scope > .notification-overflow');
+      return center.childElementCount === (line === null ? 0 : 1) && line?.checkVisibility({ visibilityProperty: true }) !== true;
+    },
     undefined,
     { timeout: 60_000 }
   ),
@@ -730,11 +735,17 @@ function buildFilteringScenarios() {
   // (`filter-manager.js`), so the row is named by its kind: in these
   // scenarios clusters is the only field that hides categories.
   const CLUSTERS_HIDING_ROW = '#active-filters [data-filter-id^="obs-category-"]';
-  /** Navigation open, and the line Map in the middle of the sidebar. */
-  const MAP_IN_VIEW = [
-    { openSection: '#navigation-section' },
+  /** Coloring & filtering from its line Map on, and Navigation below it, the only two sections open. */
+  const MAP_AND_NAVIGATION = [
+    {
+      run: page => page.evaluate(() => {
+        for (const section of document.querySelectorAll('details.accordion-section')) {
+          section.open = ['coloring-filtering-section', 'navigation-section'].includes(section.id);
+        }
+      }),
+    },
     { waitFor: '#map-controls:not([hidden])' },
-    { run: page => page.locator('#map-controls').evaluate(element => element.scrollIntoView({ block: 'center' })) },
+    { run: page => page.locator('#coloring-filtering-section').evaluate(element => element.scrollIntoView({ block: 'start' })) },
   ];
   const sScore = [
     { waitForStable: '#continuous-field' },
@@ -856,11 +867,12 @@ function buildFilteringScenarios() {
       topic: 'filtering',
       name: 'panel-clusters-unfiltered',
       describes:
-        'The Coloring & filtering panel with the clusters field selected: Color'
-        + ' by with its three field selectors, the Legend heading with Show all '
-        + 'and Hide all, Show centroids, Show labels, Palette and Order above the '
-        + 'eight-category legend, the Outlier filter at 100 percent below it, Show '
-        + 'cell info, and Filters reading Showing all 3,696 cells above No filters '
+        'The Coloring & filtering panel with the clusters field selected: '
+        + 'the line Map, Color by with its three field selectors, the Legend '
+        + 'heading with Show all and Hide all, Show centroids, Show labels, '
+        + 'Palette, Order and Small groups on top above the eight-category '
+        + 'legend, the Outlier filter at 100 percent below it, Show cell '
+        + 'info, and Filters reading Showing all 3,696 cells above No filters '
         + 'active.',
       dataset: 'pancreas',
       steps: [READY, ...clusters, { scrollIntoView: '#coloring-filtering-section' }],
@@ -949,9 +961,8 @@ function buildFilteringScenarios() {
       name: 'active-filters-one-row',
       describes:
         'The Filters block reading Showing 1,876 of 3,696 cells above one '
-        + 'row: a ticked checkbox, the text clusters: hiding D… cut off with '
-        + 'an ellipsis, the cell count 1,876, and a remove cross at its '
-        + 'right.',
+        + 'row: a ticked checkbox, the text clusters: hiding… cut off with an '
+        + 'ellipsis, the cell count 1,876, and a remove cross at its right.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -1089,9 +1100,9 @@ function buildFilteringScenarios() {
       name: 'active-filters-three-rows',
       describes:
         'The Filters block reading Showing 768 of 3,696 cells above three '
-        + 'rows of different kinds: S_score: -0.146 – 1.… and clusters: '
-        + 'hiding Du…, each cut off with an ellipsis and followed by the cell '
-        + 'count 768, and clusters: outlier ≤ 95% with no count.',
+        + 'rows of different kinds: S_score: from -0.146 and … hiding Ductal, '
+        + 'Ep…, cut off with an ellipsis, each followed by the cell count '
+        + '768, and clusters: outlier ≤ 95% with no count.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -1218,9 +1229,9 @@ function buildFilteringScenarios() {
       name: 'window-gene-range-active',
       describes:
         'The whole window colored by the gene Ins1 with the Minimum raised '
-        + 'to 37.6, so only the cells at or above it are drawn, and the '
-        + 'Filters block reading Showing 179 of 3,696 cells above an Ins1: '
-        + '37.6 – 1255 row.',
+        + 'to 1.23, so only the cells at or above it are drawn, and the '
+        + 'Filters block reading Showing 329 of 3,696 cells above the row '
+        + 'Ins1: from 1.23.',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -1244,7 +1255,7 @@ function buildFilteringScenarios() {
         'The Color by heading with its (i), above the three field selectors '
         + 'stacked in order — Categorical fields holding clusters, Numeric '
         + 'fields holding None, and an empty Gene expression search box — the '
-        + 'Categorical fields row followed by six small icon buttons, the '
+        + 'Categorical fields row followed by five small icon buttons, the '
         + 'Numeric fields row by five and the gene row by four, with the '
         + 'pointer pressing the first selector.',
       dataset: 'pancreas',
@@ -1304,7 +1315,7 @@ function buildFilteringScenarios() {
         { waitFor: '#legend .colormap-option' },
         { scrollIntoView: '#legend' },
       ],
-      shot: { mode: 'element', selector: '#legend', padding: 6 },
+      shot: { mode: 'region', selectors: ['#legend', '#legend .colormap-menu'], padding: 6 },
       settle,
     },
     {
@@ -1457,11 +1468,12 @@ function buildFilteringScenarios() {
       topic: 'web_app',
       name: 'window-dimension-3d',
       describes:
-        'The whole window showing the Pancreas 3D embedding on the Studio '
-        + 'backdrop, with the Navigation Mode select reading Orbit and, under '
-        + 'Compare views, the Shows picker reading UMAP · 3D.',
+        'The whole window showing the Pancreas 3D embedding, its cells lit and '
+        + 'seen at an angle: in the sidebar the line Map stands on 3D and '
+        + 'Navigation\'s Mode on Orbit.',
       dataset: 'pancreas',
-      steps: [READY, ...clusters, ...MAP_IN_VIEW, NOTIFICATIONS_DRAINED],
+      viewport: { width: 1440, height: 1080 },
+      steps: [READY, ...clusters, showMap(3), ...MAP_AND_NAVIGATION, NOTIFICATIONS_DRAINED],
       shot: { mode: 'window' },
       settle,
     },
@@ -1470,21 +1482,22 @@ function buildFilteringScenarios() {
       topic: 'web_app',
       name: 'window-dimension-2d',
       describes:
-        'The same window after choosing UMAP · 2D in the Shows picker, with the'
-        + ' pointer on it: the cells now lie on a plane seen face-on over a '
-        + 'dotted backdrop, and the Navigation Mode select has followed the view '
-        + 'to Planar.',
+        'The same window after 2D was pressed in the line Map, with the '
+        + 'pointer on it: the cells now lie on a plane seen face-on, as flat '
+        + 'dots over a dotted backdrop, and Navigation\'s Mode has followed to '
+        + 'Planar.',
       dataset: 'pancreas',
+      viewport: { width: 1440, height: 1080 },
       steps: [
         READY,
         ...clusters,
-        ...MAP_IN_VIEW,
+        showMap(3),
         showMap(2),
-        ...MAP_IN_VIEW,
+        ...MAP_AND_NAVIGATION,
         NOTIFICATIONS_DRAINED,
       ],
       shot: { mode: 'window' },
-      cursor: { on: '#view-representation-select', at: 'right', dx: -18, state: 'press' },
+      cursor: { on: '#map-2d', state: 'press' },
       settle,
     },
     {
@@ -1492,16 +1505,17 @@ function buildFilteringScenarios() {
       topic: 'web_app',
       name: 'window-dimension-1d',
       describes:
-        'The same window after choosing UMAP · 1D in the Shows picker: the '
-        + 'cells are spread along one axis, and the Navigation Mode select '
-        + 'has followed the view to Planar.',
+        'The same window after UMAP · 1D was chosen in the picker of the line '
+        + 'Map: the cells are spread along one axis, and Navigation\'s Mode '
+        + 'reads Planar.',
       dataset: 'pancreas',
+      viewport: { width: 1440, height: 1080 },
       steps: [
         READY,
         ...clusters,
-        ...MAP_IN_VIEW,
+        showMap(3),
         showMap(1),
-        ...MAP_IN_VIEW,
+        ...MAP_AND_NAVIGATION,
         NOTIFICATIONS_DRAINED,
       ],
       shot: { mode: 'window' },
@@ -1692,15 +1706,17 @@ function buildFilteringScenarios() {
       topic: 'web_app',
       name: 'keyboard-shortcuts',
       describes:
-        'The Keyboard shortcuts panel open in the Cellucid sidebar, listing '
-        + 'its groups, each with its (i): General (R, F, H, 1 2 3, O P G, ?, '
-        + '/, Ctrl+Z to undo the last step, Shift+Ctrl+Z or Ctrl+Y to redo), '
-        + 'Navigation (W A S D and Shift), Zoom (= ] and - [), Free-fly (E Q '
-        + 'and Esc), Selection (Alt+click, Alt+drag, Shift+Alt+click, '
-        + 'Ctrl+Alt+click, Esc to cancel a selection, Esc to leave Select '
-        + 'mode, and X to clear highlights), History list and Moving by keys.',
+        'The Keyboard shortcuts panel open in the Cellucid sidebar, one row '
+        + 'for each key, in eight groups with an (i) each: General (R, F, H, '
+        + '1 2 3, O P G, the arrows to the next or previous panel, ?, Ctrl+K '
+        + 'to find, / for the chat, Ctrl+Z to undo the last step, '
+        + 'Shift+Ctrl+Z or Ctrl+Y to redo, Esc), Navigation (W A S D and '
+        + 'Shift), Zoom (= ] and - [), Free-fly (E Q and Esc), Selection (Alt '
+        + 'with a click or a drag, Shift+Alt to add, Ctrl+Alt to subtract, '
+        + 'the keys of a box, Esc, and X to clear highlights), History list, '
+        + 'Categories, groups and genes, and Moving by keys.',
       dataset: 'pancreas',
-      viewport: { width: 1440, height: 1300 },
+      viewport: { width: 1440, height: 1600 },
       steps: [
         READY,
         onlySections('#shortcuts-section'),
@@ -1800,8 +1816,14 @@ function buildAnnotationAndSessionScenarios() {
   // The History block at the top of the sidebar, so what opens below it (a
   // step's details, the ⋯ menu) is inside the viewport an element crop is
   // clamped to.
+  // The history's rows at the top, with the padding of a crop above them: a scroll later closes an open menu.
   const HISTORY_AT_TOP = {
-    run: page => page.evaluate(() => document.querySelector('#history-block').scrollIntoView({ block: 'start' })),
+    run: page => page.evaluate(() => {
+      const block = document.querySelector('#history-block');
+      block.style.scrollMargin = '8px';
+      block.scrollIntoView({ block: 'start' });
+      block.style.scrollMargin = '';
+    }),
   };
   const FIRST_STEPS = [
     { act: 'filter.category.visibility', params: { field: CELL_TYPE, categories: ['Ductal'], visible: false } },
@@ -1846,7 +1868,7 @@ function buildAnnotationAndSessionScenarios() {
   ];
 
   const closeModal = [
-    { click: '.community-annotation-dialog:not(.community-annotation-details-dialog) button:has-text("Close")' },
+    { click: '.community-annotation-dialog:not(.community-annotation-details-dialog) button.app-dialog-close' },
     { waitForHidden: MODAL },
   ];
 
@@ -2427,12 +2449,12 @@ function buildAnnotationAndSessionScenarios() {
       topic: 'state_history',
       name: 'history-branches',
       describes:
-        'The State section after two undos and a new step: the branch button '
-        + 'reads Branch 1, and the branch picker under it shows the history '
-        + 'button, Map, Main (starred as the main branch) and Branch 1 (from '
-        + 'step 1, the branch shown), each with its ⋯ menu, and Branch from the '
-        + 'step shown; below, the graph with Main folded into a stub where '
-        + 'Branch 1 leaves it.',
+        'The State section after two undos and a new step: the branch '
+        + 'button reads Branch 1, and the branch picker under it shows the '
+        + 'history button, Map, Main (starred as the main branch) and Branch '
+        + '1 (from Hid Ductal, the branch shown), each with its ⋯ menu, and '
+        + 'Branch from the step shown; below, the graph with Main folded into '
+        + 'a stub where Branch 1 leaves it.',
       dataset: 'pancreas',
       steps: [
         ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4),
@@ -2455,10 +2477,10 @@ function buildAnnotationAndSessionScenarios() {
       topic: 'state_history',
       name: 'history-menu',
       describes:
-        'The History block with its ⋯ menu open: Play as a tour, Compare two '
-        + 'steps…, Branch map…, Recently deleted…, Copy pseudocode, Copy '
-        + 'methods, Print report…, Save AnnData with this state…, Replay a '
-        + 'saved history…, Start another '
+        'The History block with its ⋯ menu open: Play as a tour, Compare '
+        + 'two steps…, Branch map…, Recently deleted…, Copy pseudocode, Copy '
+        + 'script, Save script (.py), Copy methods, Print report…, Save '
+        + 'AnnData with this state…, Replay a saved history…, Start another '
         + 'history…, Show the state at… and Clear history, keep the state….',
       dataset: 'pancreas',
       steps: [
@@ -2530,8 +2552,9 @@ function buildAnnotationAndSessionScenarios() {
       topic: 'state_history',
       name: 'print-report-dialog',
       describes:
-        'The Print report dialog: the switch Pictures of the steps chosen (on), '
-        + 'the steps of the history with the newest ticked, and Open report.',
+        'The Print report dialog: the ticked checkbox Pictures of the steps '
+        + 'chosen, the steps of the history with the newest ticked, and Open '
+        + 'report.',
       dataset: 'pancreas',
       steps: [
         ...STATE_OPEN, ...FIRST_STEPS, STEP_ROWS(4),
@@ -2848,11 +2871,11 @@ function buildAnnotationAndSessionScenarios() {
       name: 'refusal-01-different-dataset',
       requires: ['format-fixtures'],
       describes:
-        'The failed job Load the session file with its (i) open: "This session '
-        + 'is of other data. It was saved on "pancreas" (3,696 cells and 3,753 '
-        + 'genes), and "Developing human gonad (Garcia)" (219,731 cells and '
-        + '8,192 genes) is open now. Open "pancreas", then load the session '
-        + 'again."',
+        'The failed job Load the session file with its (i) open: "This '
+        + 'session is of other data. It was saved on "Pancreatic '
+        + 'endocrinogenesis" (3,696 cells and 3,753 genes), and "Developing '
+        + 'human gonad (Garcia)" (219,731 cells and 8,192 genes) is open now. '
+        + 'Open "Pancreatic endocrinogenesis", then load the session again."',
       dataset: 'pancreas',
       steps: [
         READY,
@@ -3029,6 +3052,7 @@ async function stageNgn3LowEndocrineProgenitorStep(page) {
  * @param {string} mode
  */
 async function openAnalysisMode(page, mode) {
+  await page.waitForSelector(`#analysis-header-${mode}`, { state: 'attached' });
   await page.evaluate(
     id => document.querySelector(`#analysis-header-${id}`).click(),
     mode
@@ -3060,6 +3084,7 @@ async function scrollAnalysisModeToTop(page, mode) {
  * @param {string} mode
  */
 async function runAnalysisAndWaitForResult(page, mode) {
+  await page.waitForSelector(`#analysis-panel-${mode} .analysis-run-btn:enabled`);
   await page.evaluate(
     id => document.querySelector(`#analysis-panel-${id} .analysis-run-btn`).click(),
     mode
@@ -3072,6 +3097,23 @@ async function runAnalysisAndWaitForResult(page, mode) {
     mode,
     { timeout: 300_000 }
   );
+}
+
+/**
+ * Take the Duration row out of an expanded result's summary: how long the run
+ * took is a measurement of the machine that took the picture, not of Cellucid,
+ * and would differ in every capture.
+ */
+async function hideDuration(page) {
+  await page.evaluate(() => {
+    const rows = [...document.querySelectorAll(
+      '.analysis-modal-content .fact-list > dt'
+    )].filter(row => row.textContent === 'Duration');
+    if (rows.length !== 1) {
+      throw new Error(`expected one Duration row, found ${rows.length}`);
+    }
+    for (const part of [rows[0], rows[0].nextElementSibling]) part.style.display = 'none';
+  });
 }
 
 /**
@@ -3089,7 +3131,9 @@ async function runAnalysisAndWaitForResult(page, mode) {
 async function expandAnalysisResult(page, mode) {
   // A real pointer click, as a reader makes it: a scripted `.click()` counts
   // as keyboard activation, and the modal would then draw its keyboard focus
-  // ring on the close button, which a mouse user never sees.
+  // ring on the close button, which a mouse user never sees. The messages go
+  // first: the expanded view would keep them behind a button in its header.
+  await NOTIFICATIONS_DRAINED.run(page);
   await page.click(`#analysis-panel-${mode} .analysis-expand-btn`);
   await page.mouse.move(4, 995);
   await page.waitForSelector('.analysis-modal-content', { state: 'visible' });
@@ -3296,11 +3340,10 @@ function buildAnalysisScenarios() {
       name: 'detailed-categorical',
       describes:
         'The Detailed panel with Variable set to Categorical fields then '
-        + 'cell_type, a Pages block with Page 1 and Rest of Page 1 '
-        + 'both selected, a Plot type select reading Bar plot under a '
-        + 'pointer, and a grouped bar plot of cell-type counts beneath it '
-        + 'whose horizontal axis carries two category names, Ductal and '
-        + 'Delta, at its two ends.',
+        + 'cell_type, a Pages block with Page 1 and Rest of Page 1 both '
+        + 'selected, a Plot type select reading Bar plot under a pointer, and '
+        + 'a grouped bar plot of cell-type counts beneath it whose horizontal '
+        + 'axis names all eight categories, the longest two shortened.',
       dataset: 'pancreas',
       steps: DETAILED_CATEGORICAL_RESULT,
       shot: { mode: 'region', selectors: ['#analysis-header-detailed', '#analysis-panel-detailed'], padding: 6 },
@@ -3313,10 +3356,10 @@ function buildAnalysisScenarios() {
       topic: 'analysis',
       name: 'de-sidebar-result',
       describes:
-        'The sidebar result of a differential expression run: a small volcano '
-        + 'plot with the genes up in Page 1 in red on the right, those down in '
-        + 'blue on the left and the rest gray, one of its gene labels shown, and '
-        + 'the Expand button below it under the pointer.',
+        'The sidebar result of a differential expression run: a small '
+        + 'volcano plot with the genes up in Page 1 in red on the right, '
+        + 'those down in blue on the left and the rest gray, two of its genes '
+        + 'named, and the Expand button below it under the pointer.',
       dataset: 'pancreas',
       steps: DIFFERENTIAL_RESULT,
       shot: {
@@ -3341,12 +3384,12 @@ function buildAnalysisScenarios() {
       name: 'de-volcano-expanded',
       describes:
         'A large modal headed Differential expression: Page 1 vs Rest of '
-        + 'Page 1: a volcano plot with seven labeled genes stacked above the '
-        + 'up-regulated points ("7 of 15 gene labels shown") over a legend '
-        + 'reading Up (395), Down (698) and Not significant (2660), an Export '
-        + 'row of PNG, SVG and CSV buttons above the Plot options on the '
-        + 'right, a Summary statistics table bottom-left, and a Statistical '
-        + 'analysis table of the top genes bottom-right.',
+        + 'Page 1: a volcano plot with six of its genes named ("6 of 15 gene '
+        + 'names fit") over a legend reading Up (303), Down (411) and Not '
+        + 'significant (3,039), an Export row of PNG, SVG, PDF and CSV '
+        + 'buttons above the Plot options on the right, a Summary statistics '
+        + 'table bottom-left, and a Statistical analysis table of the top '
+        + 'genes bottom-right.',
       dataset: 'pancreas',
       steps: [
         ...DIFFERENTIAL_RESULT,
@@ -3395,31 +3438,15 @@ function buildAnalysisScenarios() {
       describes:
         'The expanded Marker genes view of cell_type with a clustered '
         + 'heatmap and dendrograms in the plot area, an Export row of PNG, '
-        + 'SVG and CSV buttons above the plot options, the summary statistics '
-        + 'naming the field, method and counts, and the table of top marker '
-        + 'genes, with a pointer on the CSV button; the run-time Duration row '
-        + 'is omitted.',
+        + 'SVG, PDF and CSV buttons above the plot options, the summary '
+        + 'statistics naming the field, method and counts, and the table of '
+        + 'top marker genes, with a pointer on the CSV button; the run-time '
+        + 'Duration row is omitted.',
       dataset: 'pancreas',
       steps: [
         ...markerGenes('clustered'),
         { run: page => expandAnalysisResult(page, 'genesPanel') },
-        // The summary ends with a Duration row: the wall-clock time the
-        // discovery took on the capture host ("82.1s", then "1m 32s" a day
-        // later). That is a measurement of the machine, not of Cellucid —
-        // the reason the benchmark scenario hides its live readout — and it
-        // made every recapture differ. The row is removed from the frame and
-        // the alt text says so.
-        {
-          run: page => page.evaluate(() => {
-            const rows = [...document.querySelectorAll(
-              '.analysis-modal-content .fact-list > dt'
-            )].filter(row => row.textContent === 'Duration');
-            if (rows.length !== 1) {
-              throw new Error(`expected one Duration row, found ${rows.length}`);
-            }
-            for (const part of [rows[0], rows[0].nextElementSibling]) part.style.display = 'none';
-          }),
-        },
+        { run: hideDuration },
       ],
       shot: { mode: 'element', selector: '.analysis-modal-content' },
       cursor: {
@@ -3435,8 +3462,8 @@ function buildAnalysisScenarios() {
       topic: 'analysis',
       name: 'detailed-expanded',
       describes:
-        'The expanded Detailed modal headed Detailed analysis: cell_type with a '
-        + 'grouped bar plot top-left whose horizontal axis prints five of the '
+        'The expanded Detailed modal headed Detailed analysis: cell_type '
+        + 'with a grouped bar plot top-left whose horizontal axis prints all '
         + 'eight category names, an Export row and Plot options column on the '
         + 'right, a Summary statistics table bottom-left, and a Statistical '
         + 'analysis panel bottom-right holding a chi-squared card reading '
@@ -3509,11 +3536,13 @@ function buildAnalysisScenarios() {
       topic: 'analysis',
       name: 'analysis-panel-modes',
       describes:
-        'The Analysis panel with every analysis collapsed, in three groups: '
-        + 'Genes (Marker genes, Differential expression, Dot plot, Gene '
-        + 'signature), Cells (Composition) and Explore (Quick, Detailed, '
-        + 'Correlation); each row carries a chevron, an (i) and a copy-window '
-        + 'button.',
+        'The Analysis panel with every analysis collapsed, in four groups: '
+        + 'Genes (Marker genes, Differential expression, Enrichment, Compare '
+        + 'results, Dot plot, Gene signature), Cells (Samples, Composition, '
+        + 'Clones, Communication, Genome heatmap), Explore (Quick, Detailed, '
+        + 'Correlation) and Compute (thirteen rows, from Prepare to '
+        + 'Computed); each row carries a chevron and an (i), and the rows of '
+        + 'the first three groups a copy-window button.',
       dataset: 'pancreas',
       steps: [...ANALYSIS_READY, { scrollIntoView: '#page-analysis-section' }],
       shot: { mode: 'element', selector: '#page-analysis-section', padding: 6 },
@@ -3701,13 +3730,16 @@ function buildAnalysisScenarios() {
         + 'holding eight pancreatic markers as chips (Krt19, Sox9, Neurog3, '
         + 'Fev, Ins1, Gcg, Sst, Ghrl), the box to add or paste more, Clear, '
         + 'Add set, Import and Export, More options, the Run button, and '
-        + 'under it the line the result opens with: 8 genes, 8 groups of '
-        + 'clusters and the cell count.',
+        + 'under it the line the result opens with: 8 genes and 8 groups.',
       dataset: 'pancreas',
       steps: DOTPLOT_RESULT,
       shot: {
         mode: 'region',
-        selectors: ['#analysis-header-dotplot', '#analysis-panel-dotplot .analysis-result-header'],
+        selectors: [
+          '#analysis-header-dotplot',
+          '#analysis-panel-dotplot .analysis-run-btn',
+          '#analysis-panel-dotplot .analysis-result-line',
+        ],
         padding: 6,
       },
     },
@@ -3770,10 +3802,9 @@ function buildAnalysisScenarios() {
       query: async () => ({ sampleCatalog: `${await gatedSampleCatalog()}/` }),
       steps: [
         ...DIFFERENTIAL_FORM,
-        { run: () => { SAMPLE_CATALOG_GATE.hold = true; } },
+        { run: () => { SAMPLE_CATALOG_GATE.holds = EXPRESSION_VALUES; } },
         { run: page => page.evaluate(() => document.querySelector('#analysis-panel-differential .analysis-run-btn').click()) },
-        { waitForText: '#analysis-panel-differential .analysis-run-reason', text: '%' },
-        { wait: 1500 },
+        { waitForText: '#analysis-panel-differential .analysis-run-reason', text: 'Testing genes' },
         { run: page => scrollAnalysisModeToTop(page, 'differential') },
       ],
       shot: { mode: 'region', selectors: ['#analysis-header-differential', '#analysis-panel-differential'], padding: 6 },
@@ -3791,7 +3822,7 @@ function buildAnalysisScenarios() {
       query: async () => ({ sampleCatalog: `${await gatedSampleCatalog()}/` }),
       steps: [
         ...DIFFERENTIAL_FORM,
-        { run: () => { SAMPLE_CATALOG_GATE.hold = true; } },
+        { run: () => { SAMPLE_CATALOG_GATE.holds = EXPRESSION_VALUES; } },
         // "Canceled after 1.5 s": the page's clock is held from Run to Cancel
         // and moved on by exactly that, so the image prints the same duration
         // however fast the host ran the steps.
@@ -3813,9 +3844,10 @@ function buildAnalysisScenarios() {
       topic: 'analysis',
       name: 'life-01-confirm-a-selection',
       describes:
-        'The Highlighting panel with the Annotation tool chosen and a pending '
-        + 'step reading "Step 1: 262 cells" with Confirm, undo, redo and Cancel, '
-        + 'above Page 1, which still holds no cells. The pointer is on Confirm.',
+        'The Highlighting panel with the Same category tool chosen and a '
+        + 'pending step reading "Step 1: 262 cells" with Confirm, undo, redo '
+        + 'and Cancel, above Page 1, which still holds no cells. The pointer '
+        + 'is on Confirm.',
       dataset: 'pancreas',
       steps: [
         PANCREAS_READY,
@@ -3907,7 +3939,7 @@ function buildAnalysisScenarios() {
       name: 'export-toolbar',
       describes:
         'The export row of an expanded analysis result: an Export label '
-        + 'followed by PNG, SVG and CSV buttons.',
+        + 'followed by PNG, SVG, PDF and CSV buttons.',
       dataset: 'pancreas',
       steps: [...DETAILED_CATEGORICAL_RESULT, { run: page => expandAnalysisResult(page, 'detailed') }],
       shot: { mode: 'element', selector: '.analysis-modal-content .analysis-options-export-row', padding: 3 },
@@ -4074,7 +4106,7 @@ function buildDataLoadingRefusalScenarios() {
       shot: {
         mode: 'element',
         selector: '#notification-center .notification:has(.notification-action)',
-        padding: 10,
+        padding: 6,
       },
       settle: REFUSAL_SETTLE,
     },
@@ -4088,10 +4120,10 @@ function buildDataLoadingRefusalScenarios() {
       topic: 'data_loading',
       name: 'choose-local-data-control',
       describes:
-        'Close-up of File or folder: the full-width Open… button with its menu '
-        + 'open, showing File… (AnnData, Seurat/SCE .rds/.rda, Loom, 10x .h5, '
-        + '.h5mu) and Folder… (Zarr, 10x outs, MatrixMarket), with the pointer on'
-        + ' File….',
+        'Close-up of File or folder: the full-width Open… button with its '
+        + 'menu open, showing File… (AnnData, Seurat/SCE .rds/.rda, Loom, 10x '
+        + '.h5, .h5mu) and Folder… (Zarr, 10x outs, Xenium, MatrixMarket), '
+        + 'with the pointer on File….',
       dataset: 'pancreas',
       steps: [
         ...AT_LOCAL_CONTROLS,
@@ -4102,7 +4134,7 @@ function buildDataLoadingRefusalScenarios() {
       shot: {
         mode: 'region',
         selectors: ['#user-data-block', '#user-data-open-menu'],
-        padding: 8,
+        padding: 6,
       },
       cursor: { on: '#user-data-file-item', at: 'left', dx: 44, state: 'hover' },
       settle: REFUSAL_SETTLE,
@@ -4384,6 +4416,7 @@ function buildDataLinkScenarios() {
           await page.click('#data-address-open-btn');
           await page.waitForSelector('#remote-disconnect-container', { state: 'visible', timeout: 120_000 });
         } },
+        { run: page => page.mouse.move(4, 995) },
         NOTIFICATIONS_DRAINED,
       ],
       shot: { mode: 'element', selector: '#data-address-block', padding: 8 },
@@ -4882,6 +4915,7 @@ function buildHighlightingScenarios() {
         { waitForStable: '#categorical-field' },
         { select: '#categorical-field', label: 'cell_type' },
         { waitForText: '#stats', text: 'Field: cell_type (category)' },
+        showMap(3),
         { openSection: '#compare-views-section' },
         { click: '#split-keep-view-btn' },
         {
@@ -4989,7 +5023,7 @@ function buildHighlightingScenarios() {
       topic: 'highlighting_selection',
       name: 'read-annotation-step',
       describes:
-        'The Highlighting panel after an annotation Alt+click on a Beta cell, '
+        'The Highlighting panel after an Alt+click on a Beta cell with Same category, '
         + 'with the ringed step readout "Step 1: 591 cells" and the help line '
         + '"Alt to replace, Shift+Alt to add, Ctrl+Alt to subtract" above '
         + 'Confirm, undo, redo and Cancel.',
@@ -5070,8 +5104,8 @@ function buildMultiviewScenarios() {
 
   /**
    * The published sample's camera is framed for one full-window view; a panel
-   * a little under half as wide shows the embedding too close. Four wheel
-   * notches over the right panel zoom both panels out (the cameras are locked),
+   * a little under half as wide shows the embedding too close. A wheel
+   * notch over the right panel zooms both panels out (the cameras are locked),
    * and the pointer then rests in the bottom-left corner of the window, clear of
    * the embedding and of every control, so nothing in the frame carries hover
    * styling.
@@ -5079,10 +5113,7 @@ function buildMultiviewScenarios() {
   const ZOOM_OUT = {
     run: async page => {
       await page.mouse.move(1150, 500);
-      for (let notch = 0; notch < 4; notch += 1) {
-        await page.mouse.wheel(0, 300);
-        await page.waitForTimeout(80);
-      }
+      await page.mouse.wheel(0, 300);
       await page.mouse.move(150, 995);
     },
   };
@@ -5123,12 +5154,13 @@ function buildMultiviewScenarios() {
       name: 'multiview-two-panels',
       describes:
         'The whole window in Grid compare with the sidebar open: two equal '
-        + 'panels to the right of the sidebar show the Pancreas 3D embedding from'
-        + ' the same linked camera — view 1 colored by cell_type, view 2 '
+        + 'panels to the right of the sidebar show the Pancreas 2D UMAP from '
+        + 'the same linked camera — view 1 colored by cell_type, view 2 '
         + 'recolored by S_score on a Viridis scale — each under a title chip '
-        + 'naming its embedding and field. The sidebar shows Compare views with '
-        + 'the two view rows, each marked linked and Orbit, View 2 shows UMAP · '
-        + '3D, Keep view, Link cameras, Layout Grid compare and Clear.',
+        + 'naming its embedding and field. The sidebar shows Compare views '
+        + 'with the two view rows, each naming UMAP · 2D and marked linked '
+        + 'and Planar, Keep view, Link cameras, Layout Grid compare and '
+        + 'Clear.',
       dataset: 'pancreas',
       steps: [
         PANCREAS_READY,
@@ -5150,12 +5182,12 @@ function buildMultiviewScenarios() {
       topic: 'web_app',
       name: 'dark-theme-multiview',
       describes:
-        'The whole window in the dark theme on the Grid (dark) background, in '
-        + 'Grid compare with the sidebar open: two equal panels show the Pancreas'
-        + ' 3D embedding colored by cell_type from the same linked camera, each '
-        + 'under a title chip. The sidebar shows Visualization with Theme Dark '
-        + 'and Background Grid (dark), and Compare views below it with the two '
-        + 'view rows.',
+        'The whole window in the dark theme on the Grid (dark) background, '
+        + 'in Grid compare with the sidebar open: two equal panels show the '
+        + 'Pancreas 2D UMAP colored by cell_type from the same linked camera, '
+        + 'each under a title chip. The sidebar shows Visualization with '
+        + 'Theme Dark and Background Grid (dark), and Compare views below it '
+        + 'with the two view rows.',
       dataset: 'pancreas',
       theme: 'dark',
       steps: [
@@ -5179,11 +5211,11 @@ function buildMultiviewScenarios() {
       topic: 'web_app',
       name: 'connectivity-multiview',
       describes:
-        'Two equal panels filling the whole window with the sidebar closed (the'
-        + ' ☰ button at the top left), both showing the Pancreas 3D embedding '
-        + 'colored by cell_type from the same linked camera, each under a title '
-        + 'chip, and in both the neighbor-graph edges, drawn at line width 2.0, '
-        + 'form a gray web between the cells.',
+        'Two equal panels filling the whole window with the sidebar closed '
+        + '(the ☰ button at the top left), both showing the Pancreas 2D UMAP '
+        + 'colored by cell_type from the same linked camera, each under a '
+        + 'title chip, and in both the neighbor-graph edges, drawn at line '
+        + 'width 2.0, form a gray web between the cells.',
       dataset: 'pancreas',
       steps: [
         PANCREAS_READY,
@@ -5276,18 +5308,13 @@ function buildHomeScenarios() {
   });
 
   /**
-   * Turn the published camera a little and come closer, so the 3D embedding
-   * reads as a solid and fills the space beside the sidebar; then rest the
-   * pointer below the sidebar, clear of the canvas (whose hover shows cell
-   * info) and of every control.
+   * Come a little closer, so the map fills the space beside the sidebar; then
+   * rest the pointer below the sidebar, clear of the canvas (whose hover shows
+   * cell info) and of every control.
    */
-  const TURN_AND_CLOSER = {
+  const CLOSER = {
     run: async page => {
-      await page.mouse.move(900, 500);
-      await page.mouse.down();
-      await page.mouse.move(960, 470, { steps: 12 });
-      await page.waitForTimeout(250);
-      await page.mouse.up();
+      await page.mouse.move(865, 500);
       await page.mouse.wheel(0, -200);
       await page.mouse.move(150, 995);
     },
@@ -5316,7 +5343,7 @@ function buildHomeScenarios() {
     name: `hero-${variant.theme}-${width}`,
     describes:
       `Cellucid in the ${variant.theme} theme on the ${variant.backdropName} `
-      + 'backdrop: a 3D UMAP of the developing human immune system atlas '
+      + 'backdrop: the UMAP of the developing human immune system atlas '
       + `(Suo), all ${SUO_CELLS} cells colored by cell type, beside the Coloring `
       + 'and filtering panel, whose legend lists each cell type.',
     dataset: 'suo',
@@ -5326,7 +5353,7 @@ function buildHomeScenarios() {
       ...look(variant),
       ...colorBy('#categorical-field', 'cell_type', 'category'),
       onlySections('#coloring-filtering-section', '#highlighted-cells-section'),
-      TURN_AND_CLOSER,
+      CLOSER,
       NOTIFICATIONS_DRAINED,
     ],
     shot: { mode: 'window' },
@@ -5372,12 +5399,8 @@ function buildHomeScenarios() {
             page.locator('#gene-expression-dropdown .dropdown-item').first().click(),
         },
         { waitForText: '#stats', text: 'Field: Ttr (continuous)' },
-        { run: page => page.locator('#legend button.switch:has-text("Log color scale")').click() },
-        {
-          run: page => page.waitForFunction(() => [
-            ...document.querySelectorAll('#legend button.switch[aria-checked="true"]'),
-          ].some(node => node.textContent.includes('Log color scale'))),
-        },
+        { waitFor: '#legend button.switch[aria-checked="true"]:has-text("Log color scale")' },
+        { run: page => page.locator('#gene-expression-search').blur() },
         CLOSER_2D,
         NOTIFICATIONS_DRAINED,
       ],
@@ -5387,11 +5410,10 @@ function buildHomeScenarios() {
       dataset: 'pancreas',
       describes: variant =>
         `The expanded Marker genes window for cell_type in the ${variant.theme} `
-        + 'theme, over the blurred Pancreas embedding: a heatmap of z-scored '
-        + 'expression with the eight cell types down the side and their top '
-        + 'marker genes across, Export and Plot options beside it, and below, '
-        + 'the summary statistics and a table of the top genes of the '
-        + 'selected group.',
+        + 'theme: a heatmap of z-scored expression with the eight cell types '
+        + 'down the side and their top marker genes across, Export and Plot '
+        + 'options beside it, and below, the summary statistics and a table of '
+        + 'the top genes of the selected group.',
       steps: variant => [
         PANCREAS_READY,
         ...look(variant),
@@ -5402,6 +5424,7 @@ function buildHomeScenarios() {
         { select: '#analysis-panel-genesPanel select[name="groupBy"]', value: 'cell_type' },
         { run: page => runAnalysisAndWaitForResult(page, 'genesPanel') },
         { run: page => expandAnalysisResult(page, 'genesPanel') },
+        { run: hideDuration },
         { run: page => page.mouse.move(4, 995) },
         NOTIFICATIONS_DRAINED,
       ],
@@ -5435,7 +5458,7 @@ function buildHomeScenarios() {
       dataset: 'pancreas',
       describes: variant =>
         `Two equal panels in the ${variant.theme} theme with the sidebar `
-        + 'closed, both showing the Pancreas 3D embedding from one linked '
+        + 'closed, both showing the Pancreas 2D UMAP from one linked '
         + 'camera: on the left colored by cell type, on the right by the '
         + 'S-phase score on a Viridis scale, each under a title chip naming '
         + 'its field.',
@@ -5456,12 +5479,10 @@ function buildHomeScenarios() {
         { waitForText: '#view-title-layer .view-title-chip.active', text: 'S_score' },
         ...CLOSE_SIDEBAR,
         {
+          // One notch out: a map framed for the whole window fits half of it.
           run: async page => {
             await page.mouse.move(1080, 500);
-            for (let notch = 0; notch < 3; notch += 1) {
-              await page.mouse.wheel(0, 300);
-              await page.waitForTimeout(80);
-            }
+            await page.mouse.wheel(0, 300);
             await page.mouse.move(4, 995);
           },
         },
@@ -5543,19 +5564,19 @@ async function formatFixture(name) {
 
 /**
  * Serve a folder over loopback the way a bucket or a file host does: CORS,
- * HEAD, single ranges. With `stallAt`, no byte past that offset is sent: a
- * read across it sends what comes before and holds the connection open, so an
- * opening that streams the file stops part-way and stays there for the
- * photograph. With `gate`, nothing is
- * answered while `gate.hold` is true. Stopped when this process exits.
+ * HEAD, single ranges. With `slowFrom`, the bytes from that offset on come one
+ * at a time: an opening that streams the file stays part-way for the
+ * photograph, and its host is never silent, which the application would take
+ * for a stall and ask again. With `gate`, no path is answered of which `gate.holds` says so.
+ * Stopped when this process exits.
  *
  * @param {string} root
- * @param {{stallAt?: number|null, gate?: {hold: boolean}|null,
+ * @param {{slowFrom?: number|null, gate?: {holds: ((path: string) => boolean)|null}|null,
  *   contentTypeOf?: ((path: string) => string|undefined)|null,
  *   extra?: Map<string, {body: Buffer, type: string}>|null, ranges?: boolean}} [options]
  * @returns {Promise<string>} the origin
  */
-async function serveFolder(root, { stallAt = null, gate = null, contentTypeOf = null, extra = null, ranges = true } = {}) {
+async function serveFolder(root, { slowFrom = null, gate = null, contentTypeOf = null, extra = null, ranges = true } = {}) {
   const http = await import('node:http');
   const { createReadStream } = await import('node:fs');
   const { stat } = await import('node:fs/promises');
@@ -5574,7 +5595,7 @@ async function serveFolder(root, { stallAt = null, gate = null, contentTypeOf = 
       return;
     }
     // A held request is never answered: whatever asked for it waits.
-    if (gate?.hold === true) return;
+    if (gate?.holds?.(new URL(request.url, 'http://x').pathname) === true) return;
     const own = extra?.get(decodeURIComponent(new URL(request.url, 'http://x').pathname).slice(1));
     if (own !== undefined) {
       response.writeHead(200, { 'Content-Type': own.type, 'Content-Length': String(own.body.length) });
@@ -5617,22 +5638,30 @@ async function serveFolder(root, { stallAt = null, gate = null, contentTypeOf = 
       response.end();
       return;
     }
-    // Bytes past `stallAt` are never sent, whether asked for whole or by
-    // range: the reader is left waiting at that point of the file.
-    if (stallAt !== null && start >= stallAt) return;
-    const stalls = stallAt !== null && end >= stallAt;
-    const stream = createReadStream(file, {
-      start,
-      end: stalls ? stallAt - 1 : end,
+    if (slowFrom === null || end < slowFrom) {
+      createReadStream(file, { start, end }).pipe(response);
+      return;
+    }
+    // What lies before `slowFrom` at once, then one byte at a time.
+    if (start < slowFrom) {
+      for await (const part of createReadStream(file, { start, end: slowFrom - 1 })) response.write(part);
+    }
+    const rest = createReadStream(file, { start: Math.max(start, slowFrom), end });
+    const pace = setInterval(() => {
+      const byte = rest.read(1);
+      if (byte !== null) response.write(byte);
+    }, 100);
+    response.once('close', () => {
+      clearInterval(pace);
+      rest.destroy();
     });
-    stream.pipe(response, { end: !stalls });
   });
   // A client that reads hundreds of files in a row over one connection (the
   // web build a server downloads) must not have it closed between two of
   // them: Node's default 5 s keep-alive races the next request.
   server.keepAliveTimeout = 120_000;
   server.headersTimeout = 125_000;
-  const key = `serveFolder ${root} ${JSON.stringify({ stallAt, ranges, gate: gate !== null, extra: extra === null ? null : [...extra.keys()] })}`;
+  const key = `serveFolder ${root} ${JSON.stringify({ slowFrom, ranges, gate: gate !== null, extra: extra === null ? null : [...extra.keys()] })}`;
   const port = await freePort(key);
   await new Promise(done => server.listen(port, '127.0.0.1', done));
   process.once('exit', () => server.close());
@@ -5747,11 +5776,11 @@ async function stubGoogle(context, { tokenError = null } = {}) {
   }));
   const answer = tokenError === null
     ? ''
-    : `const client = this; setTimeout(() => client.callback({ error: ${JSON.stringify(tokenError)} }), 0);`;
+    : `setTimeout(() => options.callback({ error: ${JSON.stringify(tokenError)} }), 0);`;
   await context.route('https://accounts.google.com/**', route => route.fulfill({
     contentType: 'text/javascript',
     body: 'window.google = window.google || {}; google.accounts = { oauth2: { '
-      + `initTokenClient: () => ({ requestAccessToken() { ${answer} } }) } };`,
+      + `initTokenClient: options => ({ requestAccessToken() { ${answer} } }) } };`,
   }));
   await context.route('https://apis.google.com/**', route => route.fulfill({
     contentType: 'text/javascript',
@@ -5782,6 +5811,7 @@ function buildFormatAndViewerScenarios() {
     { waitFor: '#data-sign-in-step' },
     { waitForText: '#data-sign-in-step', text: 'Private file on Google Drive' },
     { run: page => page.waitForFunction(() => !document.getElementById('data-sign-in-btn')?.disabled) },
+    { run: page => page.mouse.move(4, 995) },
   ];
   const datasetBox = ({ id, name, describes, kind, file }) => ({
     id,
@@ -5839,7 +5869,7 @@ function buildFormatAndViewerScenarios() {
         + '"Read whole once (it cannot be read in parts), kept in this browser\'s '
         + 'storage for next time", and Details open with Read (whole, once, from '
         + 'start to end, nothing uploaded), Kept (the origin-private file system '
-        + 'until it is cleared), Read in parts (a Cellucid-ready AnnData) and what '
+        + 'until it is removed), Read in parts (a Cellucid-ready AnnData) and what '
         + 'it holds.',
       kind: 'file',
       file: 'pancreas.rds',
@@ -5912,7 +5942,6 @@ function buildFormatAndViewerScenarios() {
         { run: page => page.mouse.move(4, 995) },
       ],
       shot: { mode: 'element', selector: '.opening-overlay .opening-panel', padding: 16 },
-      settle: SETTLE,
     },
 
     // ------------------------------------------------- the Modality select
@@ -5948,10 +5977,11 @@ function buildFormatAndViewerScenarios() {
 
     // ------------------------------------------------ the opening, under way
     // A Seurat `.rds` linked at startup is read once from the start. The host
-    // serves whole files only (as some web servers do), sends 60% and holds
-    // the rest, so the panel stops part-way with its byte count, speed and
-    // time left on screen. (From a host that serves ranges the count stays at
-    // 0 B until the read completes — reported as a defect, not pictured.)
+    // serves whole files only (as some web servers do), sends 60% at once and
+    // the rest a byte at a time, so the panel stays part-way with its byte
+    // count, speed and time left on screen. The page's clock is held and moved
+    // on by a fixed amount, which is what the speed is worked out from, in
+    // steps shorter than the silence the application allows a host.
     {
       id: 'loading-opening-progress',
       topic: 'data_loading',
@@ -5970,15 +6000,15 @@ function buildFormatAndViewerScenarios() {
         const { stat } = await import('node:fs/promises');
         const { dirname, basename } = await import('node:path');
         const { size } = await stat(file);
-        const origin = await serveFolder(dirname(file), { stallAt: Math.round(size * 0.6), ranges: false });
+        const origin = await serveFolder(dirname(file), { slowFrom: Math.round(size * 0.6), ranges: false });
         return { data: `${origin}/${basename(file)}` };
       },
       steps: [
         { waitFor: '.opening-overlay .opening-panel' },
-        { run: page => page.waitForFunction(() => (
-          /of/.test(document.querySelector('.opening-overlay .opening-detail')?.textContent ?? '')
-        ), undefined, { timeout: 120_000 }) },
-        { wait: 2500 },
+        { clock: 'hold' },
+        { waitForText: '.opening-overlay .opening-detail', text: ' of ' },
+        ...Array.from({ length: 10 }, () => [{ clock: 'advance', ms: 470 }, { wait: 200 }]).flat(),
+        { waitForText: '.opening-overlay .opening-detail', text: ' left' },
       ],
       shot: { mode: 'element', selector: '.opening-overlay .opening-panel', padding: 24 },
       settle: { attempts: 3, gapMs: 0 },
@@ -6048,9 +6078,15 @@ function buildFormatAndViewerScenarios() {
       setup: ({ context }) => stubGoogle(context, { tokenError: 'admin_policy_enforced' }),
       steps: [
         ...GOOGLE_PRIVATE_FILE_STEPS,
-        { click: '#data-sign-in-btn' },
+        {
+          run: async page => {
+            const [google] = await Promise.all([page.waitForEvent('popup'), page.click('#data-sign-in-btn')]);
+            await google.getByRole('button', { name: 'Continue to Google' }).click();
+          },
+        },
         { waitForText: '#data-sign-in-btn', text: 'Use another account' },
         { waitFor: '#data-sign-in-help' },
+        { run: page => page.mouse.move(4, 995) },
       ],
       shot: { mode: 'element', selector: '#data-address-block', padding: 8 },
       settle: SETTLE,
@@ -6085,6 +6121,7 @@ function buildFormatAndViewerScenarios() {
         { waitForText: '#data-sign-in-text', text: 'OneDrive files open after a sign-in.' },
         { waitForText: '#data-sign-in-btn', text: 'Sign in with Microsoft' },
         { run: page => page.waitForFunction(() => !document.getElementById('data-sign-in-btn')?.disabled) },
+        { run: page => page.mouse.move(4, 995) },
       ],
       shot: { mode: 'element', selector: '#data-address-block', padding: 8 },
       settle: SETTLE,
@@ -6123,7 +6160,7 @@ function buildFormatAndViewerScenarios() {
         + 'folder was opened.',
       dataset: 'pancreas',
       setup: async ({ context }) => {
-        for (const host of ['https://raw.githubusercontent.com/**', 'https://api.github.com/**', 'https://cdn.jsdelivr.net/**']) {
+        for (const host of ['https://raw.githubusercontent.com/**', 'https://cdn.jsdelivr.net/**']) {
           await context.route(host, route => route.fulfill({
             status: 404,
             contentType: 'text/plain',
@@ -6131,6 +6168,16 @@ function buildFormatAndViewerScenarios() {
             body: '404: Not Found',
           }));
         }
+        // GitHub's list of the repository, which has no datasets.json in any folder.
+        await context.route('https://api.github.com/**', route => route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          body: JSON.stringify({
+            tree: [{ path: 'README.md', type: 'blob' }, { path: 'annotations', type: 'tree' }],
+            truncated: false,
+          }),
+        }));
       },
       steps: [
         PANCREAS_READY,
@@ -6421,19 +6468,22 @@ async function startRViewer(urls) {
 }
 
 /** While `hold` is true the gated sample catalog answers nothing. */
-const SAMPLE_CATALOG_GATE = { hold: false };
+const SAMPLE_CATALOG_GATE = { holds: null };
+/** The pancreas sample's expression values: a run over the genes holds at its first gene. */
+const EXPRESSION_VALUES = path => /\/pancreas\.zarr\/X\/(?:data|indices)\/\d+$/.test(path);
 let gatedCatalogOrigin = null;
 
 /**
  * The sample catalog (`cellucid-datasets/anndata/`) on a host of this run
- * that stops answering while `SAMPLE_CATALOG_GATE.hold` is set: an analysis
- * started then holds at its first read, so its running state can be
- * photographed. Reset to answering for every scenario that asks for it.
+ * that does not answer for the paths of which `SAMPLE_CATALOG_GATE.holds`
+ * says so: an analysis started then holds at its first read of one, so its
+ * running state can be photographed. Reset to answering for every scenario
+ * that asks for it.
  *
  * @returns {Promise<string>}
  */
 async function gatedSampleCatalog() {
-  SAMPLE_CATALOG_GATE.hold = false;
+  SAMPLE_CATALOG_GATE.holds = null;
   if (gatedCatalogOrigin === null) {
     const { dirname, join, resolve } = await import('node:path');
     const { fileURLToPath } = await import('node:url');
@@ -6589,22 +6639,22 @@ function buildViewAndExportScenarios() {
       settle,
     },
 
-    // --------------------------------------------- 2D: picker and navigation
+    // ------------------------------------------------------- the line Map
     {
-      id: 'core-dimension-navigation-controls-2d',
+      id: 'core-map-line-2d',
       topic: 'web_app',
-      name: 'dimension-navigation-controls-2d',
+      name: 'map-line-2d',
       describes:
-        'The Navigation block reading Planar above the Compare views block '
-        + 'whose Shows picker reads UMAP · 2D: choosing a 2D embedding for a '
-        + 'view switched its navigation to Planar.',
+        'The line Map of Coloring & filtering for a dataset with a 2D and a 3D '
+        + 'UMAP: 2D is pressed, 3D stands beside it, and the picker under them '
+        + 'reads UMAP.',
       dataset: 'pancreas',
       steps: [
         PANCREAS_READY,
-        onlySections('#navigation-section', '#compare-views-section'),
+        onlySections('#coloring-filtering-section'),
         showMap(2),
       ],
-      shot: { mode: 'region', selectors: ['#navigation-controls', '#view-representation-select'], padding: 4 },
+      shot: { mode: 'element', selector: '#map-controls', padding: 6 },
       settle,
     },
 
@@ -6655,9 +6705,8 @@ function buildViewAndExportScenarios() {
         'The Camera path panel after two positions were saved: keyframes KF 1 '
         + 'and KF 2 with the KF 1 → KF 2 duration on auto, End with a return '
         + 'to the first keyframe, Set all with Apply, and Playback with Default '
-        + 'speed, Position interpolation Catmull-Rom spline, Rotation '
-        + 'interpolation SLERP (smooth), Easing Linear, Loop playback and '
-        + 'Autoplay.',
+        + 'speed on Slow, Path shape Smooth curve, Turning Smooth, Easing '
+        + 'Linear, Loop playback and Autoplay unchecked, and Captions checked.',
       dataset: 'pancreas',
       steps: [PANCREAS_READY, ...TWO_KEYFRAMES, NOTIFICATIONS_DRAINED],
       shot: { mode: 'element', selector: '#cinematic-camera-section', padding: 6 },
@@ -6850,7 +6899,7 @@ function buildViewAndExportScenarios() {
       topic: 'figure_export',
       name: 'framing',
       describes:
-        'The Framing group open: Figure width on its default, Double column '
+        'The Framing group open: Figure size on its default, Double column '
         + '· 183 mm, with its W box at 183 mm and the printed size under it '
         + '(183 mm wide · height from its plot), and Preview with its Show preview checkbox, '
         + 'above the Export button.',
@@ -7439,6 +7488,8 @@ function buildComputeScenarios() {
   /** An open result's diagnostic shown large (Expand), the expanded view drawn. */
   const expandResult = result => ({
     run: async page => {
+      // The expanded view would keep a message behind a button in its header.
+      await NOTIFICATIONS_DRAINED.run(page);
       await page.locator(`${RESULT(result)} .compute-diagnostic-expand`).click();
       await page.locator('.analysis-modal .js-plotly-plot').first().waitFor({ state: 'visible', timeout: 60_000 });
     },
@@ -7508,11 +7559,11 @@ function buildComputeScenarios() {
   ]);
   /**
    * Each population's cluster renamed after it, as a person names them from
-   * the Marker genes result. A cluster's match to a population is how high
-   * its top genes hold that population's markers, all of them (a marker
-   * shared by two populations, CST3 of monocytes and dendritic cells, does
-   * not name a cluster alone); the best matches are named first, each
-   * cluster and each population once.
+   * the Marker genes result: the one whose top genes hold the most of the
+   * population's markers (one shared by two populations, CST3 of monocytes
+   * and dendritic cells, does not name a cluster alone), and of several the
+   * one with the most cells. The surest matches are named first, each cluster
+   * and each population once.
    */
   const PBMC_NAMED = {
     run: async page => {
@@ -7525,14 +7576,22 @@ function buildComputeScenarios() {
         if (!ranked.has(group)) ranked.set(group, []);
         ranked.get(group).push(String(row[geneAt]));
       }
+      const cellsOf = new Map(await page.evaluate(async () => {
+        const cells = Array.from({ length: window._cellucidState.pointCount }, (_, cell) => cell);
+        const { columns: [leiden] } = (await window._cellucidActions.dispatch('cells.values', { cells, fields: [{ source: 'obs', key: 'leiden' }] })).outcome;
+        const counted = new Map();
+        for (const value of leiden.values) counted.set(String(value), (counted.get(String(value)) ?? 0) + 1);
+        return [...counted];
+      }));
       const matches = [];
       for (const [group, genes] of ranked) {
         for (const [population, markers] of PBMC_POPULATIONS) {
-          const match = markers.reduce((sum, gene) => sum + (genes.includes(gene) ? TOP - genes.indexOf(gene) : 0), 0) / markers.length;
-          if (match > 0) matches.push({ group, population, match });
+          const held = markers.filter(gene => genes.includes(gene)).length / markers.length;
+          if (held > 0) matches.push({ group, population, held, cells: cellsOf.get(group) });
         }
       }
-      matches.sort((one, other) => other.match - one.match);
+      if (matches.some(({ cells }) => cells === undefined)) throw new Error('A cluster of the Marker genes result holds no cell of leiden.');
+      matches.sort((one, other) => other.held - one.held || other.cells - one.cells);
       const [namedGroups, namedPopulations] = [new Set(), new Set()];
       for (const { group, population } of matches) {
         if (namedGroups.has(group) || namedPopulations.has(population)) continue;
@@ -7776,7 +7835,7 @@ function buildComputeScenarios() {
         onlySections('#page-analysis-section'),
         openRow('prepare'),
         chooseIn('prepare', 'Method', 'pca'),
-        statusSays('prepare', /about/),
+        statusSays('prepare', /(~|up to |from )\d/),
         ...AT_REST,
       ],
       shot: { mode: 'element', selector: '.analysis-mode[data-mode="prepare"]', padding: 6 },
@@ -7978,6 +8037,8 @@ function buildComputeScenarios() {
         chooseIn('trajectory', 'Terminal states: field', 'clusters'),
         {
           run: async page => {
+            // The form at the top of the sidebar: the list opens under its picker, clear of the Root above it.
+            await scrollAnalysisModeToTop(page, 'trajectory');
             await page.locator('#analysis-panel-trajectory [data-option="terminal_states"] .group-picker-toggle').click();
             for (const end of ENDOCRINE) await page.getByRole('checkbox', { name: new RegExp(`^${end}\\b`) }).check();
           },

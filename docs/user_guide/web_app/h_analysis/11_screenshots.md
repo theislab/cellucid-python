@@ -43,7 +43,7 @@ Making a page takes two actions, and **both are required**:
    picked up at once. The panel now reads `Step 1: 262 cells`.
 
 ```{figure} ../../../_static/screenshots/analysis/life-01-confirm-a-selection.png
-:alt: The Highlighting panel with the Annotation tool chosen and a pending step reading "Step 1: 262 cells" with Confirm, undo, redo and Cancel, above Page 1, which still holds no cells. The pointer is on Confirm.
+:alt: The Highlighting panel with the Same category tool chosen and a pending step reading "Step 1: 262 cells" with Confirm, undo, redo and Cancel, above Page 1, which still holds no cells. The pointer is on Confirm.
 :width: 532px
 
 A selection is a **pending step** until you confirm it. Note that `Page 1` still
@@ -71,17 +71,16 @@ to run a two-group comparison without selecting anything else.
 
 ## Step 2 — Choose a mode
 
-Open the **Analysis** section. It lists its modes in three groups (Genes, Cells,
-Explore), all collapsed. Opening one closes the others, so exactly one mode is
-active at a time.
+Open the **Analysis** section. It lists its modes in three groups (Genes,
+Cells, Explore), all collapsed, and the computations in a fourth, Compute.
+Opening one closes the others, so exactly one mode is active at a time.
 
 ```{figure} ../../../_static/screenshots/analysis/analysis-panel-modes.png
-:alt: The Analysis panel with every analysis collapsed, in three groups: Genes (Marker genes, Differential expression, Dot plot, Gene signature), Cells (Composition) and Explore (Quick, Detailed, Correlation); each row carries a chevron, an (i) and a copy-window button.
+:alt: The Analysis panel with every analysis collapsed, in four groups: Genes (Marker genes, Differential expression, Enrichment, Compare results, Dot plot, Gene signature), Cells (Samples, Composition, Clones, Communication, Genome heatmap), Explore (Quick, Detailed, Correlation) and Compute (thirteen rows, from Prepare to Computed); each row carries a chevron and an (i), and the rows of the first three groups a copy-window button.
 :width: 532px
 
-The modes. Each row carries a **copy** button, which undocks that mode into a
-floating window, and a chevron, which opens it in place. The picture is older
-than some of the modes; the table below has them all.
+The modes, above the rows of **Compute**. Each mode carries a **copy** button,
+which undocks it into a floating window, and a chevron, which opens it in place.
 ```
 
 | Mode | Runs | Needs | Answers |
@@ -171,7 +170,7 @@ When the run finishes, a small volcano plot appears below the form, with an
 **Expand** button under it.
 
 ```{figure} ../../../_static/screenshots/analysis/de-sidebar-result.png
-:alt: The sidebar result of a differential expression run: a small volcano plot with the genes up in Page 1 in red on the right, those down in blue on the left and the rest gray, one of its gene labels shown, and the Expand button below it under the pointer.
+:alt: The sidebar result of a differential expression run: a small volcano plot with the genes up in Page 1 in red on the right, those down in blue on the left and the rest gray, two of its genes named, and the Expand button below it under the pointer.
 :width: 440px
 
 The sidebar preview is a **glance**, not a workspace. At 224 pixels wide the plot
@@ -197,7 +196,7 @@ view with `Enter` or `Space`.
 ## Step 6 — Open the full view
 
 ```{figure} ../../../_static/screenshots/analysis/de-volcano-expanded.png
-:alt: A large modal headed Differential expression: Page 1 vs Rest of Page 1: a volcano plot with seven labeled genes stacked above the up-regulated points ("7 of 15 gene labels shown") over a legend counting the genes up, down and not significant, an Export row of PNG, SVG and CSV buttons above the Plot options on the right, a Summary statistics table bottom-left, and a Statistical analysis table of the top genes bottom-right.
+:alt: A large modal headed Differential expression: Page 1 vs Rest of Page 1: a volcano plot with six of its genes named ("6 of 15 gene names fit") over a legend reading Up (303), Down (411) and Not significant (3,039), an Export row of PNG, SVG, PDF and CSV buttons above the Plot options on the right, a Summary statistics table bottom-left, and a Statistical analysis table of the top genes bottom-right.
 :width: 1440px
 
 The expanded view has four regions: the **plot**, the **options** column (which
@@ -218,7 +217,7 @@ everything else is gray. The dashed lines are the filters themselves.
 
 ```{figure} ../../../_static/screenshots/analysis/de-fdr-denominator.png
 :alt: The statistics table of an expanded differential expression result: Genes tested, Not tested, Significant at the adjusted-p and |log2FC| thresholds, Up in A, Down in A, the p-value convention, Multiple testing (Benjamini-Hochberg), the expression matrix and the fold change.
-:width: 850px
+:width: 1382px
 
 The multiple-testing correction is applied over **genes tested**, not over the
 size of the gene panel. Both numbers are shown so the false-discovery rate can be
@@ -263,7 +262,7 @@ Change **Min |log2FC|** and compare.
 :::{grid-item}
 ```{figure} ../../../_static/screenshots/analysis/volcano-threshold-a.png
 :alt: A volcano plot at a log2 fold-change threshold of 0.5, with broad red and blue clouds of colored points either side of a narrow gray band, and a legend below the axis title counting each color.
-:width: 1192px
+:width: 1440px
 
 **|log₂FC| ≥ 0.5** — a permissive cutoff. 914 genes are called: 412 up and
 502 down.
@@ -273,7 +272,7 @@ Change **Min |log2FC|** and compare.
 :::{grid-item}
 ```{figure} ../../../_static/screenshots/analysis/volcano-threshold-b.png
 :alt: The same volcano plot at a log2 fold-change threshold of 3, with the threshold lines pushed far apart and almost every point now gray, and a legend below the axis title counting each color.
-:width: 1192px
+:width: 1440px
 
 **|log₂FC| ≥ 3** — a strict cutoff. The same run now reports 197 significant
 genes instead of 914, all but 2 of them downregulated.
@@ -304,7 +303,7 @@ The **Export:** row sits at the top of the options column, in the expanded view
 only.
 
 ```{figure} ../../../_static/screenshots/analysis/export-toolbar.png
-:alt: The export row of an expanded analysis result: an Export label followed by its buttons, PNG, SVG and CSV among them.
+:alt: The export row of an expanded analysis result: an Export label followed by PNG, SVG, PDF and CSV buttons.
 :width: 438px
 
 The same formats in every mode: **PNG**, **SVG**, **PDF**, **CSV**.

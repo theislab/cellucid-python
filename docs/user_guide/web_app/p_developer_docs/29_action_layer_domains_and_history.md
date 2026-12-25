@@ -727,7 +727,11 @@ superseded choice are quiet (`isQuietFailure`) and resolve `null`.
 `createLatestDispatch(type)` is for a drag: while one dispatch runs, newer
 values replace each other and the last is dispatched next, so a fast drag
 never queues one step per frame, and the action's `coalesce` makes the drag one
-step.
+step. A control that chooses among what is shown (a page, a step, a coloring)
+uses `dispatchChoice(type, params, shown, dispatch)`: a choice is shown only once
+the actions before it are done, so until then a press goes by what was asked for
+last (`askedLast` of the dispatcher), not by what is still shown. A control that
+turns to the next value goes on from `askedValues(type, of)`.
 
 ### Observed changes
 

@@ -55,7 +55,7 @@ For a categorical field (clusters, sample, batch, etc.):
   **Hide all** hides them with every category and **Show all** shows them again.
 
 ```{figure} ../../../_static/screenshots/filtering/type-category-visibility.png
-:alt: The categorical legend for clusters: Show all and Hide all above eight rows, three of them (Ductal, Ngn3 high EP, Ngn3 low EP) unchecked and reading 0 of their cell counts, each row carrying a color swatch, a label, a cell count, a rename pencil and a delete bin.
+:alt: The categorical legend for clusters: Show all, Hide all, Palette and Order above eight rows of a checkbox, a color swatch and a label, three of them (Ductal, Ngn3 low EP, Ngn3 high EP) unchecked; the Ductal row, under the pointer, reads 0 / 916 cells beside its rename pencil and delete bin.
 :width: 488px
 
 Three categories hidden. Note what a hidden row keeps: its swatch position, its
@@ -212,7 +212,7 @@ the cells it took, and its name keeps the units it was made in
 `Ins1 · log1p(norm.) 0.5 – 2.1`).
 
 ```{figure} ../../../_static/screenshots/filtering/window-gene-range-active.png
-:alt: The whole window colored by the gene Ins1 with the Minimum raised to 37.6, so only the cells at or above it are drawn, and the Filters block reading Showing 179 of 3,696 cells above an Ins1: 37.6 – 1255 row.
+:alt: The whole window colored by the gene Ins1 with the Minimum raised to 1.23, so only the cells at or above it are drawn, and the Filters block reading Showing 329 of 3,696 cells above the row Ins1: from 1.23.
 :width: 1440px
 
 Colored by `Ins1`, its range filter is listed and hides every cell outside

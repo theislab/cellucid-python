@@ -502,7 +502,7 @@ never shown: the read fails saying the kept copy is damaged, the copy is
 removed, and opening the file again reads it again.
 
 ```{figure} ../../../_static/screenshots/data_loading/rds-dataset-box.png
-:alt: The Dataset box after a Seurat object saved with saveRDS() was opened: its cells and genes, "R object (.rds) · this computer", the line "Read whole once (it cannot be read in parts), kept in this browser's storage for next time", and Details open with Read (whole, once, from start to end, nothing uploaded), Kept (the origin-private file system until it is cleared), Read in parts (a Cellucid-ready AnnData) and what it holds.
+:alt: The Dataset box after a Seurat object saved with saveRDS() was opened: its cells and genes, "R object (.rds) · this computer", the line "Read whole once (it cannot be read in parts), kept in this browser's storage for next time", and Details open with Read (whole, once, from start to end, nothing uploaded), Kept (the origin-private file system until it is removed), Read in parts (a Cellucid-ready AnnData) and what it holds.
 :width: 488px
 
 A Seurat object saved with `saveRDS()` and opened from this computer, with

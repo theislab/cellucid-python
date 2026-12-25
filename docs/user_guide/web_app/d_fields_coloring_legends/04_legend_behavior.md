@@ -48,7 +48,7 @@ In voting mode a row is two lines (the name, then its consensus and highlight
 button), and its count stays beside them.
 
 ```{figure} ../../../_static/screenshots/web_app/legend-categorical-clusters.png
-:alt: The categorical legend for clusters: the Show all and Hide all buttons above eight rows, each holding a checkbox, a color swatch, a label, a cell count, a rename pencil and a delete bin.
+:alt: The categorical legend for clusters: Show all, Hide all and Palette above eight rows, each holding a checkbox, a color swatch and a label; the Ductal row, under the pointer, also shows its 916 cells, a rename pencil and a delete bin.
 :width: 488px
 
 One row, read left to right, the pointer over it: **checkbox · swatch ·
@@ -97,7 +97,7 @@ so: *Counted on the 240 of 1,200 cells open.*
 ({doc}`../b_data_loading/21_subsampled_loading`).
 
 ```{figure} ../../../_static/screenshots/filtering/legend-category-unavailable.png
-:alt: The clusters legend under a narrow S_score range filter: Alpha, Ductal, Ngn3 high EP and Ngn3 low EP stay ticked with small counts, while Beta, Delta, Epsilon and Pre-endocrine are grayed out with disabled checkboxes and read 0 cells.
+:alt: The clusters legend under a narrow S_score range filter: Alpha, Ductal, Ngn3 high EP and Ngn3 low EP stay ticked, while Beta, Delta, Epsilon and Pre-endocrine are grayed out with disabled checkboxes; the Beta row, under the pointer, reads 0 cells.
 :width: 488px
 
 Four rows with nothing left are disabled; the one under the pointer reads

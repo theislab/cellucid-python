@@ -32,8 +32,8 @@ The same panel in the dark theme.
 ```
 
 ```{figure} ../../../_static/screenshots/data_loading/choose-local-data-control.png
-:alt: Close-up of File or folder: the full-width Open… button with its menu open, showing File… (AnnData, Seurat/SCE .rds/.rda, Loom, 10x .h5, .h5mu) and Folder… (Zarr, 10x outs, MatrixMarket), with the pointer on File….
-:width: 496px
+:alt: Close-up of File or folder: the full-width Open… button with its menu open, showing File… (AnnData, Seurat/SCE .rds/.rda, Loom, 10x .h5, .h5mu) and Folder… (Zarr, 10x outs, Xenium, MatrixMarket), with the pointer on File….
+:width: 488px
 
 **Open…** under **File or folder**, with its menu open. **File…** opens a
 single-file chooser for every file format Cellucid reads; **Folder…** opens a
@@ -80,7 +80,7 @@ A Zarr ZIP (`.zarr.zip`) opened from this computer, with **Details** open.
 ```
 
 ```{figure} ../../../_static/screenshots/data_loading/rds-dataset-box.png
-:alt: The Dataset box after a Seurat object saved with saveRDS() was opened: its cells and genes, "R object (.rds) · this computer", the line "Read whole once (it cannot be read in parts), kept in this browser's storage for next time", and Details open with Read (whole, once, from start to end, nothing uploaded), Kept (the origin-private file system until it is cleared), Read in parts (a Cellucid-ready AnnData) and what it holds.
+:alt: The Dataset box after a Seurat object saved with saveRDS() was opened: its cells and genes, "R object (.rds) · this computer", the line "Read whole once (it cannot be read in parts), kept in this browser's storage for next time", and Details open with Read (whole, once, from start to end, nothing uploaded), Kept (the origin-private file system until it is removed), Read in parts (a Cellucid-ready AnnData) and what it holds.
 :width: 488px
 
 A Seurat object saved with `saveRDS()`. An R file has no random access, so it
@@ -153,22 +153,22 @@ Each capture below is the notification Cellucid actually raised for that exact
 input, taken from the running application.
 
 ```{figure} ../../../_static/screenshots/data_loading/fail-h5ad-wrong-file.png
-:alt: A Cellucid notification reading "The selected file is not a valid HDF5 file, so it cannot be an AnnData (.h5ad) file. Save it again with anndata…", with a dismiss button at its right.
-:width: 760px
+:alt: The failed job Opening not-really.h5ad with its (i) open: "The selected file is not a valid HDF5 file, so it cannot be an AnnData (.h5ad) file. Save it again with anndata…", then the step it failed at and the details.
+:width: 652px
 
 A CSV renamed to `.h5ad`. The leading bytes are checked, not the extension.
 ```
 
 ```{figure} ../../../_static/screenshots/data_loading/fail-remote-server-unreachable.png
-:alt: A Cellucid notification saying the Cellucid server could not be reached because nothing readable came back, that the connection may have failed or the address may not hold Cellucid data, and what to check.
-:width: 760px
+:alt: The failed job of opening a server address with its (i) open: the Cellucid server could not be reached because nothing readable came back, the connection may have failed or the address may not hold Cellucid data, and what to check.
+:width: 652px
 
 A server address with nothing listening behind it.
 ```
 
 ```{figure} ../../../_static/screenshots/data_loading/fail-github-catalog-not-found.png
-:alt: A Cellucid notification saying the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
-:width: 760px
+:alt: The failed job Opening theislab/cellucid-annotation with its (i) open: the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
+:width: 664px
 
 A GitHub path pointing at a repository rather than at its catalog folder: the
 folder holds no `datasets.json`.

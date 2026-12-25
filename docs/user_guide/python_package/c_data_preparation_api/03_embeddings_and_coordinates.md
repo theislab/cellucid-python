@@ -78,12 +78,12 @@ The choice is written to `uns['cellucid']['defaults']['embedding2d']` (and
 `embedding1d`/`embedding3d`). The user can switch to any other array in the
 viewer; this sets only what it opens on.
 
-```{figure} ../../../_static/screenshots/web_app/dimension-navigation-controls-2d.png
-:alt: The Navigation block reading Planar above the Compare views block whose Shows picker reads UMAP · 2D: choosing a 2D embedding for a view switched its navigation to Planar.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/map-line-2d.png
+:alt: The line Map of Coloring & filtering for a dataset with a 2D and a 3D UMAP: 2D is pressed, 3D stands beside it, and the picker under them reads UMAP.
+:width: 488px
 
-Showing a 2D embedding in a view switches that view's navigation to
-**Planar**; a mode you choose for the view yourself stays as you set it.
+Where the user switches: the line **Map** of **Coloring & filtering**. *2D* and
+*3D* change the dimension; the picker lists the embeddings the views can show.
 ```
 
 Related UI docs:

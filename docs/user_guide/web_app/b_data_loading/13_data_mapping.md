@@ -223,14 +223,14 @@ collapsed, so the plot is never covered as the file opens.
 
 ```{figure} ../../../_static/screenshots/data_loading/best-guess-notification.png
 :alt: A Cellucid notification reading "This file has no default UMAP (X_umap_1d, X_umap_2d, X_umap_3d, X_umap, X_UMAP, X_wnn.umap or X_ref.umap). Showing 'X_pca' as 2D. Change it under Session › Data mapping.", with a Show button under the text and a dismiss button at its right.
-:width: 760px
+:width: 744px
 
 An `.h5ad` whose only `obsm` array is `X_pca`: the notification names every
 key the default rule looks for, what is shown instead, and where to change it.
 ```
 
 ```{figure} ../../../_static/screenshots/data_loading/best-guess-show-checklist.png
-:alt: The Data mapping group after Show on the best-guess notification: Embeddings open and summarized as 1 on · PCA 2D · guessed, its one row, PCA in 2D, on and marked Default and guessed, above the collapsed Genes, Neighbor graph, Latent space and Vector fields groups and the Revert and Apply buttons.
+:alt: The Data mapping group after Show on the best-guess notification: Embeddings open with its one row, PCA in 2D, on and marked Default and guessed, above the collapsed Genes, Expression values, Neighbor graph, Latent space and Vector fields groups and the Revert and Apply buttons.
 :width: 496px
 
 **Show** opens **Data mapping › Embeddings** on the guess: `PCA` in 2D, on,

@@ -161,7 +161,7 @@ and the same object is what regenerates the image a year later.
 | --- | --- |
 | ``query: urls => ({...})`` | launch parameters; may be ``async`` (a ``?data=`` link to a host the scenario starts) |
 | ``setup: ({ context, page, urls }) => {}`` | routes and init scripts installed before navigation (the annotation mock, provider stubs) |
-| ``servedAs: 'http://127.0.0.1:8765'`` | show the app under that origin, answered by this run's server through a route; Google and Microsoft sign-in exist only on the origins they registered |
+| ``servedAs: 'http://127.0.0.1:8765'`` | show the app under that origin, answered by this run's server in every window; Google and Microsoft sign-in exist only on the origins they registered |
 | ``entry: async urls => address`` | open an address a product printed (the Viewer URL of ``cellucid serve``, of a Python ``AnnDataViewer``, of ``cellucid_view()``) instead of the app with its sample catalog |
 | ``ordinaryVisit: true`` | open the site with no address of its own, as a person does the first time: it begins with the empty viewer, whose samples are this run's catalog |
 | ``awaitStartup: false`` | do not wait for startup: the subject is a startup still under way (the opening panel) |
@@ -187,7 +187,8 @@ and the same object is what regenerates the image a year later.
   one is busy), never on one the system hands out, so a port printed in an
   image is the same on every run and ``check`` can compare the bytes.
 - ``serveFolder()`` is a loopback host with CORS, HEAD and single ranges; it
-  can stall at a byte offset (the opening panel part-way), hold every request
+  can send one byte at a time from an offset on (the opening panel part-way,
+  its host never silent), hold every request
   while a gate is set (a differential expression held at its first read), and
   answer named paths itself.
 - ``webBuildOrigin()`` serves the web repository as a web build, with an
@@ -209,13 +210,18 @@ and the same object is what regenerates the image a year later.
 - ``{ mode: 'region', selectors: [...], padding }`` — crop to the union of
   several, for a control group that spans siblings.
 
+The padding ends where a neighbour's text or control begins, and at the lower
+edge of a menu that lies over one, so no crop shows a slice of what is beside
+its subject.
+
 **A crop is always a selector, never a pixel box.** The rectangle is read at
 capture time, so a control that moves takes its crop with it. The failure mode
 of a hand-tuned box — silently framing the wrong thing after a layout change —
 cannot happen.
 
 **The crop is read once its layout is final.** A subject not wholly in the
-viewport is first scrolled into it, the least distance that shows it whole.
+viewport is first scrolled into it, the least distance that shows it whole with
+its padding.
 The rectangle is then read only when no CSS transition is running and it is
 the same on two reads a two-frame turn apart (a menu placed above the page, a
 panel that draws again after a `ResizeObserver` fires). A subject that still
@@ -231,7 +237,8 @@ again, and a subject that moved or left in the meantime fails the capture.
 The tool performs a **real** ``page.hover()`` at that point and *then* draws the
 arrow there. The crop grows, within the viewport, to hold the whole arrow (and
 the ring of a press), so a pointer on a button at the edge of a panel is never
-cut in half; the rest of the crop is still named by its selectors. The arrow
+cut in half; the rest of the crop is still named by its selectors. A crop grown
+downwards so ends on a whole line: the last one shows whole, or not at all. The arrow
 and the rings are drawn in the top layer (a manual popover shown last), so they
 are drawn over a modal dialog too. Both, or neither: an arrow floating over an idle button is worse
 than no arrow, because it shows an interaction state the app never entered.

@@ -327,7 +327,7 @@ check yourself, because you can see both the control and its effect:
 :alt: The same controls changed: Shader quality Light, Level of detail (LOD) checked with Force LOD level at 4, and Frustum culling checked.
 :width: 496px
 
-Four sidebar controls set to non-default values before the session was shared.
+Four sidebar controls set to non-default values before the session was saved.
 ```
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-08-renderer-controls-restored.png

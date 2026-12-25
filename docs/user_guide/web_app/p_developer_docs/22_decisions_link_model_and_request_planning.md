@@ -752,8 +752,10 @@ ever:
   date it started with) where the host serves ranges, so a drop on an
   unsteady link never starts a large compressed copy over; only from a host
   that ignores ranges or content-codes the file is it downloaded again from
-  its start, for as long as a request would be asked again. Each repeat is
-  said in the Transfers log.
+  its start, for as long as a request would be asked again. The opening then
+  starts its count over too (`startOver`): its bar, its speed and the time left
+  are of the download under way, and the Transfers log keeps the sum of what
+  the network brought. Each repeat is said in the Transfers log.
 - Each repeat is reported to the transfer log while it happens (`retrying`,
   naming the URL; the console's `[cellucid:transfer]` warning; the Dataset
   box's one "Retrying a read" notification, closed when bytes arrive again),

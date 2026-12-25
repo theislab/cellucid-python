@@ -84,7 +84,7 @@ those cells are the ones the column does not measure.
 - Hovering the row shows the tooltip `No cells available in this category after other filters`.
 
 ```{figure} ../../../_static/screenshots/filtering/legend-category-unavailable.png
-:alt: The clusters legend under a narrow S_score range filter: Alpha, Ductal, Ngn3 high EP and Ngn3 low EP stay ticked with small counts, while Beta, Delta, Epsilon and Pre-endocrine are grayed out with disabled checkboxes and read 0 cells.
+:alt: The clusters legend under a narrow S_score range filter: Alpha, Ductal, Ngn3 high EP and Ngn3 low EP stay ticked, while Beta, Delta, Epsilon and Pre-endocrine are grayed out with disabled checkboxes; the Beta row, under the pointer, reads 0 cells.
 :width: 488px
 
 Four categories with nothing left in them, under a narrow `S_score` range

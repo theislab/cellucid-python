@@ -7,7 +7,7 @@ This page is a **symptom → diagnosis → fix** guide for filtering issues.
 ## Quick triage checklist (do this first)
 
 ```{figure} ../../../_static/screenshots/filtering/active-filters-three-rows.png
-:alt: The Filters block reading Showing 768 of 3,696 cells above three rows of different kinds: S_score: -0.146 – 1.… and clusters: hiding Du…, each cut off with an ellipsis and followed by the cell count 768, and clusters: outlier ≤ 95% with no count.
+:alt: The Filters block reading Showing 768 of 3,696 cells above three rows of different kinds: S_score: from -0.146 and … hiding Ductal, Ep…, cut off with an ellipsis, each followed by the cell count 768, and clusters: outlier ≤ 95% with no count.
 :width: 496px
 
 This is the block every answer on this page starts from. Scroll to the bottom

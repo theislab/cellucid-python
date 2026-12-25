@@ -221,7 +221,7 @@ Fix:
 ## Interface reference
 
 ```{figure} ../../../_static/screenshots/analysis/quick-insights.png
-:alt: The Quick panel for Page 1, 262 cells: a Composition section with a bar for clusters_coarse and one for clusters, each a single Ngn3 low EP segment named beneath at 100.0%, a Statistics section with the mean, median and standard deviation of S_score and G2M_score, and the collapsed Page selection.
+:alt: The Quick panel for Page 1, 262 cells: a Composition section with a bar for clusters_coarse and one for clusters, each a single Ngn3 low EP segment named beneath at 100.0%, a Statistics section with the mean, median and standard deviation of S_score and G2M_score, and the collapsed Pages.
 :width: 488px
 
 Quick opens with no configuration at all. **Composition** draws one stacked bar

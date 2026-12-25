@@ -77,15 +77,13 @@ instead of answering a question ({doc}`14_compute_methods`):
   {doc}`14_compute_methods` lists each family's methods.
 
 ```{figure} ../../../_static/screenshots/analysis/analysis-panel-modes.png
-:alt: The Analysis panel with every analysis collapsed, in three groups: Genes (Marker genes, Differential expression, Dot plot, Gene signature), Cells (Composition) and Explore (Quick, Detailed, Correlation); each row carries a chevron, an (i) and a copy-window button.
+:alt: The Analysis panel with every analysis collapsed, in four groups: Genes (Marker genes, Differential expression, Enrichment, Compare results, Dot plot, Gene signature), Cells (Samples, Composition, Clones, Communication, Genome heatmap), Explore (Quick, Detailed, Correlation) and Compute (thirteen rows, from Prepare to Computed); each row carries a chevron and an (i), and the rows of the first three groups a copy-window button.
 :width: 532px
 
 Every analysis, collapsed. Each row shows its name, an (i) that says what it
 does, a **copy** button that opens it in a floating window, and a chevron that
-opens it in place. (The picture shows the three groups of analyses, taken
-before Enrichment was added under Differential expression; the Compute group
-stands below them, and its rows have no copy button: a computation has no
-floating window.)
+opens it in place. The rows of **Compute** have no copy button: a computation
+has no floating window.
 ```
 
 ```{figure} ../../../_static/screenshots/analysis/compute-rows-trajectory.png
@@ -128,7 +126,7 @@ programs Compute found, which you run yourself.
 
 :::{grid-item}
 ```{figure} ../../../_static/screenshots/analysis/autorun-vs-run-a.png
-:alt: The Detailed panel holding a finished result — Variable set to Categorical obs then cell_type, two pages selected, Bar plot chosen and a grouped bar plot drawn beneath — with no Run button anywhere in the panel.
+:alt: The Detailed panel holding a finished result — Variable set to Categorical fields then cell_type, two pages selected, Bar plot chosen and a grouped bar plot drawn beneath — with no Run button anywhere in the panel.
 :width: 488px
 
 **Auto-run** (Detailed). The result sits directly under the controls. Change a
@@ -583,7 +581,7 @@ narrower one, or a window that is higher than wide, they stand side by side unde
 the plot.
 
 ```{figure} ../../../_static/screenshots/analysis/detailed-expanded.png
-:alt: The expanded Detailed modal headed Detailed analysis: cell_type with a grouped bar plot top-left whose horizontal axis prints five of the eight category names, an Export row and Plot options column on the right, a Summary statistics table bottom-left, and a Statistical analysis panel bottom-right holding a chi-squared card reading N/A, with a pointer on the CSV button.
+:alt: The expanded Detailed modal headed Detailed analysis: cell_type with a grouped bar plot top-left whose horizontal axis prints all eight category names, an Export row and Plot options column on the right, a Summary statistics table bottom-left, and a Statistical analysis panel bottom-right holding a chi-squared card reading N/A, with a pointer on the CSV button.
 :width: 1440px
 
 The four-region expanded layout, here for **Detailed**. Every mode with an Expand

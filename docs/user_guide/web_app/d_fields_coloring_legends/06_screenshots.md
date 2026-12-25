@@ -10,7 +10,7 @@ pixel ratio. Each names the scenario in
 ## Choosing a field
 
 ```{figure} ../../../_static/screenshots/web_app/field-selectors-three-routes.png
-:alt: The Color by heading with its (i), above the three field selectors stacked in order — Categorical obs holding clusters, Continuous obs holding None, and an empty Gene expression search box — the Categorical obs row followed by six small icon buttons, the Continuous obs row by five and the gene row by four, with the pointer pressing the first selector.
+:alt: The Color by heading with its (i), above the three field selectors stacked in order — Categorical fields holding clusters, Numeric fields holding None, and an empty Gene expression search box — the Categorical fields row followed by five small icon buttons, the Numeric fields row by five and the gene row by four, with the pointer pressing the first selector.
 :width: 504px
 
 The three selectors and their per-field actions. Scenario
@@ -38,7 +38,7 @@ The empty state, which names this dataset's own published gene count. Scenario
 ## The two legends
 
 ```{figure} ../../../_static/screenshots/web_app/legend-categorical-clusters.png
-:alt: The categorical legend for clusters: the Show all and Hide all buttons above eight rows, each holding a checkbox, a color swatch, a label, a cell count, a rename pencil and a delete bin.
+:alt: The categorical legend for clusters: Show all, Hide all and Palette above eight rows, each holding a checkbox, a color swatch and a label; the Ductal row, under the pointer, also shows its 916 cells, a rename pencil and a delete bin.
 :width: 488px
 
 Categorical. Scenario `fields-legend-categorical`.

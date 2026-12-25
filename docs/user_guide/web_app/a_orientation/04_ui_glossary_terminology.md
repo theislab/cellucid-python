@@ -434,7 +434,7 @@ The two legends look nothing alike, and telling them apart at a glance is the
 fastest way to know what kind of field you are looking at:
 
 ```{figure} ../../../_static/screenshots/web_app/legend-categorical-clusters.png
-:alt: The categorical legend for clusters: the Show all and Hide all buttons above eight rows, each holding a checkbox, a color swatch, a label, a cell count, a rename pencil and a delete bin.
+:alt: The categorical legend for clusters: Show all, Hide all and Palette above eight rows, each holding a checkbox, a color swatch and a label; the Ductal row, under the pointer, also shows its 916 cells, a rename pencil and a delete bin.
 :width: 488px
 
 **Categorical legend** — checkboxes and swatches.

@@ -921,7 +921,7 @@ Inside **Annotated columns**, after you select a column that is already annotata
 - **Reset** (discard local edits)
 
 ```{figure} ../../../_static/screenshots/community_annotation/lifecycle-07-manage-annotation.png
-:alt: Annotated columns open in the Community annotation panel: the Categorical obs picker on the voting column clusters with Add, Remove and Close, and its consensus settings with a Threshold slider and a Min annotators field.
+:alt: Annotated columns open in the Community annotation panel: the Categorical fields picker on the voting column clusters with Add, Remove and Close, and its consensus settings with a Threshold slider and a Min annotators field.
 :width: 504px
 
 **Consensus settings** appear only once you select a column that is

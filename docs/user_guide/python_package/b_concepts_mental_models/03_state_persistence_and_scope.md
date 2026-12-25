@@ -175,7 +175,7 @@ See: {doc}`../../web_app/l_sessions_sharing/14_bring_your_work_back`.
 ## Screenshot: where Save… and Open… live in the web app
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-01-session-controls.png
-:alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Share… and Load…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
+:alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Save… and Open…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
 :width: 540px
 
 The **State** section of the sidebar keeps **Save…** and **Open…** under **Session**, above the history they write and read.

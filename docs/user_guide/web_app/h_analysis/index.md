@@ -98,13 +98,13 @@ where it starts.
 ## Interface reference
 
 ```{figure} ../../../_static/screenshots/analysis/analysis-panel-modes.png
-:alt: The Analysis panel with every analysis collapsed, in three groups: Genes (Marker genes, Differential expression, Dot plot, Gene signature), Cells (Composition) and Explore (Quick, Detailed, Correlation); each row carries a chevron, an (i) and a copy-window button.
+:alt: The Analysis panel with every analysis collapsed, in four groups: Genes (Marker genes, Differential expression, Enrichment, Compare results, Dot plot, Gene signature), Cells (Samples, Composition, Clones, Communication, Genome heatmap), Explore (Quick, Detailed, Correlation) and Compute (thirteen rows, from Prepare to Computed); each row carries a chevron and an (i), and the rows of the first three groups a copy-window button.
 :width: 532px
 
 The Analysis panel shows its analyses in three groups, each analysis with its own
-validated inputs and result area. The icon on each row undocks that mode into a floating window;
-the chevron opens it in place. (The picture was taken before Enrichment was
-added: its row stands under Differential expression.)
+validated inputs and result area, and the computations under them in **Compute**.
+The icon on the row of an analysis undocks it into a floating window; the chevron
+opens it in place.
 ```
 
 ---

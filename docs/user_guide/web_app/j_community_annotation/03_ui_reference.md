@@ -108,7 +108,7 @@ Notes:
 :alt: Step 1 of 4 of the GitHub sync wizard: a header showing the dataset with GitHub and Repo both not connected, the four steps Sign in, Install app, Choose repository and Sync with Sign in current, the line "Cellucid gets no repository access until you install its GitHub App on repositories you choose.", and a Continue with GitHub button.
 :width: 1040px
 
-Step 1 of 4. The four step names stay visible down the left, and the header
+Step 1 of 4. The four step names stay visible across the dialog, and the header
 tracks the dataset, the GitHub identity, and the bound repository throughout.
 ```
 
@@ -386,7 +386,7 @@ Per-column **Consensus settings** (shown only when the column is annotatable):
 Remember: config changes become shared only after the author clicks **Publish** in the GitHub sync modal.
 
 ```{figure} ../../../_static/screenshots/community_annotation/lifecycle-07-manage-annotation.png
-:alt: Annotated columns open in the Community annotation panel: the Categorical obs picker on the voting column clusters with Add, Remove and Close, and its consensus settings with a Threshold slider and a Min annotators field.
+:alt: Annotated columns open in the Community annotation panel: the Categorical fields picker on the voting column clusters with Add, Remove and Close, and its consensus settings with a Threshold slider and a Min annotators field.
 :width: 504px
 
 **Annotated columns** with a column already annotatable, so the per-column
@@ -399,7 +399,7 @@ The defaults, for a column with no explicit settings, are **1** minimum
 annotator and a **0.5** threshold.
 
 ```{figure} ../../../_static/screenshots/community_annotation/lifecycle-08-votable-badge.png
-:alt: The Categorical obs select holding clusters, the word voting beside its label, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
+:alt: The Categorical fields select holding clusters, the word voting beside its label, which marks a column open for voting, and the legend beneath it: each category with its consensus label (Beta cell under Beta, a dash under the others) and its up and down vote counts.
 :width: 496px
 
 While a column that is open for annotation is chosen, **voting** stands beside
@@ -531,7 +531,7 @@ participation to compute one.
 
 One card, with every element named below present: label, `net` score, the three
 evidence rows, the vote buttons, the owner-only actions, the attribution line,
-and the comment box with its character counter.
+and the comment box, which counts the characters once you type.
 ```
 
 Each suggestion card shows:
@@ -712,6 +712,13 @@ This section is organized by “what you’re trying to do”. Always start by c
 - What Publish does: it pulls (your file on GitHub and what is here are
   merged), then publishes once more, by itself; an agent's publication does
   the same. Cellucid never replaces a remote file it has not read.
+
+#### Publish pulls first
+
+- Cause: you are an author, and this browser has not pulled this repository
+  yet, so it does not know the repository's settings.
+- What Publish does: it pulls, then publishes, by itself. The repository's
+  columns, settings and merges stay as they are.
 
 #### “Others are publishing at the same moment; trying again…”
 

@@ -208,7 +208,7 @@ any named save: a result of **Compute** this browser does not have is
 computed again, on the same cells.
 
 ```{figure} ../../../_static/screenshots/state_history/saved-states-dialog.png
-:alt: The Load dialog: under Saved in this browser, a state saved under the name "Without Ductal" and the autosave of the Pancreas history, named by its latest step "Colored by clusters_coarse", each with its kind (Named, Auto), size, dataset, steps and when; Open and Replay here on the named state, Shown on the autosave, and rename and delete on both; the name field, the History / Current state only / Steps only choice and Save; and under From a file, Open a session file… and Replay a session file here….
+:alt: The Open dialog: under Saved in this browser, a state saved under the name "Without Ductal" and the autosave of the Pancreas history, named by its latest step "Color: clusters_coarse", each with its kind (Named, Auto), size, dataset and steps; Open and Replay here on the named state, Shown on the autosave, which is in use by this tab, and rename and delete buttons; and under From a file, Open a session file… and Replay a session file here….
 :width: 960px
 
 **Open…** with the autosave of the history shown and a state saved under a name.

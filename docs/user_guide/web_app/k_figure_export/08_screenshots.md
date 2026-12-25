@@ -25,7 +25,7 @@ Preview exposes the current framing and visual state before any file is written.
 ```
 
 ```{figure} ../../../_static/screenshots/figure_export/framing.png
-:alt: The Framing group open: Figure width on its default, Double column · 183 mm, with its W box at 183 mm and the printed size under it (183 mm wide · height from its plot), and Preview with its Show preview checkbox, above the Export button.
+:alt: The Framing group open: Figure size on its default, Double column · 183 mm, with its W box at 183 mm and the printed size under it (183 mm wide · height from its plot), and Preview with its Show preview checkbox, above the Export button.
 :width: 532px
 
 **Framing.** The boxes are the figure's printed size in millimetres, its axes,
@@ -53,7 +53,7 @@ Style controls expose background, typography, and text sizing.
 ```
 
 ```{figure} ../../../_static/screenshots/figure_export/download.png
-:alt: The Download group open with the format set to SVG: the vector point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
+:alt: The Download group open with the format set to SVG: the SVG point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
 :width: 532px
 
 **Download.** Output format, then the vector point strategy for SVG and PDF (Full

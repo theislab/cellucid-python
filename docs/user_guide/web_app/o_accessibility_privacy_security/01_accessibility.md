@@ -236,7 +236,7 @@ Who a key belongs to:
   and redo work from them too, since they have no undo of their own.
 
 ```{figure} ../../../_static/screenshots/web_app/keyboard-shortcuts.png
-:alt: The Keyboard shortcuts panel open in the Cellucid sidebar, listing its groups, each with its (i): General (R, F, H, 1 2 3, O P G, ?, /, Ctrl+Z to undo the last step, Shift+Ctrl+Z or Ctrl+Y to redo), Navigation (W A S D and Shift), Zoom (= ] and - [), Free-fly (E Q and Esc), Selection (Alt+click, Alt+drag, Shift+Alt+click, Ctrl+Alt+click, Esc to cancel a selection, Esc to leave Select mode, and X to clear highlights), History list and Moving by keys.
+:alt: The Keyboard shortcuts panel open in the Cellucid sidebar, one row for each key, in eight groups with an (i) each: General (R, F, H, 1 2 3, O P G, the arrows to the next or previous panel, ?, Ctrl+K to find, / for the chat, Ctrl+Z to undo the last step, Shift+Ctrl+Z or Ctrl+Y to redo, Esc), Navigation (W A S D and Shift), Zoom (= ] and - [), Free-fly (E Q and Esc), Selection (Alt with a click or a drag, Shift+Alt to add, Ctrl+Alt to subtract, the keys of a box, Esc, and X to clear highlights), History list, Categories, groups and genes, and Moving by keys.
 :width: 532px
 
 Press `?` to open this panel in the app. It shows **eight** groups:

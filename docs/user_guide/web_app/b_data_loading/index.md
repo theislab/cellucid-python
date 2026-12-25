@@ -62,7 +62,8 @@ Every loading path has its own label under **Open data** in the Session
 panel: **Sample dataset**, **My datasets** (what you opened in this
 browser: links, servers, files, folders and samples), **File or folder** and **Link or server**
 ([Interface reference](01_loading_options_overview.md#interface-reference)).
-**Stored** sits below it (*Nothing stored yet* until something is kept), and
+**Stored** sits below it (*Nothing stored yet* until something is kept, *No
+results stored* while no result is), and
 under it two sections
 collapsed to one line each: **Subsampling** (how much is read: Cells to open,
 Genes read for) and **Data mapping**. The **Dataset** box at the top always

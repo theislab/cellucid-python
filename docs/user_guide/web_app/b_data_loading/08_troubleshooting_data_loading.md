@@ -555,8 +555,8 @@ For overlay behavior and deeper diagnostics, see:
 - Open that folder's `datasets.json` in a browser tab. If it 404s there, the path or branch is wrong.
 
 ```{figure} ../../../_static/screenshots/data_loading/fail-github-catalog-not-found.png
-:alt: A Cellucid notification saying the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
-:width: 760px
+:alt: The failed job Opening theislab/cellucid-annotation with its (i) open: the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
+:width: 664px
 
 One wrong path: one failed job, whose **(i)** says *The linked data could not be
 opened: … holds no datasets.json, so it is not a dataset catalog. …*, with the
@@ -738,8 +738,8 @@ The sign-in step sits under the **Link or server** bar and in a notification
 ### Symptom: “Remote server connect fails / CORS blocked / mixed content”
 
 ```{figure} ../../../_static/screenshots/data_loading/fail-remote-server-unreachable.png
-:alt: A Cellucid notification saying the Cellucid server could not be reached because nothing readable came back, that the connection may have failed or the address may not hold Cellucid data, and what to check.
-:width: 760px
+:alt: The failed job of opening a server address with its (i) open: the Cellucid server could not be reached because nothing readable came back, the connection may have failed or the address may not hold Cellucid data, and what to check.
+:width: 652px
 
 Connecting to a port with nothing listening on it. Cellucid deliberately names
 *both* possibilities, because a failed connection and a wrong address are

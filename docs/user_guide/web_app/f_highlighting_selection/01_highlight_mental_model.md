@@ -252,7 +252,7 @@ Goal: select a cluster and make it persist.
 7) You now have a highlight group in the list, and the highlight remains even if you change fields.
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/choose-highlight-mode.png
-:alt: The Highlighting panel before anything is selected: the Selection (i) and the four Tool buttons — Annotation (active), KNN drag, Proximity drag and Lasso — ringed, with the pointer on Lasso; the Select mode switch, off; Highlights with one page tab reading Page 1 (0) and the empty list reading No cells highlighted; and the collapsed Create categorical.
+:alt: The Highlighting panel before anything is selected: the Selection (i) and the five Tool buttons — Same category (active), Neighbors, Within radius, Lasso and Box — ringed, with the pointer on Lasso, and the line that says the active one's gesture under them; the Select mode switch, off; Highlights with one page tab reading Page 1 (0), the empty list reading No cells highlighted, and Tint the other cells, on; and the collapsed Create categorical.
 :width: 532px
 
 Step 3 in the panel. The pressed **Tool** button is the tool in use, and the

@@ -7,6 +7,33 @@ The R package has its own notes: cellucid-r's
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## After 0.9.10
+
+What has changed since 0.9.10. app.cellucid.com may have it already; the packages
+have it with their next release.
+
+### Web app
+
+- **Community annotation: your votes and comments on other people's suggestions come
+  with you to another browser.** Where a sign-in connected the repository before the
+  first Pull, they were left out there, a Pull did not bring them, and the next Publish
+  took them off GitHub. The app at its new address is such a browser for everybody. If
+  some are missing from your file, its history on GitHub still has them.
+- **A vote or a comment goes only with a suggestion that the person who made it
+  deleted.** It also went when that person's file could not be read.
+- **An author's Publish before the first Pull** pulls first, then publishes. It ended
+  with a technical message.
+- **A second press counts while the first is still being done.** A double-click on
+  a highlight page's tab shows the page once, where the history could name it
+  three times. Pressing one tab and then the one still shown leaves that one
+  shown; so do the steps of the history and Compute's Color by. Two quick presses
+  on a view's navigation button move two modes on, and two on the cameras' link
+  leave it as it was.
+- **A download that starts over counts from 0.** Where a host sends a file only
+  whole and the connection broke, the opening added up both tries ("17 MB of
+  9.4 MB") under a full bar. Its bar, speed and time left are of the download under
+  way now; the Dataset box still says everything that was read.
+
 ## [0.9.10]
 <!-- CELLUCID_VERSION -->
 

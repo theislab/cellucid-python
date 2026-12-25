@@ -42,7 +42,7 @@ Two things to remember:
   own disk.
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-01-session-controls.png
-:alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Share… and Load…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
+:alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Save… and Open…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
 :width: 540px
 
 The **State** section holds the session's **Save…** and **Open…** above the
@@ -65,7 +65,7 @@ steps back beside yours.
    when a file of that name is already there.
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-02-save-state-action.png
-:alt: The Session group of the State section with its (i), Share… and Load… side by side, and the pointer on Share….
+:alt: The Session group of the State section with its (i), Save… and Open… side by side, and the pointer on Save….
 :width: 504px
 
 **Save…** and **Open…** sit side by side. **Save…** chooses what the file
@@ -73,7 +73,7 @@ holds and downloads it; nothing is uploaded anywhere.
 ```
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-03-save-confirmation.png
-:alt: A notification reading "Saved Pancreatic endocrinogenesis (scVelo).cellucid-session." after Share… › Save file wrote the session file.
+:alt: A notification reading "Saved Pancreatic endocrinogenesis (scVelo).cellucid-session." after Save… › Save file wrote the session file.
 :width: 760px
 
 The confirmation to look for. If you do not see it, the file was not written:
@@ -98,8 +98,8 @@ Dropping the file on the page does the same, and so does choosing it with
 **Session › Open data › Open… › File…**.
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-04-restore-confirmation.png
-:alt: The one notification a completed load leaves, titled "Loaded "History 1 (shared)" beside yours" and reading "Session fully restored.", with an Undo button.
-:width: 676px
+:alt: The one notification a completed load leaves, titled "Load the session file" with an (i) and reading "Session fully restored", with an Undo button.
+:width: 640px
 
 A successful load ends in one notice that reads **Session fully restored**:
 every step and every value read and checked, and the step shown put back. Its

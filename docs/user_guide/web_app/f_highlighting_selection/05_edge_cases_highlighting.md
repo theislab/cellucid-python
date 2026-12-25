@@ -63,8 +63,8 @@ on screen and the tool has nothing to work from. It says so rather than failing
 silently:
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/read-no-active-field-notice.png
-:alt: The Highlighting panel with the Annotation tool chosen and no field colored, and the Selection (i) tip open, its first line ringed: "Color by a field first (Coloring & filtering), then Alt+click a cell."
-:width: 762px
+:alt: The Highlighting panel with the Same category tool chosen and no field colored, and the Selection (i) tip open, its first line ringed: "Color by a field first (Coloring & filtering), then Alt+click a cell."
+:width: 760px
 
 With no colored field the **Selection** (i) leads with an instruction
 instead of the usual `Alt+click` invitation. In this state no press can select anything, so there is nothing to

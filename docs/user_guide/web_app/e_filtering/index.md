@@ -44,11 +44,12 @@ Everything on this page happens inside one sidebar accordion,
 **Coloring & filtering**. Open it once and keep it open.
 
 ```{figure} ../../../_static/screenshots/filtering/panel-clusters-unfiltered.png
-:alt: The Coloring & filtering panel with the clusters field selected: Color by with its three field selectors, the Legend heading with Show all and Hide all, Show centroids and Show labels, the eight-category legend with the Outlier filter at 100 percent below it, Show cell info, and Filters reading Showing all 3,696 cells above No filters active.
+:alt: The Coloring & filtering panel with the clusters field selected: the line Map, Color by with its three field selectors, the Legend heading with Show all and Hide all, Show centroids, Show labels, Palette, Order and Small groups on top above the eight-category legend, the Outlier filter at 100 percent below it, Show cell info, and Filters reading Showing all 3,696 cells above No filters active.
 :width: 532px
 
-The panel in its resting state on the Pancreas sample. The three selectors at
-the top decide **what colors the points**. The **Legend** group (with the
+The panel in its resting state on the Pancreas sample. **Map** at the top chooses
+the embedding, and the three selectors under **Color by** decide **what colors
+the points**. The **Legend** group (with the
 **Outlier filter**) and everything below it decide **which points are
 drawn**. The last two lines —
 the count, and the filter list — are the only place the app tells you the truth
@@ -58,7 +59,7 @@ about what is hidden.
 Once you actually filter something, that last block fills up:
 
 ```{figure} ../../../_static/screenshots/filtering/active-filters-three-rows.png
-:alt: The Filters block reading Showing 768 of 3,696 cells above three rows of different kinds: S_score: -0.146 – 1.… and clusters: hiding Du…, each cut off with an ellipsis and followed by the cell count 768, and clusters: outlier ≤ 95% with no count.
+:alt: The Filters block reading Showing 768 of 3,696 cells above three rows of different kinds: S_score: from -0.146 and … hiding Ductal, Ep…, cut off with an ellipsis, each followed by the cell count 768, and clusters: outlier ≤ 95% with no count.
 :width: 496px
 
 Three kinds of filter active at once on the same 3,696 cells. Filters

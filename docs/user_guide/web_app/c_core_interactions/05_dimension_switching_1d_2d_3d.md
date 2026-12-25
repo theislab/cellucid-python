@@ -131,15 +131,14 @@ The three frames below are one session on the Pancreas sample (which publishes
 1D, 2D and 3D embeddings), switched in the line **Map**.
 
 ```{figure} ../../../_static/screenshots/web_app/window-dimension-3d.png
-:alt: The whole window showing the Pancreas 3D embedding on the Studio backdrop, with the Navigation Mode select reading Orbit and, under Compare views, the Shows picker reading UMAP · 3D.
+:alt: The whole window showing the Pancreas 3D embedding, its cells lit and seen at an angle: in the sidebar the line Map stands on 3D and Navigation's Mode on Orbit.
 :width: 1440px
 
-**3D**: **Shows** reads *UMAP · 3D* and **Navigation**
-reads `Orbit`.
+**3D**: **Map** stands on *3D*, and **Mode** in **Navigation** reads `Orbit`.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/window-dimension-2d.png
-:alt: The same window after choosing UMAP · 2D in the Shows picker, with the pointer on it: the cells now lie on a plane seen face-on over a dotted backdrop, and the Navigation Mode select has followed the view to Planar.
+:alt: The same window after 2D was pressed in the line Map, with the pointer on it: the cells now lie on a plane seen face-on, as flat dots over a dotted backdrop, and Navigation's Mode has followed to Planar.
 :width: 1440px
 
 **2D**. The coordinates changed — the cells are now
@@ -148,7 +147,7 @@ face-on rather than at an angle.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/window-dimension-1d.png
-:alt: The same window after choosing UMAP · 1D in the Shows picker: the cells are spread along one axis, and the Navigation Mode select has followed the view to Planar.
+:alt: The same window after UMAP · 1D was chosen in the picker of the line Map: the cells are spread along one axis, and Navigation's Mode reads Planar.
 :width: 1440px
 
 **1D**. Every cell keeps its color but has only one coordinate, so the whole

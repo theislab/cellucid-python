@@ -485,14 +485,14 @@ Fix:
 ## Interface reference
 
 ```{figure} ../../../_static/screenshots/analysis/export-toolbar.png
-:alt: The export row of an expanded analysis result: an Export label followed by its buttons, PNG, SVG and CSV among them.
+:alt: The export row of an expanded analysis result: an Export label followed by PNG, SVG, PDF and CSV buttons.
 :width: 438px
 
 The export row, identical in every mode: **PNG**, **SVG**, **PDF**, **CSV**.
 ```
 
 ```{figure} ../../../_static/screenshots/analysis/marker-genes-expanded.png
-:alt: The expanded Marker genes view of cell_type with a clustered heatmap and dendrograms in the plot area, an Export row of PNG, SVG and CSV buttons above the plot options, the summary statistics naming the field, method and counts, and the table of top marker genes, with a pointer on the CSV button; the run-time Duration row is omitted.
+:alt: The expanded Marker genes view of cell_type with a clustered heatmap and dendrograms in the plot area, an Export row of PNG, SVG, PDF and CSV buttons above the plot options, the summary statistics naming the field, method and counts, and the table of top marker genes, with a pointer on the CSV button; the run-time Duration row is omitted.
 :width: 1440px
 
 The expanded Marker genes result combines the heatmap, the method summary, the

@@ -139,7 +139,7 @@ see, under **Figure size**:
   when the file is saved.
 
 ```{figure} ../../../_static/screenshots/figure_export/framing.png
-:alt: The Framing group open: Figure width on its default, Double column · 183 mm, with its W box at 183 mm and the printed size under it (183 mm wide · height from its plot), and Preview with its Show preview checkbox, above the Export button.
+:alt: The Framing group open: Figure size on its default, Double column · 183 mm, with its W box at 183 mm and the printed size under it (183 mm wide · height from its plot), and Preview with its Show preview checkbox, above the Export button.
 :width: 532px
 
 The **Framing** group. The preset writes its width into the **W** box you can
@@ -434,7 +434,7 @@ Emphasize selection does nothing if there are no highlighted/selected cells.
 ## Download options and large dataset strategies
 
 ```{figure} ../../../_static/screenshots/figure_export/download.png
-:alt: The Download group open with the format set to SVG: the vector point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
+:alt: The Download group open with the format set to SVG: the SVG point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
 :width: 532px
 
 The **Download** group. The point strategy opens on **Full vector**

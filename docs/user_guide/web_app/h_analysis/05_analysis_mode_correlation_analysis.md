@@ -269,7 +269,7 @@ Fix:
 ## Interface reference
 
 ```{figure} ../../../_static/screenshots/analysis/correlation-results.png
-:alt: The Correlation form with Page 1 and Rest of Page 1 selected, X axis S_score and Y axis G2M_score (Continuous obs), More options open on Display with Color by cell_type, and the Run button.
+:alt: The Correlation form with Page 1 and Rest of Page 1 selected, X axis S_score and Y axis G2M_score (Numeric fields), More options open on Display with Color by cell_type, and the Run button.
 :width: 468px
 
 Correlation on the two cell-cycle scores, both pages selected and points colored
@@ -278,7 +278,7 @@ computed per page, never per color.
 ```
 
 ```{figure} ../../../_static/screenshots/analysis/correlation-expanded.png
-:alt: The expanded Correlation view of S_score against G2M_score: the scatter with its per-page trend lines, the options beside it, and the summary and statistics tables with r, R², p and n per page.
+:alt: The expanded Correlation view of S_score against G2M_score: the scatter with its per-page trend lines, the options beside it, and the summary and statistics tables with r, r², p and n per page.
 :width: 1440px
 
 Expanded Correlation. **Summary statistics** gives one row per page: `r`, `R²`,

@@ -29,7 +29,7 @@ If you’re in Grid compare, click a panel first to make it the active view, the
 :::
 
 ```{figure} ../../../_static/screenshots/web_app/field-selectors-three-routes.png
-:alt: The Color by heading with its (i), above the three field selectors stacked in order — Categorical obs holding clusters, Continuous obs holding None, and an empty Gene expression search box — the Categorical obs row followed by six small icon buttons, the Continuous obs row by five and the gene row by four, with the pointer pressing the first selector.
+:alt: The Color by heading with its (i), above the three field selectors stacked in order — Categorical fields holding clusters, Numeric fields holding None, and an empty Gene expression search box — the Categorical fields row followed by five small icon buttons, the Numeric fields row by five and the gene row by four, with the pointer pressing the first selector.
 :width: 504px
 
 The three selectors, in the order they appear. The small buttons to the

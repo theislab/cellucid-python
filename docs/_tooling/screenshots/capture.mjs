@@ -450,6 +450,74 @@ function installHoldableClock() {
 }
 
 /**
+ * `window.__captureInk(apart)`: the rectangles of every line of text and every
+ * control the page shows, but for those in one of the elements `apart` and
+ * those around one: what a crop must not cut through (`trimAtNeighbors`,
+ * `toWholeLines`). What a closed section or a scroller hides, and what only a
+ * screen reader reads, keeps its rectangle in the layout and is not shown: of
+ * each rectangle, the part inside the boxes that clip it.
+ */
+function installInk() {
+  Object.defineProperty(window, '__captureInk', {
+    configurable: false,
+    enumerable: false,
+    value: apart => {
+      const kept = apart.filter(element => element !== null);
+      const isApart = node => kept.some(element => element.contains(node));
+      const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
+      // The box that clips what is in `element`, by every scroller and fold around it.
+      const everywhere = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+      const nowhere = { left: 0, top: 0, right: 0, bottom: 0 };
+      const clips = new Map();
+      const clipIn = element => {
+        if (element === null || element === document.body || element === document.documentElement) return everywhere;
+        if (clips.has(element)) return clips.get(element);
+        const { clip: cut, overflowX, overflowY } = getComputedStyle(element);
+        const outer = clipOf(element);
+        const box = element.getBoundingClientRect();
+        // What only a screen reader reads (`.sr-only`) is cut to nothing.
+        const clip = cut === 'rect(0px, 0px, 0px, 0px)' ? nowhere : {
+          left: overflowX === 'visible' ? outer.left : Math.max(outer.left, box.left),
+          right: overflowX === 'visible' ? outer.right : Math.min(outer.right, box.right),
+          top: overflowY === 'visible' ? outer.top : Math.max(outer.top, box.top),
+          bottom: overflowY === 'visible' ? outer.bottom : Math.min(outer.bottom, box.bottom),
+        };
+        clips.set(element, clip);
+        return clip;
+      };
+      // The box that clips `element` itself: a menu laid over the page is clipped by what holds its position.
+      const clipOf = element => {
+        const { position } = getComputedStyle(element);
+        if (position === 'fixed') return everywhere;
+        return clipIn(position === 'absolute' ? element.offsetParent ?? element.parentElement : element.parentElement);
+      };
+      const ink = [];
+      const add = (clip, rects) => {
+        for (const rect of rects) {
+          const left = Math.max(rect.left, clip.left);
+          const top = Math.max(rect.top, clip.top);
+          const right = Math.min(rect.right, clip.right);
+          const bottom = Math.min(rect.bottom, clip.bottom);
+          if (right > left && bottom > top) ink.push(new DOMRect(left, top, right - left, bottom - top));
+        }
+      };
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        if (node.textContent.trim() === '' || isApart(node) || !visible(node.parentElement)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        add(clipIn(node.parentElement), range.getClientRects());
+      }
+      for (const element of document.body.querySelectorAll('input, select, textarea, button, img, svg, canvas')) {
+        if (isApart(element) || kept.some(one => element.contains(one)) || !visible(element)) continue;
+        add(clipIn(element), element.getClientRects());
+      }
+      return ink;
+    },
+  });
+}
+
+/**
  * Viewport-relative CSS rectangles for a list of selectors.
  *
  * Resolved through Playwright locators rather than `document.querySelector`, so
@@ -794,12 +862,12 @@ async function resolveClip(page, shot) {
   for (const selector of selectors) {
     await page.waitForSelector(selector, { state: 'visible' });
   }
-  await revealSubject(page, selectors);
+  await revealSubject(page, selectors, shot.padding ?? 0);
   return settledClip(page, selectors, shot.padding ?? 0, viewport);
 }
 
 /**
- * Bring every part of the subject inside the viewport.
+ * Bring every part of the subject, and the padding around it, into view.
  *
  * The capture is of the viewport, so a subject that runs past its edge was
  * clamped to it and photographed cut off, at the right size and with no
@@ -809,19 +877,21 @@ async function resolveClip(page, shot) {
  * fold). Each subject that is not wholly in view is scrolled into it, the
  * least distance that shows it whole (`block: 'nearest'`), as its own
  * scroller allows; `settledClip` then refuses one that still does not fit.
+ * One that ends at its scroller's edge is scrolled by the padding too, or the
+ * frame would show what lies past the scroller (the sidebar's foot).
  *
  * @param {import('@playwright/test').Page} page
  * @param {string[]} selectors
+ * @param {number} padding
  */
-async function revealSubject(page, selectors) {
+async function revealSubject(page, selectors, padding) {
   for (const selector of selectors) {
-    await page.locator(selector).first().evaluate(element => {
-      const box = element.getBoundingClientRect();
-      const view = element.ownerDocument.defaultView;
-      if (box.top < 0 || box.left < 0 || box.bottom > view.innerHeight || box.right > view.innerWidth) {
-        element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      }
-    });
+    await page.locator(selector).first().evaluate((element, margin) => {
+      const before = element.style.scrollMargin;
+      element.style.scrollMargin = `${margin}px`;
+      element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      element.style.scrollMargin = before;
+    }, padding);
   }
 }
 
@@ -833,7 +903,9 @@ async function revealSubject(page, selectors) {
  * control's words too, so `choose-local-data-control` would end on half of the
  * Stored row's "1 connection speed". Each side of the padding stops where the
  * nearest text or control outside the subject begins (never inside the
- * subject itself), so the frame holds the subject and its own background.
+ * subject itself), so the frame holds the subject and its own background. What
+ * the subject covers (the row under an open menu) shows only past its lower
+ * edge, so the frame ends there.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string[]} selectors
@@ -862,31 +934,15 @@ async function trimAtNeighbors(page, selectors, clip) {
       let left = clip.x;
       let right = clip.x + clip.width;
       // The capture's own pointer and rings (`overlay.mjs`) are not the page's.
-      const overlay = document.getElementById(overlayId);
-      const inSubject = node => subjects.some(subject => subject.contains(node))
-        || overlay?.contains(node) === true;
-      const visible = element => {
-        const style = getComputedStyle(element);
-        return style.visibility !== 'hidden' && Number(style.opacity) > 0;
-      };
-      const ink = [];
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-        if (node.textContent.trim() === '' || inSubject(node) || !visible(node.parentElement)) continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        ink.push(...range.getClientRects());
-      }
-      for (const element of document.body.querySelectorAll('input, select, textarea, button, img, svg, canvas')) {
-        if (inSubject(element) || subjects.some(subject => element.contains(subject)) || !visible(element)) continue;
-        ink.push(...element.getClientRects());
-      }
-      for (const rect of ink) {
-        if (rect.width === 0 || rect.height === 0) continue;
+      for (const rect of window.__captureInk([...subjects, document.getElementById(overlayId)])) {
         const across = rect.right > left && rect.left < right;
         const along = rect.bottom > top && rect.top < bottom;
         if (!across || !along) continue;
-        if (rect.top >= inner.bottom - 0.5) bottom = Math.min(bottom, Math.max(inner.bottom, rect.top));
+        const covered = rect.top < inner.bottom && rect.bottom > inner.bottom + 0.5 && subjects.some(subject => (
+          subject.contains(document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + inner.bottom) / 2))
+        ));
+        if (covered) bottom = Math.min(bottom, inner.bottom);
+        else if (rect.top >= inner.bottom - 0.5) bottom = Math.min(bottom, Math.max(inner.bottom, rect.top));
         else if (rect.bottom <= inner.top + 0.5) top = Math.max(top, Math.min(inner.top, rect.bottom));
         else if (rect.left >= inner.right - 0.5) right = Math.min(right, Math.max(inner.right, rect.left));
         else if (rect.right <= inner.left + 0.5) left = Math.max(left, Math.min(inner.left, rect.right));
@@ -1084,7 +1140,7 @@ async function paint(page, scenario, clip) {
       if (scenario.cursor?.state === 'press') await page.mouse.up();
       await page.evaluate(clearOverlay, OVERLAY_ROOT_ID);
     },
-    clip: clipWithPointer(clip, cursor, page.viewportSize()),
+    clip: await toWholeLines(page, clipWithPointer(clip, cursor, page.viewportSize()), clip),
   };
 }
 
@@ -1121,6 +1177,35 @@ function clipWithPointer(clip, cursor, viewport) {
     Math.max(clip.y + clip.height, Math.ceil(cursor.y + after.y + margin))
   );
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/**
+ * The crop `grown` for the pointer, its lower edge moved on to the end of the
+ * line of text or controls it would cut through. What is taller than a line (a
+ * plot, a picture) is cut where the pointer ends.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {{x: number, y: number, width: number, height: number}} grown
+ * @param {{x: number, y: number, width: number, height: number}} clip - as it was before the pointer
+ */
+async function toWholeLines(page, grown, clip) {
+  if (grown.y + grown.height <= clip.y + clip.height) return grown;
+  const bottom = await page.evaluate(([grown, overlayId]) => {
+    const MOST_OF_A_LINE = 40;
+    const lines = window.__captureInk([document.getElementById(overlayId)])
+      .filter(rect => rect.height <= MOST_OF_A_LINE && rect.right > grown.x && rect.left < grown.x + grown.width);
+    const crossed = edge => lines.filter(rect => rect.top < edge - 0.5 && rect.bottom > edge + 0.5);
+    let bottom = grown.y + grown.height;
+    if (crossed(bottom).length === 0) return bottom;
+    // A line's end may cut through the taller controls of its row.
+    for (let cut = crossed(bottom); cut.length > 0; cut = crossed(bottom)) {
+      bottom = Math.max(...cut.map(rect => rect.bottom));
+    }
+    // A little of the background under it, as far as the next line leaves it.
+    const next = Math.min(...lines.filter(rect => rect.top >= bottom - 0.5).map(rect => rect.top));
+    return Math.min(Math.ceil(bottom) + 3, Math.max(Math.ceil(bottom), Math.floor(next)), window.innerHeight);
+  }, [grown, OVERLAY_ROOT_ID]);
+  return { ...grown, height: bottom - grown.y };
 }
 
 async function settledScreenshot(page, clip, settle) {
@@ -1233,6 +1318,7 @@ async function captureScenario(browser, scenario, urls) {
   context.setDefaultTimeout(45_000);
   await context.addInitScript(installSeededRandom, RANDOM_SEED);
   await context.addInitScript(installHoldableClock);
+  await context.addInitScript(installInk);
   await context.addInitScript(installEveryCellDrawn);
   if (scenario.ordinaryVisit !== true) await context.addInitScript(installEarlierVisit);
   // A scenario whose image prints the time of day (a history step's
@@ -1262,29 +1348,8 @@ async function captureScenario(browser, scenario, urls) {
     // community annotation scenarios use this to stand up a synthetic GitHub
     // Worker origin, so the whole feature is reachable without an account and
     // without touching a real repository.
-    // `servedAs` shows the application under another origin, for features
-    // that exist only on origins a provider registered (Google and Microsoft
-    // sign-in answer `http://127.0.0.1:8765`, not this run's port). Every
-    // request to that origin is answered by this run's own server through a
-    // context route, so no second server binds the port — which may belong to
-    // a real `cellucid serve` — and nothing leaves the machine.
-    // A page answered by a route has no network address, so Chromium's local
-    // network access check refuses its requests to this run's other loopback
-    // hosts (the sample catalog): those are answered through the route too.
+    // `servedAs` shows the application under another origin (`originRules`).
     const appOrigin = scenario.servedAs ?? urls.appOrigin;
-    if (scenario.servedAs !== undefined) {
-      const served = new URL(scenario.servedAs).origin;
-      await context.route(
-        url => url.hostname === '127.0.0.1' || url.hostname === 'localhost',
-        async route => {
-          const requested = new URL(route.request().url());
-          const response = await route.fetch(requested.origin === served
-            ? { url: new URL(requested.pathname + requested.search, urls.appOrigin).toString() }
-            : {});
-          await route.fulfill({ response });
-        }
-      );
-    }
 
     if (typeof scenario.setup === 'function') {
       await scenario.setup({ context, page, urls });
@@ -1560,7 +1625,7 @@ async function main() {
     );
     appServer = await startApplicationServer(ports);
     browser = await chromium.launch({
-      args: ['--lang=en-US'],
+      args: ['--lang=en-US', ...originRules(captured, ports.origin)],
       env: { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
     });
     await assertDecimalPointLocale(browser);
@@ -1572,6 +1637,26 @@ async function main() {
     await catalogServer?.close();
     restoreLocale();
   }
+}
+
+/**
+ * The browser's argument for the origins `servedAs` names.
+ *
+ * Some features exist only on origins a provider registered: Google and
+ * Microsoft sign-in answer `http://127.0.0.1:8765`, not this run's port. The
+ * browser connects to this run's own server when it is asked for such an
+ * origin, in every window, so no second server binds the port, which may
+ * belong to a real `cellucid serve`.
+ *
+ * @param {Array<{ servedAs?: string }>} scenarios
+ * @param {string} appOrigin
+ * @returns {string[]}
+ */
+function originRules(scenarios, appOrigin) {
+  const origins = new Set(scenarios.flatMap(scenario => scenario.servedAs ?? []));
+  if (origins.size === 0) return [];
+  const rules = [...origins].map(origin => `MAP ${new URL(origin).host} ${new URL(appOrigin).host}`);
+  return [`--host-resolver-rules=${rules.join(',')}`];
 }
 
 // ---------------------------------------------------------------------------

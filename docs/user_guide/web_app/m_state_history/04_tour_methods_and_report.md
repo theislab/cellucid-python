@@ -286,7 +286,7 @@ before you paste it: it says what was done, not why.
   PDF. Allow pop-ups for the site if the browser blocks it.
 
 ```{figure} ../../../_static/screenshots/state_history/print-report-dialog.png
-:alt: The Print report dialog: the switch Pictures of the steps chosen (on), the steps of the history with the newest ticked, and Open report.
+:alt: The Print report dialog: the ticked checkbox Pictures of the steps chosen, the steps of the history with the newest ticked, and Open report.
 :width: 960px
 
 **Print report** with **Pictures of the steps chosen** on and the step shown ticked.

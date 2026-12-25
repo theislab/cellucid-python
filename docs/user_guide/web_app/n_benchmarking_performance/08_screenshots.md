@@ -79,7 +79,7 @@ grid of ⌈√n⌉ columns (four as 2×2). That difference matters more than the
 the height of the pane a point is drawn in.
 
 ```{figure} ../../../_static/screenshots/web_app/multiview-two-panels.png
-:alt: The whole window in Grid compare with the sidebar open: two equal panels to the right of the sidebar show the Pancreas 3D embedding from the same linked camera — view 1 colored by cell_type, view 2 recolored by S_score on a Viridis scale — each under a title chip naming its embedding and field. The sidebar shows Compare views with the two view rows, each marked linked and Orbit, View 2 shows UMAP · 3D, Keep view, Link cameras, Layout Grid compare and Clear, and Coloring & filtering with S_score in the Continuous obs select.
+:alt: The whole window in Grid compare with the sidebar open: two equal panels to the right of the sidebar show the Pancreas 2D UMAP from the same linked camera — view 1 colored by cell_type, view 2 recolored by S_score on a Viridis scale — each under a title chip naming its embedding and field. The sidebar shows Compare views with the two view rows, each naming UMAP · 2D and marked linked and Planar, Keep view, Link cameras, Layout Grid compare and Clear.
 :width: 1440px
 
 Two views share the full canvas height and split the width to the right of the
@@ -89,7 +89,7 @@ expensive layout per unit of insight — tune in one view first, then split.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/dark-theme-multiview.png
-:alt: The whole window in the dark theme on the Grid (dark) background, in Grid compare with the sidebar open: two equal panels show the Pancreas 3D embedding colored by cell_type from the same linked camera, each under a title chip. The sidebar shows Visualization with Theme Dark and Background Grid (dark), and Compare views below it with the two view rows.
+:alt: The whole window in the dark theme on the Grid (dark) background, in Grid compare with the sidebar open: two equal panels show the Pancreas 2D UMAP colored by cell_type from the same linked camera, each under a title chip. The sidebar shows Visualization with Theme Dark and Background Grid (dark), and Compare views below it with the two view rows.
 :width: 1440px
 
 Theme and background apply to every panel of the comparison layout alike, and

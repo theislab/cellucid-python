@@ -60,14 +60,14 @@ filtering**; the navigation mode follows the embedding's dimension unless you se
 it yourself.
 
 ```{figure} ../../../_static/screenshots/web_app/window-dimension-3d.png
-:alt: The whole window showing the Pancreas 3D embedding on the Studio backdrop, with the Navigation Mode select reading Orbit and, under Compare views, the Shows picker reading UMAP · 3D.
+:alt: The whole window showing the Pancreas 3D embedding, its cells lit and seen at an angle: in the sidebar the line Map stands on 3D and Navigation's Mode on Orbit.
 :width: 1440px
 
 **3D**. Scenario `core-window-dimension-3d`.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/window-dimension-2d.png
-:alt: The same window after choosing UMAP · 2D in the Shows picker, with the pointer on it: the cells now lie on a plane seen face-on over a dotted backdrop, and the Navigation Mode select has followed the view to Planar.
+:alt: The same window after 2D was pressed in the line Map, with the pointer on it: the cells now lie on a plane seen face-on, as flat dots over a dotted backdrop, and Navigation's Mode has followed to Planar.
 :width: 1440px
 
 **2D**. The coordinates changed and the navigation mode
@@ -75,29 +75,29 @@ followed them to `Planar`. Scenario `core-window-dimension-2d`.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/window-dimension-1d.png
-:alt: The same window after choosing UMAP · 1D in the Shows picker: the cells are spread along one axis, and the Navigation Mode select has followed the view to Planar.
+:alt: The same window after UMAP · 1D was chosen in the picker of the line Map: the cells are spread along one axis, and Navigation's Mode reads Planar.
 :width: 1440px
 
 **1D**, also driven with `Planar`. Scenario `core-window-dimension-1d`.
 ```
 
-## The 2D controls
+## The line Map
 
-```{figure} ../../../_static/screenshots/web_app/dimension-navigation-controls-2d.png
-:alt: The Navigation block reading Planar above the Compare views block whose Shows picker reads UMAP · 2D: choosing a 2D embedding for a view switched its navigation to Planar.
-:width: 480px
+```{figure} ../../../_static/screenshots/web_app/map-line-2d.png
+:alt: The line Map of Coloring & filtering for a dataset with a 2D and a 3D UMAP: 2D is pressed, 3D stands beside it, and the picker under them reads UMAP.
+:width: 488px
 
-Both controls for a 2D embedding: **Navigation** on `Planar` and **Shows** on
-*UMAP · 2D*. Unless you have picked a mode for the view yourself, showing a 2D
-embedding is what puts `Planar` there — see
+**Map** for a dataset with a 2D and a 3D UMAP: one click changes the
+dimension, the picker the embedding. Unless you have picked a mode for the
+view yourself, showing a 2D embedding puts **Navigation** on `Planar` — see
 {doc}`05_dimension_switching_1d_2d_3d`. The canvas for the same configuration
-is the **2D** capture above.
+is the **2D** capture above. Scenario `core-map-line-2d`.
 ```
 
 ## Comparing views
 
 ```{figure} ../../../_static/screenshots/web_app/multiview-two-panels.png
-:alt: The whole window in Grid compare with the sidebar open: two equal panels to the right of the sidebar show the Pancreas 3D embedding from the same linked camera — view 1 colored by cell_type, view 2 recolored by S_score on a Viridis scale — each under a title chip naming its embedding and field. The sidebar shows Compare views with the two view rows, each marked linked and Orbit, View 2 shows UMAP · 3D, Keep view, Link cameras, Layout Grid compare and Clear, and Coloring & filtering with S_score in the Continuous obs select.
+:alt: The whole window in Grid compare with the sidebar open: two equal panels to the right of the sidebar show the Pancreas 2D UMAP from the same linked camera — view 1 colored by cell_type, view 2 recolored by S_score on a Viridis scale — each under a title chip naming its embedding and field. The sidebar shows Compare views with the two view rows, each naming UMAP · 2D and marked linked and Planar, Keep view, Link cameras, Layout Grid compare and Clear.
 :width: 1440px
 
 Two views compare one dataset side by side; each row under **Views** names
@@ -118,7 +118,7 @@ rendered edge count, with the counts of edges in total, visible and shown.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/connectivity-multiview.png
-:alt: Two equal panels filling the whole window with the sidebar closed (the ☰ button at the top left), both showing the Pancreas 3D embedding colored by cell_type from the same linked camera, each under a title chip, and in both the neighbor-graph edges, drawn at line width 2.0, form a gray web between the cells.
+:alt: Two equal panels filling the whole window with the sidebar closed (the ☰ button at the top left), both showing the Pancreas 2D UMAP colored by cell_type from the same linked camera, each under a title chip, and in both the neighbor-graph edges, drawn at line width 2.0, form a gray web between the cells.
 :width: 1440px
 
 Connectivity settings apply to every panel: the edges were switched on, and
@@ -141,7 +141,7 @@ motion remains inactive.
 ```
 
 ```{figure} ../../../_static/screenshots/web_app/camera-path-configured-panel.png
-:alt: The Camera path panel after two positions were saved: keyframes KF 1 and KF 2 with the KF 1 → KF 2 duration on auto, End with a return to the first keyframe, Set all with Apply, and Playback with Default speed, Position interpolation Catmull-Rom spline, Rotation interpolation SLERP (smooth), Easing Linear, Loop playback and Autoplay.
+:alt: The Camera path panel after two positions were saved: keyframes KF 1 and KF 2 with the KF 1 → KF 2 duration on auto, End with a return to the first keyframe, Set all with Apply, and Playback with Default speed on Slow, Path shape Smooth curve, Turning Smooth, Easing Linear, Loop playback and Autoplay unchecked, and Captions checked.
 :width: 532px
 
 Two valid keyframes expose timing and interpolation settings in the sidebar.

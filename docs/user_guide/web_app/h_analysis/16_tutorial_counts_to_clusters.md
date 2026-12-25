@@ -221,9 +221,9 @@ of `leiden` (several clusters can be one population: rename each, or merge
 them). A rename is a step of the history like the rest, and the marker table
 takes the new names with it ({ref}`more <analysis-names-followed>`).
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-pbmc-markers-named.svg
-:alt: Placeholder for a screenshot of the Marker genes result of the leiden field on the 10k PBMC sample, with clusters renamed T cells, B cells, CD14 monocytes, FCGR3A monocytes, NK cells and Dendritic cells in the legend.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-pbmc-markers-named.png
+:alt: The Marker genes result of the leiden field on the 10k PBMC sample, in the Analysis panel, and the view colored by leiden with each cluster's name drawn at it: T cells, B cells, CD14 monocytes, FCGR3A monocytes, NK cells and Dendritic cells renamed, the rest numbered.
+:width: 1440px
 
 Marker genes of the clusters, the clusters renamed after their populations.
 ```

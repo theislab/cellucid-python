@@ -178,9 +178,9 @@ Trajectory, Scores, Quality, Conditions, Perturbation, Cell types,
 Ligand-receptor) and a last row, **Computed**, that lists what was computed. One row of the panel is open at a
 time, as for the analyses.
 
-```{figure} ../../../_static/screenshots/analysis/compute-prepare-row-pca.svg
-:alt: Placeholder for a screenshot of the Prepare row open on PCA on the 10k PBMC sample: the Method select, Normalized to with 10,000 and Median, the Components and Only the selected genes options, the status line and Run.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-prepare-row-pca.png
+:alt: The Prepare row open on PCA on the 10k PBMC sample: the Method select, Normalized to with 10,000 and Median, the Components and Only the selected genes options, the status line with its time, and Run.
+:width: 488px
 
 The **Prepare** row open on PCA: its method, **Normalized to** (shown because
 PCA normalizes the counts at its options), the options that matter most, and
@@ -671,40 +671,40 @@ dying ones QC flags will mark.
 
 The trajectory's diagnostics, each expanded, on the Pancreas sample:
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-diagnostics-eigenvalues.svg
-:alt: Placeholder for a screenshot of a diffusion map's Eigenvalues by component on the Pancreas sample, expanded, the largest gap marked.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-diagnostics-eigenvalues.png
+:alt: A diagnostic of the Pancreas sample's trajectory expanded: the diffusion map's Eigenvalues by component, the largest gap marked.
+:width: 1440px
 
 A diffusion map's **Eigenvalues by component**: the components up to the
 largest gap are the ones worth keeping for DPT.
 ```
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-diagnostics-pseudotime.svg
-:alt: Placeholder for a screenshot of DPT's Pseudotime by group on the Pancreas sample, expanded: a box of each cluster's pseudotimes from the Ductal root.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-diagnostics-pseudotime.png
+:alt: A diagnostic of the Pancreas sample's trajectory expanded: DPT's Pseudotime by group, a box of each cluster's pseudotimes from the Ductal root.
+:width: 1440px
 
 DPT's **Pseudotime by group**: the order of the clusters from the root.
 ```
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-diagnostics-fates.svg
-:alt: Placeholder for a screenshot of Palantir's Fates by group on the Pancreas sample, expanded: each cluster's mean probability of reaching Alpha, Beta, Delta and Epsilon.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-diagnostics-fates.png
+:alt: A diagnostic of the Pancreas sample's trajectory expanded: Palantir's Fates by group, each cluster's mean probability of reaching Alpha, Beta, Delta and Epsilon.
+:width: 1440px
 
 Palantir's **Fates by group**: how committed each cluster is to each terminal
 state.
 ```
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-diagnostics-paga.svg
-:alt: Placeholder for a screenshot of PAGA's Connectivity of the groups on the Pancreas sample, expanded: the clusters against each other.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-diagnostics-paga.png
+:alt: A diagnostic of the Pancreas sample's trajectory expanded: PAGA's Connectivity of the groups, the clusters against each other.
+:width: 1440px
 
 PAGA's **Connectivity of the groups**: which clusters are joined, and how
 strongly.
 ```
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-gene-trends.svg
-:alt: Placeholder for a screenshot of the gene trends result's diagnostic expanded on the Beta lineage of the Pancreas sample: every gene's trend as a heat map ordered by its peak.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-gene-trends.png
+:alt: The gene trends result's diagnostic expanded on the Beta lineage of the Pancreas sample: every gene's trend along Palantir's pseudotime as a heat map, the genes ordered by their peak.
+:width: 1440px
 
 **Gene trends** on the Beta lineage: which genes rise, and when.
 ```
@@ -3790,9 +3790,9 @@ needs two or more: a velocity says which way each cell goes, and you say where
 the process ends. Its terminal state is not one cell but the cells nearest the
 middle of the category.
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-palantir-terminal-states.svg
-:alt: Placeholder for a screenshot of Palantir's form on the Pancreas sample, Terminal states set by categories of clusters with Alpha, Beta, Delta and Epsilon chosen.
-:width: 280px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-palantir-terminal-states.png
+:alt: Palantir's form in the Trajectory row on the Pancreas sample at the narrowest sidebar: Root the earliest Ductal cell of clusters, and Terminal states by categories of clusters with Alpha, Beta, Delta and Epsilon ticked in its open list.
+:width: 564px
 
 Palantir's form with **Terminal states** named: four endocrine types of
 `clusters`.

@@ -143,7 +143,7 @@ group named by its categories, so an editor can tell them apart
 
 ```{figure} ../../../_static/screenshots/figure_export/figure-paga-graph.png
 :alt: The Figure export panel's preview of the Pancreas UMAP colored by clusters with the PAGA graph at threshold 0.1, and its row in the legend.
-:width: 962px
+:width: 972px
 
 A figure with the PAGA graph, and its key in the legend.
 ```

@@ -33,8 +33,8 @@ not the stored per-cell vectors.
 :alt: The Pancreas sample in its 3D view colored by clusters with the velocity overlay running, and the Vector field controls open in the sidebar.
 :width: 1440px
 
-The independent 3D `velocity` payload in its declared **3D** / **Orbit**
-default. Compare it with the 2D capture to inspect projection dependence; do not
+The independent 3D `velocity` payload in the **3D** view, which **Orbit** turns.
+Compare it with the 2D capture to inspect projection dependence; do not
 interpret either animated trail as a reconstructed single-cell lineage.
 ```
 

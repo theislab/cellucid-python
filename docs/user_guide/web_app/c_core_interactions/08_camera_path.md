@@ -215,7 +215,7 @@ undone. Load the session you saved, or redo.
 ## Interface reference
 
 ```{figure} ../../../_static/screenshots/web_app/camera-path-configured-panel.png
-:alt: The Camera path panel after two positions were saved: keyframes KF 1 and KF 2 with the KF 1 → KF 2 duration on auto, End with a return to the first keyframe, Set all with Apply, and Playback with Default speed, Position interpolation Catmull-Rom spline, Rotation interpolation SLERP (smooth), Easing Linear, Loop playback and Autoplay.
+:alt: The Camera path panel after two positions were saved: keyframes KF 1 and KF 2 with the KF 1 → KF 2 duration on auto, End with a return to the first keyframe, Set all with Apply, and Playback with Default speed on Slow, Path shape Smooth curve, Turning Smooth, Easing Linear, Loop playback and Autoplay unchecked, and Captions checked.
 :width: 532px
 
 Two valid keyframes expose camera-path timing and interpolation settings.

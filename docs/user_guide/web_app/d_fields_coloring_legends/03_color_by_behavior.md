@@ -98,7 +98,7 @@ its place, and a merged one goes where the merge put it. Also:
 - colors are attached to category **identity** (the category index), not the legend row order.
 
 ```{figure} ../../../_static/screenshots/web_app/legend-categorical-clusters.png
-:alt: The categorical legend for clusters: the Show all and Hide all buttons above eight rows, each holding a checkbox, a color swatch, a label, a cell count, a rename pencil and a delete bin.
+:alt: The categorical legend for clusters: Show all, Hide all and Palette above eight rows, each holding a checkbox, a color swatch and a label; the Ductal row, under the pointer, also shows its 916 cells, a rename pencil and a delete bin.
 :width: 488px
 
 The `clusters` legend on the Pancreas sample. The rows run in the field's own

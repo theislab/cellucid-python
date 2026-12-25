@@ -107,9 +107,11 @@ it, signing in with GitHub first."); a value that is no `owner/repo` is said
 as the link's ("This link's "annotations" is not a repository …").
 
 Once you are signed in and the repository is connected, Cellucid takes in your
-own file as GitHub holds it: votes and suggestions you published from another
-device are yours here before any Pull. Everyone else's arrive with Pull, and so
-do the columns you can vote on.
+own file as GitHub holds it: what you published from another device is yours
+here before any Pull. Everyone else's suggestions arrive with Pull, and so do
+the columns you can vote on. Until then your votes and comments on those
+suggestions are kept, though there is nothing to show them on, and a Publish
+includes them.
 
 ---
 
@@ -131,7 +133,9 @@ repository stays connected, and the next Pull tries again.
 
 A contributor file that is not valid never stops your Pull: it is left out of
 the consensus, and a warning says how many files were left out (each file and
-its reason are under the warning's details). If it is your own file, the
+its reason are under the warning's details). Your votes and comments on that
+person's suggestions stay in your file, and show again once a Pull can read
+theirs. If it is your own file, the
 warning says so first, and Publish will not overwrite it until it is fixed or
 removed on GitHub; tell your author.
 
@@ -251,6 +255,8 @@ Voting behavior:
   publishing again: your own published file only fills in local state when it
   changed since your last Publish or Pull (for example, after publishing from
   another device).
+- When the person who made a suggestion deletes it, your vote and comments on it
+  go with it at the next Pull.
 
 :::{important}
 Downvotes are part of the consensus math. Use them deliberately:
@@ -443,8 +449,9 @@ Local work is stored per browser/device. To share across devices:
 1) Publish from the device where you made the votes.
 2) Merge PR if applicable.
 3) Open the dataset signed in on the other device: once its repository is
-   connected, your own published file is taken in (a Pull brings everyone
-   else's).
+   connected, your own published file is taken in whole.
+4) Pull there: it brings everyone else's suggestions, and your votes and
+   comments show on them.
 
 ### “Open in another tab — annotation paused here”
 

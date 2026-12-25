@@ -975,7 +975,7 @@ stands.
 ### Volcano plot
 
 ```{figure} ../../../_static/screenshots/analysis/de-sidebar-result.png
-:alt: The sidebar result of a differential expression run: a small volcano plot with the genes up in Page 1 in red on the right, those down in blue on the left and the rest gray, one of its gene labels shown, and the Expand button below it under the pointer.
+:alt: The sidebar result of a differential expression run: a small volcano plot with the genes up in Page 1 in red on the right, those down in blue on the left and the rest gray, two of its genes named, and the Expand button below it under the pointer.
 :width: 440px
 
 The sidebar shows the volcano. The summary, the gene table and the export live
@@ -1010,7 +1010,7 @@ right and the genes down to the left. Click a bar, or choose the comparison unde
 :::{grid-item}
 ```{figure} ../../../_static/screenshots/analysis/volcano-threshold-a.png
 :alt: A volcano plot at a log2 fold-change threshold of 0.5, with broad red and blue clouds of colored points either side of a narrow gray band, and a legend below the axis title counting each color.
-:width: 1192px
+:width: 1440px
 
 **Min |log₂FC| 0.5** — 914 genes significant, 412 up and 502 down.
 ```
@@ -1019,7 +1019,7 @@ right and the genes down to the left. Click a bar, or choose the comparison unde
 :::{grid-item}
 ```{figure} ../../../_static/screenshots/analysis/volcano-threshold-b.png
 :alt: The same volcano plot at a log2 fold-change threshold of 3, with the threshold lines pushed far apart and almost every point now gray, and a legend below the axis title counting each color.
-:width: 1192px
+:width: 1440px
 
 **Min |log₂FC| 3** — the same run, now 197 significant genes, all but 2 of them down.
 ```

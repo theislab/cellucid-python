@@ -90,7 +90,7 @@ In the legend you can typically:
 Categorical fields also have **centroids** (category centers), which the browser computes for every category that holds cells.
 
 ```{figure} ../../../_static/screenshots/web_app/legend-categorical-clusters.png
-:alt: The categorical legend for clusters: the Show all and Hide all buttons above eight rows, each holding a checkbox, a color swatch, a label, a cell count, a rename pencil and a delete bin.
+:alt: The categorical legend for clusters: Show all, Hide all and Palette above eight rows, each holding a checkbox, a color swatch and a label; the Ductal row, under the pointer, also shows its 916 cells, a rename pencil and a delete bin.
 :width: 488px
 
 A categorical legend. **Checkboxes and swatches** are the tell — if you see

@@ -62,13 +62,13 @@ one analysis on a built-in sample, from a click to a table.
          srcset="_static/screenshots/home/hero-light-1280.webp 1280w, _static/screenshots/home/hero-light-2400.webp 2400w"
          sizes="(min-width: 75rem) 70rem, 100vw"
          width="1280" height="889" decoding="async" loading="lazy"
-         alt="Cellucid in the light theme on the Studio backdrop: a 3D UMAP of the developing human immune system atlas (Suo), every cell colored by cell type, beside the Coloring and filtering panel, whose legend lists each cell type with its number of cells.">
+         alt="Cellucid in the light theme on the Studio backdrop: the UMAP of the developing human immune system atlas (Suo), all 560,646 cells colored by cell type, beside the Coloring and filtering panel, whose legend lists each cell type.">
     <img class="only-dark"
          src="_static/screenshots/home/hero-dark-1280.webp"
          srcset="_static/screenshots/home/hero-dark-1280.webp 1280w, _static/screenshots/home/hero-dark-2400.webp 2400w"
          sizes="(min-width: 75rem) 70rem, 100vw"
          width="1280" height="889" decoding="async" loading="lazy"
-         alt="Cellucid in the dark theme on the Nebula backdrop: a 3D UMAP of the developing human immune system atlas (Suo), every cell colored by cell type, beside the Coloring and filtering panel, whose legend lists each cell type with its number of cells.">
+         alt="Cellucid in the dark theme on the Nebula backdrop: the UMAP of the developing human immune system atlas (Suo), all 560,646 cells colored by cell type, beside the Coloring and filtering panel, whose legend lists each cell type.">
   </div>
   <figcaption>The developing human immune system atlas (Suo), every cell
   in a UMAP, colored by cell type. It is one of the built-in
@@ -151,8 +151,8 @@ can filter from.
 
 ````{card-header}
 ```{raw} html
-<img class="only-light" src="_static/screenshots/home/feature-analysis-light.webp" width="1080" height="883" loading="lazy" decoding="async" alt="The expanded Marker genes window for cell_type in the light theme, over the blurred Pancreas embedding: a heatmap of z-scored expression with the eight cell types down the side and their top marker genes across, Export and Plot options beside it, and below, the summary statistics and a table of the top genes of the selected group.">
-<img class="only-dark" src="_static/screenshots/home/feature-analysis-dark.webp" width="1080" height="883" loading="lazy" decoding="async" alt="The expanded Marker genes window for cell_type in the dark theme, over the blurred Pancreas embedding: a heatmap of z-scored expression with the eight cell types down the side and their top marker genes across, Export and Plot options beside it, and below, the summary statistics and a table of the top genes of the selected group.">
+<img class="only-light" src="_static/screenshots/home/feature-analysis-light.webp" width="1080" height="722" loading="lazy" decoding="async" alt="The expanded Marker genes window for cell_type in the light theme: a heatmap of z-scored expression with the eight cell types down the side and their top marker genes across, Export and Plot options beside it, and below, the summary statistics and a table of the top genes of the selected group.">
+<img class="only-dark" src="_static/screenshots/home/feature-analysis-dark.webp" width="1080" height="722" loading="lazy" decoding="async" alt="The expanded Marker genes window for cell_type in the dark theme: a heatmap of z-scored expression with the eight cell types down the side and their top marker genes across, Export and Plot options beside it, and below, the summary statistics and a table of the top genes of the selected group.">
 ```
 ````
 **Analyze what you selected**
@@ -187,8 +187,8 @@ embedding, in 2D or 3D.
 
 ````{card-header}
 ```{raw} html
-<img class="only-light" src="_static/screenshots/home/feature-compare-light.webp" width="1080" height="750" loading="lazy" decoding="async" alt="Two equal panels in the light theme with the sidebar closed, both showing the Pancreas 3D embedding from one linked camera: on the left colored by cell type, on the right by the S-phase score on a Viridis scale, each under a title chip naming its field.">
-<img class="only-dark" src="_static/screenshots/home/feature-compare-dark.webp" width="1080" height="750" loading="lazy" decoding="async" alt="Two equal panels in the dark theme with the sidebar closed, both showing the Pancreas 3D embedding from one linked camera: on the left colored by cell type, on the right by the S-phase score on a Viridis scale, each under a title chip naming its field.">
+<img class="only-light" src="_static/screenshots/home/feature-compare-light.webp" width="1080" height="750" loading="lazy" decoding="async" alt="Two equal panels in the light theme with the sidebar closed, both showing the Pancreas 2D UMAP from one linked camera: on the left colored by cell type, on the right by the S-phase score on a Viridis scale, each under a title chip naming its field.">
+<img class="only-dark" src="_static/screenshots/home/feature-compare-dark.webp" width="1080" height="750" loading="lazy" decoding="async" alt="Two equal panels in the dark theme with the sidebar closed, both showing the Pancreas 2D UMAP from one linked camera: on the left colored by cell type, on the right by the S-phase score on a Viridis scale, each under a title chip naming its field.">
 ```
 ````
 **Compare views side by side**

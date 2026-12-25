@@ -279,8 +279,8 @@ including range requests (`Range` request header; `Content-Range` and
   the network or CORS.
 
 ```{figure} ../../../_static/screenshots/data_loading/fail-github-catalog-not-found.png
-:alt: A Cellucid notification saying the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
-:width: 760px
+:alt: The failed job Opening theislab/cellucid-annotation with its (i) open: the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
+:width: 664px
 
 What a wrong repository path looks like: one failed job, whose **(i)** says *The
 linked data could not be opened: … holds no datasets.json, so it is not a dataset

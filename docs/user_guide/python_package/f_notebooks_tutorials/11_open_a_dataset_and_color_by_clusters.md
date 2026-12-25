@@ -273,7 +273,7 @@ field name.
 ## Interface reference
 
 ```{figure} ../../../_static/screenshots/filtering/panel-clusters-unfiltered.png
-:alt: The Coloring & filtering panel with the clusters field selected: Color by with its three field selectors, Show cell info, the Legend group with Show centroids, Show labels and the Outlier filter at 100 percent, the Show all and Hide all buttons above the eight-category legend, and Filters reading Showing all 3,696 cells above No filters active.
+:alt: The Coloring & filtering panel with the clusters field selected: the line Map, Color by with its three field selectors, the Legend heading with Show all and Hide all, Show centroids, Show labels, Palette, Order and Small groups on top above the eight-category legend, the Outlier filter at 100 percent below it, Show cell info, and Filters reading Showing all 3,696 cells above No filters active.
 :width: 532px
 
 Selecting a categorical observation field colors the embedding and exposes its complete category legend.

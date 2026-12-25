@@ -57,7 +57,7 @@ Cellucid creates filters through three UI surfaces, all of them inside
 ### 1) Categorical legend — checkboxes
 
 ```{figure} ../../../_static/screenshots/filtering/type-category-visibility.png
-:alt: The categorical legend for clusters: Show all and Hide all above eight rows, three of them (Ductal, Ngn3 high EP, Ngn3 low EP) unchecked and reading 0 of their cell counts, each row carrying a color swatch, a label, a cell count, a rename pencil and a delete bin.
+:alt: The categorical legend for clusters: Show all, Hide all, Palette and Order above eight rows of a checkbox, a color swatch and a label, three of them (Ductal, Ngn3 low EP, Ngn3 high EP) unchecked; the Ductal row, under the pointer, reads 0 / 916 cells beside its rename pencil and delete bin.
 :width: 488px
 
 Unchecking a row creates a **category visibility** filter. `Show all` and

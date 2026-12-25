@@ -345,8 +345,8 @@ datasets.json, so it is not a dataset catalog. …*, naming the exact raw folder
 it read, which you can paste straight into a browser tab.
 
 ```{figure} ../../../_static/screenshots/data_loading/fail-github-catalog-not-found.png
-:alt: A Cellucid notification saying the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
-:width: 760px
+:alt: The failed job Opening theislab/cellucid-annotation with its (i) open: the linked data could not be opened because the GitHub folder holds no datasets.json, after a repository path rather than its catalog folder was opened.
+:width: 664px
 
 Connecting to a repository with the catalog folder left off. Opening the URL
 the job's **(i)** names yourself confirms whether the problem is your path,

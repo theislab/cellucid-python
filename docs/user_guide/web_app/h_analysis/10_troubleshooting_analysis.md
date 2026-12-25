@@ -201,7 +201,7 @@ of these, and neither is a bug:
 :::{grid-item}
 ```{figure} ../../../_static/screenshots/analysis/volcano-threshold-a.png
 :alt: A volcano plot at a log2 fold-change threshold of 0.5, with broad red and blue clouds of colored points either side of a narrow gray band, and a legend below the axis title counting each color.
-:width: 1192px
+:width: 1440px
 
 `|log₂FC| ≥ 0.5` — 914 genes called.
 ```
@@ -210,7 +210,7 @@ of these, and neither is a bug:
 :::{grid-item}
 ```{figure} ../../../_static/screenshots/analysis/volcano-threshold-b.png
 :alt: The same volcano plot at a log2 fold-change threshold of 3, with the threshold lines pushed far apart and almost every point now gray, and a legend below the axis title counting each color.
-:width: 1192px
+:width: 1440px
 
 `|log₂FC| ≥ 3` — 197 genes called, from the identical run.
 ```

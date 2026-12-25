@@ -195,7 +195,7 @@ On drop, the UI offers, for each other page:
 This creates a new page whose name reflects the operation (e.g. `Page A and Page B`, or `Page A or Page B`).
 
 ```{figure} ../../../_static/screenshots/highlighting_selection/compare-highlight-pages.png
-:alt: The Highlighting panel with two page tabs ringed — Page 1 with a blue swatch carrying 826, and the active Page 2 with a red swatch carrying 267, each with a combine (⋈) and a delete (×) control — the list reading 267 cells highlighted above CSV, .h5ad and Clear buttons and one group row, Proximity, with its count 267, and the pointer on the button that adds another page.
+:alt: The Highlighting panel with two page tabs ringed — Page 1 with a blue swatch carrying 826, and the active Page 2 with a red swatch carrying 267, each with a combine (⋈) and a delete (×) control — the list reading 267 cells highlighted above CSV, .h5ad and Clear buttons and one group row, Within radius, with its count 267, and the pointer on the button that adds another page.
 :width: 534px
 
 Two pages. Each tab carries a color swatch, the page name, and that page's

@@ -234,7 +234,7 @@ Yes: it’s a fast way to confirm the export is not corrupted and that legends/a
 ## Interface reference
 
 ```{figure} ../../../_static/screenshots/figure_export/download.png
-:alt: The Download group open with the format set to SVG: the vector point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
+:alt: The Download group open with the format set to SVG: the SVG point strategy select on Full vector, and Export all views (split-view) with the pointer on its checkbox, above the Export button.
 :width: 532px
 
 Download settings choose output format, resolution, and whether all views are exported.

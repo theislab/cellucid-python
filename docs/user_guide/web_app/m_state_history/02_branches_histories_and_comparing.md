@@ -55,7 +55,7 @@ report, so a short, telling name ("Without Ductal") helps a reader later.
 - **⑂ Branch from the step shown**: the next change starts a new branch.
 
 ```{figure} ../../../_static/screenshots/state_history/history-branches.png
-:alt: The State section after two undos and a new step: the branch button reads Branch 1, and the branch picker under it shows the history button, Map, Main (starred as the main branch) and Branch 1 (from step 1, the branch shown), each with its ⋯ menu, and Branch from the step shown; below, the graph with Main folded into a stub where Branch 1 leaves it.
+:alt: The State section after two undos and a new step: the branch button reads Branch 1, and the branch picker under it shows the history button, Map, Main (starred as the main branch) and Branch 1 (from Hid Ductal, the branch shown), each with its ⋯ menu, and Branch from the step shown; below, the graph with Main folded into a stub where Branch 1 leaves it.
 :width: 540px
 
 After two undos and a new step: the branch picker with **Main** and **Branch 1**, the branch shown marked.

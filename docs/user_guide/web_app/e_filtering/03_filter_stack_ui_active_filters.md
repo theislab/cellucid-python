@@ -79,7 +79,7 @@ a row do, and that filters belong to the view they were set in.
 ### Filter rows (what the UI contains)
 
 ```{figure} ../../../_static/screenshots/filtering/active-filters-one-row.png
-:alt: The Filters block reading Showing 1,876 of 3,696 cells above one row: a ticked checkbox, the text clusters: hiding D… cut off with an ellipsis, the cell count 1,876, and a remove cross at its right.
+:alt: The Filters block reading Showing 1,876 of 3,696 cells above one row: a ticked checkbox, the text clusters: hiding… cut off with an ellipsis, the cell count 1,876, and a remove cross at its right.
 :width: 496px
 
 One row, left to right: the enable checkbox, the summary text, the cell count,
@@ -167,7 +167,7 @@ Interpretation:
 This is extremely useful for diagnosing which filter is “doing the work” in a large filter stack.
 
 ```{figure} ../../../_static/screenshots/filtering/active-filters-three-rows.png
-:alt: The Filters block reading Showing 768 of 3,696 cells above three rows of different kinds: S_score: -0.146 – 1.… and clusters: hiding Du…, each cut off with an ellipsis and followed by the cell count 768, and clusters: outlier ≤ 95% with no count.
+:alt: The Filters block reading Showing 768 of 3,696 cells above three rows of different kinds: S_score: from -0.146 and … hiding Ductal, Ep…, cut off with an ellipsis, each followed by the cell count 768, and clusters: outlier ≤ 95% with no count.
 :width: 496px
 
 Three filters of three different kinds on the same 3,696 cells. The first two

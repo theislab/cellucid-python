@@ -174,8 +174,8 @@ Read the message before changing anything; each cause has its own:
   session was saved on.
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/refusal-01-different-dataset.png
-:alt: A notification titled "Loading failed" reading "Session file: This session was saved on a different dataset than the one that is open now (3,696 cells and 3,753 genes when it was saved, 219,731 cells and 5,754 genes now). Open the dataset the session was saved on, then load the session again."
-:width: 760px
+:alt: The failed job Load the session file with its (i) open: "This session is of other data. It was saved on "Pancreatic endocrinogenesis" (3,696 cells and 3,753 genes), and "Developing human gonad (Garcia)" (219,731 cells and 8,192 genes) is open now. Open "Pancreatic endocrinogenesis", then load the session again."
+:width: 652px
 
 The message as it appears: a session saved on the Pancreas sample opened as
 `pancreas.h5ad` from this computer, loaded while the Garcia sample is open. (A
@@ -222,7 +222,7 @@ file. Session files are binary and their names are easy to confuse with the
 figures and exports saved beside them.
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/refusal-02-not-a-session-file.png
-:alt: A Cellucid notification reading "This file is not a Cellucid session file of format 5 (it does not start with CELLUCID_SESSION/5).", with a dismiss button at its right, after a file that is not a session file was chosen in Load.
+:alt: A Cellucid notification reading "This file is not a Cellucid session file of format 5 (it does not start with CELLUCID_SESSION/5).", with a dismiss button at its right, after a file that is not a session file was chosen in Open….
 :width: 760px
 
 `This file is not a Cellucid session file of format 5 (it does not start with

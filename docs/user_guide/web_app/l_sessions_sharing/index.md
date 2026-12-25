@@ -83,7 +83,7 @@ for its session, and load a file into it
   file keeps it; opening a dataset is not a step.
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-01-session-controls.png
-:alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Share… and Load…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
+:alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Save… and Open…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
 :width: 540px
 
 The **State** section holds the session's **Save…** and **Open…** above the

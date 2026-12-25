@@ -137,9 +137,9 @@ line says `First Palantir map · up to …`: Palantir's diffusion maps are
 computed first, from the sample's PCA, and the time is of the most refinements
 the run can make. Press **Run**.
 
-```{figure} ../../../_static/screenshots/analysis/compute-trajectory-palantir-terminal-states.svg
-:alt: Placeholder for a screenshot of Palantir's form on the Pancreas sample with Root Ductal and Terminal states Alpha, Beta, Delta and Epsilon of clusters.
-:width: 280px
+```{figure} ../../../_static/screenshots/analysis/compute-trajectory-palantir-terminal-states.png
+:alt: Palantir's form in the Trajectory row on the Pancreas sample at the narrowest sidebar: Root the earliest Ductal cell of clusters, and Terminal states by categories of clusters with Alpha, Beta, Delta and Epsilon ticked in its open list.
+:width: 564px
 
 Palantir, from the Ductal cells to the four endocrine types.
 ```
@@ -232,9 +232,9 @@ Each lineage ends on its own hormone: *Gcg*, glucagon, in Alpha; *Sst* in
 Delta; *Ghrl* in Epsilon. Its table lists every gene followed by its strength:
 the genes the process switches most come first.
 
-```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-gene-trends.svg
-:alt: Placeholder for a screenshot of the gene trends result's diagnostic expanded on the Beta lineage of the Pancreas sample: every gene's trend as a heat map ordered by its peak.
-:width: 480px
+```{figure} ../../../_static/screenshots/analysis/tutorial-pancreas-gene-trends.png
+:alt: The gene trends result's diagnostic expanded on the Beta lineage of the Pancreas sample: every gene's trend along Palantir's pseudotime as a heat map, the genes ordered by their peak.
+:width: 1440px
 
 Every gene of the Beta lineage, in the order they peak.
 ```

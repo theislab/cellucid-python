@@ -13,7 +13,7 @@ starting view. Your dataset will differ; the controls and messages will not.
 ## Where the controls are
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-01-session-controls.png
-:alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Share… and Load…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
+:alt: The State section with the Pancreatic endocrinogenesis sample open: Session with Save… and Open…, and the History with the recording switch, the branch shown and the graph of the steps taken so far, the step shown marked.
 :width: 540px
 
 The **State** section holds the session's **Save…** and **Open…** above the
@@ -26,17 +26,17 @@ a file's history back beside yours, at the step it showed.
 ## Saving
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-02-save-state-action.png
-:alt: The Session group of the State section with its (i), Share… and Load… side by side, and the pointer on Share….
+:alt: The Session group of the State section with its (i), Save… and Open… side by side, and the pointer on Save….
 :width: 504px
 
 **Save…** chooses what the file holds and downloads it. There is no upload and no server round trip.
 ```
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-03-save-confirmation.png
-:alt: A notification reading "Saved Pancreatic endocrinogenesis (scVelo).cellucid-session." after Share… › Save file wrote the session file.
+:alt: A notification reading "Saved Pancreatic endocrinogenesis (scVelo).cellucid-session." after Save… › Save file wrote the session file.
 :width: 760px
 
-The one confirmation a share produces.
+The one confirmation a save produces.
 ```
 
 ---
@@ -44,11 +44,12 @@ The one confirmation a share produces.
 ## Loading
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-04-restore-confirmation.png
-:alt: The one notification a completed load leaves, titled "Loaded "History 1 (shared)" beside yours" and reading "Session fully restored.", with an Undo button.
-:width: 676px
+:alt: The one notification a completed load leaves, titled "Load the session file" with an (i) and reading "Session fully restored", with an Undo button.
+:width: 640px
 
-A completed load ends in one notice: it reads **Session fully restored**, says
-which histories it added beside yours, and offers **Undo**.
+A completed load ends in one notice: it reads **Session
+fully restored**, its (i) says which histories it added beside yours, and it
+offers **Undo**.
 ```
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/save-restore-07-restored-view.png
@@ -110,14 +111,14 @@ A refused session leaves the application exactly as it was. These are the two
 you are most likely to meet.
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/refusal-01-different-dataset.png
-:alt: A notification titled "Loading failed" reading "Session file: This session was saved on a different dataset than the one that is open now (3,696 cells and 3,753 genes when it was saved, 219,731 cells and 5,754 genes now). Open the dataset the session was saved on, then load the session again."
-:width: 760px
+:alt: The failed job Load the session file with its (i) open: "This session is of other data. It was saved on "Pancreatic endocrinogenesis" (3,696 cells and 3,753 genes), and "Developing human gonad (Garcia)" (219,731 cells and 8,192 genes) is open now. Open "Pancreatic endocrinogenesis", then load the session again."
+:width: 652px
 
 Wrong dataset. The message names both sizes so you can tell which one you meant.
 ```
 
 ```{figure} ../../../_static/screenshots/sessions_sharing/refusal-02-not-a-session-file.png
-:alt: A Cellucid notification reading "This file is not a Cellucid session file of format 5 (it does not start with CELLUCID_SESSION/5).", with a dismiss button at its right, after a file that is not a session file was chosen in Load.
+:alt: A Cellucid notification reading "This file is not a Cellucid session file of format 5 (it does not start with CELLUCID_SESSION/5).", with a dismiss button at its right, after a file that is not a session file was chosen in Open….
 :width: 760px
 
 Wrong file. `This file is not a Cellucid session file of format 5 (it does not

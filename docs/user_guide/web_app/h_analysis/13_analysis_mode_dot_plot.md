@@ -73,12 +73,12 @@ gene only raw has is found there
 ([Expression matrix](08_analysis_mode_genes_panel.md#expression-matrix)).
 
 ```{figure} ../../../_static/screenshots/analysis/dotplot-result.png
-:alt: The Dot plot form with Group by clusters and one gene set, Set 1, holding eight pancreatic markers as chips (Krt19, Sox9, Neurog3, Fev, Ins1, Gcg, Sst, Ghrl), the box to add or paste more, Clear, Add set, Import and Export, More options, the Run button, and under it the line the result opens with: 8 genes, 8 groups of clusters and the cell count.
+:alt: The Dot plot form with Group by clusters and one gene set, Set 1, holding eight pancreatic markers as chips (Krt19, Sox9, Neurog3, Fev, Ins1, Gcg, Sst, Ghrl), the box to add or paste more, Clear, Add set, Import and Export, More options, the Run button, and under it the line the result opens with: 8 genes and 8 groups.
 :width: 468px
 
 **Group by** `clusters` and one gene set of eight pancreatic markers, entered
-as chips. After **Run** the line under it says what was drawn: genes, groups
-and cells.
+as chips. After **Run** the line under it says what was drawn: how many
+genes and groups.
 ```
 
 ## Split by a second field

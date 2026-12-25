@@ -396,7 +396,7 @@ Fix:
 ## Interface reference
 
 ```{figure} ../../../_static/screenshots/analysis/detailed-categorical.png
-:alt: The Detailed panel with Variable set to Categorical obs then cell_type, a Compare pages block with Page 1 and Rest of Page 1 both selected, a Plot type select reading Bar plot under a pointer, and a grouped bar plot of cell-type counts beneath it whose horizontal axis carries two category names, Ductal and Delta, at its two ends.
+:alt: The Detailed panel with Variable set to Categorical fields then cell_type, a Pages block with Page 1 and Rest of Page 1 both selected, a Plot type select reading Bar plot under a pointer, and a grouped bar plot of cell-type counts beneath it whose horizontal axis names all eight categories, the longest two shortened.
 :width: 488px
 
 Detailed with one variable (`cell_type`) across two pages. The plot-type choice
@@ -416,7 +416,7 @@ view, or a wider file, to read every name.
 The full view is where the numbers are:
 
 ```{figure} ../../../_static/screenshots/analysis/detailed-expanded.png
-:alt: The expanded Detailed modal headed Detailed analysis: cell_type with a grouped bar plot top-left whose horizontal axis prints five of the eight category names, an Export row and Plot options column on the right, a Summary statistics table bottom-left, and a Statistical analysis panel bottom-right holding a chi-squared card reading N/A, with a pointer on the CSV button.
+:alt: The expanded Detailed modal headed Detailed analysis: cell_type with a grouped bar plot top-left whose horizontal axis prints all eight category names, an Export row and Plot options column on the right, a Summary statistics table bottom-left, and a Statistical analysis panel bottom-right holding a chi-squared card reading N/A, with a pointer on the CSV button.
 :width: 1440px
 
 Expanded Detailed. **Summary statistics** is a per-page table — category counts

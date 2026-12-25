@@ -63,8 +63,8 @@ If your dataset lives on another machine, use **server mode** ({doc}`04_server_t
 If you don’t see points after loading, jump to the troubleshooting section at the end.
 
 ```{figure} ../../../_static/screenshots/data_loading/choose-local-data-control.png
-:alt: Close-up of File or folder: the full-width Open… button with its menu open, showing File… (AnnData, Seurat/SCE .rds/.rda, Loom, 10x .h5, .h5mu) and Folder… (Zarr, 10x outs, MatrixMarket), with the pointer on File….
-:width: 496px
+:alt: Close-up of File or folder: the full-width Open… button with its menu open, showing File… (AnnData, Seurat/SCE .rds/.rda, Loom, 10x .h5, .h5mu) and Folder… (Zarr, 10x outs, Xenium, MatrixMarket), with the pointer on File….
+:width: 488px
 
 **Open…** under **File or folder**, with its menu open. **Folder…** asks
 for a *folder*; **File…** asks for a single *file*.
@@ -328,8 +328,8 @@ usually the diagnosis. These are the three you are most likely to meet.
 ### You picked something that is not an H5AD
 
 ```{figure} ../../../_static/screenshots/data_loading/fail-h5ad-wrong-file.png
-:alt: A Cellucid notification reading "The selected file is not a valid HDF5 file, so it cannot be an AnnData (.h5ad) file. Save it again with anndata…", with a dismiss button at its right.
-:width: 760px
+:alt: The failed job Opening not-really.h5ad with its (i) open: "The selected file is not a valid HDF5 file, so it cannot be an AnnData (.h5ad) file. Save it again with anndata…", then the step it failed at and the details.
+:width: 652px
 
 A CSV renamed to `.h5ad`. Cellucid checks the file's leading bytes, not its
 name, so renaming a file never makes it loadable.

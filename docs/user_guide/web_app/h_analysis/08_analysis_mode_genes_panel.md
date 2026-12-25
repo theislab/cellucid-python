@@ -528,7 +528,7 @@ a column is.
 
 ```{figure} ../../../_static/screenshots/analysis/marker-genes-clustered.png
 :alt: A heatmap with cell-type groups down one axis and gene names across the other, dendrograms attached to both axes, and a color bar for the Z-scored expression.
-:width: 1192px
+:width: 1440px
 
 **Clustered**, in the expanded view. Genes and groups are each reordered by
 hierarchical clustering, and the two dendrograms are drawn along the axes.
